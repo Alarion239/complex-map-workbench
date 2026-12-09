@@ -20,7 +20,9 @@
 // - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
 //   at rest fades the cut layers in;
 // - the render-ahead probe that glide armed, set off by an arrival: its frames drawn off-screen as moving ones, the layers'
-//   state (layerN, layerMoved, layerFading) is still the screen's frame at rest (GLR.carryPeelKeep);
+//   state (layerN, layerMoved, layerFading) is still the screen's frame at rest (svOffscreen);
+// - an export's frame of the glide near plane 0, where only Γ's front layer draws: the screen's frame at rest after it,
+//   parked at u 0.5, peels 3 layers as before it (the frames drawn off-screen count their own layers);
 // - a motion let go at the press's first moving frame (layer m + 1 fully in, as an arrival whose fade-in is done
 //   leaves it) and at its second (w 0.5, on the fixed clock), for Γ at opacity 0.85 and z⁶ at 0.5: the first frame at
 //   rest is that moving frame's picture to 1 level (the fade at rest starts from the moving frame's own composite);
@@ -143,7 +145,7 @@ for (const [zn, z] of zooms) grade(`Γ, u 0.5, ${zn}`, await pair(`Γ, u 0.5, ${
 // a frame: the motion under way, its frames still), each frame's half layer drawn and then begun on again at full
 // resolution, its fade-out ended; parked where it is, the frame at rest fades the cut layers in: the cut kept across the
 // frames' own begins)
-const FREEZE = 1e-9;
+const FREEZE = 1e-9, EXPORT_X = 0.02;
 need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet(\'srcView\', { cx: -0.5, cy: 0, s: 90 }), __cmwSteps({ half: true, clock: 0 }), 1)'), 'half resolution');
 await settled({ max: 60000, until: '!__cmwSteps().moving' });
 need(await ev('(__cmwSteps({ clock: 20 }), __cmwSteps({ go: 1 }), 1)'), 'the glide');
@@ -174,6 +176,21 @@ need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
   await settled({ max: 120000, until: `(p => !!p && p.drawn > ${before} && p.state !== 'waiting' && p.state !== 'drawing')(__cmwSteps().aheadProbe)` });
   const r = info[name] = need(await ev('(s => ({ probe: s.aheadProbe, n: s.layerN, moved: s.layerMoved, fading: s.layerFading, moving: s.moving }))(__cmwSteps())'), 'the state');
   ok(`${name}: the probe drew frames off-screen, and the layers' state is the screen's frame at rest (3 layers, not moved, no fade)`, r.probe.drawn > before && !r.moving && r.n === 3 && r.moved === false && r.fading === false, r);
+}
+// (an export's frame of the glide near plane 0 (__cmwFig.glideArt), where Γ's sheets barely overlap, so that only its
+// front layer draws: the frames drawn off-screen count their own layers, and the screen's frame at rest after it, parked
+// at u 0.5, still peels its 3)
+{
+  const name = 'Γ, u 0.5, a frame exported near plane 0';
+  need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the view');
+  await settled({ max: 60000, until: '!__cmwClipWin().pending' });
+  await parked(0.5);
+  const before = need(await ev('__cmwSteps().layerN'), 'the layers before');
+  const f0 = need(await ev('GLR.carryLayerFrames()'), 'the frames before');
+  need(await ev(`await (async () => { await __cmwFig.glideArt(${EXPORT_X}, { wpt: 240, dpi: 96 }); return 1; })()`, 120000), 'the export');
+  await settled({ max: 30000 }); await settled({ max: 30000 });
+  const r = info[name] = Object.assign({ before }, need(await ev(`(s => ({ n: s.layerN, moved: s.layerMoved, fading: s.layerFading, frames: GLR.carryLayerFrames() - ${f0} }))(__cmwSteps())`), 'the frame at rest after'));
+  ok(`${name}: the screen's frame at rest after it peels 3 layers, as before it`, before === 3 && r.frames > 0 && r.n === 3 && r.moved === false, r);
 }
 // (a motion let go at the press's k-th moving frame, its fade-out set to FADE ms (peelFade), on the fixed clock at MID
 // ms a frame: at k 1 layer m + 1 is fully in (w 1, as an arrival whose fade-in is done leaves it), at k 2 half (w 0.5);

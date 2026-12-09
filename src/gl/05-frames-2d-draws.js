@@ -441,14 +441,19 @@
   // the last layered frame's layers (n: 1 for the front layer alone), whether it moved and whether a fade is under way
   // (fading: the caller asks for another frame)
   const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0 });
-  // the peel state and the last layered frame's record, the screen's: carryPeelKeep() -> a copy, carryPeelKeep(copy) puts
-  // it back. A frame drawn off-screen as a moving or a resting one (the steps view's frames drawn ahead and its
-  // render-ahead probe, svAheadVisit; an export's, svAtPlane) is drawn between the two, so the screen's next frame goes on
-  // from its own last one
-  function carryPeelKeep(k) {
-    if (!k) return { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved };
-    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved } = k);
+  // the peel state, the layers the screen's frames have seen drawn and their pending occlusion queries, and the last
+  // layered frame's record, the screen's: carryPeelSave() -> a copy, the queries taken from the frames that follow (they
+  // count their own, from no layer seen), and carryPeelRestore(copy) puts it all back, deleting the queries those frames
+  // left. Frames drawn off-screen as moving or resting ones (the steps view's frames drawn ahead, its render-ahead probe
+  // and an export's, svOffscreen) are drawn between the two, so the screen's next frame goes on from its own last one
+  function carryPeelSave() {
+    const k = { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ };
+    peelSeen = 0; peelQ = null;
     return k;
+  }
+  function carryPeelRestore(k) {
+    if (peelQ) peelQ.forEach((q) => gl.deleteQuery(q));
+    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ } = k);
   }
   function carryPeelFrames() {
     peelFrame++; peelNow += peelClock;

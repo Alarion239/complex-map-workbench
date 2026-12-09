@@ -362,16 +362,16 @@
   // the strip, the slider and the pane's name keep saying where the view is). A Play or a glide under way is held for the visit
   // and goes on afterwards: a glide from where it was, its clock moved on by the visit's time; a slide (Play under reduced
   // motion) on the plane it was on, its next step a full svSlideMs() after the visit. So a figure or a video drawn off-screen
-  // leaves the page as it found it, the carried colour's peel state too (GLR.carryPeelKeep). (They are drawn under a modal
-  // dialog, so no Play or glide starts during draw(): what is put back is what was held.) -> draw()'s result
+  // leaves the page as it found it. (They are drawn under a modal dialog, so no Play or glide starts during draw(): what is
+  // put back is what was held.) -> draw()'s result
   async function svAtPlane(i, draw) {
-    const keep = { i: SV.i, x: SV.g.x, span: SV.span, at: SV.at, view: Object.assign({}, V.left), play: SV.play, anim: SV.anim, peel: GLR.carryPeelKeep ? GLR.carryPeelKeep() : null };
+    const keep = { i: SV.i, x: SV.g.x, span: SV.span, at: SV.at, view: Object.assign({}, V.left), play: SV.play, anim: SV.anim };
     // (stay: the view is at rest on plane i with nothing playing, so draw() needs no visit)
     const stay = i === keep.i && Math.abs(keep.x - i) <= SV_REST_U && !keep.play && !keep.anim;
     const visit = (k, x) => { SV.span = null; SV.g.set(x); SV.i = k; svApply(); };
     const t0 = performance.now();
     // (the counter goes up just before the try whose finally takes it down: a throw in either visit cannot leave it up)
-    SV.offscreen++;
+    svOffscreen(1);
     try {
       if (!stay) {
         if (keep.play && keep.play.slide) clearTimeout(keep.play.timer);
@@ -381,12 +381,13 @@
       }
       return await draw();
     } finally {
-      if (stay) { if (keep.peel) GLR.carryPeelKeep(keep.peel); SV.offscreen--; } else {
+      if (stay) svOffscreen(-1);
+      else {
         const held = performance.now() - t0;
         for (const A of [keep.play, keep.anim]) if (A && A.t0 != null) A.t0 += held;
         SV.play = keep.play; SV.anim = keep.anim;
-        try { visit(keep.i, keep.x); } finally { SV.offscreen--; }
-        Object.assign(V.left, keep.view); SV.span = keep.span; SV.at = keep.at; if (keep.peel) GLR.carryPeelKeep(keep.peel);
+        try { visit(keep.i, keep.x); } finally { svOffscreen(-1); }
+        Object.assign(V.left, keep.view); SV.span = keep.span; SV.at = keep.at;
         if (keep.play && keep.play.slide) keep.play.timer = setTimeout(() => svSlide(false), svSlideMs());
         requestRender('L');
       }
