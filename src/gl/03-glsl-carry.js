@@ -180,7 +180,8 @@ void main() {
   // and no vertex of it is placed (the triangles' work, not the vertices', is saved)
   // (its position invariant, and the outputs the depth reads (vZ, vPos, vDrawn: carryDepth): the carried surface's
   // program and its depth-only one, landCarryZ, which the fading copies' depth pass draws, are separate programs that
-  // must draw the same depth)
+  // must draw the same depth). Its vertex stage samples 13 textures (the refinement's, the jumps' edges, the cull's flags,
+  // the grid's, its pair's, its tiles and their list), of the 16 a vertex stage has at least in WebGL 2
   const LAND_CARRY_VS = (stand = false) => REFINE + `
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 uniform highp sampler2D uCull; uniform int uCullAt;
