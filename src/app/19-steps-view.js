@@ -942,10 +942,6 @@
   // whole: the inverse pass draws it with the whole plane's program (GLR.packShapes), which tests no shape, and
   // Inverse's far cover takes its speck for no hole (an entire chain's additive family covers on every side)
   const SV_ALL = { id: '__svAll', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
-  // (its mesh's base resolution over clipWin, and svAllCell(), the width of its cells there at most: clipWin's larger side
-  // over SV_ALL_BASE, the stretched mesh's cells being no wider)
-  const SV_ALL_BASE = 80;
-  const svAllCell = () => Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / SV_ALL_BASE;
   // the reason svInvPaths gives when Inside regions has no area shape to draw (a curve, a point: strokes only): nothing
   // region-wise is drawn then, so a glide frame's path reads 'none'
   const SV_NO_AREA = 'no area region to draw';
