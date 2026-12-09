@@ -1,6 +1,6 @@
 // texEsc (src/export.js): the caption's text as LaTeX, one pass over the special characters. A backslash gives
-// \textbackslash{}, whose braces must not be escaped again (the old code escaped the backslash first, then the braces:
-// a backslash exported as \textbackslash\{\}). Run: node test/t_tex_esc.js
+// \textbackslash{}, whose braces must not be escaped again (escaping the backslash first, then the braces, would export
+// a backslash as \textbackslash\{\}). Run: node test/t_tex_esc.js
 const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'export.js'), 'utf8');
 const m = /^[ \t]*const texEsc = (.*);$/m.exec(src);

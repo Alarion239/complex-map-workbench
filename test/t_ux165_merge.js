@@ -45,7 +45,7 @@ ok('X\'s chip: no "choose Plane to draw in this plane, or Show F" (constructions
 const og = fnBody(APP, 'openGallery');
 ok('Examples: New first with ex-new (chain) and the ♫ mark (learn)', og.includes("' ex-new'") && og.includes("$t('New: empty canvas')") && og.includes("class: 'ex-snd'") && og.includes("class: 'ex-nl'"));
 
-// ---- chain V03 + phone UX17 in integrateSelected
+// ---- integrateSelected: the chain's integral and the phone's touch toast
 const is = fnBody(APP, 'integrateSelected');
 ok('integrateSelected: the touch toast (phone), the pick-a-curve guard and integrateShape (chain)', is.includes("hold a finger on a curve, then choose Integrate.") && is.includes('Pick a curve to integrate along') && is.includes('return integrateShape(list[0].id);') && !is.includes('openIntegralPop'));
 

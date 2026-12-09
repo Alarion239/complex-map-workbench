@@ -22,7 +22,7 @@ module.exports = function ({ K, ok, near, nearP, Inverse }) {
   const sh = (S, id) => S.shapes.concat(S.targets).find((s) => s.id === id);
   const rec = (S, ch) => K.recompute(S, ch || { all: true }, env);
 
-  // ------------------------------------------------ refs: zeros and poles of f1 by id [C12, C29]
+  // ------------------------------------------------ refs: zeros and poles of f1 by id
   {
     const S = state([pt('s1', [0, 0]), pt('s2', [2, 0])], [{ type: 'zp', params: { a: '1', zeros: '0.5+i, -1', poles: '2i' }, on: true }]);
     K.syncSteps(S, env);
@@ -260,7 +260,7 @@ module.exports = function ({ K, ok, near, nearP, Inverse }) {
     const on = [[-1, 0], [1, 0], [0, -1e-15]].map((z) => { const P = Region.Globe.lift(z[0], z[1]); return Math.abs(P[0] * cap.C[0] + P[1] * cap.C[1] + P[2] * cap.C[2] - cap.h); });
     ok(on.every((e) => e < 1e-15), 'formOf: the cap of a circle with A = 1e-15 passes through its three points on the sphere', on);
   }
-  // ------------------------------------------------ intersections [C6, C28]
+  // ------------------------------------------------ intersections
   {
     // L2 turned through parallel in 41 steps: the 'finite' meet goes to infinity and comes back
     const S = state([pt('a', [0, 0]), pt('b', [1, 0]), pt('c', [0, 1]), pt('d', [1, 1]),
@@ -303,7 +303,7 @@ module.exports = function ({ K, ok, near, nearP, Inverse }) {
     const m = K.meetNear(K.pieces(tr)[0], ln, [0.5, 0.5], null);
     ok(m && m.seed && Math.abs(m.z[1] - 0.5) < 1e-12 && Math.abs(m.z[0] - Math.asin(0.5)) < 1e-3, 'intersections: a freehand curve and a line: the polyline crossing nearest the seed', m);
   }
-  // ------------------------------------------------ gliders [C14, C15]
+  // ------------------------------------------------ gliders
   {
     const S = state([pt('P', [-1, 0]), pt('Q', [0, 1]), pt('R', [1, 0]),
       { id: 'c', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true, def: { op: 'circle3', args: [{ s: 'P' }, { s: 'Q' }, { s: 'R' }], fill: 'none' } },
@@ -358,7 +358,7 @@ module.exports = function ({ K, ok, near, nearP, Inverse }) {
     const w = K.validate(W, env);
     ok(w.freed === 2 && Array.isArray(sh(W, 'p').p), 'graph: unknown names and handle keys are refused: the shape keeps its fields, free', w);
   }
-  // ------------------------------------------------ plans [C16, C17]
+  // ------------------------------------------------ plans
   {
     const S = state([pt('a', [0, 0]), pt('b', [2, 0]), pt('c', [0, 2]),
       { id: 'k', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true, def: { op: 'circle3', args: [{ s: 'a' }, { s: 'b' }, { s: 'c' }], fill: 'in' } },

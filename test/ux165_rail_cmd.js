@@ -169,7 +169,7 @@ await section('B', async () => {
   // the snap tick (its own switch, off by default): silent by default; switched on, a detent caught ticks once
   // (the angle step follows the zoom: at 1366 × 768's default view a mouse has 30° detents, so the
   // drags end exactly on a quarter turn (270°, then 180°), a detent at every step (15°, 30°, 45°, 90°) and on the axes;
-  // the old ends, 255° and 250°, were 15° detents only. A frame passes after each move, so no move is coalesced away
+  // A frame passes after each move, so no move is coalesced away
   // on a slow renderer)
   const perFrame = { sample: async () => 0 };
   await spyCues();

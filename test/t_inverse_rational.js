@@ -147,7 +147,7 @@ console.log('--- (b) normal form');
   check('coefficients are scaled by a power of 2 to about 1', rs.ok && mx >= 0.5 && mx <= 2, mx);
   const rn = rf('(z+0.1)^2-z^2-0.2z');
   check('a cancelled coefficient is rounding noise, not a degree', !rn.ok || rn.deg === 0, JSON.stringify(rn));
-  // unequal multiplicities: the exact gcd leaves P, Q coprime and exact (the old float deflation left 1e-6 errors)
+  // unequal multiplicities: the exact gcd leaves P, Q coprime and exact
   const rm = rf('\\frac{(z-1)^3}{(z-1)^2(z+2)}');
   check('(z-1)^3/((z-1)^2(z+2)) = (z-1)/(z+2) exactly, 1 removed twice', rm.ok && rm.deg === 1 && rm.removed.length === 2
     && rm.removed.every((r) => near(r, C(1, 0), 1e-9)) && rm.P.every((c) => c.im === 0) && CX.abs(CX.add(CX.div(rm.P[1], rm.P[0]), C(1, 0))) === 0
