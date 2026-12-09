@@ -57,13 +57,14 @@ for (const bad1 of ['\\foo z', 'z+', '(z', 'q', '|z']) { try { Expr.parse(bad1);
     if (v.re !== 6) { bad++; console.log('INDEX AND NAME', v); }
   } finally { Expr.setNames(null); }
 }
-// compile's track sees every value the formula forms on the way (the Landscape's reach bounds them, svLandInner): z⁴ in
-// z⁴/(z³ + 1), where the value is near z, and z³ in z^{-3}, where it is near 0; the value itself is the same with it
+// compile's track sees every value the formula forms on the way, as the GPU forms them (the Landscape's reach bounds
+// them, svLandInner): z⁴ in z⁴/(z³ + 1), where the value is near z; for z^{-3} the reciprocal 1/z and its powers, which
+// the GPU takes first, never z³ (so a negative power of a growing term does not cap the reach); the value is the same
 {
   const z = C(1e10, 0), at = (src) => { let mx = 0; const f = Expr.compile(Expr.parse(src), { track: (v) => { mx = Math.max(mx, CX.abs(v)); } }); return { v: f(z), mx }; };
-  const q = at('\\frac{z^4}{z^3+1}'), r = at('z^{-3}');
+  const q = at('\\frac{z^4}{z^3+1}'), r = at('z^{-3}+z');
   if (!(q.mx >= 1e40 && Math.abs(q.v.re - 1e10) < 1e-3 * 1e10)) { bad++; console.log('TRACK z⁴/(z³+1)', q.mx, q.v); }
-  if (!(r.mx >= 1e30 && r.v.re < 1e-29)) { bad++; console.log('TRACK z^-3', r.mx, r.v); }
+  if (!(r.mx <= 1.0001e10 && Math.abs(r.v.re - 1e10) < 1)) { bad++; console.log('TRACK z^-3 + z', r.mx, r.v); }
   if (CX.fmt(Expr.compile(Expr.parse('\\frac{z^4}{z^3+1}'))(z0), 6) !== CX.fmt(Expr.compile(Expr.parse('\\frac{z^4}{z^3+1}'), { track: () => {} })(z0), 6)) { bad++; console.log('TRACK changes the value'); }
 }
 console.log('bad:', bad);
