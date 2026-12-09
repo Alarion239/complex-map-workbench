@@ -58,6 +58,7 @@ const VIEWS = {
   'steps_globe_key_cmd.js': steps(),
   'steps_globe_glide_key_cmd.js': steps(),
   'srcview_clip_cmd.js': steps({ pin: true }),
+  'steps_srcview_parked_cmd.js': steps({ pin: true }),
   'views_busy_cmd.js': steps({ pin: true }),
   'steps_carry_exact_cmd.js': steps(),
   'steps_rim_inverse_cmd.js': steps(),
@@ -124,6 +125,7 @@ const VIEWS = {
   'steps_glide_sheet_seams_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_land_glide_copies_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_copy_depth_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_copy_cull_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_cull_warm_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -262,6 +264,7 @@ const VIEWS = {
   'steps_clip_window_cmd.js': steps(),
   'steps_mesh_end_cmd.js': steps(),
   'steps_mesh_tie_cmd.js': steps(),
+  'steps_mesh_paper_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_mesh_tie_newt_cmd.js': steps(),
   'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
@@ -305,6 +308,7 @@ const VIEWS = {
   'steps_glide_rim_stroke_cmd.js': steps({ pin: true }),
   'steps_glide_rim_speck_cmd.js': steps({ pin: true }),
   'steps_glide_outline_cost_cmd.js': steps({ pin: true }),
+  'steps_line_index_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
   'newt_poly_order_cmd.js': steps({ pin: true }),

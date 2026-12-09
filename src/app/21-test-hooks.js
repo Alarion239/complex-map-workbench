@@ -14,7 +14,9 @@
   }));
   window.__cmwGlideRev = (o) => glideRevHook(o);   // the glides by series reversion (03-glide-rev.js)
   window.__cmwFigureState = () => figureState();   // what a link or a scene file carries
-  // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom
+  // o.keepClip (srcView): leave clipWin where it was; otherwise it follows the new view as after a pan or zoom. Wherever the
+  // left pane shows V.left (a stage after z at rest: the steps view's plane, or the classic view's left stage; leftView),
+  // srcView moves V.left too, as svKeepView leaves the two (#3248)
   window.__cmwSet = (k, v, o) => {
     // (the saved view fields are read by no code: a suite that sets one would test nothing, so it fails here)
     if (Views.LEGACY.includes(k)) throw new Error(`__cmwSet('${k}'): the views are __cmwSet('view', v), __cmwSetView or __cmwSetMain now`);
@@ -23,6 +25,8 @@
     // (their old top-level names are read by no code: a suite that sets one would test nothing, so it fails here)
     const NEW = { homRange: 'range', homAll: 'all', morphPaths: 'paths' };
     if (k in NEW) throw new Error(`__cmwSet('${k}'): the deformation's setting is __cmwSet('${NEW[k]}') now`);
+    // (where the left pane shows V.left, V.left is set too)
+    if (k === 'srcView' && leftView() === V.left) Object.assign(V.left, { cx: v.cx, cy: v.cy, s: v.s });
     S[k] = v; if (k === 'meshN') { dropAllGPU(); } requestRender('L', 'R');
     if (k === 'srcView' && !(o && o.keepClip)) { clearTimeout(sourceViewChanged.t); sourceViewChanged.pending = false; paneL.setView(leftView()); recentreClip(); }
   };
@@ -94,8 +98,9 @@
   /** @type {any} */ (window).__cmwCarryStandIn = (n = 9) => { const j = standInJob, g = j && j.H ? j.grid : null; if (!g) return null; const out = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = 2 * (Math.round(b * (g.ny - 1) / (n - 1)) * g.nx + Math.round(a * (g.nx - 1) / (n - 1))); out.push({ fx: Math.round(a * (g.nx - 1) / (n - 1)) / (g.nx - 1), fy: Math.round(b * (g.ny - 1) / (n - 1)) / (g.ny - 1), w: [g.w[i], g.w[i + 1]], q: [g.q[i], g.q[i + 1]] }); } return { box: j.land, nx: g.nx, nodes: out }; };   // (tests) the finest level done of a carried Landscape's stand-in, n x n of its nodes: the box's fractions, the value w and the place q
   // the carried colour's stand-in past T > 0 (carriedW): its latest mesh's job, the corners done of all, its evaluations,
   // CPU ms, slices, rests, the work as last costed (ms), why it stopped (null while it runs), whether it is dead (what
-  // it was for is gone) and pos (carriedPos's last: {n, ms}); null when none
-  /** @type {any} */ (window).__cmwCarried = () => { const j = carriedJob; return j ? { k: j.k, of: j.w.length / 3, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, rests: j.rests, need: +j.need.toFixed(1), end: j.end, dead: j.dead, pos: carriedPosLast, ready: [...sm.entries.values()].filter((e) => e.carryW && e.carryW.w).length } : null; };
+  // it was for is gone), pos (carriedPos's last: {n, ms}), lost (the jobs that stopped unfinished, carriedLost) and
+  // ready (how many meshes have their points computed); null when none
+  /** @type {any} */ (window).__cmwCarried = () => { const j = carriedJob; return j ? { k: j.k, of: j.w.length / 3, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, rests: j.rests, need: +j.need.toFixed(1), end: j.end, dead: j.dead, pos: carriedPosLast, lost: carriedLost, ready: [...sm.entries.values()].filter((e) => e.carryW && e.carryW.w).length } : null; };
   window.__cmwPaths = () => {
     const views = [], out = [];
     views.push(['L', SV.surf === 'sphere' ? 'globe' : 'flat', stageMap(leftStage())]);   // (the steps view has one plane, the shown one: role L, a globe on the Sphere surface)
@@ -125,8 +130,8 @@
   // vertices), samples (shapeGPU's r.polys, flat), lines (the simplified polylines)}, or null
   window.__cmwTrace = (id) => { const s = S.shapes.find((x) => x.id === id), lines = s && invTrace(s), rec = lines && traces.get(shapeGPU(s).polys); return rec ? { tol: rec.tol, base: rec.base, n: lines.reduce((k, p) => k + p.length, 0), samples: shapeGPU(s).polys.map((p) => Array.from(p)), lines } : null; };
   window.__cmwLook = (id) => { const s = S.shapes.find((x) => x.id === id); if (!s) return null; const k = shapeInk(s); return { color: k.c0, color2: k.alt, edge: k.edge, ink: TH.ink, alpha: S.alpha, pattern: S.pattern, cell: patternCell(), lines: S.lines, sphN: sphN(), plane: TH.plane, halo: TH.halo, haloA: TH.haloA, view: Object.assign({}, leftView()), win: Object.assign({}, clipWin), dpr: paneL.dpr, W: paneL.pw, H: paneL.ph, stage: leftStage() }; };
-  // P3: the globe's point under a pixel of X's pane (null off the globe), and a globe's camera set directly
-  // P3b: the shapes and targets as stored; the CSS pixel of the plane point (x, y) on a side's globe (null behind it)
+  // the globe's point under a pixel of X's pane (null off the globe), and a globe's camera set directly
+  // the shapes and targets as stored; the CSS pixel of the plane point (x, y) on a side's globe (null behind it)
   window.__cmwShapes = () => JSON.parse(JSON.stringify({ shapes: S.shapes, targets: S.targets, selected }, noRuntime)); window.__cmwStroke = (id, opt) => { const s = S.shapes.concat(S.targets).find((q) => q.id === id); const k = s && shapeStroke(s, 1, opt || {}); return k && { width: k.width, alpha: k.alpha, casing: k.casing && k.casing.width, casingAlpha: k.casing && k.casing.alpha }; };
   window.__cmwGlobeXY = (side, x, y) => { const gc = globeCam(side); if (!gc) return null; const P = Number.isFinite(x) ? Region.Globe.lift(x, y) : [0, 0, 1]; return gScreen(gc, P); };
   window.__cmwGlobeSnap = (side, x, y, role) => { const gc = globeCam(side), g = side === 'L' ? pickGlobe(paneL, camOf(), x, y) : null; const r = g && gc ? globeSnap(gc, side, g, role) : null; gSnapMark = null; return r ? { z: r.z && [r.z.re, r.z.im], snapped: !!r.snapped, g: g.z && [g.z.re, g.z.im], R: gc.R } : null; };

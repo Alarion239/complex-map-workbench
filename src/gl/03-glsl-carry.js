@@ -176,11 +176,16 @@ void main() {
   // uCullAt above 0: the draw is another sheet's copy's piece, flag uCullAt - 1 of uCull (CULL_PAST, 03-carry-cull.js); where
   // the flag finds the piece's places all past one side of the block, every triangle is one pastBlock or keptTri leaves out,
   // and no vertex of it is placed (the triangles' work, not the vertices', is saved)
+  // (its position invariant, and the outputs the depth reads (vZ, vPos, vDrawn: carryDepth): the carried surface's
+  // program and its depth-only one, landCarryZ, which the fading copies' depth pass draws, are separate programs that
+  // must draw the same depth)
   const LAND_CARRY_VS = (stand = false) => REFINE + `
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 uniform highp sampler2D uCull; uniform int uCullAt;
+invariant gl_Position;
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn; centroid out vec2 vZq;
 flat out vec3 vEdge; flat out vec3 vBoxE;
+invariant vZ; invariant vPos; invariant vDrawn;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + CULL_PAST + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);

@@ -130,7 +130,7 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
-  ['src/gl/{01-colorplot,01-state-glsl-2d,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{01-colorplot,01-state-glsl-2d,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
