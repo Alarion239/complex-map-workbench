@@ -1856,6 +1856,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     },
     // (tests) the lines' CPU stand-ins made or refused last (cpuEntry): {n, m, ms} each
     lineStandIns: () => cpuLines.slice(),
+    // (tests) the map cache's entries' keys (tfEntry's and the stand-ins'), least recently used first
+    mapCacheKeys: () => [...cacheAll.keys()].map((e) => e.key),
     // (tests) the map-spec helpers: the cache key, the identity test and an earlier chain version's stand-in
     _map: { mapKeyOf: (m) => mapKeyOf(m), isIdent: (m) => isIdent(m), mapFor: (m, sigs) => mapFor(m, { sigs }) },
     // (the carried stand-in's normals pass: the uGap it ran with, -1 with no copies' strip, or null before one ran)
