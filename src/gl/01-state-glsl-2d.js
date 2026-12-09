@@ -869,19 +869,21 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // |uKBandOwn.y| from its centre, less the disc; the other draw's is the rest. A polar ring's (svPolarOwn): the whole
   // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
-  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
+  const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec4 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
-  // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT.xy, 0: none; Inverse.sheetKey's)
+  // (a point's term, Inverse.keyTerm: its weight uKSing[i].z, its radius factor uKSing[i].w (0 or less: no term); its
+  // class modulo the period uKSingT.xy, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT.xy, uKSingT.xy);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
+    if (!(uKSing[i].w > 0.0)) continue;
     vec2 dd = sa - uKSing[i].xy;
     if (tt > 0.0) dd -= uKSingT.xy * floor(dot(dd, uKSingT.xy) / tt + 0.5);
-    D += uKSing[i].z * max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
+    D += uKSing[i].z * max(0.0, log2(uKR.y * uKSing[i].w / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
   vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;

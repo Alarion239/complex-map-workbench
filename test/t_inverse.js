@@ -591,7 +591,7 @@ section('(d) early stop');
       InvPatterns.addStopSet(prep, 0, n);
       if (prep.stopPer.d >= 0) flagged++;
       for (const zm of near) for (const v of [q, CX.scale(q, -1)]) for (const round of [(z) => z, f32]) {
-        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyW, Inverse.perReduce);
+        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyTerm, Inverse.perReduce);
         let lo = Infinity;
         for (let j = 1; j <= n; j++) lo = Math.min(lo, Inverse.sheetKey(prep, round(CX.add(zm, CX.scale(v, j)))));
         cases++; worst = Math.min(worst, lo - lb);
@@ -1690,6 +1690,17 @@ section('sheet key weights');
   // a point's penalty scales with its weight: at w = 0.5 the key is midway between w = 0 and w = 1
   const p0 = C(0.4, -0.2), at = (w) => Inverse.sheetKey(prepOf([Object.assign(C(p0.re, p0.im), { w })]), C(0.45, -0.18));
   check('sheetKey: a point of weight 0.5 adds half its penalty', Math.abs(at(0.5) - (at(0) + at(1)) / 2) < 1e-12 && at(1) - at(0) > 1, [at(0), at(0.5), at(1)]);
+  // a point's radius factor r scales the radius of its disc, not its penalty (#3267): with r = 1 it is the plain key;
+  // a point at distance d keys as one of radius factor 1 at distance d / r; past rs r, or with r <= 0, it adds nothing
+  const rfAt = (r, z = C(0.45, -0.18)) => Inverse.sheetKey(prepOf([Object.assign(C(p0.re, p0.im), r == null ? {} : { r })]), z);
+  const rfPrep = prepOf([]), rfD = Math.hypot(0.05, 0.02), rfZ = (k) => C(p0.re + 0.05 * k, p0.im + 0.02 * k);
+  check('sheetKey: radius factor 1 is the plain key', rfAt(1) === rfAt(null), [rfAt(1), rfAt(null)]);
+  check('sheetKey: a point of radius factor r at d keys its term as one of factor 1 at d / r', Math.abs((rfAt(0.5) - rfAt(0)) - (rfAt(1, rfZ(2)) - rfAt(0, rfZ(2)))) < 1e-12 && rfAt(0.5) > rfAt(0), [rfAt(0.5), rfAt(0), rfAt(1, rfZ(2)), rfAt(0, rfZ(2))]);
+  check('sheetKey: a point adds nothing past rs r, nor with r <= 0 (no log of 0)', rfAt(rfD / rfPrep.rs * 0.99) === rfAt(0) && rfAt(0) === rfAt(-1) && Number.isFinite(rfAt(0)) && rfAt(0) === Inverse.sheetKey(rfPrep, C(0.45, -0.18)), [rfAt(rfD / rfPrep.rs * 0.99), rfAt(0), rfAt(-1)]);
+  check('keyTerm: w max(0, log2(rs r / d)), 0 for r <= 0', Inverse.keyTerm(8, { w: 0.5, r: 0.25 }, 1) === 0.5 && Inverse.keyTerm(8, { r: 0 }, 1e-30) === 0 && Inverse.keyTerm(8, { r: -1 }, 1) === 0 && Inverse.keyTerm(8, {}, 16) === 0, null);
+  // keyClasses keeps the larger weight and the larger radius factor of a class's points
+  const rfKc = Inverse.keyClasses([Object.assign(C(1, 1), { w: 0.4, r: 1 }), Object.assign(C(1, 1 + 1e-9), { w: 1, r: 0.2 })], null);
+  check('keyClasses: one point of a class, with its largest weight and radius factor', rfKc.length === 1 && Inverse.keyW(rfKc[0]) === 1 && Inverse.keyR(rfKc[0]) === 1, rfKc);
   // keyClasses keeps one point of each class modulo the period, with the class's largest weight
   const per = C(0, TAU), kc = Inverse.keyClasses([Object.assign(C(0.5, 1), { w: 0.2 }), Object.assign(C(0.5, 1 + TAU), { w: 0.7 })], per);
   check("keyClasses: one point of the class, the first's place, the class's largest weight", kc.length === 1 && kc[0].re === 0.5 && kc[0].im === 1 && kc[0].w === 0.7, ps(kc));

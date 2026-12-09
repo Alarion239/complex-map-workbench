@@ -975,7 +975,8 @@
   // poles and the glide's poles at t, nearest the window first (at most 4 in all, as Inverse.keySing gives them at
   // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles fade
-  // out by t = 1 (svPolesOn's weight, which an All-at-once span's key gives its own too), where the key meets plane b's
+  // out by t = 1 (svPolesOn's radius factor, which an All-at-once span's key gives its own too), where the key meets
+  // plane b's
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
   function svSheetKeyAt(b, t, src = 0) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);

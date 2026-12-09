@@ -454,11 +454,12 @@ const Inverse = (() => {
     const R = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 2;
     return { R, rs: R / 8 };
   }
-  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p max(0, log2(rs/|z - p|_per)), c the
-  // centre of W (the point nearest the window's centre in front, continuous across W's edges: a distance to W itself
-  // would tie every point inside it and flip sheets along its sides; |z - c| >= dist(z, W), so every lower bound the walk
-  // takes from dist(z, W) stays one). P: the accumulation set and the poles pulled back (keySing), each with its weight
-  // w_p in [0, 1] (keyW: 1 unless keySing gave it another)
+  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p max(0, log2(rs r_p/|z - p|_per)), c
+  // the centre of W (the point nearest the window's centre in front, continuous across W's edges: a distance to W
+  // itself would tie every point inside it and flip sheets along its sides; |z - c| >= dist(z, W), so every lower bound
+  // the walk takes from dist(z, W) stays one). P: the accumulation set and the poles pulled back (keySing), each with
+  // its weight w_p in [0, 1] (keyW: 1 unless keySing gave it another) and its radius factor r_p in [0, 1] (keyR: 1
+  // unless a fading glide's key gave it another; a point with r_p <= 0 adds nothing, keyTerm)
   // (per: the key's period, or null. A chain periodic in z, F(z + per) = F(z), has its points P in classes modulo per,
   // one listed for each; a point's distance to p is then its distance to the nearest point of p's class, so every copy
   // z + k per of a point beside a pole takes the same penalty and the copies rank by their distance to c alone)
@@ -468,8 +469,9 @@ const Inverse = (() => {
     if (!isFin(z)) return Infinity;
     let D = Math.log2(1 + Math.hypot(z.re - (win.x0 + win.x1) / 2, z.im - (win.y0 + win.y1) / 2) / R);
     if (sing) for (const p of sing) {
-      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * Math.max(0, Math.log2(rs) - lam.re / LN2);
-      else D += keyW(p) * Math.max(0, Math.log2(rs / abs(perReduce(sub(z, p), per))));
+      if (!(keyR(p) > 0)) continue;
+      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * Math.max(0, Math.log2(rs * keyR(p)) - lam.re / LN2);
+      else D += keyTerm(rs, p, abs(perReduce(sub(z, p), per)));
     }
     return D;
   }
@@ -499,6 +501,14 @@ const Inverse = (() => {
   }
   // Inverse.keyW(p) -> the weight of the key's point p: p.w, or 1 when it has none
   const keyW = (p) => (p.w === undefined ? 1 : p.w);
+  // Inverse.keyR(p) -> the radius factor of the key's point p: p.r, or 1 when it has none. A glide's own poles fading
+  // out into a plane whose key has none take it (svKeyFade): their term covers the disc of radius rs r_p about each,
+  // which shrinks to the pole, so a sheet changes only where its point lies that near one, and the boundary is the
+  // image of a circle about the pole, out towards the pole's image at infinity (#3267), never a band across the pane
+  const keyR = (p) => (p.r === undefined ? 1 : p.r);
+  // Inverse.keyTerm(rs, p, d) -> the key's term of point p at distance d from it: w_p max(0, log2(rs r_p / d)), 0 where
+  // r_p <= 0 (the GPU's ixSingTerm and preKeyTerm)
+  const keyTerm = (rs, p, d) => { const r = keyR(p); return r > 0 ? keyW(p) * Math.max(0, Math.log2(rs * r / d)) : 0; };
   // Inverse.keyClasses(sing, per) -> sing with one point of each class modulo per (the first, in sing's order, with the
   // largest weight of its class), points within KEY_SAME (1 + |p|) of each other one, in the inverse pass's key and the
   // steps view's alike, so the two order a place's points the same way. A multiple point found by Newton's method settles
@@ -512,7 +522,7 @@ const Inverse = (() => {
     for (const p of sing) {
       const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
       if (j < 0) out.push(p);
-      else if (keyW(p) > keyW(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) });
+      else if (keyW(p) > keyW(out[j]) || keyR(p) > keyR(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: Math.max(keyW(p), keyW(out[j])), r: Math.max(keyR(p), keyR(out[j])) });
     }
     return out;
   }
@@ -1359,9 +1369,10 @@ const Inverse = (() => {
         const T = mobInv(M);                                             // z = T(u)
         if (!isZero(T[2])) {
           const pAcc = div(T[0], T[2]); prep.stopOp = inner;
-          // (pInP: the weight of pAcc in the key's points P, keyW; 0 when it is not one of them)
+          // (pInP: the weight of pAcc in the key's points P, keyW; 0 when it is not one of them, or when its radius
+          // factor is under 1: the bound then leaves its term out, which only weakens it)
           const inP = prep.sing.find((p) => abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
-          prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP ? keyW(inP) : 0 };
+          prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP && keyR(inP) >= 1 ? keyW(inP) : 0 };
         }
       } else if (fam[inner].type === 'add' && powStopSet(prep, pre, affOf, win)) prep.stopOp = inner;
     }
@@ -1837,7 +1848,7 @@ const Inverse = (() => {
     if (!isFin(zm)) return F.type === 'add' || dir * F.S.re > 0 ? lf.D : -Infinity;   // far out: only outward
     if (F.type === 'add') {
       const q = div(F.p, sp.A), qd = C(dir * q.re, dir * q.im);
-      return addStopLB(prep, zm, qd, keyW, perReduce);
+      return addStopLB(prep, zm, qd, keyTerm, perReduce);
     }
     const za = neg(div(sp.B, sp.A));
     let z = add(za, scale(sub(zm, za), Math.exp(dir * F.S.re)));
@@ -1846,7 +1857,7 @@ const Inverse = (() => {
     let lb = Math.log2(1 + rayBoxDist(z, sub(za, z), 1, W) / prep.R);
     for (const p of prep.sing || []) {
       const far = Math.max(abs(sub(z, p)), abs(sub(za, p)));
-      if (far < prep.rs) lb += keyW(p) * Math.log2(prep.rs / far);
+      lb += keyTerm(prep.rs, p, far);
     }
     return lb;
   }
@@ -2253,7 +2264,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, keyR, keyTerm, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
     // enclosures of imageBox
