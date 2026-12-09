@@ -38,7 +38,7 @@ const scene = async (step) => {
 const grab = () => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, out = [];
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = 4 * (y * W + x); out.push(d[i], d[i + 1], d[i + 2]); }
   return out; })()`);
-const parked = async (u, path, x = u) => {
+const parked = async (u, path, x = u, fix = true) => {
   need(await ev(`(__cmwSteps({ park: ${x} }), 1)`), 'the park');
   // (parked mid-glide the thread counts as moving: the frame's record and the settled window instead)
   await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !__cmwClipWin().pending && !!g && g.path === ${JSON.stringify(path)} && Math.abs(g.u - ${u}) < 1e-6; })()` });
@@ -46,7 +46,7 @@ const parked = async (u, path, x = u) => {
   // asks for its meshes' fix-up as it draws them, so until the frame after a grid is built the fix-up asked for is the
   // one without it)
   for (let i = 0; i < 2; i++) {
-    await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
+    await settled({ max: 120000, until: fix ? '__cmwSteps().ready.ready && __cmwSvFixed()' : '__cmwSteps().ready.ready' });
     await settled({ max: 30000 });
   }
   return need(await ev('__cmwSteps().glide.path'), 'the path');
@@ -63,10 +63,14 @@ const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
   const exactPath = await parked(u, 'inverse', x), exact = await grab();
   need(await ev("(__cmwForceForward(['__svGlide']), 1)"), 'the carried meshes');
   const meshPath = await parked(u, 'mesh', x), mesh = await grab(), lp = await ev('__cmwSteps().pre.lp');
-  need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
+  // (the same frame as a glide in motion draws it: no tiling fix-up)
+  need(await ev('(__cmwSteps({ fix: false }), 1)'), 'the frame in motion');
+  const motionPath = await parked(u, 'mesh', x, false), motion = await grab();
+  need(await ev('(__cmwSteps({ fix: true }), __cmwForceForward([]), 1)'), 'the exact pass back');
   const far = (p, q, i) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 6;
   let over = 0, clear = null;
-  for (let i = 0; i < exact.length; i += 3) if (far(exact, mesh, i)) over++;
+  let overM = 0;
+  for (let i = 0; i < exact.length; i += 3) { if (far(exact, mesh, i)) over++; if (far(exact, motion, i)) overM++; }
   if (o.clear) {
     need(await ev("(__cmwSet('alpha', 0), 1)"), 'opacity 0');
     await parked(u, 'inverse', x);
@@ -75,11 +79,13 @@ const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
     clear = 0;
     for (let i = 0; i < exact.length; i += 3) if (far(exact, blank, i) && !far(mesh, blank, i)) clear++;
   }
-  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, over, clear, n, share: +(over / n).toFixed(5), lp, clip: await ev('__cmwClipWin().win') };
+  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, motionPath, over, overM, shareM: +(overM / n).toFixed(5), clear, n, share: +(over / n).toFixed(5), lp, clip: await ev('__cmwClipWin().win') };
   ok(`${name}: the exact frame, then the carried meshes' frame`, exactPath === 'inverse' && meshPath === 'mesh', r);
   if (o.lp) ok(`${name}: the carried meshes' frame draws a log-polar grid`, !!lp && lp.grids >= 1, r);
   if (o.clear) ok(`${name}: the carried meshes' frame leaves clear, where the exact one inks, at most ${MAX_OVER} of the pane's pixels read`, clear <= MAX_OVER * n, r);
   if (graded) ok(`${name}: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
+  ok(`${name}: the same frame in motion drawn by the carried meshes`, motionPath === 'mesh', r);
+  if (graded) ok(`${name}: in motion, within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, overM <= MAX_OVER * n, r);
 };
 await scene({ type: 'root', params: { n: 2, cut: 60 } });
 for (const alpha of [1, 0.85]) {
