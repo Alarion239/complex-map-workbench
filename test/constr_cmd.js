@@ -65,9 +65,13 @@ const quiet = async (cond, ms = 8000) => {
 // (the panes have taken the viewport's size: the page's pane width and height are those of the plot's element, so what the next rows read is laid out;
 // the viewport's own size only guards: `view` returns as soon as the metrics are set)
 const laidOut = (w, h) => `(() => { const r = document.querySelector('#plotL').getBoundingClientRect(), p = __cmwClipWin().pane; return innerWidth === ${w}${h ? ` && innerHeight === ${h}` : ''} && Math.abs(p[0] - r.width) < 1.5 && Math.abs(p[1] - r.height) < 1.5; })()`;
-// (a cool-down before the frame-time rows measure or read: the page's own timers and idle work (link prestarts, warm-ups, debounced saves)
-// are not something it can report as done, so the quiet comes after a floor, which is the time they are given, not a wait for them)
-const cool = (floor) => settled({ floor });
+// (a cool-down before the frame-time rows measure or read: the page's debounced save cannot report that it is done, so
+// the quiet comes after a floor, the time it is given; the warm-up and the links it asks for can: the cool-down also
+// waits until the warm-up's phase reads done with no link pending (__cmwWarm, GLR.pendingLinks). After a 1500 ms floor
+// the warm-up was still in its globe or modes phase in 6 of 10 cool-downs, for another 230-700 ms on lavapipe)
+const WARM_DONE = '(typeof __cmwWarm !== "function" || ["done", "none"].includes(__cmwWarm().phase))'
+  + ' && GLR.pendingLinks === 0';
+const cool = (floor) => settled({ floor, max: 60000, until: WARM_DONE });
 // (a drag starts from a hover: the press needs the pointer to have been there a frame before, as a hand gives it)
 const dragH = async (x0, y0, x1, y1, n, dt) => {
   await move(x0, y0);
