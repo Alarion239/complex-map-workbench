@@ -115,10 +115,10 @@ for (const [show, z0] of [['both', [0.55, 0.3]], ['both', [1.9, 0.45]], ['out', 
 // meshes in the phase of their points) or the final picture, and are drawn (not blank). The points lie off the final
 // picture's edges (the checker's and the sectors'): a glide frame the cost guard draws at half resolution (svHalfOn,
 // steps_glide_half) is the same picture, softer, which reads the same at a point where the colour is smooth but up to
-// half an edge's step off on an edge. A control row checks it: at rest on plane 1, each point's colour is within SMOOTH_TOL
+// half an edge's step off on an edge. A control row checks it: at rest on plane 1, each point's colour is within PIXEL_TOL
 // of the pixels SMOOTH_PX px away from it across, along and diagonally (a half-resolution frame's upsample reads
 // up to about 2.8 px away, diagonally).
-const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX = 900, SMOOTH_TOL = 6, SMOOTH_PX = [1, 2];
+const LATE_LINK_MS = 2500, SWITCH_FRAMES = 40, SWITCH_MS = 60000, SWITCH_REC_MAX = 900, SMOOTH_PX = [1, 2];
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const SWITCH_PTS = [[1.45, 0.4], [-1.5, -0.6], [0.3, -1.4], [1.4, 1.2], [-1.3, 1.3]];
 await installLateLinks(send, LATE_LINK_MS);
@@ -154,9 +154,9 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   // (each point's neighbours SMOOTH_PX px away on plane 1 at rest, across, along and diagonally, in the view's own px: a
   // device px of the screenshot is one of the view's)
   const px1 = 1 / (await ev('__cmwSteps().win[2]')), AROUND = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
-  const near = await pixels(SWITCH_PTS.flatMap(([x, y]) => SMOOTH_PX.flatMap((k) => AROUND.map(([a, b]) => [x + a * k * px1, y + b * k * px1]))));
+  const around = await pixels(SWITCH_PTS.flatMap(([x, y]) => SMOOTH_PX.flatMap((k) => AROUND.map(([a, b]) => [x + a * k * px1, y + b * k * px1]))));
   const per = AROUND.length * SMOOTH_PX.length;
-  const rough = SWITCH_PTS.map((_, k) => Math.max(...near.slice(per * k, per * (k + 1)).map((q) => Math.max(...[0, 1, 2].map((c) => Math.abs(q[c] - finalOut[k][c]))))));
+  const rough = SWITCH_PTS.map((_, k) => Math.max(...around.slice(per * k, per * (k + 1)).map((q) => far(q, finalOut[k]))));
   await parkAt(0);
   const plotOut = await pixels(SWITCH_PTS);
   const blankAt = (f) => f.px.every((p) => !coloured(p));
@@ -169,7 +169,7 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   // (frames: how many were recorded, the first of each, and every frame that is not what it must be)
   info.switch = { phaseOut, finalOut, plotOut, links: await ev('JSON.stringify(window.__lateLinks || null)'), frames: { recorded: seen.length, onZ: onZ.length, pastZ: pastZ.length, firstPastZ: pastZ.slice(0, 3).map(sketch), firstOnZ: sketch(seen[0]), notFinalPastZ: pastZ.filter((f) => !finalAt(f)).slice(0, 6).map(sketch), blankOnZ: onZ.filter(blankAt).length } };
   ok('switch: the links were late (the control: a link reads not complete for a while)', /"early":[1-9]/.test(info.switch.links), info.switch.links);
-  ok(`switch: the points lie off plane 1's edges (each within ${SMOOTH_TOL} of the pixels ${SMOOTH_PX.join(' and ')} px away across, along and diagonally, at rest; the control of the frames below)`, rough.every((r) => r <= SMOOTH_TOL), { rough, finalOut });
+  ok(`switch: the points lie off plane 1's edges (each within ${PIXEL_TOL} of the pixels ${SMOOTH_PX.join(' and ')} px away across, along and diagonally, at rest; the control of the frames below)`, rough.every((r) => r <= PIXEL_TOL), { rough, finalOut });
   ok('switch: plane 1 at rest is plane z\'s Cauchy plot at the points outside the circle', SWITCH_PTS.every((_, k) => !differ(finalOut[k], plotOut[k])), info.switch);
   ok('switch: negative control: those points\' colour before the switch (the stages\' colour) is not the Cauchy colour', SWITCH_PTS.some((_, k) => differ(phaseOut[k], finalOut[k])), info.switch);
   ok('switch: the recorder reads plane 1 as the screenshot does, and tells the late-link stand-in from the final picture (the controls of the frames below)', SWITCH_PTS.every((_, k) => !differ(restOut[k], finalOut[k])) && SWITCH_PTS.some((_, k) => differ(standIn.px[k], restOut[k])) && onZ.length > 0, info.switch.frames);
