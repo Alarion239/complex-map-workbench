@@ -51,7 +51,7 @@ const Region = (() => {
   const longSeg = (a, b) => Object.assign(seg(a, b, 160), { long: true });
   // Unbounded objects reach this many window half-sizes beyond the view.
   const FAR = 220;
-  // SPEC 9.1 (P4), on settle only: with curvesOf(s, win, {reach: 'sphere'}) a long curve also carries c.reach, its ends
+  // SPEC 9.1, on settle only: with curvesOf(s, win, {reach: 'sphere'}) a long curve also carries c.reach, its ends
   // clipped to expandBox(win, REACH) (toward the Riemann sphere's point at infinity); sampleCurve(c, win, {tail}) then
   // continues the geometric tails past the FAR ends toward them, stopping where tail(z) says the CPU stage maps left
   // TAIL_LIM (float32 drops those pieces anyway: z^2, exp). The default ({reach: 'far'}) is today's curve.
@@ -1320,7 +1320,7 @@ const Region = (() => {
       return { lo: Math.min(t1, t2), hi: Math.max(t1, t2) };
     }
     if (pc.t === 'disc') {
-      // projection form (review P1, finding 6): the foot of the perpendicular from c, t_c = <c - z0, q> / |q|^2, and the
+      // projection form: the foot of the perpendicular from c, t_c = <c - z0, q> / |q|^2, and the
       // distance h = |cross(q, c - z0)| / |q| of c from the line; half chord sqrt((r - h)(r + h)) / |q|. The quadratic
       // b^2 - |q|^2 (|z0 - c|^2 - r^2) loses r^2 against |z0 - c|^2 when the line origin is far from the disc (float64:
       // no members at all for |z0 - c| / r ~ 1e8; float32 already at ~1e3). The GLSL shapeClip uses this same form.
@@ -1366,7 +1366,7 @@ const Region = (() => {
     return out;
   }
 
-  // ---------- the Riemann sphere: shapes edited on the globes (panels.md 9.3-9.6, phase P3b) ----------
+  // ---------- the Riemann sphere: shapes edited on the globes (panels.md 9.3-9.6) ----------
   // The conjugate lift of panels.md 9.0: P(z) = (2x, -2y, |z|^2 - 1) / (|z|^2 + 1), 0 at the south pole and infinity
   // at N = (0, 0, 1); seen from outside, the globe keeps the plane's orientation.
   function lift(x, y) {

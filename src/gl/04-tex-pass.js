@@ -5,6 +5,11 @@
   // while reads it back from here (gl.getParameter would wait on the GPU process); a new context's is all channels
   let cmNow = [true, true, true, true];
   function colorMask(r, g, b, a) { cmNow = [!!r, !!g, !!b, !!a]; gl.colorMask(r, g, b, a); }
+  // the scissor box as last set, likewise: every pass sets it through setScissor, and scissorBox() reads it (a read of
+  // SCISSOR_BOX waits for the GPU process too, #3183); the box a context starts with is read from GL once (scissorNow null)
+  let scissorNow = null;
+  function setScissor(x, y, w, h) { scissorNow = [x, y, w, h]; gl.scissor(x, y, w, h); }
+  const scissorBox = () => scissorNow || (scissorNow = Array.from(gl.getParameter(gl.SCISSOR_BOX)));
   const RT_ZERO = new Float32Array(4);
   // draw() drawn into tex (W x H, its storage given) through rtFbo: blending, depth, culling and the scissor are off for
   // it and every channel is written, whatever write mask is set (a pass of the relief's layers writes depth alone, and a

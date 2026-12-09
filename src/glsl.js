@@ -845,7 +845,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
             // a constant exponent without a shared number: its kind, and an integer's value, go into the program key
             // (baked; Expr.compile takes constants at their principal value whatever the cut), so only the branch of
             // cx_powk that it takes is compiled. Direct3D's FXC inlines all three branches at every call
-            // site and unrolls cx_ipow32's 32 rounds: 0.5 to 1.4 s of compile per power (sound/impl/CUSTOM-PLAN.md P1).
+            // site and unrolls cx_ipow32's 32 rounds: 0.5 to 1.4 s of compile per power.
             // (Measured on Iris Xe, D3D11, 16 call sites in one program: cx_powk 6.8 to 16 s, cx_ipow32 alone 0.15 to
             // 0.45 s, cpowr or cx_powg alone 0.6 to 2.2 s, so the cost is the three branches together. cx_ipow32 keeps
             // its constant-bound loop: the same rounds with the test at the end of the loop took 0.9 to 2.1 s.)
@@ -1643,7 +1643,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const ck = subs.map(({ Q, pl }) => cutKindOf(Q, pl));
     // (own1: the path answers t >= 1 with the map itself, so it takes no t = 1 shortcut and chainAt no copy of it
     // without one: the loop on a uniform trip count is written twice, in the map and the path; a third copy made
-    // Metal's compiler run it wrong, #1911)
+    // Metal's compiler run it wrong)
     return {
       sig: ['custom', 'repeat', subs.map(({ pl }) => pl.sig)], pre, f, h, own1: true,
       cutF: ck.some((c) => c.fo), cutH: ck.some((c) => c.ho) || subs.some(({ pl }) => !!pl.hc),
