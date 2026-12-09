@@ -9,7 +9,9 @@
 //   (__cmwLandCarry().cull, at least one piece tested) and GLR.landCull() reads that frame's pieces back, each flag the
 //   float64 test's;
 // - let go, the glide uses no program for the first time in its moving frames (GLR._lwLog, each program's first use,
-//   with whether the view was moving then: none moving).
+//   with whether the view was moving then: none moving). A regression guard: where links are not parallel (llvmpipe)
+//   the warm frame links the cull's passes at their first draw whether or not svWarmLand waits for them, so the row
+//   holds there without the wait too; the wait counts where links are parallel and still pending at the warm.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
