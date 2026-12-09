@@ -26,22 +26,27 @@
   // its triangle, which is off by up to |f''| h^2 / (8 |f'|) (h the triangle's source edge); where two sheets' keys nearly
   // tie (two points at nearly the same distance from the key's centre, #3250), that error orders them wrongly along the
   // triangles' edges. vWc, the triangle's places interpolated, is the pixel's own place w exactly (the position is
-  // linear in it), so p is moved by NEWTON_N Newton steps on the map, p += J^-1 (w - f(p)), J f's own Jacobian by forward
-  // differences half a pixel's source size long (shorter ones lose to float32's cancellation; the triangle's own linear
-  // map, a chord, converges too slowly in the stretched cells far from the window). A step is taken only where it lowers
-  // the residual, and p is kept in the triangle's source cell dilated by one cell (vCell), so it cannot reach another
-  // sheet's points (uKRes.z 1: none, a test hook's). The residual left is under half a pixel on #3250's scene, [z^5 + z, Cayley], at x1/4, x1 and x4
+  // linear in it), so p is moved by at most NEWTON_N Newton steps on the map, p += J^-1 (w - f(p)), J f's own Jacobian by
+  // forward differences nh long, half a pixel's source size (shorter ones lose to float32's cancellation; the triangle's
+  // own linear map, a chord, converges too slowly in the stretched cells far from the window). nh and npx, a pixel's size
+  // in w, are taken at the top of main, before any discard: a quad's derivatives are undefined once one of its fragments
+  // is discarded. The steps stop once the residual is under NEWTON_TOL px. A step is taken only where it lowers the
+  // residual, else its half once. p is kept in the triangle's source cell dilated by one cell (vCell), so a step does not
+  // run off to a far sheet's points; at a fold, where two sheets meet within the cell, it may land on the other's, whose key
+  // there is the same (the keys are continuous). uKRes.z 1: no correction, a test hook's. The residual left is under half
+  // a pixel on #3250's scene, [z^5 + z, Cayley], at x1/4, x1 and x4
   const CARRY_NEWTON = `in vec2 vWc; flat in vec4 vCell;
-const int NEWTON_N = 2;
-vec2 carryNewton(vec2 p) {
+const int NEWTON_N = 2; const float NEWTON_TOL = 0.05;
+vec2 carryNewton(vec2 p, float nh, float npx) {
   if (uKRes.z != 0) return p;
   vec2 d = vCell.zw - vCell.xy, lo = vCell.xy - d, hi = vCell.zw + d, r = vWc - mapPoint(p);
-  float h = 0.5 * max(length(dFdx(p)) + length(dFdy(p)), 1e-20);
   for (int i = 0; i < NEWTON_N; i++) {
-    vec2 f = vWc - r, jx = (mapPoint(p + vec2(h, 0.0)) - f) / h, jy = (mapPoint(p + vec2(0.0, h)) - f) / h;
+    if (length(r) < NEWTON_TOL * npx) break;
+    vec2 f = vWc - r, jx = (mapPoint(p + vec2(nh, 0.0)) - f) / nh, jy = (mapPoint(p + vec2(0.0, nh)) - f) / nh;
     vec2 ab = vec2(r.x * jy.y - r.y * jy.x, jx.x * r.y - jx.y * r.x) / (jx.x * jy.y - jx.y * jy.x);
     if (!cfin(ab)) break;
     vec2 q = clamp(p + ab, lo, hi), rq = vWc - mapPoint(q);
+    if (!(cfin(rq) && length(rq) < length(r))) { q = clamp(p + 0.5 * ab, lo, hi); rq = vWc - mapPoint(q); }
     if (!(cfin(rq) && length(rq) < length(r))) break;
     p = q; r = rq;
   }
@@ -53,8 +58,8 @@ uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;'
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 ${nc ? CARRY_NEWTON : ''}void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid || nc ? '  {\n  vec2 sa = ' + (nc ? `carryNewton(${centroid ? 'vPk' : 'vP'})` : 'vPk') + ';\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid || nc ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${nc ? `  float nh = 0.5 * max(length(dFdx(${centroid ? 'vPk' : 'vP'})) + length(dFdy(${centroid ? 'vPk' : 'vP'})), 1e-20), npx = max(length(dFdx(vWc)), length(dFdy(vWc)));\n` : ''}${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
+${key ? (centroid || nc ? '  {\n  vec2 sa = ' + (nc ? `carryNewton(${centroid ? 'vPk' : 'vP'}, nh, npx)` : 'vPk') + ';\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid || nc ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }

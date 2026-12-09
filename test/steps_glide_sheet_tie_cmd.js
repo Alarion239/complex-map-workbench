@@ -12,7 +12,8 @@
 // their least distance apart. At CHECK pixels a row a seeding of 2 SEED x 2 SEED finds no other point. The points are
 // ordered by the key, KEY_STEPS ln(1 + log2(1 + |z - c| / R)) (the meshes' own, __cmwSvKey). A pixel is an either pixel
 // where the front two keys are within KEY_Q steps (the depth's quantisation and its float32 error) plus the key gap's
-// change over RES_PX px (the correction's residual): there either point is right. The frame's colour at a pixel tells
+// change over RES_PX + SAMPLE_PX px (the correction's residual, and the multisampled frame's samples, up to half a pixel
+// from its centre, whose resolve may take the other side's colour): there either point is right. The frame's colour at a pixel tells
 // which point it shows (the colour of each argument, read off plane z at rest on a ring about 0; a pixel within MATCH
 // of none is not read, and one whose point's colour is within LEVELS of the front's tells nothing):
 // - control: the glide's frame is the carried meshes', at x X; the twin finds NROOTS points at every pixel and the
@@ -29,6 +30,11 @@
 //   error). Places within RAG_EDGE px of the pane's edge, or where the two points are within NEAR of each other (by a
 //   branch point), are left out;
 // - with the correction off, wrong pixels at x1/4 and x1, and a ragged boundary at x1: the rows above see the fault.
+// A fold: on the x1 page a critical value of the frame's map in view (F'(z) = 0, Newton's method from a SEED x SEED grid),
+// and a page of its own at x4 centred on it, where two of the pixel's points meet and the correction's clamp to the cell
+// may land on the other's: control, the fold is in view (two points within FOLD_SEP of each other at a pixel read, the
+// pane's centre row read too), and
+// every pixel read shows the front point, as above.
 // Where the programs with the correction (regionKC) and without (the cut's fill, regionKSCpt: its points' w is their
 // centre's sheet's) meet: Square root and its sheets, z^5 + z put first, Everywhere, parked half-way through the cut's
 // glide (the carried meshes draw it, the fill from its point pass), bare. The frame with the correction and without:
@@ -40,10 +46,11 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-// (zoom, the view's centre, and the rows the frame with the correction off fails there: the wrong pixels', the boundary's)
-const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true }], [4, -0.45, 1.75, {}]];
+// (zoom, the view's centre, and the rows the frame with the correction off fails there: the wrong pixels', the boundary's;
+// findFold: the page a critical value in view is found on, which a page of its own at x4 is centred on, fold)
+const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true }], [4, -0.45, 1.75, {}]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
-const KEY_Q = 1, RES_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05;
+const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -78,6 +85,23 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await settled({ max: 180000, until: 'window.__tie.done', only: true });
   await sleep(300); await settled({ max: 180000, until: drawn });
   const rec = await ev('(() => { const g = __cmwSteps().glide; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b }; })()');
+  // (on the x1 page: a critical value of the frame's map in view, nearest the pane's centre, for the fold's page:
+  // F'(z) = 0 by Newton's method from a SEED x SEED grid, F' and F'' by central differences)
+  if (bites.findFold) {
+    const fw = await ev(`(() => { const F = __cmwSteps().glideMap, v = __cmwSteps().win, c = document.getElementById('canvasL'), hw = c.clientWidth / 2 / v[2], hh = c.clientHeight / 2 / v[2];
+      const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+      const d1 = (z, e = 1e-5) => { const p = F(z[0] + e, z[1]), m = F(z[0] - e, z[1]); return [(p[0] - m[0]) / (2 * e), (p[1] - m[1]) / (2 * e)]; };
+      const d2 = (z, e = 1e-3) => { const p = d1([z[0] + e, z[1]]), m = d1([z[0] - e, z[1]]); return [(p[0] - m[0]) / (2 * e), (p[1] - m[1]) / (2 * e)]; };
+      let best = null;
+      for (let i = 0; i < ${SEED}; i++) for (let j = 0; j < ${SEED}; j++) { let z = [-3 + 6 * (i + 0.5) / ${SEED}, -3 + 6 * (j + 0.5) / ${SEED}];
+        for (let k = 0; k < 40 && z.every(Number.isFinite); k++) { const s2 = div(d1(z), d2(z)); z = [z[0] - s2[0], z[1] - s2[1]]; }
+        const g = d1(z); if (!z.every(Number.isFinite) || Math.hypot(g[0], g[1]) > 1e-6) continue;
+        const w = F(z[0], z[1]), off = Math.max(Math.abs(w[0] - v[0]) / hw, Math.abs(w[1] - v[1]) / hh);
+        if (off < 0.6 && (!best || off < best.off)) best = { w, z, off }; }
+      return best; })()`);
+    info.foldAt = fw;
+    if (fw) ZOOMS.push([4, fw.w[0], fw.w[1], { fold: true }]);
+  }
   // (the frame as drawn, then with the correction off: the glide stays frozen, each drawn again)
   const grab = `(() => { const c = document.getElementById('canvasL'); window.__imgs.push(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); return window.__imgs.length; })()`;
   await ev('window.__imgs = [], 1'); await ev(grab);
@@ -109,7 +133,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     const col = (im, px, py) => { const i = 4 * (py * W + px); return [im[i], im[i + 1], im[i + 2]]; };
     const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
     const reading = () => ({ read: 0, wrong: 0, either: 0, unmatched: 0, alike: 0, holes: 0, rag: 0, ragN: 0, wrongAt: [], holeAt: [], ragAt: [] });
-    const out = { rows: 0, short: 0, extra: 0, cross: 0, eitherPx: 0, on: reading(), off: reading() };
+    const out = { rows: 0, short: 0, extra: 0, cross: 0, eitherPx: 0, minSep: Infinity, on: reading(), off: reading() };
     // (continuation: the points at the step's end from those at its start, halving the step until each moves less than a
     // third of the points' least distance apart and all stay distinct)
     const sep = (L) => { let m = Infinity; for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) m = Math.min(m, Math.hypot(L[i][0] - L[j][0], L[i][1] - L[j][1])); return m; };
@@ -170,9 +194,10 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
       if (rows.length !== W) return true;
       // (each pixel's front two points by the key, whether it is an either pixel, and the points' colours)
       const two = rows.map((L) => { const o = L.map((z, i) => i).sort((i, j) => KEY(L[i]) - KEY(L[j])); return [o[0], o[1]]; });
-      const either = rows.map((L, q) => { const [f, g] = two[q], ga = KG(L[f]), gb = KG(L[g]); return KEY(L[g]) - KEY(L[f]) < ${KEY_Q} + ${RES_PX} * Math.hypot(gb[0] - ga[0], gb[1] - ga[1]); });
+      const either = rows.map((L, q) => { const [f, g] = two[q], ga = KG(L[f]), gb = KG(L[g]); return KEY(L[g]) - KEY(L[f]) < ${KEY_Q} + (${RES_PX} + ${SAMPLE_PX}) * Math.hypot(gb[0] - ga[0], gb[1] - ga[1]); });
       const cols = rows.map((L) => L.map((z) => window.__argCol(z)));
       out.eitherPx += either.filter(Boolean).length;
+      for (const L of rows) out.minSep = Math.min(out.minSep, sep(L));
       ['on', 'off'].forEach((tag, k) => {
         const im = imgs[k], o = out[tag];
         for (let q = 0; q < W; q++) {
@@ -185,7 +210,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
           if (bi === g && either[q]) { o.either++; continue; }
           // (a point TIE_GAP steps or more behind the front one is no near-tie's: the front sheet has a hole there)
           if (KEY(rows[q][bi]) - KEY(rows[q][f]) >= ${TIE_GAP}) { o.holes++; if (o.holeAt.length < 8) o.holeAt.push([q, py, +(KEY(rows[q][bi]) - KEY(rows[q][f])).toFixed(1)]); continue; }
-          o.wrong++; if (o.wrongAt.length < 8) o.wrongAt.push([q, py, +(KEY(rows[q][bi]) - KEY(rows[q][f])).toFixed(1)]);
+          o.wrong++; if (o.wrongAt.length < 8) { const ga = KG(rows[q][f]), gb = KG(rows[q][g]); o.wrongAt.push([q, py, +(KEY(rows[q][bi]) - KEY(rows[q][f])).toFixed(1), bi === g, +Math.hypot(gb[0] - ga[0], gb[1] - ga[1]).toFixed(2)]); }
         }
       });
       // (the places along the row where the front point changes to one LEVELS apart in colour: the boundary's raggedness about each)
@@ -208,14 +233,19 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     window.__twin = { H, row, end: () => out };
     return 1; })()`);
   const TH = await ev('window.__twin.H');
-  for (let py = ROW_STEP >> 1; py < TH; py += ROW_STEP) if (!(await ev(`window.__twin.row(${py})`))) break;
+  // (the fold's page reads the pane's centre row too, where its critical value lies)
+  const PYS = [];
+  for (let py = ROW_STEP >> 1; py < TH; py += ROW_STEP) PYS.push(py);
+  if (bites.fold) { PYS.push(TH >> 1); PYS.sort((a, b) => a - b); }
+  for (const py of PYS) if (!(await ev(`window.__twin.row(${py})`))) break;
   const k = await ev('window.__twin.end()');
-  const r = info[`x${zoom}`] = Object.assign({ rec }, k);
-  ok(`x${zoom}: control: the frame is the carried meshes' at x ${X}; the twin finds ${NROOTS} points at every pixel and the check no more; at least ${MIN_CROSS} places where the front point changes`, rec.path === 'mesh' && Math.abs(rec.x - X) < 0.002 && k.short === 0 && k.extra === 0 && k.cross >= MIN_CROSS, r);
-  ok(`x${zoom}: every pixel read shows the twin's front point, or either front point within the key's band (at most ${WRONG_MAX} not)`, k.on.wrong <= WRONG_MAX, r);
-  ok(`x${zoom}: the boundary is smooth: within ${RAG_PX} px of a quadratic over ${2 * RAG_HALF + 1} px along it, at every place`, k.on.ragN > 0 && k.on.rag <= RAG_PX, r);
-  if (bites.wrong) ok(`x${zoom}: control: with the correction off the frame has wrong pixels (the row above sees the fault)`, k.off.wrong > WRONG_MAX, r);
-  if (bites.rag) ok(`x${zoom}: control: with the correction off the boundary is ragged (the row above sees the fault)`, k.off.rag > RAG_PX, r);
+  const tag = `x${zoom}${bites.fold ? ' fold' : ''}`, r = info[tag] = Object.assign({ rec }, k);
+  ok(`${tag}: control: the frame is the carried meshes' at x ${X}; the twin finds ${NROOTS} points at every pixel and the check no more; at least ${MIN_CROSS} places where the front point changes`, rec.path === 'mesh' && Math.abs(rec.x - X) < 0.002 && k.short === 0 && k.extra === 0 && (bites.fold || k.cross >= MIN_CROSS), r);
+  ok(`${tag}: every pixel read shows the twin's front point, or either front point within the key's band (at most ${WRONG_MAX} not)`, k.on.wrong <= WRONG_MAX, r);
+  if (!bites.fold) ok(`${tag}: the boundary is smooth: within ${RAG_PX} px of a quadratic over ${2 * RAG_HALF + 1} px along it, at every place`, k.on.ragN > 0 && k.on.rag <= RAG_PX, r);
+  if (bites.wrong) ok(`${tag}: control: with the correction off the frame has wrong pixels (the row above sees the fault)`, k.off.wrong > WRONG_MAX, r);
+  if (bites.rag) ok(`${tag}: control: with the correction off the boundary is ragged (the row above sees the fault)`, k.off.rag > RAG_PX, r);
+  if (bites.fold) ok(`${tag}: control: the fold is in view (two of a pixel's points within ${FOLD_SEP} of each other)`, k.minSep < FOLD_SEP, r);
 }
 // the seam between the corrected programs and the cut's fill
 {
@@ -244,4 +274,5 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   ok('seam: control: the carried meshes draw the frame parked in the cut\'s glide, its fill from its point pass in both frames', path === 'mesh' && fill >= 2, r);
   ok(`seam: no gap opens where the corrected triangles meet the cut's fill, and the frames with and without the correction differ in at most ${SEAM_MAX * 100} % of the pane`, k.newBare === 0 && k.share <= SEAM_MAX, r);
 }
+ok('fold: a critical value of the frame\'s map lies in the x1 view (the fold\'s page is centred on it)', !!info.foldAt, info.foldAt);
 return { pass: fails.length === 0, fails, info };
