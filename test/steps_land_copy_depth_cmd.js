@@ -26,7 +26,7 @@
 // - u = 1/4 at s SCALE with the unit level on (the plane h(|F| = 1), drawn after the relief), the copies' alpha set to
 //   LEVEL_ALPHA (glideFade; their depth pass runs): where the level shows (the frames with and without it, no copies,
 //   more than LEVEL_SHOWS apart), it shows through the copies as through their alpha, its part of each channel moved
-//   by at most LEVEL_TOL, the most a copy at that alpha moves a channel (a copy's depth, at any alpha, hid it: #3302);
+//   by at most LEVEL_TOL, the most a copy at that alpha moves a channel (a copy's depth, drawn before it, would hide it at any alpha: #3302);
 // - u = U_FIRST, a frame just past the glide's start, its copies at alpha 1.2e-7 (a glide's first moved frame has
 //   them at about 5e-11, #3262): no fading copy is drawn, so neither of their passes runs.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.

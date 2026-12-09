@@ -1054,8 +1054,8 @@
     };
     // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, last,
     // after the plate's marks and outlines, the unit level and the probe needle, so that the copies' depth hides none of
-    // them and they show through a copy as through its alpha (one in front of a copy is under its blend, a channel
-    // moved by at most 255 alpha); seen from below, where the plate is in front, at once)
+    // them and they show through a copy as through its alpha (a level or needle, in front of a copy or behind it, is
+    // under its blend, a channel moved by at most 255 alpha); seen from below, where the plate is in front, at once)
     let fadeCopies = null;
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
