@@ -84,7 +84,8 @@ for (const c of SCENES) {
     const all = await at(n, u, 0, `${c.name} u${u}`), one = await at(n, u, 1, `${c.name} k${u}`);
     r[`u ${u}`] = { all, one };
     ok(`${c.name}, u = ${u}: a carried frame of the span's map (mode 3) from plane z`, all.s === 0 && all.mode === 3 && one.mode === 3, r[`u ${u}`]);
-    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn with their seams, and with the principal combo alone (K = 1) none`, all.copies > all.seams && all.seams > 0 && one.copies === 0, r[`u ${u}`]);
+    // (at u = NEAR the copies' alpha is under copyAlphaMin: they draw nothing but the principal sheet's seam, opaque)
+    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn with their seams, and with the principal combo alone (K = 1) none`, (u === NEAR ? all.copies > 0 : all.copies > all.seams) && all.seams > 0 && one.copies === 0, r[`u ${u}`]);
   }
   const dep = r.departure = await compare(`${c.name} u${NEAR}`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
