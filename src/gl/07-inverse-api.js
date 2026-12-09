@@ -959,7 +959,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxStopOp', d.stopOp);
     u1i(P, 'uIxSecOp', d.secOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
-    if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
+    if (P.loc.uIxStopT) {
+      const t = d.stopT, h0 = uHeld(P, 'uIxStopT', 4, t[0], t[1], t[2], t[3]);
+      const h1 = uHeld(P, 'uIxStopT[1]', 4, t[4], t[5], t[6], t[7]);
+      if (!h0 || !h1) gl.uniform4fv(P.loc.uIxStopT, t);
+    }
     u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);
