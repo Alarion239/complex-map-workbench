@@ -10,8 +10,10 @@
 //   wider, and at scale 90 under the band a pixel in places), the rows next to the axis lie within the band and swap,
 //   as the float64 order swaps them: in EX_COLS of the swapped columns, spread over them, the float64 order
 //   (Inverse.order of the roots the glide's H gives each row's point, sides told by the front root nearest to that of
-//   the rows 7 above and 7 below, the frame's own) puts the same side in front as the frame in all 11 rows. At u 0.778
-//   and scale 90, besides, at most SWAP_SHARE of the columns swap, a row each side.
+//   the rows 7 above and 7 below, the frame's own) puts the same side in front as the frame in all 11 rows, the widest
+//   swap among them. And the swaps are bounded: each swapped column swaps one block mirrored about the axis (the picture
+//   is symmetric about it), k rows each side (k counted to 6, the window's edge); at most a frame's share of the columns
+//   read swap, and at most its count of columns swap more than 2 rows each side (CASES: what was measured, with a margin).
 // - the symmetric ties: z^2 and z^3 about 0 at rest on plane 1, colour from z (carry_kit's openSteps): the sheets' keys
 //   are equal, so the tie rule decides the front at every pixel. The frame is smooth (carry_kit's rough(): at most
 //   SMOOTH_MAX of its points rough) and has at most SPECKS_MAX specks (carry_kit's specks()).
@@ -20,10 +22,15 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, toPlane, rough, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-// the crossing's frames: the glide's place (u of step 3), the view's scale (px a unit), and the rows' test: none swapped,
-// or swaps as float64's (with at most SWAP_SHARE of the columns, a row each side, for 'share')
-const CASES = [[2.778, 90, 'share'], [2.778, 180, 'none'], [2.778, 360, 'none'], [2.8, 90, 'f64'], [2.8, 180, 'f64']];
-const SWAP_SHARE = 0.15;
+// the crossing's frames: the glide's place (u of step 3), the view's scale (px a unit), and its swaps: none, or float64's
+// with at most the share of the columns read swapped and the count of them swapping more than 2 rows each side. Measured
+// (lavapipe): u 0.778, scale 90: 45 of 416 columns, all 1 row; u 0.8, scale 90: 129 of 415, 14 of them 3 to 6 or more rows
+// (Re w -4.96 to -4.85, where the key difference's gradient across the axis nearly vanishes); u 0.8, scale 180: 99 of 403,
+// all 1 row
+const CASES = [
+  [2.778, 90, { share: 0.15, wide: 0 }], [2.778, 180, null], [2.778, 360, null],
+  [2.8, 90, { share: 0.4, wide: 20 }], [2.8, 180, { share: 0.33, wide: 0 }],
+];
 const EX_COLS = 8;                 // the swapped columns compared with the float64 order
 const AXIS_SEP = 60;               // the least largest channel difference of a column's two sides
 const MIN_COLS = 100;              // the columns each scale must read
@@ -54,28 +61,39 @@ const count = () => ev(`(() => {
     const first = s.indexOf('B'), flips = (s.match(/AB|BA/g) || []).length;
     let w = 0; for (let j = 0; j < s.length; j++) if ((j < first && s[j] !== 'A') || (j >= first && s[j] !== 'B')) w++;
     w += Math.max(0, flips - 1);
-    if (w) ex.push({ x, s });
+    // (k: the rows swapped each side, for a block mirrored about the axis: rows y0 - 1 - j and y0 + j are mirror images; 0
+    // for any other shape)
+    let k = 0;
+    for (let n = 1; n <= 6 && !k; n++) {
+      const m = Math.min(n, 5), blk = 'A'.repeat(5 - m) + 'B'.repeat(m) + 'A'.repeat(m) + 'B'.repeat(5 - m) + (n === 6 ? 'A' : 'B');
+      if (s === blk) k = n;
+    }
+    if (w) ex.push({ x, s, k });
     wrong += w;
   }
   const step = Math.max(1, Math.ceil(ex.length / ${EX_COLS}));
-  return { y0, cols, wrong, swapped: ex.length, ex: ex.filter((e, i) => i % step === 0) };
+  const widest = ex.reduce((a, e) => (!a || e.k > a.k ? e : a), null);
+  const pick = ex.filter((e, i) => i % step === 0);
+  if (widest && !pick.includes(widest)) pick.push(widest);
+  const odd = ex.filter((e) => !e.k).length, wide = ex.filter((e) => e.k > 2).length;
+  return { y0, cols, wrong, swapped: ex.length, odd, wide, maxK: widest ? widest.k : 0, ex: pick };
 })()`);
 info.crossing = {};
-for (const [x, s, test] of CASES) {
+for (const [x, s, cap] of CASES) {
   const at = `u ${(x - 2).toFixed(3)}, scale ${s}`;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`); await settled({});
   await ev(`__cmwSteps({ span: null, order: 'step', park: ${x} }), 1`);
   await settled({ max: GLIDE_WAIT, until: DRAWN });
   const r = info.crossing[at] = await count();
   ok(`${at}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
-  if (test === 'none') {
+  if (!cap) {
     ok(`${at}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
     continue;
   }
-  if (test === 'share') {
-    const rowEach = r.ex.every((e) => /^A+BAB+$/.test(e.s));
-    ok(`${at}: at most ${SWAP_SHARE * 100} % of the columns swap, a row each side of the axis`, r.wrong <= 2 * SWAP_SHARE * r.cols && rowEach, r);
-  }
+  const tally = { cols: r.cols, swapped: r.swapped, odd: r.odd, wide: r.wide, maxK: r.maxK };
+  ok(`${at}: every swapped column swaps one block mirrored about the axis`, r.odd === 0, tally);
+  ok(`${at}: at most ${cap.share * 100} % of the columns read swap`, r.swapped <= cap.share * r.cols, tally);
+  ok(`${at}: at most ${cap.wide} columns swap more than 2 rows each side`, r.wide <= cap.wide, tally);
   // (the float64 front at a pixel: the glide's H solved by Newton from a 24 x 24 grid of seeds over [-0.6, 0.6]^2, steps
   // capped at a fifth of |z| + 0.05, roots kept where H gives w back within 1e-10, ordered by Inverse.order on g.key)
   r.f64 = await ev(`((ex, y0) => {
