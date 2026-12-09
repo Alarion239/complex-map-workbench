@@ -28,7 +28,7 @@ const spins = (c) => Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_EN
 // a fixed step, one per frame whatever its length
 const oldStep = (c) => { c.yaw += c.vyaw; c.pitch = Math.max(PMIN, Math.min(88 * DEG, c.pitch + c.vpitch)); c.vyaw *= 0.9; c.vpitch *= 0.9; };
 
-// 1. one step is a fixed step, bit for bit, through a whole spin
+// 1. spinStep of one step turns as the fixed step does, bit for bit, through a whole spin
 for (const [vy, vp] of [[0.022, 0], [-0.0366, 0.004], [0.3, -0.2], [0.0005, 0.02], [-0.05, 1.2], [0.01, -1.2]]) {
   const a = cam({ vyaw: vy, vpitch: vp }), b = cam({ vyaw: vy, vpitch: vp });
   let same = true, frames = 0;
