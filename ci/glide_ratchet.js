@@ -21,9 +21,12 @@
 // either way fails (the clock did not hold).
 // A pass the entry lacks is a rise from 0. The entry is the renderer's (keyed by the WebGL renderer's name; a renderer
 // with no entry fails, and one that could not be read never gets one).
-//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check]
+//   node ci/glide_ratchet.js run [--dist DIR | --url URL] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE]
 //                                 measure (a built dist/: python3 build.py; the default is this checkout's) and write
-//                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise)
+//                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise);
+//                                 --prep-log: also write, per scene, each measured frame's carried-colour layers as the GL
+//                                 layer was asked for them, and what changed from the frame before (prepLog), to FILE;
+//                                 the counts are the same with it or without it
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
@@ -65,6 +68,43 @@ function summarize(frames) {
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
   for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
   return m;
+}
+
+// the frames of a scene with WORK's why lists -> the prep log: { frames, prepFrames, prepCalls, changes: [{ i, prep, pre,
+// stand, changed }] } for each frame whose layers differ from the frame before's (the first frame is listed whole).
+// A frame's layers: each carryPrep's mesh with the state it was asked with (prep: 'm<id> n<points> L<l> ...: <what it
+// chose>, <draws> draws'), the meshes drawn pre-mapped (pre) and the stand-ins looked up (stand). changed says how:
+// a mesh prepared that was drawn pre-mapped the frame before (was pre), or not drawn at all (new), a mesh no longer
+// prepared (now pre, or gone), a mesh prepared again in the same frame (its layers retried), a field of its state, or a mesh drawn
+// pre-mapped that was not drawn the frame before (pre, new) or is no longer drawn (pre, gone)
+function prepLog(frames) {
+  const field = (e) => `L${e.L}${e.peel ? ' peel' : ''}${e.skip ? ' skip' : ''}${e.sc ? ` sc${e.sc}` : ''}${e.depth ? ` ${e.depth}` : ''}: ${e.got}`;
+  const out = { frames: frames.length, prepFrames: 0, prepCalls: 0, changes: [] };
+  let prev = null;
+  frames.forEach((fr, i) => {
+    const w = fr.why || [], preps = w.filter((e) => e.k === 'prep'), pres = w.filter((e) => e.k === 'pre');
+    if (preps.length) { out.prepFrames++; out.prepCalls += preps.length; }
+    const now = new Map(), times = new Map();
+    for (const e of preps) { times.set(e.m, (times.get(e.m) || 0) + 1); if (!now.has(e.m)) now.set(e.m, field(e)); }
+    const preNow = new Set(pres.map((e) => e.m));
+    const sig = JSON.stringify([[...now], [...times].filter(([, t]) => t > 1), [...preNow].sort()]);
+    if (prev && sig === prev.sig) return;
+    const changed = [];
+    if (prev) {
+      for (const [m, f] of now) {
+        if (!prev.now.has(m)) changed.push(`+m${m} ${prev.pre.has(m) ? 'was pre' : 'new'}`);
+        else if (prev.now.get(m) !== f) changed.push(`m${m} ${prev.now.get(m)} -> ${f}`);
+      }
+      for (const m of prev.now.keys()) if (!now.has(m)) changed.push(`-m${m} ${preNow.has(m) ? 'now pre' : 'gone'}`);
+      for (const [m, t] of times) if (t > 1 && (prev.times.get(m) || 0) !== t) changed.push(`m${m} prepared ${t} times`);
+      for (const m of preNow) if (!prev.pre.has(m) && !prev.now.has(m)) changed.push(`+m${m} pre, new`);
+      for (const m of prev.pre) if (!preNow.has(m) && !now.has(m)) changed.push(`-m${m} pre, gone`);
+    }
+    out.changes.push({ i, prep: preps.map((e) => `m${e.m} n${e.n} ${field(e)}, ${e.draws} draws`),
+      pre: pres.map((e) => `m${e.m}${e.drawn ? '' : ' (not drawn)'}`), stand: w.filter((e) => e.k === 'stand').map((e) => `b${e.b} ${e.got}`), changed });
+    prev = { sig, now, times, pre: preNow };
+  });
+  return out;
 }
 
 // a scene's gated metrics (a pass: when it makes a draw)
@@ -195,11 +235,12 @@ async function measure(o) {
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
         await B.ev('__gw.passes()');
-        await B.ev(`__gw.start(() => ${P.MOVING})`);
+        await B.ev(`__gw.start(() => ${P.MOVING}, { why: ${!!o.prepLog} })`);
         for (let i = 0; i < REPS; i++) { await glide('last'); await glide(0); }
         const frames = await B.ev('__gw.stop()');
         await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
         res.scenes[key] = summarize(frames);
+        if (o.prepLog) o.prepLog[key] = prepLog(frames);
         const m = res.scenes[key];
         console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {
@@ -220,7 +261,14 @@ async function main(argv) {
   const base = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : { renderers: {} };
   if (mode === 'run') {
     const scenes = opt('scenes', SCENES.join(',')).split(',');
-    const res = await measure({ dist: opt('dist', null), url: opt('url', null), scenes });
+    const logFile = opt('prep-log', null), log = logFile ? {} : null;
+    const res = await measure({ dist: opt('dist', null), url: opt('url', null), scenes, prepLog: log });
+    if (logFile) {
+      fs.mkdirSync(path.dirname(path.resolve(logFile)), { recursive: true });
+      fs.writeFileSync(logFile, JSON.stringify({ renderer: res.renderer, commit: res.commit, scenes: log }, null, 1) + '\n');
+      for (const [k, l] of Object.entries(log)) console.log(`${k}: carryPrep in ${l.prepFrames} of ${l.frames} frames (${l.prepCalls} calls), ${l.changes.length} changes of layers`);
+      console.log(`prep log: ${logFile}`);
+    }
     const out = opt('out', path.join(ROOT, '.ci', 'glide', 'result.json'));
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(res, null, 1) + '\n');
@@ -249,9 +297,9 @@ async function main(argv) {
     console.log('baseline written');
     return 0;
   }
-  console.error("usage: node ci/glide_ratchet.js run [--dist DIR] [--scenes a,b] [--out FILE] [--check] | check RESULT.json | update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']");
+  console.error("usage: node ci/glide_ratchet.js run [--dist DIR] [--scenes a,b] [--out FILE] [--check] [--prep-log FILE] | check RESULT.json | update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']");
   return 2;
 }
 
-module.exports = { SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, compare, apply, report, knownRenderer };
+module.exports = { SCENES, CLOCK, REPS, PLACES, METRICS, ABOUT, summarize, prepLog, compare, apply, report, knownRenderer };
 if (require.main === module) main(process.argv.slice(2)).then((c) => process.exit(c), (e) => { console.error(e); process.exit(2); });
