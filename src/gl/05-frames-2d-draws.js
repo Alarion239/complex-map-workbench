@@ -441,6 +441,15 @@
   // the last layered frame's layers (n: 1 for the front layer alone), whether it moved and whether a fade is under way
   // (fading: the caller asks for another frame)
   const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0 });
+  // the peel state and the last layered frame's record, the screen's: carryPeelKeep() -> a copy, carryPeelKeep(copy) puts
+  // it back. A frame drawn off-screen as a moving or a resting one (the steps view's frames drawn ahead and its
+  // render-ahead probe, svAheadVisit; an export's, svAtPlane) is drawn between the two, so the screen's next frame goes on
+  // from its own last one
+  function carryPeelKeep(k) {
+    if (!k) return { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved };
+    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved } = k);
+    return k;
+  }
   function carryPeelFrames() {
     peelFrame++; peelNow += peelClock;
     if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }

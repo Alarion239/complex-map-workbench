@@ -19,6 +19,8 @@
 // - the switch: with the fade held at its start, the first frames at rest are the moving frame's picture;
 // - a glide under way at half resolution (half: true), each frame begun on again after its layers, parked: the frame
 //   at rest fades the cut layers in;
+// - the render-ahead probe that glide armed, set off by an arrival: its frames drawn off-screen as moving ones, the layers'
+//   state (layerN, layerMoved, layerFading) is still the screen's frame at rest (GLR.carryPeelKeep);
 // - a motion let go at the press's first moving frame (layer m + 1 fully in, as an arrival whose fade-in is done
 //   leaves it) and at its second (w 0.5, on the fixed clock), for Γ at opacity 0.85 and z⁶ at 0.5: the first frame at
 //   rest is that moving frame's picture to 1 level (the fade at rest starts from the moving frame's own composite);
@@ -162,6 +164,17 @@ await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
   ok(`${name}: the fade ends`, r.after === false, r);
 }
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
+// (the render-ahead probe (__cmwSteps().aheadProbe): the glide above, over a chain whose frame cost is not measured, armed
+// it, and an arrival sets it off, drawing frames of that glide off-screen, as moving frames, in idle moments after the
+// screen's frame at rest; the layers' state stays that frame's)
+{
+  const name = 'Γ, the render-ahead probe after an arrival';
+  const before = need(await ev('(p => (p ? p.drawn : 0))(__cmwSteps().aheadProbe)'), 'the probe before');
+  need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the arrival');
+  await settled({ max: 120000, until: `(p => !!p && p.drawn > ${before} && p.state !== 'waiting' && p.state !== 'drawing')(__cmwSteps().aheadProbe)` });
+  const r = info[name] = need(await ev('(s => ({ probe: s.aheadProbe, n: s.layerN, moved: s.layerMoved, fading: s.layerFading, moving: s.moving }))(__cmwSteps())'), 'the state');
+  ok(`${name}: the probe drew frames off-screen, and the layers' state is the screen's frame at rest (3 layers, not moved, no fade)`, r.probe.drawn > before && !r.moving && r.n === 3 && r.moved === false && r.fading === false, r);
+}
 // (a motion let go at the press's k-th moving frame, its fade-out set to FADE ms (peelFade), on the fixed clock at MID
 // ms a frame: at k 1 layer m + 1 is fully in (w 1, as an arrival whose fade-in is done leaves it), at k 2 half (w 0.5);
 // the layers back at once after it, the clock frozen, so the first frame at rest is read at the start of its fade)
