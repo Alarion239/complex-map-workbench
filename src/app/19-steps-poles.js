@@ -511,9 +511,13 @@
   // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
   // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
   // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
+  // (svGlidePolesOn: false for a test's frames keyed without the fading points, plane b's key alone, as at t = 1:
+  // __cmwSteps({ glidePoles: false }))
   const SV_KEY_REFINE_STEPS = 2;
+  let svGlidePolesOn = true;
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
+    if (!svGlidePolesOn && fw < 1) return [];
     if (refine && P.Ft) {
       const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
       let done = 0;
