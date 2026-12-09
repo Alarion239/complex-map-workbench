@@ -979,7 +979,8 @@
       st.bottom = Math.round(H0() - floor + 12) + 'px';
       return;
     }
-    // (over the chain box's top; while the box is hidden (the classic view with no cards, #2269) over the planes' foot, 12 px above it)
+    // (over the chain box's top; while the box is hidden (the classic view with no cards) over the planes' foot, 12 px
+    // above it)
     const chain = box(document.querySelector('.pipe-wrap')), panes = chain ? null : box($('panes'));
     const base = chain && chain.width > 0 ? chain : panes && panes.width > 0 ? panes : null;
     if (!base) { clear(); return; }

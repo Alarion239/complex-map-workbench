@@ -1432,9 +1432,9 @@ invariant gl_Position;
 out vec3 vP;
 void main() { vP = aPos3; gl_Position = uMVP * vec4(aPos3, 1.0); }
 `;
-  // uNet (panels.md 9.5, P3b): the graticule is the snap net of the active tool. 0: the polar net (meridians every
+  // uNet (panels.md 9.5): the graticule is the snap net of the active tool. 0: the polar net (meridians every
   // 15 deg, parallels |z| = 1/8 ... 8), for Select and the round kinds; 1: the lifted Cartesian lattice in the plane's
-  // own graph-paper tiers, for the Cartesian kinds; 2: the P3 graticule (meridians every 30 deg, |z| = 1/4 ... 4) of a
+  // own graph-paper tiers, for the Cartesian kinds; 2: a graticule (meridians every 30 deg, |z| = 1/4 ... 4) of a
   // globe that takes no drawing (Morph open, solo, a focused stage), which panels.md 9.5 keeps. The real
   // great circle and |z| = 1 are drawn in all three.
   // The graticule's coverages at the sphere point n (unit): net (the tier of uNet), re (the real great circle) and eq

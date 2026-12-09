@@ -421,7 +421,7 @@ float wabs(vec2 w) {
   // Static programs started ahead of their first use, in the background (KHR_parallel_shader_compile): getProg links
   // a static program synchronously at its first use, so the first frame of a view paid for all of its programs. The
   // globes' (sphere, regionSC, lineSC, disc, mark) held the first frame after a switch to Sphere for 35-45 ms of main
-  // thread, over 50 with the stage-0 inverse pass's start (P3 review). The app calls this when a switch to Sphere is
+  // thread, over 50 with the stage-0 inverse pass's start. The app calls this when a switch to Sphere is
   // coming (the pointer over a Sphere control, or the switch itself, a frame ahead of its draw): the links run in
   // parallel, and the first use reads a finished one or waits for the slowest only. offView: they are a view's no pane
   // shows (e.offView). -> the number started
@@ -1120,22 +1120,6 @@ float wabs(vec2 w) {
     tplCache.set(key, t);
     return t;
   }
-  // Line template for M pieces: points t = k / M (k = 0..M) then midpoints (k + 1/2) / M.
-  function lineTemplate(M) {
-    const key = 'l' + M;
-    if (tplCache.has(key)) return tplCache.get(key);
-    const data = [], pts = [];
-    for (let k = 0; k <= M; k++) pts.push(k / M, 0);
-    for (let k = 0; k < M; k++) pts.push((k + 0.5) / M, 0);
-    for (let k = 0; k < M; k++) {
-      const t0 = k / M, t1 = (k + 1) / M;
-      const v = (e, s) => data.push(t0, t1, e, s, k, k + 1, M + 1 + k, 0);
-      v(0, -1); v(1, -1); v(1, 1); v(0, -1); v(1, 1); v(0, 1);
-    }
-    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 8, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
-    tplCache.set(key, t);
-    return t;
-  }
 
   // ---------------- resources ----------------
   // Region mesh: instances = Float32Array [ax,ay,bx,by,cx,cy] per triangle, relative to instances.origin (or
@@ -1248,7 +1232,7 @@ float wabs(vec2 w) {
     v = gl.createVertexArray();
     gl.bindVertexArray(v);
     gl.bindBuffer(gl.ARRAY_BUFFER, tpl.buf);
-    attrib(0, 4, 32, 0, 0); attrib(6, 4, 32, 16, 0);
+    attrib(0, 4, 32, 0, 0); attrib(6, 4, 32, 16, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lineEbo(tpl));
     gl.bindBuffer(gl.ARRAY_BUFFER, res.buf);
     attrib(2, 4, 4 * LSTRIDE, 0, 1); attrib(10, 2, 4 * LSTRIDE, 16, 1); attrib(11, 4, 4 * LSTRIDE, 24, 1);
     gl.bindVertexArray(null);
@@ -1360,12 +1344,12 @@ float wabs(vec2 w) {
     if (carry) { u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T); dcUniforms(P, st.carry, st.dpr || 1); carryCauchy(P, st.carry); u1i(P, 'uPreZ', st.preZ ? 1 : 0); }
     else regionUniforms(P, Object.assign({}, st, { fade: null }), [0, 0]);
     const sc = st.scissor;
-    const scOn = sc ? gl.isEnabled(gl.SCISSOR_TEST) : false, prevSc = sc && scOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+    const scOn = sc ? gl.isEnabled(gl.SCISSOR_TEST) : false, prevSc = sc && scOn ? scissorBox() : null;
     if (sc) {
       let x0 = vpX + sc[0], y0 = vpY + sc[1], x1 = x0 + sc[2], y1 = y0 + sc[3];
       if (prevSc) { x0 = Math.max(x0, prevSc[0]); y0 = Math.max(y0, prevSc[1]); x1 = Math.min(x1, prevSc[0] + prevSc[2]); y1 = Math.min(y1, prevSc[1] + prevSc[3]); }
       if (x1 <= x0 || y1 <= y0) return true;
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
     }
     // (the default framebuffer has a depth buffer; any other target draws in the leaf order)
     const k = !sph && st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
@@ -1380,7 +1364,7 @@ float wabs(vec2 w) {
       if (!dt) gl.disable(gl.DEPTH_TEST);
     } else gl.drawArrays(gl.TRIANGLES, 0, res.count);
     gl.bindVertexArray(null);
-    if (sc) { if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
+    if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;
   }
   // the carried colour's stand-in on pre-mapped mesh res: w, each vertex's colour-plane point G (PRE_VS's aW), 3 floats a
