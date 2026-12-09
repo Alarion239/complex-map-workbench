@@ -5,16 +5,19 @@
   // the frame and come back after it, and the fresh ones are freed. It is not refined (refine false: no levels pass, no
   // still wait, no redraw asked for), and the records the frame writes for the screen are put back as they were: the
   // pane's draw time and chain (landPane), the carried refinement's pending flag, the jump rule, the frame's pending and
-  // refining flags. The floor's outlines are drawn with no cache key, so drawLines evaluates them in each line
-  // resource's scratch slot (tmpEntry), with the same programs, and the map cache's entries (tfEntry, a few a resource,
-  // the oldest out first) stay the glide's. A carried frame whose programs are not ready draws nothing (it would draw
-  // its stand-in, or plane s's own surface into the rest grids' cache). -> drawLandscape's info, or null
+  // refining flags. Where floats can be drawn into (rtOK) the floor's outlines are drawn with no cache key, so
+  // drawLines evaluates them in each line resource's scratch slot (tmpEntry), with the programs the glide draws them
+  // with (tfLine, lineFC), and the map cache's entries (tfEntry, a few a resource, the oldest out first) stay the
+  // glide's. Elsewhere there is no scratch slot (drawLines would take lineFM, which the glide never draws), so they
+  // keep their key, and the warm frame's entry takes a place in the map cache as a glide frame's would. A carried frame
+  // whose programs are not ready draws nothing (it would draw its stand-in, or plane s's own surface into the rest
+  // grids' cache). -> drawLandscape's info, or null
   function drawLandWarm(st) {
     if (!ok || (st.carry && !carryReady(st.carry.map))) return null;
     const keep = { c: landC, s: landS, pp: landPP.splice(0), copies: landCopies.splice(0), jump: carryJump, t: landPane.t, key: landPane.key, pending: carryRfStats.pending, fp: framePending, fr: frameRefining };
     landC = landS = null;
     try {
-      return drawLandscape(Object.assign({}, st, { refine: false, outlines: (st.outlines || []).map((o) => o && Object.assign({}, o, { cacheKey: null })) }));
+      return drawLandscape(Object.assign({}, st, { refine: false, outlines: (st.outlines || []).map((o) => o && Object.assign({}, o, { cacheKey: rtOK ? null : o.cacheKey })) }));
     } finally {
       const free = (o) => {
         if (!o) return;
