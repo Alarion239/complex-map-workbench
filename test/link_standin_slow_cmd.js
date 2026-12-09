@@ -1,11 +1,11 @@
-// The colour plot's stand-in on a slow machine (the issue behind #2903's plane z rows): while the colour plot's
-// program links (?glhold keeps every chain program's link pending, GLR.holdLinks), plane z of (z²−1)/(z²+1) with a
-// disc, in the steps view, is drawn from the CPU stand-in (colourStandIn). The job costs its evaluations in wall-
-// clock time and, projecting the whole work over its budget, used to end 'budget' with the pane left empty: on a
-// slow or loaded machine it gave up before the first, coarsest level was complete. With the CPU slowed by CDP's
-// Emulation.setCPUThrottlingRate, for each rate:
-// - the stand-in's first level completes (nodes > 0): the job's budget applies from the second level on, so 'budget'
-//   may end it there, never before;
+// The colour plot's stand-in on a slow machine (#3391): while the colour plot's program links (?glhold keeps every
+// chain program's link pending, GLR.holdLinks), plane z of (z²−1)/(z²+1) with a disc, in the steps view, is drawn
+// from the CPU stand-in (colourStandIn). The job costs its evaluations in wall-clock time and projects its whole
+// work from them, so on a slow or loaded machine the first evaluations project it over its budget: the budget does
+// not end the job before its first, coarsest level is done, so the pane is never left empty. With the CPU slowed by
+// CDP's Emulation.setCPUThrottlingRate, for each rate:
+// - the stand-in's first level completes (nodes > 0): the budget applies from the second level on, so 'budget' may
+//   end it there, never before;
 // - the pane is in colour, the frame pending.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
