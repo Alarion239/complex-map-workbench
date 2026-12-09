@@ -826,7 +826,7 @@ const Expr = (() => {
         for (let k = 0; k < N; k++) {
           const m = CX.abs(u);
           if (!(m <= ITER_ESC)) return Number.isNaN(m) ? C(NaN, NaN) : CX.INF;
-          cell.v = u;
+          cell.v = u; SUM_STAT.work++;
           u = G(z);
         }
         return u;
@@ -847,7 +847,7 @@ const Expr = (() => {
       return (z) => {
         const lo = lim(LO(z)), hi = lim(HI(z));
         if (Number.isNaN(lo) || Number.isNaN(hi)) return C(NaN, NaN);
-        const term = (k) => { cell.v = C(k, 0); return T(z); };
+        const term = (k) => { cell.v = C(k, 0); SUM_STAT.work++; return T(z); };
         return runSeries(term, lo, hi, prod, cap);
       };
     }
@@ -891,9 +891,10 @@ const Expr = (() => {
   // unless a caller arms it with SER_BUDGET for one value (the page's sample), so no other use of the evaluator is limited. A caller
   // reads the counts before and after an evaluation. The GPU stops at the same cap, SER_GPU_LOOP, and the same budget,
   // SER_GPU_TERMS (test/t_sum_caps.js pins that each pair is one number), and is NaN for the same sums, so the points where this
-  // counts are pixels it leaves blank)
+  // counts are pixels it leaves blank; work, the passes of every loop an evaluation runs, a sum's terms, a series plan's
+  // terms (a Dirichlet sum's by its Euler–Maclaurin length) and a recurrence's steps: what Lines.refine's budget counts)
   const SER_BUDGET = 2048;
-  const SUM_STAT = { inf: 0, out: 0, over: 0, terms: 0, runs: 0, left: Infinity };
+  const SUM_STAT = { inf: 0, out: 0, over: 0, terms: 0, runs: 0, left: Infinity, work: 0 };
   function runOne(term, k0, dk, k1, prod, capInf = SER_CAP) {
     let S = prod ? C(1, 0) : C(0, 0), mH = 0, kH = 0, mQ = 0, kQ = 0, A = 0;
     const win = [];
@@ -1009,7 +1010,7 @@ const Expr = (() => {
       let S = C(0, 0), P = null, pe = 0, mH = 0, A = 0;
       const win = [];
       for (let j = 0; j < sd.a.length; j++) {
-        const e = sd.e[j];
+        const e = sd.e[j]; SUM_STAT.work++;
         P = P && e >= pe ? (e === pe ? P : CX.mul(P, CX.ipow(w, e - pe))) : CX.ipow(w, e);
         pe = e;
         const t = CX.mul(sd.a[j], P);
@@ -1062,7 +1063,7 @@ const Expr = (() => {
         kind: 'dirichlet', sigma, form: F,
         at: (z) => {
           if (!(z.re > sigma + 1e-12) || !(Math.abs(z.im) <= CX.ZETA_MAX)) return nan();
-          const r = CX.dirichletEM(F, z);
+          const r = CX.dirichletEM(F, z); SUM_STAT.work += F.q * (Math.ceil(Math.abs(z.im)) + 15);
           return cancelled(r.A, r.S) ? nan() : r.S;
         },
       };
@@ -1074,7 +1075,7 @@ const Expr = (() => {
     return {
       kind: 'dirichlet', sigma, est: true, a, lo,
       at: (z) => {
-        const r = z.re > sigma + 1e-12 ? sum(z) : null;
+        const r = z.re > sigma + 1e-12 ? sum(z) : null; SUM_STAT.work += a.length;
         return !r || cancelled(r.A, r.S) ? nan() : r.S;
       },
     };

@@ -115,8 +115,10 @@
   // per shape: the line key, whether the settle-time refinement is in (SPEC 9.1), segments and pieces drawn
   window.__cmwLines = () => [...gpu.entries()].map(([id, r]) => ({ id, refined: !!r.refKey && r.refKey.startsWith(r.lineKey + '|'), current: (() => { const sh = S.shapes.find((x) => x.id === id), sp = sh ? lineSpecNow(sh) : null; return !sp || r.refKey === r.lineKey + '|' + sp.key; })(), segs: r.lineRes ? r.lineRes.n : 0, pieces: r.lpolys ? r.lpolys.length : 0, refMs: r.refMs, running: !!lineJob.running,
     // (the drawn polylines' size and a weighted sum of their coordinates: a sliced refinement must give the same)
-    pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0, sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
-    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, the evaluations' cost and the samples added)
+    pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0,
+    sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
+    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, the evaluations' cost, the samples added,
+    // the most one curve spent and the polylines that took a split)
     bend: (r.lpolys && r.lpolys.bend) || null }));
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });
@@ -343,15 +345,19 @@
   // the Repeat of step k (1-based) set to N passes of its block (len steps, the block it has, else 1), as the Inspector's Repeat row does; N 0 ends it
   /** @type {any} */ (window).__cmwRepeat = (k, n) => { const st = S.steps[k - 1]; if (!st) return false; const len = st.repeat ? st.repeat.len : 1; setRepeat(k, n > 0 ? { n, len } : null); return true; };
   // (outlineM's call {F, ps, pane, M} against the dense pass o.outlineM reads; atMOn: atM over the pieces of a finite
-  // image with a walked point on the pane, and inf: the segments whose image is not finite)
+  // image with a walked point on the pane, inf: the segments whose image is not finite, and loose: the places the
+  // outline stops on the pane, a polyline's end or a vertex beside one of no finite image, whose own image is on it,
+  // each its source point and its image's place on the pane in css px; drop: the pieces with a walked point on the pane
+  // that GLR.drawLines' jump test does not draw, LINE_VS's: the midpoint's image off the chord's by more than 0.3 of its
+  // length and 0.75 device px at dpr 1)
   const outlineCheck = ({ F, ps, pane, M }) => {
     const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
     const at = (p, i, f) => F(CX.C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
     const inPane = (z) => Math.abs(z.re - v.cx) <= hw && Math.abs(z.im - v.cy) <= hh;
     // (the farthest a point of segment i's image is from the chord of its piece, the segment in m pieces, device px;
     // onWorst: the same over the pieces with a walked point on the pane)
-    let onWorst = 0;
-    const stray = (p, i, m) => {
+    let onWorst = 0, drop = 0;
+    const stray = (p, i, m, count) => {
       let worst = 0;
       onWorst = 0;
       for (let j = 0; j < m; j++) {
@@ -365,15 +371,28 @@
         }
         worst = Math.max(worst, piece);
         if (on) onWorst = Math.max(onWorst, piece);
+        const h = at(p, i, (j + 0.5) / m), gap = Math.hypot(h.re - (a.re + b.re) / 2, h.im - (a.im + b.im) / 2) * k;
+        if (count && on && !(gap <= 0.3 * Math.sqrt(d2) * k + 0.75 * pane.dpr)) drop++;
       }
       return worst;
     };
     let atM = 0, atMOn = 0, at8 = 0, onPane = false, segs = 0, inf = 0;
+    const loose = [];
     for (const p of ps) {
+      const w = (i) => (i >= 0 && i < p.length ? F(CX.C(p[i], p[i + 1])) : CX.C(NaN, NaN));
+      for (let i = 0; i < p.length; i += 2) {
+        const z = w(i);
+        // (a closed polyline's two ends are one point, to rounding)
+        const shut = Math.hypot(p[0] - p[p.length - 2], p[1] - p[p.length - 1]) <= 1e-12 * (1 + Math.hypot(p[0], p[1]));
+        const end = shut && (i === 0 || i === p.length - 2);
+        if (CX.isFin(z) && inPane(z) && (!CX.isFin(w(i - 2)) || !CX.isFin(w(i + 2))) && !end) {
+          loose.push({ z: [p[i], p[i + 1]], px: [Math.round((z.re - v.cx) * v.s + pane.w / 2), Math.round((v.cy - z.im) * v.s + pane.h / 2)] });
+        }
+      }
       for (let i = 2; i < p.length; i += 2) {
         segs++;
         if (M) {
-          const w = stray(p, i, M);
+          const w = stray(p, i, M, true);
           atM = Math.max(atM, w);
           if (w === Infinity) inf++;
           else atMOn = Math.max(atMOn, onWorst);
@@ -383,7 +402,7 @@
         for (let q = 0; q <= 16 && !onPane; q++) onPane = inPane(at(p, i, q / 16));
       }
     }
-    return { M, atM: +atM.toFixed(3), atMOn: +atMOn.toFixed(3), at8: +at8.toFixed(3), onPane, segs, inf };
+    return { M, atM: +atM.toFixed(3), atMOn: +atMOn.toFixed(3), at8: +at8.toFixed(3), onPane, segs, inf, loose, drop };
   };
   window.__cmwRept = (o) => {
     if (o && o.tileStats) return GLR.reptTiles();

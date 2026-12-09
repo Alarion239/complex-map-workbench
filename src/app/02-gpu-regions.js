@@ -1204,7 +1204,8 @@
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend }).next();
+        const o = { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, spent: polys.bend ? polys.bend.cost : 0 };
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, o).next();
         if (!st.done) return null;
         ps = st.value;
       } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
@@ -1306,7 +1307,8 @@
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend });
+            const o = { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, spent: polys.bend ? polys.bend.cost : 0 };
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, o);
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
           } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);

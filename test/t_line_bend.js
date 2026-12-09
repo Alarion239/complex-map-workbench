@@ -1,0 +1,90 @@
+// Lines.refine's stretch-adaptive splits (caps.bend) on a segment of the real axis that a pole at 0 breaks in two,
+// under F(z) = z + 0.001i / (z - 0.7 - 0.002i) + 0.001i / (z + 0.7 - 0.002i), whose image loops near ±0.7, one loop
+// in each half, each within one sample step: the splits bring the drawn pieces within half a device px; one budget
+// serves the whole curve, so a curve broken in two spends one budget, not two, and its splits go worst first across
+// both of its polylines; a shape's total stops its later curves, left as sampled; a curve whose worst stray does not
+// halve (z + 0.2i sin(1 / (z - 0.3)^2): an essential singularity on it) stops well before its budget (the stall); the
+// same input gives the same polylines. And the formula evaluator counts the passes of its loops (Expr.SUM_STAT.work):
+// a sum takes more terms where it converges slowly, and pays for them.
+// Run: node test/t_line_bend.js
+global.CX = require('../src/cx.js');
+global.Expr = require('../src/parse.js');
+global.Funcs = require('../src/funcs.js');
+const Region = require('../src/region.js');
+
+let n = 0, bad = 0;
+const check = (name, ok, got) => { n++; if (!ok) { bad++; console.log('FAIL', name, JSON.stringify(got)); } };
+const C = (re, im) => ({ re, im });
+const win = { x0: -2, x1: 2, y0: -1.5, y1: 1.5 };
+const loop = (z, c) => CX.div(C(0, 0.001), CX.sub(z, c));
+const F = (z) => CX.add(CX.add(z, loop(z, C(0.7, 0.002))), loop(z, C(-0.7, 0.002)));
+// (the view's px per unit)
+const PX = 300;
+// (an evaluation's cost 1; one judging of a segment evaluates the map at most M * 4 + 1 times)
+const M = 8, JUDGE = 4 * M + 1;
+const bend = (maxCost, maxTotal = 8 * maxCost) => ({
+  M, maxCost, maxTotal, guard: true, bent: 1.1, segK: 1.25, work: () => 0,
+  views: [{ px: PX, dpr: 1, x0: win.x0, x1: win.x1, y0: win.y0, y1: win.y1, cost: 1, per: 0 }],
+});
+const pole = [{ z: C(0, 0), kind: 'pole' }];
+const curve = () => Region.curvesOf({ id: 'x', visible: true, kind: 'segment', a: [-1.5, 0], b: [1.5, 0] }, win, { reach: 'sphere' });
+const run = (b, curves = curve(), spent = 0, map = F) => Region.Lines.refine(curves, map, pole, { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, spent });
+const bits = (ps) => ps.map((p) => Buffer.from(new Float64Array(p).buffer).toString('base64')).join('|');
+// (the farthest a point of a segment's image is from the chord of its M pieces, over the segments with a point in
+// the window, in px at the view's PX a unit)
+const stray = (ps, map = F) => {
+  let worst = 0;
+  for (const p of ps) {
+    for (let i = 2; i < p.length; i += 2) {
+      const at = (f) => map(C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
+      for (let j = 0; j < M; j++) {
+        const a = at(j / M), b = at((j + 1) / M), dx = b.re - a.re, dy = b.im - a.im, d2 = dx * dx + dy * dy;
+        for (let q = 1; q < 16; q++) {
+          const w = at((j + q / 16) / M);
+          if (!(w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1)) continue;
+          const u = d2 > 0 ? Math.max(0, Math.min(1, ((w.re - a.re) * dx + (w.im - a.im) * dy) / d2)) : 0;
+          worst = Math.max(worst, Math.hypot(w.re - a.re - u * dx, w.im - a.im - u * dy) * PX);
+        }
+      }
+    }
+  }
+  return worst;
+};
+
+const plain = run(null), full = run(bend(1 << 16));
+check('the pole breaks the segment in two', plain.length === 2 && full.length === 2, { plain: plain.length, full: full.length });
+check('unsplit, the drawn pieces stray more than a px', stray(plain) > 1, stray(plain));
+check('split, they stray at most 0.6 px', stray(full) <= 0.6, stray(full));
+check('split, not capped, and both halves split', full.bend.capped === 0 && full.bend.spread === 2, full.bend);
+check('the same input, the same polylines', bits(run(bend(1 << 16))) === bits(full), null);
+
+// (a budget less than the splits need: one budget for the curve, spent worst first across both of its halves)
+const B = 2700, part = run(bend(B));
+check('capped: the curve counts once', part.bend.capped === 1, part.bend);
+check(`capped: the curve spends one budget, at most one judging past it (${B} + ${JUDGE})`, part.bend.curve <= B + JUDGE && part.bend.curve >= B, part.bend);
+check('capped: the splits go to both halves', part.bend.spread === 2 && part.bend.added > 0, part.bend);
+check('capped: what it split strays less than the samples', stray(part) < stray(plain), [stray(part), stray(plain)]);
+
+// (a shape's total: a curve met with it spent is left as sampled and counted capped)
+const done = run(bend(1 << 16, 1000), curve(), 1000);
+check('the shape\'s total spent: left as sampled, capped, nothing spent', bits(done) === bits(plain) && done.bend.capped === 1 && done.bend.cost === 0, done.bend);
+const two = Region.Lines.refine([...curve(), ...curve()], F, pole, { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16, 4000) });
+check('two curves under a total of 4000: the second stops at it', two.bend.cost <= 4000 + JUDGE && two.bend.cost >= 4000 && two.bend.capped === 1, two.bend);
+
+// (an essential singularity on the curve: each split shows more of it, the worst does not halve, and the splits stop
+// at the stall, a quarter budget past the last mark, well before the budget)
+const E = (z) => { const d = CX.sub(z, C(0.3, 0)); return CX.add(z, CX.mul(C(0, 0.2), CX.sin(CX.div(C(1, 0), CX.mul(d, d))))); };
+const stall = Region.Lines.refine(curve(), E, [], { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: Object.assign(bend(1 << 16), { views: [Object.assign({}, bend(1).views[0], { px: 1000 })] }) });
+check('an essential singularity: capped by the stall, before half the budget', stall.bend.capped === 1 && stall.bend.cost < (1 << 15), stall.bend);
+
+// (the evaluator's loop passes: Σ z^n takes more terms near |z| = 1 than near 0, and each counts)
+const sum = Expr.compile(Expr.parse('\\sum_{n=0}^{\\infty} z^n')), passes = (z) => { const w0 = Expr.SUM_STAT.work; sum(z); return Expr.SUM_STAT.work - w0; };
+const p1 = passes(C(0.01, 0)), p9 = passes(C(0.9, 0));
+check('a sum\'s passes are counted, more where it converges slowly', p1 > 0 && p9 > 4 * p1, [p1, p9]);
+check('the same evaluation counts the same', passes(C(0.9, 0)) === p9, p9);
+const it = Expr.compile(Expr.parse('\\operatorname{iter}(u^2+z, u, 0, 40)'));
+const w0 = Expr.SUM_STAT.work; it(C(0.1, 0));
+check('a recurrence counts its steps', Expr.SUM_STAT.work - w0 === 40, Expr.SUM_STAT.work - w0);
+
+console.log(`${n - bad}/${n} line bend checks passed`);
+if (bad) process.exit(1);

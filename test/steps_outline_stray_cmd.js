@@ -3,13 +3,20 @@
 // short arc near z = i (Cayley's 0, Γ's pole). At rest on w₂ at ×¼ and ×1, on the desk and the phone, the outline's
 // pieces as the rest frame draws them (__cmwRept({ outlineRest })) stray at most STRAY_PX device px from the image
 // they stand for, over the segments whose image is finite and on the pane; the same in the glide's frames held
-// between w₁ and w₂ at ×¼ (__cmwRept({ outlineM }), the M each frame drew with). Control: the default example (a strip through
-// exp then a Möbius map) at rest on its last plane meets the same bound. A circle through Γ's pole (through z = i)
-// is refined to its end within the splits' caps (the least source length stops it at the pole). And a cap that binds
-// does not pass quietly: with the splits' budget held to CAPPED_COST, the outline counts as capped and the stray row
-// reads the polygon. The staged judge's parabola check catches an inflection inside one segment: a segment of the
-// real axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) meets the
-// bound with the check on and not with it off. Info: the ζ example's outlines, whose splits end capped (the pieces beside ζ's pole on Re z = 1). Info: each outline's segments, points and splits.
+// between w₁ and w₂ at ×¼ (__cmwRept({ outlineM }), the M each frame drew with). Control: the default example (a strip
+// through exp then a Möbius map) at rest on its last plane meets the same bound.
+// A circle through Γ's pole (through z = i) is refined within the splits' caps and stops nowhere on the pane: at ×¼
+// on the desk, and at ×1 on the desk and the phone, where each of its branches runs to the pane's edge (no piece with
+// a point on the pane that GLR.drawLines drops as a jump, and none stray more than STRAY_PX).
+// The splits' budget: a cap that binds does not pass quietly (held to CAPPED_COST, the outline counts as capped and
+// the stray row reads the polygon); a segment of the real axis through both poles of 1/(z² − 1), broken in three,
+// spends one budget for the curve, not one for each piece; a grid of 14 curves under the same map stops at the shape's
+// total, BEND_TOTAL budgets, the same work when refined again.
+// The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
+// axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) takes splits with
+// the check on and none with it off, and meets the bound with it on.
+// Info: the ζ example's outlines, whose splits end capped (the pieces beside ζ's pole on Re z = 1); each outline's
+// segments, points and splits.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -17,8 +24,11 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const STRAY_PX = 1;
 // (the splits' budget, in elementary evaluations: less than one judging pass over the ×¼ scene's 160 segments takes)
 const CAPPED_COST = 3000;
+// (a small budget for the poles rows, and the shape's total in budgets, 03-exact-images.js's BEND_TOTAL)
+const SMALL = 600, BEND_TOTAL = 8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
-// (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined)
+// (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
+// budget is part of what they are refined for, so a new one is waited for here too)
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 const CAYLEY_GAMMA = (s, r = 0.6) => ({
   shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r }],
@@ -36,6 +46,8 @@ const WAVE = {
   steps: [{ type: 'custom', params: { expr: 'z+0.15i\\sin(420z)e^{-(15z)^2}', cut: 180 }, on: true }],
   srcView: { cx: 0, cy: 0, s: 110 },
 };
+// (a shape under 1/(z² − 1), poles at ±1)
+const POLES = (shape) => ({ shapes: [shape], steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^2-1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } });
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
 // (the scene loaded at zoom s, Inside regions, and parked on plane `at`, its lines refined and the frame drawn)
 const open = async (st, at) => {
@@ -53,8 +65,16 @@ const rest = async () => {
   await settled({ max: 30000, until: `${REFINED} && ${DRAWN}` });
   return ev('__cmwRept({ outlineRest: true })');
 };
+// (the shapes' outlines refined with the splits' budget b, null for the page's own)
+const budget = async (b) => {
+  await ev(`__cmwRept({ bendBudget: ${b} })`);
+  await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
+};
+const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
 // (a reading the hook could not make is no pass: atMOn is a number for every outline drawn)
 const worst = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMOn === 'number' ? r.atMOn : Infinity)));
+// (no place the outline stops on the pane: no loose end, no piece the GPU drops as a jump)
+const whole = (rows) => rows.every((r) => r.loose.length === 0 && r.drop === 0);
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);
   for (const [zoom, s] of [['×¼', 22.5], ['×1', 90]]) {
@@ -73,33 +93,63 @@ for (const d of DEVICES) {
         g.length > 0 && worst(g) <= STRAY_PX, g);
     }
   }
+  // (the circle about 0.3 + 0.2i through i, where Cayley's image is Γ's pole at 0)
+  for (const [zoom, s] of [['×¼', 22.5], ['×1', 90]]) {
+    if (zoom === '×¼' && d.name !== 'desk') continue;
+    await open(CAYLEY_GAMMA(s, Math.hypot(0.3, 0.8)), 2);
+    const r = await rest(), lines = await ev(LINES);
+    info[`${d.name} ${zoom} circle through the pole`] = { stray: r, lines };
+    const refined = lines.length > 0 && lines.every((l) => l.refined && !l.running && l.bend && l.bend.capped === 0);
+    // (at ×¼ the pieces through the pole itself, whose image passes through infinity, are the GPU's to drop)
+    if (zoom === '×¼') {
+      ok(`[Cayley, Γ], a circle through Γ's pole, ${d.name}, ${zoom}: its outline is refined to its end within the splits' caps`,
+        refined && r.every((x) => x.loose.length === 0), { stray: r, lines });
+    } else {
+      ok(`[Cayley, Γ], a circle through Γ's pole, ${d.name}, ${zoom}: refined within the caps, each branch runs to the pane's edge`,
+        refined && whole(r) && worst(r) <= STRAY_PX, { stray: r, lines });
+    }
+  }
   if (d.name === 'desk') {
-    // (the circle about 0.3 + 0.2i through i, where Cayley's image is Γ's pole at 0)
-    await open(CAYLEY_GAMMA(22.5, Math.hypot(0.3, 0.8)), 2);
-    const r = await rest(), lines = await ev('__cmwLines()');
-    info['desk ×¼ circle through the pole'] = { stray: r, lines, r: await ev('__cmwShapes().shapes[0].r') };
-    ok('[Cayley, Γ], a circle through Γ\'s pole, desk, ×¼: its outline is refined to its end within the splits\' caps',
-      lines.length > 0 && lines.every((l) => l.refined && !l.running && l.bend && l.bend.capped === 0), { stray: r, lines });
     await open(CAYLEY_GAMMA(22.5), 2);
-    await ev(`__cmwRept({ bendBudget: ${CAPPED_COST} })`);
-    await settled({ max: 120000, until: `${REFINED} && __cmwLines().every((l) => l.bend && l.bend.cost <= ${CAPPED_COST} + 2048) && ${DRAWN}` });
+    await budget(CAPPED_COST);
     const capped = await rest(), cl = await ev('__cmwLines()');
     await ev('__cmwRept({ bendBudget: null })');
     info['desk ×¼ capped'] = { stray: capped, lines: cl };
     ok(`control: the splits' budget held to ${CAPPED_COST}, desk, ×¼: the outline counts as capped and strays more than ${STRAY_PX} px`,
       cl.length > 0 && cl.every((l) => l.bend && l.bend.capped > 0) && worst(capped) > STRAY_PX, { stray: capped, lines: cl });
-  }
-  if (d.name === 'desk') {
+    // (one budget for a curve that the poles break in three: what it spent is the budget and at most one judging past
+    // it, a segment's 33 evaluations of 3 operations, far less than a second budget)
+    await open(POLES({ id: 's1', kind: 'segment', a: [-2, 0], b: [2, 0] }), 1);
+    await budget(SMALL);
+    const seg = await ev(LINES);
+    await ev('__cmwRept({ bendBudget: null })');
+    info['desk the real axis through both poles, budget ' + SMALL] = seg;
+    ok(`the real axis through both poles of 1/(z² − 1), budget ${SMALL}: the curve, in three pieces, spends one budget`,
+      seg.length === 1 && seg[0].pieces === 3 && seg[0].bend.capped === 1 && seg[0].bend.curve >= SMALL && seg[0].bend.curve < 1.5 * SMALL, seg);
+    // (the shape's total: a grid's 14 curves stop at BEND_TOTAL budgets, at most one judging past it, and the same
+    // work, the same polylines, when refined again)
+    await open(POLES({ id: 's1', kind: 'cgrid', a: [-1.5, -1.5], b: [1.5, 1.5], n: 6 }), 1);
+    await budget(SMALL);
+    const g1 = await ev(LINES);
+    await budget(SMALL + 1);
+    await budget(SMALL);
+    const g2 = await ev(LINES);
+    await ev('__cmwRept({ bendBudget: null })');
+    info['desk a grid under 1/(z² − 1), budget ' + SMALL] = [g1, g2];
+    const T = BEND_TOTAL * SMALL, same = (a, b) => a.pts === b.pts && a.sum === b.sum && JSON.stringify(a.bend) === JSON.stringify(b.bend);
+    ok(`a grid of 14 curves under 1/(z² − 1), budget ${SMALL}: it stops at the shape's total, ${T}, every curve capped, the same again`,
+      g1.length === 1 && g1[0].bend.cost >= T && g1[0].bend.cost < T + SMALL / 2 && g1[0].bend.capped === 14 && same(g1[0], g2[0]), [g1, g2]);
+    // (the wave: the check on walks the segments its inflections hide from the parabola test, off it walks none)
     await open(WAVE, 1);
-    const on = await rest();
+    const on = await rest(), lOn = await ev(LINES);
     await ev('__cmwRept({ bendGuard: false })');
     await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
-    const off = await rest();
+    const off = await rest(), lOff = await ev(LINES);
     await ev('__cmwRept({ bendGuard: true })');
-    info['desk wave, guard on / off'] = { on, off };
-    ok(`a wave inside one segment, desk: the outline's pieces stray at most ${STRAY_PX} px with the staged judge's parabola check`,
-      on.length > 0 && worst(on) <= STRAY_PX, on);
-    ok('control: the same without the check strays more (the inflection inside a segment goes unwalked)', off.length > 0 && worst(off) > STRAY_PX, off);
+    info['desk wave, guard on / off'] = { on, off, lOn, lOff };
+    ok(`a wave inside one segment, desk: with the staged judge's parabola check the outline takes splits and strays at most ${STRAY_PX} px`,
+      on.length > 0 && worst(on) <= STRAY_PX && lOn[0].bend.added > 0, { on, lOn });
+    ok('control: the same without the check takes none (the inflections inside a segment go unwalked)', lOff[0].bend.added === 0, lOff);
     // (the ζ example, its last plane: information only)
     await ev('__cmwExample(16), 1');
     await settled({ max: 60000, until: DRAWN });
