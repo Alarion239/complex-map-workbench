@@ -48,10 +48,11 @@ const toPlane = async (i) => {
   await ev(`__cmwSteps({ clock: 0 }), __cmwSteps({ go: ${i}, now: true }), 1`);
   return settled({ max: WAIT, until: `!__cmwSteps().moving && __cmwSvFixed() && ${DRAWN}` });
 };
-// the frame parked at x, with or without the fading points: its pixels and the pane's view ([cx, cy, s])
-const frame = async (x, poles) => {
-  await ev(`__cmwSteps({ glidePoles: ${poles} }), __cmwSteps({ clock: 0 }), __cmwSteps({ park: ${x} }), 1`);
-  // (a parked frame is off a plane, where the view counts as moving: the wait is for the place, __cmwSvX())
+// the frame parked at x (held there, hold: a park within 1/8 of a plane settles on it), with or without the fading
+// points: its pixels and the pane's view ([cx, cy, s])
+const frame = async (x, poles, hold = false) => {
+  await ev(`__cmwSteps({ glidePoles: ${poles} }), __cmwSteps({ clock: 0 }), __cmwSteps({ ${hold ? 'x' : 'park'}: ${x} }), 1`);
+  // (a frame off a plane counts as moving: the wait is for the place, __cmwSvX())
   const w = await settled({ max: WAIT, until: `__cmwSvX() === ${x} && __cmwSvFixed() && ${DRAWN}` });
   const s = await ev(`(() => { const q = __cmwSteps(), g = q.glide || {}; return { x: q.x, win: q.win, b: g.b, u: g.u, path: g.path || null, png: document.getElementById('canvasL').toDataURL('image/png') }; })()`);
   return { ok: w.ok, x: s.x, b: s.b, u: s.u, path: s.path, win: s.win, img: decode(s.png) };
@@ -89,7 +90,7 @@ await view(1200, 800, false, false);
   const rows = await places(FADE_X);
   info.step3 = rows;
   ok(`[Joukowski, Cayley, z⁵ − 2z + 1], step 3: no stub, and at most ${STRAY_SLACK} stray pixels more than plane 3's key alone at ${FADE_X.join(', ')}`, clean(rows), rows);
-  const end = await frame(END_X, true);
+  const end = await frame(END_X, true, true);
   await toPlane(3);
   const rest = await ev(`document.getElementById('canvasL').toDataURL('image/png')`), R = decode(rest);
   let diff = 0;

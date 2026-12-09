@@ -281,6 +281,7 @@ const VIEWS = {
   'steps_rest_arrive_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
+  'steps_glide_key_fade_cmd.js': steps(),
   'steps_glide_copy_front_cmd.js': steps(),
   'steps_glide_colour_cmd.js': steps(),
   'steps_glide_bands_walk_cmd.js': steps(),
