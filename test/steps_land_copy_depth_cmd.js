@@ -23,6 +23,10 @@
 //   side): the two frames within a level a channel. Crossing the floor, the copies switch on or off at once; their
 //   blend moves a channel by under half a level, and nothing drawn after them is hidden by their depth (the plate's
 //   marks and outlines, drawn before them when the camera is above the plate);
+// - u = 1/4 at s SCALE with the unit level on (the plane h(|F| = 1), drawn after the relief), the copies' alpha set to
+//   LEVEL_ALPHA (glideFade; their depth pass runs): where the level shows (the frames with and without it, no copies,
+//   more than LEVEL_SHOWS apart), it shows through the copies as through their alpha, its part of each channel moved
+//   by at most LEVEL_TOL, the most a copy at that alpha moves a channel (a copy's depth, at any alpha, hid it: #3302);
 // - u = U_FIRST, a frame just past the glide's start, its copies at alpha 1.2e-7 (a glide's first moved frame has
 //   them at about 5e-11, #3262): no fading copy is drawn, so neither of their passes runs.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -41,6 +45,9 @@ const DIFF_TOL = 32;                  // and the most any of them may be apart (
 const COPY_SHOWS = 48;                // a copy shows where the frames with and without it differ by more
 const SPECK_TOL = 32;                 // a speck: a pixel more than this from the landCarry frame, its eight neighbours within it
 const TIMES = 5;                      // redraws timed each way
+const LEVEL_ALPHA = 8 / 255;          // the copies' alpha in the unit level's row (over copyAlphaMin and COPY_FAINT_ALPHA: both passes)
+const LEVEL_SHOWS = 4;                // the unit level shows where it moves a channel by more than this (0..255)
+const LEVEL_TOL = Math.ceil(255 * LEVEL_ALPHA); // the most a copy at that alpha moves a channel under it (0..255)
 const NO_CARRY_RF = { noCarryRf: true }, FULL = { noCarryRf: true, copyDepthFull: true };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -87,6 +94,26 @@ const specks = (f, ref, none) => ev(`(() => { const F = window.__heldPx[${JSON.s
     if (near === 8) n++;
   }
   return { n, foot }; })()`);
+// the unit level's part of each pixel with the copies (a: level and copies, c: copies alone) against with none (b: level
+// alone, d: neither), where it shows (b and d more than LEVEL_SHOWS apart): shows, those pixels; under, those the copies
+// also cover (c and d apart); off, those where its part of a channel moved by more than LEVEL_TOL (at, the first four
+// of them: a, b, c and d's channels); max, the most it moved
+const levelThrough = (a, b, c, d) => ev(`(() => { const [A, B, C, D] = ${JSON.stringify([a, b, c, d])}.map((k) => window.__heldPx[k]);
+  if (!A || !B || !C || !D) return null;
+  let shows = 0, under = 0, off = 0, max = 0; const at = [];
+  for (let i = 0; i < A.length; i += 4) {
+    let lvl = 0, m = 0, cov = false;
+    for (let ch = 0; ch < 3; ch++) {
+      lvl = Math.max(lvl, Math.abs(B[i + ch] - D[i + ch]));
+      m = Math.max(m, Math.abs((A[i + ch] - C[i + ch]) - (B[i + ch] - D[i + ch])));
+      cov = cov || C[i + ch] !== D[i + ch];
+    }
+    if (lvl <= ${LEVEL_SHOWS}) continue;
+    shows++; if (cov) under++;
+    if (m > max) max = m;
+    if (m > ${LEVEL_TOL} && off++ < 4) at.push([A, B, C, D].map((F) => Array.from(F.subarray(i, i + 3))));
+  }
+  return { shows, under, off, max, at }; })()`);
 // one redraw's time in ms with the Landscape's switches lw: a request, then the frame after it drawn
 const timed = (lw) => ev(`new Promise((res) => { GLR._lw = ${JSON.stringify(lw)}; const t0 = performance.now(); __cmwSteps({ glideFade: null }); requestAnimationFrame(() => requestAnimationFrame(() => res(performance.now() - t0))); })`);
 const median = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
@@ -119,6 +146,13 @@ for (const scale of SCALES) {
   r.below = await at(0.25, NO_CARRY_RF, floor * (1 - FLOOR_STEP), `fb${scale}`);
   r.cross = await diff(`fa${scale}`, `fb${scale}`);
   ok(`s ${scale}, u = 0.25: the copies just above copyAlphaMin and just below it draw frames within a level (no jump at the floor)`, r.above.copyDepth !== null && r.below.copyDepth === null && !!r.cross && r.cross.max <= 1, { above: r.above, below: r.below, diff: r.cross });
+  // ---- the unit level shows through the copies ----
+  await ev(`__cmwSet('unitLevel', true); 1`);
+  await at(0.25, NO_CARRY_RF, LEVEL_ALPHA, `la${scale}`); await at(0.25, NO_CARRY_RF, 0, `lb${scale}`);
+  await ev(`__cmwSet('unitLevel', false); 1`);
+  await at(0.25, NO_CARRY_RF, LEVEL_ALPHA, `lc${scale}`); await at(0.25, NO_CARRY_RF, 0, `ld${scale}`);
+  const lv = r.level = await levelThrough(`la${scale}`, `lb${scale}`, `lc${scale}`, `ld${scale}`);
+  ok(`s ${scale}, u = 0.25, copies at alpha ${LEVEL_ALPHA.toFixed(4)}: the unit level shows through them (its part of every channel it shows in moved by at most ${LEVEL_TOL}, as by a copy at that alpha)`, !!lv && lv.shows > 1000 && lv.under > 100 && lv.off === 0, lv);
   const first = r.first = await at(U_FIRST, NO_CARRY_RF, null, `p${scale}`);
   ok(`s ${scale}, u = ${U_FIRST}: a frame just past the glide's start draws no fading copy`, first.copyAlpha > 0 && first.copyDepth === null, first);
   ok(`s ${scale}, u = 0.03: the copies (alpha about 0.010) are drawn (control)`, r['u 0.03'].z.copyDepth !== null && r['u 0.03'].z.copyAlpha >= 1 / (510 * q.z.copies), r['u 0.03'].z);
