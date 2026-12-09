@@ -18,17 +18,19 @@
 // - D, the span 0 → 2 from plane z at s ZOOM, z² then log and the custom formula z⁴/(z³ + 1) then log (whose inner z⁴
 //   passes float32 long before its value, near z, does; the reach reads the formula's inner terms, svLandInner, and stops
 //   there: past it a renderer may drop the overflow as NaN, llvmpipe, or place it finite and far off, SwiftShader, 779 px):
-//   at the arrival, every far ring's place the GPU drew (GLR.landCarryBits, float32) whose place on the CPU in float64
-//   lies in the box is within a device px of it on the screen (__cmwLandPlacePx); those the GPU left out (not finite) are
-//   recorded (gaps), as are the pole patches' (about a zero of the span's homotopy at its t, whose place float32's t moves) and
-//   the arrival's pixels off plane 2. (A span's frame at u = 1/2 is drawn without a carried Landscape here: recorded.)
+//   at the arrival, every far ring's place whose place on the CPU in float64 lies in the box is drawn by the GPU
+//   (GLR.landCarryBits, float32: none left out as not finite, gaps 0) and within a device px of it on the screen
+//   (__cmwLandPlacePx). The pole patches' places are recorded (about a zero of the span's homotopy at its t, whose place
+//   float32's t moves; G's one about the pole at 0 lies on the log's cut, Im w = π, which float32 rounds to its other
+//   side), as are the arrival's pixels off plane 2. B, E, F and G's far ring places are held to the same, F's within a
+//   device px recorded only. (A span's frame at u = 1/2 is drawn without a carried Landscape here: recorded.)
 // - E, z^{-3} + z + 10⁻³⁰ z̄ then log, coloured from plane z (the carry from plane z, the formula at rest on the way), the
 //   step glide 1 → 2 at s ZOOM: the GPU forms a negative power as (1/z)^3, never z³, so the formula's terms do not cap
 //   the outer ring's reach where z grows: past NEG_R (the window's Re ±23 is |z| up to 1e10), and every far ring's place
 //   the GPU drew is within a device px of the CPU's. (The term in z̄ keeps the formula from being read as a rational map,
 //   which the GPU would draw by its numerator's Horner sums, z⁴: G.)
 // - G, z^{-3} + z then log, the span 0 → 2 from plane z at s ZOOM: a rational map (z⁴ + 1)/z³, whose Horner sums and
-//   moving path form z⁴; at the arrival every far ring's place the GPU drew is within a device px of the CPU's.
+//   moving path form z⁴; at the arrival every far ring's place is drawn (none left out, not finite) and within a device px of the CPU's.
 // - F, 1/z + 10⁻³⁰ z̄ (a straight-line homotopy, (1 − t) z + t/z) then z⁴/(z³ + 1), the span 0 → 2 from plane z at s
 //   ZOOM: mid-span the second step's input is about (1 − t) z, so its z⁴ caps the outer ring's reach under F_R, where at
 //   rest (1/z) it would not; its arrival's places are recorded.
@@ -115,7 +117,7 @@ const arrive = async (span, tag, ref) => {
   ok(`B: z² then log, the span from plane z at s ${ZOOM / 2}: the outer ring's reach stops at the float32 bound of |z|² (between 1e8 and ${BOUND_R})`, a.s === 0 && a.reach > 1e8 && a.reach < BOUND_R, r);
   ok(`B: at its arrival, the outer ring's kept triangles are each within ${CHORD_PX} css px of the exact surface`, !!far && far.tris > 0 && far.off === 0, r);
   ok(`B: its arrival has at most ${STRAY_MAX} stray pixels`, a.strays <= STRAY_MAX, r);
-  ok(`B: at the bound, every far ring's place the GPU drew is within a device px of the CPU's`, a.places.pts > 0 && a.places.off === 0, a.places);
+  ok(`B: at the bound, every far ring's place is drawn (none left out, not finite) and within a device px of the CPU's`, a.places.pts > 0 && a.places.off === 0 && a.places.gaps === 0, a.places);
 }
 // D: the span from plane z, z² then log and z⁴/(z³ + 1) then log, at ×¼
 for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then log', [QUART, LOG]]]) {
@@ -125,7 +127,7 @@ for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then 
   r.mid = { reach: mid.far && mid.far.length > 1 ? mid.far[1][3] : null, places: await places() };
   r.arrival = await arrive(true, `D ${name} span`, `D ${name} p2`);
   await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
-  ok(`D: ${name}, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place the GPU drew is within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival);
+  ok(`D: ${name}, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place is drawn (none left out, not finite) and within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0 && r.arrival.places.gaps === 0, r.arrival);
 }
 // E: z^{-3} + z + 10⁻³⁰ z̄ then log (not a rational map, so the GPU draws the formula itself, its z^{-3} as (1/z)^3),
 // coloured from plane z (T 0: the carry is from plane z, the formula at rest on the way), the step glide 1 → 2, at ×¼
@@ -137,7 +139,7 @@ for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then 
   ok('E p2: plane 2 coloured from plane z is still', await grab('E p2'), null);
   r.arrival = await arrive(false, 'E step', 'E p2');
   ok(`E: z^{-3} + z + 10⁻³⁰ z̄ then log from plane z, the step glide at s ${ZOOM}: the outer ring's reach is past ${NEG_R} (the formula's 1/z, which the GPU forms, does not cap it)`, r.arrival.s === 0 && r.arrival.reach > NEG_R, r.arrival);
-  ok('E: at its arrival, every far ring\'s place the GPU drew is within a device px of the CPU\'s', r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival.places);
+  ok('E: at its arrival, every far ring\'s place is drawn (none left out, not finite) and within a device px of the CPU\'s', r.arrival.places.pts > 0 && r.arrival.places.off === 0 && r.arrival.places.gaps === 0, r.arrival.places);
 }
 // G: z^{-3} + z then log, the span from plane z, at ×¼: a rational map, (z⁴ + 1)/z³, which the GPU draws as one (its
 // Horner sums form z⁴) and, as it moves, by its path
@@ -146,7 +148,7 @@ for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then 
   await open([NEGP, LOG], ZOOM, 2, 'G p2');
   r.arrival = await arrive(true, 'G span', 'G p2');
   await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
-  ok(`G: z^{-3} + z then log, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place the GPU drew is within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0, r.arrival.places);
+  ok(`G: z^{-3} + z then log, the span from plane z at s ${ZOOM}, at its arrival: every far ring's place is drawn (none left out, not finite) and within a device px of the CPU's`, r.arrival.places.pts > 0 && r.arrival.places.off === 0 && r.arrival.places.gaps === 0, r.arrival.places);
 }
 // F: a straight-line step (1/z + 10⁻³⁰ z̄) then z⁴/(z³ + 1), the span from plane z, at ×¼
 {
@@ -155,8 +157,9 @@ for (const [name, steps] of [['z² then log', [SQ, LOG]], ['z⁴/(z³ + 1) then 
   r.arrival = await arrive(true, 'F span', 'F p2');
   await ev('__cmwSteps({ span: null, order: \'step\' }); 1');
   ok(`F: 1/z + 10⁻³⁰ z̄ then z⁴/(z³ + 1), the span from plane z at s ${ZOOM}: the outer ring's reach stays under ${F_R} (z⁴ of the first step's value mid-span, about (1 − t) z)`, r.arrival.s === 0 && r.arrival.reach < F_R, r.arrival);
-  // (its places at the arrival are recorded: there its first step is (1 − t) z + t/z, and float32's t moves (1 − t) z
-  // by a few thousandths of a unit at the ring's radius, as the pole patches' places in D)
+  ok('F: at its arrival, every far ring\'s place is drawn (none left out, not finite)', r.arrival.places.pts > 0 && r.arrival.places.gaps === 0, r.arrival.places);
+  // (how far its places are off is recorded: at the arrival its first step is (1 − t) z + t/z, and float32's t moves
+  // (1 − t) z by a few thousandths of a unit at the ring's radius, as the pole patches' places in D)
 }
 // C: √ then 1/z
 {
