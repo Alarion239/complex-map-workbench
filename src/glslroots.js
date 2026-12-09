@@ -9,8 +9,8 @@
 // the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
 // polynomial NEWT op's uInv values (newtPolyValues).
 // And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
-// program's REV ops. GLChain takes these names in its inverse section, and KEEP_FNS, a power's argument kept where
-// float32 underflows or overflows in a colour evaluation, in GLChain.LIB (#3341). Inverse is read only inside the functions, when
+// program's REV ops. GLChain takes these names in its inverse section, and KEEP_FNS, a power's or an exponential's
+// argument kept where float32 loses it in a colour evaluation, in GLChain.LIB (#3341, #3367). Inverse is read only inside the functions, when
 // GLChain builds a program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
@@ -399,34 +399,53 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
     if (p.cert) put(z, p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
     else put(z, 0, 0, -1, 0);
   }
-  // cx_keeparg(w, z, t): a power's value w at its finite, nonzero base z, its argument t. In a colour evaluation
-  // (CX_KEEP defined: the fragment stage of a program that draws dcolor of the chain, colourFs in src/gl), where w lies
-  // below float32's least normal (0, or a subnormal a GPU that keeps them passes through, whose argument is quantized)
-  // or has no finite value (cx_keepout), the value of argument t at dcolor's clamp (cx_keepat: |w| 1e-37, or 2.9e38,
-  // each component under dcolor's 3e38), which dcolor draws as the exact value's colour (it clamps ln |w| to
-  // [ln 1e-37, ln 3e38]) where 0 would draw as arg 0 at the floor, one hue over the region, and infinity as white.
-  // Elsewhere w itself: a place, a height or a later step's value keeps 0 or infinity, which its non-finite tests drop
-  // (1/w of a stand-in would be finite). cx_keepargn(w, z, n): the same for w = z^n, n an integer (|n| <= 4096: n arg z
-  // within about 1e-3 rad of the exact argument), formed only where the stand-in is drawn. (cx_keepout is written in
-  // the subset test/t_keeparg.js runs as JavaScript)
+  // A value kept in a colour evaluation (CX_KEEP defined: the fragment stage of a program that draws dcolor of the
+  // chain, colourFs in src/gl): where a power or an exponential lies below CX_KEEP_BAND (1e-33), or has no finite
+  // value, the value of its exact log-modulus L and argument t (cx_keepat), not the float32 product. A product's
+  // argument is quantized well above where it underflows: its components flush at the least normal, 1.2e-38, so its
+  // error is about 1.2e-38 / |w|, under 3e-7 rad above 1e-33 and 0.1 at 1e-37 (#3367). The stand-in's modulus is exp(L)
+  // down to e^CX_KEEP_LN_FLOOR, 1e-35 (below it its own components would flush: there its argument is within 1.2e-38 /
+  // 1e-35 = 1.2e-3 rad), and 2.9e38 past float32's top, where 2.9e38 cos t never flushes. So across the band the
+  // argument and ln |w| are continuous, and dcolor draws the exact value's colour down to the floor, flat in modulus
+  // below it. Elsewhere the value itself: a place, a height or a later step's value keeps 0 or infinity, which its
+  // non-finite tests drop.
+  // - cx_keepout(w, z): w below the band or not finite, from a finite, nonzero base z (written in the subset
+  //   test/t_keeparg.js runs as JavaScript); tested on w before L and t are formed, so the common path forms neither;
+  // - cx_keeparg(w, z, s, t): w = z^s, a real power, its argument t; cx_keepargn(w, z, n): w = z^n, n an integer
+  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument);
+  // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
+  //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
+  //   without it 0 below -104, where e^{Re z} is under float32's resolution, the same text cexp always had
   const KEEP_FNS = `#ifdef CX_KEEP
+#define CX_KEEP_BAND 1e-33
+#define CX_KEEP_LN_FLOOR -80.590478
+#define CX_EXP_LOW -75.985308
+#define CX_EXP_UNDER cx_keepexp(z)
 bool cx_keepout(vec2 w, vec2 z) {
   if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return false;
-  return max(abs(w.x), abs(w.y)) < 1.17549435e-38 || !(abs(w.x) < 3e38 && abs(w.y) < 3e38);
+  return max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38);
 }
-vec2 cx_keepat(vec2 w, float t) {
-  return (max(abs(w.x), abs(w.y)) < 1.17549435e-38 ? 1e-37 : 2.9e38) * vec2(cx_cos(t), cx_sin(t));
+vec2 cx_keepat(vec2 w, float L, float t) {
+  float m = abs(w.x) < 3e38 && abs(w.y) < 3e38 ? exp(max(L, CX_KEEP_LN_FLOOR)) : 2.9e38;
+  return vec2(m * cx_cos(t), m * cx_sin(t));
 }
+vec2 cx_keepexp(vec2 z) {
+  if (z.x > -3.4e38 && abs(z.y) < 3.4e38) return cx_keepat(vec2(0.0), z.x, z.y);
+  return vec2(0.0);
+}
+#else
+#define CX_EXP_LOW -104.0
+#define CX_EXP_UNDER vec2(0.0)
 #endif
-vec2 cx_keeparg(vec2 w, vec2 z, float t) {
+vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, t);
+  if (cx_keepout(w, z)) return cx_keepat(w, s * log(cx_abs(z)), t);
 #endif
   return w;
 }
 vec2 cx_keepargn(vec2 w, vec2 z, float n) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, n * carg(z));
+  if (cx_keepout(w, z)) return cx_keepat(w, n * log(cx_abs(z)), n * carg(z));
 #endif
   return w;
 }

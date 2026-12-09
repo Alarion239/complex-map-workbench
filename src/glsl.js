@@ -127,9 +127,9 @@ float cx_argcut(vec2 z, float theta) {
   if (theta == CX_PI) return t;
   return t - CX_TAU * ceil((t - theta) / CX_TAU);
 }
-vec2 cexp(vec2 z) {
-  // |e^z| = e^{Re z} is below float32 resolution; also when Im z overflowed (cos(inf) would give 0 * NaN)
-  if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
+${GLSLRoots.KEEP_FNS}vec2 cexp(vec2 z) {
+  // e^{Re z} under float32's resolution or its argument lost (CX_EXP_UNDER); also Im z overflowed (cos(inf))
+  if (z.x < CX_EXP_LOW && !cx_isnan(z.y)) return CX_EXP_UNDER;
   float e = exp(z.x);
   if (z.y == 0.0) return vec2(e, 0.0);
   return vec2(e * cx_cos(z.y), e * cx_sin(z.y));
@@ -148,12 +148,12 @@ vec2 clog(vec2 z, float theta, float k) {
   float r = cx_abs(z);
   return vec2(r == 0.0 ? -cx_inf() : log(r), cx_argcut(z, theta) + CX_TAU * k);
 }
-${GLSLRoots.KEEP_FNS}vec2 cpowr(vec2 z, float s, float theta, float k) {
+vec2 cpowr(vec2 z, float s, float theta, float k) {
   float r = cx_abs(z);
   if (r == 0.0) return s > 0.0 ? vec2(0.0) : (s == 0.0 ? vec2(1.0, 0.0) : vec2(cx_inf()));
   float t = (cx_argcut(z, theta) + CX_TAU * k) * s;
   float m = pow(r, s);
-  return cx_keeparg(vec2(m * cx_cos(t), m * cx_sin(t)), z, t);
+  return cx_keeparg(vec2(m * cx_cos(t), m * cx_sin(t)), z, s, t);
 }
 vec2 cx_powg(vec2 z, vec2 w, float theta, float k) {
   if (z.x == 0.0 && z.y == 0.0) return w.x > 0.0 ? vec2(0.0) : vec2(cx_inf());
