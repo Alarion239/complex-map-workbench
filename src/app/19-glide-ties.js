@@ -32,3 +32,22 @@
     GLR.scissored(h.scissor ? [h.scissor] : null, () => { all = (back ? h.list.slice().reverse() : h.list).every(draw); });
     return all;
   }
+  // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
+  // svSheetWins(b, win) -> W(e, st): the sheets on each side of the principal one that svGlideSheets copies for an
+  // infinitely sheeted piece e (Funcs.sheetSteps') of step st: the Landscape's "sheets ±" (sheetWOf(S.sheetW)), and with
+  // win (the Landscape's box, landBox) for a log whose plane is b, at least the sheets win shows on plane b: sheet j of a
+  // log cut at θ holds Im w in (θ − 2π + 2πj, θ + 2πj], so the window's Im range [y0, y1] lies on sheets
+  // ceil((y0 − θ)/2π) … ceil((y1 − θ)/2π), offsets from the step's own sheet k. At most SV_SHEET_WIN_MAX: svGlideSheets keeps
+  // SV_GLIDE_SHEETS_MAX − 1 copies, nearest the principal sheet first, so a wider window would add no copy of one log.
+  // W.sig: the windows, for svGlideSheets' memo key (a pan or zoom that keeps them keeps the copies); W.max: step b's
+  const SV_SHEET_WIN_MAX = 4;
+  function svSheetWins(b, win) {
+    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], TAU = 2 * Math.PI;
+    let wb = W0;
+    if (win && st && st.type === 'log') {
+      const th = svCut(st) * Math.PI / 180, k = st.params.k || 0, sheet = (y) => Math.ceil((y - th) / TAU) - k;
+      wb = Math.max(W0, Math.min(SV_SHEET_WIN_MAX, Math.max(Math.abs(sheet(win.y0)), Math.abs(sheet(win.y1)))));
+    }
+    const W = (e, s) => (e.k === b && s && s.type === 'log' ? wb : W0);
+    return Object.assign(W, { sig: `${W0},${wb}`, max: wb });
+  }
