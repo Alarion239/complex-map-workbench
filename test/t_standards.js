@@ -72,6 +72,19 @@ for (const c of ['// a review of the user\'s settings', '// verify that the map 
 }
 ok('plan: a suite under test/ may name the review finding its rows pin', rules('test/ux165_plane_cmd.js', ['// UX52: a refused pick in the chip']).length === 0
   && rules('test/t_i18n.js', ['// verify-5: a comma between digits']).length === 0, rules('test/ux165_plane_cmd.js', ['// UX52: a refused pick in the chip']));
+// (a bare plan tag beside a reference or a review word: a phase of a plan, P3b or P13, names no code)
+for (const c of ['// drawing on the globes (panels.md 9, phase P3b)', '// (P13: w, or w_k with step k focused)', '// the snap net (P3b): redrawn',
+  '// Clear removes both groups (P15); each row', '// (SphereMesh, SPEC 8.7, P5): the pattern', '// (the styles the relief can paint, P10)',
+  '// Saturation points (P2 review): u = tanh w', '// a half-covered line; P2 app review)', '// The early stop (3.6; review P1, finding 3)',
+  '  // P3b: the shapes and targets as stored']) {
+  ok(`plan: a bare plan tag: ${c}`, rules('src/x.js', [c]).some((r) => r === 'plan:a plan label'), rules('src/x.js', [c]));
+}
+ok('plan: a suite under test/ may name the phase its rows pin', rules('test/p3_review_cmd.js', ['// P3 review checks of the globe']).length === 0);
+// (points and matrix entries named P0, P1 are names, not plan tags)
+for (const c of ['// p3 = (P0, P1), p4 = (P2, P3)', '// (Q1 = -P1, Q2 = -P2)', '// the rotation about P0 x P1', '// P0.xy, P1.xy (relative)',
+  '// (P0 is the heights\' program)', '// as the arg goes P0 → P1: [{i, dir, u}]', '// the map P1 draws: a start']) {
+  ok(`plan: a point name is not a plan tag: ${c}`, rules('src/x.js', [c]).length === 0, rules('src/x.js', [c]));
+}
 ok('plan: a single cite of a decision issue is fine', rules('src/x.js', ['// see #620 for the decision', '// the chain limit (issue #234)']).length === 0);
 
 // dropped assertions

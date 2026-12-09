@@ -86,7 +86,7 @@
     Params.set(bn, { re: zn.re, im: zn.im }, { live: true });
     return true;
   }
-  // Space held turns a globe in every tool, Alt suspends snapping on it (P3b, panels.md 9.5); a field being typed in
+  // Space held turns a globe in every tool, Alt suspends snapping on it (panels.md 9.5); a field being typed in
   // keeps its Space
   const typing = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   // While a globe is editable, Space is the turn key only: a button (or a row) that kept the focus after a mouse click
@@ -564,7 +564,7 @@
     if (selected) { selected = null; buildShapeList(); requestRender('L', 'R'); }
     return false;
   }
-  // ---------------- drawing on the globes (panels.md 9, phase P3b) ----------------
+  // ---------------- drawing on the globes (panels.md 9) ----------------
   // X Sphere at stage 0 takes shapes, with the same tools as the planes. Everything works from
   // the picked point P of the sphere first (Region.Globe) and needs z only to store planar parameters. Circle and Disc
   // build caps (stored as disc, complement of a disc or half-plane; circle or line); Annulus, Sector and Polar grid
@@ -1329,7 +1329,7 @@
     // (a finger found the hold-and-slide, on whichever plane: the scale chip stops teaching it)
     if (ptrTouch && !probeLearned()) { try { localStorage.setItem('cmw-probe-learned', '1'); } catch (e) { /* */ } probeLearnedV = true; }
     // (the steps view's own probe, for the tour and an example's Try line: the shown plane, the value of the map into the colour
-    // plane at the point (undefined past it, where the plane carries shapes and no colour of its own), #442)
+    // plane at the point (undefined past it, where the plane carries shapes and no colour of its own))
     if (tourL.probe) {
       const wp = lPhase() ? focusF()(z) : null;
       tourEmit('probe', { pane: 'L', stage: leftStage(), past: svStage() > svT(), z: [z.re, z.im], w: wp && CX.isFin(wp) ? [wp.re, wp.im] : null, mod: wp ? (CX.isFin(wp) ? CX.abs(wp) : Infinity) : undefined });

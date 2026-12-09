@@ -115,7 +115,7 @@ const InvPatterns = (() => {
         if (lk.lines) col = mixc(col, k, 0.35 * net(gp[0], gp[1], gpw[0], gpw[1]));
         const rr = Math.exp(P.lr), gr = rr / cell, fgr = (Math.abs(P.qX.re) + Math.abs(P.qY.re)) * rr / cell;
         // the near-origin fade to c0 only without an exact Lambda (gl.js PATTERN_SRC 'analytic': with Lambda the cells
-        // are resolved for any |z|, and fading the sheets near 0 made seams under z^i, P2 review)
+        // are resolved for any |z|, and fading the sheets near 0 made seams under z^i)
         const rc = gr * 12;
         if (!useLam) col = mixc(c0, col, clamp01(0.5 + (rc - 1) / Math.max(fgr * 12, 1e-9)));
         par = par2(gp[0], gp[1]); mo = mp; break;
@@ -151,7 +151,7 @@ const InvPatterns = (() => {
         col = mixc(col, k, iso(ra / 6, fra / 6, 1.75 * dpr) * dfade(fra / 6));
         break;
       }
-      case 6: {                                                          // source phase: the GPU's formula (P2 review)
+      case 6: {                                                          // source phase: the GPU's formula
         // sw = mix(sawAA(lr, flr), 0.5, moire(flr)), wheel(arg, 0.62 + 0.14 sw): the OKLCH LUT through GLR.phaseRGB (the
         // same texels, bilinear) when gl.js is loaded; lr = ln|z| 6/pi, flr = (|Re(dX/z)| + |Re(dY/z)|) 6/pi
         const th = Math.atan2(z.im, z.re), lr = Math.log(Math.max(abs(z), 1e-300)) * (6 / PI);

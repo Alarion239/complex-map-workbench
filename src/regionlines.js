@@ -1,12 +1,12 @@
 // @ts-check
 'use strict';
-// The settle-time line refinement of the regions (SPEC 9.1, P4: Region.Lines), a factory region.js calls, with the names of region.js it reads (each declared
-// before that point); region.js takes Lines and defaultsFor back.
+// The settle-time line refinement of the regions (SPEC 9.1: Region.Lines), a factory region.js calls, with the names
+// of region.js it reads (each declared before that point); region.js takes Lines and defaultsFor back.
 const RegionLines = (host) => {
   const { NOPACE, REACH, REF_RATIO, TAIL_LIM, clipLine, drain, expandBox, sampleCurveGen } = host;
   const { C } = CX;
 
-  // ---------- settle-time line refinement (SPEC 9.1, P4) ----------
+  // ---------- settle-time line refinement (SPEC 9.1) ----------
   // Lines.refine(curves, F, sing, caps) -> polylines (Float64Array [x0, y0, x1, y1, ...] in source space), for the
   // line renderer (createLines), built on settle only; motion frames keep sampleCurve's samples.
   // - F: the CPU stage map(s) the lines are drawn under (one function or a list). Long curves with c.reach (curvesOf
@@ -28,7 +28,7 @@ const RegionLines = (host) => {
     const add = (a, b) => C(a.re + b.re, a.im + b.im);
     const boxDist = (b, z) => Math.hypot(Math.max(b.x0 - z.re, 0, z.re - b.x1), Math.max(b.y0 - z.im, 0, z.im - b.y1));
     const fin = (w) => !!w && Number.isFinite(w.re) && Number.isFinite(w.im);
-    // A fresh run stop (P4 review): fed the samples of a run in order (a tail past FAR toward the reach end, or the
+    // A fresh run stop: fed the samples of a run in order (a tail past FAR toward the reach end, or the
     // samples inserted toward a singular point), it returns true once every map is done with the run (the sample just
     // fed is kept as the run's last). A map is done for good once
     // - its image left TAIL_LIM (float32 drops the pieces) or is not finite;
@@ -438,7 +438,7 @@ const RegionLines = (host) => {
       for (const a of out) for (const b of out) if (a !== b) { const dd = Math.hypot(a.p.re - b.p.re, a.p.im - b.p.im); if (dd / 2 < a.lim) a.lim = dd / 2; }
       return out.filter((a) => a.lim > 0);
     }
-    // Dash arc lengths for createLines' segment order (P4 review): per segment, the arc length of the polyline's image
+    // Dash arc lengths for createLines' segment order: per segment, the arc length of the polyline's image
     // under F at the segment start and the segment's image length. A long polyline (a sample farther than LONG_R x R
     // from c: lines, rays, half-plane boundaries, formula contours to the mesh's outer box) is measured from an anchor
     // near the view, the point of the polyline nearest c (the window centre) in the source, not its first
