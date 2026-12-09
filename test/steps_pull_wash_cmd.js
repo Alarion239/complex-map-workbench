@@ -18,7 +18,7 @@ const { pullScene, quiet } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'p
 const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 240000, SC = 0.25, LEVELS = 60;
 const FAR_PX = 4, FAR_MAX = 300, NEAR_PX = 1, NEAR_MIN = 2000, STEP_MAX = 1500;
 await view(1440, 900, false, false);
-await pullScene('pullwash', ['s4'], SC);
+await pullScene('pullwash', ['s4'], SC, (ns) => `http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
 const keep = (tag) => ev(`(() => { const c = document.getElementById('canvasL'); (window.__wash = window.__wash || {})[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return 1; })()`);
 await keep('rest');
 await ev('__cmwHideStrokes(true), 1'); await quiet(); await keep('restBare');

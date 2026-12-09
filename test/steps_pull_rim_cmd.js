@@ -17,7 +17,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { pullScene, quiet } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pull_scene.js'), 'utf8'));
 const LOAD_MAX_MS = 60000, SC = 0.25, X0 = 1e-5, PALE_MAX = 50, REST_MIN = 3000, SHIFT_MAX = 0.25;
 await view(1440, 900, false, false);
-await pullScene('pullrim', ['s4'], SC);
+await pullScene('pullrim', ['s4'], SC, (ns) => `http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
 const grab = (tag) => ev(`(() => { const c = document.getElementById('canvasL'); (window.__rim = window.__rim || {})[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return 1; })()`);
 await ev('__cmwHideStrokes(true), 1'); await quiet();
 await grab('rest');
