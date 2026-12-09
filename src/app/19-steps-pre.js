@@ -285,7 +285,7 @@
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
         const r = svPreGPU(n.build);
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
-        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? (n.build.lp.apex ? svApexSkip(r) : svPreLpSkip(r)) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? (n.build.lp.apex ? null : svPreLpSkip(r)) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
         if (svPreShown(n)) requestRender('L');
         return true;

@@ -5,30 +5,42 @@
   // start, which its fix-up cannot split at c itself: it takes one branch whole, a notch at the tip and slivers along
   // the cut's first pixels (z^2, Joukowski and √ at x44, u 2.7: √'s branch points z^4 = -1, #3219). Where that cell
   // lands SV_PRE_PX or more across in the view (svPreCoarse), the disc of radius rA = SV_APEX_R h about c (at most
-  // SV_APEX_NEAR of the distance to the frame's nearest other singular point) is drawn by a log-polar grid about c
+  // SV_APEX_NEAR of the distance from each of the twentieth's points to the map's nearest other singular point, one
+  // radius for them all) is drawn by a log-polar grid about c
   // instead (svPreLp over the box of half-side rA about c: its seam on the cut, its rings in to c), at most SV_PRE_MAX
   // of them, the nearest clipWin's centre first:
-  // - the grid keeps its rings that start within rA of c (svApexSkip);
-  // - the whole plane's mesh leaves out its triangles wholly within rA of c (svApexIn, in svPolarSkip and svPreLpAll),
-  //   and the polar ring its cells wholly within it (svPolarOwnSkip). Their triangles that reach into the disc are
-  //   drawn in front of the grid (the grid behind the whole plane's mesh, as the preimage grids are, and in front of
-  //   the ring), so no point of the disc is left out, and none past it is the grid's: past the disc its rings would
-  //   cross the cut where it bends away from the seam's ray, and where the whole plane's mesh draws nothing they would
-  //   show.
-  // Below full opacity every fragment of the grid is a copy (SV_APEX_OWN: its share box empty), dropped where the layer
-  // before holds the same point: where the whole plane's mesh or the ring draws its triangles that reach into the disc,
-  // theirs is the layer, and where the grid alone draws, its copy is
-  const SV_APEX_R = 3, SV_APEX_NEAR = 0.5, SV_APEX_FIT = 0.25, SV_APEX_OWN = { side: 1, r: 1e30, inset: [1e30, 1e30] };
+  // - the grid's rings end at rA, its outer ring's chords inside the disc;
+  // - the whole plane's mesh leaves out its triangles wholly within (1 - SV_APEX_FIT) rA of the twentieth's c
+  //   (svApexIn, in svPolarSkip and svPreLpAll), and the polar ring its cells wholly within it (svPolarOwnSkip). Their
+  //   triangles that reach past it are drawn in front of the grid at full opacity (the grid behind the whole plane's
+  //   mesh, as the preimage grids are, and in front of the ring), so no point of the disc is left out, and none past it
+  //   is the grid's: past the disc its rings would cross the cut where it bends away from the seam's ray, and where the
+  //   whole plane's mesh draws nothing they would show. Below full opacity the layers hold each sheet once: every
+  //   fragment of the grid is its own, and those within rA of the frame's centre of the whole plane's mesh are copies
+  //   and of the ring's sent behind (svApexShare, keyUniforms' discs), dropped where the grid's layer holds the same
+  //   point and that sheet's layer where the grid leaves it out (between its outer ring's chords and the circle, and in
+  //   the wedge about the cut). One whose key lies within OWN_DUP of another sheet's layer before is dropped all the
+  //   same, as the whole plane's copies are under a ring; a grid's own fragment is never dropped, so the sheets the
+  //   grid draws are all kept wherever it alone draws
+  const SV_APEX_R = 3, SV_APEX_NEAR = 0.5, SV_APEX_FIT = 0.25;
   const SV_APEX_PX = 8, SV_APEX_CELLS = 4096, SV_APEX_RATE_N = 128, SV_APEX_RING_N = 48, SV_APEX_RINGS = 256, SV_APEX_DL_MIN = 0.005;
   const SV_APEX_BISECT = 24, SV_APEX_SPLIT = 2, SV_APEX_GAP = 0.5, SV_APEX_DRIFT_N = 6;
   // the apex grids among a frame's preimage grids pres: their L (svPreLp's, with apex: rA)
   const svApexOf = (pres) => (pres || []).filter((x) => x.lp && x.lp.apex).map((x) => x.lp);
   // an apex grid's centre this frame (svApexFit's cc), else its own
   const svApexC = (L) => L.cc || L.c;
-  // whether the point (x, y) lies within rA of an apex grid's centre (aps: svApexOf's)
-  const svApexIn = (aps, x, y) => aps.some((L) => Math.hypot(x - svApexC(L)[0], y - svApexC(L)[1]) < L.apex);
+  // whether the point (x, y) lies within (1 - SV_APEX_FIT) rA of an apex grid's twentieth's centre c (aps: svApexOf's),
+  // so within rA of its centre on every frame of the twentieth (svApexFit moves it at most SV_APEX_FIT rA): the meshes'
+  // skip flags it decides are made once a twentieth
+  const svApexIn = (aps, x, y) => aps.some((L) => (x - L.c[0]) ** 2 + (y - L.c[1]) ** 2 < ((1 - SV_APEX_FIT) * L.apex) ** 2);
+  // a mesh's share in the layers (keyUniforms' own) under the apex grids aps (svApexOf's): side 1 the whole plane's
+  // mesh's, -1 the ring's, over the ring's share (null: none, the whole plane's alone, or none for the ring): each
+  // grid's disc left out, where the whole plane's fragments are copies and the ring's are sent behind (a twentieth's
+  // grids share their radius, svPreApex's)
+  const SV_APEX_WHOLE = { r: 1e30, inset: [-1e30, -1e30] };
+  const svApexShare = (share, aps, side) => (share || (aps.length && side > 0) ? Object.assign({ side }, share || SV_APEX_WHOLE, aps.length ? { discs: { r: Math.max(...aps.map((L) => L.apex)), cs: aps.map((L) => ({ re: svApexC(L)[0], im: svApexC(L)[1] })) } } : {}) : null);
   // (aps' part of a skip key)
-  const svApexKey = (aps) => aps.map((L) => [...svApexC(L), L.apex].join(',')).join(';');
+  const svApexKey = (aps) => aps.map((L) => [...L.c, L.apex].join(',')).join(';');
   // The singular points about clipWin of glide map H_t o F_{b-1} read on plane src (step b standing for its homotopy at
   // t, as invHomPer's plan), which H_t moves with t where it zooms a step in (arcsin(tz)/t's at 1/t; a root's, a
   // power's and a logarithm's stay put): Inverse.singular's, of that plan: {br: the branch points, all: those and the
@@ -56,11 +68,14 @@
   // (svApexSing's branch points, at the frame's t) nearest its c, within SV_APEX_FIT of its radius (one alone, as no
   // other lies within twice its radius): its centre this frame, cc, and its mesh's origin moved there (its points are
   // relative to it, so the grid moves whole, built for the glide's twentieth). One with no such point is left out of
-  // the frame
-  function svApexFit(pres, sing) {
+  // the frame, and below full opacity those past the discs the frame's sheet key k leaves room for in the layers'
+  // shares (GLR.keyDiscRoom: svApexShare's)
+  function svApexFit(pres, sing, k) {
+    let room = svOpacity() < 1 ? GLR.keyDiscRoom((k && k.sing || []).length) : Infinity;
     const kept = pres.filter((x) => {
       const L = x.lp;
       if (!L || !L.apex) return true;
+      if (room <= 0) { const ps = globalThis.__svPathStats; if (ps) ps.apexRoom = (ps.apexRoom || 0) + 1; return false; }
       let best = null, bd = SV_APEX_FIT * L.apex;
       for (const p of sing) {
         const d = Math.hypot(p.re - L.c[0], p.im - L.c[1]);
@@ -72,6 +87,7 @@
       // (a grid left out of the frame: counted where a measurement sets __svPathStats)
       const ps = best ? null : globalThis.__svPathStats;
       if (ps) ps.apexDrop = (ps.apexDrop || 0) + 1;
+      if (best) room--;
       return !!best;
     });
     svPreLpLast = svPreLpCount(kept, svPreLpLast.map);
@@ -80,7 +96,7 @@
   // the apex grids' boxes of glide g's twentieth q read on plane src at view v in a pw x ph pane, window w: each {x0,
   // x1, y0, y1, lp} as svPreBoxes' log-polar boxes, about the branch points of its map at that t (svApexSing's) nearest
   // the window's centre. Each grid's inner radius is the least of its own twentieth's and the two beside it, as each
-  // lands its hole under a pixel across (svPreLp's inner walk, svApexR0), and its seam's margins take in how far the
+  // lands its hole under a pixel across (svLpWalk, svPreLp's inner walk), and its seam's margins take in how far the
   // cut turns between them about their own branch points (svApexDrift): a frame between twentieths moves the grid to
   // its own point (svApexFit) and its cut lies between theirs. A generator that pauses every 64 evaluations of the map
   function* svPreApex(g, q, v, pw, ph, src, w) {
@@ -89,15 +105,20 @@
     const nb = [q - 1, q + 1].filter((n) => n >= 0 && n <= SV_RING_Q).map((n) => ({ f: svPreMap(g, n, src), br: svApexSing(g.b, svPreT(n), src).br }));
     const inner = sg.br.filter((p) => CX.isFin(p) && p.re > w.x0 && p.re < w.x1 && p.im > w.y0 && p.im < w.y1)
       .sort((a, b) => Math.hypot(a.re - cx, a.im - cy) - Math.hypot(b.re - cx, b.im - cy));
-    const out = [];
+    // (the points taken, at most SV_PRE_MAX, none within h of one before, each with an image and a coarse cell; their
+    // radius the least of theirs, each its share of the distance to the map's nearest other singular point)
+    const cs = [];
+    let rA = SV_APEX_R * h;
     for (const c of inner) {
-      if (out.length >= SV_PRE_MAX) break;
-      if (out.some((o) => Math.hypot(o.lp.c[0] - c.re, o.lp.c[1] - c.im) < h) || !f(c.re, c.im)) continue;
-      // (the nearest other singular point of the map)
+      if (cs.length >= SV_PRE_MAX) break;
+      if (cs.some((o) => Math.hypot(o.re - c.re, o.im - c.im) < h) || !f(c.re, c.im) || !svPreCoarse([c.re, c.im], f, v.s, 0)) continue;
       let d = Infinity;
       for (const p of sg.all) { const e = Math.hypot(p.re - c.re, p.im - c.im); if (CX.isFin(p) && e > 1e-9 * (1 + CX.abs(c))) d = Math.min(d, e); }
-      const rA = Math.min(SV_APEX_R * h, SV_APEX_NEAR * d);
-      if (!(rA > 0) || !svPreCoarse([c.re, c.im], f, v.s, 0)) continue;
+      cs.push(c); rA = Math.min(rA, SV_APEX_NEAR * d);
+    }
+    const out = [];
+    if (!(rA > 0)) return out;
+    for (const c of cs) {
       const b = { x0: c.re - rA, x1: c.re + rA, y0: c.im - rA, y1: c.im + rA };
       const lp = yield* svPreLp(b, f, v, pw, ph, [c]);
       if (!lp) continue;
@@ -109,7 +130,7 @@
         for (const p of o.br) { const e = Math.hypot(p.re - c.re, p.im - c.im); if (e <= bd) { bd = e; best = p; } }
         if (best) nbc.push({ f: o.f, c: best });
       }
-      for (const o of nbc) lp.r1 = Math.min(lp.r1, yield* svApexR0(o.f, o.c, lp.r1, v.s));
+      for (const o of nbc) { const wk = yield* svLpWalk(o.f, o.c, 2 * lp.r1, v.s); if (wk) lp.r1 = Math.min(lp.r1, wk.r); }
       const drift = yield* svApexDrift(f, c, nbc, lp.r1, rA, lp.seam);
       // (its columns: the whole turn from a seam on each ring, svApexSeams, in steps of angle that the map lands
       // SV_APEX_PX long at its largest rate on the disc's edge, svApexRate, where a root's cells land widest (its rate
@@ -169,12 +190,12 @@
   }
   // the cut from c on the circle of radius r: the jump between two points SV_LP_JUMP times the map's step beside it,
   // bisected SV_APEX_BISECT times within a step dt either way of the angle th: [its angle, the bisection's width], or
-  // null (no cut found there). Its evaluations, SV_APEX_BISECT + 4
+  // null (no cut found there). Its evaluations, SV_APEX_BISECT + 3
   function svApexCut(f, c, r, th, dt) {
     const at = (a) => f(c.re + r * Math.cos(a), c.im + r * Math.sin(a)), gap = (p, q) => CX.abs(CX.sub(p, q));
     let a = th - dt, e = th + dt, fa = at(a), fe = at(e);
-    const fb = at(th - 2 * dt), fb2 = at(th - dt);
-    if (!(fa && fe && fb && fb2)) return null;
+    const fb = at(th - 2 * dt), fb2 = fa;
+    if (!(fa && fe && fb)) return null;
     for (let m = 0; m < SV_APEX_BISECT; m++) {
       const mid = (a + e) / 2, fm = at(mid);
       if (!fm) break;
@@ -185,17 +206,6 @@
   }
   // the angle's difference from a to b, in (-pi, pi]
   const svTurn = (a, b) => ((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
-  // the inner radius about c at which the map f lands the circle's picture under a pixel across at scale s, from r in
-  // by halves (at most SV_LP_IN): svPreLp's inner walk. A generator that pauses after each circle
-  function* svApexR0(f, c, r, s) {
-    for (let m = 0; m <= SV_LP_IN; m++, r /= 2) {
-      const q = [];
-      for (let j = 0; j < SV_LP_NT; j++) { const p = f(c.re + r * Math.cos(2 * Math.PI * j / SV_LP_NT), c.im + r * Math.sin(2 * Math.PI * j / SV_LP_NT)); if (p) q.push(p); }
-      yield;
-      if (q.length && Math.hypot(Math.max(...q.map((p) => p.re)) - Math.min(...q.map((p) => p.re)), Math.max(...q.map((p) => p.im)) - Math.min(...q.map((p) => p.im))) * s < 1) return r;
-    }
-    return r;
-  }
   // how far the cut from c (map f) turns at the twentieths beside it, each about its own branch point (nbc: {f, c}):
   // the most its angle differs from c's on SV_APEX_DRIFT_N circles from r1 to rA, log-spaced, each found from the ray
   // seam0. A generator that pauses after each circle
@@ -224,7 +234,7 @@
       const x = svApexCut(f, c, rk(k), th, dt);
       if (x) th = x[0];
       cut.push(th); w.push(x ? x[1] : 0);
-      n += SV_APEX_BISECT + 4;
+      n += SV_APEX_BISECT + 3;
       if (n >= 64) { n = 0; yield; }
     }
     // (halfway between rings i and i + 1, the straight edge's angle: the point of the chord between the cut's points on
@@ -248,13 +258,4 @@
       }
     }
     return { t0s, dts, gap: g };
-  }
-  // an apex grid's skip flags (its mesh r): its rings that start past its disc (no corner within rA of c). Kept per
-  // mesh (r.apexSkip)
-  function svApexSkip(r) {
-    if (!GLR.createSkip) return null;
-    if (r.apexSkip) return r.apexSkip;
-    const L = r.lp, { NR, NT } = L, flags = new Float32Array(2 * NR * NT);
-    for (let i = 0; i < NR; i++) if (L.radii[i] >= L.apex) flags.fill(1, 2 * i * NT, 2 * (i + 1) * NT);
-    return (r.apexSkip = GLR.createSkip(r.meshRes, flags));
   }

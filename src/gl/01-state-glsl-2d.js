@@ -867,7 +867,10 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // (ownIn(sa): how far source point sa lies inside this draw's share, uKBandOwn.y's, < 0 outside, in units of the key's R.
   // The whole plane's share (uKBandOwn.y > 0) is the key's window inset by uKR.zw, and every point farther than
   // |uKBandOwn.y| from its centre, less the disc; the other draw's is the rest. A polar ring's (svPolarOwn): the whole
-  // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
+  // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc. The
+  // numbers of uKSing past the key's uKSingN points, read in order, are a radius rd and the centres (x, y) of discs of
+  // that radius left out of either share (none: rd <= 0; a centre past them far off), where the whole plane's mesh
+  // draws copies and the ring's are sent behind: the steps view's apex grids' (svApexShare))
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
@@ -897,7 +900,11 @@ float ownIn(vec2 sa) {
   vec2 c = 0.5 * (uKWin.xy + uKWin.zw), q = abs(sa - c) - 0.5 * (uKWin.zw - uKWin.xy) + uKR.zw;
   float d = max(-max(q.x, q.y), length(sa - c) - abs(uKBandOwn.y));
   if (uKSingT.w > 0.0) d = min(d, length(sa - uKSing[int(uKSingT.z)].xy) - uKSingT.w);
-  return sign(uKBandOwn.y) * d / uKR.x;
+  float o = sign(uKBandOwn.y) * d / uKR.x;
+  int k0 = 3 * uKSingN;
+  float rd = k0 < 12 ? uKSing[k0 / 3][k0 % 3] : 0.0;
+  if (rd > 0.0) for (int k = k0 + 1; k + 1 < 12; k += 2) if (length(sa - vec2(uKSing[k / 3][k % 3], uKSing[(k + 1) / 3][(k + 1) % 3])) < rd) o = min(o, uKBandOwn.y > 0.0 ? -2.0 * OWN_BAND : 0.0);
+  return o;
 }
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as

@@ -52,6 +52,21 @@
     if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t));
     return out;
   }
+  // the inner walk about c: from r in by halves, at most SV_LP_IN of them, to a circle whose SV_LP_NT samples the map f
+  // lands within a pixel of each other at scale s: {r, inner}, r the last circle walked and inner whether its samples
+  // landed so; null where a sample has no image. A generator that pauses after each circle
+  function* svLpWalk(f, c, r, s) {
+    let r1 = r, inner = false;
+    for (let m = 1; m <= SV_LP_IN && !inner; m++) {
+      const rr = r * Math.pow(2, -m), q = [];
+      for (let j = 0; j < SV_LP_NT; j++) { const a = -Math.PI + (j + 0.5) * 2 * Math.PI / SV_LP_NT; q.push(f(c.re + rr * Math.cos(a), c.im + rr * Math.sin(a))); }
+      if (q.some((p) => !p)) return null;
+      r1 = rr;
+      inner = Math.hypot(Math.max(...q.map((p) => p.re)) - Math.min(...q.map((p) => p.re)), Math.max(...q.map((p) => p.im)) - Math.min(...q.map((p) => p.im))) * s < 1;
+      yield;
+    }
+    return { r: r1, inner };
+  }
   // box b's log-polar grid, its map f (source point -> image, or null) at view v in a pw x ph pane, about the point of
   // sing nearest the box within its diagonal: {c, r1, r2, t0, t1, NR, NT}, or null (no such point, or no sample lands
   // in the view): a generator that pauses every 64 evaluations of the map
@@ -140,13 +155,10 @@
     // inside r1 to the whole plane's mesh, whose triangles there svPreLpAll keeps (svLpHolds holds no part inside r1
     // without inner); a ring with a sample the map has no image for, which the map and the box alone decide, leaves the
     // box its uniform mesh)
-    for (let m = 1; svLpDist(c, b) === 0 && m <= SV_LP_IN && !inner; m++) {
-      const r = lo * Math.pow(2, -m), q = [];
-      for (let j = 0; j < NJ; j++) q.push(at(r, ang(j)));
-      if (q.some((p) => !p)) return null;
-      r1 = r;
-      inner = Math.hypot(Math.max(...q.map((p) => p.re)) - Math.min(...q.map((p) => p.re)), Math.max(...q.map((p) => p.im)) - Math.min(...q.map((p) => p.im))) * v.s < 1;
-      yield;
+    if (svLpDist(c, b) === 0) {
+      const wk = yield* svLpWalk(f, c, lo, v.s);
+      if (!wk) return null;
+      ({ r: r1, inner } = wk);
     }
     // (the steps from the zoom: the rates' SV_LP_Q quantile)
     rate.sort((x, y) => x - y);
@@ -211,9 +223,9 @@
     return r.lpSkip.skip;
   }
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a
-  // fix-up; an apex grid's cells past its disc left out (svApexSkip), its fragments copies below full opacity
-  // (SV_APEX_OWN)
-  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? svApexSkip(r) : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? SV_APEX_OWN : SV_PRE_OWN });
+  // fix-up; an apex grid's with none, all its fragments its own below full opacity (the whole plane's mesh's are copies
+  // in its disc, svApexShare)
+  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: r.lp.apex ? null : svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: r.lp.apex ? null : SV_PRE_OWN });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), the
   // apex grids among them (apex) with each one's shape (apexes: {c, cc, rA, h, r1, r2, NR, NT, seams, dts, radii,
   // gap, drift}), their centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their cells
@@ -362,10 +374,10 @@
   // part's samples (its centroid, its corners, its edges' midpoints and the points halfway from its centroid to its
   // corners) lands in the view a quarter wider (svPreIn), by the glide's map at the grids' twentieth (svPreMap); a
   // sample with no image keeps the cell (the cell's parts that land on screen between the grids' samples are its own to
-  // draw). With its fix-up fx's: as svPreLpAll's, {skip, extra, left}; null with no log-polar grid among pres. Kept per
-  // mesh (r.lpRing)
+  // draw). With its fix-up fx's: as svPreLpAll's, {skip, extra, left}; null with no log-polar grid among pres but the
+  // apex grids, which lie inside clipWin. Kept per mesh (r.lpRing)
   function svPreLpRing(r, pres, fx, k, pane, src) {
-    const lps = pres.filter((x) => x.lp), g = svBetween();
+    const lps = pres.filter((x) => x.lp && !x.lp.apex), g = svBetween();
     if (!lps.length || !r.mesh || !GLR.createSkip || g.all) return null;
     const v = pane.view, q = Math.round(g.u * SV_RING_Q), kw = k && k.win, f = svPreMap(g, q, src);
     // (whether the triangle tri holds the point c: no two of its edges see c on opposite sides)
@@ -411,18 +423,25 @@
   }
   // the whole plane's mesh r's skip flags, kept in r[slot] while key and its fix-up fx stay: the triangles left(ax, ay,
   // bx, by, dx, dy) leaves out and those fx leaves out, and fx's refined pieces ([ax, ay, bx, by, cx, cy] a piece, on the
-  // plane) by the same test: {skip, extra (null without the pieces), left (the triangles left out by the test)}
+  // plane) by the same test: {skip, extra (null without the pieces), left (the triangles left out by the test)}. The
+  // test's flags on the mesh are kept while key0 stays (r[slot + 'Test']), so a frame whose fix-up alone changes (a
+  // glide's, at each t) only adds fx's
   function svAllSkip(r, slot, key0, fx, left) {
     const base = fx && fx.res && fx.res.flags && fx.res.flags.length === r.mesh.tri.length / 3 ? fx.res.flags : null;
     const ex = fx && fx.extraRes && fx.res && fx.res.extra ? fx.res.extra : null, key = key0 + '|' + (base || ex ? fx.mapKey : '');
     let P = r[slot];
     if (P && P.key === key && P.extraRes === (ex ? fx.extraRes : null)) return P;
     const T = r.mesh.tri, Q = r.mesh.src, n = T.length / 3, flags = base ? Float32Array.from(base) : new Float32Array(n);
-    let nl = 0;
-    for (let t = 0; t < n; t++) {
-      const a = 2 * T[3 * t], b = 2 * T[3 * t + 1], d = 2 * T[3 * t + 2];
-      if (!flags[t] && left(Q[a], Q[a + 1], Q[b], Q[b + 1], Q[d], Q[d + 1])) { flags[t] = 1; nl++; }
+    let K = r[slot + 'Test'];
+    if (!K || K.key !== key0 || K.res !== r.meshRes) {
+      K = r[slot + 'Test'] = { key: key0, res: r.meshRes, flags: new Uint8Array(n) };
+      for (let t = 0; t < n; t++) {
+        const a = 2 * T[3 * t], b = 2 * T[3 * t + 1], d = 2 * T[3 * t + 2];
+        if (left(Q[a], Q[a + 1], Q[b], Q[b + 1], Q[d], Q[d + 1])) K.flags[t] = 1;
+      }
     }
+    let nl = 0;
+    for (let t = 0; t < n; t++) if (!flags[t] && K.flags[t]) { flags[t] = 1; nl++; }
     if (!P || P.res !== r.meshRes) P = r[slot] = { res: r.meshRes, skip: null };
     Object.assign(P, { skip: svSkipSet(P.skip, r.meshRes, flags), left: nl, extraRes: ex ? fx.extraRes : null, extra: null, key });
     if (ex) {
