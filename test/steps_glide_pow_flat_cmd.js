@@ -1,13 +1,13 @@
 // A power whose float32 result underflows to 0 or overflows to infinity from a finite, nonzero base (#3341). In a
 // colour evaluation (CX_KEEP defined: the fragment stage of a program that draws dcolor of the chain, colourFs), the
 // GLSL integer power (cx_ipow32: cipow, a power step's map), a custom formula's integer power (its cmul rounds written
-// out) and the real power (cpowr) give the base's own argument at dcolor's clamp: |w| 1e-37 under it, 2.9e38 over it,
-// so the colour is the one the value itself would draw, not arg 0 at the floor (a flat hue) or infinity's white.
+// out) and the real power (cpowr) give the base's own argument at the stand-in's floor, |w| 1e-35 (KEEP_FNS, #3367),
+// under it, and 2.9e38 over it, so the colour has the value's own hue, not arg 0 (a flat hue) or infinity's white.
 // Everywhere else (places, heights, fills, inverse passes) the power keeps 0 and infinity, which non-finite tests drop.
 // - GPU values, in programs of GLChain.LIB on the test page's own WebGL2 context, at bases r e^(i th) for r in
 //   {1e-9, 1e9} and th in TH: z^n for n = +-5 and +-12 by cipow, by a power step (pown) and by the custom formulas
 //   z^{5} and z^{-5}, and z^s for s = +-4.5 by cpowr. With CX_KEEP: where |z^n| lies below 1e-37 the value is not 0
-//   and is 1e-37 e^(i n th) within ARG_TOL |n| 1e-37 a component (one under float32's least normal may be 0: a GPU that
+//   and is FLOOR e^(i n th) within ARG_TOL |n| FLOOR a component (one under float32's least normal may be 0: a GPU that
 //   flushes subnormals holds a genuine value of that modulus so too); where it lies above 3e38 it is under 3e38 in each
 //   component, at least 1e38, with argument n th, and cfin calls it not finite; at r = 0.5 every value is CX's within
 //   VAL_TOL, and z = 0 gives 0 for n > 0 and no finite value for n < 0. Control: without CX_KEEP the same powers are 0
@@ -28,6 +28,7 @@ const TH = [0.3, 1.1, 2.0, -2.5];
 const ARG_TOL = 2e-3;              // rad, per unit of |n|: n th against the GPU's argument
 const VAL_TOL = 2e-3;              // relative, the control's values against CX's
 const F32_MIN = 1.1754944e-38;     // float32's least normal
+const FLOOR = 1e-35;               // the stand-in's floor (KEEP_FNS' CX_KEEP_LN_FLOOR)
 const FLAT_RGB = [173, 76, 65];    // dcolor of w = 0 (arg 0, ln |w| at its clamp) in the Tiles style, light theme
 const WHITE_RGB = [245, 245, 245]; // infinity's white, #F5F5F5
 const FLAT_D = 6;                  // levels a channel
@@ -100,9 +101,9 @@ if (ok('the GPU values were read', gpu && !gpu.err, gpu && gpu.err)) {
       }
       const argOk = Math.abs(wrap(Math.atan2(w[1], w[0]) - c.e * th)) <= ARG_TOL * Math.max(1, Math.abs(c.e));
       if (lm < -37) {
-        // (1e-37 e^(i n th) as float32 holds it: a component under its least normal is 0 on a GPU that flushes
+        // (FLOOR e^(i n th) as float32 holds it: a component under its least normal is 0 on a GPU that flushes
         // subnormals)
-        const want = [1e-37 * Math.cos(c.e * th), 1e-37 * Math.sin(c.e * th)], tol = ARG_TOL * Math.max(1, Math.abs(c.e)) * 1e-37;
+        const want = [FLOOR * Math.cos(c.e * th), FLOOR * Math.sin(c.e * th)], tol = ARG_TOL * Math.max(1, Math.abs(c.e)) * FLOOR;
         const compOk = (k) => Math.abs(w[k] - want[k]) <= tol || (Math.abs(want[k]) < F32_MIN && Math.abs(w[k]) < F32_MIN);
         if (!((w[0] !== 0 || w[1] !== 0) && compOk(0) && compOk(1))) bad.push({ z: [x, y], w, want });
       } else if (lm > 38.5) {
@@ -113,7 +114,7 @@ if (ok('the GPU values were read', gpu && !gpu.err, gpu && gpu.err)) {
       }
     });
     tally[c.name] = bad.length;
-    ok(`${c.name}, CX_KEEP defined: under 1e-37 the base's argument at |w| 1e-37, over 3e38 at 2.9e38 (not finite to cfin); control: r = 0.5 is CX's value, z = 0 is 0 or no finite value`, bad.length === 0, bad.slice(0, 4));
+    ok(`${c.name}, CX_KEEP defined: under 1e-37 the base's argument at |w| ${FLOOR}, over 3e38 at 2.9e38 (not finite to cfin); control: r = 0.5 is CX's value, z = 0 is 0 or no finite value`, bad.length === 0, bad.slice(0, 4));
   }
   // control: without CX_KEEP (a place's, a height's, a later step's value) the same powers keep 0 and no finite value
   for (const c of casesOf(gpu.plain)) {
