@@ -41,6 +41,12 @@
 // - control: the carried meshes draw it, the fill from its point pass in both frames (GLR.fillPointsStats);
 // - no pixel shows the plane's own colour (within MATCH) with the correction that does not without it (no gap opens
 //   between the two kinds of triangle), and the two frames differ in at most SEAM_MAX of the pane's pixels.
+// The arrival's flicker: [z^5 + z, Cayley] at x1, glided from plane 0 to its last on the fixed clock (1000 / 60 ms a
+// frame), every frame from x FLIP_FROM to rest, bare:
+// - control: at least FLIP_MIN_FRAMES frames, and the map's critical values in view found (at rest, as for the fold);
+// - at most FLIP_MAX pixels go A -> B -> A over three frames (more than FLIP_LEVELS each way, back within FLIP_BACK) farther
+//   than FLIP_BRANCH_PX px from a critical value: a near tie's pixels keep their order as the frame comes to rest. By a
+//   critical value two sheets meet and their keys tie over a widening patch; info lists those pixels (byBranch).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints
 // {pass, fails, info}.
 const fails = [], info = {};
@@ -51,6 +57,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true }], [4, -0.45, 1.75, {}]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
 const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
+const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -273,6 +280,47 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   const fill = (await ev('GLR.fillPointsStats().frames.points')) - fill0, r = info.seam = Object.assign({ path, fill }, k);
   ok('seam: control: the carried meshes draw the frame parked in the cut\'s glide, its fill from its point pass in both frames', path === 'mesh' && fill >= 2, r);
   ok(`seam: no gap opens where the corrected triangles meet the cut's fill, and the frames with and without the correction differ in at most ${SEAM_MAX * 100} % of the pane`, k.newBare === 0 && k.share <= SEAM_MAX, r);
+}
+// the arrival's flicker: [z^5 + z, Cayley] at x1 glided from plane 0 to 2 on the fixed clock, every frame from x FLIP_FROM to rest
+{
+  const ns = 'sheettieflip' + Date.now();
+  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps: [P5, CAYLEY], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, homAll: true };
+  await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+  await adopted();
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
+  await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
+  await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
+  await ev(`(() => { const c = document.getElementById('canvasL'), g = c.getContext('2d'), R = window.__fr = { frames: [], done: false }, last = __cmwSteps().planes.length - 1;
+    const tick = () => { const x = __cmwSteps().x; if (x >= ${FLIP_FROM}) R.frames.push(g.getImageData(0, 0, c.width, c.height).data);
+      if (!__cmwSteps().moving && x >= last) { R.done = true; return; } requestAnimationFrame(tick); };
+    __cmwSteps({ clock: 1000 / 60 }); __cmwSteps({ go: last }); requestAnimationFrame(tick); return 1; })()`);
+  await settled({ max: 300000, until: 'window.__fr.done', only: true });
+  // (the map's critical values in view at rest, in the pane's px: F'(z) = 0 by Newton's method from a SEED x SEED grid; then
+  // the pixels that go A -> B -> A over three frames, more than FLIP_LEVELS each way and back within FLIP_BACK)
+  const k = await ev(`(() => { const F = __cmwSteps().glideMap, v = __cmwSteps().win, c = document.getElementById('canvasL'), W = c.width, s = v[2] * W / c.clientWidth;
+    const div = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+    const d1 = (z, e = 1e-5) => { const p = F(z[0] + e, z[1]), m = F(z[0] - e, z[1]); return [(p[0] - m[0]) / (2 * e), (p[1] - m[1]) / (2 * e)]; };
+    const d2 = (z, e = 1e-3) => { const p = d1([z[0] + e, z[1]]), m = d1([z[0] - e, z[1]]); return [(p[0] - m[0]) / (2 * e), (p[1] - m[1]) / (2 * e)]; };
+    const crit = [];
+    for (let i = 0; i < ${SEED}; i++) for (let j = 0; j < ${SEED}; j++) { let z = [-3 + 6 * (i + 0.5) / ${SEED}, -3 + 6 * (j + 0.5) / ${SEED}];
+      for (let q = 0; q < 40 && z.every(Number.isFinite); q++) { const t = div(d1(z), d2(z)); z = [z[0] - t[0], z[1] - t[1]]; }
+      const g = d1(z); if (!z.every(Number.isFinite) || Math.hypot(g[0], g[1]) > 1e-6) continue;
+      const w = F(z[0], z[1]), px = [W / 2 + (w[0] - v[0]) * s, c.height / 2 - (w[1] - v[1]) * s];
+      if (px[0] >= 0 && px[1] >= 0 && px[0] < W && px[1] < c.height && !crit.some((q) => Math.hypot(q[0] - px[0], q[1] - px[1]) < 1)) crit.push(px); }
+    const Fr = window.__fr.frames, D = (A, B, i) => Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2]));
+    const out = [], inside = [], at = [];
+    for (let f = 0; f + 2 < Fr.length; f++) { let o = 0, n = 0; const A = Fr[f], B = Fr[f + 1], C = Fr[f + 2];
+      for (let i = 0; i < A.length; i += 4) if (D(A, B, i) > ${FLIP_LEVELS} && D(B, C, i) > ${FLIP_LEVELS} && D(A, C, i) <= ${FLIP_BACK}) {
+        const x = (i / 4) % W + 0.5, y = Math.floor(i / 4 / W) + 0.5;
+        if (crit.some((q) => Math.hypot(q[0] - x, q[1] - y) < ${FLIP_BRANCH_PX})) n++; else { o++; if (at.length < 8) at.push([x, y, f]); } }
+      out.push(o); inside.push(n); }
+    return { frames: Fr.length, crit: crit.map((q) => q.map((u) => +u.toFixed(1))), flips: out, total: out.reduce((a, b) => a + b, 0), byBranch: inside, byBranchTotal: inside.reduce((a, b) => a + b, 0), at }; })()`);
+  const r = info.flip = k;
+  ok(`flicker: control: the arrival's frames from x ${FLIP_FROM} recorded (at least ${FLIP_MIN_FRAMES}), and the map's critical values in view found`, k.frames >= FLIP_MIN_FRAMES && k.crit.length > 0, r);
+  ok(`flicker: over the arrival at x1, at most ${FLIP_MAX} pixels farther than ${FLIP_BRANCH_PX} px from a critical value go A -> B -> A`, k.total <= FLIP_MAX, r);
 }
 ok('fold: a critical value of the frame\'s map lies in the x1 view (the fold\'s page is centred on it)', !!info.foldAt, info.foldAt);
 return { pass: fails.length === 0, fails, info };

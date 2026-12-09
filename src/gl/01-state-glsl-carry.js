@@ -54,13 +54,17 @@ vec2 carryNewton(vec2 p, float nh, float npx) {
   return p;
 }
 `;
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, nc = false) => `
+  // (cont: the key's depth unstepped, as REGION_VS writes it at the vertices, preKeyDepth's stepped false: two nearly tied
+  // keys then keep their order while the frame moves on, where the stepped key's rounding turns it back and forth as
+  // both cross its half steps; the layered and resolved programs keep the stepped key their passes compare)
+  const PRE_KEY_CONT = PRE_KEY.replace('preKeyDepth(sa, true)', 'preKeyDepth(sa, false)');
+  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, nc = false, cont = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 ${nc ? CARRY_NEWTON : ''}void main() {
 ${nc ? `  float nh = 0.5 * max(length(dFdx(${centroid ? 'vPk' : 'vP'})) + length(dFdy(${centroid ? 'vPk' : 'vP'})), 1e-20), npx = max(length(dFdx(vWc)), length(dFdy(vWc)));\n` : ''}${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid || nc ? '  {\n  vec2 sa = ' + (nc ? `carryNewton(${centroid ? 'vPk' : 'vP'}, nh, npx)` : 'vPk') + ';\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid || nc ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${key ? (centroid || nc ? '  {\n  vec2 sa = ' + (nc ? `carryNewton(${centroid ? 'vPk' : 'vP'}, nh, npx)` : 'vPk') + ';\n' : '') + (cont ? PRE_KEY_CONT : PRE_KEY) + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid || nc ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }
