@@ -69,9 +69,9 @@
   // other lies within twice its radius): its centre this frame, cc, and its mesh's origin moved there (its points are
   // relative to it, so the grid moves whole, built for the glide's twentieth). One with no such point is left out of
   // the frame, and below full opacity those past the discs the frame's sheet key k leaves room for in the layers'
-  // shares (GLR.keyDiscRoom: svApexShare's)
+  // shares (GLR.KEY_DISC_ROOM: svApexShare's)
   function svApexFit(pres, sing, k) {
-    let room = svOpacity() < 1 ? GLR.keyDiscRoom((k && k.sing || []).length) : Infinity;
+    let room = svOpacity() < 1 ? GLR.KEY_DISC_ROOM[Math.min(GLR.KEY_DISC_ROOM.length - 1, (k && k.sing || []).length)] : Infinity;
     const kept = pres.filter((x) => {
       const L = x.lp;
       if (!L || !L.apex) return true;

@@ -863,12 +863,12 @@
   // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
   // about the key's point i left out of the whole plane's share, none: null; discs {r, cs: [{re, im}]}, discs of radius
   // r about the points cs left out of it from their edge in, written after the key's points, r and then as many centres
-  // as the program holds, keyDiscRoom's), or null. A disc about a point past the key's first KEY_SING_N, which the
+  // as the program holds, KEY_DISC_ROOM's), or null. A disc about a point past the key's first KEY_SING_N, which the
   // program does not hold, is no share at all
   const KEY_SING_N = 4;
-  // (the discs' centres the program holds beside a key of n points: its 3 KEY_SING_N numbers less theirs and the
-  // radius)
-  const keyDiscRoom = (n) => Math.max(0, Math.floor((3 * (KEY_SING_N - Math.min(n, KEY_SING_N)) - 1) / 2));
+  // (KEY_DISC_ROOM[n]: the discs' centres the program holds beside a key of n points, its 3 KEY_SING_N numbers less
+  // theirs and the radius)
+  const KEY_DISC_ROOM = Array.from({ length: KEY_SING_N + 1 }, (_, n) => Math.max(0, Math.floor((3 * (KEY_SING_N - n) - 1) / 2)));
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
@@ -884,7 +884,7 @@
     const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
     if (o && o.discs && o.discs.cs.length && sing.length < KEY_SING_N) {
-      const k0 = 3 * sing.length, cs = o.discs.cs.slice(0, keyDiscRoom(sing.length));
+      const k0 = 3 * sing.length, cs = o.discs.cs.slice(0, KEY_DISC_ROOM[sing.length]);
       sv.fill(1e30, k0 + 1); sv[k0] = o.discs.r;
       cs.forEach((p, j) => { sv[k0 + 1 + 2 * j] = p.re; sv[k0 + 2 + 2 * j] = p.im; });
     }
