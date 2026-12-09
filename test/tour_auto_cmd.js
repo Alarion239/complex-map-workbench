@@ -182,6 +182,7 @@ const drawAttempt = async () => {
   const d = await doneAt(t0);
   if (d && d.left < INPUT_ROOM_MS) return { late: true, d };   // (the poll saw done after the moment of the input: made again)
   const at = await inputAtPlus1s(d, 'click', () => click(hd[0], hd[1]));
+  if (at != null && at >= d.p + d.left) return { late: true, d, at };   // (the page was blocked, so the input reached it after the due moment, which proves nothing: made again)
   return { d, at, adv: await advanceFrom('basics/draw', d, 150) };
 };
 let rw = await drawAttempt();
@@ -545,6 +546,9 @@ await until(`[...document.querySelectorAll('.ts-act')].some((e) => e.getClientRe
 const ra = await center('.ts-act', { shown: true });
 check('RU Grieg: the strip shows its Listen button', !!ra, await lit());
 if (!ra) throw new Error('no Listen button on the phone strip');
+// (the captions are logged in the page, with the page's clock and whether the playback had started, as they change: the tour's own timers
+// set them, and a poll over a slow page sees the first one, which holds for 0.2 of the playback, late or not at all)
+await ev(`(() => { window.__ruCaps = []; let last = null; const note = () => { const e = document.querySelector('#tourLead'), t = e ? e.textContent : null; if (t !== last) { last = t; const s = typeof __cmwSound === 'function' ? __cmwSound() : null; window.__ruCaps.push({ t: performance.now(), text: t, playing: !!(s && s.listenFn) }); } }; note(); new MutationObserver(note).observe(document.body, { childList: true, characterData: true, subtree: true }); return 1; })()`);
 await tap(ra[0], ra[1]);
 // (the Mountain King's F is costly: Listen along prepares its samples first, so the times count from the playback's
 // start, which the function's own Listen along marks: __cmwSound().listenFn)
@@ -552,12 +556,12 @@ const ruWait = await until(`(() => { const s = __cmwSound(); return !!s.listenFn
 t0 = Date.now();
 const ruDur = await ev(`(() => { const s = __cmwSound(); return s.listenFn ? s.listenFn.dur : null; })()`);
 check('RU Grieg: the function plays within 25 s of the press', ruWait != null && ruDur > 0, [ruWait, ruDur, await lit()]);
-// (the first caption holds for the first 0.2 of the playback (capFrac), 1.5 s of this phone's 7.5 s: it is read while
-// it shows, polled within 0.18 of the playback from its start, never at a fixed moment, which can land on the next one)
-const capWin = Math.max(300, 180 * (ruDur || 7.5) - (Date.now() - t0));
-await until(`/Нота/.test(document.querySelector('#tourLead').textContent)`, capWin);
-const ruCap = await ev(`document.querySelector('#tourLead').textContent`);
-check('RU Grieg: the first caption in Russian', /Нота/.test(ruCap), [ruCap, capWin]);
+// (the first caption shown once the playback has started is the first of the log's captions with `playing`: it holds for the first 0.2 of
+// the playback (capFrac), 1.5 s of this phone's 7.5 s, and is read from the log, whenever the poll gets there)
+await until(`window.__ruCaps.some((c) => c.playing)`, 8000);
+const ruCaps = await ev('window.__ruCaps');
+const ruCap = (ruCaps.find((c) => c.playing) || {}).text;
+check('RU Grieg: the first caption in Russian', /Нота/.test(ruCap || ''), ruCaps);
 const fit = await ev(`(() => { const e = document.querySelector('.ts-lead'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1 && document.querySelector('.ts-l2').scrollHeight <= document.querySelector('.ts-l2').clientHeight + 1; })()`);
 check('RU Grieg: the caption fits the strip', fit);
 // stopped at 60 % of the piece (at most 10 s) from its start: listen-ended with heard >= min(9 s, 45 % of it) is done;
