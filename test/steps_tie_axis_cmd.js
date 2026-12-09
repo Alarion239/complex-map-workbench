@@ -5,8 +5,8 @@
 //   than the band the tie rule (the larger Im z) overrides the key, so a wide band swaps the rows next to the axis.
 //   Each column left of the pane's centre whose colours 7 rows above and below the axis stand apart (by AXIS_SEP), with a
 //   jump between two neighbouring rows of the 13 about the axis (by JUMP: a column whose colour only shades from one side's
-//   to the other's, a grid line on a side's row, holds no sheet change), is read over the 11 rows about it: a row on the wrong side's colour (before the column's first crossing, or after it), and
-//   every crossing past the first, counts. At u 0.778 and scales 180 and 360 none count. Where the key difference's
+//   to the other's, a grid line on a side's row, holds no sheet change), is read over the 11 rows about it: a row on the
+//   wrong side's colour (before the column's first crossing, or after it), and every crossing past the first, counts. At u 0.778 and scales 180 and 360 none count. Where the key difference's
 //   gradient across the axis falls under twice the band a pixel (at u 0.778 and scale 90 over Re w -5.7 to -5.2; at u 0.8
 //   wider, and at scale 90 under the band a pixel in places), the rows next to the axis lie within the band and swap,
 //   as the float64 order swaps them: in EX_COLS of the swapped columns, spread over them, the float64 order
