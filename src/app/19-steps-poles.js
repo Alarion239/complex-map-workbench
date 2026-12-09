@@ -90,6 +90,18 @@
   }
   // whether p and q are one pole: within 1e-6 (1 + |p|), or within either one's rho (svPoleRefine's)
   const svSamePole = (p, q) => CX.abs(CX.sub(p, q)) <= Math.max(1e-6 * (1 + CX.abs(p)), p.rho || 0, q.rho || 0);
+  // whether a and b lie in one stop region of F, where svPoleAt's test |1/F| < 1e-8 holds: it holds at the points 1/4,
+  // 1/2 and 3/4 of the way between them (F not finite there: a pole, inside). Two poles have |F| fall between them,
+  // unless they are so close that the search could not tell them apart either
+  function svOneStop(F, a, b) {
+    for (let i = 1; i < 4; i++) {
+      let w = null;
+      try { w = F(CX.add(a, CX.mul(C(i / 4, 0), CX.sub(b, a)))); } catch (e) { return false; }
+      if (w && !CX.isFin(w)) continue;
+      if (!w || CX.isZero(w) || !(CX.abs(CX.inv(w)) < 1e-8)) return false;
+    }
+    return true;
+  }
   // a pole found from z (svPoleAt, then svPoleRefine), or null. In a frame's slice (E.idle false) it is not refined:
   // marked raw, svPoleGen refines it in an idle slice, so the frame never pays for it
   function* svPoleFound(F, z, box, E) {
@@ -306,12 +318,15 @@
         if (k % SV_POLE_SEED === 0) {
           const near = yield* svPolesNear(F, P);
           for (const p of near) {
-            // (within E.rhoMax of a track's point here, the span key's own merge distance, p is that track's pole:
-            // the search stops anywhere in a pole's stop disc, and a second track there, whose back-track can fail
-            // where the first's goes on, would enter the key whole over the step before, as svTracksAt's one-sided
-            // point. Two poles closer than that at a seed step are one track until they part: a later seed step
-            // finds the second and back-tracks it, so the key read at a u before then changes once it does)
-            if (tr.some((r) => r[k] && (svSamePole(r[k], p) || CX.abs(CX.sub(r[k], p)) < E.rhoMax))) continue;
+            // (p is the pole of a track whose point here is within E.rhoMax of it, the span key's own merge distance,
+            // or in one stop region with it (svOneStop, within the bridging distance below): the search stops
+            // anywhere in a pole's stop region, wide where its refine does not converge and keeps the search's point
+            // (svPoleRefine), and a second track there, whose back-track can fail where the first's goes on, would
+            // enter the key whole over the step before, as svTracksAt's one-sided point. Two poles closer than
+            // E.rhoMax at a seed step are one track until they part: a later seed step finds the second and
+            // back-tracks it, so the key read at a u before then changes once it does)
+            const same = (q) => { const d = CX.abs(CX.sub(q, p)); return svSamePole(q, p) || d < E.rhoMax || (d < 0.25 * (1 + CX.abs(p)) && svOneStop(F, q, p)); };
+            if (tr.some((r) => r[k] && same(r[k]))) continue;
             // (a track lost near p is p's: the steps between are bridged on the line from there to p, so the key keeps the
             // pole through them, never dropping it for a step and taking it back)
             const last = (r) => r.findLastIndex((q, i) => q && i < k);
