@@ -56,14 +56,14 @@ const count = () => ev(`(() => {
   const d = c.getContext('2d').getImageData(0, 0, W, c.height).data;
   const px = (x, y) => { const i = 4 * (y * W + x); return [d[i], d[i + 1], d[i + 2]]; };
   const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-  let wrong = 0, cols = 0; const ex = [];
+  let wrong = 0, cols = 0, skipped = 0; const ex = [];
   for (let x = 4; x < W / 2 - 4; x++) {
     const A = px(x, y0 - 7), B = px(x, y0 + 7);
     if (dist(A, B) < ${AXIS_SEP}) continue;
     // (a column whose colour only shades from one side's to the other's, a grid line on a side's row, has no sheet change)
     let jump = 0;
     for (let y = y0 - 6; y < y0 + 6; y++) jump = Math.max(jump, dist(px(x, y), px(x, y + 1)));
-    if (jump < ${JUMP}) continue;
+    if (jump < ${JUMP}) { skipped++; continue; }
     cols++;
     let s = ''; for (let y = y0 - 5; y <= y0 + 5; y++) { const p = px(x, y); s += dist(p, A) <= dist(p, B) ? 'A' : 'B'; }
     const first = s.indexOf('B'), flips = (s.match(/AB|BA/g) || []).length;
@@ -86,7 +86,7 @@ const count = () => ev(`(() => {
   for (const e of ex) if (!e.k && !pick.includes(e)) pick.push(e);
   const odd = ex.filter((e) => !e.k).length, wide = ex.filter((e) => e.k > 2).length;
   const oddCols = ex.filter((e) => !e.k).map((e) => [e.x, e.s]);
-  return { y0, cols, wrong, swapped: ex.length, odd, oddCols, wide, maxK: widest ? widest.k : 0, ex: pick };
+  return { y0, cols, skipped, wrong, swapped: ex.length, odd, oddCols, wide, maxK: widest ? widest.k : 0, ex: pick };
 })()`);
 info.crossing = {};
 for (const [x, s, cap] of CASES) {
@@ -100,7 +100,7 @@ for (const [x, s, cap] of CASES) {
     ok(`${at}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
     continue;
   }
-  const tally = { cols: r.cols, swapped: r.swapped, odd: r.odd, oddCols: r.oddCols, wide: r.wide, maxK: r.maxK };
+  const tally = { cols: r.cols, skipped: r.skipped, swapped: r.swapped, odd: r.odd, oddCols: r.oddCols, wide: r.wide, maxK: r.maxK };
   ok(`${at}: every swapped column swaps one block mirrored about the axis`, r.odd === 0, tally);
   ok(`${at}: at most ${cap.share * 100} % of the columns read swap`, r.swapped <= cap.share * r.cols, tally);
   ok(`${at}: at most ${cap.wide} columns swap more than 2 rows each side`, r.wide <= cap.wide, tally);
