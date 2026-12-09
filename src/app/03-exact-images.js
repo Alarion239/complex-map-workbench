@@ -210,12 +210,16 @@
     const work = () => Expr.SUM_STAT.work;
     return { M: OUTLINE_M, maxCost: bendBudget, maxTotal, guard: bendGuard, bent: OUTLINE_BENT, segK: OUTLINE_SEG_K, views, work };
   }
-  // (two refinements' tallies of the splits, summed: {capped, cost, added, curve, spread}, curve the most one curve
-  // spent, spread the polylines that took a split)
-  const bendSum = (a, b) => (!b ? a : {
-    capped: ((a && a.capped) || 0) + b.capped, cost: ((a && a.cost) || 0) + b.cost, added: ((a && a.added) || 0) + b.added,
-    curve: Math.max((a && a.curve) || 0, b.curve), spread: ((a && a.spread) || 0) + b.spread,
-  });
+  // (a shape's tally of the splits, which every refinement of its curves adds to (Lines.refine's caps.tally): {capped,
+  // cost, added, curve, spread}, curve the most one curve spent, spread the polylines that took a split)
+  const bendTally = () => ({ capped: 0, cost: 0, added: 0, curve: 0, spread: 0 });
+  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged at)
+  let lineBendSeen = '';
+  function lineBendNow() {
+    const bk = lineBendKey();
+    if (bk !== lineBendSeen) { lineBendSeen = bk; scheduleLines(); }
+    return bk;
+  }
   // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
   let outlineCalls = [];
   function outlineM(map, rec, pane) {

@@ -28,7 +28,10 @@ const bend = (maxCost, maxTotal = 8 * maxCost) => ({
 });
 const pole = [{ z: C(0, 0), kind: 'pole' }];
 const curve = () => Region.curvesOf({ id: 'x', visible: true, kind: 'segment', a: [-1.5, 0], b: [1.5, 0] }, win, { reach: 'sphere' });
-const run = (b, curves = curve(), spent = 0, map = F) => Region.Lines.refine(curves, map, pole, { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, spent });
+// (spent: what the shape's curves refined before this one spent, in the shape's tally)
+const run = (b, curves = curve(), spent = 0) => Region.Lines.refine(curves, F, pole, {
+  win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, tally: { capped: 0, cost: spent, added: 0, curve: 0, spread: 0 },
+});
 const bits = (ps) => ps.map((p) => Buffer.from(new Float64Array(p).buffer).toString('base64')).join('|');
 // (the farthest a point of a segment's image is from the chord of its M pieces, over the segments with a point in
 // the window, in px at the view's PX a unit)
@@ -67,7 +70,7 @@ check('capped: what it split strays less than the samples', stray(part) < stray(
 
 // (a shape's total: a curve met with it spent is left as sampled and counted capped)
 const done = run(bend(1 << 16, 1000), curve(), 1000);
-check('the shape\'s total spent: left as sampled, capped, nothing spent', bits(done) === bits(plain) && done.bend.capped === 1 && done.bend.cost === 0, done.bend);
+check('the shape\'s total spent: left as sampled, capped, nothing spent', bits(done) === bits(plain) && done.bend.capped === 1 && done.bend.cost === 1000, done.bend);
 const two = Region.Lines.refine([...curve(), ...curve()], F, pole, { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16, 4000) });
 check('two curves under a total of 4000: the second stops at it', two.bend.cost <= 4000 + JUDGE && two.bend.cost >= 4000 && two.bend.capped === 1, two.bend);
 

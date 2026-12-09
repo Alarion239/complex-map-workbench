@@ -1211,11 +1211,9 @@
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
   // not yet shown each have a window of their own); all dropped when the stages or the chain change, and past LINE_SPECS
   const lineSpecC = new Map(), LINE_SPECS = 64;
-  // (lineBendSeen: the scale the outlines' splits were last judged at, lineBendKey; a new one refines them again)
-  let lineSpecCtx = '', lineBendSeen = '';
+  let lineSpecCtx = '';
   function lineSpecNow(s) {
-    const a = shapeStage(s), win = winOf(s), bk = lineBendKey();
-    if (bk !== lineBendSeen) { lineBendSeen = bk; scheduleLines(); }
+    const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
     const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
     const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
@@ -1228,17 +1226,15 @@
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
   function refinePolys(s, mesh, spec, origin, pc) {
-    const polys = /** @type {any} */ ([]);
+    const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const o = { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, spent: polys.bend ? polys.bend.cost : 0 };
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, o).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend }).next();
         if (!st.done) return null;
         ps = st.value;
       } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
       for (const p of ps) if (p.length >= 4) polys.push(p);
-      polys.bend = bendSum(polys.bend, /** @type {any} */ (ps).bend);
     }
     return polys;
   }
@@ -1329,26 +1325,22 @@
         const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
-        const polys = /** @type {any} */ ([]);
+        const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
         // (its refinement's own time, the slices summed: refineNow's estimate of it next time)
         let work = 0;
         for (const c of curves) {
           let ps = [];
           try {
-            const o = { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, spent: polys.bend ? polys.bend.cost : 0 };
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, o);
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
           } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
-          polys.bend = bendSum(polys.bend, /** @type {any} */ (ps).bend);
           if (performance.now() - t0 > LINE_SLICE && await rest()) return;
         }
         if (token !== lineJob.token) return;
         if (r.lineKey !== lkey || gpu.get(s.id) !== r) continue;     // rebuilt meanwhile: its own job follows
-        // the same samples as drawn (bounded curves away from singular points): nothing to upload
-        swapLines(r, polys, origin);
-        // (the drawn polylines kept when they are the same samples: the splits' tally is this refinement's)
-        if (r.lpolys) /** @type {any} */ (r.lpolys).bend = polys.bend;
+        // the same samples as drawn (curves away from singular points): nothing to upload; kept, they take the tally
+        swapLines(r, polys, origin); if (r.lpolys) /** @type {any} */ (r.lpolys).bend = polys.bend;
         r.refKey = key; r.refMs = work;
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }

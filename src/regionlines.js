@@ -500,8 +500,8 @@ const RegionLines = (host) => {
     // curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
     // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). It stops, and the curve
     // counts in tally.capped, once it has spent caps.bend.maxCost (the evaluations' costs summed, the loops' passes
-    // counted by caps.bend.work), its shape caps.bend.maxTotal (with caps.spent, what the shape's curves before it
-    // spent) or caps.maxInsert new samples, or once its worst stray has not halved over the last quarter of maxCost (a
+    // counted by caps.bend.work), its shape caps.bend.maxTotal (its tally, caps.tally, holds what the shape's curves
+    // before it spent) or caps.maxInsert new samples, or once its worst stray has not halved over the last quarter of maxCost (a
     // stall: more work buys little). A curve met with the shape's total spent is left as sampled. All of it is counted
     // in evaluations, so the same work on every machine. chains: the curve's polylines, [{nodes: [{s, z}], at}], at(a,
     // b, f) the curve's point at fraction f from node a to node b, and its parameter, {s, z}. Returns the polylines'
@@ -598,7 +598,7 @@ const RegionLines = (host) => {
       chains.forEach((ch, c) => ch.nodes.forEach((e, i) => { e.at = ch.at; e.c = c; e.next = ch.nodes[i + 1]; }));
       // (the polylines that took a split)
       const took = new Set();
-      const c0 = tally.cost, spent = () => tally.cost - c0 >= bd.maxCost || caps.spent + tally.cost >= bd.maxTotal;
+      const c0 = tally.cost, spent = () => tally.cost - c0 >= bd.maxCost || tally.cost >= bd.maxTotal;
       let added = 0, capped = spent();
       for (const { nodes } of chains) {
         for (let i = 0; i + 1 < nodes.length && !capped; i++) {
@@ -638,10 +638,10 @@ const RegionLines = (host) => {
       const cp = { R, origin: caps.origin || null, maxInsert: caps.maxInsert ?? 8192, stop, pc };
       const maxEval = caps.maxEval ?? 2048;
       const out = /** @type {any} */ ([]);
-      // (caps.bend: the stretch-adaptive splits, bendSplit, under Fs; the tally of every curve's, out.bend; caps.spent:
-      // what the shape's curves refined before these spent; bp.c0: the tally's cost where the current curve began)
-      const bend = caps.bend && caps.bend.views.some(Boolean) ? caps.bend : null, tally = { capped: 0, cost: 0, added: 0, curve: 0, spread: 0 };
-      const bp = Object.assign({}, cp, { bend, spent: caps.spent || 0 });
+      // (caps.bend: the stretch-adaptive splits, bendSplit, under Fs; their tally, out.bend: caps.tally, the shape's,
+      // which its curves refined before these added to, else a new one)
+      const bend = caps.bend && caps.bend.views.some(Boolean) ? caps.bend : null;
+      const tally = caps.tally || { capped: 0, cost: 0, added: 0, curve: 0, spread: 0 }, bp = Object.assign({}, cp, { bend });
       // (a curve's polylines, split together; a polyline of points along its chords, a parametric one (.ss) along the
       // curve c, when given)
       const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });
