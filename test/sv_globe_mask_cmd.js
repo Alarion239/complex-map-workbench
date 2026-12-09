@@ -4,8 +4,8 @@
 // (A). A pixel is masked in when its colour shows (A at least half as saturated as B), out when not; the truth is the
 // region's level at the pixel's point (__cmwLeftZ: the globe's pick, or the flat plane's view), pulled back through z²
 // on plane 1. Each mismatch is measured from the exact boundary (the nearest pixel of the other truth): within 1 px is
-// the rim's antialiasing (that ring: the read-back path ramps its alpha over it, the GPU
-// covers it; neither moves the edge); 1 to 3 px from the boundary is a mask that has drifted; further out is the
+// the rim's antialiasing (which does not move
+// the edge); 1 to 3 px from the boundary is a mask that has drifted; further out is the
 // globe's own drawing (the equator, the graticule, its silhouette), which crosses no rim. Fails when the drifted pixels
 // pass 5 % of the rim's length (+ 10), when the inside more than 10 px from the rim is not coloured, or when a scene
 // reads too little; and, the frame drawn while the mask's program links, when it colours outside the regions.

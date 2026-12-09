@@ -2,7 +2,7 @@
 // The app's source files as build.py joins them (issue #20, phase 2), for the tests and tools that read them as text.
 // src/app.js, src/gl.js, src/figure.js, src/sound.js, src/construct.js and src/tour.js are kept as ordered parts: src/<name>/wrap.js holds the closure's first and last lines
 // around an "// @parts" line, and the parts src/<name>/NN-*.js take that line's place, joined in file name order. The
-// joined text is one file's text, the parts' bytes in file name order. tools/src_parts.py does the same for build.py and the Python.
+// parts go in as they are, with nothing added between them. tools/src_parts.py does the same for build.py and the Python.
 //   const { appText, glText, source, fnText, braced } = require('./src_text');
 const fs = require('fs');
 const path = require('path');

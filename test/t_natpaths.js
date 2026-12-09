@@ -101,7 +101,7 @@ for (const co of ['1, 0, 1', '1, 0, -1, 0', '1, -2, 0', '1, -4, 3']) {
   const b = S('poly', { co });
   check(`poly ${co}: a real centre, f'(p) > 0, conjugation-symmetric`, b.nat.kind === 'ratzoom' && b.natData.p.im === 0 && b.natData.lam.re > 0 && [0.3, 0.5, 0.8].every((t) => conjSym(b, t, pts.slice(0, 20))), b.natData && b.natData.p);
 }
-// the default z^3 - z: H_0.5'(0) != 0 (no zero of the path passes the fixed zero 0 there)
+// the default z^3 - z: H_0.5'(0) != 0
 check('poly z^3 - z: H_0.5\'(0) != 0', CX.abs(dH(S('poly').hom(0.5), C(0, 0))) > 0.1);
 // (z - 1)(z - 3): one critical point, p + (2 - p)/t, never a double zero at a generic t
 const P13 = S('poly', { co: '1, -4, 3' });
