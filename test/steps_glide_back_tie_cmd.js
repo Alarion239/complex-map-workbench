@@ -1,7 +1,8 @@
 // A glide's frame drawn by the carried meshes at half opacity, where a pixel's sheets fall in two groups that each tie
 // (#3027): the steps z^2, Joukowski and the square root (its cut at 180 degrees), the source window at scale SCALE,
 // Everywhere, colour from z, the strokes, paths and lines off, Opacity 50 % (layers), the thread parked at each u of US
-// on the glide into the root, with the tiling's fix-up in (__cmwSvFixed, #3015). A pixel of the glide's plane has four
+// on the glide into the root, read as it is held (the tiling's fix-up in: __cmwSvFixed, #3015) and as a glide in motion draws it (no
+// fix-up: __cmwSteps({ fix: false }), held_frames' MOTION_FIX), each row on both. A pixel of the glide's plane has four
 // preimages, z, -z, 1/z and -1/z: the pair inside the unit circle is the front group, which the layers' resolve of ties
 // orders, and the pair outside it is a second group behind, whose keys are equal too (the map is even, the key's
 // window centred on 0). The layers peel that group in its stepped key's order and then its tie order, as the inverse
@@ -24,6 +25,8 @@
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+// (the frame as it is held, with the tiling's fix-up, and as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
+const MODES = [['held', true], ['in motion', false]];
 const SCALE = 500, US = [2.3, 2.5], APART_MAX = { 2.3: 16000, 2.5: 14000 }, ALPHA = 0.5, TOL = 6, COVER = 0.95, PAST_MAX = 5000;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
@@ -33,17 +36,19 @@ await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s: SCALE } }
 await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
 const rec = '(() => { const q = __cmwSteps(); return { path: q.glide && q.glide.path, layerN: q.layerN, fixed: __cmwSvFixed() }; })()';
 for (const u of US) {
-  const at = `u ${u}`, park = async () => {
+  const at = `u ${u}`, park = async (fix = true) => {
     await ev(`__cmwSet('alpha', ${ALPHA}); __cmwSteps({ park: ${u} }); 1`);
-    return settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && __cmwSvFixed()` });
+    return settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${fix ? '__cmwSvFixed()' : 'true'}` });
   };
-  await ev(`__cmwForceForward([]); 1`);
+  await ev(`__cmwSteps({ fix: true }); __cmwForceForward([]); 1`);
   ok(`${at}: parked`, (await park()).ok, null);
   ok(`${at}: the exact frame is still`, await grab(at + ' exact'), null);
-  const g0 = await ev(rec), layers0 = await ev('GLR.carryLayerFrames()');
-  await ev(`__cmwForceForward(['__svGlide']); 1`);
-  ok(`${at}: parked, the carried meshes forced`, (await park()).ok, null);
-  ok(`${at}: the carried meshes' frame is still`, await grab(at + ' mesh'), null);
+  const g0 = await ev(rec);
+  for (const [how, fix] of MODES) {
+  const mat = `${at} ${how}`, layers0 = await ev('GLR.carryLayerFrames()');
+  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
+  ok(`${mat}: parked, the carried meshes forced`, (await park(fix)).ok, null);
+  ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
   const g1 = await ev(rec), layers = (await ev('GLR.carryLayerFrames()')) - layers0, ord = await ev('GLR.carryResolveOrd()');
   // (the next layered frame's draws, each counted as it is drawn: its pixels of nonzero alpha in its target, read from
   // the renderer's context, GLR.gl. The first is the resolve's pass 1, which writes no alpha, then the layers)
@@ -55,19 +60,20 @@ for (const u of US) {
   await ev(`__cmwSteps({ park: ${u} }); 1`);
   await settled({ max: 30000, until: 'window.__backLay.length > 0' });
   const drawn = await ev('window.__backLay'), cover = drawn.slice(1);
-  const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(at + ' mesh')}];
+  const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}];
     let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) n++;
     return { n, of: a.length / 4 }; })()`);
-  const r = info[at] = { exact: g0, mesh: g1, layers, ord, drawn, apart };
+  const r = info[mat] = { exact: g0, mesh: g1, layers, ord, drawn, apart };
   await ev(`__cmwForceForward([]); 1`);
-  ok(`${at}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-  ok(`${at}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
-  ok(`${at}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
-  ok(`${at}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
-  ok(`${at}: control: the carried meshes' frame is read with the tiling's fix-up in (__cmwSvFixed)`, g1.fixed === true, r);
-  ok(`${at}: control: the resolve's pass and the layers were read back, the pass with no alpha`, drawn.length >= 5 && drawn[0] === 0, r);
-  ok(`${at}: the fourth layer, the second sheet of the pair behind, covers at least ${COVER} of what the first covers`, cover.length >= 4 && cover[3] >= COVER * cover[0], r);
-  ok(`${at}: each layer past the fourth covers at most ${PAST_MAX} pixels`, cover.slice(4).every((n) => n <= PAST_MAX), r);
-  ok(`${at}: at most ${APART_MAX[u]} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.n <= APART_MAX[u], r);
+  ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
+  ok(`${mat}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
+  ok(`${mat}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
+  ok(`${mat}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
+  ok(fix ? `${mat}: control: the carried meshes' frame is read with the tiling's fix-up in (__cmwSvFixed)` : `${mat}: control: the carried meshes' frame is read with no fix-up (fix: false)`, fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false, r);
+  ok(`${mat}: control: the resolve's pass and the layers were read back, the pass with no alpha`, drawn.length >= 5 && drawn[0] === 0, r);
+  ok(`${mat}: the fourth layer, the second sheet of the pair behind, covers at least ${COVER} of what the first covers`, cover.length >= 4 && cover[3] >= COVER * cover[0], r);
+  ok(`${mat}: each layer past the fourth covers at most ${PAST_MAX} pixels`, cover.slice(4).every((n) => n <= PAST_MAX), r);
+  ok(`${mat}: at most ${APART_MAX[u]} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.n <= APART_MAX[u], r);
+  }
 }
 return { pass: fails.length === 0, fails, info };
