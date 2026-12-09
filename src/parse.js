@@ -891,8 +891,9 @@ const Expr = (() => {
   // unless a caller arms it with SER_BUDGET for one value (the page's sample), so no other use of the evaluator is limited. A caller
   // reads the counts before and after an evaluation. The GPU stops at the same cap, SER_GPU_LOOP, and the same budget,
   // SER_GPU_TERMS (test/t_sum_caps.js pins that each pair is one number), and is NaN for the same sums, so the points where this
-  // counts are pixels it leaves blank; work, the passes of every loop an evaluation runs, a sum's terms, a series plan's
-  // terms (a Dirichlet sum's by its Euler–Maclaurin length) and a recurrence's steps: what Lines.refine's budget counts)
+  // counts are pixels it leaves blank; work, the passes of every loop an evaluation runs, a sum's terms, a series
+  // plan's terms (a Dirichlet sum's by its Euler–Maclaurin length) and a recurrence's steps: what Lines.refine's
+  // budget counts)
   const SER_BUDGET = 2048;
   const SUM_STAT = { inf: 0, out: 0, over: 0, terms: 0, runs: 0, left: Infinity, work: 0 };
   function runOne(term, k0, dk, k1, prod, capInf = SER_CAP) {

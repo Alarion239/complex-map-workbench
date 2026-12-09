@@ -122,8 +122,8 @@
     // (the drawn polylines' size and a weighted sum of their coordinates: a sliced refinement must give the same)
     pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0,
     sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
-    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, the evaluations' cost, the samples added,
-    // the most one curve spent and the polylines that took a split)
+    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped and skipped, the evaluations' cost, the
+    // samples added, the most one curve spent and the polylines that took a split)
     bend: (r.lpolys && r.lpolys.bend) || null }));
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });
@@ -353,8 +353,8 @@
   // image with a walked point on the pane, inf: the segments whose image is not finite, and loose: the places the
   // outline stops on the pane, a polyline's end or a vertex beside one of no finite image, whose own image is on it,
   // each its source point and its image's place on the pane in css px; drop: the pieces with a walked point on the pane
-  // that GLR.drawLines' jump test does not draw, LINE_VS's: the midpoint's image off the chord's by more than 0.3 of its
-  // length and 0.75 device px at dpr 1)
+  // that GLR.drawLines' jump test does not draw, LINE_VS's: the midpoint's image off the chord's by more than
+  // Lines.GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
   const outlineCheck = ({ F, ps, pane, M }) => {
     const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
     const at = (p, i, f) => F(CX.C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
@@ -377,7 +377,7 @@
         worst = Math.max(worst, piece);
         if (on) onWorst = Math.max(onWorst, piece);
         const h = at(p, i, (j + 0.5) / m), gap = Math.hypot(h.re - (a.re + b.re) / 2, h.im - (a.im + b.im) / 2) * k;
-        if (count && on && !(gap <= 0.3 * Math.sqrt(d2) * k + 0.75 * pane.dpr)) drop++;
+        if (count && on && !(gap <= Region.Lines.GPU_JUMP * Math.sqrt(d2) * k + Region.Lines.GPU_JUMP_PX * pane.dpr)) drop++;
       }
       return worst;
     };

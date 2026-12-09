@@ -1,11 +1,13 @@
 // Lines.refine's stretch-adaptive splits (caps.bend) on a segment of the real axis that a pole at 0 breaks in two,
-// under F(z) = z + 0.001i / (z - 0.7 - 0.002i) + 0.001i / (z + 0.7 - 0.002i), whose image loops near ±0.7, one loop
-// in each half, each within one sample step: the splits bring the drawn pieces within half a device px; one budget
-// serves the whole curve, so a curve broken in two spends one budget, not two, and its splits go worst first across
-// both of its polylines; a shape's total stops its later curves, left as sampled; a curve whose worst stray does not
-// halve (z + 0.2i sin(1 / (z - 0.3)^2): an essential singularity on it) stops well before its budget (the stall); the
-// same input gives the same polylines. And the formula evaluator counts the passes of its loops (Expr.SUM_STAT.work):
-// a sum takes more terms where it converges slowly, and pays for them.
+// under F(z) = z + 0.001i / (z - 0.7 - 0.002i) + 0.001i / (z + 0.7 - 0.002i), whose image loops near ±0.7, one loop in
+// each half, each within one sample step: the splits bring the drawn pieces within half a device px; one budget serves
+// the whole curve, so a curve broken in two spends one budget, not two, and its splits go worst first across both of
+// its polylines; a shape's total stops its later curves, left as sampled; a curve whose worst stray does not halve (z +
+// 0.2i sin(1 / (z - 0.3)^2): an essential singularity on it) stops well before its budget (the stall); the same input
+// gives the same polylines; a curve whose first judging pass cannot fit its budget is left as sampled at no cost,
+// counted as skipped, not capped; the GPU's jump test (LINE_VS) is the one the splits judge. And the formula evaluator
+// counts the passes of its loops (Expr.SUM_STAT.work): a sum takes more terms where it converges slowly, and pays for
+// them.
 // Run: node test/t_line_bend.js
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -30,7 +32,7 @@ const pole = [{ z: C(0, 0), kind: 'pole' }];
 const curve = () => Region.curvesOf({ id: 'x', visible: true, kind: 'segment', a: [-1.5, 0], b: [1.5, 0] }, win, { reach: 'sphere' });
 // (spent: what the shape's curves refined before this one spent, in the shape's tally)
 const run = (b, curves = curve(), spent = 0) => Region.Lines.refine(curves, F, pole, {
-  win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, tally: { capped: 0, cost: spent, added: 0, curve: 0, spread: 0 },
+  win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, tally: { capped: 0, skipped: 0, cost: spent, added: 0, curve: 0, spread: 0 },
 });
 const bits = (ps) => ps.map((p) => Buffer.from(new Float64Array(p).buffer).toString('base64')).join('|');
 // (the farthest a point of a segment's image is from the chord of its M pieces, over the segments with a point in
@@ -68,6 +70,11 @@ check(`capped: the curve spends one budget, at most one judging past it (${B} + 
 check('capped: the splits go to both halves', part.bend.spread === 2 && part.bend.added > 0, part.bend);
 check('capped: what it split strays less than the samples', stray(part) < stray(plain), [stray(part), stray(plain)]);
 
+// (a budget less than the first pass's least evaluations: skipped, at no cost)
+const skip = run(bend(100));
+check('a first pass that cannot fit: left as sampled, skipped, not capped, at no cost',
+  bits(skip) === bits(plain) && skip.bend.skipped === 1 && skip.bend.capped === 0 && skip.bend.cost === 0, skip.bend);
+
 // (a shape's total: a curve met with it spent is left as sampled and counted capped)
 const done = run(bend(1 << 16, 1000), curve(), 1000);
 check('the shape\'s total spent: left as sampled, capped, nothing spent', bits(done) === bits(plain) && done.bend.capped === 1 && done.bend.cost === 1000, done.bend);
@@ -88,6 +95,12 @@ check('the same evaluation counts the same', passes(C(0.9, 0)) === p9, p9);
 const it = Expr.compile(Expr.parse('\\operatorname{iter}(u^2+z, u, 0, 40)'));
 const w0 = Expr.SUM_STAT.work; it(C(0.1, 0));
 check('a recurrence counts its steps', Expr.SUM_STAT.work - w0 === 40, Expr.SUM_STAT.work - w0);
+
+// (the GPU's jump test, LINE_VS, and the splits' copy of it are one rule)
+const vs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
+const jm = vs.match(/len2\(qm - 0\.5 \* q0 - 0\.5 \* q1\) <= ([\d.]+) \* len \+ ([\d.]+) \* uDpr/);
+check('LINE_VS\'s jump test is the one the splits judge (Lines.GPU_JUMP, GPU_JUMP_PX)',
+  !!jm && +jm[1] === Region.Lines.GPU_JUMP && +jm[2] === Region.Lines.GPU_JUMP_PX, jm && [jm[1], jm[2]]);
 
 console.log(`${n - bad}/${n} line bend checks passed`);
 if (bad) process.exit(1);

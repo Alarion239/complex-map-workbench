@@ -211,9 +211,11 @@
     return { M: OUTLINE_M, maxCost: bendBudget, maxTotal, guard: bendGuard, bent: OUTLINE_BENT, segK: OUTLINE_SEG_K, views, work };
   }
   // (a shape's tally of the splits, which every refinement of its curves adds to (Lines.refine's caps.tally): {capped,
-  // cost, added, curve, spread}, curve the most one curve spent, spread the polylines that took a split)
-  const bendTally = () => ({ capped: 0, cost: 0, added: 0, curve: 0, spread: 0 });
-  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged at)
+  // skipped, cost, added, curve, spread}: skipped the curves left as sampled whose first pass could not fit the budget,
+  // curve the most one curve spent, spread the polylines that took a split)
+  const bendTally = () => ({ capped: 0, skipped: 0, cost: 0, added: 0, curve: 0, spread: 0 });
+  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged
+  // at)
   let lineBendSeen = '';
   function lineBendNow() {
     const bk = lineBendKey();
