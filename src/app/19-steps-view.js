@@ -563,28 +563,30 @@
   function svLandMoving(pane) {
     if (SV.surf !== 'land' || !lLand()) return false;
     const g = svBetween();
-    if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { render3D(pane, svLandCarryNow()); return true; }
-    const carry = svLandCarryNow();
-    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as
-    // the Plane's glide draws them; not with All sheets, whose surfaces are the carry's own, nor under Inside regions,
-    // where plane b shows the principal sheet's image of the regions)
-    const sheets = !g.all && !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
+    render3D(pane, !g.all && (g.u <= SV_REST_U || g.a === g.b) ? svLandCarryNow(g) : svLandCopies(g, svLandCarryNow(g)));
+    return true;
+  }
+  // carry, glide g's carried surface (svLandMoving's, svWarmLand's), with carry.copies: onto a plane b coloured by its own variable, the
+  // other sheets' copies (svGlideSheets) as the Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued
+  // step it crosses); not with All sheets, whose surfaces are the carry's own, nor under Inside regions (plane b shows the principal's image)
+  function svLandCopies(g, carry) {
+    const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
     // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. SV.glideFade: a test's fixed alpha)
-    const band = svSeamCut(g.b, carry.s), seams = sheets.length && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
+    // first) is its own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane
+    // is a curve, which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut
+    // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
+    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
     carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
-    render3D(pane, carry);
-    return true;
+    return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
-  function svLandCarryNow() {
-    const g = svBetween();
+  function svLandCarryNow(g = svBetween()) {
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) return svLandRest(g.near);
-    return svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u);
+    return svLandSpanKeyed(g, svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u));
   }
   // The carried grid's patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each, from a ten-thousandth of a cell of
   // the box's N x N grid to eight cells: one about each pole of the carry's map (from plane s) in plane s's carried box
@@ -992,7 +994,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    for (const p of svPolesOn(P, at, t, invPlan(src, b))) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q))) poles.push(p);
+    for (const p of svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
@@ -1612,8 +1614,8 @@
     // source points, so the layers hold each sheet once (PRE_KEY_DECL's uKBandOwn.y): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
-    // the whole plane's mesh leave each other's cells out instead, svPolarSkip, and svPreFor's grids lie behind, svPreSkip)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
+    // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
@@ -1909,7 +1911,7 @@
     // (each end's cut handles, as its draw leaves them: the editable ones of the classic core at rest (cutHandlesL), or
     // the inert ones of the carry core, which draws them so while a scrub holds the thread (cutMarksL))
     const handles = [];
-    const drawEnd = (j, p) => { cutHandlesL = []; cutMarksL = []; const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
+    const drawEnd = (j, p) => { cutHandlesClear(); const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
     const ends = [drawEnd(bt.x0, pane)];
     svJumpCv = svCanvas(svJumpCv, pane);
     ends.push(drawEnd(bt.x1, svProxy(pane, svJumpCv)));
@@ -2018,7 +2020,7 @@
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())
     const record = (drew, why, span, sheets, sat) => {
-      const kp = !drew ? null : span ? invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h)) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
+      const kp = !drew ? null : span ? svSpanWhole(span, b, u) : invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
       // (sheets: the sheet combos drawn, svGlideSheets, the window of an infinitely sheeted step's, and each combo's
       // offsets, one per multivalued step up to b in chain order, the chain as it is first)
       // (alpha, on a frame the inverse pass drew: the opacity it composited the frame's points with, front to back, the
@@ -2100,7 +2102,7 @@
       plot(still ? a : near, 1, false, false, true);
     };
     // (Inside regions on the GPU, #440: the colour layer over the regions' mask and kept inside it, the grid under it and
-    // the outlines over it, in one frame and one copy to the page, #545)
+    // the outlines over it, in one frame and one copy to the page)
     // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide, or
     // for a glide's end at rest, svRestEnd; an All-at-once frame keeps the mask of the regions' images)
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
@@ -2143,7 +2145,7 @@
       }
     }
     glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
-    if (bare) { glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
+    if (bare) { cutHandlesClear(); glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
     // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points, faded in and
@@ -2235,7 +2237,7 @@
     g = f.g;
     const list = S.shapes.filter((x) => x.visible !== false && SV_STAGED_CURVES.has(x.kind) && shapeStage(x) > 0 && !derivIn(0, shapeStage(x)));
     if (!list.length) return null;
-    const whole = g.all ? invSpanPath(SV_ALL, 0, g.a, g.b, g.u, g.stepT, (h) => svSheetKeySpanAt(svSpanPaths(g), g.b, g.u, h)) : invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
+    const whole = g.all ? svSpanWhole(svSpanPaths(g), g.b, g.u) : invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
     return whole.path === 'inverse' ? { list, paths: list.map(() => whole) } : null;
   }
   // the regions of later planes of the frame between two planes, with their inverse paths: {g, list, paths, own(x): the
@@ -3322,15 +3324,14 @@
       // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
-      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
-      // places under All sheets, and the floor's carried outlines (lineFC); its heights and the rest frame are mode 0's)
+      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets' places under
+      // All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment; heights and rest are mode 0's)
       if (SV.surf === 'land') {
-        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
+        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry', 'landCarryNrm', 'lineFC'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
         // (All sheets on a multivalued chain: the sheets' programs, which the carried glide's first frame draws the sheets with
         // in map mode 0, landSheetC for the linear heights (Re, Im) alone; started at rest, so that frame links none and
         // svReady counts them)
         if (GLR.prestartNames && S.sheets && multiSheet()) GLR.prestartNames(['landSheetTF', 'landSheet'].concat(S.height === 're' || S.height === 'im' ? ['landSheetC'] : []), [0]);
-        if (GLR.prestart) GLR.prestart(['landCarryNrm', 'lineFC']);
       }
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
@@ -3340,7 +3341,7 @@
       // while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
-      svWarmCarry(0, svChainChangedAt());
+      svWarmDraws(svChainChangedAt());
       svPolesWatch();
     } catch (e) { /* (the first glide starts them) */ }
   }

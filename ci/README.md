@@ -421,7 +421,7 @@ npm ci && node tools/inspect.js --base origin/claude/funny-darwin-l5uis3 --head 
 `node ci/standards.js --ref REV` (the Plan job runs it against the paired gates' reference) reads the lines a change
 adds to `src/`, `ci/`, `test/` and `tools/` (generated files excluded) and reports what CONTRIBUTING.md's Code rules
 let a script see: history words and version, wave or changelog labels in a comment (`history`), plan labels such as an
-item of an issue (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
+item of an issue or a plan's phase, `(P3b)` or `phase P13`, outside `test/` (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
 (`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped). The words `was`, `now` and
 `no longer` count only beside a verb of change, so a comment that describes the code as it is stays clean. It reports in the job summary and as warning annotations on the lines; with
 `--block`, as the Plan job runs it, it exits 1 when it finds anything, so a finding fails the Gate. A version inside a path or a file name
@@ -470,6 +470,8 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
   the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
   pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+- **Where it runs:** in the gate on this machine (`ci/gate.js`, step `glide`), on the build, wherever lavapipe is
+  installed, and so in a wave's gate. No job on GitHub runs it: tests run on our own machines (#2379).
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
 
   ```sh
@@ -537,14 +539,15 @@ node ci/gate.js --tier                  # what this branch's change can affect, 
 node ci/gate.js --print                 # the steps and their commands, nothing run
 node ci/gate.js --ref <sha> --perf      # another reference; also the paired perf shards (--perf-args "--reps 3")
 node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards, shards, unit, build, browser:<shard>,
-                                        #   glsl:<page>, glsl:lavapipe-chain, quality, perf:<shard>)
+                                        #   glsl:<page>, glsl:lavapipe-chain, glide, quality, perf:<shard>)
 ```
 
 - **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
   perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
   each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in
   one run), and perf only with `--perf` (speed is gated on the GPU machines). The smoke shard's GLSL chain that crashed
-  Mesa 25's lavapipe runs where lavapipe is installed (Linux).
+  Mesa 25's lavapipe runs where lavapipe is installed (Linux), and so does the glide-work ratchet (`glide`: [The
+  glide-work ratchet](#the-glide-work-ratchet-2785), measured on the build and checked; its baseline is lavapipe's).
 - **The GLSL tier** (`--glsl core|deep|all`): every chain on macOS, as the Gate's macOS jobs; the core tier elsewhere,
   as its Windows and Linux jobs on a pull request; on Windows the whole gate runs the deep tier.
 - **The result:** every step runs (`--bail` stops at the first failure); the table of steps, pass or fail and minutes,
