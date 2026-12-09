@@ -49,7 +49,7 @@ const ROOT = step('root', { n: 2, cut: 180 }), CUBIC = step('custom', { expr: 'z
 // logarithm's principal sheet is the strip |Im w| < π, so its window is taller than 2π)
 const SCENES = [{ name: 'z³ − 3z then square root', steps: [CUBIC, ROOT], scale: 300, gate: [1, 0.25, 4] }, { name: 'square root then logarithm', steps: [ROOT, LOG], scale: 75, gate: [4], close: SLIT_CLOSE }];
 await view(1440, 900, false, false);
-const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, copyAlpha, map, sheetCopies }) => ({ u, s, copies, copyAlpha, mode: map && map.mode, seams: (sheetCopies || []).filter((c) => c.seam).length }))(__cmwLandCarry() || {}))'));
+const carried = async () => JSON.parse(await ev('JSON.stringify((({ u, s, copies, copyAlpha, map, sheetCopies }) => ({ u, s, copies, copyAlpha, mode: map && map.mode, seams: (sheetCopies || []).filter((c) => c.seam).length, opaque: (sheetCopies || []).filter((c) => c.seam && (c.alpha == null || c.alpha >= 1)).length }))(__cmwLandCarry() || {}))'));
 // the pixels bare (saturation SAT or less) in the kept frame tag where the kept frame ref shows surface
 const bare = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; let n = 0; for (let i = 0; i < A.length; i += 4) if (!sat(A, i) && sat(B, i)) n++; return n; })()`);
 // the chain steps on the Landscape, Im heights, at scale px per unit, parked on plane k
@@ -84,8 +84,9 @@ for (const c of SCENES) {
     const all = await at(n, u, 0, `${c.name} u${u}`), one = await at(n, u, 1, `${c.name} k${u}`);
     r[`u ${u}`] = { all, one };
     ok(`${c.name}, u = ${u}: a carried frame of the span's map (mode 3) from plane z`, all.s === 0 && all.mode === 3 && one.mode === 3, r[`u ${u}`]);
-    // (at u = NEAR the copies' alpha is under copyAlphaMin: they draw nothing but the principal sheet's seam, opaque)
-    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn with their seams, and with the principal combo alone (K = 1) none`, (u === NEAR ? all.copies > 0 : all.copies > all.seams) && all.seams > 0 && one.copies === 0, r[`u ${u}`]);
+    // (at u = NEAR the copies' alpha is under copyAlphaMin: they draw nothing, and the seams draw only the opaque ones, the
+    // principal sheet's, one a multivalued step: copies drawn = opaque seams)
+    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn with their seams, and with the principal combo alone (K = 1) none`, (u === NEAR ? all.copies === all.opaque && all.opaque > 0 : all.copies > all.seams) && all.seams > 0 && one.copies === 0, r[`u ${u}`]);
   }
   const dep = r.departure = await compare(`${c.name} u${NEAR}`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);

@@ -13,7 +13,7 @@ int edgeJumps(highp sampler2D T2, ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
   // (carryRf): triangle hf of cell c (0: c, c + (1, 0), c + (1, 1); 1: c, c + (1, 1), c + (0, 1)) is kept when its
   // corners in uT1 (LAND_CARRY_TF_VS) are finite, its edges at most uLim on the plane, its heights within uStep (a cut of
   // G, which the edge passes split at rest), and none of its edges crosses a jump of the carry's map (uT2's bits,
-  // LAND_CARRY_NRM_VS: jumpsAt). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in one of the uDiscN
+  // LAND_CARRY_NRM_VS: edgeJumps). The box's grid (uPolar 0) leaves out a triangle whose corners all lie in one of the uDiscN
   // discs uDisc (x, y, r: a seamed patch's, svPatchSeam), which that patch draws; a patch with uDup (n.x, n.y,
   // half-width, 1: the outer far ring of a periodic carry, svLandFar) the cells between its gap column uGap (dupGap)
   // and the next, which span its copies' strip (CARRY_ZIN); a far ring's second pass (uAlone 1, CARRY_ALONE) one whose
@@ -46,8 +46,7 @@ bool inDisc(vec2 a, vec2 b, vec2 c) {
   }
   return false;
 }
-${CARRY_JUMPS}int jumpsAt(ivec2 v) { return jumpsOf(uT2, v); }
-bool pairTears(ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
+${CARRY_JUMPS}bool pairTears(ivec2 V0, ivec2 V1, ivec2 V2, int hf) {
   if (texelFetch(uPT1, V0, 0).w < 0.5 || texelFetch(uPT1, V1, 0).w < 0.5 || texelFetch(uPT1, V2, 0).w < 0.5) return false;
   return edgeJumps(uPT2, V0, V1, V2, hf) != 0;
 }
