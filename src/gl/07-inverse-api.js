@@ -228,7 +228,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   if (ixRepOwn && uGs <= uIxA && uGt >= uIxB) {
     if (uIxB >= uGt) return dcolorD(ixRepW, ixDwX, ixDwY);
     vec2 v = chainRange(ixRepW, uIxB, uGt), vx = chainRange(ixRepW + ixDwX, uIxB, uGt) - v;
-    return dcolorD(v, vx, uGan ? cmul(cdiv(vx, ixDwX), ixDwY) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
+    return dcolorD(v, vx, uGan ? ixFootDown(vx, ixDwX, ixDwY) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
   }
 #endif
   if (!zf) return vec3(0.96078);   // a point at infinity: dcolor's +-infinity
@@ -237,7 +237,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     bool an = uGan && dot(dX, dX) > 0.0;
     vec2 wbx, wby;
     ixChain3(z, dX, dY, uGs, uGt, an, 2, w, wx, wy, wbx, wby);
-    if (an) wy = cmul(cdiv(wx, dX), dY);
+    if (an) wy = ixFootDown(wx, dX, dY);
   }
   return dcolorD(w, wx, wy);
 }
@@ -257,9 +257,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!cauchyShown(wn) || !cauchyVal(z, zr, wn, w, c0)) return cauchyGrey();
     if (!cauchyVal(z + dX, zr + dX, wn, w + wx, c1)) c1 = c0;
     vec2 cx = c1 - c0;
-    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cdiv(cx, dX), dY) : vec2(0.0));
+    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? ixFootDown(cx, dX, dY) : vec2(0.0));
   }
-  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(cdiv(wx, dX), dY) : chainRange(z + dY, uGs, uGt) - w);
+  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? ixFootDown(wx, dX, dY) : chainRange(z + dY, uGs, uGt) - w);
 }
 `;
   }

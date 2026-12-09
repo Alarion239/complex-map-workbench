@@ -408,6 +408,15 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
   ixFromGrad(l, l * dLX.x + dt * dLX.y, l * dLY.x + dt * dLY.y, s, n);
 }
 #ifdef IX_CARRY
+// an analytic chain's footprint down gy from the one across gx: gx * (dY / dX), dY / dX a factor near 1 for a pixel's footprint.
+// Formed as (gx / dX) * dY, which overflows float32 where gx is near its top (a point just inside the map's overflow edge, |w|
+// about 1e38, whose footprint is then not finite and its colour filtered away whole): a gx over 1e30 is taken times 2^-100 (exact)
+// and the product back (exact unless it overflows), so that quotient stays finite. Under 1e30 the factor is 1: the same bits.
+// (It can still overflow where |dY / dX| is over 1, as before: a footprint relative to |w| would remove that case)
+vec2 ixFootDown(vec2 gx, vec2 dX, vec2 dY) {
+  float k = max(abs(gx.x), abs(gx.y)) > 1e30 ? 7.888609052210118e-31 : 1.0;
+  return cmul(cdiv(gx * k, dX), dY) / k;
+}
 // the chain's stages (a, b], G = chainRange(., a, b), at z, z + dX and, unless an, z + dY: g0 = G(z), gx = G(z + dX) - g0,
 // gy = G(z + dY) - g0 (0 with an); with bk 1 also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
 // and gby = g0 - G(z - dY) (gx and gy with bk 0: no bend); with bk 2 a backward difference only where the forward one
