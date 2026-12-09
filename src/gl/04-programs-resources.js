@@ -617,7 +617,7 @@ float wabs(vec2 w) {
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
-  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ'];
+  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ', 'landSeamTiles', 'landSeamNear'];
   const LAND_CHAIN = ['landTF', 'land'];
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is

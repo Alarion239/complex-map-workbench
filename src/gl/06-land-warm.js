@@ -1,7 +1,7 @@
   // ---------------- the Landscape's warm frame (a part of the Landscape's draw, 06-draws-3d.js) ----------------
   // GLR.drawLandWarm(st): drawLandscape's frame st drawn once into the GL canvas, so its programs' first draws (which build
   // their pipelines) are made at rest, before a glide needs them (the steps view's svWarmLand). It draws on grids of its own:
-  // the carried grids (landC, landPP's slots, landCopies' sets) and the sheets' (landS) stand aside for fresh ones during
+  // the carried grids (landC, landPP's slots, landCopies' sets with their seams' tiles) and the sheets' (landS) stand aside for fresh ones during
   // the frame and come back after it, and the fresh ones are freed. It is not refined (refine false: no levels pass, no
   // still wait, no redraw asked for), and the records the frame writes for the screen are put back as they were: the
   // pane's draw time and chain (landPane), the carried refinement's pending flag, the jump rule, the frame's pending and
@@ -16,7 +16,7 @@
     } finally {
       const free = (o) => {
         if (!o) return;
-        if (o.box) { free(o.box); o.pp.forEach(free); return; }
+        if (o.box) { free(o.box); o.pp.forEach(free); if (o.tiles) for (const t of [...o.tiles.box, ...o.tiles.far.flat()]) gl.deleteTexture(t); return; }
         for (const t of [o.tex1, o.tex2]) if (t) gl.deleteTexture(t);
         rfFree(o); freeScratch(o);
       };

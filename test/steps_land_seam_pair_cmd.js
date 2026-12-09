@@ -26,8 +26,9 @@
 // - at FADE the translucent copies' depth pass drew with its depth-only program, landCarryZ (render3D.carried.copyDepth);
 // - the seams' tiles change nothing: the frame drawn without them (GLR._lw.seamTiles 0) is the frame with them, byte for
 //   byte; and the control, the tiles read one tile along x (seamTiles 'shift', carryTiles' uTilesFault 2), loses at
-//   least SHIFT_LOSS pixels of the seams' fill (gated). A point's own tile alone (seamTiles 'near0') is information: few
+//   least SHIFT_LOSS pixels of the seams' fill or puts more than OUTSIDE_MAX outside the slit (gated). A point's own tile alone (seamTiles 'near0') is information: few
 //   cells by a slit lie on a tile's edge, so it changes a few bytes or none;
+// - the warm frame (GLR.drawLandWarm) of a frame with seams deletes every texture it makes, the seams' tiles too;
 // - the departure, u = NEAR, is plane z parked, at most END_FRAC apart (an opaque seam over the whole box would show the
 //   other sheet from the first frame: 5.5 % apart);
 // - no draw renders into a texture bound to a unit its program samples (the console's "Feedback loop" message);
@@ -46,7 +47,9 @@ const OUTSIDE_MAX = 150;              // pixels further from it that the seams c
 const OUTSIDE_FADE_MAX = 400;         // the same at u = FADE (225 on the span, 28 at the 60° cut: a translucent copy's slit,
                                       // over the principal surface, filled by its translucent seam)
 const FILL_MIN = 50;                  // pixels of the slit the seams cover, at least (124 on the span, 527 at the 60° cut)
-const SHIFT_LOSS = 10;                // pixels of that fill the tiles read one tile along lose, at least
+const SHIFT_LOSS = 10;                // pixels of that fill the tiles read one tile along lose, at least, or they put more than
+                                      // OUTSIDE_MAX outside the slit (√ 60° loses 463, √ → log 92; the span loses 7 and puts
+                                      // 10061 outside)
 const SAT = 30;                       // a surface pixel's saturation (max − min channel) is over it; floor and paper are grey
 const READY = 'typeof __cmwSteps === "function" && !!window.GLR';
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -89,6 +92,8 @@ for (const c of SCENES) {
   await loadView('steps', 'seampair' + Date.now(), { shapes: [], steps: c.steps, sheets: false, srcView: { cx: 0, cy: 0, s: c.scale } });
   await settled({ max: 30000, until: READY });
   await wordsOff();
+  // (the last frame the Landscape drew, its state st, for the warm frame's row below)
+  await ev('(() => { const d0 = GLR.drawLandscape; GLR.drawLandscape = (st) => { window.__landSt = st; return d0(st); }; return 1; })()');
   await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
   await settled({ max: 60000 });
   await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), 1`);
@@ -126,7 +131,18 @@ for (const c of SCENES) {
   t.shift = Object.assign(await split(`${tg} shift`, `${c.name} held ${MID} bare`), { bytes: await bytes(`${tg} shift`, `${tg} on`) });
   t.near0 = await bytes(`${tg} near0`, `${tg} on`);
   ok(`${c.name}, u = ${MID}: the frame with the seams' tiles is the frame without them, byte for byte`, t.off === 0, t);
-  ok(`${c.name}, u = ${MID}: the control, the tiles read one tile along, loses at least ${SHIFT_LOSS} pixels of the seams' fill`, t.shift.bytes > 0 && r.held[MID].fill - t.shift.fill >= SHIFT_LOSS, Object.assign({ fill: r.held[MID].fill }, t));
+  ok(`${c.name}, u = ${MID}: the control, the tiles read one tile along, loses at least ${SHIFT_LOSS} pixels of the seams' fill or puts more than ${OUTSIDE_MAX} outside the slit`, t.shift.bytes > 0 && (r.held[MID].fill - t.shift.fill >= SHIFT_LOSS || t.shift.outside > OUTSIDE_MAX), Object.assign({ fill: r.held[MID].fill }, t));
+  // (the warm frame, GLR.drawLandWarm, drawing this frame on grids of its own: every texture it makes is deleted after it,
+  // the seams' tiles too)
+  await held(c.at(MID), `${c.name} warm`);
+  r.warm = await ev(`(() => { const st = window.__landSt; if (!st || !st.carry) return null;
+    const p = WebGL2RenderingContext.prototype, c0 = p.createTexture, d0 = p.deleteTexture, made = new Set();
+    p.createTexture = function () { const t = c0.call(this); made.add(t); return t; };
+    p.deleteTexture = function (t) { made.delete(t); return d0.call(this, t); };
+    let drew = false;
+    try { drew = !!GLR.drawLandWarm(st); } finally { p.createTexture = c0; p.deleteTexture = d0; }
+    return { drew, seams: (st.carry.copies || []).filter((cp) => cp.seam).length, left: made.size }; })()`);
+  ok(`${c.name}, u = ${MID}: the warm frame (GLR.drawLandWarm) deletes every texture it makes, the seams' tiles too`, !!r.warm && r.warm.drew && r.warm.seams > 0 && r.warm.left === 0, r.warm);
   await held(c.at(NEAR), `${c.name} dep`);
   const dep = r.departure = await compare(`${c.name} dep`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);
