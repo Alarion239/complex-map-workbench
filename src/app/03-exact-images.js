@@ -938,6 +938,7 @@
     const hatched = hatchNotes.get(pane) || '';
     if (!quiet) hatchNotes.delete(pane);
     // (a Cauchy plot that cannot be built says what to do: the plane has no other picture to show)
+    // (the error as the pane says it, which the LED's own updates read from paneGl as well: its tip is the same words whoever sets it)
     const error = st && st.error && pane === paneL && lColor() && S.dc === 'cauchy' ? `${st.error} ${$t('Choose another colour style.')}` : st && st.error;
     if (!quiet && error) { paneNote(pane, error); if (pane === paneL) setLed('err', error); }
     // (a finite sum with more terms than the GPU takes, GLChain.FINITE_CAP, leaves the plot with no value: the pane, its
@@ -953,7 +954,7 @@
     // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
     // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: error || '', note, exact: invPendN, t: now };
     invPendN = 0;
     // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
     // when it starts, moves on a tile or ends)
