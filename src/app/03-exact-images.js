@@ -633,6 +633,15 @@
   // whether inverse path q's plan has a Newton op that neither walks back from its step's own exact ops (back) nor finds
   // every root (deg): such an op misses points over w, the front one Everywhere (it finds two) and points of a region alike
   const invUnseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
+  // whether a glide's frame keeps the carried mesh, its reason put in why.r: Everywhere (all) or across an All-at-once
+  // glide's span (span), when its inverse paths (paths, svInvPaths') hold an op invUnseeded takes. Such an op finds two
+  // of H_t's points over w: not the front one of all that Everywhere asks for, and, through the span's composed steps,
+  // not every one of a region's. A step's own glide Inside regions keeps its path (its Newton op's seeds are the step's)
+  function glideMeshWhy(paths, all, span, why) {
+    if (!(all || span) || !paths.some(invUnseeded)) return false;
+    why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;
+    return true;
+  }
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');

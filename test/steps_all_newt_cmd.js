@@ -30,9 +30,9 @@
 //    frame on all but REST_EDGE_MAX of the pane, the colour layer alone; and so in the region scope with a disc on w₂
 //    itself (W2_DISC, a region of a later plane, which takes the whole plane's path);
 //  - a region through a Newton op with neither seeds nor every root: [Cayley, Γ] with a disc on z, the region scope,
-//    all at once on the phone, is drawn by the carried meshes at both ends (Γ's Newton op finds some of the disc's
-//    points over w, so the inverse pass would splatter it; REV serves only Γ's own glide from z), and its frame short
-//    of w₂ is w₂ at rest on all but REGION_END_MAX of the pane;
+//    all at once on the phone, is drawn by the carried meshes at both ends (across the span, Γ's Newton op finds some
+//    of the disc's points over w, so the inverse pass would splatter it), and its frame short of w₂ is w₂ at rest on
+//    all but REGION_END_MAX of the pane;
 //  - no carried frame between the planes: every frame a glide of [1 z, z⁵ + z] draws between them is the inverse pass's;
 //  - the globe: [1 z, z⁵ + z] all at once on the globe is drawn by the path [z⁵ + z]'s glide a step at a time takes there;
 //  - the span's key between the steps of its pole tracks (t = j/64, read between them by interpolation): a track's pole
