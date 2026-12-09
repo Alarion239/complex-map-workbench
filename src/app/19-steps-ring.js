@@ -173,7 +173,7 @@
   // half-diagonal (polar: true; sing: about a singular point, k1 not null)
   function svRingShape(m) {
     const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
-    const rIn = Math.min(ax, ay) - SV_RING_IN * svAllCell();
+    const rIn = Math.max(0, Math.min(ax, ay) - SV_RING_IN * svAllCell());
     if (m && m.polar) {
       const r1 = m.k1 === null ? rIn : R * Math.pow(2, -m.k1);
       return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2) });
