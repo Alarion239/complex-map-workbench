@@ -571,7 +571,7 @@
     frameRefining = true;
     return false;
   }
-  // (P0: the heights' program; the passes' program is of its chain version and map mode)
+  // (P0 is the heights' program; the passes' program is of its chain version and map mode)
   function sheetRF(rf, P0) {
     const ch = P0.ch, mm = { mode: P0.mode };
     if (!rf.full && !(rf.Ls && rf.Ls.drawnOnce)) { rfPoll(); return null; }
@@ -999,15 +999,16 @@
     // from below the plate (the camera under it) it is drawn last, as a light veil, so the underside stays visible.
     const below = eye[2] < floorZ;
     const floorPass = (alpha) => {
-      // (the stand-in's frame draws the plate with F's print from the stand-in's grid (floorS) until floor, which prints the chain's map, has linked)
-      const Fp = program('floor', st.map) || (hd && hd.standIn && !hd.carried ? program('floorS') : null);
+      // (the stand-in's frame draws the plate (floorS) until floor, which prints the chain's map, has linked: F's print from the
+      // stand-in's grid; the carried stand-in's grid holds places, not F, so its plate has the paper and the shading, no print)
+      const Fl = program('floor', st.map), Fp = Fl || (hd && hd.standIn ? program('floorS') : null);
       if (!Fp) return;
       use(Fp, st.map);
       common(Fp);
       u2f(Fp, 'uExt', ext[0], ext[1]);
       u3(Fp, 'uFloorCol', C.floor); u3(Fp, 'uMinor', C.minor); u3(Fp, 'uMed', C.medium); u3(Fp, 'uMajor', C.major);
       u3(Fp, 'uShadow', C.shadow); u1f(Fp, 'uShadowA', C.shadowA);
-      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false ? 0 : 1);
+      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false || (!Fl && hd.carried) ? 0 : 1);
       u1f(Fp, 'uPlateA', alpha);
       // (the shadow's cut, where the mask is over the floor's own block)
       const fm = st.mask && st.mask.cut && st.mask.box.x0 === box.x0 && st.mask.box.x1 === box.x1 && st.mask.box.y0 === box.y0 && st.mask.box.y1 === box.y1 ? st.mask : null;
@@ -1126,7 +1127,7 @@
         // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
         // points a side. In a pass of the relief's layers (lay.s above 0) its patches and its seams lie at its cells'
         // offset, inside LAND_PEEL's margin, so where they lie in the principal surface's place they are one layer with it
-        // as its cells are (#2225, #2747): their own offsets, past the margin, would peel them into a layer of their own)
+        // as its cells are (#2747): their own offsets, past the margin, would peel them into a layer of their own)
         // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
@@ -1425,7 +1426,7 @@
     return sc[2] > 0 ? { sc, around: scissorAround(sc) } : null;
   }
 
-  // SPEC 4.8 on a globe (P3): the scissor [x, y, w, h] (device px of the current pane, bottom-left origin, padded by pad)
+  // SPEC 4.8 on a globe: the scissor [x, y, w, h] (device px of the current pane, bottom-left origin, padded by pad)
   // of the image on the sphere of a w-box b, seen through MVP from eye; null when no scissor can be promised (the
   // image may reach the far side or the silhouette) or none is needed (it covers the pane); [0, 0, 0, 0] when it misses
   // the pane. The box's four sides (circles on the sphere, under the conjugate lift) are lifted and projected,
@@ -1583,7 +1584,7 @@
     gl.depthMask(false);
     const regionsCut = sphereRegions(st.regions || [], sph, MVP, eye, !!st.sheetCut);
     for (const l of st.lines || []) drawLines(l.res, Object.assign({}, l.st, { sphere: sph }));
-    // st.post: drawPreimage passes over everything drawn so far (P3b: the targets on the w-globe and a draft, each
+    // st.post: drawPreimage passes over everything drawn so far (the targets on the w-globe and a draft, each
     // exact per pixel through the identity map)
     for (const q of st.post || []) if (q && P) drawPreimage(Object.assign({}, q, { sphere: sph, dpr, view: null }));
     // equatorial plane, depth-clipped so the sphere sits half through it
