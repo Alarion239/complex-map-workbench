@@ -16,14 +16,14 @@
 // - controls: the exact frame is the inverse pass's and the forced one the carried meshes', drawn in layers
 //   (GLR.carryLayerFrames grows) with the plain outer ring among them (__cmwSvRing's m a number: the polar ring's is
 //   its id) and through the resolve of the root's two sheets (GLR.carryResolveOrd 2), with preimage grids (pre.last,
-//   the grids the frame took) at x700 and none at x500; the exact frame has edges (the share of the pane near them is
-//   recorded).
+//   the grids the frame took: the apex grids about the root's branch points, #3219, and at x700 others); the exact
+//   frame has edges (the share of the pane near them is recorded).
 // Each page is opened in the steps view (test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const CASES = [{ s: 500, u: 2.3, max: 620, grids: false }, { s: 500, u: 2.5, max: 280, grids: false }, { s: 700, u: 2.7, max: 410, grids: true }];
+const CASES = [{ s: 500, u: 2.3, max: 620 }, { s: 500, u: 2.5, max: 280 }, { s: 700, u: 2.7, max: 410 }];
 const ALPHA = 0.85, TOL = 6, EDGE = 12, OFF = 16;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
@@ -31,7 +31,7 @@ const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 const rec = '(() => { const q = __cmwSteps(), r = __cmwSvRing(); return { path: q.glide && q.glide.path, ring: r ? r.m : null, grids: q.pre.last }; })()';
 let open = null;
-for (const { s, u, max, grids } of CASES) {
+for (const { s, u, max } of CASES) {
   if (open !== s) {
     await openSteps(PORT, STEPS, { shapes: [], srcView: { cx: 0, cy: 0, s } });
     await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); 1`);
@@ -73,7 +73,7 @@ for (const { s, u, max, grids } of CASES) {
   ok(`${at}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
   ok(`${at}: control: the plain outer ring is among the carried meshes`, typeof g1.ring === 'number', r);
   ok(`${at}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
-  ok(`${at}: control: the frame draws ${grids ? 'its preimage grids' : 'no preimage grids'} (pre.last ${grids ? '> 0' : '0'})`, grids ? g1.grids > 0 : g1.grids === 0, r);
+  ok(`${at}: control: the frame draws its preimage grids (pre.last > 0)`, g1.grids > 0, r);
   ok(`${at}: control: the exact frame has edges`, apart.edges > 0, r);
   ok(`${at}: off the cut's images, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
 }

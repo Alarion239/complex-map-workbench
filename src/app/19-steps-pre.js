@@ -125,6 +125,8 @@
       if (!b.gate.some((p) => svPreCoarse(p, f, v.s, h))) continue;
       out.push({ x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, lp: yield* svPreLp(b, f, v, pw, ph, sing) });
     }
+    // (and the apex grids about the branch points inside clipWin: svPreApex)
+    out.push(...(yield* svPreApex(g, q, v, pw, ph, src, w)));
     return out;
   }
   // the clusters of a sampling grid G ({NR, at(i, j)}: SV_PRE_NT angles a turn) whose samples hit (1: in the view a
@@ -283,7 +285,7 @@
         for (const o of svPreRes) { if (svPreRes.size < svPreGpu) break; dropShapeGPU(o); svPreRes.delete(o); }
         const r = svPreGPU(n.build);
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
-        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? svPreLpSkip(r) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
+        if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? (n.build.lp.apex ? null : svPreLpSkip(r)) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
         if (svPreShown(n)) requestRender('L');
         return true;
