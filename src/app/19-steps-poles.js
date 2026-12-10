@@ -505,7 +505,7 @@
   // radius, not their weight: a weight lowers a point's term over its whole disc at once, so the boundary between two
   // sheets crosses the pane, and where it runs along a cut's image it leaves slivers there (#3267); a shrinking disc
   // changes a sheet only near the pole, behind the image of a circle about it that grows out of the pane
-  const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
+  const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : window.__probeFade ? window.__probeFade(t) : 1 - smoothstep(0, 1, t));   // (scratch #3415: a probe's r)
   // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's
   // search found, svPolesNow, exact at t: no d), for a key whose plan is plan, their radius factor svKeyFade's (each
   // keeps its d, svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs
