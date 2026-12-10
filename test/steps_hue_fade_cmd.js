@@ -67,8 +67,9 @@ info.wheelChroma = Cw;
   info.calibration99 = (e[Math.floor(e.length * 0.99)] || 0) * 180 / Math.PI;
   ok('control: the calibration frame decodes to its own arguments within 1 degree (99th percentile)', info.calibration99 < 1, info.calibration99);
 }
-// complex log-gamma (Stirling at z + 25, shifted back down), for Γ's exact argument and modulus
-const lnGamma = (x, y) => {
+// complex log-gamma, for Γ's exact argument and modulus: Stirling at z + 25 shifted back down (valid where Re z is over -24), and left of
+// Re z = 0.5 the reflection Γ(z) = π / (sin(πz) Γ(1 - z)), whose Γ(1 - z) is on the right
+const lnGammaS = (x, y) => {
   const N = 25;
   const clog = (a, b) => [Math.log(Math.hypot(a, b)), Math.atan2(b, a)];
   const cdivs = (a, b, c, d) => { const q = c * c + d * d; return [(a * c + b * d) / q, (b * c - a * d) / q]; };
@@ -82,6 +83,11 @@ const lnGamma = (x, y) => {
   const t5 = cdivs(1, 0, 1260 * z5x, 1260 * z5y); re += t5[0]; im += t5[1];
   for (let k = 0; k < N; k++) { const lk = clog(x + k, y); re -= lk[0]; im -= lk[1]; }
   return [re, im];
+};
+const lnGamma = (x, y) => {
+  if (x >= 0.5) return lnGammaS(x, y);
+  const g = lnGammaS(1 - x, -y), sx = Math.sin(Math.PI * x) * Math.cosh(Math.PI * y), sy = Math.cos(Math.PI * x) * Math.sinh(Math.PI * y);
+  return [Math.log(Math.PI) - Math.log(Math.hypot(sx, sy)) - g[0], -Math.atan2(sy, sx) - g[1]];
 };
 const LN10 = Math.log(10), BAND_LO = Math.log10(1.2e-38), BAND_HI = -36;
 const exactProd = (x, y) => { let la = 0, arg = 0; for (const [a, b] of PROD_ROOTS) { la += Math.log10(Math.hypot(x - a, y - b)); arg += Math.atan2(y - b, x - a); } return [arg, la]; };
@@ -118,6 +124,7 @@ for (const [a, b] of PROD_ROOTS) {
 }
 info.steps = steps;
 ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_MAX} neighbouring pixel pairs more than 40 levels apart within 10 px of the 8 roots (not the middle 5 × 5)`, steps <= STEPS_MAX, steps);
+// (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
 // a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither
 // taken to a neutral or darkened. e^(e^(e^z)) overflows float32 over much of the pane, to infinity and to NaN: the pixels in those greys are
 // at least GREY_MIN, none is darker than the hatch's darker grey would be if the fade were to leave a hue's luminance (the wheel's colours
