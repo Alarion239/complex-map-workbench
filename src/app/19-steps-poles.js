@@ -517,6 +517,65 @@
   // longest call's ms)
   // (svGlidePolesOn: false for a test's frames keyed without the fading points, plane b's key alone, as at t = 1:
   // __cmwSteps({ glidePoles: false }))
+  // The front model of a fading key point (#3415). A pixel w far out has its preimages beside the glide map's poles s_j,
+  // where G is about a_j / (z - s_j)^m_j + b_j; there the key is affine in L = log2 |w - b_j|:
+  // D_j(L) = D0_j + w_j max(0, log2(rs r_j) - log2|a_j| / m_j + L / m_j), D0_j the window's term at s_j and the other
+  // points' terms there. The sheet beside the fading point p is in front up to the L where D_p meets the least of the
+  // others: its front, a circle of radius 2^L about b_p
+  const SV_FIT_K = 7;
+  // G about s fitted at the z-radius d: {a: |a|, m, b} from two circles of SV_FIT_K points, radii d and d / 2: b the
+  // first's mean (the pole's term averages to 0 over 7 points for m < 7), |a| d^-m its mean |G - b|, m from the two
+  // circles' ratio. null where G throws or has no finite value on them
+  function svPoleFit(G, s, d) {
+    const ring = (rad) => {
+      const out = [];
+      for (let k = 0; k < SV_FIT_K; k++) {
+        const th = (2 * Math.PI * k) / SV_FIT_K, v = G(C(s.re + rad * Math.cos(th), s.im + rad * Math.sin(th)));
+        if (!v || !CX.isFin(v)) return null;
+        out.push(v);
+      }
+      return out;
+    };
+    let w1 = null, w2 = null;
+    try { w1 = ring(d); w2 = ring(d / 2); } catch (e) { return null; }
+    if (!w1 || !w2) return null;
+    const b = C(w1.reduce((a, v) => a + v.re, 0) / SV_FIT_K, w1.reduce((a, v) => a + v.im, 0) / SV_FIT_K);
+    const A1 = w1.reduce((a, v) => a + CX.abs(CX.sub(v, b)), 0) / SV_FIT_K, A2 = w2.reduce((a, v) => a + CX.abs(CX.sub(v, b)), 0) / SV_FIT_K;
+    const m = Math.log2(A2 / A1);
+    return Number.isFinite(m) && m > 0 ? { a: A1 * d ** m, m, b } : null;
+  }
+  // the key's D0 at point q of pts (the window's term and every other point's), key {win, R, rs}
+  function svFrontD0(key, pts, q) {
+    const cx = (key.win.x0 + key.win.x1) / 2, cy = (key.win.y0 + key.win.y1) / 2;
+    let D = Math.log2(1 + Math.hypot(q.re - cx, q.im - cy) / key.R);
+    for (const o of pts) if (o !== q) D += Inverse.keyTerm(key.rs, o, CX.abs(CX.sub(q, o)));
+    return D;
+  }
+  // D_j(L) of a fitted point (fit f, its D0, weight w, radius factor r)
+  const svFrontD = (j, L, rs) => j.D0 + j.w * Math.max(0, Math.log2(rs * j.r) - Math.log2(j.f.a) / j.f.m + L / j.f.m);
+  // the front of fitted point p against the others: the largest L where D_p <= the least of theirs (bisection between
+  // its rim's image, where its term starts, and 60 octaves out); -Infinity where it is behind there already, Infinity
+  // where it is in front still 60 octaves out
+  function svFrontL(p, others, rs) {
+    const g = (L) => svFrontD(p, L, rs) - Math.min(Infinity, ...others.map((j) => svFrontD(j, L, rs)));
+    let lo = Math.log2(p.f.a) - p.f.m * Math.log2(rs * p.r), hi = lo + 60;
+    if (!(g(lo) <= 0)) return -Infinity;
+    if (g(hi) <= 0) return Infinity;
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (g(mid) <= 0) lo = mid; else hi = mid; }
+    return lo;
+  }
+  // every point of pts (with their r) fitted at its front's z-radius: three fits, the first at its rim's radius
+  // rs r / 2, each next at the z-radius (|a| / 2^L)^(1 / m) of the front the last found ({f, D0, w, r, L} or null)
+  function svFrontFits(G, key, pts) {
+    const out = pts.map((q) => ({ q, D0: svFrontD0(key, pts, q), w: Inverse.keyW(q), r: Inverse.keyR(q), f: svPoleFit(G, q, key.rs * Math.max(1e-6, Inverse.keyR(q)) / 2), L: null }));
+    for (let it = 0; it < 3; it++) {
+      if (out.some((j) => !j.f)) return null;
+      for (const j of out) j.L = svFrontL(j, out.filter((o) => o !== j), key.rs);
+      for (const j of out) if (Number.isFinite(j.L)) { const d = (j.f.a / 2 ** j.L) ** (1 / j.f.m); const f = d > 0 && Number.isFinite(d) ? svPoleFit(G, j.q, d) : null; if (f) j.f = f; }
+    }
+    for (const j of out) j.L = svFrontL(j, out.filter((o) => o !== j), key.rs);
+    return out;
+  }
   const SV_KEY_REFINE_STEPS = 2;
   let svGlidePolesOn = true;
   function svPolesOn(P, at, t, plan, refine = false) {
