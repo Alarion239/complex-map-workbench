@@ -1061,10 +1061,9 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
-    // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
-    // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere and across an
+    // All-at-once span: glideMeshWhy)
+    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
