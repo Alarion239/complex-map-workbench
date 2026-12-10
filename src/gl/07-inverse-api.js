@@ -294,7 +294,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -418,7 +418,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -445,12 +445,17 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (sp && sp.kind === 'clip') { d.RK[g] = 1; d.AB.set([sp.A.re, sp.A.im, sp.B.re, sp.B.im], 4 * g); }
       else if (sp && sp.kind === 'box') { d.RK[g] = 2; d.box.set([sp.e ? sp.e.re : 0, sp.e ? sp.e.im : 0, fcl(sp.lo), fcl(sp.hi)], 4 * g); }
       else if (sp && sp.kind === 'branch') d.RK[g] = 3;
+      else if (sp && sp.kind === 'sector') {
+        d.RK[g] = 4;
+        d.AB.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im], 4 * g);
+      }
       if (prep.stopOp === j) d.stopOp = g;
+      if (prep.secRoot === j) d.secOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
     // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
     if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
-    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
+    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, sp.g]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
       d.mobOn = true; d.stopMob = [sm.uPole.re, sm.uPole.im, sm.pAcc.re, sm.pAcc.im]; d.pInP = sm.pInP;
@@ -952,8 +957,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a draw outside reptDraw reads no earlier pass's target: uIxRepPass 0, whatever a REPT draw of the program last set)
     if (!isRept) u1i(P, 'uIxRepPass', 0);
     u1i(P, 'uIxStopOp', d.stopOp);
+    u1i(P, 'uIxSecOp', d.secOp);
     u4f(P, 'uIxStopMob', ...d.stopMob);
-    if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
+    if (P.loc.uIxStopT) {
+      const t = d.stopT, h0 = uHeld(P, 'uIxStopT', 4, t[0], t[1], t[2], t[3]);
+      const h1 = uHeld(P, 'uIxStopT[1]', 4, t[4], t[5], t[6], t[7]);
+      if (!h0 || !h1) gl.uniform4fv(P.loc.uIxStopT, t);
+    }
     u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);

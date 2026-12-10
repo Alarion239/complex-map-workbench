@@ -279,6 +279,7 @@ const VIEWS = {
   'steps_glide_far_cover_cmd.js': steps(),
   'steps_glide_far_members_cmd.js': steps(),
   'steps_glide_src_cmd.js': steps(),
+  'steps_glide_root_sector_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
