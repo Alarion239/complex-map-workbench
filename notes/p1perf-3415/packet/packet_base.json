@@ -1,0 +1,29 @@
+{
+ "pass": true,
+ "info": [
+  {
+   "s": 22.5,
+   "label": "weight fade, eased (base fcab52388)",
+   "frames": 53,
+   "stepMax": 500602,
+   "stepMaxU": 0.899,
+   "flickTotal": 250,
+   "flickMax": 71,
+   "flickMaxU": 0.8254,
+   "flick1k": 0,
+   "file": "x025_weight_fade_eased_base_fcab52388_"
+  },
+  {
+   "s": 90,
+   "label": "weight fade, eased (base fcab52388)",
+   "frames": 53,
+   "stepMax": 310269,
+   "stepMaxU": 0.4299,
+   "flickTotal": 2503,
+   "flickMax": 1134,
+   "flickMaxU": 0.3131,
+   "flick1k": 1,
+   "file": "x1_weight_fade_eased_base_fcab52388_"
+  }
+ ]
+}

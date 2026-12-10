@@ -1,0 +1,53 @@
+{
+ "pass": true,
+ "info": [
+  {
+   "s": 22.5,
+   "label": "radius fade, eased (#3382)",
+   "frames": 53,
+   "stepMax": 520541,
+   "stepMaxU": 0.8254,
+   "flickTotal": 26228,
+   "flickMax": 24060,
+   "flickMaxU": 0.5862,
+   "flick1k": 2,
+   "file": "x025_radius_fade_eased_3382_"
+  },
+  {
+   "s": 22.5,
+   "label": "radius fade, linear in u (= Play)",
+   "frames": 53,
+   "stepMax": 477548,
+   "stepMaxU": 0.8148,
+   "flickTotal": 107,
+   "flickMax": 48,
+   "flickMaxU": 0.537,
+   "flick1k": 0,
+   "file": "x025_radius_fade_linear_in_u_Play_"
+  },
+  {
+   "s": 90,
+   "label": "radius fade, eased (#3382)",
+   "frames": 53,
+   "stepMax": 446971,
+   "stepMaxU": 0.5662,
+   "flickTotal": 6250,
+   "flickMax": 4580,
+   "flickMaxU": 0.2636,
+   "flick1k": 1,
+   "file": "x1_radius_fade_eased_3382_"
+  },
+  {
+   "s": 90,
+   "label": "radius fade, linear in u (= Play)",
+   "frames": 53,
+   "stepMax": 181647,
+   "stepMaxU": 0.3148,
+   "flickTotal": 15448,
+   "flickMax": 6102,
+   "flickMaxU": 0.5556,
+   "flick1k": 4,
+   "file": "x1_radius_fade_linear_in_u_Play_"
+  }
+ ]
+}

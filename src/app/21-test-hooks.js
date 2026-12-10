@@ -1391,6 +1391,28 @@
     while (stub < cols.length && cols[stub] > 0) stub++;
     return { px, stub, lam };
   };
+  // (scratch #3415: a CPU twin frame of the glide into plane b at t on an nx x ny grid over the pane: per pixel the root
+  // z in front, [re, im] (NaN where none), under 'radius' (the radius fade's key at its r = 1 - smoothstep(t)) or 'tau'
+  // (the start winner A until lam passes the pixel's tau, then the end winner Z))
+  /** @type {any} */ (window).__cmwSvTwinFrame = (b, t, mode, lam, nx, ny) => {
+    const T = svTwin(b, t), v = S.srcView, W = paneL.w, H = paneL.h, out = new Array(2 * nx * ny).fill(NaN), r = 1 - smoothstep(0, 1, t);
+    for (let j = 0; j < ny; j++) {
+      let prev = null;
+      for (let i = 0; i < nx; i++) {
+        const w = C(v.cx + ((i + 0.5) * W / nx - W / 2) / v.s, v.cy - ((j + 0.5) * H / ny - H / 2) / v.s), rts = T.roots(w, prev);
+        prev = rts;
+        let pick = null;
+        if (mode === 'radius') { let bd = Infinity; for (const z of rts) { const d = T.D('radius', z, r); if (d < bd) { bd = d; pick = z; } } }
+        else {
+          let A = null, Z = null, dA = Infinity, dZ = Infinity;
+          for (const z of rts) { const s1 = T.D('radius', z, 1), e1 = T.D('radius', z, 0); if (s1 < dA) { dA = s1; A = z; } if (e1 < dZ) { dZ = e1; Z = z; } }
+          if (A && Z && A !== Z) { const num = T.D('radius', Z, 1) - T.D('radius', A, 1), den = num + (T.D('radius', A, 0) - T.D('radius', Z, 0)), tau = den > 0 ? num / den : 0; pick = tau <= lam ? Z : A; } else pick = A;
+        }
+        if (pick) { out[2 * (j * nx + i)] = pick.re; out[2 * (j * nx + i) + 1] = pick.im; }
+      }
+    }
+    return out;
+  };
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p), Inverse.keyR(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed}: its pole tracks' next step of t (whole: made whole first) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone(); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)
