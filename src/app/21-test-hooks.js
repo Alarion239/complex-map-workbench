@@ -122,8 +122,8 @@
     // (the drawn polylines' size and a weighted sum of their coordinates: a sliced refinement must give the same)
     pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0,
     sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
-    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped and skipped, the evaluations' cost, the
-    // samples added, the most one curve spent and the polylines that took a split)
+    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, skipped and near a singular point, the
+    // evaluations' cost, the samples added, the most one curve spent and the polylines that took a split)
     bend: (r.lpolys && r.lpolys.bend) || null }));
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });

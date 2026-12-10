@@ -4,8 +4,10 @@
 // the whole curve, so a curve broken in two spends one budget, not two, and its splits go worst first across both of
 // its polylines; a shape's total stops its later curves, left as sampled; a curve whose worst stray does not halve (z +
 // 0.2i sin(1 / (z - 0.3)^2): an essential singularity on it) stops well before its budget (the stall); the same input
-// gives the same polylines; a curve whose first judging pass cannot fit its budget is left as sampled at no cost,
-// counted as skipped, not capped; the GPU's jump test (LINE_VS) is the one the splits judge. And the formula evaluator
+// gives the same polylines; a curve whose first pass (4 evaluations a segment) cannot fit its cap is left as sampled at
+// no cost, counted as skipped, not capped; a curve's budget is twice its first pass where that is more than the page's,
+// at most its cap; a flat curve costs its first pass alone; the GPU's jump test (LINE_VS) is the one the splits judge.
+// And the formula evaluator
 // counts the passes of its loops (Expr.SUM_STAT.work): a sum takes more terms where it converges slowly, and pays for
 // them.
 // Run: node test/t_line_bend.js
@@ -74,6 +76,46 @@ check('capped: what it split strays less than the samples', stray(part) < stray(
 const skip = run(bend(100));
 check('a first pass that cannot fit: left as sampled, skipped, not capped, at no cost',
   bits(skip) === bits(plain) && skip.bend.skipped === 1 && skip.bend.capped === 0 && skip.bend.cost === 0, skip.bend);
+
+// (the curve's budget is the page's, or twice its first pass where that is more, at most its cap; the first pass is
+// one end and the three quarter points of each segment, so a cap below 4 x segments x cost skips the curve, and a
+// flat curve, every segment within the stages, costs that pass and no more)
+const segs = plain.reduce((t, p) => t + p.length / 2 - 1, 0), pass = 4 * segs;
+const capAt = (cap) => run(Object.assign(bend(100, 8 * cap), { maxCap: cap }));
+const under = capAt(pass - 1), at = capAt(pass), wide = capAt(1 << 20);
+check(`the cap below the first pass (4 x ${segs} segments x cost 1 = ${pass}): skipped at no cost`,
+  under.bend.skipped === 1 && under.bend.cost === 0 && bits(under) === bits(plain), under.bend);
+check('the cap at the first pass: judged, not skipped, within it',
+  at.bend.skipped === 0 && at.bend.curve <= pass + JUDGE, at.bend);
+check(`a budget of 100 under a wide cap: twice the first pass, ${2 * pass}, at most one judging past it`,
+  wide.bend.skipped === 0 && wide.bend.added > 0 && wide.bend.curve > 100 + JUDGE
+    && wide.bend.curve <= 2 * pass + JUDGE, wide.bend);
+// (at the page's cap, 2^22: a cost an evaluation that puts the first pass just past it skips the curve, one just under
+// does not)
+const CAP = 1 << 22, edge = Math.floor(CAP / pass);
+const atCap = (cost) => run(Object.assign(bend(100, 8 << 20),
+  { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost })] }));
+const past = atCap(edge + 1), within = atCap(edge);
+check(`the page's cap 2^22: 4 x ${segs} segments x cost ${edge + 1} is past it, skipped; x cost ${edge} is not`,
+  past.bend.skipped === 1 && past.bend.cost === 0 && within.bend.skipped === 0 && within.bend.cost > 0,
+  [past.bend, within.bend]);
+const flat = Region.Lines.refine(curve(), (z) => CX.mul(z, C(2, 1)), [],
+  { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16) });
+const fsegs = flat.reduce((t, p) => t + p.length / 2 - 1, 0);
+check('a flat curve: its first pass only, an end and three quarter points a segment, nothing walked',
+  flat.bend.added === 0 && flat.bend.cost === 4 * fsegs + flat.length, [flat.bend, fsegs]);
+
+// (the cap 2^22 is for a curve near a singular point the sampler found: the same flat curve with no such point, its
+// first pass past the page's budget 2^16, keeps that cap and is skipped; with the pole at 0 by it, it is judged)
+const dear = Math.floor((1 << 16) / (4 * fsegs)) + 1, wideBend = () => Object.assign(bend(1 << 16, 8 << 20),
+  { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost: dear })] });
+const flatRun = (sing) => Region.Lines.refine(curve(), (z) => CX.mul(z, C(2, 1)), sing,
+  { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: wideBend() });
+const lone = flatRun([]), bySing = flatRun(pole);
+check(`a flat curve whose first pass (cost ${dear}) is past 2^16: skipped with no singular point by it, judged with one`,
+  lone.bend.skipped === 1 && lone.bend.cost === 0 && lone.bend.sing === 0
+    && bySing.bend.skipped === 0 && bySing.bend.cost > 1 << 16 && bySing.bend.sing === 1,
+  [lone.bend, bySing.bend]);
 
 // (a shape's total: a curve met with it spent is left as sampled and counted capped)
 const done = run(bend(1 << 16, 1000), curve(), 1000);
