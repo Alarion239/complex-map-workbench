@@ -1238,6 +1238,157 @@
     }
     return { hist, near, fits: fits.map((f) => f && { q: [f.q.re, f.q.im], a: f.a, m: f.m, R: f.R, Rrs: f.R / k.rs }), roots: [Math.min(...nroots), Math.max(...nroots)], n: nx * ny, rs: k.rs };
   };
+  // (scratch #3415: the CPU twin of the key over every preimage, for the fade's forms. A form's key of root z (pixel w) at
+  // the fade's factor f: 'radius' (r = f), 'weight' (w = f), 'cap<P>' (f min(P, max(0, log2(rs / d))) per fading point,
+  // unweighted otherwise). svTwin(b, t) -> { roots(w, seeds), D(form, z, f), k }
+  const svTwin = (b, t) => {
+    const k = svSheetKeyAt(b, t), P = svPoleTracks(b, svSheetKey(b).win), G = P.Ft(t), win = k.win;
+    const cx = (win.x0 + win.x1) / 2, cy = (win.y0 + win.y1) / 2, hw = 1.5 * (win.x1 - win.x0), hh = 1.5 * (win.y1 - win.y0);
+    const newton = (z0, w) => { let z = z0; try { for (let it = 0; it < 50; it++) { const f = CX.sub(G(z), w), h = 1e-7 * (1 + CX.abs(z)), df = CX.div(CX.sub(G(CX.add(z, C(h, 0))), G(z)), C(h, 0)), dz = CX.div(f, df); if (!CX.isFin(dz)) return null; z = CX.sub(z, dz); if (CX.abs(dz) < 1e-12 * (1 + CX.abs(z))) return CX.abs(CX.sub(G(z), w)) < 1e-8 * (1 + CX.abs(w)) ? z : null; } } catch (e) { return null; } return null; };
+    const seedGrid = [];
+    for (let i = 0; i <= 30; i++) for (let j = 0; j <= 30; j++) seedGrid.push(C(cx - hw + (2 * hw * i) / 30, cy - hh + (2 * hh * j) / 30));
+    for (const q of k.sing || []) for (const rad of [1e-3, 1e-2, 0.05, 0.2, 0.5]) for (let a = 0; a < 16; a++) seedGrid.push(C(q.re + rad * Math.cos(a * Math.PI / 8), q.im + rad * Math.sin(a * Math.PI / 8)));
+    const solve = (w, seeds) => { const out = []; for (const z0 of seeds) { const z = newton(z0, w); if (z && !out.some((q) => CX.abs(CX.sub(q, z)) < 1e-6 * (1 + CX.abs(z)))) out.push(z); } return out; };
+    const roots = (w, prev) => { let r = prev ? solve(w, prev) : []; if (!prev || r.length < prev.length) r = solve(w, (prev || []).concat(seedGrid)); return r; };
+    const D = (form, z, f) => {
+      let d0 = Math.log2(1 + Math.hypot(z.re - cx, z.im - cy) / k.R);
+      for (const q of k.sing || []) {
+        const dist = CX.abs(CX.sub(z, q));
+        if (q.r === undefined) { d0 += Inverse.keyTerm(k.rs, q, dist); continue; }
+        if (form === 'radius') d0 += Inverse.keyTerm(k.rs, Object.assign(C(q.re, q.im), { r: f }), dist);
+        else if (form === 'weight') d0 += Inverse.keyTerm(k.rs, Object.assign(C(q.re, q.im), { w: f, r: 1 }), dist);
+        else { const cap = +form.slice(3); d0 += f * Math.min(cap, Math.max(0, Math.log2(k.rs / dist))); }
+      }
+      return d0;
+    };
+    return { k, roots, D };
+  };
+  // per pixel of an nx x ny grid over the pane: for each form, its winner as f runs through fs; the counts by number of
+  // changes, of pixels that change back to a root they left (flip-backs), and for 'tau' the pixels whose start winner
+  // (f = fs[0], 'radius') differs from the end winner (f = 0): tau flips each of those once
+  /** @type {any} */ (window).__cmwSvArms = (b, t, nx, ny, fs, forms) => {
+    const T = svTwin(b, t), v = S.srcView, W = paneL.w, H = paneL.h, out = {};
+    for (const fm of forms) out[fm] = { hist: [0, 0, 0, 0, 0], back: 0 };
+    let tau = 0, startDiff = {};
+    for (const fm of forms) startDiff[fm] = 0;
+    for (let j = 0; j < ny; j++) {
+      let prev = null;
+      for (let i = 0; i < nx; i++) {
+        const px = ((i + 0.5) * W) / nx, py = ((j + 0.5) * H) / ny, w = C(v.cx + (px - W / 2) / v.s, v.cy - (py - H / 2) / v.s);
+        const rts = T.roots(w, prev);
+        prev = rts;
+        const arg = (fm, f) => { let best = -1, bd = Infinity; rts.forEach((z, r) => { const d = T.D(fm, z, f); if (d < bd) { bd = d; best = r; } }); return best; };
+        const rest = arg('radius', 1);
+        for (const fm of forms) {
+          let last = -1, flips = 0, back = false;
+          const seen = new Set();
+          for (const f of fs) { const bst = arg(fm, f); if (last >= 0 && bst !== last) { flips++; if (seen.has(bst)) back = true; } seen.add(bst); last = bst; }
+          out[fm].hist[Math.min(4, flips)]++;
+          if (back) out[fm].back++;
+          if (arg(fm, fs[0]) !== rest) startDiff[fm]++;
+        }
+        if (arg('radius', 1) !== arg('radius', 0)) tau++;
+      }
+    }
+    return { forms: out, tau1: tau, startDiffersFromRest: startDiff, n: nx * ny };
+  };
+  // the CPU twin of #3267's stray measure on the frame at the fade factor of each form (fOf[form]): in each column
+  // x < x1, the pixels within 12 rows of the axis row whose front sheet is neither the sheet 14 rows above nor the one
+  // 14 rows below (a neighbour's sheet followed into the pixel as its nearest root); the stub is the run of such columns
+  // from x = 0
+  /** @type {any} */ (window).__cmwSvSliver = (b, t, fOf, x1) => {
+    const T = svTwin(b, t), v = S.srcView, W = paneL.w, H = paneL.h, ay = Math.round(H / 2 + v.cy * v.s), out = {};
+    const forms = Object.keys(fOf);
+    for (const fm of forms) out[fm] = { px: 0, cols: [] };
+    for (let x = 0; x < x1; x++) {
+      let prev = null;
+      const col = [];
+      for (let y = ay - 26; y <= ay + 26; y++) { const w = C(v.cx + (x + 0.5 - W / 2) / v.s, v.cy - (y + 0.5 - H / 2) / v.s), r = T.roots(w, prev); prev = r; col.push(r); }
+      for (const fm of forms) {
+        const win = col.map((rts) => { let best = null, bd = Infinity; for (const z of rts) { const d = T.D(fm, z, fOf[fm]); if (d < bd) { bd = d; best = z; } } return best; });
+        const near = (rts, z) => { let best = null, bd = Infinity; for (const q of rts) { const d = CX.abs(CX.sub(q, z)); if (d < bd) { bd = d; best = q; } } return best; };
+        let n = 0;
+        for (let i = 14; i <= 38; i++) {
+          const P = win[i], A = win[i - 14], B = win[i + 14];
+          if (!P || !A || !B) continue;
+          if (near(col[i], A) !== P && near(col[i], B) !== P) n++;
+        }
+        out[fm].cols.push(n);
+        out[fm].px += n;
+      }
+    }
+    const res = {};
+    for (const fm of forms) { let stub = 0; while (stub < out[fm].cols.length && out[fm].cols[stub] > 0) stub++; res[fm] = { px: out[fm].px, stub, f: fOf[fm] }; }
+    return res;
+  };
+  // (scratch #3415: tau on an nx x ny grid over the pane. Per pixel: A, the start key's winner (fading points at r = 1),
+  // Z, the end key's (without them), and tau = (D_Z^s - D_A^s) / ((D_Z^s - D_A^s) + (D_A^e - D_Z^e)), 0 where A = Z.
+  // Neighbouring pixels (right and down) are an edge pair where A or Z changes between them (a neighbour's sheet
+  // followed into the pixel as its nearest root); the |dtau| of edge and smooth pairs, and over lam in 0..1 by
+  // 1/nl, the share of front pairs (one pixel switched, the other not) that are edge pairs)
+  /** @type {any} */ (window).__cmwSvTau = (b, t, nx, ny, nl) => {
+    const T = svTwin(b, t), v = S.srcView, W = paneL.w, H = paneL.h, cells = [];
+    for (let j = 0; j < ny; j++) {
+      let prev = null;
+      for (let i = 0; i < nx; i++) {
+        const px = ((i + 0.5) * W) / nx, py = ((j + 0.5) * H) / ny, w = C(v.cx + (px - W / 2) / v.s, v.cy - (py - H / 2) / v.s);
+        const rts = T.roots(w, prev);
+        prev = rts;
+        let A = null, Z = null, dA = Infinity, dZ = Infinity;
+        for (const z of rts) { const s1 = T.D('radius', z, 1), e1 = T.D('radius', z, 0); if (s1 < dA) { dA = s1; A = z; } if (e1 < dZ) { dZ = e1; Z = z; } }
+        let tau = 0;
+        if (A && Z && A !== Z) { const num = T.D('radius', Z, 1) - T.D('radius', A, 1), den = num + (T.D('radius', A, 0) - T.D('radius', Z, 0)); tau = den > 0 ? num / den : 0; }
+        cells.push({ rts, A, Z, tau });
+      }
+    }
+    const near = (rts, z) => { let best = null, bd = Infinity; for (const q of rts) { const d = CX.abs(CX.sub(q, z)); if (d < bd) { bd = d; best = q; } } return best; };
+    const pairs = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const c = cells[j * nx + i];
+      for (const [di, dj] of [[1, 0], [0, 1]]) {
+        if (i + di >= nx || j + dj >= ny) continue;
+        const d = cells[(j + dj) * nx + i + di];
+        if (!c.A || !d.A) continue;
+        const edge = near(d.rts, c.A) !== d.A || near(d.rts, c.Z) !== d.Z;
+        pairs.push({ edge, dt: Math.abs(c.tau - d.tau), t1: c.tau, t2: d.tau });
+      }
+    }
+    const q = (arr, p) => { if (!arr.length) return null; const a = arr.slice().sort((x, y) => x - y); return +a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(4); };
+    const e = pairs.filter((p) => p.edge).map((p) => p.dt), sm = pairs.filter((p) => !p.edge).map((p) => p.dt);
+    let front = 0, frontEdge = 0;
+    for (let l = 0; l <= nl; l++) { const lam = l / nl; for (const p of pairs) { if ((p.t1 <= lam) !== (p.t2 <= lam)) { front++; if (p.edge) frontEdge++; } } }
+    const taus = cells.map((c) => c.tau);
+    return { n: cells.length, AeqZ: cells.filter((c) => c.A === c.Z).length, edgePairs: e.length, smoothPairs: sm.length,
+      edgeDt: { median: q(e, 0.5), p95: q(e, 0.95), max: q(e, 1) }, smoothDt: { median: q(sm, 0.5), p95: q(sm, 0.95), max: q(sm, 1) },
+      frontPairs: front, frontOnEdges: front ? +(frontEdge / front).toFixed(4) : null, tau: { p5: q(taus, 0.05), median: q(taus, 0.5), p95: q(taus, 0.95) } };
+  };
+  // (scratch #3415: #3267's stray measure on the CPU twin under the tau switch at lam: a pixel shows Z where
+  // tau <= lam, else A; the same columns, rows and neighbours as __cmwSvSliver)
+  /** @type {any} */ (window).__cmwSvSliverTau = (b, t, lam, x1) => {
+    const T = svTwin(b, t), v = S.srcView, W = paneL.w, H = paneL.h, ay = Math.round(H / 2 + v.cy * v.s), cols = [];
+    const near = (rts, z) => { let best = null, bd = Infinity; for (const q of rts) { const d = CX.abs(CX.sub(q, z)); if (d < bd) { bd = d; best = q; } } return best; };
+    const shown = (rts) => {
+      let A = null, Z = null, dA = Infinity, dZ = Infinity;
+      for (const z of rts) { const s1 = T.D('radius', z, 1), e1 = T.D('radius', z, 0); if (s1 < dA) { dA = s1; A = z; } if (e1 < dZ) { dZ = e1; Z = z; } }
+      if (!A || A === Z) return A;
+      const num = T.D('radius', Z, 1) - T.D('radius', A, 1), den = num + (T.D('radius', A, 0) - T.D('radius', Z, 0)), tau = den > 0 ? num / den : 0;
+      return tau <= lam ? Z : A;
+    };
+    let px = 0;
+    for (let x = 0; x < x1; x++) {
+      let prev = null;
+      const col = [];
+      for (let y = ay - 26; y <= ay + 26; y++) { const w = C(v.cx + (x + 0.5 - W / 2) / v.s, v.cy - (y + 0.5 - H / 2) / v.s), r = T.roots(w, prev); prev = r; col.push(r); }
+      const win = col.map(shown);
+      let n = 0;
+      for (let i = 14; i <= 38; i++) { const P = win[i], A = win[i - 14], B = win[i + 14]; if (P && A && B && near(col[i], A) !== P && near(col[i], B) !== P) n++; }
+      cols.push(n);
+      px += n;
+    }
+    let stub = 0;
+    while (stub < cols.length && cols[stub] > 0) stub++;
+    return { px, stub, lam };
+  };
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p), Inverse.keyR(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed}: its pole tracks' next step of t (whole: made whole first) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone(); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)
