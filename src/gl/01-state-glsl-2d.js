@@ -192,7 +192,7 @@ float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
 // the modulus lines' and saw's weight at ln |w| = lr: 0 at |w| = 1e-35 (CX_KEEP's floor, where a colour program holds |w|) up to 1 at 1e-31,
 // and 1 down to 0 from 1e34 to just under 3e38 (dcolor's clamp: past it ln |w| is constant, and the saw would stand at one phase, off its
 // mean; the weight is 0 in the clamp); each end fades over about four decades instead of stopping on an edge
-float modWeight(float lr) { return smoothstep(-80.590478, -71.380138, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
+float modWeight(float lr) { return smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
 float Gsaw(float x) { float f = fract(x); return 0.5 * floor(x) + 0.5 * f * f; }
 float sawAA(float x, float w) { w = max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; }
 float argWidth(vec2 z) { return min(fwidth(atan(z.y, z.x)), fwidth(atan(-z.y, -z.x))); }
