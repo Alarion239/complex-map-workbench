@@ -56,7 +56,7 @@ try {
     await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
     const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwAddStep === "function" && !!window.GLR && !!GLR.progStatus' });
     if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
-    ok(`${leg}: the page plays All at once (control)`, await ev('!!(S.sv && S.sv.all)'));
+    ok(`${leg}: the page plays All at once (control)`, await ev('__cmwSteps().homAll === true'));
     await ev(`__cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1`);
     await settled({ max: 60000, panes: false, until: '__cmwSteps().planes.length >= 3' });
     await press(`${leg}, first compile`, true);
