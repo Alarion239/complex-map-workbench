@@ -558,12 +558,14 @@
   // The Landscape between two planes a and b: the points of plane s carried by the glide's map, each at its height and
   // colour (svLandCarry); at u = 0 and 1 that is plane a's and plane b's surface at rest, since F_s = F_b ∘ (the map
   // s → b). Across a d/dz step the points of z's plane move along the classic deformation's straight line from stage a
-  // to stage b (mode 1 at a d/dz step), so the glide is continuous as everywhere else. At a plane, that plane's surface
-  // at rest. False when the Landscape is not on the pane
+  // to stage b (mode 1 at a d/dz step), so the glide is continuous as everywhere else. At a plane, that plane's frame at
+  // rest as the steps view draws it there (svRestAt: the plane's own view, so the relief is plane b's even while the
+  // glide's last frame still runs). False when the Landscape is not on the pane
   function svLandMoving(pane) {
     if (SV.surf !== 'land' || !lLand()) return false;
     const g = svBetween();
-    render3D(pane, !g.all && (g.u <= SV_REST_U || g.a === g.b) ? svLandCarryNow(g) : svLandCopies(g, svLandCarryNow(g)));
+    if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { svRestAt(Math.round(SV.g.x), pane, drawLeft); return true; }
+    render3D(pane, svLandCopies(g, svLandCarryNow(g)));
     return true;
   }
   // carry, glide g's carried surface (svLandMoving's, svWarmLand's), with carry.copies: onto a plane b coloured by its own variable, the
