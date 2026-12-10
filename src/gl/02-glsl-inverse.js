@@ -1126,14 +1126,11 @@ float invLeaf(Lf L, out bool cov) {
   // a globe program's pixel is anisotropic: the walk's range levels are converted to pixels along the footprint vectors
   // (GLChain's ixFoot under IX_ANISO; set by INV_MAIN(globe))
   const INV_GLOBE_PRE = '#define IX_ANISO 1\nvec2 ixAwX, ixAwY;\n';
-  // B: compile-time buffer size; globe: Sphere view geometry. A globe program's uOpaqueOnly = 1 discards a pixel the
-  // composite does not cover opaquely, so the pass draws (and marks the stencil) only where it hides everything behind it
-  // (sphereRegions' sheet copies under the principal sheet). Opaque: an alpha that rounds to 255 in the 8-bit target
-  // (a >= 1 - 0.5/255), so what a pass under it would add, at most 1 - a of full scale, is under half a level. A flat
-  // program's uStraight = 1 outputs straight colour (the composite's colour over its alpha, and its alpha), for a draw
-  // blended by SRC_ALPHA_SATURATE (drawInverse's saturate); 0, premultiplied
+  // B: compile-time buffer size; globe: Sphere view geometry. A flat program's uStraight = 1 outputs straight colour
+  // (the composite's colour over its alpha, and its alpha), for a draw blended by SRC_ALPHA_SATURATE (drawInverse's
+  // saturate); 0, premultiplied
   const INV_MAIN = (globe) => glsl`
-${globe ? 'in vec3 vP; uniform vec3 uEye; uniform int uOpaqueOnly;' : 'uniform int uStraight;'}
+${globe ? 'in vec3 vP; uniform vec3 uEye;' : 'uniform int uStraight;'}
 void main() {
 ${globe ? glsl`  vec3 P = normalize(vP);
   // S = 0, N = infinity, the conjugate lift's inverse w = (P.x - i P.y) / (1 - P.z); near the north pole w = 1 / u
@@ -1215,7 +1212,6 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   float cover = 1.0 - T;
 #endif
 ${globe ? `  float a = U * cover;
-  if (uOpaqueOnly == 1 && a < 1.0 - 0.5 / 255.0) discard;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
   o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * cover;
