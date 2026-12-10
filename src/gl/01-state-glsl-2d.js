@@ -454,7 +454,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.sheet ? '' : 'out vec2 vWc; flat out vec4 vCell;\n'}${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.sheet ? '' : 'out vec2 vWc; flat out vec4 vCell; out vec2 vU2; flat out vec4 vQa; flat out vec4 vQb;\nvec2 kMul(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }\nvec2 kDiv(vec2 a, vec2 b) { return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x * b.y) / dot(b, b); }\n'}${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -525,9 +525,8 @@ ${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  
   // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
   // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
   // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js). Taken in every keyed
-  // frame for a mesh without sheets too: CARRY_SPLIT draws by it, and CARRY_NEWTON corrects only a triangle whose key it
-  // can move)
-  vKErr = 0.0; vKDz = 0.0;${o.sheet ? '' : ' float kr = 0.0;'}
+  // frame for a mesh without sheets too: CARRY_NEWTON corrects only a triangle whose key it can move)
+  vKErr = 0.0; vKDz = 0.0;${o.sheet ? '' : ' vU2 = vec2(0.0); vQa = vec4(0.0); vQb = vec4(0.0);'}
   if (uKRes.x == 2${o.sheet ? '' : ' || uKeyOn > 0'}) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
@@ -540,10 +539,30 @@ ${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
-    vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));${o.sheet ? '' : `
-    // (CARRY_SPLIT's measure: vKErr, or the key's own curvature across the triangle, its centroid's key off the corners'
-    // mean, which the program's depth, interpolated from the corners, misses near the key's centre and its points)
-    kr = max(vKErr, abs(sb - (preKeyS(z0, t0) + preKeyS(z1, t1) + preKeyS(z2, t2)) / 3.0) / NEWTON_KCURV);`}
+    vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));${o.sheet ? '' : glsl`
+    // (CARRY_QUAD: g = f^-1 to second order about wm = f(zb), z = zb + u + c u^2 with u = (w - wm) / f' and
+    // c = -f'' / (2 f') = (wm - wbar) / (m2 f'); the interpolation is exact at the corners, so the fragment adds
+    // c (u^2 - the corners' u^2 interpolated), vU2. Its remainder measured where the interpolation is worst: at the
+    // longest edge's middle, by one evaluation of the map, and at the centroid; vQb.z 1 where it moves the key by
+    // NEWTON_KERR steps or more (or the fit fails), the triangles CARRY_NEWTON corrects further)
+    vec2 rf = kDiv(vec2(1.0, 0.0), fp), cq = len2(m2) >= 0.05 * h * h ? kDiv(wm - (w0 + w1 + w2) / 3.0, kMul(m2, fp)) : vec2(0.0);
+    vec2 u0 = kMul(w0 - wm, rf), u1 = kMul(w1 - wm, rf), u2 = kMul(w2 - wm, rf);
+    vec2 uc = c == 0 ? u0 : (c == 1 ? u1 : u2);
+    vU2 = kMul(uc, uc); vQa = vec4(wm, rf); vQb = vec4(cq, 1.0, 0.0);
+    float e01 = len2(z1 - z0), e12 = len2(z2 - z1), e20 = len2(z0 - z2);
+    vec2 zh = e01 >= e12 && e01 >= e20 ? 0.5 * (z0 + z1) : e12 >= e20 ? 0.5 * (z1 + z2) : 0.5 * (z2 + z0), wh = mapPoint(zh);
+    // (the corrected interpolation at a place w: its barycentric weights in the triangle w0 w1 w2)
+    float da = (w1.x - w0.x) * (w2.y - w0.y) - (w2.x - w0.x) * (w1.y - w0.y);
+    vec2 bh = vec2((wh.x - w0.x) * (w2.y - w0.y) - (w2.x - w0.x) * (wh.y - w0.y), (w1.x - w0.x) * (wh.y - w0.y) - (wh.x - w0.x) * (w1.y - w0.y)) / da;
+    vec2 bm = vec2((wm.x - w0.x) * (w2.y - w0.y) - (w2.x - w0.x) * (wm.y - w0.y), (w1.x - w0.x) * (wm.y - w0.y) - (wm.x - w0.x) * (w1.y - w0.y)) / da;
+    vec2 uh = kMul(wh - wm, rf);
+    vec2 ph = z0 + bh.x * (z1 - z0) + bh.y * (z2 - z0) + kMul(cq, kMul(uh, uh) - (kMul(u0, u0) + bh.x * (kMul(u1, u1) - kMul(u0, u0)) + bh.y * (kMul(u2, u2) - kMul(u0, u0))));
+    vec2 pm = z0 + bm.x * (z1 - z0) + bm.y * (z2 - z0) - kMul(cq, kMul(u0, u0) + bm.x * (kMul(u1, u1) - kMul(u0, u0)) + bm.y * (kMul(u2, u2) - kMul(u0, u0)));
+    // (and only where it is twice float32's own error in z at least, |z| and |w| / |f'| at a rounding: below that Newton's
+    // map evaluations would move p by their own rounding alone)
+    float r3 = max(len2(ph - zh), len2(pm - zb)), nz = 1.1920929e-7 * (len2(zb) + len2(wm) * len2(rf));
+    float k3 = length(vec2(preKeyS(zb + vec2(r3, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, r3), t2) - sb));
+    if (cfin(rf) && cfin(cq) && cfin(wh) && (k3 < NEWTON_KERR || r3 < 2.0 * nz)) vQb.z = 0.0;`}
   }
 ` : ''}${o.sheet && o.own ? glsl`  // (the place drawn at this vertex, and how far the map's own place may be from the one interpolated across the
   // triangle: 4 px, and a quarter of its longest edge, a bound on its interpolation's error where midOk holds)
@@ -568,11 +587,7 @@ ${sphere ? `
   gl_Position = uMVP * vec4(p * 1.002, 1.0);` : `
 ${o.carry ? `  float ke = longest(w0, w1, w2);
   good = good && (midOk(w0, w1, w2, wm) || ke < uKPx) && (ke < uKLim || inKWin(srcOf(s0), srcOf(s1), srcOf(s2)));` : '  good = good && midOk(w0, w1, w2, wm);'}
-${o.carry && !o.sheet ? `  // (CARRY_SPLIT's draws, uKRes.w: 1 the triangles whose kr is under NEWTON_KERR, 2 those from SPLIT_LAP of it up; the
-  // two draws' own kr may differ by a rounding, so those near it are drawn by both, the second's depth then the same key
-  // read per fragment: the meshes it draws are opaque, outside the layers)
-  good = good && (uKRes.w == 0 || (uKRes.w == 1 ? kr < NEWTON_KERR : kr >= SPLIT_LAP * NEWTON_KERR));
-` : ''}  vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
+  vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
   if (!good) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0' : '0.0'}, 1.0);`}
 }
@@ -879,8 +894,10 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
-uniform ivec4 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3, NEWTON_KERR = 2.0, NEWTON_KCURV = 0.9, SPLIT_LAP = 0.9;
+uniform ivec3 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
+// (CARRY_NEWTON's bound on the key's error, 2^-13 of ln(1 + D): the same reach whatever KEY_STEPS is)
+const float NEWTON_KERR = 1.220703125e-4 * KEY_STEPS;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);

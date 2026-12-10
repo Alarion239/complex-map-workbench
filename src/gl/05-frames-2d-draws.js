@@ -437,7 +437,7 @@
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // a test hook's: the carried meshes' sheet key read at the interpolated source point, without CARRY_NEWTON's correction
-  let newtOff = false, splitDraws = 0;
+  let newtOff = false;
   function carryNewtonOff(on) { newtOff = !!on; }
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
@@ -646,8 +646,6 @@
   const carryKinds = () => (cur.info && Array.isArray(cur.info.cutKinds) ? cur.info.cutKinds : []);
   // (the carried colour's regionK and regionKC for a chain with no cut are regionKN and regionKCN: the pixel-centre read)
   const noCutProg = (name, cuts) => (cuts ? name : name + 'N');
-  // names with CARRY_SPLIT's variant X after each program that has one (outside the layers and the resolve)
-  const splitNames = (names) => names.flatMap((n) => (/^regionKC?N?$/.test(n) ? [n, n + 'X'] : [n]));
   // how map m applies step k of the chain: 0 not, 1 in full, 2 its path at m.t (cxs0_how, MAP)
   function stepHow(k, m) {
     const mode = m.mode || 0, base = m.base || 0, a = m.a || 0, b = m.b || 0, hi = m.hi || 0, post = m.post || 0;
@@ -672,7 +670,7 @@
     const clip = anyClip && (!m || clipIn(k, m)), mask = cuts && !(m ? clip : anyClip && clipIn(k, {}));
     // (a sheet cut not clipped: the fill's mask too, which the first frame's fill draws through)
     const names = !cuts ? [noCutProg('regionKC', false)] : ['regionKC', 'fillPts'].concat(clip ? ['regionKSCclippt'] : [], mask ? ['regionKSCpt', rtOK ? 'regionKSCptm' : 'regionKSm'] : []);
-    const named = peel ? names.map((n) => (n === 'fillPts' ? n : /m$/.test(n) ? n.slice(0, -1) + 'Pm' : n + 'P')) : splitNames(names);
+    const named = peel ? names.map((n) => (n === 'fillPts' ? n : /m$/.test(n) ? n.slice(0, -1) + 'Pm' : n + 'P')) : names;
     return cz ? named.map((n) => (n === 'fillPts' || /m$/.test(n) ? n : n + 'Z')) : named;
   }
   function prestartCarry(peel) { return prestartNames(carryNames(peel), [1]); }
@@ -687,11 +685,10 @@
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
     const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
     const N = (n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : ''));
-    const X = (l) => (pk ? l : splitNames(l));
     if (rtOK && !isIdent(m)) {
-      return (cuts ? carryNames(pk, cz, m) : X([noCutProg('regionKC', false)]).map(N)).concat(['tfRegion']);
+      return (cuts ? carryNames(pk, cz, m) : [N(noCutProg('regionKC', false))]).concat(['tfRegion']);
     }
-    return X(!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
+    return (!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
   }
   // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
   // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
@@ -802,20 +799,16 @@
       if (P) e = null;
     }
     if (!P) { e = null; P = (cache || cuts ? linked : program)(N(noCutProg('regionK', cuts)), st.map); }
-    // (CARRY_SPLIT: P's variant X for the triangles whose key the interpolation moves, under the key outside the layers
-    // and the resolve; while it links, or with the correction off (carryNewtonOff), P draws every triangle)
-    const px = P && P !== full && !st.peel && !newtOff && st.key && st.key.win ? (e ? 'regionKC' : 'regionK') + (cuts ? '' : 'N') : null;
-    const PX = px ? (cache || cuts ? linked : program)(px + 'X' + (cz ? 'Z' : ''), st.map) : null;
-    return P ? { L, e, P, PX, fill, fp, full, clip, mask } : false;
+    return P ? { L, e, P, fill, fp, full, clip, mask } : false;
   }
   // (prep: carryPrep's for res and st, made here when not given)
   function drawRegionCarry(res, st, prep) {
     if (prep == null) prep = carryPrep(res, st);
     if (typeof prep === 'boolean') return prep;
-    const { L, e, P, PX, fill, fp, full, clip, mask } = prep;
+    const { L, e, P, fill, fp, full, clip, mask } = prep;
     // (the sheet key, st.key {win, R, rs, sing}: the default framebuffer has a depth buffer)
     const k = st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
-    const sheet = fill || full, split = !!(k && PX);
+    const sheet = fill || full;
     const set = (Q) => {
       use(Q, st.map);
       if (e) bindCache(Q, e);
@@ -823,7 +816,7 @@
       regionUniforms(Q, st, res.org);
       u1f(Q, 'uKPx', 4 / ((st.view.s || 1) * (st.dpr || 1)));   // (4 device px, in plane units)
       u1f(Q, 'uKLim', st.lim || 1e30);
-      keyUniforms(Q, k, st.own, !split || (Q !== P && Q !== PX) ? 0 : Q === P ? 1 : 2); lipUniforms(Q, st.lip);
+      keyUniforms(Q, k, st.own); lipUniforms(Q, st.lip);
       u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
       if (Q !== mask) carryCauchy(Q, st.carry);
       if (Q === sheet || Q === mask) u1i(Q, 'uKPass', 0);
@@ -861,12 +854,7 @@
     carryDraw(k, st.depth, () => {
       if (st.behind) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, st.behind); }
       // (the map cache's pass; without the cache, P is the sheet program itself, drawn by its passes)
-      // (CARRY_SPLIT: P's triangles first, whose depth is tested before their fragment stage, then PX's; the probes'
-      // split 'P' or 'X' draws that one's alone, the tests' measure of each one's pixels)
-      if (!carryProbe.noKCDraw && P !== full) {
-        if (!split || carryProbe.split !== 'X') scissored(st.scissors, drawAll);
-        if (split) { set(PX); if (carryProbe.split !== 'P') scissored(st.scissors, drawAll); splitDraws++; }
-      }
+      if (!carryProbe.noKCDraw && P !== full) scissored(st.scissors, drawAll);
       if (sheet) { sheetPass(0); sheetPass(1); }
       if (st.behind) gl.disable(gl.POLYGON_OFFSET_FILL);
     });
@@ -877,10 +865,9 @@
   // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side, inset, disc} (side 1 the whole
   // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
   // about the key's point i left out of the whole plane's share, none: null), or null. A disc about a point past the
-  // key's first KEY_SING_N, which the program does not hold, is no share at all. side: CARRY_SPLIT's draw (1 the
-  // program's, 2 its variant X's; 0: every triangle)
+  // key's first KEY_SING_N, which the program does not hold, is no share at all
   const KEY_SING_N = 4;
-  function keyUniforms(Q, k, own = null, side = 0) {
+  function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
     const sing = k ? (k.sing || []).slice(0, KEY_SING_N) : [], disc = own && own.disc;
@@ -888,9 +875,9 @@
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
-    // (uKRes: the pass, the frame's rotation's order in pass 2, 1 where the carry's Newton correction is off
-    // (CARRY_NEWTON, carryNewtonOff), and the split's draw; one vector, as the chain's uniform slots are counted)
-    u4i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0, newtOff ? 1 : 0, k ? side : 0); u1i(Q, 'uKMin', KMIN_UNIT);
+    // (uKRes: the pass, the frame's rotation's order in pass 2, and 1 where the carry's Newton correction is off
+    // (CARRY_NEWTON, carryNewtonOff); one vector, as the chain's uniform slots are counted)
+    u3i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0, newtOff ? 1 : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
     const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];

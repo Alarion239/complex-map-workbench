@@ -3,10 +3,9 @@
 // at x1/4, x1 and x4, in the Phase style (a point's colour its argument's alone, whatever the frame's footprints), bare
 // (no grid or outlines over the colour: SV.bare). Where two of a pixel's points lie at nearly the same distance from
 // the key's centre (z^5 + z is nearly symmetric under z -> iz), their keys differ by little along a long curve, and the
-// frame must show the nearer one up to that curve, not along its triangles' edges (CARRY_SPLIT draws the triangles whose
-// key the interpolation moves with CARRY_NEWTON, which corrects the source point each key is read at). The frame is taken
-// twice: as drawn, and with the correction off (the hook's newton: false, every triangle with the program that orders
-// the sheets by its corners' keys), the control that the scene shows the fault at x1/4 and x1. The reference is a CPU twin in double precision
+// frame must show the nearer one up to that curve, not along its triangles' edges (CARRY_NEWTON corrects the source
+// point each key is read at). The frame is taken twice: as drawn, and with the correction off (the hook's newton:
+// false), the control that the scene shows the fault at x1/4 and x1. The reference is a CPU twin in double precision
 // (__cmwSteps().glideMap, the frame's map). Along every ROW_STEP-th row of the pane it has the pixel's NROOTS points:
 // seeded once at the pane's centre (SEED radii from 0.01 to 100, log-spaced, by SEED angles, Newton's method), then
 // continued down the first column and along each row with the step halved until each point moves less than a third of
@@ -48,11 +47,6 @@
 // - at most FLIP_MAX pixels go A -> B -> A over three frames (more than FLIP_LEVELS each way, back within FLIP_BACK) farther
 //   than FLIP_BRANCH_PX px from a critical value: a near tie's pixels keep their order as the frame comes to rest. By a
 //   critical value two sheets meet and their keys tie over a widening patch; info lists those pixels (byBranch).
-// The layers: the x1 page at opacity ALPHA (GLR.carryLayers), frozen at x X, drawn again with each of CARRY_SPLIT's two
-// draws left out by the probes (split 'X', 'P'):
-// - control: the frame is the carried meshes' in layers, at x X, with colour;
-// - no draw takes the split's two programs (splitDraws), and every frame is byte for byte the first: the layers draw each
-//   mesh once, with the programs that read the key per fragment, so no sheet is composited twice.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints
 // {pass, fails, info}.
 const fails = [], info = {};
@@ -63,7 +57,6 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true }], [4, -0.45, 1.75, {}]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
 const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
-const ALPHA = 0.85;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
@@ -328,39 +321,6 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   const r = info.flip = k;
   ok(`flicker: control: the arrival's frames from x ${FLIP_FROM} recorded (at least ${FLIP_MIN_FRAMES}), and the map's critical values in view found`, k.frames >= FLIP_MIN_FRAMES && k.crit.length > 0, r);
   ok(`flicker: over the arrival at x1, at most ${FLIP_MAX} pixels farther than ${FLIP_BRANCH_PX} px from a critical value go A -> B -> A`, k.total <= FLIP_MAX, r);
-}
-// the layers: [z^5 + z, Cayley] at x1 and opacity ALPHA, frozen at x X as the pages are
-{
-  const ns = 'sheettielay' + Date.now();
-  const st = { v3: true, v4: true, v5: true, v6: true, alpha: ALPHA, shapes: [], steps: [P5, CAYLEY], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, homAll: true };
-  await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
-  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
-  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
-  await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
-  await adopted();
-  await ev(`__cmwSet('alpha', ${ALPHA}), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
-  await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
-  await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
-  await ev(`(() => { const L = window.__tie = { done: false };
-    const tick = () => { if (L.done) return; const x = __cmwSvX();
-      if (x >= ${X}) { __cmwSteps({ clock: 1e-9 }); L.done = true; return; }
-      if (x >= ${X} - 0.02) __cmwSteps({ clock: ${SLOW} });
-      requestAnimationFrame(tick); };
-    __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
-  await settled({ max: 180000, until: 'window.__tie.done', only: true });
-  await sleep(300); await settled({ max: 180000, until: drawn });
-  // (the frame drawn again under each probe: as it is, and with either of CARRY_SPLIT's draws left out)
-  const frame = async (probe) => {
-    await ev(`window.__svCarryProbe = ${JSON.stringify(probe)}, 1`); await sleep(300); await settled({ max: 180000, until: drawn });
-    return ev(`(() => { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261, ink = 0;
-      for (let i = 0; i < d.length; i++) { h = Math.imul(h ^ d[i], 16777619) >>> 0; if ((i & 3) === 0 && Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 12) ink++; }
-      const s = __cmwSteps(), g = s.glide; return { h, ink, split: s.splitDraws, layers: s.layerN, path: g && g.path, x: s.x }; })()`);
-  };
-  const a = await frame({}), px = await frame({ split: 'X' }), pp = await frame({ split: 'P' }), b = await frame({});
-  await ev('window.__svCarryProbe = null, 1');
-  const r = info.layered = { a, px, pp, b };
-  ok(`layers: control: the frame at opacity ${ALPHA} is the carried meshes' in layers, at x ${X}, and shows colour`, a.path === 'mesh' && a.layers > 1 && Math.abs(a.x - X) < 0.002 && a.ink > 1000, r);
-  ok(`layers: no draw takes CARRY_SPLIT's two programs, and the frame is the same whichever of their draws a probe leaves out`, b.split === a.split && px.h === a.h && pp.h === a.h && b.h === a.h, r);
 }
 ok('fold: a critical value of the frame\'s map lies in the x1 view (the fold\'s page is centred on it)', !!info.foldAt, info.foldAt);
 return { pass: fails.length === 0, fails, info };

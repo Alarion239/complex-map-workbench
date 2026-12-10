@@ -146,7 +146,6 @@
   // fragment stage's qualifiers match)
   // (cz: the Cauchy style's variant, CARRY_CAUCHY below)
   const REGION_K_FS = (clip, key, centre, cz, nc, cont) => () => UTIL + DCOLOR + CARRY_FS(false, !!key, false, !!clip, !centre, !!cz, false, !!nc, !!cont);
-  const CARRY_SPLIT = ['regionK', 'regionKC', 'regionKN', 'regionKCN'];
   const PEEL_PROGS = ['regionK', 'regionKC', 'regionKN', 'regionKCN', 'regionKS', 'regionKSclip', 'regionKSCpt', 'regionKSCclippt'];
   const REGION_KM_FS = (key) => () => UTIL + CARRY_MASK_FS(key);
   // chain: the program includes the chain (one per chain structure); the others compile once
@@ -156,14 +155,14 @@
     region0: { chain: false, vs: () => FIN + REGION_VS(false, 'local'), fs: () => F_UTIL + REGION_FS(false) },
     // (the steps view's carried colour, REGION_K_VS / REGION_K_FS; regionKC from the map cache, regionKS on each
     // triangle's own sheet)
-    regionK: { chain: true, vs: () => REGION_K_VS('chain'), fs: REGION_K_FS(false) },
+    regionK: { chain: true, vs: () => REGION_K_VS('chain'), fs: REGION_K_FS(false, true, false, false, true, true) },
     // (regionK and regionKC for a chain with no cut: the colour at the pixel centre, so the pixels along a triangle's edges read
     // the point the map's plot reads, not one up to half a pixel off)
-    regionKN: { chain: true, vs: () => REGION_K_VS('chain', false, false, true), fs: REGION_K_FS(false, false, true) },
-    regionKCN: { chain: true, vs: () => REGION_K_VS('tex', false, false, true), fs: REGION_K_FS(false, false, true) },
+    regionKN: { chain: true, vs: () => REGION_K_VS('chain', false, false, true), fs: REGION_K_FS(false, true, true, false, true, true) },
+    regionKCN: { chain: true, vs: () => REGION_K_VS('tex', false, false, true), fs: REGION_K_FS(false, true, true, false, true, true) },
     // (and from the map cache: the places evaluated once per lattice point by the region tiling's transform feedback,
     // drawRegion's regionC; a chain program still, for the colour's chainRange per fragment)
-    regionKC: { chain: true, vs: () => REGION_K_VS('tex'), fs: REGION_K_FS(false) },
+    regionKC: { chain: true, vs: () => REGION_K_VS('tex'), fs: REGION_K_FS(false, true, false, false, true, true) },
     regionKS: { chain: true, sheet: true, vs: () => REGION_K_VS('chain', true), fs: REGION_K_FS(false) },
     // (regionKS for a chain whose path has a clipped cut: REGION_VS's clip, CARRY_FS's clip)
     regionKSclip: { chain: true, sheet: true, vs: () => REGION_K_VS('chain', true, true), fs: REGION_K_FS(true) },
@@ -303,13 +302,7 @@ void main() {
   // CARRY_CAUCHY: the carried colour's programs with the Cauchy integral compiled in (name + 'Z'; regionPKZ), drawn only while
   // the style is Cauchy with its residue data (carryCauchyOn): the others have none of CAUCHY_CORE, which FXC would inline
   // into every carried program (#1187)
-  PEEL_PROGS.forEach((n) => ['', 'P'].forEach((p) => { DEFS[n + p + 'Z'] = Object.assign({}, DEFS[n + p], { fs: REGION_K_FS(/clip/i.test(n), p === 'P', /^regionKC?N$/.test(n), true, p === 'P' && !/^regionKS/.test(n)) }); }));
-  // CARRY_SPLIT: the meshes without sheets in a keyed frame outside the layers and the resolve draw twice, each triangle
-  // in one draw (REGION_VS's kr): one whose depth, its corners' keys interpolated, is within NEWTON_KERR steps of its
-  // points' own with the program itself, which writes no depth of its own, so the depth test runs before the fragment
-  // stage; the others with its variant 'X', which reads the key per fragment at CARRY_NEWTON's corrected point and
-  // writes it unstepped (cont)
-  CARRY_SPLIT.forEach((n) => ['', 'Z'].forEach((z) => { DEFS[n + 'X' + z] = Object.assign({}, DEFS[n], { fs: REGION_K_FS(false, true, /N$/.test(n), z === 'Z', true, true) }); }));
+  PEEL_PROGS.forEach((n) => ['', 'P'].forEach((p) => { DEFS[n + p + 'Z'] = Object.assign({}, DEFS[n + p], { fs: REGION_K_FS(/clip/i.test(n), p === 'P' || !/^regionKS/.test(n), /^regionKC?N$/.test(n), true, !/^regionKS/.test(n), p === '' && !/^regionKS/.test(n)) }); }));
   DEFS.regionPKZ = Object.assign({}, DEFS.regionPK, { fs: () => UTIL + DCOLOR + CARRY_FS(false, true, true, false, false, true) });
   // vertex-stage subset of UTIL (no derivatives)
   const UTIL_V = `
@@ -948,7 +941,7 @@ float wabs(vec2 w) {
   const u3 = (P, n, v) => { const l = L_(P, n); if (l && !uHeld(P, n, 3, v[0], v[1], v[2])) gl.uniform3f(l, v[0], v[1], v[2]); };
   const u4f = (P, n, a, b, c, d) => { const l = L_(P, n); if (l && !uHeld(P, n, 4, a, b, c, d)) gl.uniform4f(l, a, b, c, d); };
   const u2i = (P, n, a, b) => { const l = L_(P, n); if (l && !uHeld(P, n, 2, a, b)) gl.uniform2i(l, a, b); };
-  const u4i = (P, n, a, b, c, d) => { const l = L_(P, n); if (l && !uHeld(P, n, 4, a, b, c, d)) gl.uniform4i(l, a, b, c, d); };
+  const u3i = (P, n, a, b, c) => { const l = L_(P, n); if (l && !uHeld(P, n, 3, a, b, c)) gl.uniform3i(l, a, b, c); };
   const uM4 = (P, n, m) => gl.uniformMatrix4fv(L_(P, n), false, m);
   function use(P, map) {
     gl.useProgram(P.p);
