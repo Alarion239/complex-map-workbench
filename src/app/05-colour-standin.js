@@ -12,20 +12,17 @@
   // for SM_LINKING_MS, so a quick link never computes one, and it runs in idle slices, none while anything moves: each
   // ends before an evaluation as long as the last would pass STANDIN_SLICE ms (the clock read after each), short of the
   // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends
-  // at most STANDIN_BUDGET ms, a budget that applies once the job's first drawn level (below) is done (a slow or
-  // loaded machine still gets that level) and from the second slice on (the first one's evaluations wait on the JIT,
+  // at most STANDIN_BUDGET ms, a budget that applies once the first level (the finest within STANDIN_FIRST_NODES, below) is done (a slow or loaded
+  // machine still gets that level) and from the second slice on (the first one's evaluations wait on the JIT,
   // many times as long as later ones): at the end of each slice and before each level, the work left is costed
   // at the time per evaluation measured so far, and a stand-in whose work would not fit stops there, its finest
   // level done still drawn.
-  // the plane's levels: the cell of each in CSS px, coarse to fine. A job starts at the coarsest and goes down the levels, each
-  // taking the nodes it shares with the one before. The first level drawn (standInFirst) is the finest whose nodes over the
-  // pane number at most STANDIN_FIRST_NODES, so the first colour costs about that many evaluations on any pane and a small pane
-  // draws a finer one: a coarser level shows tile steps and wobbling band edges (against the finished frame on the desk's
-  // 848 x 620: 5.4 % of the pixels over 24 levels off at cell 64, 1.6 % at 32, 0.37 % at 16). A level coarser than that stays off
-  // the screen until STANDIN_SHOW_MS after the job began: a pane that reaches the first level in that time never shows a
-  // coarser one, and a slow one shows the coarsest as soon as it is done, so it is never blank for the finer level's work
-  const STANDIN_CELLS = [128, 64, 32, 16, 8, 4], STANDIN_FIRST_NODES = 700, STANDIN_SHOW_MS = 300;
-  // (test hook: the number of levels past the first drawn one after which a job stops, __cmwStandInStopAfter)
+  // the plane's levels: the cell of each in CSS px, coarse to fine. The job starts at the finest whose nodes over the pane
+  // number at most STANDIN_FIRST_NODES (standInFirst), so the first colour costs about that many evaluations on any pane
+  // and a small pane starts finer: a coarse first level shows tile steps and wobbling band edges (against the finished
+  // frame on the desk's 848 x 620: 5.4 % of the pixels over 24 levels off at cell 64, 1.6 % at 32, 0.37 % at 16)
+  const STANDIN_CELLS = [128, 64, 32, 16, 8, 4], STANDIN_FIRST_NODES = 700;
+  // (test hook: the level after which a job stops, __cmwStandInStopAfter)
   let standInStopAfter = Infinity;
   // the phase globe's levels: the nodes across (longitude, the seam's node twice) and up (latitude, pole to pole)
   const GLOBE_STANDIN_NODES = [[33, 17], [65, 33], [129, 65], [257, 129]];
@@ -33,16 +30,13 @@
   const LAND_STANDIN_NODES = [[33, 33], [65, 65], [129, 129], [257, 257]];
   const STANDIN_SLICE = 3, STANDIN_BUDGET = 250;
   // the stand-in of the plot's map in its view: {key, vkey, name (the plot's program; names: the programs the job waits on,
-  // else [name]), map, F, globe (the globe's: no view in it), land (the Landscape's: the box), x0, y0, s, w, h, began (the job's
-  // start, ms), show (the level index drawn first: standInFirst), next (the level being evaluated), grid (the finest level done),
-  // coarseMs (ms from began to the coarsest level done), first ({cell, nodes, ms from began, cpu: ms in slices}: the first level
-  // drawn), prev (the same map's grid in an earlier view, drawn until this one has a level), ms, n (evaluations), slices,
-  // firstSlice and maxSlice (ms:
+  // else [name]), map, F, globe (the globe's: no view in it), land (the Landscape's: the box), x0, y0, s, w, h, next (the level being evaluated), grid (the finest level done, drawn), prev (the same map's
+  // grid in an earlier view, drawn until this one has a level), ms, n (evaluations), slices, firstSlice and maxSlice (ms:
   // the first slice, the longest after it), need (the work as last costed, ms: standInNeed), end (why it stopped:
   // 'done', 'budget', 'error', 'linked'), dead, check and slice (standInRun's)}; null when there is none
   let standInJob = null;
   // the stand-in GLR.drawColorPlot gets with pane's plot of map (renderColor), the plot drawn by program name (color, or
-  // the Cauchy style's cauchyF or cauchy: GLR.colorProgName): the finest level done and shown, or null when there is none to draw
+  // the Cauchy style's cauchyF or cauchy: GLR.colorProgName): the finest level done, or null when there is none to draw
   // (the plot's program draws, or has waited less than SM_LINKING_MS; not the screen's left pane). It also tells the LEDs
   // whether the left pane's plot is still waiting on its program (setColourWaiting)
   function colourStandIn(pane, map, name = 'color') {
@@ -78,8 +72,8 @@
     return standInOf({ vkey: `carry|${carry.s}|${carry.T}|${carry.hT}|${src.x0},${src.x1},${src.y0},${src.y1}`, name: 'landCarry', names, map: carry.map, hmap: carry.hmap, land: src });
   }
   // the job's grid for what a stand-in is of (key: standInKey, the map and a carried frame's height map; vkey: its view; the fields
-  // colourStandIn, globeStandIn, landStandIn and landCarryStandIn give), started when there is none for it: -> the finest level done
-  // that is shown (standInFirst and STANDIN_SHOW_MS), else the same map's from an earlier view
+  // colourStandIn, globeStandIn, landStandIn and landCarryStandIn give), started when there is none for it: -> the finest level done,
+  // else the same map's from an earlier view
   // the key of the maps a job evaluates: the map, and with a carried frame's hmap the height map after it
   const standInKey = (o) => (o.hmap ? `${mapKeyOf(o.map)}|${mapKeyOf(o.hmap)}` : mapKeyOf(o.map));
   function standInOf(o) {
@@ -90,16 +84,11 @@
       standInStop();
       j = standInJob = Object.assign({ key, F: cpuMap(o.map), H: o.hmap ? cpuMap(o.hmap) : null, next: null, grid: null, prev, ms: 0, n: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
         check: () => (standInKey(o) !== key ? 'dead' : !(GLR.bareMs(o.map, o.names || [o.name]) > 0) ? 'linked' : null), slice: (t0) => standInSlice(j, t0) }, o);
-      j.began = performance.now(); j.show = standInFirst(j);
-      standInLevel(j, 0);
+      standInLevel(j, standInFirst(j));
+      j.first = { cell: j.next.cell, nodes: j.next.nx * j.next.ny };
       standInRun(j);
     }
-    const g = j.grid && (j.grid.li >= j.show || performance.now() - j.began >= STANDIN_SHOW_MS) ? j.grid : null;
-    if (g) {
-      j.prev = null;
-      if (!j.first) j.first = { cell: g.cell, nodes: g.nx * g.ny, ms: +(performance.now() - j.began).toFixed(1), cpu: +j.ms.toFixed(1) };
-    }
-    return g || j.prev;
+    return j.grid || j.prev;
   }
   // the left pane's ask for its plot recorded (colourAsks, colourBlank, the LEDs' colourWaiting) -> its stand-in r
   function leftAsked(pane, waited, r) {
@@ -140,7 +129,7 @@
   }
   // job j's levels' nodes ([across, up] each; none for the plane's, whose levels are cells of STANDIN_CELLS)
   const standInNodes = (j) => (j.globe ? GLOBE_STANDIN_NODES : j.land ? LAND_STANDIN_NODES : STANDIN_CELLS.map(() => null));
-  // the level a job draws first: the plane's, the finest whose nodes over the pane (as standInLevel counts them) are at most
+  // the level a job starts at: the plane's, the finest whose nodes over the pane (as standInLevel counts them) are at most
   // STANDIN_FIRST_NODES, the coarsest if none is; the globe's and the Landscape's, the first of their own lists
   function standInFirst(j) {
     if (j.globe || j.land) return 0;
@@ -195,11 +184,10 @@
   // as j.need)
   const standInNeed = (j, spent, left) => (j.need = spent + left * spent / j.n);
   // one slice of job j, begun at t0: the next level's nodes until standInDue ends it; -> why the job stops, or null to go
-  // on. A level done is drawn from the next frame on (a level before the job's first drawn one, standInFirst, from
-  // STANDIN_SHOW_MS after the job began). The budget (STANDIN_BUDGET) applies once the first drawn level is done: the time per
-  // evaluation is measured in wall-clock time, so on a slow or loaded machine the first evaluations project the whole work
-  // over the budget, which would end the job before that level and leave the pane with no stand-in at all, though the levels
-  // up to it cost about STANDIN_FIRST_NODES evaluations
+  // on. A level done is drawn from the next frame on. The budget (STANDIN_BUDGET) applies once the first level is done
+  // (j.grid): the time per evaluation is measured in wall-clock time, so on a slow or loaded machine the first
+  // evaluations project the whole work over the budget, which would end the job before its first level and leave the
+  // pane with no stand-in at all, though that level costs at most about STANDIN_FIRST_NODES evaluations
   function standInSlice(j, t0) {
     let te = t0;
     for (;;) {
@@ -213,21 +201,17 @@
         L.w[2 * k] = z.re; L.w[2 * k + 1] = z.im;
         if (j.H) { const m = j.F(p); L.q[2 * k] = m.re; L.q[2 * k + 1] = m.im; }
         j.n++;
-        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k), j.grid && j.grid.li >= j.show ? STANDIN_BUDGET : Infinity);
+        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k), j.grid ? STANDIN_BUDGET : Infinity);
         te = t;
         if (due !== undefined) return due;
       }
-      j.grid = L;
-      if (L.li === 0) j.coarseMs = +(performance.now() - j.began).toFixed(1);
-      // (a level that stays off the screen is drawn once STANDIN_SHOW_MS is up, if no finer one is by then)
-      const held = L.li >= j.show ? 0 : STANDIN_SHOW_MS - (performance.now() - j.began);
-      if (held > 0) yieldNow(held).then(() => { if (!j.dead) requestRender('L'); });
-      else requestRender('L');
+      j.grid = L; j.prev = null;
+      requestRender('L');
       if (L.li === standInNodes(j).length - 1) return 'done';
-      if (L.li >= j.show + standInStopAfter) return 'stopped';
+      if (L.li >= standInStopAfter) return 'stopped';
       const spent = j.ms + performance.now() - t0;
       standInLevel(j, L.li + 1);
-      if (j.slices && L.li >= j.show && standInNeed(j, spent, standInLeft(j.next, 0)) > STANDIN_BUDGET) return 'budget';
+      if (j.slices && standInNeed(j, spent, standInLeft(j.next, 0)) > STANDIN_BUDGET) return 'budget';
     }
   }
   // ---------------- the carried colour's stand-in past a colour plane T > 0 ----------------

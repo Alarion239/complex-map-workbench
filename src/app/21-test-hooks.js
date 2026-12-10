@@ -92,12 +92,11 @@
   // the colour plot's, the phase globe's or the Landscape's stand-in (colourStandIn, globeStandIn, landStandIn, and landCarryStandIn for
   // a carried frame at rest): the cell of its finest level done (css px; null before one; 0 on the globe and the Landscape, whose
   // levels have no cell), whether it is the globe's or the Landscape's, whether it is a carried frame's (carry), and its
-  // nodes, its evaluations, CPU ms, slices, the first slice and the longest after it (ms), why it stopped (null while
-  // it runs), first (the first level drawn: {cell, nodes, ms from the job's start, cpu: ms in slices}) and coarseMs (the
-  // coarsest level's time done, ms from the job's start); null when none
-  // the number of levels past the first drawn one after which the stand-in's job stops ('stopped'; Infinity: none), for a frame of one level
+  // nodes, its evaluations, CPU ms, slices, the first slice and the longest after it (ms) and why it stopped (null while
+  // it runs); null when none
+  // the level after which the stand-in's job stops ('stopped'; Infinity: none), for a frame of one level
   /** @type {any} */ (window).__cmwStandInStopAfter = (n) => { standInStopAfter = n == null ? Infinity : n; };
-  /** @type {any} */ (window).__cmwStandIn = () => { const j = standInJob, g = j && j.grid; return j ? { first: j.first, coarseMs: j.coarseMs, cell: g ? g.cell : null, globe: !!j.globe, land: !!j.land, carry: !!j.H, nodes: g ? g.nx * g.ny : 0, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, firstSlice: +j.firstSlice.toFixed(1), maxSlice: +j.maxSlice.toFixed(1), end: j.end } : null; };
+  /** @type {any} */ (window).__cmwStandIn = () => { const j = standInJob, g = j && j.grid; return j ? { first: j.first, cell: g ? g.cell : null, globe: !!j.globe, land: !!j.land, carry: !!j.H, nodes: g ? g.nx * g.ny : 0, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, firstSlice: +j.firstSlice.toFixed(1), maxSlice: +j.maxSlice.toFixed(1), end: j.end } : null; };
   /** @type {any} */ (window).__cmwCarryStandIn = (n = 9) => { const j = standInJob, g = j && j.H ? j.grid : null; if (!g) return null; const out = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = 2 * (Math.round(b * (g.ny - 1) / (n - 1)) * g.nx + Math.round(a * (g.nx - 1) / (n - 1))); out.push({ fx: Math.round(a * (g.nx - 1) / (n - 1)) / (g.nx - 1), fy: Math.round(b * (g.ny - 1) / (n - 1)) / (g.ny - 1), w: [g.w[i], g.w[i + 1]], q: [g.q[i], g.q[i + 1]] }); } return { box: j.land, nx: g.nx, nodes: out }; };   // (tests) the finest level done of a carried Landscape's stand-in, n x n of its nodes: the box's fractions, the value w and the place q
   // the carried colour's stand-in past T > 0 (carriedW): its latest mesh's job, the corners done of all, its evaluations,
   // CPU ms, slices, rests, the work as last costed (ms), why it stopped (null while it runs), whether it is dead (what
