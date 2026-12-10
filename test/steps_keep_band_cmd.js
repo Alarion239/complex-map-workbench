@@ -28,7 +28,8 @@
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const KT = (() => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'keep_twin.js'), 'utf8')); return module.exports; })();
+const lib = (name) => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', name), 'utf8')); return module.exports; };
+const KT = lib('keep_twin.js'), GE = lib('gpu_eval.js');
 const ARG_TOL = 2e-5;              // rad: a float32 argument's own error, at a normal modulus
 const BAND_TOL = 3e-6;             // rad: the product's argument above the band, 99th percentile
 const GTOL = 2e-4;                 // rad: Γ's argument (Im log Γ) in float32, per unit of |n|
@@ -45,46 +46,10 @@ const rnd = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 42949672
 await view(1200, 800, false, false);
 await loadView('steps', 'keepband' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, steps: [{ type: 'pown', params: { n: 5 }, on: true }] });
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
-// the page's GPU runner: __kb(steps, pts, keep) -> [[x, y, finite], ...], chainStep(1, z) of the chain of steps at each
-// point, in a program of GLChain.LIB (CX_KEEP defined when keep), points and values through float textures
-await ev(`(() => {
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2');
-  gl.getExtension('EXT_color_buffer_float');
-  const VS = '#version 300 es\\nvoid main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }';
-  const progs = new Map();
-  const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
-  const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
-  window.__kb = (steps, pts, keep) => {
-    const ss = steps.map(([t, p]) => St(t, p)), gc = GLChain.build(ss, ss.map((s) => Funcs.build(s))), key = gc.key + '|' + keep;
-    let P = progs.get(key);
-    if (!P) {
-      const FS = '#version 300 es\\nprecision highp float;\\n' + (keep ? '#define CX_KEEP\\n' : '') + GLChain.LIB + '\\n' + gc.source + '\\nuniform highp sampler2D uP;\\nout vec4 o;\\nvoid main() {\\n  vec2 z = texelFetch(uP, ivec2(gl_FragCoord.xy), 0).xy;\\n  vec2 w = chainStep(1, z);\\n  o = vec4(w, cfin(w) ? 1.0 : 0.0, 1.0);\\n}';
-      const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-      P = { p }; progs.set(key, P);
-    }
-    gl.useProgram(P.p);
-    const u = new Float32Array(4 * Math.max(1, gc.slots)); gc.fill(u);
-    const uc = gl.getUniformLocation(P.p, 'uChain'); if (uc) gl.uniform4fv(uc, u);
-    const W = pts.length, src = new Float32Array(4 * W);
-    pts.forEach((q, i) => { src[4 * i] = q[0]; src[4 * i + 1] = q[1]; });
-    const tin = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tin);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, 1, 0, gl.RGBA, gl.FLOAT, src);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(gl.getUniformLocation(P.p, 'uP'), 0);
-    const tout = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tout);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, 1, 0, gl.RGBA, gl.FLOAT, null);
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tout, 0);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tin);
-    gl.viewport(0, 0, W, 1); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const out = new Float32Array(4 * W); gl.readPixels(0, 0, W, 1, gl.RGBA, gl.FLOAT, out);
-    gl.deleteTexture(tin); gl.deleteTexture(tout); gl.deleteFramebuffer(fb);
-    return Array.from({ length: W }, (_, i) => [out[4 * i], out[4 * i + 1], out[4 * i + 2]]);
-  };
-  return 1;
-})()`);
-const gpu = (steps, pts, keep = true) => ev(`JSON.stringify(__kb(${JSON.stringify(steps)}, ${JSON.stringify(pts)}, ${keep}))`).then(JSON.parse);
+// the page's GPU runner (test/lib/gpu_eval.js): __gpuEval(steps, pts, { keep }) -> chainStep(1, z) of the chain at each
+// point, in a program of GLChain.LIB (CX_KEEP defined when keep)
+await ev(GE.GPU_EVAL);
+const gpu = (steps, pts, keep = true) => ev(`JSON.stringify(__gpuEval(${JSON.stringify(steps)}, ${JSON.stringify(pts)}, { keep: ${keep} })[0])`).then(JSON.parse);
 // CX's log Γ at points, for the exact argument and log-modulus of Γ(z)^n
 const lgam = (pts) => ev(`JSON.stringify(${JSON.stringify(pts)}.map(([x, y]) => { const l = CX.lgamma(CX.C(x, y)); return [l.re, l.im]; }))`).then(JSON.parse);
 // a row's worst error over its points against [L, t] (log-modulus, argument), with its own extra tolerance
