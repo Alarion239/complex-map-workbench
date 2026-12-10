@@ -1,0 +1,119 @@
+// The colour near float32's floor (#3379): a value whose |w| is in the decade above the least normal (1.1755e-38) has a quantized
+// argument (a component of w under the least normal is flushed), and under it none. dcolorAt fades the style's hue to its neutral over
+// |w| from 1.2e-38 to 1e-36 (hueWeight), so no pattern of a wrong hue is drawn there. Products of in-range factors are what no kept
+// argument (CX_KEEP's stand-ins, from 1e-35) covers: the product of eight distinct factors, (z - a)(z + a)(z - ai)(z + ai) and the same
+// with b, a = 2e-5, b = 3e-5, and Γ(z)·Γ(z), whose factors are each about 1e-19. The steps view at rest on the z plane coloured from w1,
+// the Phase colouring (the colour is the wheel's alone), strokes hidden, 848 × 620 px of the left pane; each frame is decoded to an
+// argument through a calibration frame of `z` (the pixel's own argument, by the colour's hue) and compared with the argument in
+// float64, by log10 |w| of the exact value:
+// - in [log10 1.2e-38, -36) no pixel draws a hue more than HUE_ERR degrees off the exact argument with a chroma over half the wheel's
+//   (control: at least BAND_MIN pixels of the band, in both scenes);
+// - under 1.2e-38 the frame is neutral: Γ(z)·Γ(z)'s pixels there (about 50,000) have a mean chroma of at most a twentieth of the wheel's;
+// - the product's colours near its roots do not step in blocks: in a 21 × 21 px window about each of its 8 roots, the neighbouring
+//   pixels (right and down) differing by more than 40 levels, not counting the middle 5 × 5 px, are at most STEPS_MAX.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, S_PROD = 6e6, S_GAMMA = 6;
+const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
+const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
+await view(1200, 800, false, false);
+const frame = async (expr, s) => {
+  const ns = 'huefade' + Date.now();
+  await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s }, nextId: 50, dc: 'phase', sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && __cmwSteps().ready.ready" });
+  await ev('__cmwHideStrokes(true), 1');
+  await settled({ max: 60000, until: '__cmwSvFixed() && !__cmwSvIdle().busy' }); await settled({ max: 60000 });
+  return ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
+};
+const idf = await frame('z', S_PROD), prod = await frame(PROD_EXPR, S_PROD), gam = await frame('\\Gamma(z)\\cdot\\Gamma(z)', S_GAMMA);
+const { W, H } = idf;
+ok('the three frames are the same size', prod.W === W && gam.W === W && prod.H === H && gam.H === H, [W, H]);
+const dpr = W / idf.cw;
+// (the pixel's z, from the view's centre 0 and scale s: the frame's px over device px per unit)
+const zAt = (px, py, s) => [(px + 0.5 - W / 2) / (s * dpr), -(py + 0.5 - H / 2) / (s * dpr)];
+const hueOf = (d, i) => Math.atan2(Math.sqrt(3) * (d[i + 1] - d[i + 2]), 2 * d[i] - d[i + 1] - d[i + 2]);
+const chroma = (d, i) => Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+const wrap = (v) => { v = (v + Math.PI) % (2 * Math.PI); if (v < 0) v += 2 * Math.PI; return v - Math.PI; };
+// the calibration: the argument of each hue (3600 bins, the circular mean of the identity frame's arguments there), and the wheel's chroma
+const NB = 3600, cs = new Float64Array(NB), sn = new Float64Array(NB), ch = [];
+for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+  const i = 4 * (py * W + px), [x, y] = zAt(px, py, S_PROD), r = Math.hypot(px + 0.5 - W / 2, py + 0.5 - H / 2);
+  if (r < 20) continue;
+  const c = chroma(idf.d, i);
+  ch.push(c);
+  if (c > 60) { const b = Math.floor((hueOf(idf.d, i) + Math.PI) / (2 * Math.PI) * NB) % NB, a = Math.atan2(y, x); cs[b] += Math.cos(a); sn[b] += Math.sin(a); }
+}
+ch.sort((a, b) => a - b);
+const Cw = ch[ch.length >> 1];
+const lut = new Float64Array(NB), have = [];
+for (let b = 0; b < NB; b++) { lut[b] = Math.atan2(sn[b], cs[b]); if (cs[b] || sn[b]) have.push(b); }
+for (let b = 0; b < NB; b++) if (!(cs[b] || sn[b])) { let best = have[0], bd = NB; for (const h of have) { const dd = Math.min(Math.abs(h - b), NB - Math.abs(h - b)); if (dd < bd) { bd = dd; best = h; } } lut[b] = lut[best]; }
+const decode = (d, i) => lut[Math.floor((hueOf(d, i) + Math.PI) / (2 * Math.PI) * NB) % NB];
+info.wheelChroma = Cw;
+{
+  const e = [];
+  for (let py = 0; py < H; py += 3) for (let px = 0; px < W; px += 3) {
+    const r = Math.hypot(px + 0.5 - W / 2, py + 0.5 - H / 2);
+    if (r < 20) continue;
+    const i = 4 * (py * W + px), [x, y] = zAt(px, py, S_PROD);
+    if (chroma(idf.d, i) > 0.5 * Cw) e.push(Math.abs(wrap(decode(idf.d, i) - Math.atan2(y, x))));
+  }
+  e.sort((a, b) => a - b);
+  info.calibration99 = (e[Math.floor(e.length * 0.99)] || 0) * 180 / Math.PI;
+  ok('control: the calibration frame decodes to its own arguments within 1 degree (99th percentile)', info.calibration99 < 1, info.calibration99);
+}
+// complex log-gamma (Stirling at z + 25, shifted back down), for Γ's exact argument and modulus
+const lnGamma = (x, y) => {
+  const N = 25;
+  const clog = (a, b) => [Math.log(Math.hypot(a, b)), Math.atan2(b, a)];
+  const cdivs = (a, b, c, d) => { const q = c * c + d * d; return [(a * c + b * d) / q, (b * c - a * d) / q]; };
+  const zx = x + N, zy = y, l = clog(zx, zy);
+  let re = (zx - 0.5) * l[0] - zy * l[1] - zx + 0.5 * Math.log(2 * Math.PI), im = (zx - 0.5) * l[1] + zy * l[0] - zy;
+  const t1 = cdivs(1, 0, 12 * zx, 12 * zy); re += t1[0]; im += t1[1];
+  let p3x = zx * zx - zy * zy, p3y = 2 * zx * zy;           // z^2
+  const z3x = p3x * zx - p3y * zy, z3y = p3x * zy + p3y * zx;
+  const t3 = cdivs(1, 0, 360 * z3x, 360 * z3y); re -= t3[0]; im -= t3[1];
+  const z5x = z3x * p3x - z3y * p3y, z5y = z3x * p3y + z3y * p3x;
+  const t5 = cdivs(1, 0, 1260 * z5x, 1260 * z5y); re += t5[0]; im += t5[1];
+  for (let k = 0; k < N; k++) { const lk = clog(x + k, y); re -= lk[0]; im -= lk[1]; }
+  return [re, im];
+};
+const LN10 = Math.log(10), BAND_LO = Math.log10(1.2e-38), BAND_HI = -36;
+const exactProd = (x, y) => { let la = 0, arg = 0; for (const [a, b] of PROD_ROOTS) { la += Math.log10(Math.hypot(x - a, y - b)); arg += Math.atan2(y - b, x - a); } return [arg, la]; };
+const exactGamma2 = (x, y) => { const [re, im] = lnGamma(x, y); return [2 * im, 2 * re / LN10]; };
+const scan = (f, exact, s, rootBox) => {
+  const R = { band: 0, bad: 0, flushed: 0, flushedChroma: 0 };
+  for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+    const r = Math.hypot(px + 0.5 - W / 2, py + 0.5 - H / 2);
+    if (r < 20 || Math.abs(px + 0.5 - W / 2) < 2 || Math.abs(py + 0.5 - H / 2) < 2) continue;
+    const [x, y] = zAt(px, py, s), [arg, lw] = exact(x, y), i = 4 * (py * W + px);
+    if (lw >= BAND_LO && lw < BAND_HI) {
+      R.band++;
+      if (chroma(f.d, i) > 0.5 * Cw && Math.abs(wrap(decode(f.d, i) - arg)) * 180 / Math.PI > HUE_ERR) R.bad++;
+    } else if (lw < BAND_LO - 0.05) { R.flushed++; R.flushedChroma += chroma(f.d, i); }
+  }
+  R.flushedMeanChroma = R.flushed ? R.flushedChroma / R.flushed / Cw : 0;
+  return R;
+};
+const P = scan(prod, exactProd, S_PROD), G = scan(gam, exactGamma2, S_GAMMA);
+info.prod = P; info.gamma2 = G;
+ok(`the product of eight factors: no pixel in the decade above float32's floor draws a hue more than ${HUE_ERR}° off at a chroma over half the wheel's`, P.bad === 0, P);
+ok(`Γ(z)·Γ(z): the same`, G.bad === 0, G);
+ok(`control: the band holds at least ${BAND_MIN} pixels of each scene`, P.band >= BAND_MIN && G.band >= BAND_MIN, [P.band, G.band]);
+ok('Γ(z)·Γ(z) under float32\'s least normal is neutral: its mean chroma is at most a twentieth of the wheel\'s (control: at least 10,000 pixels)', G.flushed >= 10000 && G.flushedMeanChroma <= 0.05, G);
+// the product's colours near its roots: neighbouring pixels differing by more than 40 levels, outside the middle 5 x 5 px
+let steps = 0;
+for (const [a, b] of PROD_ROOTS) {
+  const cx = Math.round(W / 2 + a * S_PROD * dpr), cy = Math.round(H / 2 - b * S_PROD * dpr);
+  for (let py = cy - 10; py <= cy + 10; py++) for (let px = cx - 10; px <= cx + 10; px++) {
+    if (Math.abs(px - cx) <= 2 && Math.abs(py - cy) <= 2) continue;
+    const i = 4 * (py * W + px);
+    for (const j of [4, 4 * W]) if (Math.max(Math.abs(prod.d[i] - prod.d[i + j]), Math.abs(prod.d[i + 1] - prod.d[i + j + 1]), Math.abs(prod.d[i + 2] - prod.d[i + j + 2])) > 40) steps++;
+  }
+}
+info.steps = steps;
+ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_MAX} neighbouring pixel pairs more than 40 levels apart within 10 px of the 8 roots (not the middle 5 × 5)`, steps <= STEPS_MAX, steps);
+return { pass: fails.length === 0, fails, info };
