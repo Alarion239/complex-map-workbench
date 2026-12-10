@@ -1358,9 +1358,11 @@
     let front = 0, frontEdge = 0;
     for (let l = 0; l <= nl; l++) { const lam = l / nl; for (const p of pairs) { if ((p.t1 <= lam) !== (p.t2 <= lam)) { front++; if (p.edge) frontEdge++; } } }
     const taus = cells.map((c) => c.tau);
+    const bins = new Array(60).fill(0); for (const tv of taus) bins[Math.min(59, Math.floor(tv * 60))]++;
+    const cdf = []; let acc = 0; for (let i = 0; i < 60; i++) { acc += bins[i]; if (i % 6 === 5) cdf.push([+((i + 1) / 60).toFixed(2), +(acc / taus.length).toFixed(3)]); }
     return { n: cells.length, AeqZ: cells.filter((c) => c.A === c.Z).length, edgePairs: e.length, smoothPairs: sm.length,
       edgeDt: { median: q(e, 0.5), p95: q(e, 0.95), max: q(e, 1) }, smoothDt: { median: q(sm, 0.5), p95: q(sm, 0.95), max: q(sm, 1) },
-      frontPairs: front, frontOnEdges: front ? +(frontEdge / front).toFixed(4) : null, tau: { p5: q(taus, 0.05), median: q(taus, 0.5), p95: q(taus, 0.95) } };
+      frontPairs: front, frontOnEdges: front ? +(frontEdge / front).toFixed(4) : null, tau: { p5: q(taus, 0.05), median: q(taus, 0.5), p95: q(taus, 0.95) }, cdf, maxBin60: +(Math.max(...bins) / taus.length).toFixed(3), maxBinAt: +((bins.indexOf(Math.max(...bins)) + 0.5) / 60).toFixed(3) };
   };
   // (scratch #3415: #3267's stray measure on the CPU twin under the tau switch at lam: a pixel shows Z where
   // tau <= lam, else A; the same columns, rows and neighbours as __cmwSvSliver)
