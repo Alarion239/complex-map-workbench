@@ -17,7 +17,7 @@ const src3d = fs.readFileSync(path.join(__dirname, '..', 'src', 'gl', '03-glsl-3
 const m = /float modWeight\(float lr\) \{ return ([^;]+); \}/.exec(src2d);
 ok(!!m, 'src/gl/01-state-glsl-2d.js defines modWeight(float lr)');
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const kf = m ? new Function('smoothstep', 'lr', `return ${m[1].replace(/\b(\d+\.\d+)\b/g, '$1')};`).bind(null, smoothstep) : () => NaN;
+const kf = m ? new Function('smoothstep', 'lr', `return ${m[1]};`).bind(null, smoothstep) : () => NaN;
 const L = Math.log;
 ok(kf(L(1e-35)) === 0 && kf(L(1e-37)) === 0 && kf(-1000) === 0, 'the weight is 0 at and below |w| = 1e-35');
 ok(kf(L(3e38)) === 0 && kf(L(3e38) + 5) === 0, 'the weight is 0 at and above |w| = 3e38');

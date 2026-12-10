@@ -1,14 +1,13 @@
-// The colour where |w| passes float32's top (#3389): dcolor clamps ln |w| at ln 3e38, so past it the modulus saw stood at one
+// The colour where |w| passes float32's top (#3389): dcolor clamps ln |w| at ln 3e38, so past it the modulus saw would sit at one
 // phase, a flat wedge darker than the tiles beside it. modWeight fades the saw (Tiles) and the modulus lines (Contours) out over the
 // last four and a half decades before the clamp (src/gl/01-state-glsl-2d.js, test/t_modweight.js). The steps view's glide of the
 // custom step Γ(z)^-5 (#3367's scene: srcView cx -1, cy 0, s 90, 1200 x 800, colour plane w1, T 1, Everywhere, Plane), held at
 // u = 0.06 (x 0.06), where the |w| > 3e38 region is a triangle on the pane's left edge (apex at 0.113 of its width, half its height;
 // its base the pane's edge from 0.25 to 0.75 of its height), read from the left pane's pixels:
 // - Tiles: the mean lightness (Rec. 601, 0-255) of the triangle's inside is within MEAN_TOL of the tiles' in a band beside its two
-//   edges (before the change 24 under), and the step across its edges, 6 px inside against 6 px outside, mean over the rows, within
-//   STEP_TOL (before: 23);
+//   edges, and the step across its edges, 6 px inside against 6 px outside, mean over the rows, within STEP_TOL;
 // - Contours: the modulus lines' ink (pixels under INK levels) in the 8 px band at the edge is at most EDGE_RATIO of that in the
-//   bands beside it (before the change 2.1: the lines ended on the edge, a line of their own);
+//   bands beside it (a line of their own on the edge would read above it);
 // - control: both sides are coloured, the lightness's sd over SD_MIN on each (a picture of stripes, not a blank pane that no step
 //   could show).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
