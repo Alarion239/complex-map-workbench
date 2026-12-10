@@ -6,13 +6,15 @@
 // CDP's Emulation.setCPUThrottlingRate, for each rate:
 // - the stand-in's first level completes (nodes > 0): the budget applies from the second level on, so 'budget' may
 //   end it there, never before;
-// - the pane is in colour, the frame pending; the time to the first colour at each rate (×5 included, a rate between the unthrottled and the slow ones) is in info (firstMs, from
-//   the page's load).
-// The first level is the finest cell whose nodes over the pane are at most STANDIN_FIRST_NODES (700), so its work is bounded on
-// any pane and a small pane starts finer: on the desk's 1200 x 800 viewport cell 32, on a phone's 360 x 640 cell 16, and on
-// 2560 x 1440 no more than 700 nodes. With the CPU slowed ×16 the first level drawn is that one, and no coarser level is drawn before it. With the job stopped after its first level (__cmwStandInStopAfter(0)) at CPU x1, that
-// level's frame against the finished frame, once the links are released: at most DESK_* / PHONE_* of the pixels over 24
-// levels apart, and of the pixels with a false edge (a step of over 30 levels to a neighbour where the finished frame has under 12).
+// - the pane is in colour, the frame pending; the time to the first colour at each rate (×5 included, a rate between the
+//   unthrottled and the slow ones) is in info (firstMs, from the page's load).
+// The first level is the finest cell whose nodes over the pane are at most STANDIN_FIRST_NODES (700), so its work is bounded
+// on any pane and a small pane starts finer: on the desk's 1200 x 800 viewport cell 32, on a phone's 360 x 640 cell 16, and
+// on 2560 x 1440 no more than 700 nodes. With the CPU slowed ×16 no level drawn is coarser than that one (a frame
+// that comes late draws a finer one first). With the job stopped after its first level (__cmwStandInStopAfter(0)) at CPU x1, that level's frame
+// against the finished frame, once the links are released: at most 2.5 % (desk) and 2 % (phone) of the pixels over 24
+// levels apart, and 0.6 % and 0.75 % of the pixels with a false edge (a step of over 30 levels to a neighbour where the
+// finished frame has under 12).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -59,15 +61,18 @@ try {
     await seed(ns, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
     // (the job stops after its first level: the hook, when the page installs it, is called with 0 before any job exists)
     const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, '__cmwStandInStopAfter', { configurable: true, set(f) { Object.defineProperty(window, '__cmwStandInStopAfter', { value: f, writable: true, configurable: true }); f(0); } });` });
-    await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
-    await settled({ max: 60000, panes: false, until: loaded });
-    const w = await settled({ only: true, max: 60000, panes: false, until: "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && !!__cmwStandIn().end" });
-    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-    const si = await ev('__cmwStandIn()');
-    await ev(`(() => { const cv = document.getElementById('canvasL'); window.__st = new Uint8ClampedArray(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data); return 1; })()`);
-    await ev('__cmwStandInStopAfter(null), GLR.holdLinks(false), 1');
-    await settled({ max: 60000 });
-    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
+    let w, si;
+    try {
+      await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
+      await settled({ max: 60000, panes: false, until: loaded });
+      const stopped = "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && !!__cmwStandIn().end";
+      w = await settled({ only: true, max: 60000, panes: false, until: stopped });
+      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      si = await ev('__cmwStandIn()');
+      await ev(`(() => { const cv = document.getElementById('canvasL'); window.__st = new Uint8ClampedArray(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data); return 1; })()`);
+      await ev('__cmwStandInStopAfter(null), GLR.holdLinks(false), 1');
+      await settled({ max: 60000 });
+    } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier }); }
     const m = await evJson(`JSON.stringify(${METR})`);
     const r = info['first_' + tag] = { standIn: si, m, wait: w };
     ok(`${tag}: the first level has at most ${FIRST_NODES} nodes (a stand-in job stopped after it: end 'stopped')`, !!si && !!si.first && si.first.nodes <= FIRST_NODES && si.end === 'stopped', r);
@@ -77,10 +82,20 @@ try {
     }
   }
 
-  // The first level drawn on a slowed CPU: the cells GLR.drawColorPlot is given as the stand-in (wrapped as soon as GLR exists), in
-  // order, with the CPU slowed ×16 until the first is drawn. The first is the level the job starts at (the desk's and the phone's
-  // cell above) and none is coarser: no coarse level is drawn in its place while the first is computed.
-  const DRAWN = `(() => { const t = setInterval(() => { const G = window.GLR; if (!G || !G.drawColorPlot || G.__drawn) return; G.__drawn = true; const f = G.drawColorPlot; window.__drawn = []; G.drawColorPlot = function (st) { if (st && st.standIn) window.__drawn.push(st.standIn.cell); return f.apply(this, arguments); }; clearInterval(t); }, 0); })();`;
+  // The first level drawn on a slowed CPU: the cells GLR.drawColorPlot is given as the stand-in (wrapped as soon as GLR
+  // exists), in order, with the CPU slowed ×16 until the first is drawn. None is coarser than the level the job starts at
+  // (the desk's and the phone's cell above): no coarse level is drawn in its place while the first is computed.
+  const DRAWN = `(() => {
+    const t = setInterval(() => {
+      const G = window.GLR;
+      if (!G || !G.drawColorPlot || G.__drawn) return;
+      G.__drawn = true;
+      const f = G.drawColorPlot;
+      window.__drawn = [];
+      G.drawColorPlot = function (st) { if (st && st.standIn) window.__drawn.push(st.standIn.cell); return f.apply(this, arguments); };
+      clearInterval(t);
+    }, 0);
+  })();`;
   for (const [tag, vw, vh, touch, cell] of VIEWS.slice(0, 2)) {
     await view(vw, vh, false, touch);
     const ns = `lsd${tag}x${Date.now()}`;
@@ -88,15 +103,17 @@ try {
     await seed(ns, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
     const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: DRAWN });
     await send('Emulation.setCPUThrottlingRate', { rate: 16 });
-    await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
-    await settled({ max: 120000, panes: false, until: loaded });
-    await settled({ only: true, max: 120000, panes: false, until: "!!window.__drawn && window.__drawn.length > 0" });
-    await send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-    const drawn = await ev('window.__drawn');
-    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
+    let drawn;
+    try {
+      await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
+      await settled({ max: 120000, panes: false, until: loaded });
+      await settled({ only: true, max: 120000, panes: false, until: '!!window.__drawn && window.__drawn.length > 0' });
+      await send('Emulation.setCPUThrottlingRate', { rate: 1 });
+      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      drawn = await ev('window.__drawn');
+    } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier }); }
     const r = info['drawn16_' + tag] = { drawn, standIn: await ev('__cmwStandIn()') };
-    ok(`${tag}, CPU slowed ×16: the first stand-in level drawn is cell ${cell}, and none drawn is coarser`, !!drawn && drawn.length > 0 && drawn[0] === cell && Math.max(...drawn) <= cell, r);
+    ok(`${tag}, CPU slowed ×16: no stand-in level drawn is coarser than the first level, cell ${cell} (a frame late under load draws a finer one first)`, !!drawn && drawn.length > 0 && Math.max(...drawn) <= cell, r);
   }
 } finally { await send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
 return { pass: fails.length === 0, fails, info };

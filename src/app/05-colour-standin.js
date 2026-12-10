@@ -12,11 +12,11 @@
   // for SM_LINKING_MS, so a quick link never computes one, and it runs in idle slices, none while anything moves: each
   // ends before an evaluation as long as the last would pass STANDIN_SLICE ms (the clock read after each), short of the
   // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends
-  // at most STANDIN_BUDGET ms, a budget that applies once the first level (the finest within STANDIN_FIRST_NODES, below) is done (a slow or loaded
-  // machine still gets that level) and from the second slice on (the first one's evaluations wait on the JIT,
-  // many times as long as later ones): at the end of each slice and before each level, the work left is costed
-  // at the time per evaluation measured so far, and a stand-in whose work would not fit stops there, its finest
-  // level done still drawn.
+  // at most STANDIN_BUDGET ms, a budget that applies once the first level (the finest within STANDIN_FIRST_NODES,
+  // below) is done (a slow or loaded machine still gets that level) and from the second slice on (the first one's
+  // evaluations wait on the JIT, many times as long as later ones): at the end of each slice and before each level,
+  // the work left is costed at the time per evaluation measured so far, and a stand-in whose work would not fit
+  // stops there, its finest level done still drawn.
   // the plane's levels: the cell of each in CSS px, coarse to fine. The job starts at the finest whose nodes over the pane
   // number at most STANDIN_FIRST_NODES (standInFirst), so the first colour costs about that many evaluations on any pane
   // and a small pane starts finer: a coarse first level shows tile steps and wobbling band edges (against the finished
@@ -114,7 +114,7 @@
   // level li of job j, to evaluate: its nodes over the pane (one past each edge), with those it shares with the level
   // before, every other node across and up, taken from it
   function standInLevel(j, li) {
-    const cell = j.globe || j.land ? 0 : STANDIN_CELLS[li], [nx, ny] = standInNodes(j)[li] || [Math.ceil(j.w / cell) + 1, Math.ceil(j.h / cell) + 1];
+    const cell = j.globe || j.land ? 0 : STANDIN_CELLS[li], [nx, ny] = standInDims(j, li);
     const w = new Float32Array(2 * nx * ny), q = j.H ? new Float32Array(2 * nx * ny) : null, g = j.grid;
     if (g) {
       for (let b = 0; b < g.ny && 2 * b < ny; b++) {
@@ -129,12 +129,15 @@
   }
   // job j's levels' nodes ([across, up] each; none for the plane's, whose levels are cells of STANDIN_CELLS)
   const standInNodes = (j) => (j.globe ? GLOBE_STANDIN_NODES : j.land ? LAND_STANDIN_NODES : STANDIN_CELLS.map(() => null));
-  // the level a job starts at: the plane's, the finest whose nodes over the pane (as standInLevel counts them) are at most
+  // the nodes across and up of level li of job j: its list's, or its cells over the pane, one past each edge
+  const standInDims = (j, li) => standInNodes(j)[li]
+    || [Math.ceil(j.w / STANDIN_CELLS[li]) + 1, Math.ceil(j.h / STANDIN_CELLS[li]) + 1];
+  // the level a job starts at: the plane's, the finest whose nodes over the pane (standInDims) are at most
   // STANDIN_FIRST_NODES, the coarsest if none is; the globe's and the Landscape's, the first of their own lists
   function standInFirst(j) {
     if (j.globe || j.land) return 0;
     let li = 0;
-    STANDIN_CELLS.forEach((cell, i) => { if ((Math.ceil(j.w / cell) + 1) * (Math.ceil(j.h / cell) + 1) <= STANDIN_FIRST_NODES) li = i; });
+    STANDIN_CELLS.forEach((cell, i) => { const [nx, ny] = standInDims(j, i); if (nx * ny <= STANDIN_FIRST_NODES) li = i; });
     return li;
   }
   // the point of the plane that grid node (a, b) of level L is: on the pane, its pixel; on the Landscape, the box's point a / (nx - 1)
