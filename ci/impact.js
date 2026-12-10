@@ -85,6 +85,7 @@ const MAP = [
   ['src/app/19-glide-ties.js', ui('views', 'desktop', 'phone')],                                   // a glide's sheet copies where sheets k and −k overlap, a part of the steps view
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
+  ['src/app/19-steps-fixq.js', ui('views', 'desktop', 'phone', 'layout')],                           // the whole plane's fix-ups for a glide's frames in motion, a part of the steps view
   ['src/app/19-steps-pre.js', ui('views', 'desktop', 'phone', 'layout')],                           // the preimage grids of the frames between planes, past clipWin, a part of the steps view
   ['src/app/19-steps-prelp.js', ui('views', 'desktop', 'phone', 'layout')],                         // the preimage grids beside a singular point of the frame's map, log-polar about it
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
