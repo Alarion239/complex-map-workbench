@@ -462,8 +462,10 @@
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
-  // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+  // each piece's edges by about that much; tolCell below). motion: the fix-up of a glide's twentieth (svFixQ*, 19-steps-fixq.js):
+  // the view's tolerance alone, a cell that fails the midpoint test or has a corner without a finite image is left whole,
+  // drawn by the frame as without a fix-up
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null, motion = false) {
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
@@ -540,16 +542,17 @@
     const inR = new Uint8Array(nt), cellsOf = new Map();
     // (whether point p lies on the mesh's edge E: a midpoint made on it, or one of its ends)
     const onE = (p, E) => p[4] === E || (p[3] < nv && (p[3] === Math.floor(E / 67108864) || p[3] === E % 67108864));
-    const midOf = (p, q, lim) => {
+    // (klim: the depths left to a cell the key refines (keyLim), which splits an edge too where the key strays: fixKey)
+    const midOf = (p, q, lim, klim = 0) => {
       const key = ekey(p[3], q[3]);
       if (mids.has(key)) return mids.get(key);
       // (a piece of a mesh edge is split only when every cell on that edge is refined: a cell left whole draws it straight)
       const E = p[4] >= 0 && onE(q, p[4]) ? p[4] : q[4] >= 0 && onE(p, q[4]) ? q[4] : -1;
       let m = null;
-      if (lim > 0 && tolBudget > 0 && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
+      if ((lim > 0 || klim > 0) && tolBudget > 0 && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
         const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
         tolBudget--;
-        if (ok(w.re, w.im) && strays(w, p, q) > tol) m = [mx, my, w, nid++, E];
+        if (ok(w.re, w.im) && ((lim > 0 && strays(w, p, q) > tol) || (klim > 0 && kp.edge(p, q, mx, my, w) > kp.err))) m = [mx, my, w, nid++, E];
       }
       mids.set(key, m);
       return m;
@@ -579,13 +582,16 @@
       const far = ok(wm.re, wm.im) && strays(wm, P, Q, R) > tol;
       return (far || e.some((x) => x.far)) && e.every((x) => x.m && x.near);
     };
+    // (the frame's sheet key, tolV.key: fixKey's errors, and the cells it refines with their depths, keyLim; the cells in
+    // view the midpoint test passes, with their centroids' images, for fixKeyPlan)
+    const kp = tolV && tolV.key ? fixKey(tolV.key, motion, tol) : null, keyLim = new Uint8Array(kp ? nt : 0), seenT = [], seenWm = [];
     // (refined cell P, Q, R's pieces into extra)
     const tstack = [];
-    function* tolCell(P, Q, R) {
+    function* tolCell(P, Q, R, kl = 0) {
       tstack.length = 0;
       tstack.push([P, Q, R, 0, null]);
       while (tstack.length) {
-        const [p, q, r, d, w0] = tstack.pop(), lim = SV_FIX_DEPTH - d;
+        const [p, q, r, d, w0] = tstack.pop(), lim = SV_FIX_DEPTH - d, klim = kl - d;
         if (d === 0) {
           // (the cell itself: cut in four at its edges' midpoints, where a neighbour left whole has them too (its L 2
           // template's))
@@ -593,14 +599,14 @@
           tstack.push([p, e[0], e[2], 1, null], [e[0], q, e[1], 1, null], [e[2], e[1], r, 1, null], [e[0], e[1], e[2], 1, null]);
           continue;
         }
-        let v = [p, q, r], m = [midOf(p, q, lim), midOf(q, r, lim), midOf(r, p, lim)];
+        let v = [p, q, r], m = [midOf(p, q, lim, klim), midOf(q, r, lim, klim), midOf(r, p, lim, klim)];
         const n = (m[0] ? 1 : 0) + (m[1] ? 1 : 0) + (m[2] ? 1 : 0);
         if (n === 0) {
           const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
           let w = w0, far = false;
-          if (lim > 0 && tolBudget > 0) {
+          if ((lim > 0 || klim > 0) && tolBudget > 0) {
             if (!w) { w = F(C(cx, cy)); tolBudget--; }
-            far = ok(w.re, w.im) && strays(w, p, q, r) > tol;
+            far = ok(w.re, w.im) && ((lim > 0 && strays(w, p, q, r) > tol) || (klim > 0 && kp.cent(p, q, r, cx, cy, w) > kp.err));
           }
           if (!far) { extra.push(p[0], p[1], q[0], q[1], r[0], r[1]); continue; }
           const c = [cx, cy, w, nid++];
@@ -629,26 +635,31 @@
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
-      if (nfin === 0) { flags[t] = 1; continue; } // entirely out of range: nothing to recover
+      if (nfin === 0) { if (!motion) flags[t] = 1; continue; } // entirely out of range: nothing to recover
       if (!bad) {
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
         bad = !(Math.hypot(wm.re - (ax + bx + cx) / 3, wm.im - (ay + by + cy) / 3) <= 0.2 * e);
         // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
         if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
+        if (kp && !bad && tol && seen) { seenT.push(t); seenWm.push(wm); }
       }
-      if (bad) {
+      if (bad && !motion) {
         flags[t] = 1;
         if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
         else flags[t] = 0;
       }
       if (due()) { yield; t0 = performance.now(); }
     }
+    if (kp && seenT.length) for (const [t, kl] of yield* fixKeyPlan(kp, seenT, seenWm, pt, T, edge0, vb, slice.ms)) {
+      if (!inR[t]) { inR[t] = 1; refined.push(t); }
+      keyLim[t] = kl;
+    }
     if (refined.length) {
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
-      for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
+      for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2]), kp ? keyLim[t] : 0); }
     }
-    return { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    return { flags, extra: new Float32Array(extra), trouble, keepFailed, key: kp ? { cells: kp.cells, ties: kp.ties, taken: kp.taken, pieces: kp.pieces } : null };
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -675,6 +686,101 @@
   // change; 0: none)
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
+  // The sheet key's part of the steps view's fix-up (#3124, #3250): the carried meshes order the sheets by the key
+  // interpolated across each triangle from its corners (REGION_VS's depth), which strays from the key of the triangle's
+  // own points by up to |f''| h^2 / (8 |f'|) times the key's gradient, and by the key's own curvature. Where another
+  // sheet's key is that near, the two are drawn in the wrong order along the triangles' edges. So a cell is refined, as
+  // the view's tolerance refines one, where its key's error reaches the bound beside another sheet's.
+  // FIX_KEY_ERR: the bound, in the key's unit before KEY_STEPS (PRE_KEY_DECL), ln(1 + D): 2^-13, two of KEY_STEPS 2^14's
+  // steps, the same reach whatever KEY_STEPS is; FIX_KEY_DMAX: KEY_DMAX. FIX_KEY_PIECES: the pieces the key may add to a
+  // fix-up, spent on its worst ties first (fixKeyPlan), so a frame's carried meshes stay within their cost
+  const FIX_KEY_ERR = 2 ** -13, FIX_KEY_DMAX = 63, FIX_KEY_PIECES = 30000;
+  let fixKeyPieces = FIX_KEY_PIECES;   // (a test hook's to change: __cmwSteps({ keyPieces }))
+  // (barycentric weights of image w in the triangle of images a, b, c, or null for a flat one)
+  function baryOf(w, a, b, c) {
+    const da = (b.re - a.re) * (c.im - a.im) - (c.re - a.re) * (b.im - a.im);
+    if (!(Math.abs(da) > 0)) return null;
+    const l1 = ((w.re - a.re) * (c.im - a.im) - (c.re - a.re) * (w.im - a.im)) / da, l2 = ((b.re - a.re) * (w.im - a.im) - (w.re - a.re) * (b.im - a.im)) / da;
+    return [1 - l1 - l2, l1, l2];
+  }
+  // fixGen's key test for the frame's key prep (Inverse.sheetKey's {win, R, rs, sing, per}): sp(p), the key of a point
+  // [x, y, w, id] (kept by id); edge(p, q, mx, my, w), the error at an edge's midpoint (source mx, my, image w) of the key
+  // interpolated along the edge, and across it by the image's stray from the chord; cent(p, q, r, cx, cy, w), at a point
+  // inside, the key interpolated at its image w from the corners against its own; err, the bound, half of FIX_KEY_ERR for
+  // a twentieth's fix-up, drawn over the frames a twentieth apart; pts, the key's centre and points; tol, the view's
+  // tolerance (fixGen's, half a pixel); and what fixKeyPlan found (cells, ties, taken, pieces)
+  function fixKey(prep, motion, tol) {
+    const sOf = (x, y) => Math.log(1 + Math.min(Inverse.sheetKey(prep, C(x, y), null), FIX_KEY_DMAX));
+    const memo = new Map(), sp = (p) => { let v = memo.get(p[3]); if (v === undefined) memo.set(p[3], v = sOf(p[0], p[1])); return v; };
+    const edge = (p, q, mx, my, w) => {
+      const a = sp(p), b = sp(q), L = Math.hypot(q[2].re - p[2].re, q[2].im - p[2].im), dev = Math.hypot(w.re - (p[2].re + q[2].re) / 2, w.im - (p[2].im + q[2].im) / 2);
+      return Math.abs(sOf(mx, my) - (a + b) / 2) + (L > 0 ? Math.abs(b - a) * dev / L : 0);
+    };
+    const cent = (p, q, r, cx, cy, w) => { const l = baryOf(w, p[2], q[2], r[2]); return l ? Math.abs(sOf(cx, cy) - (l[0] * sp(p) + l[1] * sp(q) + l[2] * sp(r))) : Infinity; };
+    const w = prep.win, pts = [C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2)].concat(prep.sing || []);
+    return { sp, edge, cent, err: motion ? FIX_KEY_ERR / 2 : FIX_KEY_ERR, pts, tol, cells: 0, ties: 0, taken: 0, pieces: 0 };
+  }
+  // The cells fixGen refines for the key, of the cells in view (cells, with their centroids' images wms; pt, T, edge0:
+  // fixGen's points, triangles and cached edge midpoints, whose images the view's tolerance asked for already, so the key
+  // costs no evaluation of the map here; vb, the view's box; ms, the slice): [cell, its depth] for each. A cell's error is
+  // its key's at its edges' midpoints and its centroid (fixKey); one at err or more is refined where another sheet's
+  // triangle holds its centroid's image, or a point halfway to a corner's, strictly inside (a neighbour on the same sheet
+  // only shares an edge with it; at a fold the two sheets' triangles overlap however near in the source) with a key there
+  // within both errors and err of its own. Within one cell's size of a key point, whose gradient is unbounded, its depth
+  // is 2, else SV_FIX_DEPTH. The ties are taken worst first (the error less the gap, then nearest the view's centre) while
+  // the pieces they need, 4 per depth's level down to the error's bound, stay within FIX_KEY_PIECES
+  function* fixKeyPlan(kp, cells, wms, pt, T, edge0, vb, ms) {
+    let t0 = performance.now();
+    const tick = () => performance.now() - t0 > ms;
+    const n = cells.length, E = new Float64Array(n), P = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = cells[i], a = pt(T[3 * t]), b = pt(T[3 * t + 1]), c = pt(T[3 * t + 2]);
+      P[i] = [a, b, c];
+      let e = 0;
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) { const m = edge0(p, q).m; e = m ? Math.max(e, kp.edge(p, q, m[0], m[1], m[2])) : Infinity; if (e === Infinity) break; }
+      E[i] = e === Infinity ? e : Math.max(e, kp.cent(a, b, c, (a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, wms[i]));
+      if (tick()) { yield; t0 = performance.now(); }
+    }
+    kp.cells = n;
+    // (the cells' images in buckets G wide, 8 px)
+    const G = 16 * kp.tol, grid = new Map(), bk = (x, y) => Math.floor(x / G) + ',' + Math.floor(y / G);
+    for (let i = 0; i < n; i++) {
+      const [a, b, c] = P[i], x0 = Math.min(a[2].re, b[2].re, c[2].re), x1 = Math.max(a[2].re, b[2].re, c[2].re), y0 = Math.min(a[2].im, b[2].im, c[2].im), y1 = Math.max(a[2].im, b[2].im, c[2].im);
+      if ((x1 - x0) / G > 64 || (y1 - y0) / G > 64) continue;
+      for (let gx = Math.floor(x0 / G); gx <= Math.floor(x1 / G); gx++) for (let gy = Math.floor(y0 / G); gy <= Math.floor(y1 / G); gy++) { const k = gx + ',' + gy, L = grid.get(k); if (L) L.push(i); else grid.set(k, [i]); }
+    }
+    const lerp = (i, w, m) => { const [a, b, c] = P[i], l = baryOf(w, a[2], b[2], c[2]); return l && Math.min(l[0], l[1], l[2]) > m ? l[0] * kp.sp(a) + l[1] * kp.sp(b) + l[2] * kp.sp(c) : null; };
+    const ties = [], cx = vb ? (vb.x0 + vb.x1) / 2 : 0, cy = vb ? (vb.y0 + vb.y1) / 2 : 0;
+    for (let i = 0; i < n; i++) {
+      if (!(E[i] >= kp.err) || E[i] === Infinity) continue;
+      const [a, b, c] = P[i], wm = wms[i];
+      let sev = -Infinity;
+      for (const w of [wm, C((wm.re + a[2].re) / 2, (wm.im + a[2].im) / 2), C((wm.re + b[2].re) / 2, (wm.im + b[2].im) / 2), C((wm.re + c[2].re) / 2, (wm.im + c[2].im) / 2)]) {
+        const own = lerp(i, w, -1e-9);
+        if (own === null) continue;
+        for (const j of grid.get(bk(w.re, w.im)) || []) {
+          if (j === i) continue;
+          const other = lerp(j, w, 1e-3), gap = other === null ? Infinity : Math.abs(own - other);
+          if (gap < E[i] + Math.min(E[j], kp.err) + kp.err) sev = Math.max(sev, E[i] - gap);
+        }
+      }
+      if (sev === -Infinity) continue;
+      const z = C((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3), h = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]), Math.hypot(a[0] - c[0], a[1] - c[1]));
+      const cap = kp.pts.some((p) => Math.hypot(z.re - p.re, z.im - p.im) < h) ? 2 : SV_FIX_DEPTH;
+      const depth = Math.min(cap, Math.max(1, Math.ceil(Math.log(E[i] / kp.err) / Math.log(4))));
+      ties.push({ t: cells[i], sev, near: Math.hypot(wm.re - cx, wm.im - cy), cap, pieces: 4 ** depth });
+      if (tick()) { yield; t0 = performance.now(); }
+    }
+    ties.sort((x, y) => y.sev - x.sev || x.near - y.near);
+    kp.ties = ties.length;
+    const out = [];
+    for (const x of ties) {
+      if (kp.pieces + x.pieces > fixKeyPieces) continue;
+      kp.pieces += x.pieces; out.push([x.t, x.cap]);
+    }
+    kp.taken = out.length;
+    return out;
+  }
   let svFixPx = SV_FIX_PX;
   // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
   // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
@@ -687,8 +793,9 @@
     svFixKept = { t, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
     return svFixKept;
   };
-  function svWantFix(F, map, shapes, keepFailed) {
-    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
+  // (sheetKey: the frame's sheet key, fixGen's key test, or null for none)
+  function svWantFix(F, map, shapes, keepFailed, sheetKey = null) {
+    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV0 = svFixTol(), tolV = tolV0 && sheetKey ? Object.assign({}, tolV0, { key: sheetKey }) : tolV0, tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') + (sheetKey ? '|k' : '') : 0;
     if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed && svFixWant.tol === tol) return;
     svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV };
     scheduleFix();
@@ -705,7 +812,7 @@
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
-  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
+  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || k[0] === 'Q' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
   async function runFix() {
     if (!GLR.ok) return;
     // started during motion: try again once it is over (the token stays, so the job is not lost)
