@@ -1081,7 +1081,7 @@ vec3 albedo(vec2 w) {
   if (uMaterial == 1) return dcolor(w);
   float th = wang(w);
   float r = wabs(w);
-  return mix(gray(0.72), pwheel(th, 0.72, 0.72, uPal == 0 ? vec3(0.0) : arbc(th, log(clamp(r, 1e-37, 3e38)))), hueWeight(r));
+  return hueFade(pwheel(th, 0.72, 0.72, uPal == 0 ? vec3(0.0) : arbc(th, log(clamp(r, 1e-37, 3e38)))), r);
 }
 vec3 fogged(vec3 lin, vec3 pos) { return mix(lin, toLin(uFogCol), 0.15 * smoothstep(uFogNear, uFogFar, length(uEye - pos))); }
 `;
