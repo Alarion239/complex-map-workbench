@@ -415,15 +415,20 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument);
   // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
   //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
-  //   without it 0 below -104, where e^{Re z} is under float32's resolution, the same text cexp always had;
+  //   without it 0 below -104, where e^{Re z} is under float32's resolution, so that without CX_KEEP cexp
+  //   preprocesses to the text of an exponential with no kept argument;
   // - cx_exp0(z): e^z as cexp without CX_KEEP, for a series' terms (ζ, ζ′, a Dirichlet series): a stand-in raises a
   //   term under the floor to 1e-35, by an unbounded factor, and a sum of stand-ins under the floor weighs them
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
-  //   limit: its terms are cexp's (#3347)
+  //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
+  //   text in every program without CX_KEEP stays as it is (no call added)
+  // KEEP_LN: ln of the floor, of the band and of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
+  // kf and Landscape's modulus line take FLOOR and FADE from here), as GLSL literals
+  const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138' };
   const KEEP_FNS = `#ifdef CX_KEEP
 #define CX_KEEP_BAND 1e-33
-#define CX_KEEP_LN_FLOOR -80.590478
-#define CX_EXP_LOW -75.985308
+#define CX_KEEP_LN_FLOOR ${KEEP_LN.FLOOR}
+#define CX_EXP_LOW ${KEEP_LN.BAND}
 #define CX_EXP_UNDER cx_keepexp(z)
 bool cx_keepout(vec2 w, vec2 z) {
   if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return false;
@@ -460,7 +465,7 @@ vec2 cx_keepargn(vec2 w, vec2 z, float n) {
   return w;
 }
 `;
-  return { NEWT_STEP_TOL, KEEP_FNS, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
+  return { NEWT_STEP_TOL, KEEP_LN, KEEP_FNS, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';

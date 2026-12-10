@@ -1215,7 +1215,7 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   bool plaster = uMaterial == 2;
   vec3 a = toLin(albedo(w));
   vec3 ml = toLin(uModLine);
-  float kf = smoothstep(-80.590478, -71.380138, lr);  // the modulus line's weight, as dcolorAt's kf
+  float kf = smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr);  // the modulus line's weight, as dcolorAt's kf
   a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * kf * iso(xm, fm, 0.9) * dfade(fm));         // ln|F| = k 2pi/n
   a = mix(a, plaster ? ml : toLin(uArgLine), la * (plaster ? 0.25 : 0.30) * iso(xp, fp, 0.7) * dfade(fp));  // arg F = k 2pi/n
   float ds = abs(lr) / max(flr, 1e-6);                                                  // sea level |F| = 1

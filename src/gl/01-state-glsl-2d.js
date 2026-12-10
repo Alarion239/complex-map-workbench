@@ -259,7 +259,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float xp = th / q, fp = faw / q;
   // kf: the modulus lines' and saw's weight, from 0 at |w| = 1e-35 (CX_KEEP's floor, where a colour program holds |w|)
   // up to 1 at 1e-31, so that the saw fades over four decades instead of stopping on an edge at the floor
-  float kf = smoothstep(-80.590478, -71.380138, lr);
+  float kf = smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr);
   vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
