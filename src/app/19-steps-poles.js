@@ -587,6 +587,17 @@
   // span's key at u (svSheetKeySpanAt): the path the Plane's frame records, svStagedCurves pulls through, and the
   // Landscape's span key reads (svLandSpanKeyed)
   const svSpanWhole = (span, b, u) => invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h));
+  // Whether the key of the glide frame at place x on P's glide (into plane P.b), drawn while P's tracks are not whole
+  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would miss a pole the tracks made so far have: a
+  // pole of theirs at t, or at their last step made before t, farther than SV_KEY_SHORT (1 + |p|) from each of the key's
+  // points. The seed search's grid can miss a pole a track has followed (at a quarter of the scale its cells are four
+  // times as wide), and a frame keyed without it is another picture. True as well while no step is made (no pole known)
+  const SV_KEY_SHORT = 0.05;
+  function svKeyShort(P, x) {
+    if (!P || P.k <= 0) return true;
+    const t = x - P.b + 1, pts = svSheetKeyAt(P.b, t).sing || [];
+    return svTracksAt(P.tr, Math.min(t, (P.k - 1) / SV_POLE_K)).some((p) => !pts.some((q) => CX.abs(CX.sub(p, q)) <= SV_KEY_SHORT * (1 + CX.abs(p))));
+  }
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its
   // inverse paths h have a Newton member (the poles it needs are plane b's tracks') and neither these tracks nor plane b's
   // last whole ones (svSheetKeyAt) exist. A glide through entire maps alone has none to wait for (svGlideEntire). span:
