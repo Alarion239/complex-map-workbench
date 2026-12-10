@@ -82,6 +82,7 @@ const VIEWS = {
   'steps_glide_warm_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
+  'steps_glide_sheet_tie_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
   'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
