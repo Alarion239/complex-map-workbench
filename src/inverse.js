@@ -569,10 +569,10 @@ const Inverse = (() => {
   // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
   // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order.
-  // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^14 a unit of ln(1 + D)) orders sheets in steps
-  // of ln(1 + D) / TIE_D: Inverse.frontByStep(a, b) is it for a pair.
-  const dStep = (D, d = ORDER_D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / d));
-  const byStep = (a, b, d = ORDER_D) => (dStep(a.D, d) !== dStep(b.D, d) ? a.D < b.D : tieBefore(a, b));
+  // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^17 a unit of ln(1 + D)) orders sheets the same
+  // way, in steps of ln(1 + D) / ORDER_D: Inverse.frontByStep(a, b) is it for a pair.
+  const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / ORDER_D));
+  const byStep = (a, b) => (dStep(a.D) !== dStep(b.D) ? a.D < b.D : tieBefore(a, b));
 
   // =====================================================================================================
   // 6. Singular points and pull-backs (SPEC 3.7)
@@ -2260,7 +2260,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: (a, b) => byStep(a, b, TIE_D), order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
