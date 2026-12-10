@@ -10,7 +10,10 @@
 // a point on the pane that GLR.drawLines drops as a jump, and none stray more than STRAY_PX).
 // The splits' budget: a cap that binds does not pass quietly (held to CAPPED_COST, the outline counts as capped or
 // skipped and the stray row reads the polygon); a segment of the real axis through both poles of 1/(z² − 1), broken in three,
-// whose first judging pass cannot fit a budget of SMALL, is left as sampled at no cost and counted as skipped; a grid
+// whose first judging pass cannot fit a budget of SMALL, is left as sampled at no cost and counted as skipped; a
+// segment of the real axis through the three poles of 1/(z³ − z), under a short wave (+ 0.01i sin(500z)), broken in
+// three, whose first pass fits a budget of SCOPE_BUDGET but its whole pass does not, spends one budget for the curve
+// (capped once, at most one judging past it), not one for each piece; a grid
 // of 26 curves under the same map stops at the shape's total, BEND_TOTAL budgets of GRID_BUDGET, the same work when
 // refined again.
 // The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
@@ -27,7 +30,7 @@ const STRAY_PX = 1;
 const CAPPED_COST = 3000;
 // (a budget less than the poles segment's first pass, one the grid's curves each fit but not all 14 together, and the
 // shape's total in budgets, 03-exact-images.js's BEND_TOTAL)
-const SMALL = 600, GRID_BUDGET = 7000, BEND_TOTAL = 8;
+const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 7000, BEND_TOTAL = 8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
@@ -127,6 +130,16 @@ for (const d of DEVICES) {
     info['desk the real axis through both poles, budget ' + SMALL] = seg;
     ok(`the real axis through both poles of 1/(z² − 1), budget ${SMALL}: its first pass cannot fit, so it is skipped at no cost`,
       seg.length === 1 && seg[0].pieces === 3 && seg[0].bend.skipped === 1 && seg[0].bend.capped === 0 && seg[0].bend.cost === 0, seg);
+    // (one budget for a curve the poles break in three, whose first pass fits it but whose whole pass does not)
+    await open({ shapes: [{ id: 's1', kind: 'segment', a: [-2, 0], b: [2, 0] }], srcView: { cx: 0, cy: 0, s: 90 },
+      steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^3-z}+0.01i\\sin(500z)', cut: 180 }, on: true }] }, 1);
+    await budget(SCOPE_BUDGET);
+    const three = await ev(LINES);
+    await ev('__cmwRept({ bendBudget: null })');
+    info['desk the real axis through the poles of 1/(z³ − z) under a wave, budget ' + SCOPE_BUDGET] = three;
+    const tb = three[0] && three[0].bend;
+    ok(`the real axis through the poles of 1/(z³ − z) under a wave, budget ${SCOPE_BUDGET}: the curve, in three pieces, spends one budget`,
+      three.length === 1 && three[0].pieces === 3 && tb.capped === 1 && tb.skipped === 0 && tb.curve >= SCOPE_BUDGET && tb.curve < 1.5 * SCOPE_BUDGET, three);
     // (the shape's total: a grid's 26 curves stop at BEND_TOTAL budgets, at most one judging past it, the rest left as
     // sampled and capped, and the same work, the same polylines, when refined again)
     await open(POLES({ id: 's1', kind: 'cgrid', a: [-1.5, -1.5], b: [1.5, 1.5], n: 12 }), 1);
