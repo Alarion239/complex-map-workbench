@@ -5,17 +5,19 @@
 // - pts: [[x, y], ...], the points z, read as float32 from an RGBA32F texture;
 // - o.keep: CX_KEEP defined, as in a colour program's fragment stage; o.rows: GLSL expressions in z, one row of values
 //   each, written in one draw (default ['chainStep(1, z)'], the chain's first step);
-// finite: cfin of the value. A program is linked once per chain key, rows and keep; a compile or link error throws.
+// finite: cfin of the value. A program is linked once per chain key, rows and keep; a context without float targets
+// (EXT_color_buffer_float), a compile error or a link error throws.
 // Loaded as test/lib/keep_twin.js is: (() => { const module = { exports: {} }; eval(source); return module.exports; })()
 const GPU_EVAL = `(() => {
   if (window.__gpuEval) return 1;
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl2');
-  gl.getExtension('EXT_color_buffer_float');
+  const floats = !!gl && !!gl.getExtension('EXT_color_buffer_float'), vao = gl && gl.createVertexArray();
   const VS = '#version 300 es\\nvoid main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }';
   const progs = new Map();
   const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
   const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
   window.__gpuEval = (steps, pts, o = {}) => {
+    if (!floats) throw new Error('no float target (WebGL2 with EXT_color_buffer_float)');
     const rows = o.rows || ['chainStep(1, z)'], ss = steps.map(([t, p]) => St(t, p)), gc = GLChain.build(ss, ss.map((s) => Funcs.build(s)));
     const key = gc.key + '|' + rows.join(';') + '|' + !!o.keep;
     let p = progs.get(key);
@@ -40,7 +42,7 @@ const GPU_EVAL = `(() => {
     const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tout, 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tin);
-    gl.viewport(0, 0, W, H); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.viewport(0, 0, W, H); gl.bindVertexArray(vao); gl.drawArrays(gl.TRIANGLES, 0, 3);
     const out = new Float32Array(4 * W * H); gl.readPixels(0, 0, W, H, gl.RGBA, gl.FLOAT, out);
     gl.deleteTexture(tin); gl.deleteTexture(tout); gl.deleteFramebuffer(fb);
     return rows.map((e, r) => Array.from({ length: W }, (_, i) => { const k = 4 * (r * W + i); return [out[k], out[k + 1], out[k + 2]]; }));
