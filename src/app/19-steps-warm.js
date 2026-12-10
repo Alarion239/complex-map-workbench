@@ -15,9 +15,10 @@
   // drawn, a later rest's job for it draws nothing while its programs stay the same. The jobs start once the rest's own
   // work is done (svReady) and SV_WARM_IDLE_MS have passed since the jobs were queued and since the last input, so a
   // loaded example, an edit or a plane's first frame gets its programs first. The glide into the next plane and the
-  // glide back come first, then Play's later glides in order to the last plane; at most SV_INV_WARM_MAX glide jobs a
-  // rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing drops
-  // the rest, and svPrestart, which runs after such a change, queues them again.
+  // glide back come first, both glides' first places before either one's extra places (svGlideParts), then Play's later
+  // glides in order to the last plane, their first places before their extra places; at most SV_INV_WARM_MAX glide jobs
+  // a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing
+  // drops the rest, and svPrestart, which runs after such a change, queues them again.
   // After the glides, the planes a press lands on: the planes those glides land on and the one before the plane shown
   // that the carry core draws at rest on the flat plane (past the colour plane, svRestWarmPlanes), each a job of its
   // own, whose frame at rest (svRestWarmDraw: its carried colour, by the inverse pass or by the carried meshes, and its
@@ -61,16 +62,24 @@
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
   // the glides the jobs make ready, [{b, u}]: each part of the glide into the next plane and of the glide back (the glides
-  // › and ‹ play), then of Play's later glides in order to the last plane (each plane ahead's step glides into it), at
-  // most SV_INV_WARM_MAX, so a cap reached cuts Play's later glides, never a step's; [] where there are no
-  // jobs (the Landscape, which draws no frames between planes: a program linking there would redraw its pane after the
-  // pane settled; no inverse programs; the test hook's warmInv: false)
+  // › and ‹ play), both glides' first places before either one's extra places (svGlideParts), then Play's later glides
+  // in order to the last plane (each plane ahead's step glides into it), their first places before their extra places;
+  // at most SV_INV_WARM_MAX, so a cap reached cuts Play's later glides before a step's places, and a set's extra places
+  // before its first places; [] where there are no jobs (the Landscape, which draws no frames between planes: a program
+  // linking there would redraw its pane after the pane settled; no inverse programs; the test hook's warmInv: false)
   function svInvGlides() {
     const globe = SV.surf === 'sphere', out = [];
     if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return out;
     const P = svPlanes(), j = svPlaneShown(P);
-    for (const b of new Set([P[j + 1], P[j], ...P.slice(j + 2)])) {
-      if (b && !isDeriv(b)) for (const u of svGlideParts(b)) out.push({ b, u });
+    for (const bs of [[P[j + 1], P[j]], P.slice(j + 2)]) {
+      const first = [], extra = [];
+      for (const b of bs) {
+        if (!b || isDeriv(b)) continue;
+        const p = svGlideParts(b);
+        for (const u of p.first) first.push({ b, u });
+        for (const u of p.extra) extra.push({ b, u });
+      }
+      out.push(...first, ...extra);
     }
     return out.slice(0, SV_INV_WARM_MAX);
   }
@@ -152,11 +161,28 @@
     if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && glides.length) GLR.prestart(['invUp'], true);
     svInvWarmNext();
   }
-  // a place in each part of step b's glide whose homotopy has ops of their own kinds (Inverse.homOps): a recognised
-  // formula's sub-steps, each one's middle; else the first half and the second (z^-n's power path, then its Möbius path)
+  // the places in step b's glide whose homotopy has ops of their own kinds (Inverse.homOps), {first, extra}: for a
+  // recognised formula (or a Repeat), first one place a sub-step, its middle, or, for a sub-step in two phases (its ops'
+  // kinds at its 0.25 and 0.75 differ: z^a with Re a < 0, its power path, then its Möbius path; a nested formula of two
+  // parts, its first and second), its first phase's middle; extra, its second phase's middle, and the end of a logarithm
+  // before the last sub-step (its end form is its own op, which homOps draws there and in the sub-step's own 1e-6 before
+  // it, 1e-6/n of the glide, a program none of its frames has). Else first the first half and the second (z^-n's two
+  // phases), and no extra place. svInvGlides puts the extra places after every glide's first places
   function svGlideParts(b) {
-    const n = built[b - 1] && built[b - 1].rec ? built[b - 1].rec.built.length : 0;
-    return n > 1 ? [...Array(n).keys()].map((i) => (i + 0.5) / n) : [0.25, 0.75];
+    const r = built[b - 1] && built[b - 1].rec, n = r ? r.built.length : 0;
+    if (n <= 1) return { first: [0.25, 0.75], extra: [] };
+    const kinds = (s, t) => {
+      const h = Inverse.homOps(s, t);
+      return h.ok ? h.ops.map((o) => o.kind).join() : '';
+    };
+    const first = [], extra = [];
+    r.built.forEach((s, i) => {
+      const two = kinds(s, 0.25) !== kinds(s, 0.75);
+      first.push((i + (two ? 0.25 : 0.5)) / n);
+      if (two) extra.push((i + 0.75) / n);
+      if (i < n - 1 && s.def.id === 'log') extra.push((i + 1) / n);
+    });
+    return { first, extra };
   }
   // the inverse programs the frame of step b's glide at u draws its carried colour with, on the globe or the plane: {h (its
   // paths, svInvPaths), sts (GLR.inverseState's arguments, one a path)}, or null when the frame has no inverse pass.

@@ -18,8 +18,8 @@
   // the whole glide; any other keeps the carried meshes, with its reason. Forward where a step's homotopy has no exact
   // inverse at its time (those spans keep the carried meshes too)
   // (spanNewts: per chain and span, its live steps whose inverse is Newton's: one up to lo stands for itself, so its own
-  // plan (invPlan) holds a NEWT op; one of the span's own, its homotopy does at the middle of one of its glide's parts,
-  // svGlideParts: a recognised formula's sub-steps each have ops of their own kinds)
+  // plan (invPlan) holds a NEWT op; one of the span's own, its homotopy does at one of its glide's places, first or
+  // extra, svGlideParts: a recognised formula's sub-steps each have ops of their own kinds)
   const spanNewts = new Map();
   function spanNewtSteps(bs, a, lo, b) {
     const ck = `${chainSig[nSteps()]}|${a}|${lo}|${b}`;
@@ -28,7 +28,8 @@
     for (let k = a + 1; k <= b; k++) {
       if (!bs || !S.steps[k - 1] || S.steps[k - 1].on === false) continue;
       const homNewt = (t) => { try { return isNewt(Inverse.homOps(bs[k - 1], t)); } catch (e) { return false; } };
-      if (k <= lo ? isNewt(invPlan(k - 1, k)) : svGlideParts(k).some(homNewt)) ks.push(k);
+      const parts = k <= lo ? null : svGlideParts(k);
+      if (parts ? parts.first.concat(parts.extra).some(homNewt) : isNewt(invPlan(k - 1, k))) ks.push(k);
     }
     if (spanNewts.size >= 64) spanNewts.clear();
     spanNewts.set(ck, ks);
