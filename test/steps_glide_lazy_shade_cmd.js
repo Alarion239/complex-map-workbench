@@ -13,7 +13,7 @@
 // Möbius), (z² - 1)/(z² + 1), z² then z + 0.2 z̄, and (z² - 1)/(z² + 1) about its pole i, where candidates at infinity
 // (no finite point: the colour of infinity) reach the composite.
 // The switch relinks: on the last case's page, flipped to eager mid-session, the held frame is the one a fresh page set to
-// eager before its glide draws.
+// eager before its glide draws (the two pages' frames compared out of them: held_frames' keep).
 // The colour pass's ms each way go in info (lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -21,7 +21,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, compare, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const ALPHA = 0.85, MAX_APART = 0, WINDOWS = [1, 0.25, 4];
 const RAT = [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }];
 const CASES = [
@@ -87,12 +87,15 @@ for (const cs of CASES) for (const k of WINDOWS) for (const alpha of [1, ALPHA])
   r.lazy = await hold(at + 'lazy', x);
   await ev('GLR.setLazyShade(false); 1');
   r.flipped = await hold(at + 'flipped', x);
+  r.keptFlipped = await keep(at + 'flipped');
   await open(cs, 1, 1);
   await ev('GLR.setLazyShade(false); 1');
   r.fresh = await hold(at + 'fresh', x);
+  r.keptFresh = await keep(at + 'fresh');
   await ev('GLR.setLazyShade(true); 1');
-  r.cmp = await compare(at + 'flipped', at + 'fresh');
-  ok(`${at}: flipped to eager mid-session, the frame is the fresh eager page's (at most ${MAX_APART} pixels apart)`, !!r.cmp && Math.round(r.cmp.frac * r.cmp.px) <= MAX_APART, r);
+  // (the two frames are of two pages: compared out of them, keep's)
+  r.cmp = compareKept(at + 'flipped', at + 'fresh');
+  ok(`${at}: flipped to eager mid-session, the frame is the fresh eager page's (at most ${MAX_APART} pixels apart)`, !!r.cmp && r.cmp.apart <= MAX_APART && r.cmp.shown.every(Boolean), r);
   ok(`${at}: control: drawn by the lazy variant before the flip, and by the eager one after it and on the fresh page`, r.lazy.lazy > 0 && r.flipped.lazy === 0 && r.fresh.lazy === 0 && r.flipped.drawn && r.fresh.drawn, r);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
