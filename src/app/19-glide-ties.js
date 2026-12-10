@@ -39,19 +39,25 @@
   // range lo … hi of the sheets win shows on plane b, at least the "sheets ±" choice each side: sheet j of a log cut at
   // θ holds Im w in (θ − 2π + 2πj, θ + 2πj], so the window's Im range [y0, y1] lies on sheets ceil((y0 − θ)/2π) …
   // ceil((y1 − θ)/2π), offsets from the step's own sheet k (a view panned off the real axis has its own sheets, not a
-  // symmetric window). svGlideSheets keeps SV_GLIDE_SHEETS_MAX − 1 copies, so a wider range is trimmed at its farther
-  // end, or at both ends where they are as far, and a window centred on the axis keeps its copies symmetric
-  // (sheets −3 … 3, not +4 without −4). W.sig: the range, for svGlideSheets' memo key (a pan or zoom that keeps it keeps
-  // the copies); W.max: the farther end of step b's
+  // symmetric window). Those in the choice, −W … W, are drawn for the whole glide; those past it are late (W.late(e, st,
+  // o)): the Landscape draws them only over the glide's last part, from u = SV_LATE_U, fading in until SV_LATE_END, so
+  // the plane the glide arrives at has its sheets when it lands and the rest of the glide costs what the choice's copies
+  // do (#3410, #3413). W.cap: the copies svGlideSheets keeps, SV_LATE_SHEETS_MAX where a log has late copies, else
+  // SV_GLIDE_SHEETS_MAX − 1; a wider range is trimmed at its farther end, or at both ends where they are as far, so a
+  // window centred on the axis keeps its copies symmetric. W.sig: the range, for svGlideSheets' memo key (a pan or zoom
+  // that keeps it keeps the copies); W.max: the farther end of step b's
+  const SV_LATE_SHEETS_MAX = 12, SV_LATE_U = 0.75, SV_LATE_END = 0.95;
   function svSheetWins(b, win) {
-    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = SV_GLIDE_SHEETS_MAX - 1;
+    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], isLog = !!win && !!st && st.type === 'log';
+    const cap = isLog ? SV_LATE_SHEETS_MAX : SV_GLIDE_SHEETS_MAX - 1;
     let kLo = -W0, kHi = W0;
-    if (win && st && st.type === 'log') {
+    if (isLog) {
       const th = svCut(st) * Math.PI / 180, k = st.params.k || 0, sheet = (y) => Math.ceil((y - th) / (2 * Math.PI)) - k;
       kLo = Math.min(-W0, sheet(win.y0)); kHi = Math.max(W0, sheet(win.y1));
       while (kHi - kLo > cap) { const a = -kLo, c = kHi; if (a >= c) kLo++; if (c >= a) kHi--; }
     }
     const log = (e, s) => e.k === b && !!s && s.type === 'log' && !!win;
     const W = (e, s) => (log(e, s) ? Math.max(-kLo, kHi) : W0);
-    return Object.assign(W, { sig: `${W0}|${kLo},${kHi}`, max: Math.max(-kLo, kHi), has: (e, s, o) => !log(e, s) || (o >= kLo && o <= kHi) });
+    return Object.assign(W, { sig: `${W0}|${kLo},${kHi}`, max: Math.max(-kLo, kHi), cap,
+      has: (e, s, o) => !log(e, s) || (o >= kLo && o <= kHi), late: (e, s, o) => log(e, s) && (o < -W0 || o > W0) });
   }
