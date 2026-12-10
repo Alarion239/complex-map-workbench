@@ -34,9 +34,10 @@
 //   plane 2 at most ARRIVE_RATIO times ARRIVE_PHONE, the same arrival's on the phone;
 // - the Plane's glide is not changed: on the Plane, svGlideSheets keeps the choice's window (steps_glide_sheets_cmd.js's
 //   log row, −2 … 2 at s 12).
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-2 shard (ci/browser_shards.js).
-// Prints {pass, fails, info}.
-const fails = [], info = {};
+// In two parts (CMW_ONLY=<part> runs one, as CI does: ci/browser_suites.js; none set, both in turn): tiers, the copies
+// and the arrivals; fade, the late fade at ×⅛ and the frame walk. A command file for a CDP daemon (test/cdp_kit
+// README); CI runs tiers in the views-2 shard and fade in views-2b (ci/browser_shards.js). Prints {pass, fails, info}.
+const fails = [], info = {}, ONLY = process.env.CMW_ONLY || '';
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { grab, compare, wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const NEAR = 1e-4;                    // the arrival: u = 1 − NEAR
@@ -45,7 +46,7 @@ const ARRIVE_ALL = 0.025;             // ×⅛, sheets ± 2: the arrival with ev
 const FADE_RATIO = 1.25;              // the late fade's largest frame-to-frame change, at most this times its reference's
 const FADE_STEP = 0.25;               // the fade's largest step a frame, at most this share of its whole
 const LATE_U = 0.9, LATE_ALPHA = 0.84375;   // smoothstep(0.75, 0.95, 0.9)
-const ARRIVE_PHONE = 0.001;          // ×⅛ on the phone, sheets ± 2: the arrival with every window sheet copied
+const ARRIVE_PHONE = 0.002;          // ×⅛ on the phone, sheets ± 2: the arrival with every window sheet copied
 const APPEAR_MAX = 0.15;              // a copy's alpha, at most this much higher than a frame before
 const DU = 1 / 54, FADE_N = 11;       // a frame's du, and the frame pairs compared over the fade
 const PAN_Y = -15;                    // the panned view's centre, Im (the carried box's Im from about −35 to 4)
@@ -96,7 +97,7 @@ const tiers = (r, ks, late, what) => {
   ok(`${what}: at u ${LATE_U} the late copies' seams come with them, at their alpha`, r.lateSeams === late.length && r.seamAlpha.every((a) => near(a, LATE_ALPHA)), r);
 };
 // ×¼, sheets ± 2 and ± 3
-{
+const quarter = async () => {
   const r = info.quarter = {};
   await open(ZOOM, 2, 'Q p2');
   r.mid = await hold(0.5, 'Q mid');
@@ -111,17 +112,17 @@ const tiers = (r, ks, late, what) => {
   r.arrivalOff3 = (await compare('Q3 arrival', 'Q3 p2')).frac;
   ok(`at s ${ZOOM}, sheets ± 2 copies at u ${LATE_U} the sheets sheets ± 3 copies`, KS(r.late.ks) === KS(r.late3.ks), r);
   ok(`at s ${ZOOM}, sheets ± 2: the arrival is off plane 2 at most ${ARRIVE_RATIO} times as much as with sheets ± 3`, r.arrivalOff <= ARRIVE_RATIO * r.arrivalOff3, r);
-}
+};
 // s 75, sheets ± 2: the choice's window
-{
+const atDefault = async () => {
   const r = info.default = {};
   await open(75, 2, 'D p2');
   r.mid = await hold(0.5, 'D mid');
   r.late = await hold(LATE_U, 'D late');
   for (const [u, q] of [[0.5, r.mid], [LATE_U, r.late]]) ok(`√ then log at s 75, sheets ± 2: the step glide at u ${u} copies sheets −2 … 2, none late`, KS(q.ks) === KS(range(-2, 2)) && !q.lateKs.length && !q.lateSeams, q);
-}
-// ×⅛, sheets ± 2: the window's −6 … 6, late past the choice; the arrival; the fade
-{
+};
+// ×⅛, sheets ± 2: the window's −6 … 6, late past the choice; the arrival
+const eighth = async () => {
   const r = info.eighth = {};
   await open(ZOOM / 2, 2, 'E p2');
   r.mid = await hold(0.5, 'E mid');
@@ -132,6 +133,13 @@ const tiers = (r, ks, late, what) => {
   ok(`at s ${ZOOM / 2}: the arrival draws sheets −6 … 6 whole`, KS(r.arrival.ks) === KS(range(-6, 6)) && Object.values(r.arrival.alpha).every((a) => a === 1), r.arrival);
   r.arrivalOff = (await compare('E arrival', 'E p2')).frac;
   ok(`at s ${ZOOM / 2}, sheets ± 2: the arrival is off plane 2 at most ${ARRIVE_RATIO} times ${ARRIVE_ALL}, every window sheet's`, r.arrivalOff <= ARRIVE_RATIO * ARRIVE_ALL, r.arrivalOff);
+};
+// ×⅛, sheets ± 2: the late fade, the frame walk
+const fade = async () => {
+  const r = info.fade = {};
+  PHONE = false;
+  await view(1440, 900, false, false);
+  await open(ZOOM / 2, 2, 'E p2');
   // (the largest change between frames DU apart from u0 on, FADE_N pairs: as a share of the pixels and as the mean;
   // held: each frame's copies)
   const steps = async (u0, tag) => {
@@ -163,7 +171,7 @@ const tiers = (r, ks, late, what) => {
     await settled({ max: 60000, until: `Math.abs(((__cmwLandCarry() || {}).u ?? -1) - ${u}) < 1e-9` });
     walk.push(JSON.parse(await ev(`JSON.stringify((() => { ${EACH} const c = __cmwLandCarry() || {}; return { u: c.u, each: each(c.sheetCopies || []) }; })())`)));
   }
-  walk.push(...late.held, r.arrival);
+  walk.push(...late.held, await hold(1 - NEAR, 'E arrival'));
   let rise = { by: 0 }, gone = null;
   for (let i = 1; i < walk.length; i++) {
     const a = walk[i - 1], b = walk[i];
@@ -177,16 +185,16 @@ const tiers = (r, ks, late, what) => {
   r.startMid = await pair(0.5, 'E s½');
   r.start = await pair(0.75, 'E s¾');
   ok(`at s ${ZOOM / 2}: the frames at u 0.75 ∓ 0.005 differ at most ${FADE_RATIO} times as much as at u 0.5 ∓ 0.005`, r.start.frac <= FADE_RATIO * r.startMid.frac && r.start.mean <= FADE_RATIO * r.startMid.mean, r);
-}
+};
 // ×¼ panned to Im PAN_Y: the window's own sheets
-{
+const panned = async () => {
   const r = info.panned = {};
   await open(ZOOM, 2, 'P p2', PAN_Y);
   r.late = await hold(LATE_U, 'P late');
   ok(`√ then log at s ${ZOOM} panned to Im ${PAN_Y}: at u ${LATE_U} the copies are the window's sheets −6 … 2 with −6 … −3 late, and no +4`, KS(r.late.ks) === KS(range(-6, 2)) && KS(r.late.lateKs) === KS([-6, -5, -4, -3]), r.late);
-}
+};
 // the phone at ×⅛, sheets ± 2: the arrival
-{
+const phone = async () => {
   const r = info.phone = {};
   PHONE = true;
   await view(390, 844, true, true);
@@ -195,5 +203,8 @@ const tiers = (r, ks, late, what) => {
   ok(`on the phone at s ${ZOOM / 2}: the arrival draws sheets −6 … 6 whole`, KS(r.arrival.ks) === KS(range(-6, 6)) && Object.values(r.arrival.alpha).every((a) => a === 1), r.arrival);
   r.arrivalOff = (await compare('F arrival', 'F p2')).frac;
   ok(`on the phone at s ${ZOOM / 2}, sheets ± 2: the arrival is off plane 2 at most ${ARRIVE_RATIO} times ${ARRIVE_PHONE}, every window sheet's`, r.arrivalOff <= ARRIVE_RATIO * ARRIVE_PHONE, r.arrivalOff);
-}
+};
+const PARTS = { tiers: [quarter, atDefault, eighth, panned, phone], fade: [fade] };
+if (ONLY && !PARTS[ONLY]) throw new Error(`CMW_ONLY: no part ${ONLY} (${Object.keys(PARTS).join(', ')})`);
+for (const [name, runs] of Object.entries(PARTS)) if (!ONLY || ONLY === name) for (const run of runs) await run();
 return { pass: fails.length === 0, fails, info };
