@@ -1281,11 +1281,11 @@
     }
     return alive();
   }
-  // swap in refined polylines (nothing uploaded when they equal the drawn ones)
+  // swap in refined polylines (nothing uploaded when they equal the drawn ones, which take their splits' tally)
   function swapLines(r, polys, origin) {
     const old = r.lpolys || [];
     const same = old.length === polys.length && polys.every((p, i) => p.length === old[i].length && p.every((x, k) => x === old[i][k]));
-    if (same) return;
+    if (same) { /** @type {any} */ (old).bend = /** @type {any} */ (polys).bend; return; }
     const res = polys.length ? GLR.createLines(polys, origin) : null;
     GLR.destroy(r.lineRes);
     r.lineRes = res; r.lpolys = polys; r.lorigin = origin; r.arcs = null;
@@ -1339,8 +1339,8 @@
         }
         if (token !== lineJob.token) return;
         if (r.lineKey !== lkey || gpu.get(s.id) !== r) continue;     // rebuilt meanwhile: its own job follows
-        // the same samples as drawn (curves away from singular points): nothing to upload; kept, they take the tally
-        swapLines(r, polys, origin); if (r.lpolys) /** @type {any} */ (r.lpolys).bend = polys.bend;
+        // the same samples as drawn (bounded curves away from singular points): nothing to upload
+        swapLines(r, polys, origin);
         r.refKey = key; r.refMs = work;
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }
