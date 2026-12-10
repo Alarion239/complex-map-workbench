@@ -23,6 +23,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const { MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const MAX_OVER = 0.005, ZOOM = 100, S0 = 60;
 await view(1200, 800, false, false);
 // the one step's scene, Everywhere, the colour plane at plane 1, at rest on plane z
@@ -64,8 +65,8 @@ const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
   need(await ev("(__cmwForceForward(['__svGlide']), 1)"), 'the carried meshes');
   const meshPath = await parked(u, 'mesh', x), mesh = await grab(), lp = await ev('__cmwSteps().pre.lp');
   // (the same frame as a glide in motion draws it: no tiling fix-up)
-  need(await ev('(__cmwSteps({ fix: false }), 1)'), 'the frame in motion');
-  const motionPath = await parked(u, 'mesh', x, false), motion = await grab();
+  need(await ev(`(__cmwSteps({ fix: ${MOTION_FIX} }), 1)`), 'the frame in motion');
+  const motionPath = await parked(u, 'mesh', x, MOTION_FIX), motion = await grab();
   need(await ev('(__cmwSteps({ fix: true }), __cmwForceForward([]), 1)'), 'the exact pass back');
   const far = (p, q, i) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 6;
   let over = 0, clear = null;

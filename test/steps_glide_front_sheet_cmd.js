@@ -17,7 +17,8 @@
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
-const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const MODES = [['held', 'M', true], ['in motion', 'D', MOTION_FIX]];
 const { CUBE, openChain } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 const SCALE = 80;                            // the source plane's px a unit
 const ALPHA = 0.85;                          // the layers' opacity
@@ -30,7 +31,6 @@ const TIE_MAX = 30000;                       // px apart at x 1.8
 const WAIT = 180000;                         // ms
 const COS = [CUBE, { type: 'cos', params: {}, on: true }];
 // (the frame as it is held, with the tiling's fix-up, and as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
-const MODES = [['held', 'M', true], ['in motion', 'D', false]];
 const READY = (fix) => `(() => { const q = __cmwSteps(); return GLR.pendingLinks === 0 && q.ready && q.ready.ready${fix ? ' && __cmwSvFixed()' : ''}; })()`;
 const open = async (srcView) => {
   await openChain({ ns: `gfs${Date.now()}`, steps: COS, w: 1440, h: 900, shapes: [], srcView, max: WAIT });

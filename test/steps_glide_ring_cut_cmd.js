@@ -16,10 +16,10 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 // (the frame as it is held, with the tiling's fix-up, and as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
-const MODES = [['held', true], ['in motion', false]];
 const U = 0.4, ALPHA = 0.85, TOL = 6, R_FAR = 300, FAR_MAX = 1200;
 await view(1440, 900, false, false);
-const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, UNHELD, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const MODES = [['held', true], ['in motion', MOTION_FIX]];
 const ex = exampleNames().indexOf('Square root and its sheets');
 ok('the example is found', ex >= 0, ex);
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=svringcut${Date.now()}`);

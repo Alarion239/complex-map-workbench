@@ -25,11 +25,11 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CASES = [{ s: 500, u: 2.3, max: 620, grids: false }, { s: 500, u: 2.5, max: 280, grids: false }, { s: 700, u: 2.7, max: 410, grids: true }];
 // (the frame as it is held, with the tiling's fix-up, and as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
-const MODES = [['held', true], ['in motion', false]];
 const ALPHA = 0.85, TOL = 6, EDGE = 12, OFF = 16;
 await view(1440, 900, false, false);
 const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, UNHELD, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const MODES = [['held', true], ['in motion', MOTION_FIX]];
 const STEPS = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }];
 const rec = '(() => { const q = __cmwSteps(), r = __cmwSvRing(); return { path: q.glide && q.glide.path, ring: r ? r.m : null, grids: q.pre.last }; })()';
 let open = null;

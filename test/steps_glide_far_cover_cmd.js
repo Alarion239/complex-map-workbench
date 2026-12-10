@@ -27,7 +27,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, refOf } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, refOf, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const SCALE = 110;                 // the pull scene's own scale (px a unit)
 const ZOOM_IN = 20;                // the zoomed-in scale, over SCALE
 const OFF_AXIS = [0.7, 0.45];      // the zoomed window's centre off both axes
@@ -87,7 +87,7 @@ await at('mesh', 'mesh');
 const rm = info.refMesh = await refOf('z', 'mesh', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rm.ref && rm.ref.n > 1000 && rm.ref.over <= REF_OVER, rm);
 // (the same frame as a glide in motion draws it: no fix-up, held_frames' MOTION_FIX)
-await at('mesh in motion', 'mesh', GLIDE_X, false);
+await at('mesh in motion', 'mesh', GLIDE_X, MOTION_FIX);
 const rmm = info.refMeshInMotion = await refOf('z', 'mesh in motion', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame in motion is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rmm.ref && rmm.ref.n > 1000 && rmm.ref.over <= REF_OVER, rmm);
 await ev(`__cmwForceForward([]); 1`);

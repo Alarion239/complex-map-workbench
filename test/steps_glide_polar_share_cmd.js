@@ -24,7 +24,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, asInMotion } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const GLIDE_U = 0.4, ZOOM = 1.6 ** 3, TOL = 24, FRAC = 0.002, CONTROL_FRAC = 0.01, BOX = { x0: 633, x1: 753, y0: 308, y1: 398 };
 const names = exampleNames(), ex = names.indexOf('Logarithm of an annulus');
 ok('the example is found', ex >= 0, names.length);
@@ -50,23 +50,19 @@ for (let k = 0; k < 6; k++) {
 }
 await settled({ max: 30000, until: '!__cmwClipWin().pending' });
 // (the frame at u drawn, its glide record u's, so its fix-up is the one asked for, and that fix-up in; held as tag)
-// (and, with fix false, as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
-const held = async (u, what, tag, fix = true) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6${fix ? ' && __cmwSvFixed()' : ''}` }); ok(what, await grab(tag), null); };
-// (the mesh frame drawn at u as a glide in motion draws it, kept as tag, the switch set back after)
-const inMotion = async (u, what, tag) => {
-  await ev(`__cmwSteps({ fix: false }); __cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
-  await held(u, what, tag, false);
-  const path = await ev('__cmwSteps().glide.path');
-  await ev('__cmwSteps({ fix: true }); 1');
-  return path;
-};
+const held = async (u, what, tag) => { await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6 && __cmwSvFixed()` }); ok(what, await grab(tag), null); };
+// (the mesh frame parked at u, read held and again as a glide in motion draws it (held_frames' asInMotion), tags tag + ' held' and tag + ' moving'
+// -> { held, moving }: the glide's path for each)
+const meshPair = (u, what, tag) => asInMotion(async (t) => {
+  await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6` });
+  ok(`${what}${t.endsWith('moving') ? ' in motion' : ''} is drawn`, await grab(t), null);
+  return ev('__cmwSteps().glide.path');
+}, { tag });
 await ev(`__cmwForceForward([]); __cmwSteps({ park: ${GLIDE_U} }); 1`);
 await held(GLIDE_U, 'the exact frame is drawn', 'exact');
 const exactPath = await ev('__cmwSteps().glide.path');
 await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
-await held(GLIDE_U, 'the mesh frame is drawn', 'mesh');
-const meshPath = await ev('__cmwSteps().glide.path');
-const meshMPath = await inMotion(GLIDE_U, 'the mesh frame in motion is drawn', 'meshM');
+const { held: meshPath, moving: meshMPath } = await meshPair(GLIDE_U, 'the mesh frame', 'mesh');
 await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
 await ev('__cmwSteps({ polarKept: 0 }); 1');
 await held(GLIDE_U, 'the mesh frame with the ring\'s share by clipWin is drawn', 'clip');
@@ -74,7 +70,7 @@ await ev('__cmwSteps({ polarKept: 1 }); 1');
 const r = await evJson(`JSON.stringify((() => {
   const W = document.getElementById('canvasL').width, E = window.__heldPx.exact, B = ${JSON.stringify(BOX)};
   const apart = (A) => { let box = 0, all = 0; for (let i = 0; i < E.length; i += 4) { if (Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2])) <= ${TOL}) continue; all++; const p = i / 4, x = p % W, y = (p - x) / W; if (x >= B.x0 && x <= B.x1 && y >= B.y0 && y <= B.y1) box++; } return { box, all }; };
-  return { win: __cmwSteps().win, boxN: (B.x1 - B.x0 + 1) * (B.y1 - B.y0 + 1), mesh: apart(window.__heldPx.mesh), meshM: apart(window.__heldPx.meshM), clip: apart(window.__heldPx.clip) };
+  return { win: __cmwSteps().win, boxN: (B.x1 - B.x0 + 1) * (B.y1 - B.y0 + 1), mesh: apart(window.__heldPx['mesh held']), meshM: apart(window.__heldPx['mesh moving']), clip: apart(window.__heldPx.clip) };
 })())`);
 Object.assign(info, { pane, exactPath, meshPath, meshMPath }, r);
 ok('the frames are the inverse pass\'s and the carried meshes\', held and in motion', exactPath === 'inverse' && meshPath === 'mesh' && meshMPath === 'mesh', { exactPath, meshPath, meshMPath });
@@ -101,13 +97,11 @@ ok(`(control) with the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), m
     await held(u, `${name}: the exact frame is drawn`, 'exact5');
     const ep = await ev('__cmwSteps().glide.path');
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
-    await held(u, `${name}: the mesh frame is drawn`, 'mesh5');
-    const mp = await ev('__cmwSteps().glide.path');
-    const mmp = await inMotion(u, `${name}: the mesh frame in motion is drawn`, 'mesh5M');
+    const { held: mp, moving: mmp } = await meshPair(u, `${name}: the mesh frame`, 'mesh5');
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
     await settled({ max: 120000, until: `!!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u}) < 1e-6 && __cmwSvFixed()` });
     const q = await evJson(`JSON.stringify((() => {
-      const E = window.__heldPx.exact5, A = window.__heldPx.mesh5, M = window.__heldPx.mesh5M; let all = 0, allM = 0;
+      const E = window.__heldPx.exact5, A = window.__heldPx['mesh5 held'], M = window.__heldPx['mesh5 moving']; let all = 0, allM = 0;
       for (let i = 0; i < E.length; i += 4) {
         if (Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2])) > ${TOL}) all++;
         if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > ${TOL}) allM++;
@@ -153,11 +147,9 @@ ok(`(control) with the ring's share by clipWin (__cmwSteps({ polarKept: 0 })), m
     await held(u, 'x4 about 0 at dpr 2: the exact frame is drawn', 'exactS');
     ep = await ev('__cmwSteps().glide.path');
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u} }); 1`);
-    await held(u, 'x4 about 0 at dpr 2: the mesh frame is drawn', 'meshS');
-    mp = await ev('__cmwSteps().glide.path');
-    mmp = await inMotion(u, 'x4 about 0 at dpr 2: the mesh frame in motion is drawn', 'meshSM');
+    ({ held: mp, moving: mmp } = await meshPair(u, 'x4 about 0 at dpr 2: the mesh frame', 'meshS'));
     q = await evJson(`JSON.stringify((() => {
-      const c = document.getElementById('canvasL'), W = c.width, E = window.__heldPx.exactS, A = window.__heldPx.meshS, M = window.__heldPx.meshSM, B = ${JSON.stringify(SPIKE_BOX)}; let box = 0, boxM = 0;
+      const c = document.getElementById('canvasL'), W = c.width, E = window.__heldPx.exactS, A = window.__heldPx['meshS held'], M = window.__heldPx['meshS moving'], B = ${JSON.stringify(SPIKE_BOX)}; let box = 0, boxM = 0;
       for (let y = B.y0; y <= B.y1; y++) for (let x = B.x0; x <= B.x1; x++) {
         const i = 4 * (y * W + x);
         if (Math.max(Math.abs(E[i] - A[i]), Math.abs(E[i + 1] - A[i + 1]), Math.abs(E[i + 2] - A[i + 2])) > ${TOL}) box++;

@@ -31,7 +31,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const PD = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
 const REF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sheet_ref.js'), 'utf8'));
 const GLIDE_U = 0.4;          // the glide's u held
@@ -73,8 +73,8 @@ for (const c of SCENES) {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep('mesh');
   paths.push(await ev('__cmwSteps().glide.path'));
-  await ev(`__cmwSteps({ fix: false }); __cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
-  await keep('meshM', false);
+  await ev(`__cmwSteps({ fix: ${MOTION_FIX} }); __cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep('meshM', MOTION_FIX);
   paths.push(await ev('__cmwSteps().glide.path'));
   await ev('__cmwSteps({ fix: true }); 1');
   await ev(`__cmwForceForward([]); __cmwSteps({ glideSheets: 1, park: ${GLIDE_U} }); 1`);
