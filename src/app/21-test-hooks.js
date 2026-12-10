@@ -1065,6 +1065,36 @@
   // whose bits differ only on an edge at a tie of the rule (its step within GAP_TIE of J times its neighbours' or of w) is a tie,
   // not a difference. Per ring with a gap: {n, gap, gpu, cpu: the bits set among them, apart, ties, at: the first few
   // differing [i, j, gpu, cpu]}; null with no carried frame
+  // The places the GPU gave the last carried Landscape frame's far rings and pole patches (GLR.landCarryBits: float32, as
+  // CARRY_ZIN and the chain's GLSL make them) against the carry's map on the CPU in float64 at the same grid points
+  // (svPatchZ), both on the screen with the frame's camera at the CPU point's height: a far ring's or patch's reach set
+  // past what float32 can place would show as places off or not finite (#3243). Only the points whose CPU place lies in
+  // the frame's box count. Per grid (pole k, far k): {pts: those read, gaps: the ones whose GPU place is not finite,
+  // off: those more than tol css px apart, worst (css px), at: the worst one's [z.re, z.im, w.re, w.im]}, or null with no
+  // carried frame
+  window.__cmwLandPlacePx = (tol = 1) => {
+    const c = render3D.carried, f = render3D.floor;
+    if (!c || !c.map || c.sheets || !f) return null;
+    const F = cpuMap(c.map), h = cpuMap(c.hmap), b = c.box, info = f.info, g32 = GLR.landCarryBits(c.patches || 0, (c.far || []).length), out = {};
+    const hgt = (z) => { const v = h(z); return CX.isFin(v) ? info.heightOf(landValue(v)) : NaN; };
+    const grids = [...(c.polar || []).slice(0, c.patches || 0).map((q, k) => ['pole' + k, q]), ...(c.far || []).map((q, k) => ['far' + k, q])];
+    for (const [name, ring] of grids) {
+      const G = g32 && g32[name];
+      if (!G) continue;
+      const n = G.n, r = out[name] = { pts: 0, gaps: 0, off: 0, worst: 0, at: null };
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const zz = svPatchZ(ring, i, j, n), z = C(zz[0], zz[1]), w = F(z), hx = hgt(z);
+        if (!CX.isFin(w) || !Number.isFinite(hx) || w.re < b.x0 || w.re > b.x1 || w.im < b.y0 || w.im > b.y1) continue;
+        r.pts++;
+        const x = G.P[2 * (j * n + i)], y = G.P[2 * (j * n + i) + 1];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) { r.gaps++; continue; }
+        const p = landWorldPx(f, x, y, hx), q = landWorldPx(f, w.re, w.im, hx), e = p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0;
+        if (e > tol) r.off++;
+        if (e > r.worst) { r.worst = +e.toFixed(3); r.at = [z.re, z.im, w.re, w.im].map((v) => +v.toPrecision(4)); }
+      }
+    }
+    return out;
+  };
   window.__cmwLandGapBits = () => {
     const c = render3D.carried;
     if (!c || !c.map || c.sheets || !c.jump) return null;
