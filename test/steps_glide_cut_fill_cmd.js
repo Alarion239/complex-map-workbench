@@ -41,32 +41,32 @@ for (const A of ALPHAS) for (const u of US) {
   ok(`${at}: the exact frame is still`, await grab(at + ' exact'), null);
   const g0 = await ev(rec);
   for (const [how, fix] of MODES) {
-  const mat = `${at} ${how}`, pts0 = await ev('GLR.fillPointsStats().frames.points');
-  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
-  ok(`${mat}: parked, the carried meshes forced`, (await park(fix)).ok, null);
-  ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
-  const g1 = await ev(rec), pts = (await ev('GLR.fillPointsStats().frames.points')) - pts0;
-  // (the pixels more than TOL apart off the exact frame's edges, a box of OFF px about the pixel holding no edge pixel
-  // (the edges' summed-area table), and outside R_TIP of the pane's centre)
-  const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height, r = ${R_TIP} * (window.devicePixelRatio || 1), o = Math.round(${OFF} * (window.devicePixelRatio || 1));
-    const d = (p, q, i, j) => Math.max(Math.abs(p[i] - q[j]), Math.abs(p[i + 1] - q[j + 1]), Math.abs(p[i + 2] - q[j + 2])), S = new Int32Array((W + 1) * (H + 1));
-    let edges = 0, n = 0, off = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x), e = (x + 1 < W && d(a, a, i, i + 4) > ${EDGE}) || (y + 1 < H && d(a, a, i, i + 4 * W) > ${EDGE}) ? 1 : 0; edges += e; S[(y + 1) * (W + 1) + x + 1] = e + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x]; }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      if (d(a, b, 4 * (y * W + x), 4 * (y * W + x)) <= ${TOL}) continue;
-      n++;
-      if ((x - W / 2) ** 2 + (y - H / 2) ** 2 <= r * r) continue;
-      const x0 = Math.max(0, x - o), x1 = Math.min(W, x + o + 1), y0 = Math.max(0, y - o), y1 = Math.min(H, y + o + 1);
-      if (S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] === 0) off++;
-    }
-    return { edges, n, off }; })()`);
-  const r = info[mat] = { exact: g0, mesh: g1, fill: pts, apart };
-  await ev(`__cmwForceForward([]); 1`);
-  ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-  ok(fix ? `${mat}: control: the forced frame is the carried meshes', read with the tiling's fix-up in` : `${mat}: control: the forced frame is the carried meshes', read with no fix-up (fix: false)`, g1.path === 'mesh' && (fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false), r);
-  ok(`${mat}: control: the fill drew from its point pass`, pts > 0, r);
-  ok(`${mat}: control: the exact frame has the wedge's edges`, apart.edges > 0, r);
-  ok(`${mat}: off the exact frame's edges and the wedge's tip, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
+    const mat = `${at} ${how}`, pts0 = await ev('GLR.fillPointsStats().frames.points');
+    await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
+    ok(`${mat}: parked, the carried meshes forced`, (await park(fix)).ok, null);
+    ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
+    const g1 = await ev(rec), pts = (await ev('GLR.fillPointsStats().frames.points')) - pts0;
+    // (the pixels more than TOL apart off the exact frame's edges, a box of OFF px about the pixel holding no edge pixel
+    // (the edges' summed-area table), and outside R_TIP of the pane's centre)
+    const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height, r = ${R_TIP} * (window.devicePixelRatio || 1), o = Math.round(${OFF} * (window.devicePixelRatio || 1));
+      const d = (p, q, i, j) => Math.max(Math.abs(p[i] - q[j]), Math.abs(p[i + 1] - q[j + 1]), Math.abs(p[i + 2] - q[j + 2])), S = new Int32Array((W + 1) * (H + 1));
+      let edges = 0, n = 0, off = 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x), e = (x + 1 < W && d(a, a, i, i + 4) > ${EDGE}) || (y + 1 < H && d(a, a, i, i + 4 * W) > ${EDGE}) ? 1 : 0; edges += e; S[(y + 1) * (W + 1) + x + 1] = e + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x]; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (d(a, b, 4 * (y * W + x), 4 * (y * W + x)) <= ${TOL}) continue;
+        n++;
+        if ((x - W / 2) ** 2 + (y - H / 2) ** 2 <= r * r) continue;
+        const x0 = Math.max(0, x - o), x1 = Math.min(W, x + o + 1), y0 = Math.max(0, y - o), y1 = Math.min(H, y + o + 1);
+        if (S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] === 0) off++;
+      }
+      return { edges, n, off }; })()`);
+    const r = info[mat] = { exact: g0, mesh: g1, fill: pts, apart };
+    await ev(`__cmwForceForward([]); 1`);
+    ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
+    ok(fix ? `${mat}: control: the forced frame is the carried meshes', read with the tiling's fix-up in` : `${mat}: control: the forced frame is the carried meshes', read with no fix-up (fix: false)`, g1.path === 'mesh' && (fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false), r);
+    ok(`${mat}: control: the fill drew from its point pass`, pts > 0, r);
+    ok(`${mat}: control: the exact frame has the wedge's edges`, apart.edges > 0, r);
+    ok(`${mat}: off the exact frame's edges and the wedge's tip, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
   }
 }
 return { pass: fails.length === 0, fails, info };

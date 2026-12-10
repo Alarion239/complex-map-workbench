@@ -62,50 +62,50 @@ for (const { u, frame, tip } of CASES) {
   ok(`${at}: the exact frame is still`, await grab(at + ' exact'), null);
   const g0 = await ev(rec);
   for (const [how, fix] of MODES) {
-  const mat = `${at} ${how}`;
-  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
-  ok(`${mat}: parked, the carried meshes forced`, await park(u, fix), null);
-  ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
-  const g1 = await ev(rec);
-  // (the pixels within a pixel of the grids' sector edges' images: window.__edgeMask, and their count)
-  const edgePx = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, m = __cmwCards().main, v = m.view, k = v.s * m.dpr, lp = __cmwSteps().pre.lp, M = new Uint8Array(W * H);
-    window.__edgeMask = M;
-    if (!lp || !lp.map) return 0;
-    const px = (p) => p && [W / 2 + (p[0] - v.cx) * k, H / 2 - (p[1] - v.cy) * k];
-    const mark = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = Math.round(x) + dx, Y = Math.round(y) + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) M[Y * W + X] = 1; } };
-    lp.cs.forEach((cc, i) => { const [t0, t1, r2] = lp.es[i];
-      for (const th of [t0, t1]) {
-        const pts = [];
-        for (let j = 0; j <= ${EDGE_N}; j++) { const r = r2 * Math.pow(2, -${EDGE_OCT} * j / ${EDGE_N}); pts.push([cc[0] + r * Math.cos(th), cc[1] + r * Math.sin(th)]); }
-        const ws = __cmwEval('cpuMap', lp.map, pts).map(px);
-        for (let j = 1; j < ws.length; j++) { const a = ws[j - 1], b = ws[j]; if (!a || !b) continue; const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); if (n > ${EDGE_GAP}) continue; for (let t = 0; t <= n; t++) mark(a[0] + (b[0] - a[0]) * t / Math.max(n, 1), a[1] + (b[1] - a[1]) * t / Math.max(n, 1)); }
-      } });
-    return M.reduce((t, x) => t + x, 0); })()`);
-  await ev('__cmwForceForward([]); 1');
-  // (the pixels apart in the frame and in the tip's box, and those left clear)
-  const n = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height;
-    const bx0 = Math.round(${TIP.x0} * W), bx1 = Math.round(${TIP.x1} * W), by0 = Math.round(${TIP.y0} * H), by1 = Math.round(${TIP.y1} * H);
-    const fx0 = Math.round(${FLAKE.x0} * W), fx1 = Math.round(${FLAKE.x1} * W), fy0 = Math.round(${FLAKE.y0} * H), fy1 = Math.round(${FLAKE.y1} * H);
-    let apart = 0, tip = 0, clear = 0, edge = 0, flake = 0; const E = window.__edgeMask;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const i = 4 * (y * W + x), paperA = a[i] > ${PAPER} && a[i + 1] > ${PAPER} && a[i + 2] > ${PAPER}, paperB = b[i] > ${PAPER} && b[i + 1] > ${PAPER} && b[i + 2] > ${PAPER};
-      if (!paperA && paperB) { clear++; if (E[y * W + x]) edge++; }
-      const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
-      if (d > ${FAR} && x >= fx0 && x < fx1 && y >= fy0 && y < fy1) flake++;
-      if (d <= ${TOL}) continue;
-      apart++;
-      if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) tip++;
-    }
-    return { W, H, apart, tip, clear, edge, rest: clear - edge, flake }; })()`);
-  const r = info[mat] = { exact: g0, mesh: g1, n, edgePx };
-  ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-  ok(`${mat}: control: the forced frame is the carried meshes', read ${fix ? 'with the fix-up in' : 'with no fix-up (fix: false)'}, drawing log-polar grids (pre.lp.grids > 0) with the ring's cells left out for them (pre.lp.ring > 0)`, g1.path === 'mesh' && (fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false) && g1.grids > 0 && !!g1.lp && g1.lp.grids > 0 && g1.lp.ring > 0, r);
-  ok(`${mat}: at most ${frame} pixels of the carried meshes' frame more than ${TOL} levels from the exact frame`, n.apart <= frame, r);
-  ok(`${mat}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
-  ok(`${mat}: control: the grids' sector edges' pixels found`, edgePx > 0, r);
-  ok(`${mat}: along the cut's image right of its tip, at most ${FLAKE_MAX} pixels more than ${FAR} levels from the exact frame`, n.flake <= FLAKE_MAX, r);
-  ok(`${mat}: off the sector edges, at most ${CLEAR_MAX} pixels left clear (paper where the exact frame has colour)`, n.rest <= CLEAR_MAX, r);
-  ok(`${mat}: within a pixel of the grids' sector edges, at most ${EDGE_MAX[u]} left clear (the boundary's AA pixels the exact frame covers in part)`, n.edge <= EDGE_MAX[u], r);
+    const mat = `${at} ${how}`;
+    await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
+    ok(`${mat}: parked, the carried meshes forced`, await park(u, fix), null);
+    ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
+    const g1 = await ev(rec);
+    // (the pixels within a pixel of the grids' sector edges' images: window.__edgeMask, and their count)
+    const edgePx = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, m = __cmwCards().main, v = m.view, k = v.s * m.dpr, lp = __cmwSteps().pre.lp, M = new Uint8Array(W * H);
+      window.__edgeMask = M;
+      if (!lp || !lp.map) return 0;
+      const px = (p) => p && [W / 2 + (p[0] - v.cx) * k, H / 2 - (p[1] - v.cy) * k];
+      const mark = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = Math.round(x) + dx, Y = Math.round(y) + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) M[Y * W + X] = 1; } };
+      lp.cs.forEach((cc, i) => { const [t0, t1, r2] = lp.es[i];
+        for (const th of [t0, t1]) {
+          const pts = [];
+          for (let j = 0; j <= ${EDGE_N}; j++) { const r = r2 * Math.pow(2, -${EDGE_OCT} * j / ${EDGE_N}); pts.push([cc[0] + r * Math.cos(th), cc[1] + r * Math.sin(th)]); }
+          const ws = __cmwEval('cpuMap', lp.map, pts).map(px);
+          for (let j = 1; j < ws.length; j++) { const a = ws[j - 1], b = ws[j]; if (!a || !b) continue; const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])); if (n > ${EDGE_GAP}) continue; for (let t = 0; t <= n; t++) mark(a[0] + (b[0] - a[0]) * t / Math.max(n, 1), a[1] + (b[1] - a[1]) * t / Math.max(n, 1)); }
+        } });
+      return M.reduce((t, x) => t + x, 0); })()`);
+    await ev('__cmwForceForward([]); 1');
+    // (the pixels apart in the frame and in the tip's box, and those left clear)
+    const n = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height;
+      const bx0 = Math.round(${TIP.x0} * W), bx1 = Math.round(${TIP.x1} * W), by0 = Math.round(${TIP.y0} * H), by1 = Math.round(${TIP.y1} * H);
+      const fx0 = Math.round(${FLAKE.x0} * W), fx1 = Math.round(${FLAKE.x1} * W), fy0 = Math.round(${FLAKE.y0} * H), fy1 = Math.round(${FLAKE.y1} * H);
+      let apart = 0, tip = 0, clear = 0, edge = 0, flake = 0; const E = window.__edgeMask;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = 4 * (y * W + x), paperA = a[i] > ${PAPER} && a[i + 1] > ${PAPER} && a[i + 2] > ${PAPER}, paperB = b[i] > ${PAPER} && b[i + 1] > ${PAPER} && b[i + 2] > ${PAPER};
+        if (!paperA && paperB) { clear++; if (E[y * W + x]) edge++; }
+        const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+        if (d > ${FAR} && x >= fx0 && x < fx1 && y >= fy0 && y < fy1) flake++;
+        if (d <= ${TOL}) continue;
+        apart++;
+        if (x >= bx0 && x <= bx1 && y >= by0 && y <= by1) tip++;
+      }
+      return { W, H, apart, tip, clear, edge, rest: clear - edge, flake }; })()`);
+    const r = info[mat] = { exact: g0, mesh: g1, n, edgePx };
+    ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
+    ok(`${mat}: control: the forced frame is the carried meshes', read ${fix ? 'with the fix-up in' : 'with no fix-up (fix: false)'}, drawing log-polar grids (pre.lp.grids > 0) with the ring's cells left out for them (pre.lp.ring > 0)`, g1.path === 'mesh' && (fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false) && g1.grids > 0 && !!g1.lp && g1.lp.grids > 0 && g1.lp.ring > 0, r);
+    ok(`${mat}: at most ${frame} pixels of the carried meshes' frame more than ${TOL} levels from the exact frame`, n.apart <= frame, r);
+    ok(`${mat}: in the box about the cut's tip, at most ${tip} pixels more than ${TOL} levels apart`, n.tip <= tip, r);
+    ok(`${mat}: control: the grids' sector edges' pixels found`, edgePx > 0, r);
+    ok(`${mat}: along the cut's image right of its tip, at most ${FLAKE_MAX} pixels more than ${FAR} levels from the exact frame`, n.flake <= FLAKE_MAX, r);
+    ok(`${mat}: off the sector edges, at most ${CLEAR_MAX} pixels left clear (paper where the exact frame has colour)`, n.rest <= CLEAR_MAX, r);
+    ok(`${mat}: within a pixel of the grids' sector edges, at most ${EDGE_MAX[u]} left clear (the boundary's AA pixels the exact frame covers in part)`, n.edge <= EDGE_MAX[u], r);
   }
 }
 return { pass: fails.length === 0, fails, info };

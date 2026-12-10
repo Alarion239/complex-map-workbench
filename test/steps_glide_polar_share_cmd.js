@@ -9,7 +9,8 @@
 // frame, the pixels more than TOL levels apart in BOX at most FRAC of it, and in the whole frame no more than with the
 // ring's share by clipWin. Each frame is read with the tiling's fix-up in (__cmwSvFixed, #3015). The control: the
 // ring's share by clipWin (__cmwSteps({ polarKept: 0 })), more than CONTROL_FRAC of BOX apart.
-// (measured: 0 of BOX's 11 011 pixels apart, 183 in the frame; the control 166 and 349)
+// (measured: 0 of BOX's 11 011 pixels apart, 183 in the frame; the control 166 and 349. This scene's frame in motion is pixel for
+// pixel the held one, so its in-motion row repeats the held row; the other scenes' frames differ in motion)
 // Then a fresh page at x5 about w = -1 (srcView s = 5 S1), u 0.4 and u 0.8 (#3029): clipWin's right edge 0.21 past
 // log's branch point at 0, which takes the polar ring (the circle a whole-plane cell across about it lands in the
 // view). The ring reaches in from R past that circle, to where its circles land past the view or within a pixel; one

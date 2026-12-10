@@ -36,24 +36,24 @@ ok(`parked at ${U}`, (await park()).ok, null);
 ok('the exact frame is still', await grab('exact'), null);
 const g0 = await ev(rec);
 for (const [how, fix] of MODES) {
-const layers0 = await ev('GLR.carryLayerFrames()');
-await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
-ok(`${how}: parked at ${U}, the carried meshes forced`, (await park(fix)).ok, null);
-ok(`${how}: the carried meshes' frame is still`, await grab('mesh ' + how), null);
-const g1 = await ev(rec);
-const layers = (await ev('GLR.carryLayerFrames()')) - layers0;
-// (the pixels more than TOL apart, largest channel, in all and beyond R_FAR px from the pane's centre)
-const apart = await ev(`(() => { const a = window.__heldPx.exact, b = window.__heldPx[${JSON.stringify('mesh ' + how)}], c = document.getElementById('canvasL'), W = c.width, H = c.height; let n = 0, far = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) { n++; if (Math.hypot(x - W / 2, y - H / 2) > ${R_FAR}) far++; } }
-  return { n, far, W, H }; })()`);
-info[how] = { exact: g0, mesh: g1, layers, apart };
-const r = info[how];
-ok(`${how}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-ok(`${how}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
-ok(`${how}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
-ok(`${how}: control: the outer ring is among the carried meshes`, g1.ring != null, r);
-ok(fix ? `${how}: control: the carried meshes' frame is read with the tiling's fix-up in (__cmwSvFixed)` : `${how}: control: the carried meshes' frame is read with no fix-up (fix: false)`, fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false, r);
-ok(`${how}: control: the pixels apart beyond ${R_FAR} px are read (the cut's own line is among them)`, apart.far > 0, r);
-ok(`${how}: beyond ${R_FAR} px from the centre, at most ${FAR_MAX} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.far <= FAR_MAX, r);
+  const layers0 = await ev('GLR.carryLayerFrames()');
+  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
+  ok(`${how}: parked at ${U}, the carried meshes forced`, (await park(fix)).ok, null);
+  ok(`${how}: the carried meshes' frame is still`, await grab('mesh ' + how), null);
+  const g1 = await ev(rec);
+  const layers = (await ev('GLR.carryLayerFrames()')) - layers0;
+  // (the pixels more than TOL apart, largest channel, in all and beyond R_FAR px from the pane's centre)
+  const apart = await ev(`(() => { const a = window.__heldPx.exact, b = window.__heldPx[${JSON.stringify('mesh ' + how)}], c = document.getElementById('canvasL'), W = c.width, H = c.height; let n = 0, far = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) { n++; if (Math.hypot(x - W / 2, y - H / 2) > ${R_FAR}) far++; } }
+    return { n, far, W, H }; })()`);
+  info[how] = { exact: g0, mesh: g1, layers, apart };
+  const r = info[how];
+  ok(`${how}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
+  ok(`${how}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
+  ok(`${how}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
+  ok(`${how}: control: the outer ring is among the carried meshes`, g1.ring != null, r);
+  ok(fix ? `${how}: control: the carried meshes' frame is read with the tiling's fix-up in (__cmwSvFixed)` : `${how}: control: the carried meshes' frame is read with no fix-up (fix: false)`, fix ? g1.fixed === true : (await ev('__cmwSteps().fix')) === false, r);
+  ok(`${how}: control: the pixels apart beyond ${R_FAR} px are read (the cut's own line is among them)`, apart.far > 0, r);
+  ok(`${how}: beyond ${R_FAR} px from the centre, at most ${FAR_MAX} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.far <= FAR_MAX, r);
 }
 return { pass: fails.length === 0, fails, info };

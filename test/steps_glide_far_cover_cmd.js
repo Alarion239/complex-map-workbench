@@ -86,7 +86,8 @@ await ev(`__cmwForceForward(['__svGlide']); 1`);
 await at('mesh', 'mesh');
 const rm = info.refMesh = await refOf('z', 'mesh', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rm.ref && rm.ref.n > 1000 && rm.ref.over <= REF_OVER, rm);
-// (the same frame as a glide in motion draws it: no fix-up, held_frames' MOTION_FIX)
+// (the same frame as a glide in motion draws it: no fix-up, held_frames' MOTION_FIX. At this zoom the carried meshes' frame is
+// pixel for pixel the held one, so this row repeats the one above; it holds the zoom's frame to the same reference if that changes)
 await at('mesh in motion', 'mesh', GLIDE_X, MOTION_FIX);
 const rmm = info.refMeshInMotion = await refOf('z', 'mesh in motion', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame in motion is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rmm.ref && rmm.ref.n > 1000 && rmm.ref.over <= REF_OVER, rmm);

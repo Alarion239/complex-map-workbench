@@ -142,25 +142,25 @@ for (const c of SCENES) {
     return { held: gradeFor(__heldPx.mesh), moving: gradeFor(__heldPx.meshM) };
   })()`, 900000);
   for (const [how, r] of [['held', rr.held], ['in motion', rr.moving]]) {
-  const t = `${c.example}, ${how}`;
-  ok(`${t}: copy-front pixels to grade`, r.copyPx >= 50, r.copyPx);
-  ok(`${t}: the reference reads all but ${UNREAD_FRAC} of the copy-front pixels`, r.unread <= UNREAD_FRAC * r.copyPx, r.unread);
-  const own = c.cls === 'tie' ? r.tie : r.key;
-  ok(`${t}: the scene's class (${c.cls === 'tie' ? 'exact ties' : 'the sheet key'}) holds at least ${CLASS_MIN} of the copy-front pixels read`, own >= CLASS_MIN * (r.copyPx - r.unread), { tie: r.tie, key: r.key, read: r.copyPx - r.unread });
-  ok(`${t}: exact ties: one of the tied copies, the meshes as the exact frame, all but ${MISS_MAX}`, r.tieMiss <= MISS_MAX * r.tie, r.miss);
-  ok(`${t}: the rest: the copy the sheet key fronts, both frames, all but ${MISS_MAX}`, r.keyMiss <= MISS_MAX * r.key, r.miss);
-  // (in motion the two frames are 617 px apart (the square root) and 106 (the logarithm) off the split row, over this bound of 40: a glide in
-  // motion draws the copies without their fix-up (#3225). The row is recorded, not graded, until #3225's fix; then it is asserted at 40)
-  if (how === 'held') ok(`${t}: off the split row, at most ${APART_MAX} px apart`, r.apart <= APART_MAX, r.apart);
-  else info[`${t}: off the split row (px apart, bound ${APART_MAX} held)`] = r.apart;
-  ok(`control: ${t}: the exact frame without the copies shows no copy's root at more than ${CONTROL_FRAC} of the pixels`, r.control > CONTROL_FRAC * r.controlOf, [r.control, r.controlOf]);
-  if (c.row) {
-    ok(`${t}: copies k and -k split the pane at a row`, r.row != null && !!r.rowGrade, r.row);
-    if (r.rowGrade) {
-      ok(`${t}: the split row is a mix of its two sides in both frames, within half their difference of each other, all but ${ROW_MISS_MAX} px`, r.rowGrade.miss <= ROW_MISS_MAX, r.rowGrade);
-      ok(`control: ${t}: the split row graded against two rows above it fails at more than ${CONTROL_ROW} px`, r.rowControl.miss > CONTROL_ROW, r.rowControl);
+    const t = `${c.example}, ${how}`;
+    ok(`${t}: copy-front pixels to grade`, r.copyPx >= 50, r.copyPx);
+    ok(`${t}: the reference reads all but ${UNREAD_FRAC} of the copy-front pixels`, r.unread <= UNREAD_FRAC * r.copyPx, r.unread);
+    const own = c.cls === 'tie' ? r.tie : r.key;
+    ok(`${t}: the scene's class (${c.cls === 'tie' ? 'exact ties' : 'the sheet key'}) holds at least ${CLASS_MIN} of the copy-front pixels read`, own >= CLASS_MIN * (r.copyPx - r.unread), { tie: r.tie, key: r.key, read: r.copyPx - r.unread });
+    ok(`${t}: exact ties: one of the tied copies, the meshes as the exact frame, all but ${MISS_MAX}`, r.tieMiss <= MISS_MAX * r.tie, r.miss);
+    ok(`${t}: the rest: the copy the sheet key fronts, both frames, all but ${MISS_MAX}`, r.keyMiss <= MISS_MAX * r.key, r.miss);
+    // (in motion the two frames are 617 px apart (the square root) and 106 (the logarithm) off the split row, over this bound of 40: a glide in
+    // motion draws the copies without their fix-up (#3225). The row is recorded, not graded, until #3225's fix; then it is asserted at 40)
+    if (how === 'held') ok(`${t}: off the split row, at most ${APART_MAX} px apart`, r.apart <= APART_MAX, r.apart);
+    else info[`${t}: off the split row (px apart, bound ${APART_MAX} held)`] = r.apart;
+    ok(`control: ${t}: the exact frame without the copies shows no copy's root at more than ${CONTROL_FRAC} of the pixels`, r.control > CONTROL_FRAC * r.controlOf, [r.control, r.controlOf]);
+    if (c.row) {
+      ok(`${t}: copies k and -k split the pane at a row`, r.row != null && !!r.rowGrade, r.row);
+      if (r.rowGrade) {
+        ok(`${t}: the split row is a mix of its two sides in both frames, within half their difference of each other, all but ${ROW_MISS_MAX} px`, r.rowGrade.miss <= ROW_MISS_MAX, r.rowGrade);
+        ok(`control: ${t}: the split row graded against two rows above it fails at more than ${CONTROL_ROW} px`, r.rowControl.miss > CONTROL_ROW, r.rowControl);
+      }
     }
-  }
   }
 }
 return { pass: fails.length === 0, fails, info };

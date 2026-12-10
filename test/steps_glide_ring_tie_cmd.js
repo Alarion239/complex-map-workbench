@@ -50,36 +50,36 @@ for (const { s, u, max, grids } of CASES) {
   ok(`${at}: the exact frame is still`, await grab(at + ' exact'), null);
   const g0 = await ev(rec);
   for (const [how, fix] of MODES) {
-  const mat = `${at} ${how}`, layers0 = await ev('GLR.carryLayerFrames()');
-  await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
-  ok(`${mat}: parked, the carried meshes forced`, await park(fix), null);
-  ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
-  const g1 = await ev(rec), layers = (await ev('GLR.carryLayerFrames()')) - layers0, ord = await ev('GLR.carryResolveOrd()');
-  // (the pixels more than TOL apart, largest channel, in all and off the exact frame's edges: a box of OFF px about the
-  // pixel holds no edge pixel, counted from the edges' summed-area table)
-  const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height;
-    const d = (p, q, i, j) => Math.max(Math.abs(p[i] - q[j]), Math.abs(p[i + 1] - q[j + 1]), Math.abs(p[i + 2] - q[j + 2])), S = new Int32Array((W + 1) * (H + 1));
-    let edges = 0, n = 0, off = 0, near = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x), e = (x + 1 < W && d(a, a, i, i + 4) > ${EDGE}) || (y + 1 < H && d(a, a, i, i + 4 * W) > ${EDGE}) ? 1 : 0; edges += e; S[(y + 1) * (W + 1) + x + 1] = e + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x]; }
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const x0 = Math.max(0, x - ${OFF}), x1 = Math.min(W, x + ${OFF} + 1), y0 = Math.max(0, y - ${OFF}), y1 = Math.min(H, y + ${OFF} + 1);
-      const isNear = S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] > 0;
-      near += isNear;
-      if (d(a, b, 4 * (y * W + x), 4 * (y * W + x)) <= ${TOL}) continue;
-      n++;
-      if (!isNear) off++;
-    }
-    return { edges, n, off, nearShare: +(near / (W * H)).toFixed(4) }; })()`);
-  const r = info[mat] = { exact: g0, mesh: g1, layers, ord, apart };
-  await ev(`__cmwForceForward([]); 1`);
-  ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
-  ok(`${mat}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
-  ok(`${mat}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
-  ok(`${mat}: control: the plain outer ring is among the carried meshes`, typeof g1.ring === 'number', r);
-  ok(`${mat}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
-  ok(`${mat}: control: the frame draws ${grids ? 'its preimage grids' : 'no preimage grids'} (pre.last ${grids ? '> 0' : '0'})`, grids ? g1.grids > 0 : g1.grids === 0, r);
-  ok(`${mat}: control: the exact frame has edges`, apart.edges > 0, r);
-  ok(`${mat}: off the cut's images, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
+    const mat = `${at} ${how}`, layers0 = await ev('GLR.carryLayerFrames()');
+    await ev(`__cmwSteps({ fix: ${fix} }); __cmwForceForward(['__svGlide']); 1`);
+    ok(`${mat}: parked, the carried meshes forced`, await park(fix), null);
+    ok(`${mat}: the carried meshes' frame is still`, await grab(mat + ' mesh'), null);
+    const g1 = await ev(rec), layers = (await ev('GLR.carryLayerFrames()')) - layers0, ord = await ev('GLR.carryResolveOrd()');
+    // (the pixels more than TOL apart, largest channel, in all and off the exact frame's edges: a box of OFF px about the
+    // pixel holds no edge pixel, counted from the edges' summed-area table)
+    const apart = await ev(`(() => { const a = window.__heldPx[${JSON.stringify(at + ' exact')}], b = window.__heldPx[${JSON.stringify(mat + ' mesh')}], c = document.getElementById('canvasL'), W = c.width, H = c.height;
+      const d = (p, q, i, j) => Math.max(Math.abs(p[i] - q[j]), Math.abs(p[i + 1] - q[j + 1]), Math.abs(p[i + 2] - q[j + 2])), S = new Int32Array((W + 1) * (H + 1));
+      let edges = 0, n = 0, off = 0, near = 0;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x), e = (x + 1 < W && d(a, a, i, i + 4) > ${EDGE}) || (y + 1 < H && d(a, a, i, i + 4 * W) > ${EDGE}) ? 1 : 0; edges += e; S[(y + 1) * (W + 1) + x + 1] = e + S[y * (W + 1) + x + 1] + S[(y + 1) * (W + 1) + x] - S[y * (W + 1) + x]; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - ${OFF}), x1 = Math.min(W, x + ${OFF} + 1), y0 = Math.max(0, y - ${OFF}), y1 = Math.min(H, y + ${OFF} + 1);
+        const isNear = S[y1 * (W + 1) + x1] - S[y0 * (W + 1) + x1] - S[y1 * (W + 1) + x0] + S[y0 * (W + 1) + x0] > 0;
+        near += isNear;
+        if (d(a, b, 4 * (y * W + x), 4 * (y * W + x)) <= ${TOL}) continue;
+        n++;
+        if (!isNear) off++;
+      }
+      return { edges, n, off, nearShare: +(near / (W * H)).toFixed(4) }; })()`);
+    const r = info[mat] = { exact: g0, mesh: g1, layers, ord, apart };
+    await ev(`__cmwForceForward([]); 1`);
+    ok(`${mat}: control: the exact frame is the inverse pass's`, g0.path === 'inverse', r);
+    ok(`${mat}: control: the forced frame is the carried meshes'`, g1.path === 'mesh', r);
+    ok(`${mat}: control: the carried meshes' frame is drawn in layers`, layers > 0, r);
+    ok(`${mat}: control: the plain outer ring is among the carried meshes`, typeof g1.ring === 'number', r);
+    ok(`${mat}: control: the frame resolves the root's two sheets' ties`, ord === 2, r);
+    ok(`${mat}: control: the frame draws ${grids ? 'its preimage grids' : 'no preimage grids'} (pre.last ${grids ? '> 0' : '0'})`, grids ? g1.grids > 0 : g1.grids === 0, r);
+    ok(`${mat}: control: the exact frame has edges`, apart.edges > 0, r);
+    ok(`${mat}: off the cut's images, at most ${max} pixels of the carried meshes' frame are more than ${TOL} levels from the exact frame`, apart.off <= max, r);
   }
 }
 return { pass: fails.length === 0, fails, info };
