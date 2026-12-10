@@ -580,7 +580,7 @@
     // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
+    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade, offs: v.offs }))];
     return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
@@ -1771,13 +1771,15 @@
   // plane b shows the principal sheet's image of the regions, and so does a glide onto it.)
   // A combo is the chain with each multivalued step's sheet (its k, which the GPU reads as data, so the programs are the
   // same) moved by an offset: 0 to n − 1 for a root's n sheets, −W to W for an infinitely sheeted step (svSheetWins:
-  // S.sheetW, the window All sheets draws, or on the Landscape a log's sheets its plane's window shows). The combo of offsets 0 is the chain as it is; the others, at most SV_GLIDE_SHEETS_MAX − 1,
-  // are svGlideSheets(a, b, from, win)'s for the glide from plane a to plane b (win: the Landscape's box, else null), nearest the principal sheet first (the sum
-  // of the offsets' distances from 0, a root's around its circle of sheets), made once per chain and glide. A combo
-  // whose maps to every plane from a to b are an earlier combo's is left out, as the Landscape's sheets are (sheetUniq:
-  // the same values at SHEET_PTS): a later step can undo a sheet (exp after log, z² after √), and a glide frame is
-  // placed by the map to plane a and coloured by the map to plane b, so a combo the glide's planes cannot tell apart is
-  // drawn once and the cap counts distinct ones. A chain with more distinct combos leaves the farthest ones out.
+  // S.sheetW, the window All sheets draws, or on the Landscape the range of a log's sheets its plane's window shows).
+  // The combo of offsets 0 is the chain as it is; the others, at most SV_GLIDE_SHEETS_MAX − 1, are svGlideSheets(a, b,
+  // from, win)'s for the glide from plane a to plane b (win: the Landscape's box, else null), nearest the principal
+  // sheet first (the sum of the offsets' distances from 0, a root's around its circle of sheets), made once per chain
+  // and glide. A combo whose maps to every plane from a to b are an earlier combo's is left out, as the Landscape's
+  // sheets are (sheetUniq: the same values at SHEET_PTS): a later step can undo a sheet (exp after log, z² after √),
+  // and a glide frame is placed by the map to plane a and coloured by the map to plane b, so a combo the glide's planes
+  // cannot tell apart is drawn once and the cap counts distinct ones. A chain with more distinct combos leaves the
+  // farthest ones out.
   // from moves the steps in (from, b] alone: a Landscape glide carries the points of plane from, which no step before
   // it moves (0, every step up to b, on the Plane). SV.glideSheets 1 (a test hook's) draws the chain as it is alone, on
   // the Plane and on the Landscape.
@@ -1792,8 +1794,8 @@
   const SV_CUT = 180, SV_HALF_TURN = 180;
   const svCut = (st) => (st.params.cut == null ? SV_CUT : +st.params.cut);
   // svGlideSheets' last answer, made again when its key (the chain's signature, planes a, b and from, the windows W)
-  // changes: key, list (the copies), W (the widest window), seamList (the seams, svGlideSeams, made when first asked for), and own, the
-  // chain as it is on the GPU, which svOnSheets sets back after each copy's draw
+  // changes: key, list (the copies), W (the widest window), seamList (the seams, svGlideSeams, made when first asked
+  // for), and own, the chain as it is on the GPU, which svOnSheets sets back after each copy's draw
   let svSheetMemo = { key: '', list: [] };
   function svGlideSheets(a, b, from = 0, win = null) {
     const W = svSheetWins(b, win);
@@ -1805,7 +1807,7 @@
       const st = S.steps[e.k - 1];
       if (e.k <= from || e.k > b || !SV_SHEET_STEPS.includes(st.type)) continue;
       // (the piece's sheets as the sheets module reads them, from sheet 0 on round the circle: 0, 1 … W, −W … −1)
-      const all = Funcs.sheetOffsets(e, W(e, st)), i0 = all.indexOf(0), offs = [...all.slice(i0), ...all.slice(0, i0)];
+      const all = Funcs.sheetOffsets(e, W(e, st)).filter((o) => W.has(e, st, o)), i0 = all.indexOf(0), offs = [...all.slice(i0), ...all.slice(0, i0)];
       radix.push({ k: e.k, offs, far: (o) => (e.n > 0 ? Math.min(o, e.n - o) : Math.abs(o)) });
     }
     // (every combo but the chain as it is, the first of the product: nearest the principal sheet first)
