@@ -391,6 +391,7 @@ const VIEWS = {
   'glsl_tie_order_cmd.js': steps(),
   'glsl_pre_key_cmd.js': steps(),
   'glsl_carry_layers_cmd.js': steps(),
+  'glsl_carry_strip_miter_cmd.js': steps(),
   'sv_globe_edit_cmd.js': steps({ pin: true }),
   'sv_globe_stage_shape_cmd.js': steps({ pin: true }),
   'shape_stroke_cmd.js': steps({ pin: true }),
