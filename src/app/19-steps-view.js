@@ -433,7 +433,7 @@
       // (SV.clock, a test hook's, null in the app: the glide's time advances that many ms a frame instead of by the wall
       // clock, so a suite reads its frames mid-glide however long each one takes to draw)
       const A = SV.anim, el = SV.clock ? (A.el = (A.el || 0) + SV.clock) : performance.now() - A.t0;
-      const v = Math.min(1, el / A.ms), e0 = HomRange.ease3(A.warp ? A.warp(v) : v);
+      const v = Math.min(1, el / A.ms), e0 = window.__probeLinear ? v : HomRange.ease3(A.warp ? A.warp(v) : v);   // (scratch #3415: a probe's linear glide)
       // (A.e0: the ease's value when a Split remapped the glide; it goes on from there, so the place has no jump)
       const e = A.e0 ? (e0 - A.e0) / Math.max(1e-9, 1 - A.e0) : e0;
       SV.g.set(A.from + (A.to - A.from) * e);

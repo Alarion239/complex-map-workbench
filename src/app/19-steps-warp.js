@@ -12,7 +12,7 @@
   const DEPART_CAP = 0.21, DEPART_SHARE = 0.22;
   const svDepartMemo = new Map();
   // the arrows' glide from plane `from` to plane `to` over ms as svGo's motion record (the render-ahead frames' schedule too), with its warp
-  const svDepartMotion = (from, to, ms) => ({ from, to, ms, eased: true, span: svSpanOf(from, to), warp: svDepartWarp(from, to, ms) });
+  const svDepartMotion = (from, to, ms) => ({ from, to, ms, eased: !window.__probeLinear, span: svSpanOf(from, to), warp: window.__probeLinear ? null : svDepartWarp(from, to, ms) });   // (scratch #3415: a probe's linear glide)
   // the warp h of the glide from plane `from` to plane `to` over ms, or null where it holds to the ease (a glide of one plane through a
   // polynomial's zoom that has a certificate, at a pace the ease already keeps)
   function svDepartWarp(from, to, ms) {
