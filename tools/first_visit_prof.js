@@ -9,6 +9,8 @@
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
 //               by the time the page asks for its own (the cold getContext of a Metal GPU process: 523 ms on the M4, #2787 Row AG)
+// Two completes: marks.pictureL, "picture complete" (nothing on screen pending, compiling or inexact), and marks.doneL, which also
+// waits for every link to land, the Play set's included; "Play ready" is marks.gauge.
 // Per pass, besides first_visit.js's: start.nav (the navigation entry's response, DOM interactive and content loaded, first
 // contentful paint), start.metrics (Performance.getMetrics: script, compile and layout seconds), start.longList (each long task's start
 // and length), start.ctx (each getContext: type, start, ms) and start.tl (the 50 ms poll: the left pane's frame status, the links
@@ -61,6 +63,9 @@ const INJECT = `(() => {
     try { const f = GLR.frameStatus(); F = (f.pending ? 1 : 0) + (f.compiling ? 2 : 0) + (f.waiting ? 4 : 0) + (f.refining ? 8 : 0); } catch (e) { F = -1; }
     const pend = window.GLR && typeof GLR.pendingLinks === 'number' ? GLR.pendingLinks : -1, g = q && q.glide;
     if (L && L[0] && !T.marks.firstL) { T.marks.firstL = now; T.marks.firstLDrawn = L[0]; }
+    // (the picture complete: nothing pending, compiling or inexact for what is on screen, whatever links are still pending; doneL, the old
+    // mark, also waits for every link, the Play set's too)
+    if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && !T.marks.pictureL) { T.marks.pictureL = now; T.marks.pictureLDrawn = L[0]; }
     if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && pend === 0 && !T.marks.doneL) { T.marks.doneL = now; T.marks.doneLDrawn = L[0]; }
     if (q && q.ready) {
       if (q.ready.ready && !T.marks.gauge) T.marks.gauge = now;
@@ -148,7 +153,7 @@ async function pass(base, profile, label) {
         res.push(r);
         const s = r.start, g = r.glide, mk = s.marks;
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
-        console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (complete ${mk.doneLDrawn}), gauge full ${mk.gauge}${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
+        console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
         console.log(`  Play: motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }
