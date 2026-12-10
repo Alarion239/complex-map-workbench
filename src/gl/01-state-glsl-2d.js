@@ -525,8 +525,9 @@ ${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  
   // target of one sample, pass 2 into the frame's, whose centroid lies up to half a pixel off the centre on a
   // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
   // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js). Taken in every keyed
-  // frame for a mesh without sheets too: CARRY_NEWTON corrects only a triangle whose key it can move)
-  vKErr = 0.0; vKDz = 0.0;
+  // frame for a mesh without sheets too: CARRY_SPLIT draws by it, and CARRY_NEWTON corrects only a triangle whose key it
+  // can move)
+  vKErr = 0.0; vKDz = 0.0;${o.sheet ? '' : ' float kr = 0.0;'}
   if (uKRes.x == 2${o.sheet ? '' : ' || uKeyOn > 0'}) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
@@ -539,7 +540,10 @@ ${o.carry ? glsl`${o.sheet ? '' : '  vWc = c == 0 ? w0 : (c == 1 ? w1 : w2);\n  
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
-    vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));
+    vKErr = length(vec2(preKeyS(zb + vec2(dz, 0.0), t1) - sb, preKeyS(zb + vec2(0.0, dz), t2) - sb));${o.sheet ? '' : `
+    // (CARRY_SPLIT's measure: vKErr, or the key's own curvature across the triangle, its centroid's key off the corners'
+    // mean, which the program's depth, interpolated from the corners, misses near the key's centre and its points)
+    kr = max(vKErr, abs(sb - (preKeyS(z0, t0) + preKeyS(z1, t1) + preKeyS(z2, t2)) / 3.0) / NEWTON_KCURV);`}
   }
 ` : ''}${o.sheet && o.own ? glsl`  // (the place drawn at this vertex, and how far the map's own place may be from the one interpolated across the
   // triangle: 4 px, and a quarter of its longest edge, a bound on its interpolation's error where midOk holds)
@@ -564,7 +568,11 @@ ${sphere ? `
   gl_Position = uMVP * vec4(p * 1.002, 1.0);` : `
 ${o.carry ? `  float ke = longest(w0, w1, w2);
   good = good && (midOk(w0, w1, w2, wm) || ke < uKPx) && (ke < uKLim || inKWin(srcOf(s0), srcOf(s1), srcOf(s2)));` : '  good = good && midOk(w0, w1, w2, wm);'}
-  vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
+${o.carry && !o.sheet ? `  // (CARRY_SPLIT's draws, uKRes.w: 1 the triangles whose kr is under NEWTON_KERR, 2 those from SPLIT_LAP of it up; the
+  // two draws' own kr may differ by a rounding, so those near it are drawn by both, the second's depth then the same key
+  // read per fragment: the meshes it draws are opaque, outside the layers)
+  good = good && (uKRes.w == 0 || (uKRes.w == 1 ? kr < NEWTON_KERR : kr >= SPLIT_LAP * NEWTON_KERR));
+` : ''}  vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
   if (!good) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0' : '0.0'}, 1.0);`}
 }
@@ -871,7 +879,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
-uniform ivec3 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
+uniform ivec4 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3, NEWTON_KERR = 2.0, NEWTON_KCURV = 0.9, SPLIT_LAP = 0.9;
 const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {

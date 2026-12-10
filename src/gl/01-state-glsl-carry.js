@@ -34,10 +34,11 @@
   // read as it is, with no evaluation of the map. The steps stop once the residual is under NEWTON_TOL px. A step is taken only where it lowers the
   // residual, else its half once. p is kept in the triangle's source cell dilated by one cell (vCell), so a step does not
   // run off to a far sheet's points; at a fold, where two sheets meet within the cell, it may land on the other's, whose key
-  // there is the same (the keys are continuous). uKRes.z 1: no correction, a test hook's. The residual left is under half
+  // there is the same (the keys are continuous). uKRes.z 1: no correction (carryNewtonOff, a test hook's, which also draws
+  // every triangle of CARRY_SPLIT's meshes with the program without it). The residual left is under half
   // a pixel on #3250's scene, [z^5 + z, Cayley], at x1/4, x1 and x4
   const CARRY_NEWTON = `in vec2 vWc; flat in vec4 vCell;
-const int NEWTON_N = 2; const float NEWTON_TOL = 0.05, NEWTON_KERR = 2.0;
+const int NEWTON_N = 2; const float NEWTON_TOL = 0.05;
 vec2 carryNewton(vec2 p, float nh, float npx) {
   if (uKRes.z != 0 || vKErr < NEWTON_KERR) return p;
   vec2 d = vCell.zw - vCell.xy, lo = vCell.xy - d, hi = vCell.zw + d, r = vWc - mapPoint(p);
