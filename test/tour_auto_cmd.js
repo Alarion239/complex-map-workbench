@@ -548,7 +548,7 @@ check('RU Grieg: the strip shows its Listen button', !!ra, await lit());
 if (!ra) throw new Error('no Listen button on the phone strip');
 // (the captions are logged in the page, with the page's clock and whether the playback had started, as they change: the tour's own timers
 // set them, and a poll over a slow page sees the first one, which holds for 0.2 of the playback, late or not at all)
-await ev(`(() => { window.__ruCaps = []; let last = null; const note = () => { const e = document.querySelector('#tourLead'), t = e ? e.textContent : null; if (t !== last) { last = t; const s = typeof __cmwSound === 'function' ? __cmwSound() : null; window.__ruCaps.push({ t: performance.now(), text: t, playing: !!(s && s.listenFn) }); } }; note(); new MutationObserver(note).observe(document.body, { childList: true, characterData: true, subtree: true }); return 1; })()`);
+await ev(`(() => { window.__ruCaps = []; let last = null; const note = () => { const e = document.querySelector('#tourLead'), t = e ? e.textContent : null; if (t !== last) { last = t; const s = typeof __cmwSound === 'function' ? __cmwSound() : null; window.__ruCaps.push({ t: performance.now(), text: t, playing: !!(s && s.listenFn) }); } }; note(); window.__ruObs = new MutationObserver(note); window.__ruObs.observe(document.body, { childList: true, characterData: true, subtree: true }); return 1; })()`);
 await tap(ra[0], ra[1]);
 // (the Mountain King's F is costly: Listen along prepares its samples first, so the times count from the playback's
 // start, which the function's own Listen along marks: __cmwSound().listenFn)
@@ -559,7 +559,7 @@ check('RU Grieg: the function plays within 25 s of the press', ruWait != null &&
 // (the first caption shown once the playback has started is the first of the log's captions with `playing`: it holds for the first 0.2 of
 // the playback (capFrac), 1.5 s of this phone's 7.5 s, and is read from the log, whenever the poll gets there)
 await until(`window.__ruCaps.some((c) => c.playing)`, 8000);
-const ruCaps = await ev('window.__ruCaps');
+const ruCaps = await ev('(window.__ruObs.disconnect(), window.__ruCaps)');
 const ruCap = (ruCaps.find((c) => c.playing) || {}).text;
 check('RU Grieg: the first caption in Russian', /Нота/.test(ruCap || ''), ruCaps);
 const fit = await ev(`(() => { const e = document.querySelector('.ts-lead'); return e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1 && document.querySelector('.ts-l2').scrollHeight <= document.querySelector('.ts-l2').clientHeight + 1; })()`);
