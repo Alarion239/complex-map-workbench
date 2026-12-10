@@ -57,6 +57,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true }], [4, -0.45, 1.75, {}]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
 const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
+const KEYS = 21;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
@@ -74,6 +75,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
+  // (the glide's twentieths' fix-ups, which its frames in motion draw, made at rest first: the idle job makes them)
+  await settled({ max: 300000, until: `__cmwSvFixQ().keys >= ${KEYS}` });
   // (the colour of each argument: plane z at rest, the median of the pixels on radii 0.4 to 0.6 of the pane's half height
   // about 0, read on the first page, whose view is centred there; the Phase style's colour is the argument's alone)
   if (!argT) argT = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
@@ -91,7 +94,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: 180000, until: 'window.__tie.done', only: true });
   await sleep(300); await settled({ max: 180000, until: drawn });
-  const rec = await ev('(() => { const g = __cmwSteps().glide; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b }; })()');
+  const rec = await ev('(() => { const g = __cmwSteps().glide, k = __cmwSvFixQ().key; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b, fixKey: k && k.q[Math.round(__cmwSteps().x / 2 * 20)], keyPieces: window.__keyPieces || null }; })()');
   // (on the x1 page: a critical value of the frame's map in view, nearest the pane's centre, for the fold's page:
   // F'(z) = 0 by Newton's method from a SEED x SEED grid, F' and F'' by central differences)
   if (bites.findFold) {
@@ -111,7 +114,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   }
   // (the frame as drawn, once its fix-up is made, then with the fix-ups off: the glide stays frozen, each drawn again)
   const grab = `(() => { const c = document.getElementById('canvasL'); window.__imgs.push(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); return window.__imgs.length; })()`;
-  await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` });
+  // (fix 'motion': the frame drawn as a moving one, from the nearest twentieth's fix-up)
+  await ev(`__cmwSteps({ fix: 'motion' }), 1`); await sleep(300); await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` });
   await ev('window.__imgs = [], 1'); await ev(grab);
   await ev('__cmwSteps({ fix: false }), 1'); await sleep(300); await settled({ max: 180000, until: drawn }); await ev(grab);
   await ev('__cmwSteps({ fix: true }), 1');
@@ -294,6 +298,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
+  await settled({ max: 300000, until: `__cmwSvFixQ().keys >= ${KEYS}` });
   await ev(`(() => { const c = document.getElementById('canvasL'), g = c.getContext('2d'), R = window.__fr = { frames: [], done: false }, last = __cmwSteps().planes.length - 1;
     const tick = () => { const x = __cmwSteps().x; if (x >= ${FLIP_FROM}) R.frames.push(g.getImageData(0, 0, c.width, c.height).data);
       if (!__cmwSteps().moving && x >= last) { R.done = true; return; } requestAnimationFrame(tick); };

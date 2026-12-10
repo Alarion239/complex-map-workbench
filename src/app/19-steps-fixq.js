@@ -3,20 +3,26 @@
   // preimage grids') made ahead by the idle job. A frame in motion draws the nearest twentieth's fix-up, whose refined cells
   // are source triangles that the GPU maps under the frame's own u, so no frame waits for one and none is made in a frame: a
   // frame whose twentieth has none yet is drawn without, as before. A cell that fails the midpoint test, or has a corner
-  // without a finite image, is left whole (fixGen's motion). Only glides whose frames the whole plane's mesh alone draws
-  // (no plane src, no homography, not all at once: ζ alone, Γ alone). SV.fix 'motion' (a test hook's) draws a parked frame
-  // the same way, from the nearest twentieth's fix-up and not the exact one at its u.
-  const svFixQSpec = (b, q) => ({ mode: 1, hi: b, t: svPreT(q) });
+  // without a finite image, is left whole (fixGen's motion). Only glides whose frames the whole plane's mesh reads on
+  // plane z (no plane src, no homography): a step's (ζ alone, Γ alone) or an All at once span's. Each twentieth's cut also
+  // refines where the frame's sheet key, interpolated across a cell, strays from its points' own beside another sheet's
+  // (fixGen's key, svFixQKey). SV.fix 'motion' (a test hook's) draws a parked frame the same way, from the nearest
+  // twentieth's fix-up and not the exact one at its u.
+  // (the map of twentieth q of the glide whose frame's map is m: a step's (mode 1, plane hi) or an All at once span's
+  // (mode 3, planes a to b), at u = q / SV_RING_Q)
+  const svFixQSpec = (m, q) => (m.mode === 3 ? { mode: 3, a: m.a, b: m.b, t: svPreT(q), stepT: m.stepT || null } : { mode: 1, hi: m.hi, t: svPreT(q) });
+  // (its sheet key: a step's at u, a span's plane b's, as svCarryRegions keys their frames)
+  const svFixQKey = (spec) => (spec.mode === 3 ? svSheetKey(spec.b) : svSheetKeyAt(spec.hi, spec.t));
   const svFixQTolKey = () => (svFixKept ? svFixKept.t + '|' + Object.values(svFixKept.box).join(',') : 0);
-  // the whole plane's fix-up at twentieth q of glide b for the view kept now, or null
-  function carryFixQ(b, q) {
+  // the whole plane's fix-up at twentieth q of the glide of map m for the view kept now, or null
+  function carryFixQ(m, q) {
     const r = gpu.get(SV_ALL.id), f = r && r.fix['Q' + q];
-    return f && f.meshKey === r.meshKey && f.mapKey === mapKeyOf(svFixQSpec(b, q)) && f.tolKey === svFixQTolKey() ? f : null;
+    return f && f.meshKey === r.meshKey && f.mapKey === mapKeyOf(svFixQSpec(m, q)) && f.tolKey === svFixQTolKey() ? f : null;
   }
   // x's fix-up for a frame in motion under map (svCarryRegions'), or null; what it asked of is kept for svFixQHeld
   function svFixQFor(x, map, src) {
-    if (src || !SV.fix || !(svFixPx > 0) || x !== SV_ALL || map.mode !== 1) return null;
-    const q = SV.fixKey != null ? SV.fixKey : Math.round(map.t * SV_RING_Q), fx = carryFixQ(map.hi, q);
+    if (src || !SV.fix || !(svFixPx > 0) || x !== SV_ALL || (map.mode !== 1 && map.mode !== 3)) return null;
+    const q = SV.fixKey != null ? SV.fixKey : Math.round(map.t * SV_RING_Q), fx = carryFixQ(map, q);
     SV.fixQAsk = fx ? null : q;
     return fx;
   }
@@ -24,18 +30,21 @@
   const svFixQKeys = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q' && r.fix[k].meshKey === r.meshKey).length : 0; };
   const svFixQPieces = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q').reduce((n, k) => n + (r.fix[k].res ? r.fix[k].res.extra.length / 6 : 0), 0) : 0; };
   const svFixQHeld = () => SV.fix !== 'motion' || SV.fixQAsk == null;
+  // (a test hook's) what the key's part found in each twentieth's fix-up (fixKeyPlan: cells, ties, taken, pieces), by
+  // twentieth, and in the fix-up at rest
+  const svFixQKeyStats = () => { const r = gpu.get(SV_ALL.id); if (!r) return null; const q = {}; for (const k of Object.keys(r.fix)) if (k[0] === 'Q' && r.fix[k].res) q[k.slice(1)] = r.fix[k].res.key; return { q, rest: r.fix.SV && r.fix.SV.res ? r.fix.SV.res.key : null }; };
   // the next twentieth of glide g that the whole plane's mesh lacks the fix-up of, or null (the idle job's, svPreNext)
   function svFixQNext(g, q, src) {
     if (src || !SV.fix || !(svFixPx > 0) || !paneL) return null;
     const r = gpu.get(SV_ALL.id);
     if (!r || !r.mesh || !r.meshRes) return null;
-    const tolV = svFixTol();
-    return carryFixQ(g.b, q) ? null : { fixq: { b: g.b, q, tolV } };
+    const tolV = svFixTol(), m = g.all ? g.map : { mode: 1, hi: g.b };
+    return carryFixQ(m, q) ? null : { fixq: { m, q, tolV } };
   }
   // the job for n.fixq (svPreAhead's): a generator of the cut, and what it was made for, to check at its end
   function svFixQJob(n) {
-    const r = gpu.get(SV_ALL.id), spec = svFixQSpec(n.b, n.q);
-    return { key: null, fixq: { q: n.q, spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, n.tolV, true) };
+    const r = gpu.get(SV_ALL.id), spec = svFixQSpec(n.m, n.q), tolV = n.tolV && Object.assign({}, n.tolV, { key: svFixQKey(spec) });
+    return { key: null, fixq: { q: n.q, spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, tolV, true) };
   }
   // a finished job's fix-up res installed, if the mesh and the view are still those it was made for: the role's skip flags
   // (one buffer a role, as long as the mesh stands) and its pieces' mesh
