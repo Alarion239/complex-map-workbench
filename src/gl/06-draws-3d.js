@@ -902,8 +902,10 @@
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
     // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
     // copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for the fading copies drawn in full at every alpha
-    // (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0 for their full grid over COPY_FAINT_ALPHA
-    // (steps_land_copy_coarse_cmd) }
+    // (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0 for their full grid over COPY_FAINT_ALPHA;
+    // copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing the channels of id k % 7 + 1 (bit 0 red,
+    // 1 green, 2 blue) where it is the nearest copy, so that a frame shows which copy covers each pixel and none of their
+    // colour (steps_land_copy_coarse_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1198,7 +1200,11 @@
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            for (const [cp, i] of fading) drawCopy(cp, i, 'colour', kit, coarse);
+            fading.forEach(([cp, i], k) => {
+              if (dbg.copyFlat) { const id = (k % 7) + 1; gl.blendFunc(gl.ZERO, gl.ZERO); colorMask(id & 1, id & 2, id & 4, false); }
+              drawCopy(cp, i, 'colour', kit, coarse);
+            });
+            if (dbg.copyFlat) colorMask(...lay.cm);
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }
