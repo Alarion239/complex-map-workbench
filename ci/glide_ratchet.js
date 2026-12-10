@@ -191,6 +191,10 @@ async function measure(o) {
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
+        // (the idle job's work done before the jobs are held: a glide's twentieth fix-ups are made one after another and a
+        // glide draws only those made, so its counts would depend on how many had been; done: the job idle and the count of
+        // fix-ups unchanged for 3 s; a build without the hooks: no wait)
+        await B.until('(() => { const f = window.__cmwSvIdle, q = window.__cmwSvFixQ; if (!f) return true; const i = f(), k = q ? q().keys : 0, r = window.__rk; if (i.busy || i.mesh || !r || r.k !== k) { window.__rk = { k, t: performance.now() }; return false; } return performance.now() - r.t > 3000; })()', 240000, 250).catch(() => {});
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);

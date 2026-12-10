@@ -462,8 +462,10 @@
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
-  // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+  // each piece's edges by about that much; tolCell below). motion: the fix-up of a glide's twentieth (svFixQ*, 19-steps-fixq.js):
+  // the view's tolerance alone, a cell that fails the midpoint test or has a corner without a finite image is left whole,
+  // drawn by the frame as without a fix-up
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null, motion = false) {
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
@@ -629,7 +631,7 @@
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
-      if (nfin === 0) { flags[t] = 1; continue; } // entirely out of range: nothing to recover
+      if (nfin === 0) { if (!motion) flags[t] = 1; continue; } // entirely out of range: nothing to recover
       if (!bad) {
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
@@ -637,7 +639,7 @@
         // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
         if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
-      if (bad) {
+      if (bad && !motion) {
         flags[t] = 1;
         if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
         else flags[t] = 0;
@@ -705,7 +707,7 @@
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
-  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
+  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || k[0] === 'Q' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
   async function runFix() {
     if (!GLR.ok) return;
     // started during motion: try again once it is over (the token stays, so the job is not lost)
