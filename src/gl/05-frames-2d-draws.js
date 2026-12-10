@@ -439,21 +439,24 @@
     if (clock !== undefined) peelClock = clock > 0 ? clock : 0;
   }
   // the last layered frame's layers (n: 1 for the front layer alone), whether it moved and whether a fade is under way
-  // (fading: the caller asks for another frame)
-  const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0 });
+  // (fading: the caller asks for another frame); seen: the layers the occlusion queries last found drawn, asked: whether
+  // a frame's queries wait to be read (the tests read them)
+  const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0, seen: peelSeen, asked: !!peelQ });
   // the peel state, the layers the screen's frames have seen drawn and their pending occlusion queries, and the last
   // layered frame's record, the screen's: carryPeelSave() -> a copy, the queries taken from the frames that follow (they
   // count their own, from no layer seen), and carryPeelRestore(copy) puts it all back, deleting the queries those frames
-  // left. Frames drawn off-screen as moving or resting ones (the steps view's frames drawn ahead, its render-ahead probe
+  // left; when the context was lost and restored in between (ctxGen), the screen's queries belong to the lost one and
+  // would never answer, so the screen counts its layers again from none seen. Frames drawn off-screen as moving or resting ones (the steps view's frames drawn ahead, its render-ahead probe
   // and an export's, svOffscreen) are drawn between the two, so the screen's next frame goes on from its own last one
   function carryPeelSave() {
-    const k = { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ };
+    const k = { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ, gen: ctxGen };
     peelSeen = 0; peelQ = null;
     return k;
   }
   function carryPeelRestore(k) {
     if (peelQ) peelQ.forEach((q) => gl.deleteQuery(q));
-    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ } = k);
+    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved } = k);
+    if (k.gen === ctxGen) ({ peelSeen, peelQ } = k); else { peelSeen = 0; peelQ = null; }
   }
   function carryPeelFrames() {
     peelFrame++; peelNow += peelClock;

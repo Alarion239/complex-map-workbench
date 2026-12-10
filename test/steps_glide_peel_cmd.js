@@ -26,6 +26,8 @@
 // - a motion let go at the press's first moving frame (layer m + 1 fully in, as an arrival whose fade-in is done
 //   leaves it) and at its second (w 0.5, on the fixed clock), for Γ at opacity 0.85 and z⁶ at 0.5: the first frame at
 //   rest is that moving frame's picture to 1 level (the fade at rest starts from the moving frame's own composite);
+// - the context lost and restored between the peel state's save and its restore (GLR.carryPeelSave, carryPeelRestore):
+//   the screen's queries of the lost context are not put back, and the frame at rest after peels as before;
 // - at opacity 0.98, where the frame at rest peels 2: the moving frame peels 1, no pixel more than 6 levels apart (0.02
 //   of the pixel), and the first frames at rest after the switch are its picture.
 // Every pixel of the left pane is read. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views
@@ -231,5 +233,25 @@ await scene({ type: 'pown', params: { n: 6 } }, { cx: 0, cy: 0, s: 60 });
 need(await ev("(__cmwSet('alpha', 0.5), 1)"), 'opacity 0.5');
 await letGo('z⁶, u 0.5, x1, opacity 0.5, a motion let go with layer 4 fully in', 1, 3);
 await letGo('z⁶, u 0.5, x1, opacity 0.5, a motion let go mid-fade', 2, 3);
+// (the context lost and restored between the peel state's save and its restore, as it can be under an export: the
+// screen's queries belong to the lost context and would never answer, so it counts its layers again; the frames after it
+// peel as before)
+{
+  const name = 'z⁶, u 0.5, opacity 0.5, the context lost between the peel state\'s save and its restore';
+  await parked(0.5);
+  const before = need(await ev('__cmwSteps().layerN'), 'the layers before');
+  const r = info[name] = need(await ev(`await (async () => {
+    const x = GLR.gl.getExtension('WEBGL_lose_context'), c = GLR.gl.canvas, k = GLR.carryPeelSave();
+    const lost = new Promise((res) => c.addEventListener('webglcontextlost', res, { once: true }));
+    const back = new Promise((res) => c.addEventListener('webglcontextrestored', res, { once: true }));
+    x.loseContext(); await lost; x.restoreContext(); await back;
+    GLR.carryPeelRestore(k);
+    const s = GLR.carryLayerState();
+    return { savedAsked: !!k.peelQ, asked: s.asked, seen: s.seen };
+  })()`, 60000), 'the context lost and restored');
+  await parked(0.5);
+  r.after = need(await ev('(s => ({ n: s.layerN, moved: s.layerMoved }))(__cmwSteps())'), 'the frame at rest after');
+  ok(`${name}: the screen's queries of the lost context are not put back (none waits, none seen), and the frame at rest after peels ${before} layers as before`, r.savedAsked === true && r.asked === false && r.seen === 0 && r.after.n === before && r.after.moved === false, Object.assign({ before }, r));
+}
 need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
 return { pass: fails.length === 0, fails, info };
