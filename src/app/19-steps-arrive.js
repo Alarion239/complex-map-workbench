@@ -11,6 +11,12 @@
   // (GLR.layerDraw's mix): the frames of the glide's last stretch draw them from the layers too, in the one draw of the frames before
   // it. A frame that draws the plots itself draws them with the colour at 1, keeps that, and draws the same mix back over it.
   const SV_NOVALUE_FADE = 0.3;
+  // the ms before the glide or Play under way comes to rest on its plane, by its clock (svElapsed); Infinity where no end is
+  // known (a scrub, a swipe): the carried colour's layers fade back in over its last ms (GLR.carryLayers' left)
+  function svGlideLeft() {
+    const A = SV.anim || (SV.play && !SV.play.slide ? SV.play : null);
+    return A && A.ms > 0 ? Math.max(0, A.ms - svElapsed(A)) : Infinity;
+  }
   const SV_PLOTS_B = 'svPlotsB', SV_PLOTS_NOW = 'svPlotsNow', SV_PLOTS_NOW_B = 'svPlotsNowB';
   // (the key SV_PLOTS_B was kept under)
   let svPlotsKeyB = null;
