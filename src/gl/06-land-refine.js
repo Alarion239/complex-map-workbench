@@ -16,7 +16,7 @@
   // count, since the base passes take the frame's GPU time as the mesh grows (at Max they take nearly all of it: the
   // refinement then made the GPU fall behind, and each read of the levels waited for it)
   const rfMove = (N) => RF_MOVE * Math.min(1, (256 / Math.max(N - 1, 1)) * (256 / Math.max(N - 1, 1)));
-  let rfTimer = 0;
+  let rfTimer = 0, rfDue = 0;
   // a mesh entry's refinement objects (textures, read-back buffer and fence), freed with it (a dropped
   // mesh would leave them to the garbage collector, ~100 MB at Max)
   function rfFree(o) {
@@ -27,10 +27,15 @@
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
-  function rfLater() {
+  // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward
+  function rfLater(ms = 180) {
     frameRefining = true;
-    if (rfTimer || typeof setTimeout !== 'function') return;
-    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, 180);
+    if (typeof setTimeout !== 'function') return;
+    const due = performance.now() + ms;
+    if (rfTimer && rfDue <= due) return;
+    if (rfTimer) clearTimeout(rfTimer);
+    rfDue = due;
+    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
