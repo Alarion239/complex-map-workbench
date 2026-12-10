@@ -624,13 +624,13 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
     vec2 ${w} = z - vec2(${id}_h.x, 0.0), wm = ${w} - vec2(1.0, 0.0);
     float q = ${id}_h.y, K0 = ${id}_h.z;
     int N = int(ceil(abs(${w}.y))) + 10;
-    for (int k = 0; k < ${nh}; k++) { vec4 a = uChain[${s0.s} + k]; vec2 t = cmul(a.xy, cexp(-${w} * a.z)); ${S} += t; ${M} += cx_abs(t); }
+    for (int k = 0; k < ${nh}; k++) { vec4 a = uChain[${s0.s} + k]; vec2 t = cmul(a.xy, cx_exp0(-${w} * a.z)); ${S} += t; ${M} += cx_abs(t); }
     for (int m = 0; m < ${nc}; m++) {
       if (m >= N) break;
       for (int r = 0; r < ${nq}; r++) {
         vec2 b = uChain[${s0.s} + ${nh} + r].xy;
         if (b == vec2(0.0)) continue;
-        vec2 t = cmul(b, cexp(-${w} * log(K0 + float(r) + q * float(m)))); ${S} += t; ${M} += cx_abs(t);
+        vec2 t = cmul(b, cx_exp0(-${w} * log(K0 + float(r) + q * float(m)))); ${S} += t; ${M} += cx_abs(t);
       }
     }
     // the tails: X^{−w} (½ + Σ c_j P_j (q/X)^{2j−1}) per residue, and the poles X_0^{1−w} (B/(w − 1) − Σ b_r d_r E((1 − w) d_r))/q
@@ -648,7 +648,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
       vec2 br = vec2(0.0);
       for (int j = 5; j >= 0; j--) br = br * h2 + ${id}_c[j] * P[j];
       br = br * h + vec2(0.5, 0.0);
-      vec2 t = cmul(b, cmul(cexp(-${w} * log(X)), br)); ${S} += t; ${M} += cx_abs(t);
+      vec2 t = cmul(b, cmul(cx_exp0(-${w} * log(X)), br)); ${S} += t; ${M} += cx_abs(t);
       if (r > 0) {
         float y = float(r) / (2.0 * X0 + float(r)), y2 = y * y, d = 2.0 * y * (1.0 + y2 * (1.0 / 3.0 + y2 * (0.2 + y2 / 7.0)));
         vec2 u = -wm * d, E;
@@ -657,11 +657,11 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
         pole -= cmul(b, E) * d;
       }
     }
-    pole = cmul(pole, cexp(-${w} * log(X0))) * (X0 / q);
+    pole = cmul(pole, cx_exp0(-${w} * log(X0))) * (X0 / q);
     ${S} += pole; ${M} += cx_abs(pole);
     if (abs(${w}.y) > ${DIR_TMAX}.0) ${S} = ${NAN};
   } else {
-    for (int k = 0; k < ${nk}; k++) { vec4 q = uChain[${s0.s} + k]; vec2 t = cmul(q.xy, cexp(-z * q.z)); ${S} += t; ${M} += cx_abs(t); }
+    for (int k = 0; k < ${nk}; k++) { vec4 q = uChain[${s0.s} + k]; vec2 t = cmul(q.xy, cx_exp0(-z * q.z)); ${S} += t; ${M} += cx_abs(t); }
     float sp = z.x - ${id}_g.x;
     if (!(${id}_h.w * pow(${id}_h.z, -sp) / sp <= 1e-4 * cx_abs(${S}))) ${S} = ${NAN};
   }
@@ -1003,9 +1003,9 @@ vec2 cx_zetaEM(vec2 s) {
   int N = int(ceil(abs(s.y))) + 10;
   vec2 sum = vec2(0.0);
   bool tab = uLogK[0].x != 0.0;
-  for (int k = 1; k < max(200, uNoUnroll); k++) { if (k >= N) break; sum += cexp(-s * cx_lnk(k, tab)); }
+  for (int k = 1; k < max(200, uNoUnroll); k++) { if (k >= N) break; sum += cx_exp0(-s * cx_lnk(k, tab)); }
   float fN = float(N), lnN = log(fN);
-  vec2 Nms = cexp(-s * lnN);
+  vec2 Nms = cx_exp0(-s * lnN);
   sum += 0.5 * Nms + cdiv(Nms * fN, s - vec2(1.0, 0.0));
   vec2 Q = s / fN, bt = CX_EMC[0] * Q;
   for (int j = 1; j < 6; j++) {
@@ -1020,9 +1020,9 @@ vec2 cx_zetaEMd(vec2 s) {
   int N = int(ceil(abs(s.y))) + 10;
   vec2 sum = vec2(0.0);
   bool tab = uLogK[0].x != 0.0;
-  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cexp(-s * lk) * lk; }
+  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cx_exp0(-s * lk) * lk; }
   float fN = float(N), lnN = log(fN);
-  vec2 Nms = cexp(-s * lnN), r = cinv(s - vec2(1.0, 0.0));
+  vec2 Nms = cx_exp0(-s * lnN), r = cinv(s - vec2(1.0, 0.0));
   sum -= 0.5 * lnN * Nms + cmul(Nms * fN, r * lnN + cmul(r, r));
   vec2 Q = s / fN, R = vec2(1.0 / fN, 0.0), bt = CX_EMC[0] * (R - lnN * Q);
   for (int j = 1; j < 6; j++) {

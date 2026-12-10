@@ -415,7 +415,11 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument);
   // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
   //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
-  //   without it 0 below -104, where e^{Re z} is under float32's resolution, the same text cexp always had
+  //   without it 0 below -104, where e^{Re z} is under float32's resolution, the same text cexp always had;
+  // - cx_exp0(z): e^z as cexp without CX_KEEP, for a series' terms (ζ, ζ′, a Dirichlet series): a stand-in raises a
+  //   term under the floor to 1e-35, by an unbounded factor, and a sum of stand-ins under the floor weighs them
+  //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
+  //   limit: its terms are cexp's (#3347)
   const KEEP_FNS = `#ifdef CX_KEEP
 #define CX_KEEP_BAND 1e-33
 #define CX_KEEP_LN_FLOOR -80.590478
@@ -437,6 +441,12 @@ vec2 cx_keepexp(vec2 z) {
 #define CX_EXP_LOW -104.0
 #define CX_EXP_UNDER vec2(0.0)
 #endif
+vec2 cx_exp0(vec2 z) {
+  if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
+  float e = exp(z.x);
+  if (z.y == 0.0) return vec2(e, 0.0);
+  return vec2(e * cx_cos(z.y), e * cx_sin(z.y));
+}
 vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
 #ifdef CX_KEEP
   if (cx_keepout(w, z)) return cx_keepat(w, s * log(cx_abs(z)), t);
