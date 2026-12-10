@@ -121,10 +121,24 @@
     }
     svRingSizes.set(key, m);
   }
-  function svRingFor(pane, map, src = 0) {
+  // the steps view's frame at rest of map on plane b found none of the live carried mesh's programs, nor an earlier
+  // version's, to draw: on a plane with no inverse paths, whose frame at rest the carried mesh is (not the inverse
+  // pass), svCarryBare keeps map's key, when it was first found so, and cz, whether the frame's carry style draws the
+  // Cauchy variants (its Cauchy data usable, as carryState's choice: GLR.cauchyUsable); made again when the map or cz
+  // changes, so the wait (smCarryLinking, which asks about the current style's programs) starts afresh for them;
+  // svCarryBareDrop forgets it
+  let svCarryBare = null;
+  function svCarryBareAt(map, b, carry) {
+    if (svInvPaths(b, null, 'flat', { r: null })) return;
+    const k = mapKeyOf(map), cz = GLR.cauchyUsable(carry && carry.cauchy);
+    if (!svCarryBare || svCarryBare.k !== k || svCarryBare.cz !== cz) svCarryBare = { k, t: performance.now(), cz };
+  }
+  function svCarryBareDrop() { svCarryBare = null; }
+  function svRingFor(pane, map, src = 0, rest = false) {
     // (parked: a map at rest whose pre-mapped meshes refine the whole plane's mesh; with no inverse plan it has none,
-    // smNeed; SV.restPre, a test hook's, parks it anyway)
-    const parked = !map.mode && (SV.restPre > 0 || !!smKeyOf(map));
+    // smNeed, but the pane's own frame at rest (rest) while the carried mesh's programs link (smCarryLinking) has the
+    // plain ring take the stand-in, as the polar ring has none; SV.restPre, a test hook's, parks it anyway)
+    const parked = !map.mode && (SV.restPre > 0 || !!smKeyOf(map) || (rest && smCarryLinking(map)));
     const g = svBetween(), v = pane.view, q = Math.round(g.u * SV_RING_Q), sk = svRingKey(g, q, v, pane.w, pane.h, src), key = sk + '|' + (map.mode || 0) + '|' + parked;
     if (svRingMemo && svRingMemo.key === key) return svRingMemo.ring;
     let m = svRingSizes.get(sk);

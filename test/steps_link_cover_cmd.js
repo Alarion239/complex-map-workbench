@@ -8,7 +8,8 @@
 //   (GLR.pendingLinks), and a mesh ended on its work budget (__cmwSphere(): partial, budgetWhy 'work');
 // - the held frame leaves at most COVER_BARE pixels bare (saturation SAT or less: the paper) where the frame once linked
 //   (GLR.holdLinks(false)) has colour (with the mesh's pending leaves drawn only within 2 px of their chord: about 1600,
-//   along an arc of the pane's lower third).
+//   along an arc of the pane's lower third). The held frame is pending, so it draws the "Compiling…" corner note
+//   (__cmwCompileBox): its box is no part of the plane and is left out.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in a phone shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -47,7 +48,11 @@ info.held = await ev(`({ links: GLR.pendingLinks, rest: __cmwSteps().rest, meshe
 ok('control: the held frame is drawn from the meshes, the chain\'s programs still linking', info.held.links > 0 && !!info.held.rest && info.held.rest.path === 'mesh', info.held);
 ok(`control: a linking mesh ended on its work budget`, info.held.meshes.some((m) => m.why === 'linking' && m.partial && m.budgetWhy === 'work'), info.held.meshes);
 const keep = (tag) => ev(`(() => { const c = document.getElementById('canvasL'); window.__slc = window.__slc || {}; window.__slc[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return [c.width, c.height]; })()`);
+// (the compiling note's box in the canvas's px, a little wider for its outline, or null: drawn on the pane's last
+// frame, its time that frame's)
+const noteBox = () => ev(`(() => { const b = __cmwCompileBox(), s = __cmwPaneStatus('L'), c = document.getElementById('canvasL'), k = c.width / c.getBoundingClientRect().width; return b && s && b.t === s.t ? [k * (b.x - 2), k * (b.y - 2), k * (b.x + b.w + 2), k * (b.y + b.h + 2)] : null; })()`);
 info.size = await keep('held');
+info.note = await noteBox();
 await ev('GLR.holdLinks(false); 1');
 await POLL('!GLR.pendingLinks && !GLR.frameStatus().pending', 60000);
 await ev(`(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1; })()`);
@@ -55,7 +60,8 @@ await keep('linked');
 // (the held frame's bare pixels where the linked frame has colour, by third of the pane's height)
 info.bare = await ev(`(() => { const A = window.__slc.held, B = window.__slc.linked, [W, H] = ${JSON.stringify(info.size)}, rows = [0, 0, 0]; let n = 0;
   const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (sat(B, i) && !sat(A, i)) { n++; rows[Math.min(2, Math.floor(3 * y / H))]++; } }
+  const note = ${JSON.stringify(info.note)}, inNote = (x, y) => !!note && x >= note[0] && x <= note[2] && y >= note[1] && y <= note[3];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (!inNote(x, y) && sat(B, i) && !sat(A, i)) { n++; rows[Math.min(2, Math.floor(3 * y / H))]++; } }
   return { n, rows }; })()`);
 ok(`zoomed out ${ZOOM_NOTCHES} notches while linking: the held frame leaves at most ${COVER_BARE} px bare where the linked frame has colour`, info.bare.n <= COVER_BARE, info.bare);
 return { pass: fails.length === 0, fails, info };

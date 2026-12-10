@@ -7,7 +7,7 @@
 // (d) each glide keeps the glide's place (x) at each frame whose place moved, to 0.001, so a NEWT glide's stage per frame
 //     reads from it (#3101), and the scene dh is the Douady–Hubbard map's glide (steps_glide_warm's), Everywhere on the Plane.
 // Run: node test/t_glide_perf_frames.js
-const { perFrame } = require('../tools/glide_perf.js');
+const { perFrame, SC, RUNS } = require('../tools/glide_perf.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
@@ -37,7 +37,6 @@ check('(c) a build without the log: reads null', out[1].reads === null, out[1]);
 check('(c) no reading: an empty list', Array.isArray(out[2].reads) && out[2].reads.length === 0, out[2]);
 // (d)
 check('(d) the place at each shown frame, to 0.001', JSON.stringify(out[0].xs) === '[0.012,0.25,0.5,1]' && JSON.stringify(out[1].xs) === '[0.5,1]' && out[2].xs.length === 0, out.map((g) => g.xs));
-const { SC, RUNS } = require('../tools/glide_perf.js');
 check('(d) the scene dh: the Douady–Hubbard map, N 64, Everywhere on the Plane', !!RUNS.dh && RUNS.dh.join() === 'dh,plane,all' && SC.dh && SC.dh.steps.length === 1 && SC.dh.steps[0].type === 'dh' && SC.dh.steps[0].params.N === 64, RUNS.dh);
 
 console.log(`t_glide_perf_frames: ${checks} checks, ${failed} failed`);
