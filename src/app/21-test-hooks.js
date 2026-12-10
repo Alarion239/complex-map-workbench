@@ -1140,6 +1140,34 @@
   /** @type {any} */ (window).__cmwSvKeySpan = (a, b, u, stepT = null, raw = false) => { const span = { a, stepT }, k = svSheetKey(b), P = svPoleTracks(b, k.win, 0, span); svPoleMake(P, Infinity, raw ? 'frame' : null); let sing = null; const r = invSpanPath(SV_ALL, 0, a, b, u, stepT, (h) => (sing = svSheetKeySpanAt(span, b, u, h))); return { path: r.path, reason: r.reason || null, sing: sing && sing.map((p) => [p.re, p.im, Inverse.keyW(p), Inverse.keyR(p)]), tracks: svTracksAt(P.tr, u).map((p) => [p.re, p.im]) }; };
   // (scratch #3415: the front model of the glide's key into plane b at t, every fading point's radius factor set to f)
   /** @type {any} */ (window).__cmwSvFront = (b, t, f) => { const k = svSheetKeyAt(b, t), P = svPoleTracks(b, svSheetKey(b).win), G = P.Ft(t); const pts = (k.sing || []).map((p) => (p.r !== undefined ? Object.assign(C(p.re, p.im), { r: f, m: p.m }) : p)); const fits = svFrontFits(G, k, pts); return { win: k.win, R: k.R, rs: k.rs, fits: fits && fits.map((j) => ({ q: [j.q.re, j.q.im], r: j.r, D0: j.D0, a: j.f.a, m: j.f.m, b: [j.f.b.re, j.f.b.im], L: j.L })) }; };
+  // (scratch #3415: the preimages z of w under the glide's map into plane b at t, found by Newton from a seed grid over
+  // the key's window three times wide and rings about its points, each with its key D at every radius factor of rs
+  // given to the fading points: {z: [re, im], d: [|z - p| per point], D: [per r]}; and the winner's index per r)
+  /** @type {any} */ (window).__cmwSvPre = (b, t, wre, wim, rs_) => {
+    const k = svSheetKeyAt(b, t), P = svPoleTracks(b, svSheetKey(b).win), G = P.Ft(t), w = C(wre, wim), win = k.win;
+    const cx = (win.x0 + win.x1) / 2, cy = (win.y0 + win.y1) / 2, hw = 1.5 * (win.x1 - win.x0), hh = 1.5 * (win.y1 - win.y0);
+    const seeds = [];
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) seeds.push(C(cx - hw + (2 * hw * i) / 40, cy - hh + (2 * hh * j) / 40));
+    for (const p of k.sing || []) for (const rad of [1e-3, 1e-2, 0.05, 0.2, 0.5]) for (let a = 0; a < 16; a++) seeds.push(C(p.re + rad * Math.cos(a * Math.PI / 8), p.im + rad * Math.sin(a * Math.PI / 8)));
+    const roots = [];
+    for (let z of seeds) {
+      let ok = false;
+      try {
+        for (let it = 0; it < 60; it++) {
+          const f = CX.sub(G(z), w), h = 1e-7 * (1 + CX.abs(z)), df = CX.div(CX.sub(G(CX.add(z, C(h, 0))), G(z)), C(h, 0));
+          const dz = CX.div(f, df);
+          if (!CX.isFin(dz)) break;
+          z = CX.sub(z, dz);
+          if (CX.abs(dz) < 1e-12 * (1 + CX.abs(z))) { ok = CX.abs(CX.sub(G(z), w)) < 1e-8 * (1 + CX.abs(w)); break; }
+        }
+      } catch (e) { ok = false; }
+      if (ok && !roots.some((q) => CX.abs(CX.sub(q, z)) < 1e-6 * (1 + CX.abs(z)))) roots.push(z);
+    }
+    const fade = (k.sing || []).filter((p) => p.r !== undefined);
+    const out = roots.map((z) => ({ z: [z.re, z.im], d: (k.sing || []).map((p) => CX.abs(CX.sub(z, p))), D: rs_.map((r) => Inverse.sheetKey(Object.assign({}, k, { sing: (k.sing || []).map((p) => (p.r !== undefined ? Object.assign(C(p.re, p.im), { r }) : p)) }), z)) }));
+    const win_ = rs_.map((_, i) => { let best = -1; out.forEach((o, j) => { if (best < 0 || o.D[i] < out[best].D[i]) best = j; }); return best; });
+    return { rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyR(p)]), fading: fade.length, roots: out, winner: win_ };
+  };
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p), Inverse.keyR(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed}: its pole tracks' next step of t (whole: made whole first) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone(); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)
