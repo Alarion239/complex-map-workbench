@@ -7,7 +7,18 @@
   // (no plane src, no homography, not all at once: ζ alone, Γ alone). SV.fix 'motion' (a test hook's) draws a parked frame
   // the same way, from the nearest twentieth's fix-up and not the exact one at its u.
   const svFixQSpec = (b, q) => ({ mode: 1, hi: b, t: svPreT(q) });
-  const svFixQTolKey = () => (svFixKept ? svFixKept.t + '|' + Object.values(svFixKept.box).join(',') : 0);
+  // the twentieths' tolerance (fixGen's tolV): SV_FIX_PX_MOTION px nominal (the rest fix-up's SV_FIX_PX is 0.5; the octave
+  // rounding makes either 0.5 to 1 times that many device px), and the pane's own box (a few px over), not the rest fix-up's
+  // 1.25 times it, which keeps the rest fix-up over a pan: a glide does not move the view, and a pan makes the twentieths
+  // again in the idle job. 0.6 is the most that holds the rows at the quiet places, Γ x4 at u 0.9 (64 px from the finer frame; 518
+  // at 0.7, which draws no fix-up there) and Γ x1 at u 0.1 (101 px; 409 at 0.85); 1 px does not, and costs those places their fix-up
+  const SV_FIX_PX_MOTION = 0.6, SV_FIX_QBOX = 4;
+  function svFixQTol() {
+    if (!(svFixPx > 0) || !paneL) return null;
+    const v = paneL.view, hw = 0.5 * paneL.w / v.s + SV_FIX_QBOX / v.s, hh = 0.5 * paneL.h / v.s + SV_FIX_QBOX / v.s;
+    return { t: SV_FIX_PX_MOTION / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), box: { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh } };
+  }
+  const svFixQTolKey = () => { const k = svFixQTol(); return k ? k.t + '|' + Object.values(k.box).join(',') : 0; };
   // the whole plane's fix-up at twentieth q of glide b for the view kept now, or null
   function carryFixQ(b, q) {
     const r = gpu.get(SV_ALL.id), f = r && r.fix['Q' + q];
@@ -29,7 +40,7 @@
     if (src || !SV.fix || !(svFixPx > 0) || !paneL) return null;
     const r = gpu.get(SV_ALL.id);
     if (!r || !r.mesh || !r.meshRes) return null;
-    const tolV = svFixTol();
+    const tolV = svFixQTol();
     return carryFixQ(g.b, q) ? null : { fixq: { b: g.b, q, tolV } };
   }
   // the job for n.fixq (svPreAhead's): a generator of the cut, and what it was made for, to check at its end

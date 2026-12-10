@@ -8,15 +8,16 @@
 //   apart(a, b): the pixels more than APART levels apart (largest channel) between two kept frames, and how many lie in
 //   each third of the pane; extra(a, b, c, d): those apart between a and b that are not between c and d;
 //   hold(u): the thread held at u, in glide 1; set(options): __cmwSteps(options);
-// - fixqShards({ ..., tag, step, centre, s0, scales, us, judged, max }) -> { fails, info }: the saved page is one step of
+// - fixqShards({ ..., tag, step, centre, s0, scales, us, judged }) -> { fails, info }: the saved page is one step of
 //   `step` alone, coloured from w1 (T 1), Everywhere, the Plane, opacity 1, srcView s0 times each scale of `scales`, `size` ([w, h], 1440 x 900 without).
 //   Each frame is held at u. The frame as in motion is fix 'motion': a parked frame drawn from the carried meshes with the
 //   nearest twentieth's fix-up, as a glide's frame is. The reference is the frame at meshScale MESH_SCALE (the carried
 //   meshes' cells that many times finer, no fix-up). The count is of the pixels more than APART levels apart (largest
-//   channel). judged[f] lists the u of scale f whose count must be at most max; the others are kept in info.
-//   max is at least twice the noise of the reference: the frames at meshScale 4 and 8 differ by NOISE_MAX at most at
-//   each judged place (a control), so a count under max is the frame as in motion within the picture, not a reference's
-//   wobble. Controls: each frame is drawn from the carried meshes (the glide's record's path 'mesh'), reads still, and
+//   channel). judged[f] lists the u of scale f whose count must be at most BOUND_NOISE times the place's noise
+//   and BOUND_PX; the others are kept in info. The noise is what the frames at meshScale 4 and 8 differ by there: the
+//   reference's own error is about that (it is 4/3 of it from the picture, the error falling with the square of the cells'
+//   size), so a count under twice it is the frame as in motion within the picture, not a reference's wobble. A control
+//   holds the noise to NOISE_MAX at each judged place, so no place's bound is loose. Controls: each frame is drawn from the carried meshes (the glide's record's path 'mesh'), reads still, and
 //   the frame had the twentieth's fix-up it asked for (__cmwSvFixQ().held). info[at] also has the held frame's count
 //   (fix true, the exact fix-up at the thread's place). versus[f] lists the u of scale f at which the frame in motion is
 //   no further from the held frame than the frame with no fix-up (fix false) is, by VERSUS of that and VERSUS_PX pixels
@@ -24,7 +25,7 @@
 //   the places that are not judged.
 // (the idle job's wait: the carried meshes at meshScale 8, at x4, take over two minutes to make on llvmpipe)
 const WAIT_MS = 480000;
-const APART = 40, MESH_SCALE = 4, NOISE_MAX = 750, VERSUS = 0.25, VERSUS_PX = 300;
+const APART = 40, MESH_SCALE = 4, NOISE_MAX = 750, BOUND_NOISE = 2, BOUND_PX = 300, VERSUS = 0.25, VERSUS_PX = 300;
 const fixqKit = (c) => {
   const { fs, path, DIR, ev, settled, sleep } = c;
   const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -114,7 +115,7 @@ const fixqShards = async (c0) => {
       ok(`${at}: control: the frame is drawn from the carried meshes, at both sizes`, path1 === 'mesh' && path4 === 'mesh', { path1, path4 });
       ok(`${at}: control: the frames read still`, s1 && s2 && s4, { s1, s2, s4 });
       ok(`${at}: control: the frame in motion has the twentieth's fix-up it asked for`, held === true, { held });
-      if (judged) ok(`${at}: at most ${c.max} pixels more than ${APART} levels from the frame drawn ${MESH_SCALE} times finer`, r.n != null && r.n <= c.max, r);
+      if (judged) ok(`${at}: at most ${BOUND_NOISE} times the noise and ${BOUND_PX} pixels more than ${APART} levels from the frame drawn ${MESH_SCALE} times finer`, r.n != null && r.noise != null && r.n <= BOUND_NOISE * r.noise + BOUND_PX, r);
     }
   }
   return { fails, info };
