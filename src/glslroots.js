@@ -419,7 +419,9 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   // - cx_exp0(z): e^z as cexp without CX_KEEP, for a series' terms (ζ, ζ′, a Dirichlet series): a stand-in raises a
   //   term under the floor to 1e-35, by an unbounded factor, and a sum of stand-ins under the floor weighs them
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
-  //   limit: its terms are cexp's (#3347)
+  //   limit: its terms are cexp's (#3347). ζ′ (cx_zetaEMd), whose leading term is ln 2 2^-s, sums 2^σ ζ′, every term
+  //   within ln k of 1 and its sum about ln 2, and takes it back by cexp(-σ ln 2) (CX_LN2): one exponential, which a
+  //   colour program keeps, so that ζ′'s argument holds past where ln 2 2^-s flushes in float32, σ about 125 (#3403)
   const KEEP_FNS = `#ifdef CX_KEEP
 #define CX_KEEP_BAND 1e-33
 #define CX_KEEP_LN_FLOOR -80.590478
@@ -441,6 +443,7 @@ vec2 cx_keepexp(vec2 z) {
 #define CX_EXP_LOW -104.0
 #define CX_EXP_UNDER vec2(0.0)
 #endif
+const float CX_LN2 = 0.6931471805599453;
 vec2 cx_exp0(vec2 z) {
   if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
   float e = exp(z.x);
