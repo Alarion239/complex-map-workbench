@@ -29,12 +29,13 @@
   let carryStillKey = null, carryStillT = 0;
   const carryRfStats = { passes: 0, trace: null, pending: false };
   // (true once the frame's carried state, key, has stood CARRY_STILL_MS; else a redraw is asked for: while moving, soon;
-  // still, when the wait is over, so the still frame is not drawn again before it can be refined)
+  // still, when the wait is over, so the still frame is not drawn again before it can be refined: the redraw the
+  // motion's frames asked for, sooner, is dropped)
   function carryStill(key, rf) {
     const now = performance.now();
     if (key !== carryStillKey) { carryStillKey = key; carryStillT = now; }
     if (rf.motion) { rfLater(); return false; }
-    if (now - carryStillT < CARRY_STILL_MS) { rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1); return false; }
+    if (now - carryStillT < CARRY_STILL_MS) { rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1, true); return false; }
     return true;
   }
   // grid o (N points a side; polar: a patch, null the box's) of the carried frame st, in the carried state held (its key

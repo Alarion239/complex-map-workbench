@@ -27,12 +27,13 @@
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
-  // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward
-  function rfLater(ms = 180) {
+  // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
+  // that time, the one asked for before dropped (a still carried frame's wait, carryStill)
+  function rfLater(ms = 180, exact = false) {
     frameRefining = true;
     if (typeof setTimeout !== 'function') return;
     const due = performance.now() + ms;
-    if (rfTimer && rfDue <= due) return;
+    if (rfTimer && rfDue <= due && !exact) return;
     if (rfTimer) clearTimeout(rfTimer);
     rfDue = due;
     rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
