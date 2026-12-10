@@ -270,12 +270,14 @@
   // name, captionTex (an edited caption), capInImage, view, alive}. -> {svg, W, H, boxes, lines, glyphs, meta,
   // captionTex, name, view, Wtex, ...} or null when cancelled
   // a pass that met a range of MathJax's STIX2 font not yet loaded (XD.waits, 01-composer.js) is built again
-  // once the ranges are in, at most 8 passes (a range that cannot load: its formulas print as their TeX source)
+  // once the ranges are in, at most 8 passes (a range that cannot load: its formulas have no box, or are a system font's
+  // <text>); the figure's fontFallback lists the words of the last pass's, for the export dialog to say which may print blank
   async function build(opts) {
     for (let pass = 0; ; pass++) {
-      XD.waits = [];
+      XD.waits = []; XD.fallbacks = [];
       const fig = await buildOnce(opts);
-      if (!fig || !XD.waits.length || pass >= 7) return fig;
+      if (!fig) return fig;
+      if (!XD.waits.length || pass >= 7) { fig.fontFallback = XD.fallbackWords(); return fig; }
       await Promise.all(XD.waits.map((p) => p.catch(() => {})));
       if (opts && opts.alive && !opts.alive()) return null;
     }
@@ -309,7 +311,7 @@
     else if (view === 'svPaths') body = await figPaths(Object.assign({}, o, { sv: A.svPathsFig() }), P, W, T);
     else if (view === 'phase') body = await figPhase(o, P, W, T);
     else if (view === 'land') body = await figLand(o, P, W, T);
-    if (!body) body = await figXY(o, P, W, T, view);
+    if (!body) body = await figPlane(o, P, W, T, view);
     if (!body || (o.alive && !o.alive())) return null;
     const autoCap = polish(using(lang, () => { const cp = A.capParts(); return displayF(captionFor(o, view, body), cp, view === 'land' && !!cp.sheets); }), lang);
     const shortCap = polish(using(lang, () => shortFor(view, body)), lang);

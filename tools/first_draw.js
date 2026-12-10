@@ -4,7 +4,7 @@
 // first picture other than shader work, a cold pass (a fresh profile) and a warm one (the same profile again), per
 // round, in Chrome as test/regress/perf/cdp.js launches it (its flags).
 //
-//   node tools/first_draw.js [--dist DIR] [--page test|pub] [--rounds N] [--clear-metal-cache] [--out FILE]
+//   node tools/first_draw.js [--dist DIR] [--page test|pub] [--rounds N] [--clear-metal-cache] [--links] [--out FILE]
 //
 // --dist                this build (default the checkout's dist/)
 // --page                test: dist/test.html?glprof&view=steps, the page of #3065's first-visit row, so its first
@@ -14,6 +14,13 @@
 // --rounds N            cold-and-warm pairs, each on its own fresh profile (default 3)
 // --clear-metal-cache   (macOS) empty Chrome's Metal caches before each cold pass; on Linux, lavapipe's shader cache is
 //                       put in the round's profile folder (MESA_SHADER_CACHE_DIR), so its cold pass is cold too
+// --links               (test page) also every call that can wait on a shader's compile or a program's link
+//                       (compileShader, linkProgram, getShaderParameter, getProgramParameter and their logs,
+//                       getUniformLocation, getAttribLocation, useProgram) up to the left pane's first frame: its
+//                       time, its own wait, the parameter it reads (LINK_STATUS, COMPLETION_STATUS_KHR, ...), the
+//                       GPU layer's functions that made it (the call stack's first four) and the program's shaders
+//                       (their sizes and first uniforms); then the waits summed by call site and parameter, and by
+//                       program, over 1 ms (#3079)
 // --out FILE            the passes as JSON (default .ci/first_draw.json)
 //
 // Per pass, in ms from navigation:
@@ -47,26 +54,61 @@ const PAGE = opt('page', 'test');
 const ROUNDS = Math.max(1, +opt('rounds', '3') || 1);
 const OUT = path.resolve(opt('out', path.join(ROOT, '.ci', 'first_draw.json')));
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
+const LINKS = argv.includes('--links');
 const DRAW_MS = 180000;
 if (!['test', 'pub'].includes(PAGE)) { console.error('[first_draw] --page is test or pub'); process.exit(2); }
 
 // the page's side, from its first script on: getContext('webgl2'), the canvas size setters and every WebGL2 method
-// timed until the first draw call; long tasks; on the test page, a 50 ms poll of the left pane's first frame
-const INJECT = `(() => {
-  const T = window.__fd = { first: null, firstName: '', firstMs: 0, gl: 0, comp: 0, calls: 0, ctx: [], size: [], lt: [], paneL: null };
+// timed until the first draw call; long tasks; on the test page, a 50 ms poll of the left pane's first frame; with
+// --links, the calls that can wait on a compile or a link until that frame (T.links: [call, parameter, at, ms, site,
+// program])
+const INJECT = (links) => `(() => {
+  const T = window.__fd = { first: null, firstName: '', firstMs: 0, gl: 0, comp: 0, calls: 0, ctx: [], size: [], lt: [], paneL: null, links: [] };
   const COMP = /^(compileShader|linkProgram|getProgramParameter|getShaderParameter|getProgramInfoLog|getShaderInfoLog|useProgram)$/;
+  const LINK = /^(compileShader|linkProgram|getProgramParameter|getShaderParameter|getProgramInfoLog|getShaderInfoLog|getUniformLocation|getAttribLocation|useProgram)$/;
   const DRAW = /^draw(Arrays|Elements)/;
+  const PNAME = { 0x8B81: 'COMPILE_STATUS', 0x8B82: 'LINK_STATUS', 0x91B1: 'COMPLETION_STATUS_KHR', 0x8B4F: 'SHADER_TYPE', 0x8B80: 'DELETE_STATUS', 0x8B86: 'ACTIVE_UNIFORMS', 0x8B89: 'ACTIVE_ATTRIBUTES' };
+  const O = {}, tags = new WeakMap();
+  // (a program's tag: its shaders' sizes and the fragment shader's first three uniforms, read with the methods unwrapped)
+  const tagOf = (g, p) => {
+    if (!p || typeof p !== 'object') return '';
+    if (tags.has(p)) return tags.get(p);
+    let t = '';
+    try {
+      const sh = O.getAttachedShaders.call(g, p) || [], src = sh.map((s) => O.getShaderSource.call(g, s) || '');
+      const fs = src.find((x) => !/gl_Position/.test(x)) || '', vs = src.find((x) => /gl_Position/.test(x)) || '';
+      const u = [...fs.matchAll(/uniform\\s+\\w+\\s+\\w+\\s+(\\w+)|uniform\\s+\\w+\\s+(\\w+)/g)].slice(0, 3).map((m) => m[1] || m[2]);
+      t = 'vs ' + Math.round(vs.length / 1000) + 'k fs ' + Math.round(fs.length / 1000) + 'k ' + u.join(',');
+    } catch (e) { t = '?'; }
+    if (t && t !== '?') tags.set(p, t);
+    return t;
+  };
+  const site = () => {
+    const names = [];
+    for (const l of (new Error().stack || '').split('\\n').slice(3, 16)) {
+      const m = /at (?:[\\w$]+\\.)*([\\w$]+) \\(/.exec(l);
+      if (!m || LINK.test(m[1]) || names.includes(m[1])) continue;
+      names.push(m[1]);
+      if (names.length === 4) break;
+    }
+    return names.join('<');
+  };
   try {
     const P = WebGL2RenderingContext.prototype;
     for (const k of Object.getOwnPropertyNames(P)) {
       const d = Object.getOwnPropertyDescriptor(P, k);
       if (!d || typeof d.value !== 'function' || k === 'constructor') continue;
-      const f = d.value, c = COMP.test(k), dr = DRAW.test(k);
+      const f = O[k] = d.value, c = COMP.test(k), dr = DRAW.test(k), ln = ${links ? 'true' : 'false'} && LINK.test(k);
       P[k] = function (...a) {
         const t = performance.now();
         try { return f.apply(this, a); } finally {
           const dt = performance.now() - t;
           if (T.first === null) { T.calls++; if (c) T.comp += dt; else T.gl += dt; if (dr) { T.first = t; T.firstName = k; T.firstMs = dt; } }
+          if (ln && T.paneL === null) {
+            const pn = /Parameter$/.test(k) ? (PNAME[a[1]] || '0x' + Number(a[1]).toString(16)) : '';
+            const prog = /Shader/.test(k) ? '' : tagOf(this, a[0]);
+            T.links.push([k, pn, Math.round(t), +dt.toFixed(2), site(), prog]);
+          }
         }
       };
     }
@@ -146,7 +188,7 @@ function traceOf(events, url, firstAt) {
 }
 
 async function pass(base, file, profile, label) {
-  const B = await launch({ cache: profile, inject: INJECT });
+  const B = await launch({ cache: profile, inject: INJECT(LINKS) });
   const r = { label };
   try {
     const events = [];
@@ -175,6 +217,7 @@ async function pass(base, file, profile, label) {
     r.gl = { calls: fd.calls, ms: Math.round(fd.gl), compileLink: Math.round(fd.comp) };
     r.getContext = fd.ctx; r.sizeSet = fd.size; r.long = fd.lt.filter((x) => x[0] <= fd.first).map((x) => [x[0], Math.round(Math.min(x[1], fd.first - x[0]))]);
     if (PAGE === 'test') r.paneL = fd.paneL;
+    if (LINKS) r.links = fd.links;
     if (tr) {
       Object.assign(r, { script: tr.script, lazyCompile: tr.lazyCompile, init: tr.init, frame: tr.frame, layout: tr.layout, gc: tr.gc });
       r.cpu = cpuTop(prof, tr.origin, tr.until);
@@ -207,6 +250,19 @@ const COLS = [
   ['GC before the draw (MinorGC, MajorGC)', (r) => r.gc],
   ['long tasks before the draw', (r) => Math.round(r.long.reduce((s, x) => s + x[1], 0))],
 ];
+// --links: the waits up to the left pane's first frame, summed by call site, call and parameter, and by program, over 1 ms
+function printLinks(L, paneL) {
+  const total = L.reduce((s, x) => s + x[3], 0);
+  console.log(`  links up to the first frame (${paneL} ms): ${L.length} calls, ${Math.round(total)} ms`);
+  const group = (key) => {
+    const m = new Map();
+    for (const x of L) { const k = key(x), e = m.get(k) || { n: 0, ms: 0, max: 0 }; e.n++; e.ms += x[3]; e.max = Math.max(e.max, x[3]); m.set(k, e); }
+    return [...m].filter(([, e]) => e.ms >= 1).sort((a, b) => b[1].ms - a[1].ms);
+  };
+  for (const [k, e] of group((x) => `${x[0]}${x[1] ? ' ' + x[1] : ''} at ${x[4]}`).slice(0, 12)) console.log(`    ${String(Math.round(e.ms)).padStart(6)} ms ${String(e.n).padStart(4)}x (max ${Math.round(e.max)})  ${k}`);
+  console.log('   by program:');
+  for (const [k, e] of group((x) => x[5] || '(shader calls)').slice(0, 10)) console.log(`    ${String(Math.round(e.ms)).padStart(6)} ms ${String(e.n).padStart(4)}x (max ${Math.round(e.max)})  ${k}`);
+}
 const median = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
 
 (async () => {
@@ -233,6 +289,7 @@ const median = (xs) => { const v = xs.filter((x) => Number.isFinite(x)).sort((a,
         console.log(`  first draw ${r.firstDraw} (${r.firstCall[0]}${r.paneL != null ? `; left pane's first frame ${r.paneL}` : ''}); page ${r.nav.bytes} B at ${r.nav.responseEnd}, DOMContentLoaded ${r.nav.dcl}`);
         console.log(`  script at ${s.at}: ${s.ms} ms (parse ${s.parse}, compile ${s.compile}, lazy ${s.lazy}); lazy compiles after ${r.lazyCompile}; init ${n.ms} ms (CPU ${n.cpu}); getContext ${r.getContext.map((x) => x[2]).join(', ')} ms; size setters ${r.sizeSet.map((x) => `${x[0]} ${x[3]}`).join(', ') || 'none'}; first frame to the draw ${f.toDraw} ms (CPU ${f.cpu})`);
         if (r.cpu) console.log(`  CPU self: ${r.cpu.self.slice(0, 6).map((x) => `${x[0]} ${x[1]}`).join(', ')}`);
+        if (r.links) printLinks(r.links, r.paneL);
       }
       fs.rmSync(profile, { recursive: true, force: true });
     }
