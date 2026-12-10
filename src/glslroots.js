@@ -422,7 +422,8 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
   //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
   //   text in every program without CX_KEEP stays as it is (no call added). ζ′ (cx_zetaEMd), whose leading term is
-  //   ln 2 2^-s, sums 2^σ ζ′, every term within ln k of 1 and its sum about ln 2, and takes it back by cexp(-σ ln 2)
+  //   ln 2 2^-s, sums 2^σ ζ′ at σ = Re s >= 0 only (cx_zetad takes Re s < 0 from 1 - s, by the functional equation),
+  //   where every term (k / 2)^-σ ln k is at most ln k and the sum about ln 2, and takes it back by cexp(-σ ln 2)
   //   (CX_LN2): one exponential, which a colour program keeps, so that ζ′'s argument holds past where ln 2 2^-s
   //   flushes in float32, σ about 125 (#3403)
   // KEEP_LN: ln of the floor, of the band and of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
