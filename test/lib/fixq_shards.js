@@ -22,10 +22,12 @@
 //   (fix true, the exact fix-up at the thread's place). versus[f] lists the u of scale f at which the frame in motion is
 //   no further from the held frame than the frame with no fix-up (fix false) is, by VERSUS of that and VERSUS_PX pixels
 //   (the frame in motion is never worse than the frame without); noFine leaves the frame at meshScale MESH_SCALE out of
-//   the places that are not judged.
+//   the places that are not judged. edge[f] lists the u of scale f at which, in the pane's right 1 - EDGE (where the far
+//   arc of the map ends, and the cells that stretch past it), the frame in motion is no further from the frame drawn
+//   MESH_SCALE times finer than the frame with no fix-up is, by EDGE_PX pixels.
 // (the idle job's wait: the carried meshes at meshScale 8, at x4, take over two minutes to make on llvmpipe)
 const WAIT_MS = 480000;
-const APART = 40, MESH_SCALE = 4, NOISE_MAX = 750, BOUND_NOISE = 2, BOUND_PX = 300, VERSUS = 0.25, VERSUS_PX = 300;
+const APART = 40, MESH_SCALE = 4, NOISE_MAX = 750, BOUND_NOISE = 2, BOUND_PX = 300, EDGE = 0.93, EDGE_PX = 300, VERSUS = 0.25, VERSUS_PX = 300;
 const fixqKit = (c) => {
   const { fs, path, DIR, ev, settled, sleep } = c;
   const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -58,7 +60,7 @@ const fixqKit = (c) => {
   return { still, apart, extra, hold, set };
 };
 const fixqShards = async (c0) => {
-  const c = Object.assign({ versus: {} }, c0);
+  const c = Object.assign({ versus: {}, edge: {} }, c0);
   const { fs, path, DIR, PORT, view, go, ev, settled, sleep } = c;
   const fails = [], info = {};
   const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -110,6 +112,17 @@ const fixqShards = async (c0) => {
         r.fromRest = s1 && s2 ? (await apart(at + ' motion', at + ' held')).n : null;
         r.noneFromRest = sn && s2 ? (await apart(at + ' none', at + ' held')).n : null;
         ok(`${at}: the frame in motion is no further from the frame at rest than the frame with no fix-up is, by a quarter and ${VERSUS_PX} pixels`, r.fromRest != null && r.noneFromRest != null && r.fromRest <= VERSUS * r.noneFromRest + VERSUS_PX, r);
+      }
+      if ((c.edge[f] || []).includes(u)) {
+        await hold(u); await set({ fix: false, meshScale: MESH_SCALE });
+        const sf = await still(at + ' edge fine');
+        await hold(u); await set({ fix: false, meshScale: 1 });
+        const sn = await still(at + ' edge none');
+        const strip = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}], W = document.getElementById('canvasL').width, x0 = Math.floor(${EDGE} * W); let n = 0;
+          for (let i = 0; i < A.length; i += 4) if ((i / 4) % W >= x0 && Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${APART}) n++; return n; })()`, 60000);
+        r.edgeMotion = s1 && sf ? await strip(at + ' motion', at + ' edge fine') : null;
+        r.edgeNone = sn && sf ? await strip(at + ' edge none', at + ' edge fine') : null;
+        ok(`${at}: the pane's right ${Math.round(100 * (1 - EDGE))} % (the far arc's edge): the frame in motion is no further from the finer frame than the frame with no fix-up is, by ${EDGE_PX} pixels`, r.edgeMotion != null && r.edgeNone != null && r.edgeMotion <= r.edgeNone + EDGE_PX, r);
       }
       await set({ fix: 'motion', meshScale: 1 });
       ok(`${at}: control: the frame is drawn from the carried meshes, at both sizes`, path1 === 'mesh' && path4 === 'mesh', { path1, path4 });
