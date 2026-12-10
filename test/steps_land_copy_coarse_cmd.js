@@ -17,7 +17,8 @@
 // - at each view, the same alpha drawn as it shows, coarse against the full grid: no channel more than
 //   ⌈255 COPY_COARSE_ALPHA⌉ + 1 apart; and the copies' alpha just under COPY_COARSE_ALPHA and just over it (glideFade,
 //   0.98 and 1.02 of it): the two frames within it too (crossing it, the full grid comes back). Both leave out the
-//   pixels two draws of the full grid at that alpha differ in (llvmpipe's frames are not the same from draw to draw);
+//   pixels two draws of the full grid at that alpha differ in (llvmpipe's frames are not the same from draw to draw),
+//   at most NOISE_SHARE of the frame's, so the rows compare nearly every pixel;
 // - u = 1/4 at s SCALE, alpha A_MID, the frame redrawn TIMES times each way, interleaved: the median times coarse and
 //   on the full grid and their ratio, recorded (info.time) and not judged: a wall-clock ratio on a shared runner is
 //   noise near any bound.
@@ -79,13 +80,14 @@ const cover = (a, b) => ev(`(() => { const A = window.__coarse[${JSON.stringify(
     if (all && wide++ < 4) at.push([x, y]);
   }
   return { shown, over, wide, at, dpr, K }; })()`);
-// two kept frames, leaving out the pixels kept frames n1 and n2 differ in (noise: those): the most apart a channel (max)
-// and its place
+// two kept frames, leaving out the pixels kept frames n1 and n2 differ in (noise: those, and share, their share of the
+// frame's): the most apart a channel (max) and its place
+const NOISE_SHARE = 0.01;
 const apart = (a, b, n1, n2) => ev(`(() => { const [A, B, N1, N2] = ${JSON.stringify([a, b, n1, n2])}.map((k) => window.__coarse[k]); if (!A || !B || !N1 || !N2 || A.length !== B.length) return null;
   const W = document.getElementById('canvasL').width, d = (P, Q, i) => Math.max(Math.abs(P[i] - Q[i]), Math.abs(P[i + 1] - Q[i + 1]), Math.abs(P[i + 2] - Q[i + 2]));
   let max = 0, at = null, noise = 0;
   for (let i = 0; i < A.length; i += 4) { if (d(N1, N2, i)) { noise++; continue; } const m = d(A, B, i); if (m > max) { max = m; at = [(i / 4) % W, Math.floor(i / 4 / W)]; } }
-  return { max, at, noise }; })()`);
+  return { max, at, noise, share: noise / (A.length / 4) }; })()`);
 // both passes on the same grid, copy by copy; and the coarse grid's against the full grid's g (half its points a side,
 // or a seam band's own on both)
 const sameN = (a, b) => !!a && !!b && a.length > 0 && a.length === b.length && a.every((n, k) => n === b[k]);
@@ -117,8 +119,8 @@ for (const [scale, w, h, mobile] of VIEWS) {
   r.hi = await at(0.25, COARSE, 1.02 * AC, 'hi');
   r.err = await apart('lo', 'ref', 'ref', 'ref2');
   r.cross = await apart('lo', 'hi', 'ref', 'ref2');
-  ok(`${name}, u = 0.25, alpha 0.98 of 32/255: the coarse frame within ${STEP_MAX} levels of the full grid's`, r.lo.copyCoarse === true && r.ref.copyCoarse === false && !!r.err && r.err.max <= STEP_MAX, { lo: r.lo, ref: r.ref, err: r.err });
-  ok(`${name}: the frames either side of 32/255 within ${STEP_MAX} levels`, r.hi.copyCoarse === false && !!r.cross && r.cross.max <= STEP_MAX, { hi: r.hi, cross: r.cross });
+  ok(`${name}, u = 0.25, alpha 0.98 of 32/255: the coarse frame within ${STEP_MAX} levels of the full grid's, at most ${NOISE_SHARE} of the pixels left out as noise`, r.lo.copyCoarse === true && r.ref.copyCoarse === false && !!r.err && r.err.max <= STEP_MAX && r.err.share <= NOISE_SHARE, { lo: r.lo, ref: r.ref, err: r.err });
+  ok(`${name}: the frames either side of 32/255 within ${STEP_MAX} levels, at most ${NOISE_SHARE} of the pixels left out as noise`, r.hi.copyCoarse === false && !!r.cross && r.cross.max <= STEP_MAX && r.cross.share <= NOISE_SHARE, { hi: r.hi, cross: r.cross });
 }
 await ev('GLR._lw = {}; __cmwSteps({ glideFade: null }); 1');
 return { pass: fails.length === 0, fails, info };
