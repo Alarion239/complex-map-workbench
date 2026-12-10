@@ -1,6 +1,6 @@
 // The colour near float32's floor (#3379): a value whose |w| is in the decade above the least normal (1.1755e-38) has a quantized
-// argument (a component of w under the least normal is flushed), and under it none. dcolorAt fades the style's hue to its neutral over
-// |w| from 1.2e-38 to 1e-36 (hueWeight), so no pattern of a wrong hue is drawn there. Products of in-range factors are what no kept
+// argument (a component of w under the least normal is flushed), and under it none. hueFade, around each dcolorAt call, fades the style's hue to its neutral over
+// |w| from 1.2e-38 to 1e-36 (hueFade), so no pattern of a wrong hue is drawn there. Products of in-range factors are what no kept
 // argument (CX_KEEP's stand-ins, from 1e-35) covers: the product of eight distinct factors, (z - a)(z + a)(z - ai)(z + ai) and the same
 // with b, a = 2e-5, b = 3e-5, and Γ(z)·Γ(z), whose factors are each about 1e-19. The steps view at rest on the z plane coloured from w1,
 // the Phase colouring (the colour is the wheel's alone), strokes hidden, 848 × 620 px of the left pane; each frame is decoded to an
@@ -9,13 +9,15 @@
 // - in [log10 1.2e-38, -36) no pixel draws a hue more than HUE_ERR degrees off the exact argument with a chroma over half the wheel's
 //   (control: at least BAND_MIN pixels of the band, in both scenes);
 // - under 1.2e-38 the frame is neutral: Γ(z)·Γ(z)'s pixels there (about 50,000) have a mean chroma of at most a twentieth of the wheel's;
+// - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
+//   least GREY_MIN pixels of each grey and none under 60 levels;
 // - the product's colours near its roots do not step in blocks: in a 21 × 21 px window about each of its 8 roots, the neighbouring
 //   pixels (right and down) differing by more than 40 levels, not counting the middle 5 × 5 px, are at most STEPS_MAX.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, S_PROD = 6e6, S_GAMMA = 6;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6;
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
@@ -116,4 +118,20 @@ for (const [a, b] of PROD_ROOTS) {
 }
 info.steps = steps;
 ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_MAX} neighbouring pixel pairs more than 40 levels apart within 10 px of the 8 roots (not the middle 5 × 5)`, steps <= STEPS_MAX, steps);
+// a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither
+// taken to a neutral or darkened. e^(e^(e^z)) overflows float32 over much of the pane, to infinity and to NaN: the pixels in those greys are
+// at least GREY_MIN, none is darker than the hatch's darker grey would be if the fade were to leave a hue's luminance (the wheel's colours
+// are never under 60 levels at its lightness), and the frame has pixels of each grey
+{
+  const f = await frame('e^{e^{e^{z}}}', S_GAMMA);
+  let hatch = 0, inf = 0, dark = 0;
+  for (let i = 0; i < f.d.length; i += 4) {
+    const a = Math.min(f.d[i], f.d[i + 1], f.d[i + 2]), b = Math.max(f.d[i], f.d[i + 1], f.d[i + 2]);
+    if (b - a <= 1 && a >= 100 && b <= 132) hatch++;
+    else if (b - a <= 1 && a >= 244 && b <= 246) inf++;
+    if (b < 60) dark++;
+  }
+  info.nanInf = { hatch, inf, dark };
+  ok(`NaN and infinite values keep dcolorAt's greys: at least ${GREY_MIN} pixels of the hatch's grey and of the infinity's, none under 60 levels`, hatch >= GREY_MIN && inf >= GREY_MIN && dark === 0, info.nanInf);
+}
 return { pass: fails.length === 0, fails, info };

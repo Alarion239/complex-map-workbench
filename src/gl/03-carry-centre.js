@@ -25,7 +25,7 @@ vec3 dcolorK(vec2 w, vec2 s, bool ext) {
   float det = zx.x * zy.y - zx.y * zy.x;
   if (!(abs(det) > 1e-6 * (dot(zx, zx) + dot(zy, zy))))
     return hueFade(dcolorAt(w, r, th, lr, abs(lrx.x) + abs(lrx.y), min(abs(a1.x) + abs(a1.y), abs(a2.x) + abs(a2.y)), g,
-                            abs(gx) + abs(gy), abs(wx) + abs(wy)), r);
+                            abs(gx) + abs(gy), abs(wx) + abs(wy)), w, r);
   vec2 ax = vec2(kx.x * zy.y - kx.y * zy.x, zx.x * kx.y - zx.y * kx.x) / det;
   vec2 ay = vec2(ky.x * zy.y - ky.y * zy.x, zx.x * ky.y - zx.y * ky.x) / det;
   mat2 A = mat2(ax.x, ay.x, ax.y, ay.y);
@@ -38,7 +38,7 @@ vec3 dcolorK(vec2 w, vec2 s, bool ext) {
     r = wabs(w); th = wang(w); lr = log(clamp(r, 1e-37, 3e38)); g = w / max(uGrid, 1e-30);
   }
   return hueFade(dcolorAt(w, r, th, lr, abs(l2.x) + abs(l2.y), min(abs(b1.x) + abs(b1.y), abs(b2.x) + abs(b2.y)), g,
-                          abs(fgx) + abs(fgy), abs(fwx) + abs(fwy)), r);
+                          abs(fgx) + abs(fgy), abs(fwx) + abs(fwy)), w, r);
 }`;
   // CARRY_FS's main, after sa = vP: bm the least corner weight at the centre (< 0: the centre outside the triangle,
   // ext)
