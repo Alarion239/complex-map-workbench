@@ -88,7 +88,8 @@ const WRAP = `(() => {
     const miss = await B.ev('window.__ixMiss || []'); if (miss.length) console.log('  REWRITE MISSED:', JSON.stringify([...new Set(miss)]));
     const errs = B.logs().filter((x) => /error|EXC/i.test(x.t) || /ERROR|compile|link/i.test(String(x.m))).slice(0, 4); if (errs.length) console.log('  console:', errs.map((x) => String(x.m).slice(0, 200)).join(' || '));
     if (opt('dump', null)) { const srcs = await B.ev('window.__ixSrc'); fs.writeFileSync(opt('dump'), srcs.map((x, i) => '//////// PROGRAM ' + i + '\n' + x).join('\n')); console.log('  dumped', srcs.length, 'of', await B.ev('window.__ixAll || 0'), 'inverse fragment sources'); }
-    if (opt('snap', null)) { const n = await B.ev('(window.__ipSnaps || []).length'); const all = []; for (let i = 0; i < n; i++) all.push(await B.ev(`__ipSnaps[${i}]`)); fs.writeFileSync(opt('snap'), JSON.stringify(all)); console.log('  snaps', n); }
+    // (--snap DIR: one file a kept frame, DIR/NNNN.json, so no one string holds them all: a frame at DPR 2 is about 11 MB of base64)
+    if (opt('snap', null)) { const dir = opt('snap'); fs.mkdirSync(dir, { recursive: true }); const n = await B.ev('(window.__ipSnaps || []).length'); let bytes = 0; for (let i = 0; i < n; i++) { const s = JSON.stringify(await B.ev(`__ipSnaps[${i}]`)); bytes += s.length; fs.writeFileSync(path.join(dir, String(i).padStart(4, '0') + '.json'), s); } console.log('  snaps', n, 'in', dir, (bytes / 1e6).toFixed(1), 'MB'); }
     if (OUT) fs.writeFileSync(OUT, JSON.stringify({ key, DPR, SETUP, rend, pane, ...r }, null, 1));
   } finally { await B.close(); close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

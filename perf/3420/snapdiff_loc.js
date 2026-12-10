@@ -1,21 +1,24 @@
 #!/usr/bin/env node
 'use strict';
-// #3420 Mac row: two inv_probe.js --snap files (eager, lazy: the same glide's colour calls, every 4th) compared frame by
+// #3420 Mac row: two inv_probe.js --snap directories (eager, lazy: the same glide's colour calls, every 4th, one file a
+// frame, read a pair at a time) compared frame by
 // frame: pixels apart, the largest channel difference (levels), a histogram, per segment; where the drift is (each frame's
 // x, segment and the box of its differing pixels); and crops of the worst frame (128 x 128 px about its worst pixel) as one
 // PNG: eager | lazy | the difference x 64.
-//   node snapdiff_loc.js EAGER.json LAZY.json [--crop OUT.png]
+//   node snapdiff_loc.js EAGER_DIR LAZY_DIR [--crop OUT.png]
 const fs = require('fs');
 const zlib = require('zlib');
 const argv = process.argv.slice(2);
 const [fa, fb] = argv.filter((a) => !a.startsWith('--') && argv[argv.indexOf(a) - 1] !== '--crop');
 const cropOut = argv.includes('--crop') ? argv[argv.indexOf('--crop') + 1] : null;
-const a = JSON.parse(fs.readFileSync(fa, 'utf8')), b = JSON.parse(fs.readFileSync(fb, 'utf8'));
-const n = Math.min(a.length, b.length);
+const path = require('path');
+const files = (d) => fs.readdirSync(d).filter((f) => /^\d+\.json$/.test(f)).sort();
+const fA = files(fa), fB = files(fb), n = Math.min(fA.length, fB.length);
+const read = (d, f) => JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'));
 let tot = 0, apart = 0, max = 0, worst = null;
 const hist = {}, perSeg = {}, frames = [];
 for (let i = 0; i < n; i++) {
-  const A = a[i], B = b[i];
+  const A = read(fa, fA[i]), B = read(fb, fB[i]);
   if (A.w !== B.w || A.h !== B.h || Math.abs(A.x - B.x) > 1e-3) { frames.push({ i, mismatch: [A.x, B.x] }); continue; }
   const pa = Buffer.from(A.b64, 'base64'), pb = Buffer.from(B.b64, 'base64');
   let fApart = 0, fMax = 0, x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1, wp = -1;
@@ -34,7 +37,7 @@ for (let i = 0; i < n; i++) {
   if (fApart) frames.push({ i, x: A.x, seg: A.seg, apart: fApart, max: fMax, box: [x0, y0, x1, y1] });
   if (fMax > max || (fMax === max && worst && fApart > worst.apart)) { max = fMax; worst = { i, x: A.x, seg: A.seg, apart: fApart, wp, w: A.w, h: A.h, pa, pb }; }
 }
-console.log(`frames ${n}; px ${tot}; apart ${apart}; max ${max} levels; hist ${JSON.stringify(hist)}; per seg ${JSON.stringify(perSeg)}`);
+console.log(`frames ${n} (eager ${fA.length}, lazy ${fB.length}); px ${tot}; apart ${apart}; max ${max} levels; hist ${JSON.stringify(hist)}; per seg ${JSON.stringify(perSeg)}`);
 for (const f of frames) console.log('  ' + JSON.stringify(f));
 // (a PNG of rows of RGBA bytes: filter 0 on every row)
 const png = (w, h, rgba) => {
