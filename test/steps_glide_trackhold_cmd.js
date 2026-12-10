@@ -13,6 +13,8 @@
 // - the first frame drawn at the thread's place (its glide record at plane 3's u) has every point of the whole key;
 // - x1: the scrub follows the thread: no frame read while it waits is plane 2's frame at rest, and from the first
 //   frame at the thread's place on no frame steps more than STEP_MAX pixels from the one before (the tracks' own steps);
+// - x1: so does it while the tracks made lag the thread (their next step not past X's): there are such frames, and none
+//   of them is plane 2's frame at rest;
 // - the wait ends with no further input: within WAIT_MS, one of the AFTER frames read after the hold is drawn at the
 //   thread's place, its glide record at plane 3's u and plane 3's key there with every point of the whole key;
 // - the pane goes from the last held frame to the frame at X in one step: each of the frames read after the hold is
@@ -50,7 +52,7 @@ const reader = (goExpr) => `(() => {
     if (R.done) return;
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
     const k = __cmwSvKey(3, at);
-    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, tracks: k.tracks ? k.tracks.k : null, n: R.prev ? apart(d, R.prev) : null };
+    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, n: R.prev ? apart(d, R.prev) : null };
     R.fr.push(f);
     if (f.hold && R.held.length < ${KEEP}) R.held.push({ i: R.fr.length - 1, d });
     if (f.hold) R.seen = true;
@@ -91,12 +93,14 @@ for (const sc of SCALES) {
   const atX = post.find((p) => p.atX <= most), drawn = post.find((p) => p.hold === 0 && Math.abs(p.x - X) < 1e-9 && at(p));
   const steps = there < 0 ? [] : fr.slice(there + 1).map((f) => f.n), offShort = fr.map((f, i) => Object.assign({ i, apart: apart.get(i) }, f)).filter((f) => f.hold && f.sing < whole && !(f.apart <= most));
   info[sc.tag] = { frames: fr.length, held: held.length, short: short.length, whole, wait: atX && first >= 0 ? { frames: atX.i - first, ms: atX.t - fr[first].t } : null, move: cmp.move,
-    first: there < 0 ? null : { i: there, sing: fr[there].sing, hold: fr[there].hold }, offShort: offShort.slice(0, 5).map((f) => [f.i, f.sing, f.apart]), stepMax: Math.max(0, ...steps),
+    rs: fr[fr.length - 1].rs, first: there < 0 ? null : { i: there, sing: fr[there].sing, hold: fr[there].hold }, offShort: offShort.slice(0, 5).map((f) => [f.i, f.sing, f.apart]), stepMax: Math.max(0, ...steps),
     post: post.map((p) => [p.hold, p.b, p.u, p.sing, p.held, p.atX]), tracks: held.map((f) => f.tracks).filter((v, i, a) => a.indexOf(v) === i) };
   ok(`${sc.tag}: the scrub held at ${X} on a fresh page waits for plane 3's pole tracks (a frame read with hold 3)`, held.length > 0 && held.every((f) => f.hold === 3), info[sc.tag]);
   ok(`${sc.tag}: every frame read while the scrub waits whose key lacks a point of the whole key is plane 2's frame at rest (at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)${sc.short ? '; there are such frames' : ''}`, held.length > 0 && whole === 2 && offShort.length === 0 && (!sc.short || short.length > 0), info[sc.tag]);
   ok(`${sc.tag}: the first frame drawn at the thread's place has every point of the whole key`, there >= 0 && fr[there].sing === whole, info[sc.tag]);
   if (!sc.short) {
+    const lag = cmp.held.filter((h) => fr[h.i].tracks != null && fr[h.i].tracks <= (X - 2) * 64);
+    ok(`${sc.tag}: the scrub follows the thread while the tracks made lag it: there are such frames, none of them plane 2's frame at rest`, lag.length > 0 && lag.every((h) => h.apart > most), { lag: lag.map((h) => [h.i, fr[h.i].tracks, h.apart]) });
     ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits is plane 2's frame at rest, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
       held.length > 0 && cmp.held.every((h) => h.apart > most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
   }

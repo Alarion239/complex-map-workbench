@@ -975,8 +975,9 @@
   // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles fade
   // out by t = 1 (svPolesOn's weight, which an All-at-once span's key gives its own too), where the key meets plane b's
-  // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
-  function svSheetKeyAt(b, t, src = 0) {
+  // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest); given: the glide's poles at t
+  // to key with (svKeyShort's), in place of those its tracks or a seed step find
+  function svSheetKeyAt(b, t, src = 0, given = null) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
     const acc = svKeyAcc(b, src, k.win);
@@ -986,7 +987,7 @@
     // a cut. A glide's frames make no tracks; the frames that hold the glide for them do, svLinkHold. A glide through
     // entire maps alone has no poles: none, svGlideEntire)
     let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win, src), at = null;
-    if (P.k <= SV_POLE_K) {
+    if (!given && P.k <= SV_POLE_K) {
       svPolesWatch();
       const L = src ? null : svPoleLast.get(b);
       if (L && L.sig === chainSig[b]) P = L;
@@ -994,7 +995,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    for (const p of svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
+    for (const p of given || svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)

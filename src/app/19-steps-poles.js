@@ -588,15 +588,15 @@
   // Landscape's span key reads (svLandSpanKeyed)
   const svSpanWhole = (span, b, u) => invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h));
   // Whether the key of the glide frame at place x on P's glide (into plane P.b), drawn while P's tracks are not whole
-  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would miss a pole the tracks made so far have: a
-  // pole of theirs at t, or at their last step made before t, farther than SV_KEY_SHORT (1 + |p|) from each of the key's
-  // points. The seed search's grid can miss a pole a track has followed (at a quarter of the scale its cells are four
-  // times as wide), and a frame keyed without it is another picture. True as well while no step is made (no pole known)
-  const SV_KEY_SHORT = 0.05;
+  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would miss a point the tracks made so far give: the
+  // key's own choice of points (svSheetKeyAt with the tracks' poles at t, or at their last step made before t) has one
+  // farther than a quarter of the key's rs from each point of the frame's key. The seed search's grid can miss a pole a
+  // track has followed (#3437: at a quarter of the scale its cells are four times as wide), and a frame keyed without it
+  // is another picture. True as well while no step is made (no pole known)
   function svKeyShort(P, x) {
     if (!P || P.k <= 0) return true;
-    const t = x - P.b + 1, pts = svSheetKeyAt(P.b, t).sing || [];
-    return svTracksAt(P.tr, Math.min(t, (P.k - 1) / SV_POLE_K)).some((p) => !pts.some((q) => CX.abs(CX.sub(p, q)) <= SV_KEY_SHORT * (1 + CX.abs(p))));
+    const t = x - P.b + 1, key = svSheetKeyAt(P.b, t), pick = svSheetKeyAt(P.b, t, 0, svPolesOn(P, null, Math.min(t, (P.k - 1) / SV_POLE_K), invPlan(0, P.b)));
+    return pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4));
   }
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its
   // inverse paths h have a Newton member (the poles it needs are plane b's tracks') and neither these tracks nor plane b's
