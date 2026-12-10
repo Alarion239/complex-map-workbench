@@ -146,7 +146,7 @@ const InvOps = (() => {
       },
     });
   }
-  // Family bases: cancellation-free principal inverse trig (review P1, finding 2). CX.asin evaluates
+  // Family bases: cancellation-free principal inverse trig. CX.asin evaluates
   // -i log(iw + sqrt(1 - w^2)); in half the plane iw and sqrt(1 - w^2) nearly cancel and the base loses about
   // 2 log10|w| digits (float64: misses the 3.10 tolerance from |w| ~ 1e4; float32: wrong from |w| ~ 100). Here
   // t1 = iw + s and t2 = s - iw (s = sqrt(1 - w^2)) satisfy t1 t2 = 1, so log t1 = -log t2, and the factor of larger
@@ -193,7 +193,7 @@ const InvOps = (() => {
     (u) => CX.inv(CX.sinh(add(u, C(NatPaths.ASH1, 0)))), { critical: critLat(C(-NatPaths.ASH1, 0), C(0, PI), COSHM_CV) });
   const opTanh = () => periodic('TANH', CX.tanh, C(0, PI), 1, (w) => (w.im === 0 && Math.abs(w.re) === 1 ? [] : [atanhS(w)]),
     (u, w) => CX.inv(sub(ONE, mul(w, w))), { infPre: false, lattice: { base: C(0, PI / 2), step: C(0, PI) }, critical: () => crit([], null, PM1) });
-  // Saturation points (P2 review): u = tanh w tends to +-1 (tan w to +-i) far out in its strip, and float32 rounds u to the
+  // Saturation points: u = tanh w tends to +-1 (tan w to +-i) far out in its strip, and float32 rounds u to the
   // point itself long before the strip ends (tanh 8 = 1 - 2.3e-7): a shape through +-1 then lost its image there. The
   // members of ATANH / ATAN carry the offset from their anchor, computed without cancellation, with its logarithm (no
   // underflow for any w) and d(log offset)/dw:
