@@ -35,6 +35,9 @@ const SHIM = `(() => {
 const SAMPLER = `(() => {
   window.__ws = [];
   const t0 = performance.now();
+  // (the page's long tasks, [start, duration] ms on the samples' clock: what a gap between samples is excused by)
+  window.__lt = [];
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push([Math.round(e.startTime - t0), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* no long tasks */ }
   setInterval(() => {
     const el = document.getElementById('warmBar');
     let w = null;
@@ -115,10 +118,40 @@ ok('A it is a progressbar with a range', !!during && during.role === 'progressba
 const after = await boxes();
 ok('A the top bar does not move while the bar shows', JSON.stringify(during.top1) === JSON.stringify(after.top1), { during: during.top1, after: after.top1 });
 // the bar went within a second of the last program landing
-let tFull = null, tGone = null;
-for (const x of SA) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
-info.A_hide = { tFull, tGone };
-ok('A the bar is gone 400 ms after the work is done (within a second)', tFull != null && tGone != null && tGone - tFull < 1400, info.A_hide);
+// the bar goes 400 ms (the rule's hold, a timer) after the work is done: work is a sample whose count is short or has
+// a program pending, which the warm-up still brings after the count first reads full, in bursts. The lag is counted
+// from the last such sample to the sample that shows the bar gone, less the time of the page's long tasks (the
+// PerformanceObserver's) that fall in a gap between two samples over STALL_MS: the page's thread held, in which no
+// timer fires, so the bar's hold cannot end. The rest of such a gap is unexplained and goes into info; where the long
+// tasks excused add up to more than STALL_MAX the row is inconclusive and fails, so a page that stalls for seconds
+// does not pass
+const HIDE_MAX = 1400, STALL_MS = 200, STALL_MAX = 2 * HIDE_MAX;
+const hideLag = (S, LT) => {
+  let tFull = null, tGone = null;
+  for (const x of S) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
+  if (tFull == null || tGone == null) return { tFull, tGone, lag: null };
+  const W = S.filter((x) => x.w && x.t >= tFull && x.t <= tGone);
+  let tWork = tFull;
+  for (const x of W) if (x.w.pending > 0 || x.w.done < x.w.total) tWork = x.t;
+  const covered = (a, b) => LT.reduce((n, [t, d]) => n + Math.max(0, Math.min(b, t + d) - Math.max(a, t)), 0);
+  let stall = 0, unexplained = 0;
+  for (let i = 1; i < W.length; i++) {
+    if (W[i].t < tWork || W[i].t - W[i - 1].t <= STALL_MS) continue;
+    const a = Math.max(W[i - 1].t, tWork), b = W[i].t, c = Math.min(b - a, covered(a, b));
+    stall += c; unexplained += b - a - c;
+  }
+  return { tFull, tGone, tWork, stall, unexplained, inconclusive: stall > STALL_MAX, lag: tGone - tWork - stall };
+};
+const LT = await ev('window.__lt || []');
+info.A_hide = hideLag(SA, LT);
+ok('A the bar is gone 400 ms after the work is done (within a second)', info.A_hide.lag != null && info.A_hide.lag < HIDE_MAX && !info.A_hide.inconclusive, info.A_hide);
+// (the row's measure on samples made up, so it is seen to tell a bar that hides late from a page held by a long task:
+// samples every 40 ms, work at 120 ms, full from 160 ms, a gap of 900 ms in them from 1000 ms)
+const made = (goneAt, gapAt, gapMs) => { const S = []; let t = 0; while (t <= goneAt + 40) { S.push({ t, vis: t < goneAt, w: t === 120 ? { total: 21, done: 20, pending: 1 } : { total: 21, done: 21, pending: 0 } }); t += t === gapAt ? gapMs : 40; } return S; };
+const lateBar = hideLag(made(2000, -1, 0), []), heldByTask = hideLag(made(2000, 1000, 900), [[1000, 900]]);
+const gapOnly = hideLag(made(2000, 1000, 900), []), manyTasks = hideLag(made(4000, 1000, 2900), [[1000, 2900]]);
+ok('A the bar hiding 1.8 s after the work is told from the page held by a long task (the row\'s measure on samples made up)', lateBar.lag >= HIDE_MAX && heldByTask.lag < HIDE_MAX && !heldByTask.inconclusive, { lateBar, heldByTask });
+ok('A a gap in the samples no long task covers is not excused, and a page held for seconds is inconclusive (samples made up)', gapOnly.lag >= HIDE_MAX && gapOnly.unexplained > 0 && manyTasks.inconclusive, { gapOnly, manyTasks });
 ok('A its label and value are words, in English', SA.some((x) => x.vis && x.label === 'Preparing the page' && /^Preparing \d+ of \d+ shaders, first time only$/.test(x.text || '')), SA.find((x) => x.vis));
 ok('A its sweep (unknown total) is shown only while the chain is not yet listed', SA.filter((x) => x.vis && x.indet).every((x) => x.w && x.w.phase === 'first'), null);
 let ea = errs(await logs());
