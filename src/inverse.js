@@ -289,7 +289,7 @@ const Inverse = (() => {
       return fromGrad(L, gx * dX.re + gy * dX.im, gx * dY.re + gy * dY.im);
     };
   }
-  // ---- the shape at a saturation point p (an anchor, P2 review): a local model exact within radius m of p ----
+  // ---- the shape at a saturation point p (an anchor): a local model exact within radius m of p ----
   // {type: 1 (sure), m, flag (+1 inside, -1 outside)} | {type: 2 (cone of two boundary rays from p: the interior sweeps
   // counterclockwise from u1 to u2), u1, u2, convex (sweep <= 180 degrees: the intersection of the two half-planes,
   // else their union), sgn (-1: complement), m} | {type: 3 (a circle through p: level sign (r - |v|), v = v0 + delta,
@@ -916,7 +916,7 @@ const Inverse = (() => {
     if (!isFin(cen) || !Number.isFinite(rad)) return null;
     return { c: cen, r: rad };
   }
-  // ---- rigorous disc enclosures of the forward ops (review P1, findings 4 and 5) ----
+  // ---- rigorous disc enclosures of the forward ops ----
   // opDisc(o, c, rho) -> {e, r, fe}: a disc D(e, r) that contains o.fwd(u) for every u with |u - c| <= rho (r =
   // Infinity: no finite enclosure, e.g. a pole or branch point in the disc); fe = o.fwd(c). For a holomorphic op the
   // radius bounds |f(u) - f(c)| in closed form (factorisations such as sin u - sin c = 2 cos((u+c)/2) sin((u-c)/2) with
@@ -1192,7 +1192,7 @@ const Inverse = (() => {
   // =====================================================================================================
   const mobOf = (o) => (o.kind === 'AFF' ? [o.p.a, o.p.b, ZERO, ONE] : o.p.m);
   // an affine op: AFF, or a MOB with c = 0 ((a u + b) / d: a Mobius step such as 2z + 1 is affine, and its families'
-  // ranges are exact line clips, not range boxes: exp(2z + 1) of a half-plane is inverse-eligible, P2 review)
+  // ranges are exact line clips, not range boxes: exp(2z + 1) of a half-plane is inverse-eligible)
   const affOf = (o) => (o.kind === 'AFF' ? o.p : o.kind === 'MOB' && isZero(o.p.m[2]) && !isZero(o.p.m[3]) ? { a: div(o.p.m[0], o.p.m[3]), b: div(o.p.m[1], o.p.m[3]) } : null);
   const isAff = (o) => !!affOf(o);
   const isWindowFam = (F) => !!F && (F.type === 'add' || (F.type === 'log' && F.inf));
@@ -1239,7 +1239,7 @@ const Inverse = (() => {
       const bounded = Number.isFinite(fb.x0) && Number.isFinite(fb.x1) && Number.isFinite(fb.y0) && Number.isFinite(fb.y1);
       if (!bounded && !fb.convex) return fail('unrecognised formula under a window family');
     }
-    // saturation anchors (P2 review): an ATANH / ATAN op behind affine ops only (z = (u - B) / A): its members carry
+    // saturation anchors: an ATANH / ATAN op behind affine ops only (z = (u - B) / A): its members carry
     // their offset from +-1 (+-i), and each anchor p = (pu - B) / A gets the shape's local model there
     prep.anc = null;
     {
@@ -1819,7 +1819,7 @@ const Inverse = (() => {
     }
     return d;
   }
-  // The early stop with an AFF prefix (3.6; review P1, finding 3): a proven lower bound of the key D of every member
+  // The early stop with an AFF prefix (3.6): a proven lower bound of the key D of every member
   // still to come in direction dir of the stop op, given the member just visited (leaf lf at z_m). The rev-2 rule
   // "stop when D(z_m) > D_K" assumed D unimodal along the member line and a scan starting on its minimum side; neither
   // holds (P points off the line add bumps; with a rotated prefix and a non-square window the centre member lies off
@@ -1831,7 +1831,7 @@ const Inverse = (() => {
   //    inward, the segment [z_m, za): LB = log2(1 + dist(segment, W) / R) + sum over P of
   //    max(0, log2(rs / max(|z_m - p|, |za - p|))) (|z - p| is convex along the segment, so its max is at an end).
   // Each term is minimised separately (the min of a sum is at least the sum of the mins). The GPU's ixStop implements
-  // the same bound (gl.js, P2). (13.14) The members still to come start at the NEXT member, z_m + dir q (additive) or
+  // the same bound (gl.js). (13.14) The members still to come start at the NEXT member, z_m + dir q (additive) or
   // za + (z_m - za) e^(dir Re S) (ROOTPOW), so the rays and the segment start there: a side stops as soon as the member
   // after the one just visited is provably behind the front, not after visiting it.
   // The Möbius stop's bound (3.6): the members still to come lie within r = |z - pAcc| of the accumulation point pAcc,
@@ -2266,7 +2266,7 @@ const Inverse = (() => {
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, keyR, keyTerm, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
-    // internals for the node tests (and the GLSL parity tests of P2): the cancellation-free family bases, the disc
+    // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },
     // saturation anchors (SPEC 13.12): the shape's local model at p, its signed distance, the stable offsets
