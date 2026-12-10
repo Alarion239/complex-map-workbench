@@ -293,7 +293,7 @@
     if (svPoleMemo.has(key)) return svPoleMemo.get(key);
     const ex = (f) => ({ x0: w.x0 - f * (w.x1 - w.x0), x1: w.x1 + f * (w.x1 - w.x0), y0: w.y0 - f * (w.y1 - w.y0), y1: w.y1 + f * (w.y1 - w.y0) });
     const Fp = !src ? stageF(b - 1) : src >= b - 1 ? (z) => z : rangeF(src, b - 1), E = { n: 0, at: 0, rhoMax: Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2 / SV_KEY_ONE };
-    const P = { key, b, src, span, sig: chainSig[b], tr: [], k: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
+    const P = { key, b, src, span, sig: chainSig[b], tr: [], k: 0, rev: 0, gen: null, found: null, seek: null, E, box: ex(3), win: cam, big: 4 * Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, cz: C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2),
       Ft: span ? (t) => { const F = cpuMap({ mode: 3, a: span.a, b, t, stepT: span.stepT }); return (z) => { E.n++; return F(z); }; }
         : (t) => { const H = homF(b, t); return (z) => { E.n++; return H(Fp(z)); }; } };
     if (svPoleMemo.size >= 16) svPoleMemo.clear();
@@ -332,15 +332,17 @@
         }
         P.k = k + 1;
       }
-      // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left)
+      // (then the points a frame's slice found, refined in place in idle slices: P.polished once none is left; P.rev
+      // counts the points changed in place, here and by a frame's key (svPolesOn), so what is made from the tracks keys
+      // them by it, svPreFrom)
       for (let k = 0; k <= SV_POLE_K; k++) {
         for (const r of tr) {
           while (r[k] && r[k].raw && !E.idle) yield SV_IDLE_ONLY;
-          if (r[k] && r[k].raw) r[k] = yield* svPoleRefine(Ft(k / SV_POLE_K), r[k], r[k].box || box, E);
+          if (r[k] && r[k].raw) { r[k] = yield* svPoleRefine(Ft(k / SV_POLE_K), r[k], r[k].box || box, E); P.rev++; }
         }
       }
       P.polished = true;
-    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; P.polished = true; }
+    } catch (e) { tr.length = 0; P.k = SV_POLE_K + 1; P.polished = true; P.rev++; }
   }
   // gen run for at most ms (checked at its pauses): its last result ({done, value}). kind 'idle' or 'frame': counted in
   // __svPathStats where a measurement sets that object (the slices, the longest slice's ms, the most evaluations
@@ -517,14 +519,15 @@
   // tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
   // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
   // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
-  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
+  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms);
+  // each counts in the tracks' revision (P.rev), as the polish's do
   const SV_KEY_REFINE_STEPS = 2;
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
     if (refine && P.Ft) {
       const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
       let done = 0;
-      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
+      const fix = (list, i, k) => { const p = list[i]; if (p && p.raw) { done++; P.rev++; try { list[i] = svDrain(svPoleRefine(P.Ft(k / SV_POLE_K), p, p.box || P.box, E, SV_KEY_REFINE_STEPS)); } catch (e) { list[i] = Object.assign(C(p.re, p.im), { m: 1, rho: 0 }); } } };
       if (at) {
         const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
         at.forEach((p, i) => fix(at, i, j));
@@ -636,9 +639,11 @@
     };
     idle(next);
   }
+  // whether the idle job has work left: pole tracks, ring sizes, meshes or preimage grids still to make
+  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
-    if (!svPoleBusy && (svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft())) svPolesAhead();
+    if (!svPoleBusy && svIdleLeft()) svPolesAhead();
   }
   // Where links are slow, the idle job's meshes (svMeshAhead, which reserves the glide's programs of the chain:
   // carryLayersReserve) wait while a formula is being typed (typingHold), and the commit starts the job again
