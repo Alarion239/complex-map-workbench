@@ -25,7 +25,7 @@ The in-app Browser pane currently has no WebGL2, so GPU views must be tested her
    app has not read the link yet), and its second document, which its open reloads into, is never opened again: a navigation then would find the
    saved figure and ask instead of opening it; `go` waits on that one for its limit and logs the stall). A suite that sends `Page.navigate` itself has none of this: `test/t_raw_navigates.js` counts those sites against `test/raw_navigates_baseline.json`, so open a page with `go` / `load` / `loadView`, or give a `raw-navigate: <why>` reason; `settled({ until, floor,
    max, panes, faces })` waits until two animation frames find the page loaded, neither pane's GPU frame pending or
-   compiling (unless `panes: false`), no finite animation running and `until` (an expression) true, at most `max` ms
+   compiling, nor the left pane fading a glide's last carried frame into the plane's (unless `panes: false`), no finite animation running and `until` (an expression) true, at most `max` ms
    (8000), and answers `{ ok, ms, busy }`; with `faces: true` it also waits for the page's font faces to land (the layout is flushed first: a face is requested when its text is laid out).
    `reloaded(old, readyExpr, { limitMs })` waits for the page a reload brings: a document other than the one that began at `old` (its
    `performance.timeOrigin`, read before the reload was asked for), loaded, with `readyExpr` true (one that throws is not true yet); a call the

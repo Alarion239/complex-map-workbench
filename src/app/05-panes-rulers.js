@@ -93,11 +93,12 @@
     if (!GLR.drawGrid || !GLR.ok) Axes.draw(pane, TH, { unitCircle: S.unit, labels: false });
   }
   // the left plane: the steps view draws it through svDrawPlane, which draws the planes at rest with drawLeft; on the Stack,
-  // svDrawPlane draws its floor (stackDrawPlane)
+  // svDrawPlane draws its floor (stackDrawPlane). Either goes through svHandOver: a carried glide's last frame fades over
+  // the plane it ends on, and a fade the Stack's frame takes over from ends there (its key names the surface)
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
