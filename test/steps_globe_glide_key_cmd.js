@@ -8,10 +8,10 @@
 //   points, fronts the sheet beside the pole (at 0fffa7fb2 over GLOBE_OVER at both u: 74 % and 100 % of the points);
 //   at u 0.75, where the globe's front side holds too few comparable points to judge, the key's points and weights are
 //   the plane's frame's still;
-// - zeta's glide poles fade (svSheetKeyAt): their weight is 1 − smoothstep(0, 1, u) = 1 − u²(3 − 2u), and the key at
-//   u = 1 is plane w₁'s key at rest (__cmwSvKey(1)) exactly, so the last frames before arrival meet plane w₁'s globe: at
-//   x ARRIVE, at most ARRIVE_MAX px more than 6 levels from it (without the fade, the glide's poles at full weight front
-//   a far root near ∞ and leave a band there: 20,452 px);
+// - zeta's glide poles fade (svSheetKeyAt): their radius factor (Inverse.keyR, #3267) is 1 − smoothstep(0, 1, u) = 1 −
+//   u²(3 − 2u), their weight 1, and the key at u = 1 is plane w₁'s key at rest (__cmwSvKey(1)) exactly, so the last
+//   frames before arrival meet plane w₁'s globe: at x ARRIVE, at most ARRIVE_MAX px more than 6 levels from it (without
+//   the fade, the glide's poles at full weight front a far root near ∞ and leave a band there: 20,452 px);
 // - z + 0.5 then 1/z, coloured from w₂, its glide (plane 1 to 2) forced onto the carried mesh (__cmwForceForward) at
 //   u 0.5, the mesh read on plane 1 (src, the colour plane past the glide's start): the key's points are the plane's
 //   frame's key on plane 1 (__cmwSvKey(2, u, false, 1)), the glide's moving pole among them.
@@ -25,6 +25,8 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { grab, fade, globeJudge, GLOBE_MIN_N } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const US = [0.25, 0.5, 0.75];   // zeta's u; judged at those up to JUDGE_U (at 0.75 the front side holds under GLOBE_MIN_N comparable points)
 const JUDGE_U = 0.5;
+const JUDGE_STEP = 1.5;            // the judge's lattice, degrees: finer than GLOBE_STEP, as the radius fade (#3267) fronts a sheet
+                                   // whose points over the front side lie behind plane z's globe more often (2°: 270 at u 0.5)
 const ARRIVE = 0.9995, ARRIVE_MAX = 18000;   // (measured: 16,379, as at 0fffa7fb2)
 const EPS = 1e-9;         // the keys' points' match, relative to 1 + |p|
 const QUIET = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && GLR.pendingLinks === 0 && !(window.__cmwSphere && __cmwSphere().running)";
@@ -56,16 +58,16 @@ for (const u of US) {
   await ev(`__cmwSteps({ park: ${u} }); 1`); await quiet();
   ok(`zeta u ${u}: the moving globe settles`, await grab('F' + u), null);
   const g = await globe(), k = await ev(`(() => { const k = __cmwSvKey(1, ${u}); return k.sing; })()`);
-  const j = u <= JUDGE_U ? await globeJudge('rest', 'F' + u) : null;
+  const j = u <= JUDGE_U ? await globeJudge('rest', 'F' + u, { step: JUDGE_STEP }) : null;
   R.zeta[u] = { g, key: k, judge: j };
   ok(`zeta u ${u}: the globe is drawn by the carried mesh`, g.path === 'mesh' && g.b === 1 && Math.abs(g.u - u) < 1e-9, g);
   ok(`zeta u ${u}: the mesh's key has the plane's frame's points`, same(g.sing, k), { mesh: g.sing, plane: k });
   ok(`zeta u ${u}: the mesh's key has zeta's pole at 1`, (g.sing || []).some((p) => Math.hypot(p[0] - 1, p[1]) < 1e-6), g.sing);
-  ok(`zeta u ${u}: the glide's poles weigh 1 − u²(3 − 2u)`, (g.sing || []).every((p) => Math.abs(p[2] - (1 - u * u * (3 - 2 * u))) <= EPS), g.sing);
+  ok(`zeta u ${u}: the glide's poles' radius factor is 1 − u²(3 − 2u), their weight 1`, (g.sing || []).every((p) => p[2] === 1 && Math.abs(p[3] - (1 - u * u * (3 - 2 * u))) <= EPS), g.sing);
   if (j) ok(`zeta u ${u}: the moving globe is the exact picture at u (globeJudge)`, j.pass, j);
   if (u === 0.5) {
     ok('zeta u 0.5: the cross-fade frame exists', await fade('rest', 'rest1', u, 'X'), null);
-    const c = R.zeta.control = await globeJudge('rest', 'X');
+    const c = R.zeta.control = await globeJudge('rest', 'X', { step: JUDGE_STEP });
     ok('control: zeta u 0.5: a cross-fade of the two planes\' globes is not the exact picture', !c.pass && c.n >= GLOBE_MIN_N, c);
   }
 }
@@ -73,8 +75,8 @@ for (const u of US) {
 // (the key's own fields: window, R, rs, points and period)
 const k1 = R.zeta.atOne = await ev('JSON.stringify([__cmwSvKey(1, 1), __cmwSvKey(1)].map(({ win, R, rs, sing, per }) => ({ win, R, rs, sing, per })))');
 ok('zeta: the glide\'s key at u = 1 is plane w₁\'s key at rest, exactly', (([a, b]) => JSON.stringify(a) === JSON.stringify(b))(JSON.parse(k1)), k1);
-const near1 = R.zeta.near1 = await ev('__cmwSvKey(1, 1 - 1e-6).sing.map((p) => p[2])');
-ok('zeta: at u = 1 − 10⁻⁶ the glide\'s poles weigh under 10⁻¹¹', near1.length > 0 && near1.every((w) => w <= 1e-11), near1);
+const near1 = R.zeta.near1 = await ev('__cmwSvKey(1, 1 - 1e-6).sing.map((p) => p[3])');
+ok('zeta: at u = 1 − 10⁻⁶ the glide\'s poles\' radius factor is under 10⁻¹¹', near1.length > 0 && near1.every((r) => r <= 1e-11), near1);
 await ev(`__cmwSteps({ x: ${ARRIVE} }); 1`); await quiet();
 ok(`zeta x ${ARRIVE}: the frame settles`, await grab('A'), null);
 const arrive = R.zeta.arrive = await ev(`(() => { const A = __heldPx.rest1, B = __heldPx.A; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > 6) n++; return n; })()`);

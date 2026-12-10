@@ -244,19 +244,20 @@ const InvPatterns = (() => {
     const W = prep.win, pe = PER_EPS * Math.max(0, ...prep.sing.map((p) => abs(p)));
     prep.stopPer = { d: prep.sing.length && dq <= 1e-9 * abs(q) ? n * dq + pe : -1, n, o: abs(div(sp.B, sp.A)) + Math.hypot(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1)), eps: PER_EPS };
   }
-  // addStopLB(prep, zm, v, keyW, perReduce) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
-  // members after zm on the side of step v, the members on the ray a + s v, a = zm + v, s >= 0. Each key is
-  // log2(1 + |z - c| / R) (c the window's centre) plus the singular terms w_P max(0, log2(rs / |z - P|_T)), each at least 0:
+  // addStopLB(prep, zm, v, keyTerm, perReduce) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys
+  // of the members after zm on the side of step v, the members on the ray a + s v, a = zm + v, s >= 0. Each key is
+  // log2(1 + |z - c| / R) (c the window's centre) plus the singular terms keyTerm(rs, P, |z - P|_T), each at least 0
+  // and falling with the distance:
   //   - |z - c| is at least the ray's distance to c, less e = PER_EPS (|zm| + n |v| + o), the rounding of the members and of
   //     that distance;
   //   - with d >= 0 (prep.stopPer), every member is zm + j k T + j (q - k T), 1 <= j <= n, and |z - P|_T, the distance from
   //     z - P to the multiples of T, moves by at most |y| when z does by y: it is at most |zm - P|_T + d + e (d holds the
-  //     drift and the rounding of P), so each singular term is at least w_P max(0, log2(rs / that)).
-  function addStopLB(prep, zm, v, keyW, perReduce) {
+  //     drift and the rounding of P), so each singular term is at least its term at that distance.
+  function addStopLB(prep, zm, v, keyTerm, perReduce) {
     const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
     const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
     let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
-    if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
+    if (sp.d >= 0) for (const p of prep.sing) lb += keyTerm(prep.rs, p, abs(perReduce(sub(zm, p), prep.per)) + sp.d + e);
     return lb;
   }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z

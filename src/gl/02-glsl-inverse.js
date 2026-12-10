@@ -94,7 +94,7 @@ float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #define IX_HASLAM(L) false
 #endif
 uniform vec4 uVp; uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uInvScale;
-uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec3 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
+uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec4 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
 // uKsat: the front count K of the drawn alpha (uncapped); uKall = 1: every covering candidate counts (the shape's own
 // alpha: when K > IX_B the early stop is off, and the candidates the buffer does not keep enter the composite through
 // their transmittance ixTr); uKall = 0 (hover-dimmed draws): K capped at IX_B, the stop at the IX_B-th key
@@ -531,9 +531,11 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   ixFromGrad(cs * r.x, dot(g, dX), dot(g, dY), s, n);
 #endif
 }
-// ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p max(0, log2(rs / |z - p|_T)), c W's centre;
-// uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
+// ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p max(0, log2(rs r_p / |z - p|_T)), c W's
+// centre; uSing[i]: the point p (xy), its weight w_p (z, Inverse.keyW) and radius factor r_p (w, Inverse.keyR) ----
 float ixBoxDist(vec2 z) { return ixBoxDistTo(z, uWin); }
+// point i's term at distance d from it, Inverse.keyTerm: 0 where its radius factor is 0 or less
+float ixSingTerm(int i, float d) { float r = uSing[i].w; return r > 0.0 ? uSing[i].z * max(0.0, log2(uWinRs * r / d)) : 0.0; }
 // z - p reduced modulo the key's period uSingT (0: none), Inverse's perReduce
 vec2 ixSingD(vec2 z, vec2 p) {
   vec2 d = z - p;
@@ -548,8 +550,9 @@ float ixSheetKey(vec2 z, bool zf, Lf L) {
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
     vec2 p = uSing[i].xy;
-    if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * max(0.0, log2(uWinRs) - L.lam.x / IX_LN2);
-    else D += uSing[i].z * max(0.0, log2(uWinRs / cx_abs(ixSingD(z, p))));
+    if (!(uSing[i].w > 0.0)) continue;
+    if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * max(0.0, log2(uWinRs * uSing[i].w) - L.lam.x / IX_LN2);
+    else D += ixSingTerm(i, cx_abs(ixSingD(z, p)));
   }
   return D;
 }
@@ -567,12 +570,14 @@ vec2 ixMobT(vec2 u) {
   vec2 num = cmul(uIxStopT[0].xy, u) + uIxStopT[0].zw, den = cmul(uIxStopT[1].xy, u) + uIxStopT[1].zw;
   return vec2(num.x * den.x + num.y * den.y, num.y * den.x - num.x * den.y) / dot(den, den);
 }
-// 2^D of a finite point without the logs (the same order as ixSheetKey; a point of weight w raises its factor to w)
+// 2^D of a finite point without the logs (the same order as ixSheetKey; a point of weight w raises its factor to w, one
+// of radius factor r scales its radius, and one with r <= 0 has none)
 float ixKeyExp(vec2 z) {
   float K = 1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR;
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
-    float f = max(1.0, uWinRs / cx_abs(ixSingD(z, uSing[i].xy)));
+    if (!(uSing[i].w > 0.0)) continue;
+    float f = max(1.0, uWinRs * uSing[i].w / cx_abs(ixSingD(z, uSing[i].xy)));
     K *= uSing[i].z >= 1.0 ? f : pow(f, uSing[i].z);
   }
   return K;
@@ -757,7 +762,7 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN || uIxStopPer.x < 0.0) break;
-    lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e)));
+    lb += ixSingTerm(i, cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e);
   }
   return lb;
 }
@@ -809,8 +814,7 @@ bool ixStopLog(int j, vec2 S, bool goUp, float dk) {
       lb = log2(1.0 + ixRayBoxDist(z, za - z, 1.0) / uWinR);
       for (int i = 0; i < 4; i++) {
         if (i >= uSingN) break;
-        float far = max(cx_abs(z - uSing[i].xy), cx_abs(za - uSing[i].xy));
-        if (far < uWinRs) lb += uSing[i].z * log2(uWinRs / far);
+        lb += ixSingTerm(i, max(cx_abs(z - uSing[i].xy), cx_abs(za - uSing[i].xy)));
       }
     }
   }

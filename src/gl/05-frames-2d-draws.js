@@ -876,10 +876,11 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
-    sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
+    const w = k.win, sv = new Float32Array(4 * KEY_SING_N), inset = o && o.inset || [0, 0];
+    // (each point's re, im, weight and radius factor, 1 when it has none, Inverse.keyW's and keyR's: uKSing's vec4)
+    sing.forEach((p, i) => { sv[4 * i] = p.re; sv[4 * i + 1] = p.im; sv[4 * i + 2] = p.w === undefined ? 1 : p.w; sv[4 * i + 3] = p.r === undefined ? 1 : p.r; });
     u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u4f(Q, 'uKR', k.R, k.rs, inset[0], inset[1]);
-    if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
+    if (Q.loc.uKSing) gl.uniform4fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
     u4f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0, o && disc ? disc.i : 0, o && disc ? disc.r : 0);
   }

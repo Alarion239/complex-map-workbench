@@ -499,21 +499,29 @@
   const svSpanEntire = (k) => !!Inverse.polyHom(built[k - 1]) || !!(built[k - 1] && built[k - 1].props && built[k - 1].props.entire);
   // (two of a key's track poles within R / SV_KEY_ONE of each other are one: svSheetKeySpanAt)
   const SV_KEY_ONE = 256;
-  // The weight at t of a glide's own key points, into a plane whose key's plan is plan: 1 where it has one (at t = 1 they
-  // are its points); where it has none, its key is the window alone, so they weigh 1 − smoothstep(0, 1, t) (Inverse.keyW):
-  // 1 at t = 0, exactly 0 at t = 1, where that key takes over (#3097)
+  // The radius factor at t of a glide's own key points, into a plane whose key's plan is plan: 1 where it has one (at
+  // t = 1 they are its points); where it has none, its key is the window alone, so their discs shrink by
+  // 1 − smoothstep(0, 1, t) (Inverse.keyR): 1 at t = 0, exactly 0 at t = 1, where that key takes over (#3097). Their
+  // radius, not their weight: a weight lowers a point's term over its whole disc at once, so the boundary between two
+  // sheets crosses the pane, and where it runs along a cut's image it leaves slivers there (#3267); a shrinking disc
+  // changes a sheet only near the pole, behind the image of a circle about it that grows out of the pane
   const svKeyFade = (plan, t) => (plan && plan.ok ? 1 : 1 - smoothstep(0, 1, t));
-  // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's search
-  // found, svPolesNow, exact at t: no d), for a key whose plan is plan, weighted by svKeyFade (each keeps its d,
-  // svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs (svSheetKeyAt). With
-  // refine (a frame's key), every point it reads that a frame's slice found and left raw is refined here, in place (the
-  // tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine each: the frame keys by
-  // refined poles, and the tracks keep them, so the idle slices' polish takes them as they are and a frame held at t
-  // keys the same before and after it. A point is raw until its first refine, so each is paid for once (counted in
-  // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms)
+  // The poles on the tracks P at t (between its steps of t; at, while they are not whole: the poles a seed step's
+  // search found, svPolesNow, exact at t: no d), for a key whose plan is plan, their radius factor svKeyFade's (each
+  // keeps its d, svTracksAt's). The glide's own poles alone: plane b's accumulation and poles keep theirs
+  // (svSheetKeyAt). With refine (a frame's key), every point it reads that a frame's slice found and left raw is
+  // refined here, in place (the tracks' steps on either side of t, or at's), SV_KEY_REFINE_STEPS steps of svPoleRefine
+  // each: the frame keys by refined poles, and the tracks keep them, so the idle slices' polish takes them as they are
+  // and a frame held at t keys the same before and after it. A point is raw until its first refine, so each is paid for
+  // once (counted in __svPathStats where a measurement sets that object: the calls that refined, the points, and the
+  // longest call's ms)
+  // (svGlidePolesOn: false for a test's frames keyed without the fading points, plane b's key alone, as at t = 1:
+  // __cmwSteps({ glidePoles: false }))
   const SV_KEY_REFINE_STEPS = 2;
+  let svGlidePolesOn = true;
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
+    if (!svGlidePolesOn && fw < 1) return [];
     if (refine && P.Ft) {
       const E = { n: 0, at: 0, idle: false, rhoMax: P.E.rhoMax }, t0 = performance.now();
       let done = 0;
@@ -528,7 +536,7 @@
       const ps = globalThis.__svPathStats;
       if (ps && done) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefinePts = (ps.keyRefinePts || 0) + done; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
     }
-    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { w: fw, d: p.d, m: p.m, rho: p.rho }) : p));
+    return (at || svTracksAt(P.tr, t)).filter(Boolean).map((p) => (fw < 1 ? Object.assign(C(p.re, p.im), { r: fw, d: p.d, m: p.m, rho: p.rho }) : p));
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
@@ -568,7 +576,7 @@
       const far = (p) => Math.max(tol(p), 1e-7 * (1 + CX.abs(p)) ** 2);
       const near = (p, ps) => Math.min(Infinity, ...ps.map((q) => gap(p, q)));
       if (P.k <= SV_POLE_K) svPolesWatch();
-      // (svPolesOn weighs them by svKeyFade already; nearest the window's centre first)
+      // (svPolesOn gives them svKeyFade's radius factor already; nearest the window's centre first)
       const add = [], on = svPolesOn(P, P.k <= SV_POLE_K ? svPolesNow(P, u) : null, u, rest, true).sort((p, q) => gap(p, cz) - gap(q, cz));
       for (const p of on) if (!add.some((q) => gap(p, q) <= Math.max(tol(p), px) || svSamePole(p, q))) add.push(p);
       for (const q of pts) {
@@ -581,7 +589,7 @@
       }
       pts = pts.concat(add);
     }
-    return Inverse.keyClasses(pts.filter((p) => Inverse.keyW(p) > 0), h.per).slice(0, 4);
+    return Inverse.keyClasses(pts.filter((p) => Inverse.keyW(p) > 0 && Inverse.keyR(p) > 0), h.per).slice(0, 4);
   }
   // An All-at-once span's whole-plane inverse path into plane b at u (invSpanPath of SV_ALL from plane z), keyed by its
   // span's key at u (svSheetKeySpanAt): the path the Plane's frame records, svStagedCurves pulls through, and the
