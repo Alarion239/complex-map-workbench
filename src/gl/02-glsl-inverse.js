@@ -12,8 +12,9 @@
   // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
   // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
   // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
-  // the sheet key's band (Inverse.tieBand), Inverse.front's TIE_D, 2^-14 octave and the same part of D (2^-14 =
-  // 0.00006103515625). On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
+  // the order's band (Inverse.tieBand), IX_ORDER_D (Inverse.ORDER_D, 2^-17 = 0.00000762939453125 octave, the key's float
+  // error ten times over and more) and the same part of D. ixKeepBand's floor, IX_TIE_D (Inverse.TIE_D, 2^-14 =
+  // 0.00006103515625), is the admission's and the early stops' margin. On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
   // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
   // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
   // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
@@ -21,9 +22,9 @@
   // next layer's preimages, at the same angles further out, are no partners; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
   // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
   // winner is the one whose partners count.
-  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625;
+  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625, IX_ORDER_D = 0.00000762939453125;
 uniform float uIxTieW; uniform vec4 uIxRot;
-float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
+float ixTieBand(float D) { return IX_ORDER_D * (1.0 + D); }
 float ixKeepBand(float D) { return max(IX_TIE_D, uIxTieW) * (1.0 + D); }
 bool ixOrbit(vec2 z1, vec2 z2) {
   if (uIxRot.z < 2.0) return false;
@@ -763,8 +764,9 @@ float ixDKTail() {
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
 // drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
 void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
-${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_TIE_D rounded; bQ holds each buffer entry's, one log per key as it enters
-float ixStep(float D) { return floor(log(1.0 + D) / IX_TIE_D + 0.5); }
+${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_ORDER_D rounded (below 2^24 for every finite float D, so a whole
+// float); bQ holds each buffer entry's, one log per key as it enters
+float ixStep(float D) { return floor(log(1.0 + D) / IX_ORDER_D + 0.5); }
 bool ixFront(float q1, vec2 t1, float q2, vec2 t2) {
   // (the walk's buffer order, Inverse's byStep: keys in the same step are ordered by the tie rule, so a buffer cut to its first entries keeps those of that total order; ixTieOrder then puts the entries front to back)
   if (q1 != q2) return q1 < q2;
