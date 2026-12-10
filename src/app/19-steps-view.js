@@ -3313,13 +3313,13 @@
     if (SV.own) { SV.own = false; SV.sig = svSigNow(); }
     svWantFocus();
   }
-  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy
-  // maps' (mode 1) and the carried colour's pre-mapped mesh, and its GPU programs; at start-up, when the chain changes
-  // and when the thread arrives at another plane (the glides of that plane, svPrestartInv)
+  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
+  // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
+  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
   function svPrestart() {
     try {
       if (!GLR.ok) return;
-      if (GLR.prestartModes) GLR.prestartModes([1]);
+      if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
       // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
       // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
