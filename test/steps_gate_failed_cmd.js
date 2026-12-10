@@ -38,7 +38,14 @@ async function section(tag, w, h, touch) {
     if (act) await act();
     if (name === 'pan') {
       const c = await ev('(() => { const r = document.getElementById("plotL").getBoundingClientRect(); return { x: r.left + r.width / 2 - 60, y: r.top + r.height / 2 + 100 }; })()');
-      if (touch) { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] }); for (let k = 1; k <= 5; k++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + k * 12, y: c.y }] }); await ev('new Promise((r) => requestAnimationFrame(() => r(1)))'); } await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); }
+      if (touch) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y }] });
+        for (let k = 1; k <= 5; k++) {
+          await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + k * 12, y: c.y }] });
+          await ev('new Promise((r) => requestAnimationFrame(() => r(1)))');
+        }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
       else await drag(c.x, c.y, c.x + 60, c.y, 6, 16);
     }
     await settled({ max: LED_HOLD_MS + 5000, only: true, until: 'window.__led.done' });
@@ -131,6 +138,8 @@ async function landing() {
   ok(`${tag} the "Still preparing" message is up (control)`, msg.ok, msg);
   await ev('(GLR.holdLinks(false), 1)');
   const ended = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating && __cmwSteps().i === 1' });
+  // (a closed message fades out before it is removed: the row reads it once it is gone)
+  await settled({ max: GATE_END_MS, only: true, until: '!document.querySelector("#toastHost .toast")' });
   const after = await ev('({ toast: !!document.querySelector("#toastHost .toast"), said: window.__said.slice(), i: __cmwSteps().i, anim: __cmwSteps().anim })');
   info[tag] = { ended: ended.ok, after };
   ok(`${tag} the failure ends the wait and the press jumps to the next plane`, ended.ok && !after.anim, after);
