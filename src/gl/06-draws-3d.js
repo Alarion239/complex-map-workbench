@@ -1054,9 +1054,10 @@
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
-    // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, after
-    // the plate's marks and outlines, which lie under the block, so that the copies' depth hides none of them and they
-    // show through a copy as through its alpha; seen from below, where the plate is in front, at once)
+    // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, last,
+    // after the plate's marks and outlines, the unit level and the probe needle, so that the copies' depth hides none of
+    // them and they show through a copy as through its alpha (a level or needle, in front of a copy or behind it, is
+    // under its blend, a channel moved by at most 255 alpha); seen from below, where the plate is in front, at once)
     let fadeCopies = null;
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
@@ -1355,11 +1356,6 @@
       if (!o || !o.res) continue;
       drawLines(o.res, { map: o.map || null, cacheKey: o.cacheKey || null, cpu: o.cpu, dpr, M: 4, width: (o.width || 1.25) * dpr, color: col3(o.color, C.modLine), alpha: below ? 0.45 : 1, fade: plate, floor: { MVP, box, aspect, floorZ, clip: plate } });
     }
-    if (fadeCopies) {
-      gl.bindVertexArray(empty()); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-      fadeCopies();
-      gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(null);
-    }
     // unit level: the plane h(|F| = 1)
     if (st.unitLevel) {
       const Up = program('ulevel');
@@ -1399,6 +1395,11 @@
         gl.depthFunc(gl.LEQUAL); u1f(Pp, 'uAlpha', 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, 18, nI);
         gl.bindVertexArray(null);
       }
+    }
+    if (fadeCopies) {
+      gl.bindVertexArray(empty()); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+      fadeCopies();
+      gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(null);
     }
     resetState();
     return info;
