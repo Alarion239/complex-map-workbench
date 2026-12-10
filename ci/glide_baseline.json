@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "5c03e2f7a015f586bac083582baa1d9383a5a1ff",
+   "made": "68b69ce5c062caa8588f12ff9bedfabb6b6c6213",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -174,9 +174,9 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5903,
-      "prestartLand": 0.0139,
-      "prestartModes": 0.0208,
+      "onReady": 0.5764,
+      "prestartLand": 0.0208,
+      "prestartModes": 0.0139,
       "reptPendingTake": 0.9722,
       "warmBarStep": 0.5694
      },
@@ -186,28 +186,28 @@
     },
     "gamma": {
      "frames": 72,
-     "draws": 10.0556,
+     "draws": 10.2222,
      "draws50": 10,
-     "verts": 1612985.9167,
-     "mpx": 5.1099,
-     "full": 7.75,
-     "uni": 34.9444,
+     "verts": 1674185.9167,
+     "mpx": 5.196,
+     "full": 7.8611,
+     "uni": 35.8889,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
       "carryLayers": 0.9444,
-      "carryPrep": 2.8889,
+      "carryPrep": 2.9444,
       "drawColorPlot": 0.1111,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
       "packShapes": 2.2778,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444,
-      "setSkip": 0.0556
+      "setSkip": 0.1111
      },
      "passDraws": {
-      "carryLayers": 6.7222,
-      "carryPrep": 2.3056,
+      "carryLayers": 6.8333,
+      "carryPrep": 2.3611,
       "drawColorPlot": 0.1111,
       "layerDraw": 0.9167
      }
