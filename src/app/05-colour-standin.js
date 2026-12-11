@@ -11,11 +11,12 @@
   // (landCarryTF, landCarry). A stand-in starts once the plot's program has had nothing to draw
   // for SM_LINKING_MS, so a quick link never computes one, and it runs in idle slices, none while anything moves: each
   // ends before an evaluation as long as the last would pass STANDIN_SLICE ms (the clock read after each), short of the
-  // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends at most
-  // STANDIN_BUDGET ms: from the second slice on (the first one's evaluations wait on the JIT, many times as long as later
-  // ones), at the end of each slice and before each level, the work left is costed at the time per evaluation measured
-  // so far, and a stand-in whose work would not fit stops there, its finest level done still drawn. A chain whose first
-  // level does not fit gets none: the pane waits as it would without it.
+  // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends
+  // at most STANDIN_BUDGET ms, a budget that applies once the first, coarsest level is done (a slow or loaded
+  // machine still gets that level) and from the second slice on (the first one's evaluations wait on the JIT,
+  // many times as long as later ones): at the end of each slice and before each level, the work left is costed
+  // at the time per evaluation measured so far, and a stand-in whose work would not fit stops there, its finest
+  // level done still drawn.
   const STANDIN_CELLS = [64, 32, 16, 8, 4];
   // the phase globe's levels: the nodes across (longitude, the seam's node twice) and up (latitude, pole to pole)
   const GLOBE_STANDIN_NODES = [[33, 17], [65, 33], [129, 65], [257, 129]];
@@ -167,7 +168,10 @@
   // as j.need)
   const standInNeed = (j, spent, left) => (j.need = spent + left * spent / j.n);
   // one slice of job j, begun at t0: the next level's nodes until standInDue ends it; -> why the job stops, or null to go
-  // on. A level done is drawn from the next frame on
+  // on. A level done is drawn from the next frame on. The budget (STANDIN_BUDGET) applies once the first, coarsest level
+  // is done (j.grid): the time per evaluation is measured in wall-clock time, so on a slow or loaded machine the first
+  // evaluations project the whole work over the budget, which would end the job before its first level and leave the
+  // pane with no stand-in at all, though that level (cell 64 px, about 1/256 of the finest level's nodes) costs little
   function standInSlice(j, t0) {
     let te = t0;
     for (;;) {
@@ -181,7 +185,7 @@
         L.w[2 * k] = z.re; L.w[2 * k + 1] = z.im;
         if (j.H) { const m = j.F(p); L.q[2 * k] = m.re; L.q[2 * k + 1] = m.im; }
         j.n++;
-        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k));
+        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k), j.grid ? STANDIN_BUDGET : Infinity);
         te = t;
         if (due !== undefined) return due;
       }

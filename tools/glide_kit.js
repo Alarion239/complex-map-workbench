@@ -20,6 +20,11 @@
 //          uses it.
 //   PASS   the passes' naming, page-script source that WORK and tools/glide_attrib.js both interpolate: passSkip (the GLR
 //          entries that are not passes) and passName(k, a) (the entry's name, drawInverse's with .colour, .edge or .fill).
+//   WHY    with __gw.start(f, { why: true }), each frame also lists the carried colour's layers as the GL layer was asked for
+//          them (frame.why): each GLR.carryPrep (the mesh, its points, the state it was asked with, what it chose and the
+//          draws made inside it), each GLR.drawPreMapped (a mesh drawn from its pre-mapped stand-in) and each
+//          GLR.standInOf (a stand-in's box: whole, around or none). It reads the calls' arguments and results only, so the
+//          counted work is the same with it on or off; ci/glide_ratchet.js --prep-log writes it.
 
 const PASS = `const passSkip = /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord$/;
   const passName = (k, a) => (k === 'drawInverse' && a[0] ? k + (a[0].edge ? '.edge' : a[0].carry ? '.colour' : '.fill') : k);`;
@@ -74,8 +79,20 @@ const WORK = `(() => {
   ${PASS}
   const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
   if (!G) return;
-  const blank = () => ({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, gp: 0, err: 0, fbs: 0, pass: {}, passDraws: {} });
-  const W = window.__gw = { on: false, f: null, cur: blank(), frames: [], pass: null };
+  const W = window.__gw = { on: false, f: null, frames: [], pass: null, why: false };
+  const blank = () => Object.assign({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, gp: 0, err: 0, fbs: 0, pass: {}, passDraws: {} }, W.why ? { why: [] } : {});
+  W.cur = blank();
+  // (WHY: a mesh's or a box's number, the same object the same number for the page's life; a call's entry)
+  const ids = new WeakMap();
+  let nid = 0;
+  const idOf = (o) => { if (!o || typeof o !== 'object') return null; let i = ids.get(o); if (i == null) ids.set(o, (i = ++nid)); return i; };
+  const WHY = {
+    carryPrep: ([res, st], r) => ({ k: 'prep', m: idOf(res), n: res ? res.n : 0, L: st.L || 0, peel: !!st.peel, skip: !!st.skip,
+      sc: st.scissors ? st.scissors.length : 0, depth: st.depth || '', got: r === false ? 'none' : r === true ? 'noCarry'
+        : [r.e ? 'cache' : '', r.fill ? 'fill' : '', r.full ? 'sheet' : '', r.mask ? 'mask' : '', r.clip ? 'clip' : ''].filter(Boolean).join('+') || 'plain' }),
+    drawPreMapped: ([res], r) => ({ k: 'pre', m: idOf(res), n: res ? res.n : 0, drawn: !!r }),
+    standInOf: ([box], r) => ({ k: 'stand', b: idOf(box), got: r === 'whole' ? 'whole' : r ? 'around' : 'none' }),
+  };
   // (each context's viewport: set by viewport(), else its drawing buffer's size)
   const vp = new WeakMap();
   const view = (g) => vp.get(g) || [g.drawingBufferWidth, g.drawingBufferHeight];
@@ -108,11 +125,19 @@ const WORK = `(() => {
     for (const k of Object.keys(GLR)) {
       const f = GLR[k];
       if (typeof f !== 'function' || passSkip.test(k)) continue;
-      GLR[k] = function (...a) {
+      const call = function (a) {
         if (!W.on || W.pass) return f.apply(this, a);
         const name = passName(k, a);
         W.cur.pass[name] = (W.cur.pass[name] || 0) + 1; W.pass = name;
         try { return f.apply(this, a); } finally { W.pass = null; }
+      };
+      // (WHY's entries are made around the counted call, inside a pass or not)
+      const why = WHY[k];
+      GLR[k] = function (...a) {
+        if (!why || !W.on || !W.why) return call.call(this, a);
+        const c = W.cur, d0 = c.draws, r = call.call(this, a);
+        try { c.why.push(Object.assign(why(a, r), { draws: c.draws - d0 })); } catch (e) { /* (a call the log cannot read) */ }
+        return r;
       };
     }
     W.wrapped = true;
@@ -120,7 +145,7 @@ const WORK = `(() => {
   };
   const raf = window.__rafOrig || requestAnimationFrame.bind(window);
   const tick = () => { if (!W.on) return; let keep = false; try { keep = !!W.f(); } catch (e) {} if (keep) W.frames.push(W.cur); W.cur = blank(); raf(tick); };
-  W.start = (f) => { W.f = f; W.frames = []; W.cur = blank(); if (!W.on) { W.on = true; raf(tick); } return 1; };
+  W.start = (f, o) => { W.f = f; W.why = !!(o && o.why); W.frames = []; W.cur = blank(); if (!W.on) { W.on = true; raf(tick); } return 1; };
   W.stop = () => { W.on = false; const fr = W.frames; W.frames = []; return fr; };
 })();`;
 
