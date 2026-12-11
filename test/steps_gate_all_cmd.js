@@ -12,6 +12,10 @@
 // the first press also:
 // - the gate's 10 s message (Retry, Cancel) never shows. After the edit the gate's normal wait is longer (the chain has a
 //   step more): about 9 to 10 s where links are slow, so when the message showed, if it did, is kept as info.
+// Before them, the same scene is played once on a page that is then left (warmUp: both presses, no rows): the GL driver
+// keeps the pipelines it compiled per machine, not per page (Mesa's shader cache, llvmpipe's included), and a cold one
+// spends seconds compiling a program's pipeline in the GPU process, during which no frame is drawn (#3502). The rows
+// then time the app's wait at the gate, not the driver's first compile on that machine.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
@@ -45,17 +49,38 @@ const press = async (tag, quick) => {
   if (quick) ok(`${tag}: the gate's 10 s message never shows`, w.retry === null, w);
   await ev('__cmwSteps({ play: false }); 1');
 };
+// the scene on a fresh page (q: '' or '&slowlinks'), the steps view on its plane z, All at once
+const open = async (q) => {
+  const ns = `gateall${Date.now()}`;
+  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, sv: { all: true, paths: false },
+    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }, { on: true, type: 'add', params: { c: '0.5' } }] };
+  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
+  const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwAddStep === "function" && !!window.GLR && !!GLR.progStatus' });
+  if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
+};
+// (the scene played once with both presses, its page then left: the driver's pipelines compiled on this machine)
+const warmUp = async () => {
+  await open('');
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1`);
+  await settled({ max: 60000, panes: false, until: '__cmwSteps().planes.length >= 3' });
+  for (const edit of [false, true]) {
+    if (edit) {
+      await ev(`__cmwAddStep('mul', { c: '1' }, 0); 1`);
+      await settled({ max: 60000, panes: false, until: '__cmwSteps().planes.length >= 4' });
+    }
+    await ev('__cmwSteps({ go: 0, now: true }), __cmwSteps({ play: true }), 1');
+    await settled({ max: 60000, panes: false, until: '__cmwSteps().x > 1e-6' });
+    await ev('__cmwSteps({ play: false }), __cmwSteps({ go: 0, now: true }), 1');
+    await settled({ max: 90000, panes: false, until: '__cmwWarm().phase === "done" && !__cmwSteps().moving' });
+  }
+};
 try {
+  await warmUp();
   for (const q of ['', '&slowlinks']) {
     const leg = q ? 'slow links' : 'fast path';
-    const ns = `gateall${Date.now()}`;
-    const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, sv: { all: true, paths: false },
-      shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }, { on: true, type: 'add', params: { c: '0.5' } }] };
-    await goOk(`http://localhost:${PORT}/gl-helpers.html`);
-    await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
-    await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps${q}`);
-    const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwAddStep === "function" && !!window.GLR && !!GLR.progStatus' });
-    if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
+    await open(q);
     ok(`${leg}: the page plays All at once (control)`, await ev('__cmwSteps().homAll === true'));
     await ev(`__cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1`);
     await settled({ max: 60000, panes: false, until: '__cmwSteps().planes.length >= 3' });
