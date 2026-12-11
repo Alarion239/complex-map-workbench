@@ -11,8 +11,9 @@
 // - every frame read while the scrub waits whose key lacks a point of the whole key is plane 2's frame at rest (at most
 //   HELD_SHARE of the pixels more than TOL levels apart in a channel); at x1/4 there are such frames;
 // - the first frame drawn at the thread's place (its glide record at plane 3's u) has every point of the whole key;
-// - x1: the scrub follows the thread: no frame read while it waits is plane 2's frame at rest, and from the first
-//   frame at the thread's place on no frame steps more than STEP_MAX pixels from the one before (the tracks' own steps);
+// - x1: the scrub follows the thread: no frame read while it waits with a step of the tracks made (one with none knows
+//   no pole yet, and waits) is plane 2's frame at rest, and from the first frame at the thread's place on no frame steps
+//   more than STEP_MAX pixels from the one before (the tracks' own steps);
 // - x1: so does it while the tracks made lag the thread (their next step not past X's): there are such frames, and none
 //   of them is plane 2's frame at rest;
 // - the wait ends with no further input: within WAIT_MS, one of the AFTER frames read after the hold is drawn at the
@@ -20,6 +21,9 @@
 // - the pane goes from the last held frame to the frame at X in one step: each of the frames read after the hold is
 //   one of the two (the frame at X once every track is made: the frame read when the page has settled with the thread
 //   still held), and the last of them is the frame at X.
+// - the cue: from the second frame read with hold 3 on, the LED is busy and says POLES_TIP and #plotL is aria-busy, and
+//   where the wait lasts past HAIR_MS the hairline shows on a frame read past it; the last frame read after the wait has
+//   none of them;
 // Control, x1/4: a glide played to plane 3 on the frame after the jump (the glide's clock fixed) waits for the tracks
 // before it starts, so each of its frames is keyed with both points.
 // The chain [Joukowski, Cayley, z^5 - 2z + 1], colour from z, Everywhere, the Plane, no shapes (the frames hold the
@@ -35,6 +39,10 @@ const STEPS = [{ type: 'joukowski', params: {}, on: true }, K.MOB, { type: 'poly
 const TOL = 32, HELD_SHARE = 0.005;
 // the largest step between two frames a scrub that follows the thread may make while the tracks are made (x1: 5,778 px, 1.1 %)
 const STEP_MAX = 0.02;
+// the LED's words while the view waits for a glide's pole tracks, and when the hairline shows by (its 300 ms, and a frame)
+const POLES_TIP = 'Finding the poles for this glide…', HAIR_MS = 400;
+// a frame's pole search budget (ms; __cmwSteps({ poleFrameMs })), small so the wait lasts past HAIR_MS on a fast machine too
+const POLE_MS = 0.5;
 // the thread's place, the frames read after the hold, the longest wait (ms), the held frames kept, and the glide's ms a frame
 const X = 2.741, AFTER = 6, WAIT_MS = 20000, KEEP = 120, CLOCK = 1000 / 60;
 const SCALES = [{ tag: 'x1/4', s: 22.5, short: true }, { tag: 'x1', s: 90, short: false }];
@@ -52,7 +60,7 @@ const reader = (goExpr) => `(() => {
     if (R.done) return;
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
     const k = __cmwSvKey(3, at);
-    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, n: R.prev ? apart(d, R.prev) : null };
+    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, led: (document.getElementById('leftLed') || {}).className || null, tip: document.getElementById('leftLed') ? document.getElementById('leftLed').getAttribute('data-tip') : null, hair: !document.getElementById('hairL').hidden, busy: document.getElementById('plotL').getAttribute('aria-busy') === 'true', n: R.prev ? apart(d, R.prev) : null };
     R.fr.push(f);
     if (f.hold && R.held.length < ${KEEP}) R.held.push({ i: R.fr.length - 1, d });
     if (f.hold) R.seen = true;
@@ -66,10 +74,11 @@ const reader = (goExpr) => `(() => {
   raf(tick);
   return 1;
 })()`;
-// a fresh page on the chain at srcView scale s: open, not yet ready (plane 3's tracks not made), the colour from z, Everywhere, the Plane
+// a fresh page on the chain at srcView scale s: open, not yet ready (plane 3's tracks not made), the colour from z, Everywhere, the Plane,
+// a frame's pole search POLE_MS
 const open = async (s) => {
   await K.openChain({ ns: 'svth' + Date.now(), steps: STEPS, shapes: [], srcView: { cx: 0, cy: 0, s }, w: 1200, h: 800, mobile: false, max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on" });
-  await ev(`__cmwSteps({ T: 0, scope: 'all' }); __cmwSteps({ surf: 'plane' }); 1`);
+  await ev(`__cmwSteps({ T: 0, scope: 'all' }); __cmwSteps({ surf: 'plane', poleFrameMs: ${POLE_MS} }); 1`);
 };
 for (const sc of SCALES) {
   await open(sc.s);
@@ -99,11 +108,16 @@ for (const sc of SCALES) {
   ok(`${sc.tag}: every frame read while the scrub waits whose key lacks a point of the whole key is plane 2's frame at rest (at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)${sc.short ? '; there are such frames' : ''}`, held.length > 0 && whole === 2 && offShort.length === 0 && (!sc.short || short.length > 0), info[sc.tag]);
   ok(`${sc.tag}: the first frame drawn at the thread's place has every point of the whole key`, there >= 0 && fr[there].sing === whole, info[sc.tag]);
   if (!sc.short) {
-    const lag = cmp.held.filter((h) => fr[h.i].tracks != null && fr[h.i].tracks <= (X - 2) * 64);
+    // (a frame with no step of the tracks made knows no pole yet, and waits: svKeyShort)
+    const made = cmp.held.filter((h) => fr[h.i].tracks > 0), lag = made.filter((h) => fr[h.i].tracks <= (X - 2) * 64);
     ok(`${sc.tag}: the scrub follows the thread while the tracks made lag it: there are such frames, none of them plane 2's frame at rest`, lag.length > 0 && lag.every((h) => h.apart > most), { lag: lag.map((h) => [h.i, fr[h.i].tracks, h.apart]) });
-    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits is plane 2's frame at rest, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
-      held.length > 0 && cmp.held.every((h) => h.apart > most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
+    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits with a step of the tracks made is plane 2's frame at rest, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
+      made.length > 0 && made.every((h) => h.apart > most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
   }
+  const cueOff = held.slice(1).filter((f) => !(f.led && f.led.split(' ').includes('busy') && f.tip === POLES_TIP && f.busy)), late = held.filter((f) => f.t - fr[first].t >= HAIR_MS), end = fr[fr.length - 1];
+  info[sc.tag].cue = { off: cueOff.slice(0, 3).map((f) => [f.led, f.tip, f.busy]), late: late.length, hair: late.some((f) => f.hair), end: [end.led, end.tip, end.hair, end.busy] };
+  ok(`${sc.tag}: while the scrub waits for the tracks the LED is busy and says "${POLES_TIP}", the plot is aria-busy and the hairline shows past ${HAIR_MS} ms; after the wait none of them is left`,
+    held.length > 1 && cueOff.length === 0 && (!late.length || late.some((f) => f.hair)) && !end.hair && !end.busy && end.tip !== POLES_TIP, info[sc.tag].cue);
   ok(`${sc.tag}: the wait ends with no further input: a frame after it is drawn at the thread's place, at plane 3's u, keyed with every point of the whole key`, post.length > AFTER && !!drawn && drawn.sing === whole, info[sc.tag]);
   ok(`${sc.tag}: after the wait the pane goes from the last held frame to the frame at ${X} in one step (each frame after it one of the two, the last the frame at ${X}; at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)`, post.length > 0 && post.every((p) => p.atX <= most || (p.held != null && p.held <= most)) && post[post.length - 1].atX <= most, info[sc.tag]);
 }
