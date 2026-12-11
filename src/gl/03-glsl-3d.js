@@ -1147,7 +1147,7 @@ in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
 uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn; centroid in vec2 vZq;' : ''}
 out vec4 o;
-${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc; uniform vec2 uAspect;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
+${carry === true ? 'flat in vec2 vJ; uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc; uniform vec2 uAspect;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
 // the per-sheet cue: the albedo's OKLab lightness times 1 + s, its hue and chroma kept
 vec3 cueTint(vec3 c, float s) {
@@ -1234,9 +1234,11 @@ ${carry === true ? glsl`  // (a carried cell under a pixel, where a map such as 
   // carryWorld places the box) are ln|F|'s steps. The contour lines keep fwidth's widths, which dfade fades there)
   vec2 pdx = dFdx(vPos.xy) * uBox.zw / (2.0 * uAspect), pdy = dFdy(vPos.xy) * uBox.zw / (2.0 * uAspect);
   // (probe, not for merge: uSea 3 the branch off, 4 the full gate, every line's support, and their widths)
-  bool zzFull = uSea > 3.5, zzLined = abs(lr) < 2.0 * flr || (zzFull && (abs(fract(xm + 0.5) - 0.5) < 1.05 * fm || abs(fract(xp + 0.5) - 0.5) < 0.95 * fp));
-  if ((uSea < 2.5 || zzFull) && zzLined && max(max(fb.x, fb.y), fb.z) > 1.0) {
-    vec2 h = vec2(1e-3 * max(1.0, length(vZ)), 0.0), wh = landW(vZ + h), dp = mapPoint(vZ + h) - mapPoint(vZ);
+  bool zzP = uSea > 4.5, zzFull = uSea > 3.5 && uSea < 4.5, zzLined = abs(lr) < 2.0 * flr || (zzFull && (abs(fract(xm + 0.5) - 0.5) < 1.05 * fm || abs(fract(xp + 0.5) - 0.5) < 0.95 * fp));
+  if ((uSea < 2.5 || zzFull || (zzP && dot(vJ, vJ) > 0.0)) && zzLined && max(max(fb.x, fb.y), fb.z) > 1.0) {
+    vec2 h = vec2(1e-3 * max(1.0, length(vZ)), 0.0), wh = landW(vZ + h);
+    vec2 dp = vJ * h.x;
+    if (!zzP) dp = mapPoint(vZ + h) - mapPoint(vZ);
     vec2 u = w / max(r, 1e-30), uh = wh / max(wabs(wh), 1e-30);
     vec2 dg = vec2(log(clamp(wabs(wh), 1e-37, 3e38)) - lr, atan(u.x * uh.y - u.y * uh.x, dot(u, uh)));
     vec2 k = vec2(dg.x * dp.x + dg.y * dp.y, dg.y * dp.x - dg.x * dp.y) / max(dot(dp, dp), 1e-30);

@@ -180,12 +180,12 @@ void main() {
 uniform int uN; uniform vec4 uSrc; uniform float uH; uniform mat4 uMVP;${stand ? ' uniform highp sampler2D uStandW;' : ''}
 invariant gl_Position;
 out vec2 vZ; out vec2 vW; out vec3 vPos; out vec3 vNor; out float vAO; out vec3 vBary; out float vDrawn; centroid out vec2 vZq;
-flat out vec3 vEdge; flat out vec3 vBoxE;
+flat out vec3 vEdge; flat out vec3 vBoxE; flat out vec2 vJ;
 invariant vZ; invariant vPos; invariant vDrawn;
 ` + CARRY_Z + carryKeep() + carryRefinedVS() + glsl`
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0);
+  vEdge = vec3(0.0); vBoxE = vec3(0.0); vW = vec2(0.0); vJ = vec2(0.0);
   if (uRef == 1) { refined(); return; }
   int M = uN - 1;
   int tri = gl_VertexID / 3, k = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
@@ -196,6 +196,9 @@ void main() {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   ivec2 V = k == 0 ? V0 : (k == 1 ? V1 : V2);
   vec4 t = k == 0 ? t0 : (k == 1 ? t1 : t2), nv = texelFetch(uT2, V, 0);
+  // (probe, #3458: the triangle's complex secant d place / d z, the mean of its two edges' from corner 0)
+  vec2 zA = carryZ(vec2(V1)) - carryZ(vec2(V0)), zB = carryZ(vec2(V2)) - carryZ(vec2(V0)), pA = t1.xy - t0.xy, pB = t2.xy - t0.xy;
+  vJ = 0.5 * (vec2(pA.x * zA.x + pA.y * zA.y, pA.y * zA.x - pA.x * zA.y) / max(dot(zA, zA), 1e-30) + vec2(pB.x * zB.x + pB.y * zB.y, pB.y * zB.x - pB.x * zB.y) / max(dot(zB, zB), 1e-30));
   vZ = carryZ(vec2(V)); vZq = vZ; vDrawn = drawnD(vZ);${stand ? '\n  vW = texelFetch(uStandW, V, 0).xy;' : ''}
   vPos = carryWorld(t.xy, t.z);
   vNor = nv.xyz; vAO = nv.w - 2.0 * floor(0.5 * nv.w);
