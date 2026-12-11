@@ -40,13 +40,21 @@
   // θ holds Im w in (θ − 2π + 2πj, θ + 2πj], so the window's Im range [y0, y1] lies on sheets ceil((y0 − θ)/2π) …
   // ceil((y1 − θ)/2π), offsets from the step's own sheet k (a view panned off the real axis has its own sheets, not a
   // symmetric window). Those in the choice, −W … W, are drawn for the whole glide; those past it are late (W.late(e, st,
-  // o)): the Landscape draws them only over the glide's last part, from u = SV_LATE_U, fading in until SV_LATE_END, so
-  // the plane the glide arrives at has its sheets when it lands and the rest of the glide costs what the choice's copies
-  // do (#3410, #3413). W.cap: the copies svGlideSheets keeps, SV_LATE_SHEETS_MAX where a log has late copies, else
-  // SV_GLIDE_SHEETS_MAX − 1; a wider range is trimmed at its farther end, or at both ends where they are as far, so a
-  // window centred on the axis keeps its copies symmetric. W.sig: the range, for svGlideSheets' memo key (a pan or zoom
-  // that keeps it keeps the copies); W.max: the farther end of step b's
-  const SV_LATE_SHEETS_MAX = 12, SV_LATE_U = 0.75, SV_LATE_END = 0.95;
+  // o)): the Landscape draws them only over the glide's last part, fading in by svLateFade, so the plane the glide
+  // arrives at has its sheets when it lands and the rest of the glide costs what the choice's copies do (#3410, #3413).
+  // W.cap: the copies svGlideSheets keeps, SV_LATE_SHEETS_MAX where a log has late copies, else SV_GLIDE_SHEETS_MAX − 1,
+  // of which at most SV_GLIDE_SHEETS_MAX − 1 are not late (another multivalued step's sheets, with the log's in the
+  // choice); a wider range is trimmed at its farther end, or at both ends where they are as far, so a window centred on
+  // the axis keeps its copies symmetric. W.sig: the range and the cap, for svGlideSheets' memo key (a pan or zoom that
+  // keeps them keeps the copies; the Plane's list, cap 7, is not the Landscape's); W.max: the farther end of step b's
+  const SV_LATE_SHEETS_MAX = 12;
+  // svLateFade(u): the late copies' alpha at the glide's place u, by the glide's clock (the arrows' eased time,
+  // HomRange.ease3inv), from SV_LATE_V0 to SV_LATE_V1 of it: about 13 of a 54-frame arrow glide's frames (0.11 of alpha a
+  // frame at most) and 0 before u = ease3(SV_LATE_V0), about 0.64; whole from u about 0.97. The choice's copies are whole
+  // from SV_FADE_END (½), before the late ones start, so a frame fades one tier at a time: #3414's half grid, taken while
+  // every fading copy is under its alpha, sees the late tier alone
+  const SV_LATE_V0 = 0.55, SV_LATE_V1 = 0.8;
+  const svLateFade = (u) => smoothstep(SV_LATE_V0, SV_LATE_V1, HomRange.ease3inv(u));
   function svSheetWins(b, win) {
     const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], isLog = !!win && !!st && st.type === 'log';
     const cap = isLog ? SV_LATE_SHEETS_MAX : SV_GLIDE_SHEETS_MAX - 1;
@@ -58,6 +66,6 @@
     }
     const log = (e, s) => e.k === b && !!s && s.type === 'log' && !!win;
     const W = (e, s) => (log(e, s) ? Math.max(-kLo, kHi) : W0);
-    return Object.assign(W, { sig: `${W0}|${kLo},${kHi}`, max: Math.max(-kLo, kHi), cap,
+    return Object.assign(W, { sig: `${W0}|${kLo},${kHi}|${cap}`, max: Math.max(-kLo, kHi), cap,
       has: (e, s, o) => !log(e, s) || (o >= kLo && o <= kHi), late: (e, s, o) => log(e, s) && (o < -W0 || o > W0) });
   }
