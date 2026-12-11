@@ -1047,9 +1047,9 @@
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
     // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1,
     // where a fragment's cover by the box is its alpha and alpha to coverage draws it in that share of the pixel's
-    // samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; then the same grids'
-    // depth-only pass (landCarryZ, which writes landCarry's depth to the ulp, so depth EQUAL finds those samples) sets
-    // their alpha to 1, as the canvas is premultiplied. 0, a fragment kept or dropped, in the passes that blend (the
+    // samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the stencil's bit 7
+    // (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the canvas is
+    // premultiplied. 0, a fragment kept or dropped, in the passes that blend (the
     // front surface over the peeled layers at opacity below 1, the fading copies: a blended edge over a part of the
     // surface drawn after it would leave the background showing), the peeled layers' own and the depth passes. A
     // test's _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
@@ -1163,8 +1163,8 @@
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
-          if (pass === 'depth' || pass === 'alpha') {
-            colorMask(false, false, false, pass === 'alpha');
+          if (pass === 'depth') {
+            colorMask(false, false, false, false);
             surface();
             colorMask(...lay.cm);
           } else {
@@ -1177,24 +1177,15 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
-        const Pa = lay === LAY0 && !dbg.noClipCov && !dbg.clipShow ? getProg('landCarryZ', cur, true) : null;
-        clipCov = dbg.clipShow ? 2 : Pa ? 1 : 0;
-        if (Pa) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        const Qa = lay === LAY0 && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
+        clipCov = dbg.clipShow ? 2 : Qa ? 1 : 0;
+        if (Qa) { carryMark = 0x80; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
-        if (Pa) {
-          gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
-          const ka = kitOf(Pa);
-          gl.depthFunc(gl.EQUAL); gl.depthMask(false);
-          copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'alpha', ka); });
-          ka.setUp(sb); u1i(Pa, 'uN', hd.N);
-          colorMask(false, false, false, true);
-          ka.patched(() => { ka.refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); ka.drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pa, st, farPatches, ka.drawPatch, dbg));
-          colorMask(...lay.cm); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
-        }
+        if (Qa) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); carryOpaqueA(Qa); carryMark = 0; }
         clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static

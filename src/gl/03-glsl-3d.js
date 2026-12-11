@@ -1307,7 +1307,7 @@ ${PRE_KEY_DECL}${LAND_PEEL_DECL}out vec4 o;
 ${carryDepthGlsl(true)}void main() {
   float ldep = carryDepth();
   if (uMaskCut > 0.5 && inRegions(vZ) < 0.5) discard;
-  o = vec4(0.0, 0.0, 0.0, 1.0);
+  o = vec4(0.0);
   gl_FragDepth = ldep;
 }
 `;
