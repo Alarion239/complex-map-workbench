@@ -17,7 +17,8 @@
 //   to the bar;
 // - the fade ran (__cmwSteps().hand: its first weight 1, each next at most HAND_STEP below the one before) and is over:
 //   the last STILL_END frames read change no pixel, and a frame drawn afresh then is the same picture, every pixel.
-// And the Stack taking the pane mid-fade ends the fade at its next frame (Γ at the desk).
+// And the Stack taking the pane mid-fade ends the fade at its next frame (Γ at the desk); an export drawn mid-fade
+// (renderOff) leaves the fade to the screen's frames, which go on to its end.
 // Scenes:
 // - Γ alone, Everywhere, opacity 85 %, the glide forced onto the carried meshes (__cmwForceForward(['__svGlide'])),
 //   plane 0 -> 1, at a desk's 1200 x 800 and a phone's 390 x 844;
@@ -136,5 +137,25 @@ for (const sc of SCENES) {
   const n1 = await ev('(__cmwSteps({ clock: 0 }), __cmwSteps().hand.length)');
   info.stack = { mid: mid.ok, ended: end.ok, ms: end.ms, drawn: n1 - n0, surf: await ev('__cmwSteps().surf') };
   ok('the Stack taking the pane mid-fade ends the fade, with no fade frame drawn over it', mid.ok && end.ok && n1 - n0 <= 0 && info.stack.surf === 'stack', info.stack);
+}
+// An export drawn mid-fade keeps the fade: Γ at the desk, a fixed-clock glide 0 -> 1, a figure export
+// (__cmwRenderOff, renderOff) drawn once the fade has drawn a frame; the screen's next frames still carry the fade, each
+// weight at most HAND_STEP below the one before, down to the fade's end
+{
+  const sc = SCENES[0];
+  await K.openChain({ ns: 'svhe' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h, mobile: sc.mobile, max: 60000 });
+  await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
+  await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
+  await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
+  const mid = await settled({ max: 120000, only: true, until: `__cmwSteps().x === ${sc.to} && __cmwPaneStatus('L').fading && __cmwSteps().hand.length >= 2` });
+  const n0 = await ev(`(() => { const n = __cmwSteps().hand.length; __cmwRenderOff('L', 400, 300, 1); return n; })()`);
+  const kept = await ev(`__cmwPaneStatus('L').fading`);
+  const end = await settled({ max: 20000, only: true, until: `!__cmwPaneStatus('L').fading` });
+  const hand = await ev('(__cmwSteps({ clock: 0 }), __cmwSteps().hand)');
+  const fall = hand.slice(1).map((a, i) => hand[i] - a);
+  info.export = { mid: mid.ok, ended: end.ok, n0, kept, n: hand.length, last: hand[hand.length - 1], fallMax: Math.max(0, ...fall) };
+  ok('an export drawn mid-fade keeps the fade: the screen goes on fading, each weight at most HAND_STEP below the one before, to the fade\'s end', mid.ok && end.ok && kept && hand.length > n0 + 1 && fall.every((d) => d >= 0 && d <= HAND_STEP) && hand[hand.length - 1] <= HAND_STEP, info.export);
 }
 return { pass: fails.length === 0, fails, info };
