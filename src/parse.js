@@ -727,7 +727,11 @@ const Expr = (() => {
   const ITER_CAP = 256, ITER_ESC = 1e150;
   // the plans of the sums compiled so far (seriesInfo reads them)
   const PLANS = new WeakMap();
-  function compile(ast, { theta = Math.PI } = {}) {
+  // compile(ast, {theta, track}) -> z ↦ the formula's value (log, √ and powers cut at theta). track(v), when given, is
+  // called with every value the formula forms on the way to it, as the GPU forms them: each node's, and for a negative
+  // integer power the reciprocal of its base, which the GPU takes first (cx_ipow32: (1/z)^|n|, so z^|n| is never formed).
+  // A caller bounding them (the Landscape's reach, svLandInner) sees the inner terms
+  function compile(ast, { theta = Math.PI, track = null } = {}) {
     // the indices of the sums being built, innermost last: each a cell its terms read
     const scope = [];
     function build(n) {
@@ -738,7 +742,8 @@ const Expr = (() => {
         const v = f(C(0, 0));
         return () => v;
       }
-      return buildRaw(n);
+      const f = buildRaw(n);
+      return track ? (z) => { const v = f(z); track(v); return v; } : f;
     }
     function buildRaw(n) {
       switch (n.t) {
@@ -761,7 +766,10 @@ const Expr = (() => {
           const A = build(n.a), B = build(n.b);
           if (!depends(n.b)) {
             const v = B(C(0, 0));
-            if (v.im === 0 && Number.isInteger(v.re) && Math.abs(v.re) <= 4096) { const k = v.re; return (z) => CX.ipow(A(z), k); }
+            if (v.im === 0 && Number.isInteger(v.re) && Math.abs(v.re) <= 4096) {
+              const k = v.re;
+              return k < 0 && track ? (z) => { const a = A(z); track(CX.inv(a)); return CX.ipow(a, k); } : (z) => CX.ipow(A(z), k);
+            }
             if (v.im === 0) { const s = v.re; return (z) => CX.powReal(A(z), s, theta); }
             return (z) => CX.pow(A(z), v, theta);
           }
