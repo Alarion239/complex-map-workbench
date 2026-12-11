@@ -217,7 +217,8 @@
   // deleted, and a grid's next refinement makes its split again
   function carrySplitRestore() {
     splitCancel();
-    splitIdx.clear(); splitVao = null;
+    splitIdx.clear();
+    splitVao = null;
     for (const o of [landC, ...landPP]) if (o) o.sp = null;
   }
   // (with the grid's other refinement objects, rfFree)
