@@ -504,14 +504,14 @@ const RegionLines = (host) => {
     // caps.bend.maxCost; near a singular point (bySing: the sampler found one by it) twice its first pass where that is
     // more, at most caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass
     // within it stays as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the
-    // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape caps.bend.maxTotal, near a
-    // singular point caps.bend.maxSing (its tally, caps.tally, holds what the shape's curves before it spent) or
-    // caps.maxInsert new samples, or once its worst stray has not halved over the last quarter of the budget (a stall:
-    // more work buys little). A curve met with the shape's total spent is left as sampled; so is one whose first pass
-    // cannot fit its cap (its segments' least evaluations), at no cost, counted in tally.skipped. All of it is counted
-    // in evaluations, so the same work on every machine. chains: the curve's polylines, [{nodes: [{s, z}], at}], at(a,
-    // b, f) the curve's point at fraction f from node a to node b, and its parameter, {s, z}. Returns the polylines'
-    // points, in order, as Float64Arrays.
+    // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape's pool, caps.bend.maxTotal, or
+    // near a singular point caps.bend.maxSing, a pool apart (its tally, caps.tally, holds what the shape's curves
+    // before it spent, tally.singCost of it near one) or caps.maxInsert new samples, or once its worst stray has not
+    // halved over the last quarter of the budget (a stall: more work buys little). A curve met with the shape's total
+    // spent is left as sampled; so is one whose first pass cannot fit its cap (its segments' least evaluations), at no
+    // cost, counted in tally.skipped. All of it is counted in evaluations, so the same work on every machine. chains:
+    // the curve's polylines, [{nodes: [{s, z}], at}], at(a, b, f) the curve's point at fraction f from node a to node
+    // b, and its parameter, {s, z}. Returns the polylines' points, in order, as Float64Arrays.
     const BEND_PX = 0.5, FLAT_PX = BEND_PX / 4, BEND_Q = [0.25, 0.5, 0.75], LEAST = 1e-7;
     // (GLR.drawLines' jump test, LINE_VS: a piece is not drawn where its midpoint's image is off its chord's by more
     // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
@@ -650,8 +650,12 @@ const RegionLines = (host) => {
         return chains.map(({ nodes }) => new Float64Array(nodes.flatMap((e) => [e.z.re, e.z.im])));
       }
       const maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
-      const total = bySing ? bd.maxSing ?? bd.maxTotal : bd.maxTotal;
-      const c0 = tally.cost, spent = () => tally.cost - c0 >= maxCost || tally.cost >= total;
+      // (the shape's pools: its curves near a singular point spend tally.singCost of bd.maxSing, the others the rest of
+      // tally.cost, of bd.maxTotal)
+      const c0 = tally.cost, s0 = tally.singCost || 0;
+      const sing = bd.maxSing ?? bd.maxTotal;
+      const pool = () => (bySing ? s0 + tally.cost - c0 >= sing : tally.cost - s0 >= bd.maxTotal);
+      const spent = () => tally.cost - c0 >= maxCost || pool();
       let added = 0, capped = spent();
       for (const { nodes } of chains) {
         for (let i = 0; i + 1 < nodes.length && !capped; i++) {
@@ -680,6 +684,7 @@ const RegionLines = (host) => {
         if (pc.due()) yield;
       }
       if (capped) tally.capped++;
+      if (bySing) tally.singCost = s0 + tally.cost - c0;
       tally.added += added; tally.spread += took.size;
       return chains.map(({ nodes }) => {
         const out = [];
@@ -700,7 +705,9 @@ const RegionLines = (host) => {
       // (caps.bend: the stretch-adaptive splits, bendSplit, under Fs; their tally, out.bend: caps.tally, the shape's,
       // which its curves refined before these added to, else a new one)
       const bend = caps.bend && caps.bend.views.some(Boolean) ? caps.bend : null;
-      const tally = caps.tally || { capped: 0, skipped: 0, sing: 0, cost: 0, added: 0, curve: 0, spread: 0 }, bp = Object.assign({}, cp, { bend });
+      const tally = caps.tally
+        || { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
+      const bp = Object.assign({}, cp, { bend });
       // (a curve's polylines, split together; a polyline of points along its chords, a parametric one (.ss) along the
       // curve c, when given)
       const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });

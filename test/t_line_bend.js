@@ -34,7 +34,8 @@ const pole = [{ z: C(0, 0), kind: 'pole' }];
 const curve = () => Region.curvesOf({ id: 'x', visible: true, kind: 'segment', a: [-1.5, 0], b: [1.5, 0] }, win, { reach: 'sphere' });
 // (spent: what the shape's curves refined before this one spent, in the shape's tally)
 const run = (b, curves = curve(), spent = 0) => Region.Lines.refine(curves, F, pole, {
-  win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, tally: { capped: 0, skipped: 0, cost: spent, added: 0, curve: 0, spread: 0 },
+  win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b,
+  tally: { capped: 0, skipped: 0, sing: 0, cost: spent, singCost: spent, added: 0, curve: 0, spread: 0 },
 });
 const bits = (ps) => ps.map((p) => Buffer.from(new Float64Array(p).buffer).toString('base64')).join('|');
 // (the farthest a point of a segment's image is from the chord of its M pieces, over the segments with a point in
@@ -124,7 +125,7 @@ const WAVE = (z) => CX.add(z, CX.mul(C(0, 0.15), CX.mul(CX.sin(CX.mul(z, C(420, 
   CX.exp(CX.neg(CX.mul(CX.mul(z, C(15, 0)), CX.mul(z, C(15, 0))))))));
 const TOTAL = 8 << 16, pools = (px) => Object.assign(bend(1 << 16, TOTAL), { maxCap: CAP, maxSing: TOTAL + CAP,
   views: [Object.assign({}, bend(1).views[0], { px, cost: 8 })] });
-const shape = { capped: 0, skipped: 0, sing: 0, cost: 0, added: 0, curve: 0, spread: 0 };
+const shape = { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
 const wave = { id: 'w', visible: true, kind: 'segment', a: [-1, 0], b: [1, 0] };
 const waves = Array.from({ length: 16 }, () => Region.curvesOf(wave, win, { reach: 'sphere' })[0]);
 const refineOn = (px) => ({ win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: pools(px), tally: shape });
@@ -134,6 +135,18 @@ Region.Lines.refine(curve(), F, pole, refineOn(PX));
 check(`16 curves with no singular point by them stop at the shape's total ${TOTAL}; one by a pole after them goes on`,
   shape.sing === 1 && afterWaves >= TOTAL && afterWaves <= TOTAL + 8 * JUDGE && shape.cost > afterWaves + 1000
     && shape.cost <= TOTAL + CAP, [afterWaves, shape]);
+// (and the other order: a curve by the pole that spends past 2^19 alone, refined first, leaves the 16 waves their own
+// pool, up to 2^19)
+const first = { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
+const dearPools = Object.assign(pools(PX), { views: [Object.assign({}, bend(1).views[0], { cost: 400 })] });
+const onFirst = (b) => ({ win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: b, tally: first });
+Region.Lines.refine(curve(), F, pole, onFirst(dearPools));
+const byPole = first.cost;
+Region.Lines.refine(waves, WAVE, [], onFirst(pools(10000)));
+check(`a curve by the pole spending ${byPole} first: the 16 waves after it still spend their pool, ${TOTAL}`,
+  byPole > TOTAL && first.singCost === byPole && first.cost - byPole >= TOTAL
+    && first.cost - byPole <= TOTAL + 8 * JUDGE,
+  [byPole, first]);
 
 // (a shape's total: a curve met with it spent is left as sampled and counted capped)
 const done = run(bend(1 << 16, 1000), curve(), 1000);
