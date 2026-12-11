@@ -1,31 +1,33 @@
-// The Landscape glide's band at the cut (#3427, 06-carry-band.js): √ then log on the Landscape, Everywhere, Im heights, the
-// glide from plane 1 to plane 2, whose copies tear along log's cut, the ray from 0 at 180 degrees. Each surface draws its
-// cells about the cut on the band's tiles (BAND_N points a side), the box leaves its cells under them out, and the seams
-// reach BAND_SEAM of the tiles' cells either side of the ray, with only the far rings' columns the ray crosses (seamCols).
+// The Landscape glide's band at the cut (#3427, 06-carry-band.js): √ then log on the Landscape, Everywhere, Im heights,
+// the glide from plane 1 to plane 2, whose copies tear along log's cut, the ray from 0 at 180 degrees. Each surface
+// draws its cells about the cut on the band's tiles (BAND_N points a side), the box leaves its cells under them out,
+// and the seams reach BAND_SEAM of the tiles' cells either side of the ray, with only the far rings' columns the ray
+// crosses (seamCols).
 // Rows, at the views ×¼ (s 75) and ×1 (s 300), 1440 × 900, the glide held at x 1.25, 1.5 and 1.9 unrefined
 // (GLR._lw.noCarryRf, as played):
 // - the band covers the cut: none of the box's cells outside the cells it leaves out has an edge the jump rule tears
-//   (LAND_CARRY_NRM_VS's bits, GLR.landCarryBits) or one more than CARRY_JUMP_J times its neighbours' along its line, at any
-//   scale; control: without the band (GLR._lw.noBand) the box's cells at the cut have such edges;
-// - nothing more shows through than with the seams as wide as before the band (GLR._lw.noBand: SEAM_CELLS): with the
-//   copies opaque (glideFade 1), the relief's coverage (__cmwLandRelief) has no hole where that frame is covered, more
-//   than KEEP_PX px from its uncovered pixels: a hole is a pixel under half covered that lies within HOLE_R px of covered
-//   ones on both sides along a row or a column and is more than HOLE_OPEN px from the open background (uncovered pixels
-//   HOLE_R px clear of the relief that reach the frame's edge). Both frames have a few such pixels where two sheets' edges
-//   meet at a narrow angle, a notch of the background no seam closes (info: the band's own count), and the wide seams'
-//   steps along the cut (#3427) stood over such notches, which their edges now follow; at the three places, at the most oblique camera (pitch PITCH_LOW) at
-//   x 1.5, and at every frame of the played glide's x sequence (the fixed glide clock, CLOCK_MS a frame); control:
+//   (LAND_CARRY_NRM_VS's bits, GLR.landCarryBits) or one more than CARRY_JUMP_J times its neighbours' along its line,
+//   at any scale; control: without the band (GLR._lw.noBand) the box's cells at the cut have such edges;
+// - nothing more shows through than with the box's own cells at the cut and the seams SEAM_CELLS wide (GLR._lw.noBand,
+//   the wide frame): with the copies opaque (glideFade 1), the relief's coverage (__cmwLandRelief) has no hole where
+//   the wide frame is covered, more than KEEP_PX px from its uncovered pixels: a hole is a pixel under half covered
+//   that lies within HOLE_R px of covered ones on both sides along a row or a column and is more than HOLE_OPEN px from
+//   the open background (uncovered pixels HOLE_R px clear of the relief that reach the frame's edge). Both frames have
+//   a few such pixels where two sheets' edges meet at a narrow angle, a notch of the background no seam closes (info:
+//   the band's own count), and in the wide frame the seams' steps along the cut stand over some of them, where the
+//   band's edges follow the sheets (hence KEEP_PX); at the three places, at the most oblique camera (pitch PITCH_LOW)
+//   at x 1.5, and at every frame of the played glide's x sequence (the fixed glide clock, CLOCK_MS a frame); control:
 //   without the seams (glideSeams 0) the cut shows through at ×¼, x 1.9 (at ×1 its slit is under a pixel); info: the
 //   box's cells at the cut with the seams at the band's width (GLR._lw.bandOff);
-// - the band against a finer one (GLR._lw.bandN 2 BAND_N - 1), its convergence control a finer one still (4 BAND_N - 3):
-//   the pixels over STEP_LEVELS apart at most 2 noise + 300 (#3115's bound, noise: the finer pair's); info: without the
-//   band;
+// - the band against a finer one (GLR._lw.bandN 2 BAND_N - 1), its convergence control a finer one still
+//   (4 BAND_N - 3): the pixels over STEP_LEVELS apart at most 2 noise + 300 (#3115's bound, noise: the finer pair's);
+//   info: without the band;
 // - no speckle where the band lies over the box's ring of cells: against the box leaving the band's whole rectangle out
 //   (GLR._lw.bandFull, nothing under the band), no isolated pixel inside the relief (all its eight neighbours within
 //   STEP_LEVELS, none of them the background) more than STEP_LEVELS apart. (The relief's silhouette is left out: there
 //   the frame without the ring has gaps along the band's end at the box's edge, which the ring closes);
-// - info: the arrival, the last moving frame of the played glide against the rest frame (#2985's measurement before the
-//   band: 1,965 px over STEP_LEVELS at ×¼, 1,101 at ×1), with the band and without it.
+// - info: the arrival, the last moving frame of the played glide against the rest frame, px over STEP_LEVELS, with the
+//   band and in the wide frame.
 // In two parts (PART, ci/browser_suites.js): quarter (×¼) and one (×1); all of it without one.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
@@ -60,8 +62,9 @@ const hold = async (x, lw) => {
   await settled({ max: 120000 }); await settled({ max: 60000 });
 };
 const band = async () => JSON.parse(await ev('JSON.stringify(((c) => (c ? { u: c.u, copies: c.copies, band: c.band || null } : null))(__cmwLandCarry()))'));
-// the box's torn cells outside the band's (the last carried frame's): cells with an edge the jump rule flags (bits) or one
-// over JUMP_J times the larger of its neighbours' steps along its line (stretched), and those inside, for the control
+// the box's torn cells outside the band's (the last carried frame's): cells with an edge the jump rule flags (bits) or
+// one over JUMP_J times the larger of its neighbours' steps along its line (stretched), and those inside, for the
+// control
 const torn = () => ev(`(() => { const g = GLR.landCarryBits(0, 0), c = __cmwLandCarry(); if (!g || !g.box || !c) return null;
   const { n, P, bits } = g.box, M = n - 1, sk = (c.band && c.band.skip) || [0, 0, 0, 0], J = ${JUMP_J};
   const at = (i, j) => (i >= 0 && j >= 0 && i < n && j < n ? j * n + i : -1);
@@ -75,9 +78,10 @@ const torn = () => ev(`(() => { const g = GLR.landCarryBits(0, 0), c = __cmwLand
     if (inside) { if (b) bitsIn++; } else { if (b) bitsOut++; if (s) strOut++; }
   }
   return { n, skip: sk, bitsOut, strOut, bitsIn }; })()`);
-// the relief's holes (the coverage render, __cmwLandRelief): pixels under half covered with covered ones within HOLE_R px on
-// both sides along a row or a column, more than HOLE_OPEN px from the open background (uncovered pixels with nothing
-// covered within HOLE_R px, those reaching the frame's edge), kept as window.__cbH[tag]: {n, at: the first, covered}
+// the relief's holes (the coverage render, __cmwLandRelief): pixels under half covered with covered ones within HOLE_R
+// px on both sides along a row or a column, more than HOLE_OPEN px from the open background (uncovered pixels with
+// nothing covered within HOLE_R px, those reaching the frame's edge), kept as window.__cbH[tag]: {n, at: the first,
+// covered}
 const holes = (tag) => ev(`(() => { const r = __cmwLandRelief(); if (!r) return null; const c = window.__cmwLandRelief.cov, W = r.w, H = r.h, R = ${HOLE_R};
   const gap = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) gap[i] = c[i] < 128 ? 1 : 0;
   // (near: a covered pixel within R, a square's max filter, by rows then columns)
@@ -103,7 +107,8 @@ const holes = (tag) => ev(`(() => { const r = __cmwLandRelief(); if (!r) return 
   }
   window.__cbH = window.__cbH || {}; window.__cbH[${JSON.stringify(tag)}] = { hole, gap };
   return { n, at, covered: r.n }; })()`);
-// the holes of kept coverage a where kept coverage b is covered, KEEP_PX px from any of its uncovered pixels: {n, at: the first}
+// the holes of kept coverage a where kept coverage b is covered, KEEP_PX px from any of its uncovered pixels: {n, at:
+// the first}
 const extra = (a, b) => ev(`(() => { const A = window.__cbH[${JSON.stringify(a)}], B = window.__cbH[${JSON.stringify(b)}]; if (!A || !B || A.hole.length !== B.gap.length) return null;
   const W = document.getElementById('canvasL').width, H = A.hole.length / W, K = ${KEEP_PX}; let n = 0, at = null;
   const nearGap = (x, y) => { for (let dy = -K; dy <= K; dy++) for (let dx = -K; dx <= K; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < W && v < H && B.gap[v * W + u]) return true; } return false; };
@@ -111,8 +116,8 @@ const extra = (a, b) => ev(`(() => { const A = window.__cbH[${JSON.stringify(a)}
   return { n, at }; })()`);
 // the pane's canvas kept as window.__cb[tag]
 const keep = (tag) => ev(`(() => { const c = document.getElementById('canvasL'); window.__cb = window.__cb || {}; window.__cb[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return 1; })()`);
-// two kept frames: pixels over STEP_LEVELS apart (n), and those isolated (all eight neighbours within STEP_LEVELS) with no
-// pixel of the background (light and grey: every channel at least BG_MIN, within BG_SPREAD of each other; the pane's
+// two kept frames: pixels over STEP_LEVELS apart (n), and those isolated (all eight neighbours within STEP_LEVELS) with
+// no pixel of the background (light and grey: every channel at least BG_MIN, within BG_SPREAD of each other; the pane's
 // backdrop is a gradient) among them in either frame (iso: a speck inside the relief, not a pixel of its silhouette)
 const apart = (a, b) => ev(`(() => { const A = window.__cb[${JSON.stringify(a)}], B = window.__cb[${JSON.stringify(b)}]; if (!A || !B || A.length !== B.length) return null;
   const W = document.getElementById('canvasL').width, H = A.length / 4 / W, T = ${STEP_LEVELS};
@@ -175,7 +180,7 @@ for (const [scale, tag] of VIEWS) {
       p.extraNoSeams = await extra('ns', 'w');
       await ev('__cmwSteps({ glideSeams: null }); 1');
     }
-    ok(`${tag}, x ${x}, the copies opaque: no hole the seams as wide as before have not${ctl ? ' (control: without the seams, the cut shows through)' : ''}`, !!p.extra && p.extra.n === 0 && (!ctl || (!!p.extraNoSeams && p.extraNoSeams.n > 0)), { holes: p.holes, holesWide: p.holesWide, extra: p.extra, extraBandOff: p.extraBandOff, extraNoSeams: p.extraNoSeams || null });
+    ok(`${tag}, x ${x}, the copies opaque: no hole the wide frame has not${ctl ? ' (control: without the seams, the cut shows through)' : ''}`, !!p.extra && p.extra.n === 0 && (!ctl || (!!p.extraNoSeams && p.extraNoSeams.n > 0)), { holes: p.holes, holesWide: p.holesWide, extra: p.extra, extraBandOff: p.extraBandOff, extraNoSeams: p.extraNoSeams || null });
     if (x === 1.5) {
       const cam0 = await ev(`__cmwCam('L')`);
       await ev(`__cmwCam('L', { pitch: ${PITCH_LOW} }); 1`);
@@ -185,7 +190,7 @@ for (const [scale, tag] of VIEWS) {
       await holes('w');
       p.extraLow = await extra('b', 'w');
       await ev(`__cmwCam('L', { pitch: ${cam0.pitch} }); 1`);
-      ok(`${tag}, x ${x}, the copies opaque, the camera at pitch ${Math.round(PITCH_LOW * 180 / Math.PI)} degrees: no hole the seams as wide as before have not`, !!p.extraLow && p.extraLow.n === 0, { holes: p.holesLow, extra: p.extraLow });
+      ok(`${tag}, x ${x}, the copies opaque, the camera at pitch ${Math.round(PITCH_LOW * 180 / Math.PI)} degrees: no hole the wide frame has not`, !!p.extraLow && p.extraLow.n === 0, { holes: p.holesLow, extra: p.extraLow });
     }
     await ev('__cmwSteps({ glideFade: null }); 1');
   }
@@ -211,7 +216,7 @@ for (const [scale, tag] of VIEWS) {
     if (!e || e.n > 0) bad.push({ x, h, e });
   }
   await ev('__cmwSteps({ glideFade: null }); 1');
-  ok(`${tag}: every frame of the played glide (${r.played.xs.length}), the copies opaque: no hole the seams as wide as before have not`, r.played.xs.length > 0 && bad.length === 0, bad.slice(0, 6));
+  ok(`${tag}: every frame of the played glide (${r.played.xs.length}), the copies opaque: no hole the wide frame has not`, r.played.xs.length > 0 && bad.length === 0, bad.slice(0, 6));
   r.playedBad = bad.length;
 }
 await ev('GLR._lw = {}; __cmwSteps({ clock: 0 }); 1');

@@ -1,6 +1,6 @@
   // ---- the carried relief's band at the cut (drawLandscape's relief) ----
   // A carried surface tears across its multivalued step's cut, a ray from 0 on an axis of plane s (svSeamCut, the copies'
-  // band), and the jump rule leaves out the cells that cross it: on the box's grid a slit a box cell wide whose banks
+  // cut), and the jump rule leaves out the cells that cross it: on the box's grid a slit a box cell wide whose banks
   // follow the cells, a staircase where the surface is steep. Every surface the glide draws (the principal and each
   // sheet's copy; the seams draw their own band, seamBand) draws the cells about the cut on tiles of BAND_N points a side
   // instead, each tile a box cell along the ray between its points and a share of the band's width across it, with the
@@ -36,13 +36,14 @@
     }
     return { r, skip, tiles, n, seam: BAND_SEAM * (k === 0 ? r[3] - r[1] : r[2] - r[0]) / (n - 1) };
   }
-  // the band of frame st (its carry's copies' cut, their band): cutRect over its box sb, or null (no copies with a band, or
+  // the band of frame st (its carry's copies' cut: the angle every copy carries, the seams or none): cutRect over its box
+  // sb, or null (no copies with a cut, or
   // dbg.noBand: a test's, the box's own cells at the cut and the seams at SEAM_CELLS). dbg.bandOff: a test's, the box's
   // own cells at the cut with the seams at the band's width (off: no tiles); dbg.bandFull: a test's, the box leaving out
   // the whole rectangle (no ring under the band); dbg.bandN: a test's points a side. info.band: the frame's band for the
   // tests (render3D.carried.band)
   function carryCut(st, sb, N, dbg, info) {
-    const cp = (st.carry.copies || []).find((c) => c.band != null), cut = cp && !dbg.noBand ? cutRect(sb, cp.band, N, dbg.bandN || BAND_N) : null;
+    const cp = (st.carry.copies || []).find((c) => c.cut != null), cut = cp && !dbg.noBand ? cutRect(sb, cp.cut, N, dbg.bandN || BAND_N) : null;
     if (cut && dbg.bandOff) cut.off = true;
     if (cut && dbg.bandFull) cut.skip = cut.r.slice();
     info.band = cut ? { r: cut.r, skip: cut.skip, tiles: cut.off ? 0 : cut.tiles.length, n: cut.n, seam: cut.seam } : null;

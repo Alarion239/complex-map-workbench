@@ -34,19 +34,24 @@
 // - the seam where the two sheets meet: every surface drawn tears along the image of the cut, so each is drawn again
 //   with the cut turned half a turn (svGlideSeams), continuous there. At u = 1/2 and 1 − NEAR, against the same frame
 //   without those surfaces (the control, __cmwSteps({ glideSeams: 0 })): the seams leave at most SEAM_GAP pixels bare
-//   that the control covers, and the control leaves at least SLIT_MIN bare where the frame with them has surface
-//   (the slit);
-//   at 1 − NEAR, against plane b parked, the frame is bare no more often than the control, and at most ARRIVE_BARE
-//   pixels: the surface's outer edge, a pixel apart. Inside the surface (a pixel whose eight neighbours are surface on
-//   plane b parked) at most INNER_BARE: along the cut's image, where the two sheets' branch point patches meet, a pixel
-//   a patch's edge covers in part takes its colour on its own side of the cut (LAND_FS's vZq, #2303), not the other
-//   branch's at the pixel's centre, which would blend grey with the other patch's. (Each sheet's copy draws that patch
-//   on its side of the cut, so the control's slit lies out on the box's cells alone); where the control's surface is
-//   plane b's colour (within OVER_TOL), the frame is too, at all but OVER_MAX pixels: the seams fill the slit and draw
-//   nothing over the surfaces about it (a translucent band down the cut's image where their triangles come out in
-//   front); and the control shades at most SHADE_MAX pixels of the surface darker than plane b parked (the occlusion
-//   reads only the heights on a vertex's own piece: across the cut's image the other sheet's would shade the surface
-//   beside it);
+//   that the control covers, and the control differs from the frame with them (over OVER_TOL in a channel) in at least
+//   half as many pixels as the cut's image is long on the screen (the slit: each surface's band at the cut, #3427,
+//   leaves it under a pixel wide, so it shows as paper blended into the surface's pixels rather than as bare ones; the
+//   cut's on-screen length is the diagonal of the box of the pixels the same pair differs in with the box's own cells
+//   at the cut, GLR._lw.noBand, whose slit is a cell wide; the bare pixels are printed); at 1 − NEAR, against plane b
+//   parked, the frame is bare no more often than the control, and at most ARRIVE_BARE pixels: the surface's outer edge,
+//   a pixel apart. Inside the surface (a pixel whose eight neighbours are surface on plane b parked) at most
+//   INNER_BARE: along the cut's image, where the two sheets' branch point patches meet, a pixel a patch's edge covers
+//   in part takes its colour on its own side of the cut (LAND_FS's vZq, #2303), not the other branch's at the pixel's
+//   centre, which would blend grey with the other patch's. (Each sheet's copy draws that patch on its side of the cut,
+//   so the control's slit lies out on the box's cells alone); where the control's surface is plane b's colour (within
+//   OVER_TOL), the frame is too, at all but OVER_MAX pixels: the seams fill the slit and draw nothing over the surfaces
+//   about it (a translucent band down the cut's image where their triangles come out in front). Those within OVER_NEAR
+//   px of the control's bare pixels are left out, at most as many as the cut's image is long and none more than
+//   OVER_EDGE from plane b: there the control's slit, under a pixel, blends paper into the surface's pixels and can
+//   come out near plane b's arg line along the cut, which the seams' surface then covers; and the control shades at
+//   most SHADE_MAX pixels of the surface darker than plane b parked (the occlusion reads only the heights on a vertex's
+//   own piece: across the cut's image the other sheet's would shade the surface beside it);
 // - at rest, plane z with the square root's colours, Im heights: beside the cut each piece is shaded as a little off it
 //   (REST_SHADE), the lower piece measured and the upper one the control;
 // - Inside regions, an annulus about 0 under the square root: plane w parked shows the principal sheet's image of the
@@ -89,9 +94,10 @@ const COPY_SHOWS = 48;                // u = 1/4: the copy shows where the frame
 const SEAM_GAP = 20;                  // the pixels the seams' surfaces may leave bare that the frame without them covers (edges)
 const ARRIVE_BARE = 200;              // arrival: the pixels the frame with the seams may leave bare against the parked plane (176; 224 with the patches' edge pixels coloured at their centres)
 const INNER_BARE = 10;                // arrival: of those, the ones inside the surface (2; 46 with the edge pixels coloured at their centres, a grey line down the cut's image)
-const SLIT_MIN = 200;                 // the slit the control leaves along the seam, at least
 const OVER_MAX = 20;                  // arrival: the pixels the seams' surfaces may draw over the other surfaces
 const OVER_TOL = 8;                   // a pixel counts more than this apart in a channel (the band is translucent, under DIFF_TOL)
+const OVER_NEAR = 1;                  // arrival: the pixels this near the control's bare ones are left out of the seams' over-draw
+const OVER_EDGE = 40;                 // and none of those more than this from plane b parked in a channel
 const SHADE_TOL = 8;                  // arrival: a pixel is shaded when it is darker than plane b parked by more, in every channel
 const SHADE_MAX = 1000;               // arrival, without the seams: the shaded pixels, at most (the carried mesh's own shading)
 const REST_SHADE = 8;                 // at rest: the median darkening beside the cut, at most (0..255, the channels' mean)
@@ -125,8 +131,30 @@ const surface = () => ev(`(() => { const cv = document.getElementById('canvasL')
 // surface: n, inner those of them whose eight neighbours ref shows surface too; reverse: the other way round
 const gap = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; const W = document.getElementById('canvasL').width; let n = 0, inner = 0, reverse = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { const a = sat(A, i), b = sat(B, i); if (b && !a) { n++; const p = i / 4, x = p % W, y = (p - x) / W; if (x > 0 && y > 0 && x < W - 1 && i + 4 * (W + 1) < A.length && [-W - 1, -W, -W + 1, -1, 1, W - 1, W, W + 1].every((d) => sat(B, i + 4 * d))) inner++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } if (a && !b) reverse++; } return { n, inner, reverse, box: n ? [x0, x1, y0, y1] : null }; })()`);
 // the pixels where the kept frame ctrl shows surface within OVER_TOL of the kept frame ref in every channel and the
-// kept frame tag is more than OVER_TOL from it in one (what tag draws over ctrl's surface), and their box
-const over = (tag, ctrl, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], C = window.__heldPx[${JSON.stringify(ctrl)}], R = window.__heldPx[${JSON.stringify(ref)}]; const W = document.getElementById('canvasL').width; const far = (P, i) => Math.max(Math.abs(P[i] - R[i]), Math.abs(P[i + 1] - R[i + 1]), Math.abs(P[i + 2] - R[i + 2])) > ${OVER_TOL}; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { if (Math.max(C[i], C[i + 1], C[i + 2]) - Math.min(C[i], C[i + 1], C[i + 2]) <= ${SAT} || far(C, i) || !far(A, i)) continue; n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { n, box: n ? [x0, x1, y0, y1] : null }; })()`);
+// kept frame tag is more than OVER_TOL from it in one (what tag draws over ctrl's surface), and their box; those within
+// OVER_NEAR px of ctrl's bare pixels (saturation SAT or less) counted apart (excluded), with the most any of them is
+// from ref in a channel (exMax)
+const over = (tag, ctrl, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], C = window.__heldPx[${JSON.stringify(ctrl)}], R = window.__heldPx[${JSON.stringify(ref)}]; const W = document.getElementById('canvasL').width, H = A.length / 4 / W, K = ${OVER_NEAR};
+  const dist = (P, i) => Math.max(Math.abs(P[i] - R[i]), Math.abs(P[i + 1] - R[i + 1]), Math.abs(P[i + 2] - R[i + 2])), far = (P, i) => dist(P, i) > ${OVER_TOL};
+  const bare = (i) => Math.max(C[i], C[i + 1], C[i + 2]) - Math.min(C[i], C[i + 1], C[i + 2]) <= ${SAT};
+  const nearBare = (x, y) => { for (let dy = -K; dy <= K; dy++) for (let dx = -K; dx <= K; dx++) { const u = x + dx, v = y + dy; if (u >= 0 && v >= 0 && u < W && v < H && bare(4 * (v * W + u))) return true; } return false; };
+  let n = 0, excluded = 0, exMax = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+  for (let i = 0; i < A.length; i += 4) {
+    if (bare(i) || far(C, i) || !far(A, i)) continue;
+    const p = i / 4, x = p % W, y = (p - x) / W;
+    if (nearBare(x, y)) { excluded++; exMax = Math.max(exMax, dist(A, i)); continue; }
+    n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return { n, excluded, exMax, box: n ? [x0, x1, y0, y1] : null }; })()`);
+// the pixels where the kept frames tag and ref are more than OVER_TOL apart in a channel (n), and the diagonal of their
+// box in px (len)
+const apartPx = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const W = document.getElementById('canvasL').width;
+  let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1;
+  for (let i = 0; i < A.length; i += 4) {
+    if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) <= ${OVER_TOL}) continue;
+    n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return { n, len: n ? Math.hypot(x1 - x0, y1 - y0) : 0 }; })()`);
 // the pixels of the kept frame tag darker than the kept frame ref by more than SHADE_TOL in every channel, where both
 // show surface (saturation over SAT), and their box
 const shaded = (tag, ref) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(tag)}], B = window.__heldPx[${JSON.stringify(ref)}]; const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT}; const W = document.getElementById('canvasL').width; let n = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1; for (let i = 0; i < A.length; i += 4) { if (!sat(A, i) || !sat(B, i) || !(A[i] < B[i] - ${SHADE_TOL} && A[i + 1] < B[i + 1] - ${SHADE_TOL} && A[i + 2] < B[i + 2] - ${SHADE_TOL})) continue; n++; const p = i / 4, x = p % W, y = (p - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { n, box: n ? [x0, x1, y0, y1] : null }; })()`);
@@ -199,18 +227,23 @@ for (const [name, steps] of [['square root', [ROOT]], ['z³ − 3z then square r
   ok(`${name}, u = ${1 - NEAR}: the control is at least ${MISS} further from it`, !!arr.all && !!arr.one && arr.one.frac >= arr.all.frac + MISS, arr);
   // the seam: no gap where the two sheets meet, at u = 1/2 and 1 − NEAR, against the frame without the seams' surfaces
   for (const u of [0.5, 1 - NEAR]) {
-    await ev('__cmwSteps({ glideSeams: 0 }); 1');
+    // (the cut's on-screen length: the slit of the box's own cells at the cut, a cell wide)
+    await ev('GLR._lw = { noBand: true }; __cmwSteps({ glideSeams: 0 }); 1');
+    await at(a + u, 0, `bns${u}`);
+    await ev('__cmwSteps({ glideSeams: 1 }); 1');
+    await at(a + u, 0, `bs${u}`);
+    await ev('GLR._lw = {}; __cmwSteps({ glideSeams: 0 }); 1');
     await at(a + u, 0, `ns${u}`);
     await ev('__cmwSteps({ glideSeams: 1 }); 1');
     await at(a + u, 0, `s${u}`);
-    const g = r[`seam ${u}`] = { seams: await gap(`s${u}`, 'pb'), none: await gap(`ns${u}`, 'pb'), slit: await gap(`ns${u}`, `s${u}`) };
+    const g = r[`seam ${u}`] = { seams: await gap(`s${u}`, 'pb'), none: await gap(`ns${u}`, 'pb'), slit: await gap(`ns${u}`, `s${u}`), slitPx: await apartPx(`ns${u}`, `s${u}`), cutLen: (await apartPx(`bns${u}`, `bs${u}`)).len };
     ok(`${name}, u = ${u}: the seams' surfaces only add surface (at most ${SEAM_GAP} px bare that the frame without them covers)`, g.slit.reverse <= SEAM_GAP, g);
-    ok(`${name}, u = ${u}: the control, without them: the slit along the seam, at least ${SLIT_MIN} px bare where the frame with them has surface`, g.slit.n >= SLIT_MIN, g);
+    ok(`${name}, u = ${u}: the control, without them: the slit along the seam, at least half the cut's on-screen length (${(g.cutLen / 2).toFixed(0)} px) apart from the frame with them (got ${g.slitPx.n}; ${g.slit.n} of them bare)`, g.cutLen > 0 && g.slitPx.n >= g.cutLen / 2, g);
     if (u !== 0.5) {
       ok(`${name}, u = ${u}: against plane ${b} parked, the frame with the seams is bare no more often than without them, and at most ${ARRIVE_BARE} px`, g.seams.n <= g.none.n && g.seams.n <= ARRIVE_BARE, g);
       ok(`${name}, u = ${u}: against plane ${b} parked, at most ${INNER_BARE} px bare inside the surface (the arg line along the cut's image drawn in colour)`, g.seams.inner <= INNER_BARE, g.seams);
       g.over = await over(`s${u}`, `ns${u}`, 'pb');
-      ok(`${name}, u = ${u}: the seams' surfaces draw over at most ${OVER_MAX} px where the frame without them is plane ${b} parked`, g.over.n <= OVER_MAX, g.over);
+      ok(`${name}, u = ${u}: the seams' surfaces draw over at most ${OVER_MAX} px where the frame without them is plane ${b} parked (left out: ${g.over.excluded} px within ${OVER_NEAR} px of its bare ones, at most the cut's on-screen length, ${g.cutLen.toFixed(0)}, and ${g.over.exMax} levels from plane ${b}, at most ${OVER_EDGE})`, g.over.n <= OVER_MAX && g.over.excluded <= g.cutLen && g.over.exMax <= OVER_EDGE, g.over);
       g.shaded = await shaded(`ns${u}`, 'pb');
       ok(`${name}, u = ${u}: without the seams, at most ${SHADE_MAX} px of the surface are shaded darker than plane ${b} parked (more than ${SHADE_TOL} in every channel)`, g.shaded.n <= SHADE_MAX, g.shaded);
     }

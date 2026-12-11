@@ -573,6 +573,7 @@
     const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
+    // cut: that angle on every copy, seams or none, for the surfaces' band at the cut (GLR.drawLandscape's carryCut);
     // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
     // so the frame leaves plane a as parked and has plane b's sheets before it parks; the late ones (svSheetWins' W.late:
     // a log's sheets past the "sheets ±" choice, with their seams) are not drawn before u = SV_LATE_U and fade in until
@@ -582,7 +583,7 @@
     // the slit along the cut's image stays. SV.glideFade: a test's fixed alpha, for both)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u), late = SV.glideFade != null ? SV.glideFade : smoothstep(SV_LATE_U, SV_LATE_END, g.u), on = (v) => !v || !v.late || late > 0, a = (v) => (v && v.late ? late : fade);
-    carry.copies = [...seams.map((v, n) => [v, sheets[n - 1]]).filter(([, w]) => on(w)).map(([v, w]) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: w ? a(w) : 1, offs: w ? w.offs : null, late: !!(w && w.late) })), ...sheets.filter(on).map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: a(v), offs: v.offs, late: !!v.late }))];
+    carry.copies = [...seams.map((v, n) => [v, sheets[n - 1]]).filter(([, w]) => on(w)).map(([v, w]) => ({ draw: (f) => svOnSheets(v, f), band, cut: band, seam: true, alpha: w ? a(w) : 1, offs: w ? w.offs : null, late: !!(w && w.late) })), ...sheets.filter(on).map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, cut: band, seam: false, alpha: a(v), offs: v.offs, late: !!v.late }))];
     return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
