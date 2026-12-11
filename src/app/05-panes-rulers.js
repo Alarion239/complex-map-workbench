@@ -656,8 +656,10 @@
   }
   // the Landscape's grid, cells a side (spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max)
   const landCells = () => (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);
-  // (ahead, svLandAhead's: with warm the screen's cells, one pass of plane b's frame at rest built ahead, GLR.landAhead)
-  function render3D(pane, carry, warm = 0, ahead = false) {
+  // (ahead, svLandAhead's: with warm the screen's cells, one pass of plane b's frame at rest built ahead, GLR.landAhead,
+  // its strips split that many times)
+  function render3D(pane, carry, warm = 0, ahead = 0) {
+    const t3d = performance.now();
     if (!warm) { pane.noteBox = null; pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); }   // (no note drawn yet in this frame, as renderColor's)
     if (!GLR.ok) { if (!warm) noGL(pane); return null; }
     if (!warm) backdrop(pane);
@@ -773,7 +775,7 @@
         : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey, cpu });
     }
     const landMap = carry ? carry.hmap : focusMap();
-    const info = (ahead ? GLR.landAhead : warm ? GLR.drawLandWarm : GLR.drawLandscape)({
+    const info = (ahead ? (st) => GLR.landAhead(st, ahead) : warm ? GLR.drawLandWarm : GLR.drawLandscape)({
       map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: warm ? null : landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
       // (the steps view's Opacity: each surface lets the ones behind it show through)
       opacity: svLandOpacity(),
@@ -791,7 +793,7 @@
       },
     });
     if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
-    if (pane === paneL) svLandAheadFrame(!!carry);
+    if (pane === paneL) svLandAheadFrame(!!carry, performance.now() - t3d);
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };

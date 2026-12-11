@@ -42,29 +42,48 @@
   // so two of a grid size are held at most) and the arrival frame reads the levels and builds the refinement's groups
   // from them; a record not whole by then is dropped and the frame builds its own, as with none. Another key (another
   // target, heights or camera), GLR.landAheadDrop (the play stopped) and a restored context drop it.
-  // -> { step, done }, or null (the pane's record already holds those heights, or the frame was not one to build ahead:
-  // All sheets, a carried frame, no programs yet)
+  // split (1 or 2): the levels' strips made half as tall, twice as many passes (a record begun at another split is begun
+  // again). Where timer queries exist (tq()), each pass's GPU time is measured, GLR.landAheadTimes.
+  // -> { step, done, timed (its GPU time to come in GLR.landAheadTimes) }, or null (the pane's record already holds
+  // those heights, or the frame was not one to build ahead: All sheets, a carried frame, no programs yet)
   let landAheadRec = null;
-  function landAhead(st) {
+  const landAheadQs = [];
+  function landAhead(st, split = 1) {
     if (!ok || st.sheets || st.carry) return null;
     const keep = { t: landPane.t, key: landPane.key, jump: carryJump, fp: framePending, fr: frameRefining, last: lastLand };
-    const g = glKept();
+    const g = glKept(), q = tq() && !tqActive ? gl.createQuery() : null;
+    if (q) gl.beginQuery(tqExt.TIME_ELAPSED_EXT, q);
     try {
-      drawLandscape(Object.assign({}, st, { ahead: true, motion: false, full: false, standIn: null }));
+      drawLandscape(Object.assign({}, st, { ahead: split, motion: false, full: false, standIn: null }));
     } finally {
+      if (q) { gl.endQuery(tqExt.TIME_ELAPSED_EXT); landAheadQs.push(q); if (landAheadQs.length > 8) gl.deleteQuery(landAheadQs.shift()); }
       glKept(g);
       landPane.t = keep.t; landPane.key = keep.key; carryJump = keep.jump; framePending = keep.fp; frameRefining = keep.fr; lastLand = keep.last;
     }
-    return landAheadRec ? { step: landAheadRec.step, done: landAheadRec.done } : null;
+    return landAheadRec ? { step: landAheadRec.step, done: landAheadRec.done, timed: !!q } : null;
   }
-  // landHeights' part for st.ahead: the record for key (another key's is dropped; none when the pane's record has these
-  // heights already), its next pass made: 'h' the heights, an edge direction, 'n' the normals, then the levels' strips
-  // and their fence (refine(land, strip) -> 'more' | 'done')
+  // the GPU times (ms) of the passes built ahead whose queries are done, in order (NaN for a disjoint one: no time read);
+  // [] with no timer queries. forget: the queries still out dropped with their times
+  function landAheadTimes(forget = false) {
+    const out = [];
+    if (forget) { landAheadQs.splice(0).forEach((q) => gl.deleteQuery(q)); return out; }
+    let disjoint = null;
+    while (landAheadQs.length && gl.getQueryParameter(landAheadQs[0], gl.QUERY_RESULT_AVAILABLE)) {
+      if (disjoint === null) disjoint = gl.getParameter(tqExt.GPU_DISJOINT_EXT);
+      const q = landAheadQs.shift(), ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+      gl.deleteQuery(q);
+      out.push(disjoint ? NaN : ns / 1e6);
+    }
+    return out;
+  }
+  // landHeights' part for st.ahead (the split): the record for key (another key's or split's is dropped; none when the
+  // pane's record has these heights already), its next pass made: 'h' the heights, an edge direction, 'n' the normals,
+  // then the levels' strips and their fence (refine(land, strip) -> 'more' | 'done')
   function landAheadPass(st, key, N, cuts, heights, edges, normals, refine) {
-    const shown = lands.get(N);
+    const shown = lands.get(N), split = st.ahead;
     if (shown && shown.key === key) { landAheadDrop(); return; }
-    if (landAheadRec && (landAheadRec.key !== key || landAheadRec.N !== N)) landAheadDrop();
-    if (!landAheadRec) landAheadRec = { key, N, step: 0, done: false, land: { N, tex1: floatTex(), tex2: floatTex(), edges: [floatTex(), floatTex(), floatTex()] } };
+    if (landAheadRec && (landAheadRec.key !== key || landAheadRec.N !== N || landAheadRec.split !== split)) landAheadDrop();
+    if (!landAheadRec) landAheadRec = { key, N, split, step: 0, done: false, land: { N, tex1: floatTex(), tex2: floatTex(), edges: [floatTex(), floatTex(), floatTex()] } };
     const A = landAheadRec, passes = ['h', ...(cuts > 0 ? [0, 1, 2] : []), 'n'], p = passes[A.step];
     if (A.done) return;
     if (p === 'h') heights(A.land);

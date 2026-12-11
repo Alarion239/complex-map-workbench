@@ -350,8 +350,9 @@
   // (the chain pass on the grid of quarter cells), the levels (landLv), read back and listed (rfBuild); per group, the
   // points to evaluate (landRP), the chain pass on them, the vertex records (landRA). strip (a play's target built ahead,
   // landAheadPass): the levels' pass alone, its strip `strip` of the lattice and its levels, and after the last strip the
-  // fence the read waits on -> 'more' while strips are left, else 'done' (the groups are the arrival frame's)
-  function landRefine(st, land, P0, N, mode, H, mu, aspect, rf, strip = null) {
+  // fence the read waits on -> 'more' while strips are left, else 'done' (the groups are the arrival frame's); split:
+  // its strips that many times shorter
+  function landRefine(st, land, P0, N, mode, H, mu, aspect, rf, strip = null, split = 1) {
     const M = N - 1, Mq = (M + 3) >> 2, b = st.box;
     if (!rf || !(land.cuts >= 0)) { land.rf = null; return 'done'; }
     // (programs without the chain: they compile once per page, in the background; drawn unrefined until they land)
@@ -399,7 +400,7 @@
         // of whole cells, each under ~8 MB, then the levels of the strip's cells, copied into the read-back buffer
         // (the whole lattice would be 67 MB at Max, and the shared scratch buffer would grow to match)
         const s = lat ? 4 : 2, sN = s * M + 1;
-        const cs = Math.max(1, Math.min(M, Math.floor((8 * 1024 * 1024 / (16 * sN) - 1) / s)));
+        const cs = Math.max(1, Math.min(M, Math.floor((8 * 1024 * 1024 / (16 * sN) - 1) / s / (strip == null ? 1 : split))));
         rbOf(land, Mq * M * 16);
         if (!land.lvTmp) { gl.activeTexture(gl.TEXTURE15); land.lvTmp = floatTex(); }
         const j0s = [];

@@ -450,46 +450,108 @@
   // The Landscape's play target built ahead (#3483): while a Play glides (svLandAheadFrame, from the pane's carried
   // frames), the frame at rest on the plane it goes to (SV.play.to) is built one GPU pass a slot, never in a glide's
   // frame: an idle moment, or SV_LAND_AHEAD_MS after the last pass at the latest, between two frames (a play's frames come
-  // back to back where each takes past its deadline, so a slot an idle moment alone could wait for the whole play): the thread visits that plane for the call (as an export's visit, under SV.offscreen, the play held
-  // and put back as it was) and render3D's frame there is handed to GLR.landAhead instead of drawn, which makes its next
-  // pass into a record of its own. The frame on arrival takes the whole record (GLR's landAheadTake): no heights or
-  // levels are built in it. Dropped (GLR.landAheadDrop) when the play has another target, when a frame at rest is drawn
-  // with no play (stopped, or arrived: the arrival took it), and when the surface is not the Landscape. A target whose
-  // rest frame is itself carried (svLandRest) or All sheets builds nothing ahead
-  const SV_LAND_AHEAD_MS = 50;
+  // back to back where each takes past its deadline, so a slot an idle moment alone could wait for the whole play). The
+  // thread visits that plane for the call (svLandAheadPass) and render3D's frame there is handed to GLR.landAhead instead
+  // of drawn, which makes its next pass into a record of its own. The frame on arrival takes the whole record (GLR's
+  // landAheadTake): no heights or levels are built in it. Dropped (GLR.landAheadDrop) when the play has another target,
+  // when a frame at rest is drawn with no play (stopped, or arrived: the arrival took it), and when the surface is not the
+  // Landscape. A target whose rest frame is itself carried (svLandRest) or All sheets builds nothing ahead.
+  // The guard: a pass is made only where it fits the frames' slack, learnt in the session (svLandAheadV, for the pane's
+  // size and the GL context it was learnt with: a resize or a restored context learns again). A pass's cost is its GPU
+  // time where timer queries exist (GLR.landAheadTimes), else the excess of the frame after it over the median of the last
+  // frames with no pass before them (svLandAheadFr.clean, SV_LAND_AHEAD_CLEAN of them at least before a pass); no pass is
+  // made while a timed pass's cost is still to come (svLandAheadFr.pending: a timer's result comes a frame or more
+  // later). With no cost known the pass is a probe; once one is known a pass is made when it fits the median frame's
+  // SV_LAND_AHEAD_FIT share less the last frame's own ms. A cost over SV_LAND_AHEAD_OVER ms halves the levels' strips once
+  // (learnt again from a probe) and then stops the building ahead for the session: at most two probes, and the arrival
+  // cold as before. svLandAheadForce (a test's) makes every pass, the guard aside
+  const SV_LAND_AHEAD_MS = 50, SV_LAND_AHEAD_CLEAN = 3, SV_LAND_AHEAD_FIT = 0.8, SV_LAND_AHEAD_OVER = 2;
   const svLandAheadSlot = (f) => (window.requestIdleCallback ? window.requestIdleCallback(f, { timeout: SV_LAND_AHEAD_MS }) : setTimeout(f, SV_LAND_AHEAD_MS));
-  let svLandAheadJob = null;
-  function svLandAheadFrame(carried) {
-    const P = SV.play && !SV.play.slide ? SV.play : null;
-    if (!P) { if (!carried) svLandAheadEnd(); return; }
-    if (!carried || SV.offscreen || (svLandAheadJob && svLandAheadJob.to === P.to)) return;
+  let svLandAheadJob = null, svLandAheadV = null, svLandAheadForce = false;
+  const svLandAheadFr = { t: 0, ms: 0, pass: false, pending: 0, clean: [] };
+  const svMedian = (a) => { const q = a.slice().sort((x, y) => x - y); return q.length ? q[q.length >> 1] : 0; };
+  // the guard's verdict for the pane's size and the GL context: { key, split, stopped, probes, cost (the dearest pass's
+  // ms measured, null before any), seen (the last costs learnt, [ms, timed]) }, a new one where either changed (the
+  // times of passes made before it forgotten)
+  function svLandAheadVerdict() {
+    const key = `${paneL.pw}x${paneL.ph}|${GLR.ctxGen ? GLR.ctxGen() : 0}`;
+    if (!svLandAheadV || svLandAheadV.key !== key) { svLandAheadV = { key, split: 1, stopped: false, probes: 0, cost: null, seen: [] }; svLandAheadFr.clean.length = 0; svLandAheadFr.pending = 0; if (GLR.landAheadTimes) GLR.landAheadTimes(true); }
+    return svLandAheadV;
+  }
+  // a pass's cost (ms) learnt: over SV_LAND_AHEAD_OVER the strips are halved (and the cost learnt again), or, halved
+  // already, the building ahead stops. timed: the timer's (one pending the fewer; NaN, a disjoint one, teaches nothing)
+  function svLandAheadLearn(ms, timed) {
+    const V = svLandAheadVerdict();
+    if (timed) svLandAheadFr.pending = Math.max(0, svLandAheadFr.pending - 1);
+    if (Number.isNaN(ms)) return;
+    V.seen.push([+ms.toFixed(1), timed]); if (V.seen.length > 4) V.seen.shift();
+    if (ms > SV_LAND_AHEAD_OVER) {
+      if (V.split === 1) { V.split = 2; V.cost = null; } else V.stopped = true;
+    } else V.cost = Math.max(V.cost || 0, ms);
+  }
+  // each screen frame of the pane's Landscape (render3D): carried, a glide's; ms, its own draw's time
+  function svLandAheadFrame(carried, ms) {
+    const P = SV.play && !SV.play.slide ? SV.play : null, F = svLandAheadFr, now = performance.now();
+    if (!P) { if (!carried) svLandAheadEnd(); F.t = 0; return; }
+    if (!carried || SV.offscreen) return;
+    // (the frame's interval: after a pass, its excess learnt where no timer reads the pass; else one of the clean ones)
+    svLandAheadTimed();
+    if (F.t) {
+      const dt = now - F.t;
+      if (F.pass && !(GLR.timer && GLR.timer.available)) svLandAheadLearn(dt - svMedian(F.clean), false);
+      else if (!F.pass) { F.clean.push(dt); if (F.clean.length > 30) F.clean.shift(); }
+    }
+    F.t = now; F.ms = ms; F.pass = false;
+    if (svLandAheadJob && svLandAheadJob.to === P.to) return;
     svLandAheadEnd();
     const job = svLandAheadJob = { to: P.to, passes: 0 };
     const slot = () => {
       if (svLandAheadJob !== job) return;
       if (!SV.play || SV.play.to !== job.to || SV.surf !== 'land' || !lLand()) { svLandAheadEnd(); return; }
-      const r = svLandAheadPass(job.to);
-      job.passes++;
+      const V = svLandAheadVerdict();
+      if (V.stopped && !svLandAheadForce) { svLandAheadEnd(); return; }
+      // (one pass between two frames, and none while the last one's cost is to come)
+      svLandAheadTimed();
+      if (F.pass || F.pending) { svLandAheadSlot(slot); return; }
+      if (!svLandAheadForce) {
+        if (F.clean.length < SV_LAND_AHEAD_CLEAN) { svLandAheadSlot(slot); return; }
+        if (V.cost == null) { if (V.probes >= 2) { svLandAheadEnd(); return; } V.probes++; }
+        else if (V.cost > svMedian(F.clean) * SV_LAND_AHEAD_FIT - F.ms) { svLandAheadSlot(slot); return; }
+      }
+      const r = svLandAheadPass(job.to, V.split);
+      job.passes++; F.pass = true; if (r && r.timed) F.pending++;
       if (r && !r.done) svLandAheadSlot(slot);
     };
     svLandAheadSlot(slot);
   }
+  // the timer's results for the passes made ahead, learnt (by the verdict of now: a new one forgets the older ones)
+  function svLandAheadTimed() { svLandAheadVerdict(); for (const t of GLR.landAheadTimes ? GLR.landAheadTimes() : []) svLandAheadLearn(t, true); }
   function svLandAheadEnd() {
     if (svLandAheadJob && GLR.landAheadDrop) GLR.landAheadDrop();
     svLandAheadJob = null;
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (__cmwSteps({ landAhead: { force, reset } })) force: every pass made, the guard aside; reset: the verdict forgotten.
+  // -> the guard's state (__cmwSteps().landAhead)
+  function svLandAheadTune(o) {
+    if ('force' in o) svLandAheadForce = !!o.force;
+    if (o.reset) { svLandAheadV = null; svLandAheadVerdict(); }
+  }
+  const svLandAheadHook = () => ({ force: svLandAheadForce, verdict: svLandAheadV ? Object.assign({}, svLandAheadV, { seen: svLandAheadV.seen.slice() }) : null, clean: svLandAheadFr.clean.length, job: svLandAheadJob ? { to: svLandAheadJob.to, passes: svLandAheadJob.passes } : null });
+  // TEST-HOOK
   // one pass of plane `to`'s frame at rest built ahead: the thread at plane to for the call and the view as an arrival there
   // sets it (svApply: past plane z, V.left is the camera every plane shares), render3D's frame there handed to
-  // GLR.landAhead with the screen's cells; what the visit and render3D set for the screen put back (the thread, the play, the view, the
-  // camera's fit and render3D.linear, as svWarmLand does) -> GLR.landAhead's { step, done }, or null
-  function svLandAheadPass(to) {
+  // GLR.landAhead with the screen's cells and its strips split `split` times; what the visit and render3D set for the
+  // screen put back (the thread, the play, the view, the camera's fit and render3D.linear, as svWarmLand does)
+  // -> GLR.landAhead's { step, done, timed }, or null
+  function svLandAheadPass(to, split) {
     const keep = { x: SV.g.x, i: SV.i, span: SV.span, anim: SV.anim, play: SV.play, held: SV.restHeld, view: Object.assign({}, V.left), fit: [cam.dist, CAM3.dist, render3D.linear, camTweens.map((tw) => [tw.from.dist, tw.to.dist])] };
     let r = null;
     SV.offscreen++;
     try {
       SV.anim = null; SV.play = null; SV.span = null; SV.restHeld = -1; SV.g.set(to); SV.i = to;
       if (svStage(to) > 0) Object.assign(V.left, S.srcView);
-      r = render3D(paneL, svLandRest(svStage(to)), landCells(), true);
+      r = render3D(paneL, svLandRest(svStage(to)), landCells(), split);
     } catch (e) {
       r = null;
     } finally {

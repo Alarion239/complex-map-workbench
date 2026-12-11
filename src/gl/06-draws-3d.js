@@ -230,7 +230,7 @@
       l.rkey = null;
     };
     // (a play's target built ahead, GLR.landAhead: one of the passes a call, into a record of its own, never drawn)
-    if (st.ahead) { landAheadPass(st, key, N, cuts, heights, edges, normals, (l, strip) => landRefine(st, l, P1, N, mode, H, mu, aspect, rf, strip)); return null; }
+    if (st.ahead) { landAheadPass(st, key, N, cuts, heights, edges, normals, (l, strip) => landRefine(st, l, P1, N, mode, H, mu, aspect, rf, strip, st.ahead)); return null; }
     if (land && land.key === key) { lastLand = land; landRefine(st, land, P1, N, mode, H, mu, aspect, rf); return land; }
     // (built ahead for these heights and whole: it is the pane's record from here on, landAheadTake)
     if (landAheadTake(N, key)) { landRefine(st, lastLand, P1, N, mode, H, mu, aspect, rf); return lastLand; }
