@@ -11,9 +11,9 @@
   const copyAlphaMin = (n) => 1 / (510 * Math.max(1, n));
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
-  // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last
-  // wraps round through 0); null when the ray misses the ring, all of it when the columns go round
-  const SEAM_COLS = 2;
+  // crosses in the ring r0 to r1, and no more: [first, last] of its N - 1 cells' columns (first > last wraps round through
+  // 0); null when the ray misses the ring, all of it when the columns go round. A seam's surface past those columns lies
+  // in a sheet's place, drawn opaque under that sheet's fading copy, where it would show as a tab past the sheet's edge
   function seamCols(polar, N, deg) {
     const [x, y, r0, r1] = polar, dx = Math.cos(deg * Math.PI / 180), dy = Math.sin(deg * Math.PI / 180);
     const b = dx * x + dy * y, disc = b * b - (x * x + y * y - r1 * r1);
@@ -35,17 +35,18 @@
     }
     if (!at.length) return null;
     const d = at.map((u) => ((u - at[0] + 1.5) % 1) - 0.5), lo = at[0] + Math.min(...d), hi = at[0] + Math.max(...d);
-    const c0 = Math.floor(lo * M) - SEAM_COLS, c1 = Math.ceil(hi * M) + SEAM_COLS;
+    const c0 = Math.floor(lo * M), c1 = Math.ceil(hi * M);
     if (c1 - c0 >= M - 1) return [0, M - 1];
     return [((c0 % M) + M) % M, ((c1 % M) + M) % M];
   }
   // copy i's heights (cp: st.carry.copies' entry, drawn on its combo; sc: the carry over its box, the band's for a seam
-  // with one, on a grid of n points a side) and its patches', in landCopies' textures: {o: its box's grid; pp: the pole
+  // with one, on a grid of n points a side), its patches' and its band's at the cut (cut, carryCut's), in landCopies'
+  // textures: {o: its box's grid; band: its band's tiles (bandHeights); pp: the pole
   // and branch point patches pp at COPY_PATCH of their points, none for a seam; far: the far patches farPatches at that
   // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
   // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
   // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
-  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
+  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, cut = null) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
     const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
     const seamFar = (p, k) => {
@@ -56,7 +57,16 @@
       o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
       pp: cp.seam ? [] : pp.map(patch),
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
+      band: bandHeights(st, cut, tex.pp, mode, H, mu, aspect),
     };
+  }
+  // a grid's cells with program P: its textures bound, its points a side set and its two triangles a cell drawn (o: the
+  // grid, carryHeights')
+  function gridCells(P, o) {
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, o.tex1);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, o.tex2);
+    u1i(P, 'uN', o.N);
+    gl.drawArrays(gl.TRIANGLES, 0, 6 * (o.N - 1) * (o.N - 1));
   }
   // one carried surface with program P: its box's cells (cells, drawn by the function), then its patches ps (pole and
   // branch point patches) and fs (far patches), each drawn by drawPatch, at the polygon offset (f, u) behind them. The
