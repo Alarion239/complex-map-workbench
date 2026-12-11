@@ -1,5 +1,6 @@
-// The moving frames' time of a played glide on the carried Landscape, its box's sides by cover (alpha to coverage and
-// the alpha pass, #3459) and without (_lw.noClipCov): the default page's glide z -> w₁ and back on the fixed clock
+// The moving frames' time of a played glide on the carried Landscape, its box's sides by cover (alpha to coverage, with
+// the covered samples' alpha set to 1 through the stencil by one full-frame pass, #3459/#3465) and without
+// (_lw.noClipCov): the default page's glide z -> w₁ and back on the fixed clock
 // (1000/60 ms a frame), ×1, ×1/4 and ×4, at 1440 x 900; each glide's frames from the first moving one to the plane;
 // by cover and without in turns of two glides (there and back), REPS turns each after a warm turn. Prints each scale's
 // frame ms (median, p95, mean, n) both ways, and the renderer. A command file for the CDP daemon (ci/browser.js --only).
