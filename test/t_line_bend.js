@@ -117,6 +117,24 @@ check(`a flat curve whose first pass (cost ${dear}) is past 2^16: skipped with n
     && bySing.bend.skipped === 0 && bySing.bend.cost > 1 << 16 && bySing.bend.sing === 1,
   [lone.bend, bySing.bend]);
 
+// (the page's pools: a shape's curves stop at its total, 8 x 2^16, and past it only its curves near a singular point
+// go on, on a pool of 2^22: 16 copies of a wave with none by it, each wanting more than a sixteenth of the total, stop
+// at it; the looped segment, the pole at 0 by it, refined after them on the same tally, goes past it)
+const WAVE = (z) => CX.add(z, CX.mul(C(0, 0.15), CX.mul(CX.sin(CX.mul(z, C(420, 0))),
+  CX.exp(CX.neg(CX.mul(CX.mul(z, C(15, 0)), CX.mul(z, C(15, 0))))))));
+const TOTAL = 8 << 16, pools = (px) => Object.assign(bend(1 << 16, TOTAL), { maxCap: CAP, maxSing: TOTAL + CAP,
+  views: [Object.assign({}, bend(1).views[0], { px, cost: 8 })] });
+const shape = { capped: 0, skipped: 0, sing: 0, cost: 0, added: 0, curve: 0, spread: 0 };
+const wave = { id: 'w', visible: true, kind: 'segment', a: [-1, 0], b: [1, 0] };
+const waves = Array.from({ length: 16 }, () => Region.curvesOf(wave, win, { reach: 'sphere' })[0]);
+const refineOn = (px) => ({ win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: pools(px), tally: shape });
+Region.Lines.refine(waves, WAVE, [], refineOn(10000));
+const afterWaves = shape.cost;
+Region.Lines.refine(curve(), F, pole, refineOn(PX));
+check(`16 curves with no singular point by them stop at the shape's total ${TOTAL}; one by a pole after them goes on`,
+  shape.sing === 1 && afterWaves >= TOTAL && afterWaves <= TOTAL + 8 * JUDGE && shape.cost > afterWaves + 1000
+    && shape.cost <= TOTAL + CAP, [afterWaves, shape]);
+
 // (a shape's total: a curve met with it spent is left as sampled and counted capped)
 const done = run(bend(1 << 16, 1000), curve(), 1000);
 check('the shape\'s total spent: left as sampled, capped, nothing spent', bits(done) === bits(plain) && done.bend.capped === 1 && done.bend.cost === 1000, done.bend);

@@ -144,11 +144,11 @@
   // plane (rightStage's, F's, which no pane shows) is not judged. The rest frame's OUTLINE_M pieces per segment, its
   // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), a curve's budget bendBudget
   // (BEND_BUDGET; a test hook's, __cmwRept) or, near a singular point, twice its first pass, at most BEND_CAP, and a
-  // shape's BEND_TOTAL x 2^20 (a test hook's budget is its own cap, and BEND_TOTAL of it the shape's), the same work on
-  // every machine; bendGuard: the staged judge's check of a parabola's quarter points (a test hook turns it off).
-  // lineBendKey: what it depends on, the left pane's plane, its scale in half octaves, its centre in quarters of the
-  // pane, the budget and the guard, for the spec's key. Within one key the scale moves by at most half an octave from
-  // the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x BEND_PX, about 0.71 px
+  // shape's BEND_TOTAL budgets, then a pool of BEND_CAP for its curves near a singular point (a hook's budget is its
+  // own cap, no pool), in evaluations; bendGuard: the staged judge's check of a parabola's quarter points (a test hook
+  // turns it off). lineBendKey: what it depends on, the left pane's plane, its scale in half octaves, its centre in
+  // quarters of the pane, the budget and the guard, for the spec's key. Within one key the scale moves by at most half
+  // an octave from the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x as much
   const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 22, BEND_TOTAL = 8;
   let bendBudget = BEND_BUDGET, bendGuard = true;
   // (an evaluation's cost by step kind, in units of about 0.025 us: llvmpipe's CPU (Chromium) takes 0.017 to 0.048 us a
@@ -207,10 +207,10 @@
       const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
       return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
     });
-    const own = bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : bendBudget;
-    const maxTotal = BEND_TOTAL * (own ? 1 << 20 : bendBudget);
+    const own = bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : bendBudget, maxTotal = BEND_TOTAL * bendBudget;
+    const maxSing = own ? maxTotal + BEND_CAP : maxTotal;
     const work = () => Expr.SUM_STAT.work;
-    return { M: OUTLINE_M, maxCost: bendBudget, maxCap, maxTotal, guard: bendGuard, bent: OUTLINE_BENT,
+    return { M: OUTLINE_M, maxCost: bendBudget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
       segK: OUTLINE_SEG_K, views, work };
   }
   // (a shape's tally of the splits, which each refinement of its curves adds to (Lines.refine's caps.tally): {capped,

@@ -497,20 +497,21 @@ const RegionLines = (host) => {
     // within FLAT_PX of its chord, nor one bent as a parabola is (its midpoint within BEND_PX x M^2 / 4 of the chord,
     // and with caps.bend.guard both quarter points on the same side and within a factor of 2 of 3/4 of it, so an
     // inflection or a lopsided bend is walked). A loop wholly between two quarter points of a segment that passes these
-    // is not seen: aliasing at the segment's own scale. The rest are queued, ranked by their midpoint's offset as a
-    // parabola's stray, and walked as they come up. bendSplit splits the segment of largest stray of all of a curve's
-    // polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter than LEAST
-    // x (|z| + R) as it is (a pole on the curve, past what float32 can place). The curve's budget is caps.bend.maxCost;
-    // near a singular point (bySing: the sampler found one by it) twice its first pass where that is more, at most
-    // caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass within it stays
-    // as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the evaluations' costs
-    // summed, the loops' passes counted by caps.bend.work), its shape caps.bend.maxTotal (its tally, caps.tally, holds
-    // what the shape's curves before it spent) or caps.maxInsert new samples, or once its worst stray has not halved
-    // over the last quarter of the budget (a stall: more work buys little). A curve met with the shape's total spent is
-    // left as sampled; so is one whose first pass cannot fit its cap (its segments' least evaluations), at no cost,
-    // counted in tally.skipped. All of it is counted in evaluations, so the same work on every machine. chains: the
-    // curve's polylines, [{nodes: [{s, z}], at}], at(a, b, f) the curve's point at fraction f from node a to node b,
-    // and its parameter, {s, z}. Returns the polylines' points, in order, as Float64Arrays.
+    // is not seen: aliasing at the segment's own scale. The rest are queued, ranked by their quarter points' largest
+    // offset as a parabola's stray, and walked as they come up. bendSplit splits the segment of largest stray of all of
+    // a curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
+    // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). The curve's budget is
+    // caps.bend.maxCost; near a singular point (bySing: the sampler found one by it) twice its first pass where that is
+    // more, at most caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass
+    // within it stays as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the
+    // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape caps.bend.maxTotal, near a
+    // singular point caps.bend.maxSing (its tally, caps.tally, holds what the shape's curves before it spent) or
+    // caps.maxInsert new samples, or once its worst stray has not halved over the last quarter of the budget (a stall:
+    // more work buys little). A curve met with the shape's total spent is left as sampled; so is one whose first pass
+    // cannot fit its cap (its segments' least evaluations), at no cost, counted in tally.skipped. All of it is counted
+    // in evaluations, so the same work on every machine. chains: the curve's polylines, [{nodes: [{s, z}], at}], at(a,
+    // b, f) the curve's point at fraction f from node a to node b, and its parameter, {s, z}. Returns the polylines'
+    // points, in order, as Float64Arrays.
     const BEND_PX = 0.5, FLAT_PX = BEND_PX / 4, BEND_Q = [0.25, 0.5, 0.75], LEAST = 1e-7;
     // (GLR.drawLines' jump test, LINE_VS: a piece is not drawn where its midpoint's image is off its chord's by more
     // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
@@ -623,10 +624,10 @@ const RegionLines = (host) => {
           if (!near(wa, wb, wq[1], v)) continue;
           let r = Infinity;
           if (fin(wa) && fin(wb) && wq.every(fin)) {
-            const d = wq.map((x) => side(x, wa, wb) * v.px);
-            if (Math.max(...d.map(Math.abs)) <= FLAT_PX) continue;
+            const d = wq.map((x) => side(x, wa, wb) * v.px), dmax = Math.max(...d.map(Math.abs));
+            if (dmax <= FLAT_PX) continue;
             if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
-            r = Math.abs(d[1]) / (M * M);
+            r = dmax / (M * M);
           }
           a.fail.push(i); w = Math.max(w, r);
         }
@@ -649,7 +650,8 @@ const RegionLines = (host) => {
         return chains.map(({ nodes }) => new Float64Array(nodes.flatMap((e) => [e.z.re, e.z.im])));
       }
       const maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
-      const c0 = tally.cost, spent = () => tally.cost - c0 >= maxCost || tally.cost >= bd.maxTotal;
+      const total = bySing ? bd.maxSing ?? bd.maxTotal : bd.maxTotal;
+      const c0 = tally.cost, spent = () => tally.cost - c0 >= maxCost || tally.cost >= total;
       let added = 0, capped = spent();
       for (const { nodes } of chains) {
         for (let i = 0; i + 1 < nodes.length && !capped; i++) {
@@ -658,16 +660,18 @@ const RegionLines = (host) => {
           if (pc.due()) yield;
         }
       }
-      // (the stall check: the worst stray at the last mark, and the cost at the next; an infinite one never halves)
-      let mark = heap.length ? heap[0].w : 0, next = tally.cost + maxCost / 4;
+      // (the stall check, over walked segments: last, the stray of the latest split, the worst walked one left; mark,
+      // last at the last check, or the first split's; and the cost at the next; an infinite one never halves)
+      let mark = -1, last = -1, next = tally.cost + maxCost / 4;
       while (heap.length && !capped) {
         if (spent() || added >= caps.maxInsert) { capped = true; break; }
         if (tally.cost >= next) {
-          if (!(heap[0].w < mark / 2)) { capped = true; break; }
-          mark = heap[0].w; next = tally.cost + maxCost / 4;
+          if (last >= 0 && !(last < mark / 2)) { capped = true; break; }
+          mark = last; next = tally.cost + maxCost / 4;
         }
-        const { a, judged } = pop();
+        const { a, w: aw, judged } = pop();
         if (!judged) { judge(a); if (pc.due()) yield; continue; }
+        last = aw; if (mark < 0) mark = aw;
         // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
         const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
         m.at = a.at; m.c = a.c; m.next = b; a.next = m; added++; took.add(a.c);
