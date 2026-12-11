@@ -1483,6 +1483,10 @@
   // into per-resource scratch textures, so playback adds no cache entries)
   function drawSphere(st) {
     if (!ok) return null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_depth_cmd.js) api._depthAgain.frames counts the globe's frames, apart from the passes below
+    if (api._depthAgain) api._depthAgain.frames = (api._depthAgain.frames || 0) + 1;
+    // TEST-HOOK
     const { MVP, eye } = camera(st.cam, fw, fh);
     // (every pass on the globe gets this frame's camera and its key light: globeLight)
     const sph = { MVP, eye, key: globeKey(st.cam) };
@@ -1556,10 +1560,11 @@
     if (carried) {
       let D = getProg('sphereDepth', cur, true) || P;
       // TEST-HOOK (dropped from the published page by build.py)
-      // (test/steps_sphere_depth_cmd.js) api._depthAgain = {P, skip, depth: 0, colour: 0, skipped: 0}: P draws the pass with
-      // P, skip leaves it out (a control: the passes after it are then tested against the carried colour's depth); depth,
-      // colour and skipped count the passes drawn by sphereDepth, drawn by P and left out
-      if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; api._depthAgain[!D ? 'skipped' : D === P ? 'colour' : 'depth']++; }
+      // (test/steps_sphere_depth_cmd.js) api._depthAgain = {P, skip, twice, depth: 0, colour: 0, skipped: 0}: P draws the pass
+      // with P, skip leaves it out (a control: the passes after it are then tested against the carried colour's depth); depth,
+      // colour and skipped count the passes drawn by sphereDepth, drawn by P and left out; twice counts the frame's pass
+      // twice, as a pass drawn twice in one frame (a control for the suite's one pass a frame)
+      if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; const k = !D ? 'skipped' : D === P ? 'colour' : 'depth'; api._depthAgain[k] += api._depthAgain.twice ? 2 : 1; }
       // TEST-HOOK
       if (D) {
         colorMask(false, false, false, false);

@@ -93,11 +93,12 @@
     if (!GLR.drawGrid || !GLR.ok) Axes.draw(pane, TH, { unitCircle: S.unit, labels: false });
   }
   // the left plane: the steps view draws it through svDrawPlane, which draws the planes at rest with drawLeft; on the Stack,
-  // svDrawPlane draws its floor (stackDrawPlane)
+  // svDrawPlane draws its floor (stackDrawPlane). Either goes through svHandOver: a carried glide's last frame fades over
+  // the plane it ends on, and a fade the Stack's frame takes over from ends there (its key names the surface)
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
@@ -438,11 +439,20 @@
   // to date says nothing, and a state that comes and goes within the wait is not said
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
+  // The tip of a GPU error without the driver's log: the GPU-error sentence's words before and after the log, in the page's language
+  function ledCause(tip) {
+    const [pre, post] = $t('The GPU could not compile this chain ({err}).', { err: '\u0000' }).split('\u0000');
+    if (!tip.startsWith(pre) || !tip.endsWith(post) || tip.length < pre.length + post.length) return tip;
+    return pre.replace(/\s*\($/, '') + post.replace(/^\)/, '');
+  }
   function ledSay(state, tip) {
-    // (what is said again is a different state, or a different error: busy is one state whatever its tip)
-    const key = state === 'err' ? 'err|' + tip : state;
+    // (what is said again is a different state, or a different error: busy is one state whatever its tip. A GPU error is said as its
+    // cause, without the driver's own log, whose line numbers change with the program that failed; the pane's note and the LED's tip
+    // keep the log)
+    const said = state === 'err' ? ledCause(tip) : tip;
+    const key = state === 'err' ? 'err|' + said : state;
     const same = !!ledNow.L && ledNow.L.key === key;
-    ledNow.L = { key, tip };
+    ledNow.L = { key, tip: said };
     if (same) return;
     clearTimeout(ledSayT);
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
@@ -484,9 +494,11 @@
   function reptTip(prog) {
     return prog && prog.total ? $tn('Drawing the exact picture… ({k}\u00a0of\u00a0{n} tile)', 'Drawing the exact picture… ({k}\u00a0of\u00a0{n} tiles)', prog.total, { k: prog.done, n: prog.total }) : $t('Drawing the exact picture…');
   }
+  // whether a background job of the panes runs: the tiling's fix-ups, the lines, the SphereMesh jobs (what the LEDs show)
+  const jobsBusy = () => !!(fixJob.running || lineJob.running || sm.running);
   function updateLeds() {
     const errStep = S.steps.findIndex((st, i) => st.on !== false && built[i] && built[i].error);
-    const busy = fixJob.running || !!lineJob.running || sm.running;
+    const busy = jobsBusy();
     // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
     // until the frame that draws the final picture
     const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
@@ -505,7 +517,8 @@
     const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
     // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
     // (its LED also reports a step that fails to build, and a frame's own error, a program that failed to compile: it holds as long as the pane says it)
-    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || ''; if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
+    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || '';
+    if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
   }
   // the colour plot's grid: the major grid and the axes in white over the colours, in 2D over the pane's frame (the
   // steps view's frames between planes draw it too, so a glide's frames look like the plane's)
