@@ -184,7 +184,8 @@
   // plane uGs is shaded with the colour plane's colour of it, dcolor(G(z)), G the stages (uGs, uGt] (the forward
   // chain's chainRange, compiled in beside the walker), its footprints from the walk's dz across and down a pixel
   // (dcolorD: the screen's derivatives mean nothing inside the walk). G at z and z + dX; with uGan (G analytic) the
-  // footprint down is the one across times dY / dX (G'(z) dY, with no G' that float32 could overflow), else G at z + dY too (ixChain3, one chain call site). One dcolorD
+  // footprint down is the one across times dY / dX (G'(z) dY, with no G' that float32 could overflow), else G at z + dY too
+  // (ixChain3, one chain call site). One dcolorD
   // call site: z and its footprints themselves when G is the identity (uGs >= uGt)
   const INV_CARRY = { carry: true, pre: '', main: '' };
   // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
@@ -286,7 +287,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function invSources(info, B, globe, forms, extra) {
     const vs = globe ? SPHERE_VS : QUAD_VS;
     const L = GLChain.LIB;
-    let main = extra && extra.main ? extra.main : INV_MAIN(globe), pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + (extra && extra.carry ? '#define CX_KEEP\n#define CX_KEEP_DYN\n' : '') + (extra && extra.pre || '');
+    const keep = extra && extra.carry ? '#define CX_KEEP\n#define CX_KEEP_DYN\n' : '';
+    let main = extra && extra.main ? extra.main : INV_MAIN(globe);
+    let pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + keep + (extra && extra.pre || '');
     if (coldNonce && !extra) {
       const tag = `uIxNonce${coldNonce++}_${Math.floor(Math.random() * 1e9)}`;
       pre += `uniform float ${tag};\n`;

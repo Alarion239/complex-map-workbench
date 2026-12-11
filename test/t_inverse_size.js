@@ -5,10 +5,12 @@
 // (GLR._src.invSources) and sized as ci/fxc_size.js sizes the live ones (ci/glsl_inline.js: after the preprocessor, every
 // call expanded). Each program's recorded size is held within MARGIN either way: a program that grows past it fails, and
 // so does one that shrinks below it, until its row records the new size, so that a cut leaves no room for later growth
-// to use unseen.
+// to use unseen. A program with no carried colour (the walk alone: every plain inverse draw's) is held byte for byte: the sha1 of its
+// preprocessed text, recorded, changes only with a change to the walk or the library it is built from.
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
-const { inline } = require('../ci/glsl_inline.js');
+const crypto = require('crypto');
+const { inline, preprocess } = require('../ci/glsl_inline.js');
 const { source } = require('./src_text');
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, GLR } = ctx;
@@ -29,7 +31,8 @@ function glideProgram(steps, k, t, globe, whole) {
   const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
   bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
   const inverse = GLChain.buildInverse(steps, bh);
-  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: GLR._src.invSources(GLR.inverseB(1), globe, [], whole ? CARRY_WHOLE : CARRY, Object.assign({}, info, { inverse }))[1] };
+  const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
+  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(whole ? CARRY_WHOLE : CARRY), plain: src(undefined) };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
 // within MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
@@ -39,13 +42,13 @@ function glideProgram(steps, k, t, globe, whole) {
 const MARGIN = 0.01;
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 52.76, globe: 55.93 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 47.72, globe: 50.89 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', kb: { plane: 56.87, globe: 60.61 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 118.86, globe: 120.90 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', kb: { plane: 60.90, globe: 62.94 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', kb: { plane: 42.36, globe: 44.40 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', kb: { plane: 66.33, globe: 68.38 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: 'd0c61891cfd2', globe: '81ea18098199' }, kb: { plane: 52.76, globe: 55.93 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: 'd0c61891cfd2', globe: '81ea18098199' }, kb: { plane: 47.72, globe: 50.89 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: 'ab3b1ff7c5a0', globe: '806f2e503587' }, kb: { plane: 56.87, globe: 60.61 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '8cfd0ee23936', globe: '4f28583f37af' }, kb: { plane: 118.86, globe: 120.90 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '904678f73787', globe: 'd514beba1dd4' }, kb: { plane: 60.90, globe: 62.94 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: '904678f73787', globe: 'd514beba1dd4' }, kb: { plane: 42.36, globe: 44.40 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: '05176e882839', globe: '48c96bd8f84f' }, kb: { plane: 66.33, globe: 68.38 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
@@ -55,6 +58,8 @@ for (const p of PROGRAMS) {
     ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, under its recorded ${p.kb[view]} KB by more than ${MARGIN * 100} %: lower its recorded size to ${kb.toFixed(2)}`, kb >= floor, { kb: +kb.toFixed(2), set: p.kb[view] });
+    const h = crypto.createHash('sha1').update(preprocess(g.plain).text).digest('hex').slice(0, 12);
+    ok(`${p.name} (${view}): the program without a carried colour is unchanged (preprocessed text sha1 ${p.nc[view]})`, h === p.nc[view], { sha1: h });
     rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB`);
   }
 }

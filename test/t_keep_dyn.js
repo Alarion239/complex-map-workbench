@@ -1,8 +1,9 @@
 'use strict';
 // The inverse pass's carried colour keeps what a colour evaluation keeps, and nothing else in the program does (#3453): the carried
-// variants define CX_KEEP and CX_KEEP_DYN (GLSLRoots.KEEP_FNS: the kept functions act only while cxKeepOn is set), and ixCarryColKept, the
-// one wrapper ixShadeAdm calls, sets cxKeepOn around ixCarryCol alone. The walk evaluates the chain through the same cexp and powers with it off, so a program with no
-// carried colour (the walk alone) defines neither, and no walker text touches the flag.
+// variants define CX_KEEP and CX_KEEP_DYN (GLSLRoots.KEEP_FNS: the kept functions act only while cxKeepOn is set), and
+// ixCarryColKept, the one wrapper ixShadeAdm calls, sets cxKeepOn around ixCarryCol alone. The walk evaluates the chain through the
+// same cexp and powers with it off, so a program with no carried colour (the walk alone) defines neither, and no walker text
+// touches the flag.
 //   node test/t_keep_dyn.js
 const vm = require('vm'), path = require('path');
 const { preprocess, functions } = require('../ci/glsl_inline.js');

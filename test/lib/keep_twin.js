@@ -1,9 +1,9 @@
 'use strict';
 // GLSLRoots.KEEP_FNS's colour-evaluation helpers (#3341, #3367) run as JavaScript, for the unit tests: the #defines
 // under CX_KEEP, and cx_keepout, cx_keepat, cx_keepexp, cx_keepln and cx_keepth, whose GLSL is written in the subset translated here
-// (float locals, abs, min, max, exp, log, atan, cx_cos, cx_sin, vec2, ternaries). A vec2 they return has each component rounded to float32 and
-// flushed to 0 under the least normal, as a GPU that flushes subnormals (llvmpipe, SwiftShader) gives it, so a stand-in
-// whose component would be subnormal loses it here as it does there.
+// (float locals, abs, min, max, exp, log, atan, cx_cos, cx_sin, vec2, ternaries). A vec2 they return has each component rounded
+// to float32 and flushed to 0 under the least normal, as a GPU that flushes subnormals (llvmpipe, SwiftShader) gives it, so a
+// stand-in whose component would be subnormal loses it here as it does there.
 const LEAST_NORMAL = 1.17549435e-38;
 const f = Math.fround;
 const ftz = (v) => (Math.abs(v) < LEAST_NORMAL ? 0 : f(v));

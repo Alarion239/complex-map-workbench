@@ -425,8 +425,9 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
   //   text in every program without CX_KEEP stays as it is (no call added)
   // - CX_KEEP_DYN (defined with CX_KEEP, by the inverse program's carried-colour variants): the kept functions act only while
-  //   cxKeepOn is set, which ixShadeAdm sets around the colour stage's chain evaluation (ixCarryCol). The walk evaluates the
-  //   chain through the same cexp and powers with it off: its Newton steps, preimages and stops keep 0 and infinity
+  //   cxKeepOn is set, which ixCarryColKept sets around the colour stage's chain evaluation (ixCarryCol), and nowhere else.
+  //   The walk evaluates the chain through the same cexp and powers with it off: its Newton steps, preimages and stops keep
+  //   0 and infinity
   // KEEP_LN: ln of the floor, of the band and of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
   // kf and Landscape's modulus line take FLOOR and FADE from here), as GLSL literals
   const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138' };

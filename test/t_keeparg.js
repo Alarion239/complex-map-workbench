@@ -56,7 +56,7 @@ if (!K.error) {
     }
   }
   // cx_keepexp
-  // cx_keepln and cx_keepth: ln |z| and arg z of a finite, nonzero z, at every magnitude (the subnormal ones included: no NaN) and on the axes
+  // cx_keepln and cx_keepth: ln |z| and arg z of a finite, nonzero z, at every magnitude (subnormal ones: no NaN) and on the axes
   let worstLn = 0, worstTh = 0, bad = 0;
   for (const r of [1e-40, 1e-30, 1e-10, 1, 1e10, 1e30, 3e38]) for (const t of TS.concat([-Math.PI + 1e-3, 0.5, 3.1])) {
     const z = P(r * Math.cos(t), r * Math.sin(t)), ln = K.keepln(z), th = K.keepth(z);
