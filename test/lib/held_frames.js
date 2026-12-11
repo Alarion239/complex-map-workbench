@@ -37,7 +37,9 @@
 //   window.__giRecip from each seed on 1/H_u(z) = 1/w as well (for a map with a pole in the window) (H_u, the frame's
 //   camera, the sheet key and the opacity alpha from the glide's record: F.g, or __cmwSteps().glide), keeps
 //   the roots in the regions (where P is not the paper: a map many-to-one onto
-//   w under Inside regions; every root when none is, or with window.__giAllRoots), and colours w as the inverse pass
+//   w under Inside regions; every root when none is, or with window.__giAllRoots; a root off P's canvas by the regions'
+//   own levels, and unknown when a region lies on a later plane, whose level is read at its plane's point, not at z),
+//   and colours w as the inverse pass
 //   composites them: front to back (Inverse.order: the front is the largest Im z, then the largest Re z, among the keys
 //   within the tie band of the smallest, then the front of the rest, and so on), each at alpha and the farthest opaque,
 //   until less than 1/255 shows through, each coloured as P, plane z's
@@ -99,11 +101,14 @@
   const sh = (__cmwShapes().shapes || [])[0], ph = sh && !window.__giAllRoots ? __cmwLook(sh.id, 'L').plane : null;
   const paper = ph && /^#[0-9a-f]{6}$/i.test(ph) ? [1, 3, 5].map((i) => parseInt(ph.slice(i, i + 2), 16)) : null;
   // (true / false: z in the regions or on the paper; null: z off P's canvas, where P cannot show its colour, and, Inside
-  // regions, in a region by the regions' own levels (Region.levelOf))
-  const levels = paper && __cmwSteps().scope === 'in' ? (__cmwShapes().shapes || []).filter((q) => q.visible !== false && Region.KINDS[q.kind] && Region.KINDS[q.kind].type === 'area').map((q) => Region.levelOf(q)) : [];
+  // regions, in a region by the regions' own levels (Region.levelOf), or with a region of a later plane among them,
+  // whose level is its plane's at z's image there, not at z: unknown)
+  const isArea = (q) => q.visible !== false && Region.KINDS[q.kind] && Region.KINDS[q.kind].type === 'area';
+  const areas = paper && __cmwSteps().scope === 'in' ? (__cmwShapes().shapes || []).filter(isArea) : [];
+  const levels = areas.some((q) => (q.stage || 0) > 0) ? null : areas.map((q) => Region.levelOf(q));
   const covers = (z) => {
     const x = Math.round(((z.re - pv.cx) * pv.s + g.w / 2) * dpr - 0.5), y = Math.round((g.h / 2 - (z.im - pv.cy) * pv.s) * dpr - 0.5);
-    if (x < 0 || y < 0 || x >= W || y >= Ht) return levels.length && !levels.some((L) => L(z) > 0) ? false : null;
+    if (x < 0 || y < 0 || x >= W || y >= Ht) return levels && levels.length && !levels.some((L) => L(z) > 0) ? false : null;
     if (!paper) return true;
     const i = 4 * (y * W + x);
     return Math.max(Math.abs(P.d[i] - paper[0]), Math.abs(P.d[i + 1] - paper[1]), Math.abs(P.d[i + 2] - paper[2])) > 12;

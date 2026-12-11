@@ -87,6 +87,7 @@ const VIEWS = {
   'steps_inv_up_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
+  'steps_judge_later_cmd.js': steps({ pin: true }),
   'steps_glide_closed_cmd.js': steps(),
   'steps_ahead_cmd.js': steps(),
   'steps_stack_ahead_cmd.js': steps(),
