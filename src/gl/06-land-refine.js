@@ -23,6 +23,7 @@
     if (!o) return;
     for (const k of ['lvTex', 'lstTex', 'rfTex', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
     if (o.nb) { rfFree(o.nb); o.nb = null; }
+    splitFree(o);
     if (o.rbBuf) { gl.deleteBuffer(o.rbBuf); o.rbBuf = null; }
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
@@ -91,7 +92,7 @@
   }
   let rfWarmTex = null;
   // o: the mesh entry; n floats of the scratch buffer; progs: the programs this frame's passes used; returns the levels
-  // or null (pending)
+  // or null (pending); ask: a redraw is asked for to read them (rfPoll), else the caller polls (carrySplit)
   // The read-back buffer of o for one read, bytes long: a fresh one each time (a kept one, written again
   // after its read, makes Chrome warn that its shadow copy was discarded on every read, and the reads take 30 to 50 ms
   // at the Max mesh instead of under 1)
@@ -103,7 +104,7 @@
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     return o.rbBuf;
   }
-  function lvFetch(o, rkey, n, sync, progs) {
+  function lvFetch(o, rkey, n, sync, progs, ask = true) {
     if (sync) return readScratch(n);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, rbOf(o, 4 * n));
     gl.bindBuffer(gl.COPY_READ_BUFFER, scratch);
@@ -113,7 +114,7 @@
     o.rbFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     o.rbFor = rkey; o.rbN = n; o.rbProgs = progs; o.rbT = performance.now();
-    rfPoll();
+    if (ask) rfPoll();
     return null;
   }
   // Reads the fenced levels of o when the GPU has them (-> true): into o.rbData, for o.rbDataFor

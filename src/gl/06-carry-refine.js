@@ -98,6 +98,7 @@
       runTFRows(P, 2 * nvg, o.rfTex, RF_W, g.y0);
     }
     o.rf = r; o.rkey = key; o.rfLv = plan.lv; o.rfCur = true; o.rfOn = r.groups.length > 0;
+    carrySplitWant(o, c.lim, carryStep(mode, H, P.ch.info, c));
     return r.evals;
   }
   // A screen frame of a Landscape with no carried grids to draw (a plane at rest, All sheets): the carried grids'
@@ -159,10 +160,129 @@
     };
     const drawRefined = (o) => {
       if (!o.rfOn) return;
-      drawGroups(Pc, o.rf.groups);
+      let split = !!(o.sp && o.sp.parts && o.sp.key === o.rkey);
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_land_split_cmd.js, tools/land_split_held.js) api._lw.noSplit: every refined cell drawn one instance a
+      // triangle, as with no split
+      if (api._lw && api._lw.noSplit) split = false;
+      // TEST-HOOK
+      if (split) drawSplit(Pc, o); else drawGroups(Pc, o.rf.groups);
       u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
     };
     return { refOn, drawRefined };
+  }
+  // A refined grid's split (o.sp): its cells sorted into the clean, none of whose triangles the refined draw leaves out
+  // (rfCut), and the others. Its pass (landCarrySplit, CARRY_SPLIT_VS) runs after the frame that built the refinement, in
+  // a task of its own, and is read back fenced, polled with timeout 0 (carrySplitStep), so that frame and any frame before
+  // the read draw every cell one instance a triangle (drawGroups) and none waits for it. Once read, every redraw of that
+  // refinement (an orbit, a zoom: lim and step are the carried state's, which the refinement's key holds) draws a group's
+  // clean cells with shared vertices, one instance a cell over the level's index pattern (uRef 2, splitIndex), and its
+  // others one instance a triangle (uRef 3), aCell the cell from the split's list (o.sp.buf: each group's clean cells, then
+  // each group's others). sp: {key: the refinement's (o.rkey), lim, step, parts: per group {c0, nc, d0, nd} once read};
+  // carryRfStats.split: the splits read and the CPU ms of the last one's lists (the tests' __cmwLandRf)
+  DEFS.landCarrySplit = { chain: false, vs: () => CARRY_SPLIT_VS(), fs: () => TF_FS, tf: true };
+  carryRfStats.split = { made: 0, ms: 0, cells: 0, dirty: 0 };
+  let splitT = 0, splitVao = null;
+  const splitIdx = new Map();
+  function carrySplitWant(o, lim, step) {
+    splitFree(o);
+    if (!o.rf.groups.length || o.rf.groups.length > CARRY_SPLIT_GROUPS) return;
+    o.sp = { key: o.rkey, lim, step, parts: null };
+    if (!splitT && typeof setTimeout === 'function') splitT = setTimeout(carrySplitStep, 0);
+  }
+  // (with the grid's other refinement objects, rfFree)
+  function splitFree(o) {
+    if (!o.sp) return;
+    if (o.sp.buf) gl.deleteBuffer(o.sp.buf);
+    if (o.sp.rbBuf) gl.deleteBuffer(o.sp.rbBuf);
+    if (o.sp.rbFence) gl.deleteSync(o.sp.rbFence);
+    o.sp = null;
+  }
+  function carrySplitStep() {
+    splitT = 0;
+    if (!gl || lost) return;
+    let more = false;
+    for (const o of [landC, ...landPP]) {
+      const sp = o && o.sp;
+      if (!sp || sp.parts || sp.key !== o.rkey || !o.rf || !o.rfTex) continue;
+      if (!sp.rbFence) splitPass(o, sp);
+      else if (lvTake(sp)) { splitMake(o, sp); continue; }
+      more = true;
+    }
+    if (more) splitT = setTimeout(carrySplitStep, 24);
+  }
+  // (none while its program links, in the background, started here and not in a frame: it is looked at again)
+  function splitPass(o, sp) {
+    prestart(['landCarrySplit']);
+    const P = program('landCarrySplit'), gs = o.rf.groups;
+    if (!P) return;
+    const gc = [0];
+    for (const g of gs) gc.push(gc[gc.length - 1] + g.n);
+    use(P);
+    u1f(P, 'uLim', sp.lim); u1f(P, 'uStep', sp.step); u1i(P, 'uGN', gs.length);
+    gl.uniform2iv(P.loc.uGL, new Int32Array(gs.flatMap((g) => g.L)));
+    u1iv(P, 'uGT', new Int32Array(gs.map((g) => g.y0 * RF_W))); u1iv(P, 'uGC', new Int32Array(gc));
+    gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, o.rfTex);
+    runTF(P, empty(), gl.POINTS, gc[gs.length], 0, gc[gs.length] * 16, null);
+    lvFetch(sp, sp.key, 4 * gc[gs.length], false, [P], false);
+  }
+  // (the lists from the pass's read: 1 in a cell's first float where it has a triangle left out)
+  function splitMake(o, sp) {
+    const t0 = performance.now(), d = sp.rbData, gs = o.rf.groups, clean = [], dirty = [];
+    gl.deleteBuffer(sp.rbBuf); sp.rbBuf = sp.rbData = null;
+    let i = 0, odd = false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_land_split_cmd.js) api._lw.splitOdd: every other cell drawn one instance a triangle as well, so that a
+    // frame draws both kinds whatever its cells
+    odd = !!(api._lw && api._lw.splitOdd);
+    // TEST-HOOK
+    sp.parts = gs.map((g) => {
+      const c0 = clean.length, d0 = dirty.length;
+      for (let e = 0; e < g.n; e++, i++) (d[4 * i] > 0.5 || (odd && i % 2) ? dirty : clean).push(e);
+      return { c0, nc: clean.length - c0, d0, nd: dirty.length - d0 };
+    });
+    sp.nClean = clean.length;
+    sp.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, sp.buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...clean, ...dirty]), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    Object.assign(carryRfStats.split, { made: carryRfStats.split.made + 1, ms: performance.now() - t0, cells: i, dirty: dirty.length });
+  }
+  // a cell's two triangles a sub-cell at levels (lx, ly), over its (2^lx + 1)(2^ly + 1) records, in the order of
+  // drawGroups' instances (carryRefinedVS's rfTri); bound to the vertex array bound (drawSplit's)
+  function splitIndex(lx, ly) {
+    const k = lx + 8 * ly;
+    if (splitIdx.has(k)) return splitIdx.get(k);
+    const nx = 1 << lx, ny = 1 << ly, a = [], at = (i, j) => j * (nx + 1) + i;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) a.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(a), gl.STATIC_DRAW);
+    splitIdx.set(k, b);
+    return b;
+  }
+  // grid o's refined cells by its split, in program P, with the state drawGroups' would have
+  function drawSplit(P, o) {
+    const sp = o.sp;
+    if (!splitVao) { splitVao = gl.createVertexArray(); gl.bindVertexArray(splitVao); gl.enableVertexAttribArray(0); }
+    gl.bindVertexArray(splitVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sp.buf);
+    o.rf.groups.forEach((g, k) => {
+      const p = sp.parts[k], per = 2 << (g.L[0] + g.L[1]);
+      u2i(P, 'uL', g.L[0], g.L[1]); u1i(P, 'uRefE', g.E); u1i(P, 'uRefT', g.y0 * RF_W);
+      if (p.nc) {
+        u1i(P, 'uRef', 2);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, splitIndex(g.L[0], g.L[1]));
+        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 4 * p.c0); gl.vertexAttribDivisor(0, 1);
+        gl.drawElementsInstanced(gl.TRIANGLES, 3 * per, gl.UNSIGNED_SHORT, 0, p.nc);
+      }
+      if (p.nd) {
+        u1i(P, 'uRef', 3);
+        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 4 * (sp.nClean + p.d0)); gl.vertexAttribDivisor(0, per);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, p.nd * per);
+      }
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(empty());
   }
   // a refined grid's groups, instanced into program P (uRef 1), the carry's and the rest frame's alike: for each group its
   // level (uL), its edge rule (uRefE) and the row of its records in the refined texture (uRefT: its y0 rows of o.t texels),

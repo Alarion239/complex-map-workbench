@@ -1461,7 +1461,7 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
-  // Runs a transform-feedback pass into the scratch buffer, then copies bytes of it into tex (W x H texels).
+  // Runs a transform-feedback pass into the scratch buffer, then copies bytes of it into tex (W x H texels); tex null: none.
   function runTF(P, vao, mode, count, instances, bytes, tex, W, H, ifmt, fmt) {
     if (!tfObj) tfObj = gl.createTransformFeedback();
     if (!scratch || scratchBytes < bytes) {
@@ -1483,7 +1483,7 @@ float wabs(vec2 w) {
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.disable(gl.RASTERIZER_DISCARD);
-    gl.bindVertexArray(null);
+    gl.bindVertexArray(null); if (!tex) return;
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, scratch);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
