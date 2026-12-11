@@ -1158,8 +1158,8 @@
           const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
           const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
-          if (pass === 'depth') {
-            colorMask(false, false, false, false);
+          if (pass === 'depth' || pass === 'alpha') {
+            colorMask(false, false, false, pass === 'alpha');
             surface();
             colorMask(...lay.cm);
           } else {
@@ -1172,14 +1172,26 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
-        clipCov = dbg.noClipCov ? 0 : lay === LAY0 ? 1 : lay.front ? 2 : 0;
+        const Pa = lay === LAY0 && !dbg.noClipCov && !dbg.clipBlend ? getProg('landCarryZ', cur, true) : null;
+        clipCov = dbg.noClipCov ? 0 : Pa ? 3 : lay === LAY0 ? 1 : lay.front ? 2 : 0;
         if (clipCov === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+        if (clipCov === 3) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         if (clipCov === 1) gl.disable(gl.BLEND);
+        if (clipCov === 3) {
+          gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+          const ka = kitOf(Pa);
+          gl.depthFunc(gl.EQUAL); gl.depthMask(false);
+          copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'alpha', ka); });
+          ka.setUp(sb); u1i(Pa, 'uN', hd.N);
+          colorMask(false, false, false, true);
+          ka.patched(() => { ka.refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); ka.drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pa, st, farPatches, ka.drawPatch, dbg));
+          colorMask(...lay.cm); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+        }
         clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static

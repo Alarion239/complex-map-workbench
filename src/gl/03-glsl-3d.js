@@ -1293,7 +1293,7 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
   // premultiplied: by a copy's fade, not by the front surface's alpha)
   o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry === true ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
   // (carried: the box's sides drawn by the pixel's cover, uClipCov: the premultiplied colour scaled, or the alpha alone)
-${carry ? '  if (uClipCov == 1) o *= clipCov; else if (uClipCov == 2) o.a *= clipCov;\n  gl_FragDepth = ldep;\n' : ''}}
+${carry ? '  if (uClipCov == 1) o *= clipCov; else if (uClipCov == 2) o.a *= clipCov; else if (uClipCov == 3) o.a = clipCov;\n  gl_FragDepth = ldep;\n' : ''}}
 `;
   // the carried surface's depth alone (the program landCarryZ, with LAND_CARRY_VS): what the fading copies' depth pass
   // draws. The carried form of LAND_FS writes the same depth (carryDepth) and leaves out the same fragments, the region
@@ -1306,7 +1306,7 @@ ${PRE_KEY_DECL}${LAND_PEEL_DECL}out vec4 o;
 ${carryDepthGlsl(true)}void main() {
   float ldep = carryDepth();
   if (uMaskCut > 0.5 && inRegions(vZ) < 0.5) discard;
-  o = vec4(0.0);
+  o = vec4(0.0, 0.0, 0.0, 1.0);
   gl_FragDepth = ldep;
 }
 `;
