@@ -11,7 +11,9 @@
   // and the next, which span its copies' strip (CARRY_ZIN); a far ring's second pass (uAlone 1, CARRY_ALONE) one whose
   // corners all lie in what the box or one pole patch draws. t0, t1, t2: its corners' texels. carryWorld: a place on the plane and a
   // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
-  // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
+  // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). The box's grid leaves
+  // out the cells c with uCutR.xy <= c < uCutR.zw (inCutR: those under the band at the cut, bandCells; none when uCutR is
+  // empty), in the refined draw too, where the levels pass, which leaves uCutR empty, has refined them. pastBlock: a
   // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
   // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
   function carryKeep() {
@@ -19,7 +21,8 @@
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
 uniform vec4 uBox; uniform vec2 uAspect; uniform float uLim; uniform float uStep;
 uniform int uDiscN; uniform vec3 uDisc[${CARRY_DISCS}];
-uniform int uColOn; uniform int uCol0; uniform int uCol1;
+uniform int uColOn; uniform int uCol0; uniform int uCol1; uniform vec4 uCutR;
+bool inCutR(ivec2 c) { return uPolar.w <= 0.0 && all(greaterThanEqual(vec2(c), uCutR.xy)) && all(lessThan(vec2(c), uCutR.zw)); }
 bool inDisc(vec2 a, vec2 b, vec2 c) {
   for (int k = 0; k < ${CARRY_DISCS}; k++) {
     if (k >= uDiscN) break;
@@ -32,6 +35,7 @@ int jumpsAt(ivec2 v) { return int(floor(0.5 * texelFetch(uT2, v, 0).w)); }
 ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t2) {
   ivec2 V0 = c, V1 = hf == 0 ? c + ivec2(1, 0) : c + ivec2(1, 1), V2 = hf == 0 ? c + ivec2(1, 1) : c + ivec2(0, 1);
   if (uColOn == 1 && (uCol0 <= uCol1 ? (c.x < uCol0 || c.x > uCol1) : (c.x < uCol0 && c.x > uCol1))) return false;
+  if (inCutR(c)) return false;
   t0 = texelFetch(uT1, V0, 0); t1 = texelFetch(uT1, V1, 0); t2 = texelFetch(uT1, V2, 0);
   if (t0.w < 0.5 || t1.w < 0.5 || t2.w < 0.5) return false;
   if (length(t0.xy - t1.xy) > uLim || length(t1.xy - t2.xy) > uLim || length(t2.xy - t0.xy) > uLim) return false;
@@ -179,6 +183,7 @@ void refined() {
   vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
   ivec2 c = lstCell(uRefE + e);
+  if (inCutR(c)) return;
   vZ = carryZ(G); vZq = vZ; vDrawn = drawnD(vZ);
   vPos = carryWorld(tv.xy, tv.z);
   vNor = t2.xyz;

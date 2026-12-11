@@ -71,6 +71,8 @@ const SUITES = {
   // (in parts, by its own CMW_ONLY: whole, the figure export did not finish in 30 min on SwiftShader)
   'export_cmd.js': { timeoutMin: 40, runs: ['1-3', 'user5', 'user5-deform-steps'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
   // (the one carry-vs-exact suite, its parts in the shards they balance: views-1 and formulas)
+  // (in two parts, each in the shard it balances: tiers in views-2, fade in views-2b)
+  'steps_land_sheet_win_cmd.js': { runs: ['tiers', 'fade'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
   'steps_carry_exact_cmd.js': { runs: ['glide', 'inregion', 'far', 'chains', 'planes'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
   'export_deform_cmd.js': { timeoutMin: 30, runs: ['video', 'dialog', 'preview'].map((only) => ({ label: only, env: { CMW_ONLY: only } })) },
 
@@ -101,6 +103,7 @@ const SUITES = {
   'steps_paths_sphere_fig_cmd.js': { pages: ['mj', 'test-mj.html'] },
   // (the phone's sheet, rotate, urlbar, lang and tablet legs)
   'phone_plane_cmd.js': { runs: ['sheet', 'rotate', 'urlbar', 'lang', 'tablet'].map(part) },
+  'steps_land_cut_band_cmd.js': { runs: ['quarter', 'one'].map(part) },
   // (#470: English on every size, Russian and Italian (the longest words) on the narrowest phone, the small landscape
   // phone and the smallest desktop; both themes, every state. In gate mode a
   // violation whose key ci/layout_baseline.json lacks for its run on its renderer fails the job, and so does a state that opened for the

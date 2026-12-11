@@ -570,17 +570,13 @@
   // other sheets' copies (svGlideSheets) as the Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued
   // step it crosses); not with All sheets, whose surfaces are the carry's own, nor under Inside regions (plane b shows the principal's image)
   function svLandCopies(g, carry) {
-    const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
-    // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
-    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
-    // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
-    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the principal sheet's seam (the
-    // first) is its own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane
-    // is a curve, which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut
-    // (#3234), so the slit along the cut's image stays. SV.glideFade: a test's fixed alpha)
-    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
-    const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
-    carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
+    const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
+    // (the copies and their seams, svCopiesOf: band, the cut's angle when a seam may draw a band about it alone
+    // (svSeamCut), else null. An All-at-once span draws no seams: its cut on the carry's source plane is a curve, which
+    // no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut (#3234), so the
+    // slit along the cut's image stays)
+    const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
+    carry.copies = svCopiesOf(seams, sheets, band, g.u);
     return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
@@ -607,7 +603,7 @@
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
   const svLandPoleMemo = { key: '', poles: [], seams: new Map(), runs: 0 };
-  function svLandPatches(map, src, N, hF, hKey) {
+  function svLandPatches(map, src, N, hF, hKey, win = src) {
     const F = cpuMap(map);
     if (!F) return [];
     const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 };
@@ -626,12 +622,12 @@
       seams.set(id, seam);
       return Object.assign(q, { seam });
     };
-    // (a pole's patch: GLR.CARRY_POLE_N rings from R0 to R1 cells out, step apart in log r; a branch point's from a ten-millionth of a cell (its hole, steps_land_cover), at that step (steps_land_rf_edge), their count its fifth entry.
+    // (a pole's patch: GLR.CARRY_POLE_N rings from R0 to R1 cells out, step apart in log r; a branch point's from a ten-millionth of a cell, or nearer as the plane the map arrives at needs (svLandReach) (its hole, steps_land_cover), at that step (steps_land_rf_edge), their count its fifth entry.
     // Its rings start no nearer the point than 32 float32 spacings at it (2^(e - 23) at its larger coordinate, of exponent e:
     // float32 has 23 bits after the point), nor past half its reach: CARRY_ZIN places a ring's points in float32, and a
     // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
-    const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, 32 * 2 ** (Math.floor(Math.log2(Math.fround(Math.max(Math.abs(b.re), Math.abs(b.im))))) - 23)), r1 / 2), q = patch(b, r1, r0); q.push(Math.max(GLR.CARRY_POLE_N, 1 + Math.ceil(Math.log(r1 / r0) / step))); return Object.assign(seamed(q), { hole: true }); };
-    const out = near.map((p) => seamed(patch(p))).concat(branches.map(branch));
+    const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, svLandF32(b)), r1 / 2), q = svLandReachPatch(map, win, patch(b, r1, r0), step, GLR.CARRY_POLE_N); return Object.assign(seamed(q), { hole: true }); };
+    const out = near.map((p) => seamed(svLandReachPatch(map, win, patch(p), step, 0))).concat(branches.map(branch));
     Object.assign(svLandPoleMemo, { key, poles: near, seams });
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
   }
@@ -773,7 +769,7 @@
   }
   // The carried grid's far patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each: plane s outside its carried box
   // src, in two rings about the box's centre, from its inscribed circle to LAND_FAR_NEAR times that, then on to
-  // LAND_FAR_REACH times the box's size. A map takes that region over the far plane too (a Möbius step takes it to a
+  // LAND_FAR_REACH times the box's size, or as far as the plane the map arrives at needs (svLandReach). A map takes that region over the far plane too (a Möbius step takes it to a
   // disc about the image of infinity), where no cell of the box's grid reaches. The inner ring is the part the glides
   // of a periodic map (exp) bring into the block, so it has the finer grid. The inner ring runs a little past the outer
   // one's start (LAND_FAR_LAP), so the chords of their polygons, of different sizes, leave no crack.
@@ -798,7 +794,7 @@
   const svLandFar = (src, carry = null) => {
     const w = src.x1 - src.x0, h = src.y1 - src.y0, x = (src.x0 + src.x1) / 2, y = (src.y0 + src.y1) / 2, r = Math.min(w, h) / 2;
     const P = carry && svLandPeriod(carry, src), Q = carry && !P ? svLandPeriod(carry, src, false) : null, cover = !!Q && svLandFarCover, half = P ? CX.abs(P) / 2 : Infinity, alone = !!carry && !carry.plain && !P && !Q;
-    const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, LAND_FAR_REACH * Math.max(w, h)], inner = [x, y, r, LAND_FAR_LAP * R];
+    const R = Math.max(LAND_FAR_NEAR * r, cover ? (LAND_FAR_COPIES * CX.abs(Q)) / 2 : 0), outer = [x, y, R, Math.max(LAND_FAR_LAP * R, svLandReach(carry && carry.map, carry && landBox(carry.vb || carry.vs), C(x, y), LAND_FAR_REACH * Math.max(w, h), LAND_REACH_MAX))], inner = [x, y, r, LAND_FAR_LAP * R];
     const dup = half < R ? [-P.im / (2 * half), P.re / (2 * half), Math.sqrt(R * R - half * half), 1] : null, mark = (ring) => (alone ? Object.assign(ring, { alone }) : ring);
     const walls = carry && !dup && !cover ? svLandFarWalls(carry, outer, !!(carry.copies && carry.copies.length)) : null;
     return cover ? [svLandCoverRing(inner)] : [mark(inner), dup ? Object.assign(outer, { dup }) : mark(walls ? Object.assign(outer, { walls }) : outer)];
@@ -1769,14 +1765,16 @@
   // the colour plane carries the principal sheet's points at rest, and so does a glide onto it; under Inside regions
   // plane b shows the principal sheet's image of the regions, and so does a glide onto it.)
   // A combo is the chain with each multivalued step's sheet (its k, which the GPU reads as data, so the programs are the
-  // same) moved by an offset: 0 to n − 1 for a root's n sheets, −W to W for an infinitely sheeted step (S.sheetW, the
-  // window All sheets draws). The combo of offsets 0 is the chain as it is; the others, at most SV_GLIDE_SHEETS_MAX − 1,
-  // are svGlideSheets(a, b, from)'s for the glide from plane a to plane b, nearest the principal sheet first (the sum
-  // of the offsets' distances from 0, a root's around its circle of sheets), made once per chain and glide. A combo
-  // whose maps to every plane from a to b are an earlier combo's is left out, as the Landscape's sheets are (sheetUniq:
-  // the same values at SHEET_PTS): a later step can undo a sheet (exp after log, z² after √), and a glide frame is
-  // placed by the map to plane a and coloured by the map to plane b, so a combo the glide's planes cannot tell apart is
-  // drawn once and the cap counts distinct ones. A chain with more distinct combos leaves the farthest ones out.
+  // same) moved by an offset: 0 to n − 1 for a root's n sheets, −W to W for an infinitely sheeted step (svSheetWins:
+  // S.sheetW, the window All sheets draws, or on the Landscape the range of a log's sheets its plane's window shows).
+  // The combo of offsets 0 is the chain as it is; the others, at most SV_GLIDE_SHEETS_MAX − 1, are svGlideSheets(a, b,
+  // from, win)'s for the glide from plane a to plane b (win: the Landscape's box, else null), nearest the principal
+  // sheet first (the sum of the offsets' distances from 0, a root's around its circle of sheets), made once per chain
+  // and glide. A combo whose maps to every plane from a to b are an earlier combo's is left out, as the Landscape's
+  // sheets are (sheetUniq: the same values at SHEET_PTS): a later step can undo a sheet (exp after log, z² after √),
+  // and a glide frame is placed by the map to plane a and coloured by the map to plane b, so a combo the glide's planes
+  // cannot tell apart is drawn once and the cap counts distinct ones. A chain with more distinct combos leaves the
+  // farthest ones out.
   // from moves the steps in (from, b] alone: a Landscape glide carries the points of plane from, which no step before
   // it moves (0, every step up to b, on the Plane). SV.glideSheets 1 (a test hook's) draws the chain as it is alone, on
   // the Plane and on the Landscape.
@@ -1784,19 +1782,19 @@
   // with k moved. A custom formula's branch points have no such parameter (its sheets are only the All-sheets combo's
   // digits), so a copy of it would be a chain of its own to compile: its principal sheet alone is carried.
   // The window of an infinitely sheeted step: S.sheetW within its bounds (sheetWOf), as the Landscape's "sheets ±"
-  // choice and the GPU's sheet plan draw it
+  // choice and the GPU's sheet plan draw it, or more for a log on the Landscape (svSheetWins)
   const SV_GLIDE_SHEETS_MAX = 8, SV_SHEET_STEPS = ['root', 'powa', 'log'];
   // a step's cut in degrees: its own, else the default every multivalued step starts with (SV_CUT, the negative real
   // axis); SV_HALF_TURN: a seam's cut turned from it (svGlideSeams)
   const SV_CUT = 180, SV_HALF_TURN = 180;
   const svCut = (st) => (st.params.cut == null ? SV_CUT : +st.params.cut);
-  // svGlideSheets' last answer, made again when its key (the chain's signature, planes a, b and from, the window W)
-  // changes: key, list (the copies), W, seamList (the seams, svGlideSeams, made when first asked for), and own, the
-  // chain as it is on the GPU, which svOnSheets sets back after each copy's draw
+  // svGlideSheets' last answer, made again when its key (the chain's signature, planes a, b and from, the windows W)
+  // changes: key, list (the copies), W (the widest window), seamList (the seams, svGlideSeams, made when first asked
+  // for), and own, the chain as it is on the GPU, which svOnSheets sets back after each copy's draw
   let svSheetMemo = { key: '', list: [] };
-  function svGlideSheets(a, b, from = 0) {
-    const W = sheetWOf(S.sheetW);
-    const key = `${chainSig[nSteps()]}|${a}|${b}|${from}|${W}`;
+  function svGlideSheets(a, b, from = 0, win = null) {
+    const W = svSheetWins(b, win);
+    const key = `${chainSig[nSteps()]}|${a}|${b}|${from}|${W.sig}`;
     if (svSheetMemo.key === key) return svSheetMemo.list;
     // (each multivalued step's offsets, 0 first, and how far each is from the principal sheet)
     const radix = [];
@@ -1804,8 +1802,8 @@
       const st = S.steps[e.k - 1];
       if (e.k <= from || e.k > b || !SV_SHEET_STEPS.includes(st.type)) continue;
       // (the piece's sheets as the sheets module reads them, from sheet 0 on round the circle: 0, 1 … W, −W … −1)
-      const all = Funcs.sheetOffsets(e, W), i0 = all.indexOf(0), offs = [...all.slice(i0), ...all.slice(0, i0)];
-      radix.push({ k: e.k, offs, far: (o) => (e.n > 0 ? Math.min(o, e.n - o) : Math.abs(o)) });
+      const all = Funcs.sheetOffsets(e, W(e, st)).filter((o) => W.has(e, st, o)), i0 = all.indexOf(0), offs = [...all.slice(i0), ...all.slice(0, i0)];
+      radix.push({ k: e.k, offs, far: (o) => (e.n > 0 ? Math.min(o, e.n - o) : Math.abs(o)), late: (o) => W.late(e, st, o) });
     }
     // (every combo but the chain as it is, the first of the product: nearest the principal sheet first)
     let combos = [[]];
@@ -1830,14 +1828,16 @@
       const bs = Funcs.applyRepeats(steps, steps.map((st) => Funcs.build(st)));
       return { offs, steps, built: bs, sig: chainSig.map((g) => `${g}|${tag}`), gl: null };
     };
-    // (a combo whose values match the chain's or a kept copy's is not kept; the GPU chain is built for the kept ones)
+    // (a combo whose values match the chain's or a kept copy's is not kept, nor one W.full has no room for; the GPU chain
+    // is built for the kept ones)
     const seen = [valsOf(S.steps, built)], list = [];
     for (const offs of combos) {
-      if (list.length >= SV_GLIDE_SHEETS_MAX - 1) break;
+      const late = offs.some((o, i) => radix[i].late(o));
+      if (W.full(list, late)) continue;
       const v = variant(offs, `sheet${list.length + 1}`, false), vals = valsOf(v.steps, v.built);
       if (seen.some((w) => sheetValsSame(w, vals))) continue;
       seen.push(vals);
-      list.push(v);
+      list.push(Object.assign(v, { late }));
     }
     // (the GPU chains, the chain's own first: a copy changes only a step's params.k and takes the chain's uniform slots, so
     // a chain the build refuses (GLChain.build throws over the slot cap; rebuild() reported it) has no copies, and the
@@ -1856,16 +1856,16 @@
     // (the seams: every surface drawn, the chain as it is first, with its cuts turned, made when first asked for)
     let seams = null;
     const seamList = () => seams || (seams = [radix.map(() => 0), ...list.map((v) => v.offs)].map((offs, n) => { const v = variant(offs, `seam${n}`, true); if (GLR.ok) v.gl = GLChain.build(v.steps, v.built); return v; }));
-    svSheetMemo = { key, list, W, seamList, own };
+    svSheetMemo = { key, list, W: W.max, seamList, own };
     return list;
   }
-  // The seams of a Landscape glide's copies (svGlideSheets(a, b, from)): the carried grid leaves out a cell its map
+  // The seams of a Landscape glide's copies (svGlideSheets(a, b, from, win)): the carried grid leaves out a cell its map
   // tears, and every surface drawn tears along the image of its multivalued steps' cuts, where one sheet meets the next,
   // so the copies leave a slit there. Each surface again with those cuts turned half a turn is continuous across that
   // image; drawn before the surfaces themselves, it shows only where none of them draws (a surface and its turned
   // twin take the same values away from both cuts). SV.glideSeams 0 (a test hook's) draws none
-  function svGlideSeams(a, b, from = 0) {
-    return svGlideSheets(a, b, from).length ? svSheetMemo.seamList() : [];
+  function svGlideSeams(a, b, from = 0, win = null) {
+    return svGlideSheets(a, b, from, win).length ? svSheetMemo.seamList() : [];
   }
   // where a Landscape glide's seams tear (svGlideSeams): along step b's cut, a ray from 0 in the plane of its input,
   // when that plane is the carry's source s (from) and step b is the one multivalued step it applies. Its angle in

@@ -1,11 +1,12 @@
   // The Landscape carry's parts of drawLandscape (06-draws-3d.js): a seam's band, and the refinement of a still frame
   // (its shaders: 03-carry-refine.js) with what the carried draw calls for it
-  // a seam's band (st.carry.copies' band): the part of the carried box sb within SEAM_CELLS cells of the principal grid
-  // (N points a side) of the ray from 0 at angle deg (0, 90, 180 or 270), where every surface's cells tear; on a grid
-  // of SEAM_N points a side. null when the ray misses sb
+  // a seam's band (st.carry.copies' band): the part of the carried box sb within cells cells of the principal grid (N
+  // points a side) of the ray from 0 at angle deg (0, 90, 180 or 270), where every surface's cells tear: SEAM_CELLS, or
+  // with the surfaces' band at the cut (carryCut) its seam width, as far as their slit reaches; on a grid of SEAM_N
+  // points a side. null when the ray misses sb
   const SEAM_N = 96, SEAM_CELLS = 3;
-  function seamBand(sb, deg, N) {
-    const d = SEAM_CELLS * Math.max(sb.x1 - sb.x0, sb.y1 - sb.y0) / (N - 1);
+  function seamBand(sb, deg, N, cells = SEAM_CELLS) {
+    const d = cells * Math.max(sb.x1 - sb.x0, sb.y1 - sb.y0) / (N - 1);
     const r = { 0: [-d, sb.x1, -d, d], 90: [-d, d, -d, sb.y1], 180: [sb.x0, d, -d, d], 270: [-d, d, sb.y0, d] }[deg];
     if (!r) return null;
     const b = { x0: Math.max(sb.x0, r[0]), x1: Math.min(sb.x1, r[1]), y0: Math.max(sb.y0, r[2]), y1: Math.min(sb.y1, r[3]) };

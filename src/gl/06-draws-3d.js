@@ -900,7 +900,8 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd) }
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); noBand,
+    // bandOff, bandFull, bandN: carryCut's (steps_land_cut_band_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -941,6 +942,8 @@
     }
     // (the far patches, the last: their own textures)
     if (st.carry && !hs && hd) for (const [k, polar] of (st.carry.far || []).slice(0, CARRY_FAR_N.length).entries()) farPatches.push({ polar, N: farN(k, polar), o: carryHeights(st, farN(k, polar), mode, H, mu, aspect, polar, landPP[CARRY_POLES + k] || (landPP[CARRY_POLES + k] = {}), carryJump) });
+    // (the principal surface's band at the cut, carryCut: its tiles' heights, in landPP's slots after the far rings')
+    const cut = st.carry && !hs && hd ? carryCut(st, st.carry.src || box, N, dbg, info) : null, cutH = bandHeights(st, cut, landPP, mode, H, mu, aspect);
     // (a still carried frame's grids refined, carryRefineFrame; else on the screen the carried refinement goes)
     if (st.carry && !hs && hd) info.carriedRf = carryRefineFrame(st, rf, hd, farPatches, pp, { N, mode, H, mu, aspect, box, off: !!dbg.noCarryRf });
     else if (!st.full && !st.card) carryRfDrop();
@@ -1106,7 +1109,7 @@
           const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
           return { P, setUp, refOn, drawRefined, drawPatch, patched };
         };
-        const kit = kitOf(Pc), { setUp, refOn, drawRefined, drawPatch, patched } = kit;
+        const kit = kitOf(Pc), { setUp, drawPatch, patched } = kit;
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1140,16 +1143,13 @@
         // frame, copyH)
         const drawCopy = (cp, i, pass, K = kit) => cp.draw(() => {
           if (!carryReady(st.carry.map)) return;
-          const band = cp.band == null ? null : seamBand(sb, cp.band, N);
+          const band = cp.band == null ? null : seamBand(sb, cp.band, N, cut ? cut.seam : SEAM_CELLS);
           if (cp.band != null && !band) return;
           const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
+          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, cp.seam ? null : cut));
           K.setUp(band || sb, cp.seam);
-          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
-          gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
-          u1i(K.P, 'uN', h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
-          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
+          const cells = () => bandCells(K.P, band || sb, cp.seam ? null : cut, h.band, () => gridCells(K.P, h.o), [of, ou], po);
           const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1167,10 +1167,10 @@
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
+        // (the principal surface's band at the cut and its box's cells, then its patches a little behind its box's cells, so
+        // a patch shows only where they leave a hole)
         setUp(sb);
-        u1i(Pc, 'uN', hd.N);
-        // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        patched(() => bandCells(Pc, sb, cut, cutH, () => refinedCells(Pc, hd, kit), null, po), pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
