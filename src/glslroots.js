@@ -412,7 +412,9 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   // - cx_keepout(w, z): w below the band or not finite, from a finite, nonzero base z (written in the subset
   //   test/t_keeparg.js runs as JavaScript); tested on w before L and t are formed, so the common path forms neither;
   // - cx_keeparg(w, z, s, t): w = z^s, a real power, its argument t; cx_keepargn(w, z, n): w = z^n, n an integer
-  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument);
+  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument). Their ln |z| and arg z are cx_keepln and cx_keepth,
+  //   for the finite, nonzero z that cx_keepout has passed (cx_abs and carg also take the zeros, the infinities and the
+  //   ranges it excludes, which a kept power site would carry in every copy of the chain);
   // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
   //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
   //   without it 0 below -104, where e^{Re z} is under float32's resolution, so that without CX_KEEP cexp
@@ -422,6 +424,9 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
   //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
   //   text in every program without CX_KEEP stays as it is (no call added)
+  // - CX_KEEP_DYN (defined with CX_KEEP, by the inverse program's carried-colour variants): the kept functions act only while
+  //   cxKeepOn is set, which ixShadeAdm sets around the colour stage's chain evaluation (ixCarryCol). The walk evaluates the
+  //   chain through the same cexp and powers with it off: its Newton steps, preimages and stops keep 0 and infinity
   // KEEP_LN: ln of the floor, of the band and of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
   // kf and Landscape's modulus line take FLOOR and FADE from here), as GLSL literals
   const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138' };
@@ -430,6 +435,7 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
 #define CX_KEEP_LN_FLOOR ${KEEP_LN.FLOOR}
 #define CX_EXP_LOW ${KEEP_LN.BAND}
 #define CX_EXP_UNDER cx_keepexp(z)
+#define CX_KEEP_IF
 bool cx_keepout(vec2 w, vec2 z) {
   if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return false;
   return max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38);
@@ -442,9 +448,25 @@ vec2 cx_keepexp(vec2 z) {
   if (z.x > -3.4e38 && abs(z.y) < 3.4e38) return cx_keepat(vec2(0.0), z.x, z.y);
   return vec2(0.0);
 }
+float cx_keepln(vec2 z) {
+  float a = max(abs(z.x), abs(z.y)), r = min(abs(z.x), abs(z.y)) / max(a, 1e-37);
+  return log(a) + 0.5 * log(1.0 + r * r);
+}
+float cx_keepth(vec2 z) {
+  return z.y == 0.0 ? (z.x < 0.0 ? CX_PI : 0.0) : z.x == 0.0 ? (z.y > 0.0 ? CX_HALF_PI : -CX_HALF_PI) : atan(z.y, z.x);
+}
 #else
 #define CX_EXP_LOW -104.0
 #define CX_EXP_UNDER vec2(0.0)
+#endif
+#ifdef CX_KEEP_DYN
+bool cxKeepOn = false;
+#undef CX_EXP_LOW
+#undef CX_EXP_UNDER
+#undef CX_KEEP_IF
+#define CX_EXP_LOW (cxKeepOn ? ${KEEP_LN.BAND} : -104.0)
+#define CX_EXP_UNDER (cxKeepOn ? cx_keepexp(z) : vec2(0.0))
+#define CX_KEEP_IF cxKeepOn &&
 #endif
 vec2 cx_exp0(vec2 z) {
   if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
@@ -454,13 +476,13 @@ vec2 cx_exp0(vec2 z) {
 }
 vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, s * log(cx_abs(z)), t);
+  if (CX_KEEP_IF cx_keepout(w, z)) return cx_keepat(w, s * cx_keepln(z), t);
 #endif
   return w;
 }
 vec2 cx_keepargn(vec2 w, vec2 z, float n) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, n * log(cx_abs(z)), n * carg(z));
+  if (CX_KEEP_IF cx_keepout(w, z)) return cx_keepat(w, n * cx_keepln(z), n * cx_keepth(z));
 #endif
   return w;
 }

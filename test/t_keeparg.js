@@ -56,6 +56,20 @@ if (!K.error) {
     }
   }
   // cx_keepexp
+  // cx_keepln and cx_keepth: ln |z| and arg z of a finite, nonzero z, at every magnitude (the subnormal ones included: no NaN) and on the axes
+  let worstLn = 0, worstTh = 0, bad = 0;
+  for (const r of [1e-40, 1e-30, 1e-10, 1, 1e10, 1e30, 3e38]) for (const t of TS.concat([-Math.PI + 1e-3, 0.5, 3.1])) {
+    const z = P(r * Math.cos(t), r * Math.sin(t)), ln = K.keepln(z), th = K.keepth(z);
+    if (!Number.isFinite(ln) || !Number.isFinite(th)) { bad++; continue; }
+    if (r >= 1e-30) worstLn = Math.max(worstLn, Math.abs(ln - Math.log(r)) / Math.max(1, Math.abs(Math.log(r))));
+    if (Math.hypot(z.x, z.y) > 0) worstTh = Math.max(worstTh, Math.abs(Math.atan2(Math.sin(th - Math.atan2(z.y, z.x)), Math.cos(th - Math.atan2(z.y, z.x)))));
+  }
+  ok(bad === 0 && worstLn < 1e-12 && worstTh < 1e-9, `cx_keepln and cx_keepth over magnitudes 1e-40 to 3e38 and ${TS.length + 3} directions: finite, ln |z| within 1e-12 and arg z within 1e-9 (worst ${worstLn.toExponential(1)}, ${worstTh.toExponential(1)}, ${bad} not finite)`);
+  const AX = [[P(-2, 0), Math.log(2), Math.PI], [P(2, 0), Math.log(2), 0], [P(0, 3), Math.log(3), Math.PI / 2], [P(0, -3), Math.log(3), -Math.PI / 2], [P(-1e-30, 0), Math.log(1e-30), Math.PI]];
+  for (const [z, ln, th] of AX) {
+    ok(Math.abs(K.keepln(z) - ln) < 1e-9, `cx_keepln on the axis, z = ${JSON.stringify(z)}: ${ln} (got ${K.keepln(z)})`);
+    ok(Math.abs(K.keepth(z) - th) < 1e-12, `cx_keepth on the axis, z = ${JSON.stringify(z)}: ${th} (got ${K.keepth(z)})`);
+  }
   const e78 = K.keepexp(P(-78, 1.25)), e90 = K.keepexp(P(-90, -2.5)), einf = K.keepexp(P(-Infinity, 1));
   ok(Math.abs(Math.hypot(e78.x, e78.y) / Math.exp(-78) - 1) < 2e-3 && argErr(e78, 1.25) < 1e-6, `cx_keepexp at Re z = -78: e^z itself (got ${JSON.stringify(e78)})`);
   ok(Math.abs(Math.hypot(e90.x, e90.y) / 1e-35 - 1) < 2e-3 && argErr(e90, -2.5) <= 1.01 * LEAST_NORMAL / 1e-35, `cx_keepexp at Re z = -90: the floor 1e-35 with argument Im z (got ${JSON.stringify(e90)})`);
@@ -76,10 +90,11 @@ if (!K.error) {
 
 // the argument and the log-modulus only where the stand-in is drawn, and the stand-in's functions only under CX_KEEP
 const lines = F.split('\n');
-const formed = lines.filter((l) => /\b(carg|log)\(/.test(l));
-ok(formed.length === 2 && formed.every((l) => /^ {2}if \(cx_keepout\(w, z\)\) return cx_keepat\(w, /.test(l)), `carg and log are formed only after cx_keepout: ${JSON.stringify(formed)}`);
+const formed = lines.filter((l) => /\b(cx_keepln|cx_keepth|carg|log|atan)\(/.test(l) && !/^(float cx_keepln|float cx_keepth)/.test(l));
+const SITE = /^ {2}if \(CX_KEEP_IF cx_keepout\(w, z\)\) return cx_keepat\(w, /;
+ok(formed.length === 4 && formed.filter((l) => SITE.test(l)).length === 2 && formed.filter((l) => /^ {2}return log\(a\)|^ {2}return z\.y == 0\.0/.test(l)).length === 2, `ln |z| and arg z are formed only in cx_keepln and cx_keepth, called only after cx_keepout: ${JSON.stringify(formed)}`);
 const guarded = F.slice(0, F.indexOf('#else'));
-ok(F.startsWith('#ifdef CX_KEEP\n') && ['bool cx_keepout', 'vec2 cx_keepat', 'vec2 cx_keepexp'].every((s) => guarded.includes(s) && !F.slice(F.indexOf('#else')).includes(s)), 'cx_keepout, cx_keepat and cx_keepexp are defined only under CX_KEEP');
+ok(F.startsWith('#ifdef CX_KEEP\n') && ['bool cx_keepout', 'vec2 cx_keepat', 'vec2 cx_keepexp', 'float cx_keepln', 'float cx_keepth'].every((s) => guarded.includes(s) && !F.slice(F.indexOf('#else')).includes(s)), 'cx_keepout, cx_keepat, cx_keepexp, cx_keepln and cx_keepth are defined only under CX_KEEP');
 
 // GLChain.LIB takes KEEP_FNS once, ahead of cexp
 const L = GLChain.LIB, at = L.indexOf(F);
