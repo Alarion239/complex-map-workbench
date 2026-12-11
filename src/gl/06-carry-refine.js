@@ -177,8 +177,9 @@
   // the read draw every cell one instance a triangle (drawGroups) and none waits for it. Once read, every redraw of that
   // refinement (an orbit, a zoom: lim and step are the carried state's, which the refinement's key holds) draws a group's
   // clean cells with shared vertices, one instance a cell over the level's index pattern (uRef 2, splitIndex), and its
-  // others one instance a triangle (uRef 3), aCell the cell from the split's list (o.sp.buf: each group's clean cells, then
-  // each group's others). sp: {key: the refinement's (o.rkey), lim, step, parts: per group {c0, nc, d0, nd} once read};
+  // others one instance a triangle (uRef 3), each cell from the split's list (o.sp.tex, uSl: each group's clean cells, then
+  // each group's others; the draw reads no vertex attribute, as the base draw). sp: {key: the refinement's (o.rkey), lim,
+  // step, parts: per group {c0, nc, d0, nd} once read};
   // carryRfStats.split: the splits read and the CPU ms of the last one's lists (the tests' __cmwLandRf)
   DEFS.landCarrySplit = { chain: false, vs: () => CARRY_SPLIT_VS(), fs: () => TF_FS, tf: true };
   carryRfStats.split = { made: 0, ms: 0, cells: 0, dirty: 0 };
@@ -193,7 +194,7 @@
   // (with the grid's other refinement objects, rfFree)
   function splitFree(o) {
     if (!o.sp) return;
-    if (o.sp.buf) gl.deleteBuffer(o.sp.buf);
+    if (o.sp.tex) gl.deleteTexture(o.sp.tex);
     if (o.sp.rbBuf) gl.deleteBuffer(o.sp.rbBuf);
     if (o.sp.rbFence) gl.deleteSync(o.sp.rbFence);
     o.sp = null;
@@ -242,10 +243,12 @@
       return { c0, nc: clean.length - c0, d0, nd: dirty.length - d0 };
     });
     sp.nClean = clean.length;
-    sp.buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, sp.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...clean, ...dirty]), gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    // (1024 entries a row, as the refined list's)
+    const rows = Math.ceil(i / 1024), list = new Float32Array(1024 * rows);
+    list.set(clean); list.set(dirty, clean.length);
+    gl.activeTexture(gl.TEXTURE15); sp.tex = floatTex();
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1024, rows, 0, gl.RED, gl.FLOAT, list);
     Object.assign(carryRfStats.split, { made: carryRfStats.split.made + 1, ms: performance.now() - t0, cells: i, dirty: dirty.length });
   }
   // a cell's two triangles a sub-cell at levels (lx, ly), over its (2^lx + 1)(2^ly + 1) records, in the order of
@@ -263,25 +266,23 @@
   // grid o's refined cells by its split, in program P, with the state drawGroups' would have
   function drawSplit(P, o) {
     const sp = o.sp;
-    if (!splitVao) { splitVao = gl.createVertexArray(); gl.bindVertexArray(splitVao); gl.enableVertexAttribArray(0); }
+    // (a vertex array of its own for the index patterns, as the bound one's element buffer is not to change)
+    if (!splitVao) splitVao = gl.createVertexArray();
     gl.bindVertexArray(splitVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, sp.buf);
+    gl.activeTexture(gl.TEXTURE0 + SAMPLER_UNITS.uSl); gl.bindTexture(gl.TEXTURE_2D, sp.tex);
     o.rf.groups.forEach((g, k) => {
       const p = sp.parts[k], per = 2 << (g.L[0] + g.L[1]);
       u2i(P, 'uL', g.L[0], g.L[1]); u1i(P, 'uRefE', g.E); u1i(P, 'uRefT', g.y0 * RF_W);
       if (p.nc) {
-        u1i(P, 'uRef', 2);
+        u1i(P, 'uRef', 2); u1i(P, 'uSlB', p.c0);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, splitIndex(g.L[0], g.L[1]));
-        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 4 * p.c0); gl.vertexAttribDivisor(0, 1);
         gl.drawElementsInstanced(gl.TRIANGLES, 3 * per, gl.UNSIGNED_SHORT, 0, p.nc);
       }
       if (p.nd) {
-        u1i(P, 'uRef', 3);
-        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 4 * (sp.nClean + p.d0)); gl.vertexAttribDivisor(0, per);
+        u1i(P, 'uRef', 3); u1i(P, 'uSlB', sp.nClean + p.d0);
         gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, p.nd * per);
       }
     });
-    gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.bindVertexArray(empty());
   }
   // a refined grid's groups, instanced into program P (uRef 1), the carry's and the rest frame's alike: for each group its

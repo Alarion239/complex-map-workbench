@@ -177,15 +177,17 @@ bool rfCut(vec4 ta, vec4 tb, vec4 tc, float m) {
   // leaves a cell with levels, and uRef 1 draws one instance per triangle of the sub-cells of one group's cells (levels
   // uL, list entries from uRefE, vertex records from texel uRefT of uRf), 3 vertices each, a triangle rfCut finds left out.
   // With a split of the group's cells (carrySplit): uRef 2 draws the clean ones (none of whose triangles is cut), one
-  // instance a cell (aCell, the cell's place in the group), indexed over its shared vertex records, each vertex shaded once
-  // (gl_VertexID, the record's place in the cell; vBary from its (i + j) mod 3, which differs at a sub-triangle's three
-  // corners as its diagonal runs (i, j) to (i + 1, j + 1)); uRef 3 the others as uRef 1 does, aCell the cell of each of
-  // its triangles. Its occlusion the base corners', bilinear across the cell, so two cells agree along their side
+  // instance a cell, indexed over its shared vertex records, each vertex shaded once (gl_VertexID, the record's place in
+  // the cell; vBary from its (i + j) mod 3, which differs at a sub-triangle's three corners as its diagonal runs (i, j) to
+  // (i + 1, j + 1)); uRef 3 the others as uRef 1 does; the cell (its place in the group) from the split's list uSl, from
+  // entry uSlB on, one an instance (uRef 2) or one a cell's triangles (uRef 3). Its occlusion the base corners', bilinear
+  // across the cell, so two cells agree along their side
   function carryRefinedVS() {
     return glsl`
 uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
-layout(location = 0) in float aCell;
+uniform highp sampler2D uSl; uniform int uSlB;
 ${carryRfTri()}
+int slAt(int i) { return int(texelFetch(uSl, ivec2(i & 1023, i >> 10), 0).x + 0.5); }
 float aoAt(ivec2 v) { float w = texelFetch(uT2, v, 0).w; return w - 2.0 * floor(0.5 * w); }
 void rfVert(int iv, vec4 tv, int e, vec3 bary) {
   vec4 t2 = rfAt(iv + 1);
@@ -203,12 +205,12 @@ void refined() {
   ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
   int per = 2 * n.x * n.y, nv = (n.x + 1) * (n.y + 1), k = gl_VertexID, e, r;
   if (uRef == 2) {
-    e = int(aCell + 0.5);
+    e = slAt(uSlB + gl_InstanceID);
     int iv = uRefT + 2 * (e * nv + k), j = k % (n.x + 1) + k / (n.x + 1), b = j - 3 * (j / 3);
     rfVert(iv, rfAt(iv), e, b == 0 ? vec3(1.0, 0.0, 0.0) : (b == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)));
     return;
   }
-  if (uRef == 3) { e = int(aCell + 0.5); r = gl_InstanceID - per * (gl_InstanceID / per); }
+  if (uRef == 3) { e = slAt(uSlB + gl_InstanceID / per); r = gl_InstanceID - per * (gl_InstanceID / per); }
   else { e = gl_InstanceID / per; r = gl_InstanceID - e * per; }
   int iA, iB, iC;
   rfTri(uRefT + 2 * e * nv, n, r, iA, iB, iC);
