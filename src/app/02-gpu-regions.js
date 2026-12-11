@@ -1205,7 +1205,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1213,10 +1213,10 @@
   const lineSpecC = new Map(), LINE_SPECS = 64;
   let lineSpecCtx = '';
   function lineSpecNow(s) {
-    const a = shapeStage(s), win = winOf(s);
+    const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
     const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
-    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
     let spec = null;
     try { spec = lineSpec(a, win); } catch (e) { spec = null; }
@@ -1226,11 +1226,11 @@
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
   function refinePolys(s, mesh, spec, origin, pc) {
-    const polys = [];
+    const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend }).next();
         if (!st.done) return null;
         ps = st.value;
       } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
@@ -1281,11 +1281,11 @@
     }
     return alive();
   }
-  // swap in refined polylines (nothing uploaded when they equal the drawn ones)
+  // swap in refined polylines (nothing uploaded when they equal the drawn ones, which take their splits' tally)
   function swapLines(r, polys, origin) {
     const old = r.lpolys || [];
     const same = old.length === polys.length && polys.every((p, i) => p.length === old[i].length && p.every((x, k) => x === old[i][k]));
-    if (same) return;
+    if (same) { /** @type {any} */ (old).bend = /** @type {any} */ (polys).bend; return; }
     const res = polys.length ? GLR.createLines(polys, origin) : null;
     GLR.destroy(r.lineRes);
     r.lineRes = res; r.lpolys = polys; r.lorigin = origin; r.arcs = null;
@@ -1325,13 +1325,13 @@
         const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
-        const polys = [];
+        const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
         // (its refinement's own time, the slices summed: refineNow's estimate of it next time)
         let work = 0;
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
           } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
