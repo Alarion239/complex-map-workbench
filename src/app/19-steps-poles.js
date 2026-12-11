@@ -22,11 +22,14 @@
     do r = gen.next(); while (!r.done);
     return r.value;
   }
-  // Newton's method on h = 1/F from z: a pole of F (h(z) = 0, |F| past 1e8) or null (it left the box or did not settle)
+  // Newton's method on h = 1/F from z: a pole of F (h(z) = 0, |F| past 1e8) or null (it left the box or did not settle), in at
+  // most SV_POLE_ITERS steps: at a pole of order m it closes by 1 - 1/m a step (the glide's map has order 5 at a pole of its
+  // step's value, as z^5 - 2z + 1 about infinity), so a start a grid cell off needs 20 or more
+  const SV_POLE_ITERS = 40;
   function* svPoleAt(F, z, box, E) {
     const h = (p) => { const w = F(p); return w && CX.isFin(w) && !CX.isZero(w) ? CX.inv(w) : null; };
     yield* svPoleTick(E);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < SV_POLE_ITERS; i++) {
       const e = 1e-6 * (1 + CX.abs(z)), h0 = h(z);
       if (!h0) return null;
       if (CX.abs(h0) < 1e-8) return z;
@@ -186,22 +189,30 @@
   // the poles of F in box: the local maxima of |F| on an n x n grid over it, each refined (kept while within lim); with
   // sing, a start Newton's method does not settle on is refined to its singular point: where |F| there is past
   // SV_SING_BIG, by its nearest peak of |F|; else (and where that finds none) by svSingNewton, which finds a root's
-  // point (√ of a Möbius step at its pole) from a grid whose |F| next to it is small
-  function* svPolesIn(F, box, n, lim, E, sing = false, lap = false) {
-    const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, M = [];
+  // point (√ of a Möbius step at its pole) from a grid whose |F| next to it is small. With off, a grid point where F is not
+  // finite (a pole or a removable singularity on the point, as 0 under a Joukowski step, whose 1 / z a Möbius step after it
+  // takes to a finite value) is read again SV_SING_OFF of a cell off it, and a start there begins at that point: the
+  // infinite |F| of the point would otherwise stop each of its eight neighbours from being a maximum, and start no search
+  function* svPolesIn(F, box, n, lim, E, sing = false, lap = false, off = false) {
+    const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, M = [], moved = new Map();
+    const read = (z) => { try { const w = F(z); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return Infinity; } };
     yield* svPoleTick(E);
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
-        let w = null;
-        try { w = F(C(box.x0 + i * dx, box.y0 + j * dy)); } catch (e) { w = null; }
-        M.push(w && CX.isFin(w) ? CX.abs(w) : Infinity);
+        const z = C(box.x0 + i * dx, box.y0 + j * dy);
+        let m = read(z);
+        if (off && m === Infinity) {
+          const o = C(z.re + SV_SING_OFF[0] * dx, z.im + SV_SING_OFF[1] * dy), mo = read(o);
+          if (mo < Infinity) { m = mo; moved.set(j * (n + 1) + i, o); }
+        }
+        M.push(m);
         if (i % 8 === 7) yield* svPoleTick(E);
       }
       yield* svPoleTick(E);
     }
     // (the starts: the grid's local maxima of |F|, and its SV_POLE_TOP points of the largest |F| / (1 + |z - c|), c the
     // box's centre: a map that grows like z far out hides a pole's maximum from a coarse grid, not its ratio)
-    const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, at = (i, j) => C(box.x0 + i * dx, box.y0 + j * dy);
+    const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, at = (i, j) => moved.get(j * (n + 1) + i) || C(box.x0 + i * dx, box.y0 + j * dy);
     const starts = [], ratio = [];
     for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) {
       const m = M[j * (n + 1) + i];
@@ -245,9 +256,11 @@
     return a === Infinity || a > 3 * b;
   }
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
-  // the key's window's centre
+  // the key's window's centre. Its grids start searches at the dips of log |F| too, and read a point where F is not finite
+  // again beside it: a pole next to a stronger one (the glide's order 5 pole, 1 / z^5 about its step's value's infinity) is
+  // no maximum of |F|, and one next to a point where F fails (0 under a Joukowski step) is the maximum of no start
   function* svPolesNear(F, P) {
-    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, !!P.src), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, !!P.src);
+    const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, true, true), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, true, true);
     // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
     // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
     // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
