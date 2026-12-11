@@ -1712,8 +1712,10 @@ float wabs(vec2 w) {
   // A mesh's carried-colour textures and vertex arrays made before its first draw (the steps view's idle job, for the
   // outer ring's sizes): its map cache's scratch texture (tmpEntry's slot, kept as the carry's) and, for a chain whose
   // cuts the fill draws, its point pass's (fillPoints: both runs' for a cut not clipped), each at the size its draw
-  // asks for; and the vertex arrays of its map cache's pass, its point pass and its draw (meshTFVAO, fillPtsVAO,
-  // meshVAO) with the cells skip leaves out (none without it), so that draw creates none of them
+  // asks for; the fragment passes' inputs (runPts, runFill): the mesh's points and the fill's skip flags at the width
+  // their targets have (meshTexOf, skipTexOf), and the template's points (tplTexOf); and the vertex arrays of its map
+  // cache's pass, its point pass and its draw (meshTFVAO, fillPtsVAO, meshVAO) with the cells skip leaves out (none
+  // without it), so that draw creates none of them
   function carryReserve(res, L, skip) {
     if (!ok || !rtOK || !res || !res.n) return false;
     const tpl = regionTemplate(L), W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(tpl.P * res.n / W));
@@ -1739,6 +1741,11 @@ float wabs(vec2 w) {
         }
       }
     }
+    if (tfRegionName() === 'tfRegion') {
+      meshTexOf(res, W);
+      tplTexOf(tpl);
+    }
+    if (res.fillPts && fillPtsName() === 'fillPts') skipTexOf(skip || res.skip0, W);
     meshTFVAO(res, L);
     if (res.fillPts) fillPtsVAO(res, skip || res.skip0);
     meshVAO(res, L, skip);
