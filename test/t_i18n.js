@@ -131,7 +131,7 @@ for (const [k, v] of Object.entries(RU)) {
 const page = fs.readFileSync(path.join(XL, 'page.html'), 'utf8');
 let body = page.slice(page.indexOf('<div id="app">')).replace(/<!--[\s\S]*?-->/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '');
 body = body.replace(/<h1 class="sr-only" data-i18n="no">[\s\S]*?<\/h1>/, '');   // (the app's name, the page's hidden heading)
-// phase 2b adds the two markers to page.html (DESIGN.md 2); until then the heading and the inline-math label are skipped
+// the heading and the inline-math label are skipped while page.html has no marker for them (DESIGN.md 2)
 if (!/data-i18n="no"/.test(page)) body = body.replace(/<h1 class="sr-only"[^>]*>[\s\S]*?<\/h1>/, '');
 if (!/data-i18n="html"/.test(page)) body = body.replace(/Key in the <i>w<\/i>-plane/g, '');
 const keys = new Set();

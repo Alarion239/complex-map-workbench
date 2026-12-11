@@ -869,7 +869,7 @@ vec2 ixDivL(vec2 a, vec2 b) { return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x
 // UTIL's checker for the analytic footprints. For a filter narrower than a cell (w < 1) the box-filtered square wave is
 // the ramp clamp(2 q / w, -1, 1) around the nearest cell edge n (q = p - n, exact in float32), signed (-1)^n: the same
 // value as UTIL's difference of two fract() terms, without its cancellation (at deep zooms that difference was rounding
-// noise: colours past c0 / c1, then the average, P2 review). Interiors are exactly +-1; the ramp is at least 2 ulps of
+// noise: colours past c0 / c1, then the average). Interiors are exactly +-1; the ramp is at least 2 ulps of
 // p wide. Wider filters (w >= 1, moire-faded anyway) keep UTIL's form.
 float ixSq(float p, float w) {
   if (w >= 1.0) return clamp(2.0 * (abs(fract((p - 0.5 * w) * 0.5) - 0.5) - abs(fract((p + 0.5 * w) * 0.5) - 0.5)) / w, -1.0, 1.0);
@@ -1106,7 +1106,7 @@ float invLeaf(Lf L, out bool cov) {
     vec2 tz = zf ? z : (IX_HASLAM(L) ? 1e30 * vec2(cos(L.lam.y), sin(L.lam.y)) : vec2(0.0));
     // carg, not atan(y, x): ANGLE's Metal translation returns +pi/2 for atan(-1, -0.0), and a range gradient along the
     // pixel y axis has x = -0.0, so the two sides of a healed cut through pixel centres never merged (a half-covered
-    // line; P2 app review)
+    // line)
     // (only a partial candidate can merge with a twin, and only with a partial entry: a full one keeps no angle)
     float ga = bound && zf && cv < 1.0 ? carg(lgi) : 100.0;
     // (uCutIn: the colour read a pixel inside the cut, along the level's gradient in the pixel's axes, lgi; tz keeps the
@@ -1124,7 +1124,7 @@ float invLeaf(Lf L, out bool cov) {
   // a globe program's pixel is anisotropic: the walk's range levels are converted to pixels along the footprint vectors
   // (GLChain's ixFoot under IX_ANISO; set by INV_MAIN(globe))
   const INV_GLOBE_PRE = '#define IX_ANISO 1\nvec2 ixAwX, ixAwY;\n';
-  // B: compile-time buffer size; globe: Sphere view geometry (P3). A globe program's uOpaqueOnly = 1 discards a pixel the
+  // B: compile-time buffer size; globe: Sphere view geometry. A globe program's uOpaqueOnly = 1 discards a pixel the
   // composite does not cover opaquely, so the pass draws (and marks the stencil) only where it hides everything behind it
   // (sphereRegions' sheet copies under the principal sheet). Opaque: an alpha that rounds to 255 in the 8-bit target
   // (a >= 1 - 0.5/255), so what a pass under it would add, at most 1 - a of full scale, is under half a level. A flat
@@ -1222,10 +1222,12 @@ ${globe ? `  float a = U * cover;
 `;
   // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
   // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
-  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame at rest after a moving one, which
-  // composited uM of them, fades from that composite to all uN's by uSettle (0: the moving frame's, colour and alpha)
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
+  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
+  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
+  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
 out vec4 o;
 vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
@@ -1244,7 +1246,9 @@ vec4 comp(ivec2 p, int n) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   vec4 r = comp(p, uN);
-  o = uM < uN && uSettle < 1.0 ? mix(comp(p, uM), r, uSettle) : r;
+  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
+  vec4 b = comp(p, uM);
+  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a

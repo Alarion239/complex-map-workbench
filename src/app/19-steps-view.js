@@ -48,7 +48,7 @@
   SV.span = null;   // the planes a glide crosses as one homotopy (All at once): {x0, x1, stepT?}, indices into svPlanes() and the steps' own times (svStepTSplit); null: plane by plane
   SV.play = null;   // play along the thread (#438): {from, to, start, t0, ms, held, drawn, label} a glide (held, drawn: svLinkHold's; label: the words of a crossing not yet drawn, svMotionDrawn), or {slide, start, end, timer} one plane at a time
   SV.hold = null;   // a hold in the middle of a play, shown on ▶ after SV_GATE_SHOW_MS (svHoldWait): {btn, A (the play), t0, timer, shown, keep, fill, gauge (the ring's fill: the share of svHoldLeft gone), left0, ending (the full ring stands two animation frames)}
-  SV.offscreen = 0;   // > 0 while an export draws a plane or a glide frame off-screen (svAtPlane, svGlideArt): the page is not written
+  SV.offscreen = 0;   // > 0 while an export draws a plane or a glide frame off-screen (svAtPlane, svGlideArt; moved by svOffscreen): the page is not written
   // the planes: z and the stage after each active step
   // (#437: a step shown alone narrows the thread to the plane before it and its own. So index 0 is not always z: while a step is
   // shown alone the list starts at its input plane. Code that needs z asks for stage 0, not svPlanes()[0])
@@ -333,7 +333,7 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    if (now || svReduced() || svNoGlide()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
+    if (svNoGlide() || now || svReduced()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -371,7 +371,7 @@
     const visit = (k, x) => { SV.span = null; SV.g.set(x); SV.i = k; svApply(); };
     const t0 = performance.now();
     // (the counter goes up just before the try whose finally takes it down: a throw in either visit cannot leave it up)
-    SV.offscreen++;
+    svOffscreen(1);
     try {
       if (!stay) {
         if (keep.play && keep.play.slide) clearTimeout(keep.play.timer);
@@ -381,12 +381,12 @@
       }
       return await draw();
     } finally {
-      if (stay) SV.offscreen--;
+      if (stay) svOffscreen(-1);
       else {
         const held = performance.now() - t0;
         for (const A of [keep.play, keep.anim]) if (A && A.t0 != null) A.t0 += held;
         SV.play = keep.play; SV.anim = keep.anim;
-        try { visit(keep.i, keep.x); } finally { SV.offscreen--; }
+        try { visit(keep.i, keep.x); } finally { svOffscreen(-1); }
         Object.assign(V.left, keep.view); SV.span = keep.span; SV.at = keep.at;
         if (keep.play && keep.play.slide) keep.play.timer = setTimeout(() => svSlide(false), svSlideMs());
         requestRender('L');
@@ -563,12 +563,13 @@
   function svLandMoving(pane) {
     if (SV.surf !== 'land' || !lLand()) return false;
     const g = svBetween();
-    if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) { render3D(pane, svLandCarryNow()); return true; }
-    const carry = svLandCarryNow();
-    // (onto a plane b coloured by its own variable: the other sheets' copies of the carried surface, svGlideSheets, as the
-    // Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued step it crosses); not
-    // with All sheets, whose surfaces are the carry's own, nor under Inside regions, where plane b shows the principal
-    // sheet's image of the regions)
+    render3D(pane, !g.all && (g.u <= SV_REST_U || g.a === g.b) ? svLandCarryNow(g) : svLandCopies(g, svLandCarryNow(g)));
+    return true;
+  }
+  // carry, glide g's carried surface (svLandMoving's, svWarmLand's), with carry.copies: onto a plane b coloured by its own variable, the
+  // other sheets' copies (svGlideSheets) as the Plane's glide draws them, a step's or an All-at-once span's (the combos of every multivalued
+  // step it crosses); not with All sheets, whose surfaces are the carry's own, nor under Inside regions (plane b shows the principal's image)
+  function svLandCopies(g, carry) {
     const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s) : [];
     // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
     // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
@@ -580,12 +581,10 @@
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s) : [];
     const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u);
     carry.copies = [...seams.map((v, n) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: n ? fade : 1 })), ...sheets.map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: fade }))];
-    render3D(pane, carry);
-    return true;
+    return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
-  function svLandCarryNow() {
-    const g = svBetween();
+  function svLandCarryNow(g = svBetween()) {
     if (!g.all && (g.u <= SV_REST_U || g.a === g.b)) return svLandRest(g.near);
     return svLandSpanKeyed(g, svLandCarry((s) => svGlideMap(g, s), g.a, g.b, g.u));
   }
@@ -1062,10 +1061,9 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
-    // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
-    // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere and across an
+    // All-at-once span: glideMeshWhy)
+    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
@@ -1615,8 +1613,8 @@
     // source points, so the layers hold each sheet once (PRE_KEY_DECL's uKBandOwn.y): the ring's is past clipWin's edge, out to
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
-    // the whole plane's mesh leave each other's cells out instead, svPolarSkip, and svPreFor's grids lie behind, svPreSkip)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = ring && !ring.polar && { r: ring.r2 * (1 - 4 / SV_RING_BASE) };
+    // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
@@ -1694,7 +1692,7 @@
       svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
-    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
+    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding(), svGlideLeft()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
     return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
@@ -1912,7 +1910,7 @@
     // (each end's cut handles, as its draw leaves them: the editable ones of the classic core at rest (cutHandlesL), or
     // the inert ones of the carry core, which draws them so while a scrub holds the thread (cutMarksL))
     const handles = [];
-    const drawEnd = (j, p) => { cutHandlesL = []; cutMarksL = []; const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
+    const drawEnd = (j, p) => { cutHandlesClear(); const e = end(j, p); handles.push(cutHandlesL.concat(cutMarksL)); return e; };
     const ends = [drawEnd(bt.x0, pane)];
     svJumpCv = svCanvas(svJumpCv, pane);
     ends.push(drawEnd(bt.x1, svProxy(pane, svJumpCv)));
@@ -2103,7 +2101,7 @@
       plot(still ? a : near, 1, false, false, true);
     };
     // (Inside regions on the GPU, #440: the colour layer over the regions' mask and kept inside it, the grid under it and
-    // the outlines over it, in one frame and one copy to the page, #545)
+    // the outlines over it, in one frame and one copy to the page)
     // (mask: the regions' mask drawn under the colour; none for a step's frame the inverse pass draws, svExactGlide, or
     // for a glide's end at rest, svRestEnd; an All-at-once frame keeps the mask of the regions' images)
     // (with a region of a later plane, the mask stays but is the inverse pass's too: svStagedMask draws every region)
@@ -2146,7 +2144,7 @@
       }
     }
     glideRevFade(pane); pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
-    if (bare) { glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
+    if (bare) { cutHandlesClear(); glStatusNote(pane, true); return; }   // (the colour layer alone: its status is the pane's, with no note)
     if (col) colourGrid(pane);
     // (the points, carried too; at rest the plane's rulers, as every plane has)
     // (the paths t -> H_t(z) of the glide's run, svPathsSource: the classic deformation's, under the points, faded in and
@@ -3314,26 +3312,25 @@
     if (SV.own) { SV.own = false; SV.sig = svSigNow(); }
     svWantFocus();
   }
-  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy
-  // maps' (mode 1) and the carried colour's pre-mapped mesh, and its GPU programs; at start-up, when the chain changes
-  // and when the thread arrives at another plane (the glides of that plane, svPrestartInv)
+  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
+  // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
+  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
   function svPrestart() {
     try {
       if (!GLR.ok) return;
-      if (GLR.prestartModes) GLR.prestartModes([1]);
+      if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
       // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
       // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
-      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets'
-      // places under All sheets, and the floor's carried outlines (lineFC); its heights and the rest frame are mode 0's)
+      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets' places under
+      // All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment; heights and rest are mode 0's)
       if (SV.surf === 'land') {
-        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
+        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry', 'landCarryNrm', 'lineFC'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
         // (All sheets on a multivalued chain: the sheets' programs, which the carried glide's first frame draws the sheets with
         // in map mode 0, landSheetC for the linear heights (Re, Im) alone; started at rest, so that frame links none and
         // svReady counts them)
         if (GLR.prestartNames && S.sheets && multiSheet()) GLR.prestartNames(['landSheetTF', 'landSheet'].concat(S.height === 're' || S.height === 'im' ? ['landSheetC'] : []), [0]);
-        if (GLR.prestart) GLR.prestart(['landCarryNrm', 'lineFC']);
       }
       // (the region meshes' carried colour, the glide's own: the map cache's places and the cut fill, then drawn once:
       // svWarmCarry; the programs at rest link at their first use, the glide's programs at its end drawn until then)
@@ -3343,7 +3340,7 @@
       // while its inverse program links)
       if (S.dc === 'cauchy' && GLR.prestartNames && GLR.carryNames) GLR.prestartNames(GLR.carryNames(false, true).concat(['regionPKZ']), [0, 1]);
       svPrestartInv();
-      svWarmCarry(0, svChainChangedAt());
+      svWarmDraws(svChainChangedAt());
       svPolesWatch();
     } catch (e) { /* (the first glide starts them) */ }
   }
@@ -3661,7 +3658,7 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    if (svReduced() || svNoGlide()) {
+    if (svNoGlide() || svReduced()) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);
