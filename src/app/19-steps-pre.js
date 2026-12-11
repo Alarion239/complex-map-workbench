@@ -39,8 +39,14 @@
   const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
   // and asked for, the test hooks' record)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0;
+  // (svPreStall: ms a test hook's stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would)
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
+  // (a test hook's: a stall for the next slice of a twentieth made ahead, ms; the boxes and the grids made, left only to be made again)
+  function svPreTest(o) {
+    if ('stall' in o) svPreStall = o.stall;
+    if (o.again) { svPreMemo.clear(); requestRender('L'); }
+  }
   // (the glide g read on plane src under the chain as it is: svPreSlow's key)
   const svPreSlowKey = (g, src) => [src, g.b, chainSig[nSteps()]].join('|');
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
@@ -311,7 +317,9 @@
     }
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)
-      const job = svPreJob, t1 = performance.now(), r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
+      const job = svPreJob, t1 = performance.now();
+      if (svPreStall && job.slow) { while (performance.now() - t1 < svPreStall); svPreStall = 0; }
+      const r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
       job.ms += performance.now() - t1;
       // (a twentieth made ahead that costs more than SV_PRE_AHEAD_MS: that glide's map is made ahead no more, under this
       // chain; its frames ask for theirs)
