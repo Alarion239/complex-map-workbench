@@ -60,7 +60,9 @@ const open = async (q) => {
   const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwAddStep === "function" && !!window.GLR && !!GLR.progStatus' });
   if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
 };
-// (the scene played once with both presses, its page then left: the driver's pipelines compiled on this machine)
+// (the scene played once with both presses, its page then left: the driver's pipelines compiled on this machine; info.warmUp
+// keeps each press's Play to first move and its wait to rest, ms (null where the wait ran out), so a warm-up that did not
+// run shows, and so does a cold driver's cost)
 const warmUp = async () => {
   await open('');
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', T: 0, go: 0, now: true }), 1`);
@@ -71,9 +73,10 @@ const warmUp = async () => {
       await settled({ max: 60000, panes: false, until: '__cmwSteps().planes.length >= 4' });
     }
     await ev('__cmwSteps({ go: 0, now: true }), __cmwSteps({ play: true }), 1');
-    await settled({ max: 60000, panes: false, until: '__cmwSteps().x > 1e-6' });
+    const moved = await settled({ max: 60000, panes: false, until: '__cmwSteps().x > 1e-6' });
     await ev('__cmwSteps({ play: false }), __cmwSteps({ go: 0, now: true }), 1');
-    await settled({ max: 90000, panes: false, until: '__cmwWarm().phase === "done" && !__cmwSteps().moving' });
+    const rest = await settled({ max: 90000, panes: false, until: '__cmwWarm().phase === "done" && !__cmwSteps().moving' });
+    (info.warmUp = info.warmUp || []).push({ press: edit ? 'after the edit' : 'first', moved: moved.ok ? moved.ms : null, rest: rest.ok ? rest.ms : null });
   }
 };
 try {
