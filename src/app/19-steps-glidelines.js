@@ -64,6 +64,9 @@
     return null;
   }
   const svGlideLinesLeft = () => !!svGlideLinesJob || !!svGlideLinesNext();
+  // (the rest lines' refinement ran: the idle job looks again for the glide polylines that waited for it, since a
+  // refinement to the same polylines asks for no frame, so no frame's svPolesWatch follows it)
+  lineJob.refined = () => svPolesWatch();
   // (the polylines kept under key dropped with their lines' buffer)
   function svGlideLinesDrop(key) {
     const e = svGlideLines.get(key);
@@ -147,7 +150,7 @@
   }
   // (for the test hook: the glide polylines kept, {key, pts, base, bytes, bend, live: its buffer of this context} each,
   // the motion's choices and the frames' outlines drawn by glide polylines; o: {budget} (null: GLIDE_BUDGET), {off},
-  // {hold}, {drop}: all dropped)
+  // {hold}, {drop}: all dropped, {stale}: the shapes' rest lines refined again, to the same polylines, no frame asked)
   const svGlideLinesHook = (o) => {
     if (o && 'budget' in o) svGlideBudget = o.budget == null ? GLIDE_BUDGET : o.budget;
     if (o && 'off' in o) { svGlideOff = !!o.off; requestRender('L'); }
@@ -155,6 +158,10 @@
     if (o && o.drop) {
       for (const e of svGlideLines.values()) if (e && e.res) GLR.destroy(e.res);
       svGlideLinesForget();
+    }
+    if (o && o.stale) {
+      for (const s of S.shapes) if (gpu.get(s.id)) gpu.get(s.id).refKey = '';
+      scheduleLines();
     }
     if (o) svPolesWatch();
     return svGlideLinesNow();

@@ -7,8 +7,9 @@
 // budget held so low that they end capped, every twentieth's frame strays no more than the same frame drawn with the
 // rest lines. Chosen once a glide: a glide that starts before its polylines are made draws the rest lines throughout
 // (no frame of it is drawn by glide polylines), and the next one, once they are made, draws them. After a lost and
-// restored context, the polylines kept from before it are forgotten and made again. Info: the glide polylines' points
-// against the rest lines', their buffers' bytes and their splits' tallies.
+// restored context, the polylines kept from before it are forgotten and made again; and those that wait for rest lines
+// refined to the same polylines after the idle job ended are made. Info: the glide polylines' points against the rest
+// lines', their buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -123,4 +124,14 @@ info['a lost and restored context'] = { dead, kept: after.length, live: after.fi
 ok('a lost and restored context: no buffer of the lost one is kept, the glide polylines are made again and drawn',
   dead === 0 && after.some((e) => e.live) && after.every((e) => e.live !== false) && restored > 0,
   { dead, after, restored });
+// (a missed wake-up: the rest lines refined again, to the same polylines (which asks for no frame), after the idle
+// job ended with the glide polylines dropped and waiting for them; the line job's end starts the idle job again)
+await open(CAYLEY_GAMMA(22.5), 1);
+await ev('__cmwGlideLines({ drop: true, stale: true }), 1');
+await settled({ max: 60000, until: REFINED });
+await settled({ max: 30000, until: `${MADE} && __cmwGlideLines().kept.length > 0` });
+const woke = await ev('(() => { const g = __cmwGlideLines(); return { kept: g.kept.length, job: g.job, left: g.left }; })()');
+info['the rest lines refined to the same polylines after the idle job ended'] = woke;
+ok('the rest lines refined again to the same polylines after the idle job ended: the glide polylines are made',
+  woke.kept > 0 && !woke.job && !woke.left, woke);
 return { pass: !fails.length, fails, info };
