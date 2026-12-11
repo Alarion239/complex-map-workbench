@@ -972,8 +972,9 @@
       u3(P, 'uPlaster', C.plaster);
       u3(P, 'uModLine', C.modLine);
       u3(P, 'uArgLine', C.argLine);
-      // (the figure's art layer: no white sea-level line, |F| = 1 is an ordinary contour of the ln|F| family)
-      u1f(P, 'uSea', st.seaLine === false ? 0 : 1);
+      // (the figure's art layer: no white sea-level line, |F| = 1 is an ordinary contour of the ln|F| family; a test's
+      // noSea: none either, the frame its sea line's pixels are read against)
+      u1f(P, 'uSea', st.seaLine === false || dbg.noSea ? 0 : dbg.zzMode === 'off' ? 3 : dbg.zzMode === 'full' ? 4 : 1);
       u3(P, 'uFogCol', C.landBottom);
       u1f(P, 'uFogNear', fogNear);
       u1f(P, 'uFogFar', fogFar);

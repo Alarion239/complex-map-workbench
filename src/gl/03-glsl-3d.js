@@ -1147,7 +1147,7 @@ in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
 uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn; centroid in vec2 vZq;' : ''}
 out vec4 o;
-${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
+${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc; uniform vec2 uAspect;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
 // the per-sheet cue: the albedo's OKLab lightness times 1 + s, its hue and chroma kept
 vec3 cueTint(vec3 c, float s) {
@@ -1224,14 +1224,36 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   float xm = lr / q, fm = flr / q;
   float xp = wang(w) / q, fp = min(argWidth(w), argWidth(w0)) / q;
   vec3 fb = fwidth(vBary);
-  bool plaster = uMaterial == 2;
+  float flrSea = flr;
+${carry === true ? glsl`  // (a carried cell under a pixel, where a map such as exp piles the box's rows: a quad's helper lanes extrapolate z
+  // past the cell, where F is not the place's, and fwidth reads ln|F| several times the surface's width per pixel,
+  // which widens the sea line to |F| well off 1. There, within the sea line's band at that width (a narrower one draws
+  // no line where it draws none), the width is the surface's own: log F and the place (mapPoint) are holomorphic in z,
+  // so for a small step h in z, k = (log F(z + h) - log F(z)) / (place(z + h) - place(z)) is d log F over the place,
+  // and the real parts of k times the pixel's steps on the place (its world steps dFdx, dFdy(vPos), scaled as
+  // carryWorld places the box) are ln|F|'s steps. The contour lines keep fwidth's widths, which dfade fades there)
+  vec2 pdx = dFdx(vPos.xy) * uBox.zw / (2.0 * uAspect), pdy = dFdy(vPos.xy) * uBox.zw / (2.0 * uAspect);
+  // (probe, not for merge: uSea 3 the branch off, 4 the full gate, every line's support, and their widths)
+  bool zzFull = uSea > 3.5, zzLined = abs(lr) < 2.0 * flr || (zzFull && (abs(fract(xm + 0.5) - 0.5) < 1.05 * fm || abs(fract(xp + 0.5) - 0.5) < 0.95 * fp));
+  if ((uSea < 2.5 || zzFull) && zzLined && max(max(fb.x, fb.y), fb.z) > 1.0) {
+    vec2 h = vec2(1e-3 * max(1.0, length(vZ)), 0.0), wh = landW(vZ + h), dp = mapPoint(vZ + h) - mapPoint(vZ);
+    vec2 u = w / max(r, 1e-30), uh = wh / max(wabs(wh), 1e-30);
+    vec2 dg = vec2(log(clamp(wabs(wh), 1e-37, 3e38)) - lr, atan(u.x * uh.y - u.y * uh.x, dot(u, uh)));
+    vec2 k = vec2(dg.x * dp.x + dg.y * dp.y, dg.y * dp.x - dg.x * dp.y) / max(dot(dp, dp), 1e-30);
+    float gw = abs(k.x * pdx.x - k.y * pdx.y) + abs(k.x * pdy.x - k.y * pdy.y);
+    if (gw >= 0.0 && gw < 1e30) flrSea = min(flr, gw);
+    float ga = abs(k.x * pdx.y + k.y * pdx.x) + abs(k.x * pdy.y + k.y * pdy.x);
+    if (zzFull && gw >= 0.0 && gw < 1e30) { flr = min(flr, gw); fm = flr / q; }
+    if (zzFull && ga >= 0.0 && ga < 1e30) fp = min(fp, ga / q);
+  }
+` : ''}  bool plaster = uMaterial == 2;
   vec3 a = toLin(albedo(w));
   vec3 ml = toLin(uModLine);
   a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * iso(xm, fm, 0.9) * dfade(fm));              // ln|F| = k 2pi/n
   a = mix(a, plaster ? ml : toLin(uArgLine), la * (plaster ? 0.25 : 0.30) * iso(xp, fp, 0.7) * dfade(fp));  // arg F = k 2pi/n
-  float ds = abs(lr) / max(flr, 1e-6);                                                  // sea level |F| = 1
-  a = mix(a, toLin(vec3(0.0431, 0.0667, 0.0784)), la * uSea * 0.35 * (1.0 - smoothstep(1.0, 2.0, ds)));
-  a = mix(a, vec3(1.0), la * uSea * 0.90 * (1.0 - smoothstep(0.375, 1.375, ds)));
+  float ds = abs(lr) / max(flrSea, 1e-6);                                               // sea level |F| = 1
+  a = mix(a, toLin(vec3(0.0431, 0.0667, 0.0784)), la * min(uSea, 1.0) * 0.35 * (1.0 - smoothstep(1.0, 2.0, ds)));
+  a = mix(a, vec3(1.0), la * min(uSea, 1.0) * 0.90 * (1.0 - smoothstep(0.375, 1.375, ds)));
   // (outside the carried region set: not drawn, or plain under the sheet cue, the cut's banks and the rim as
   // everywhere; a cut surface carries the outline of the set along its edge)
   float inside = inRegions(vZ);
