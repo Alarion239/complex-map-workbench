@@ -53,7 +53,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // another name; act, the page statement the record starts with (the release, by default); ms, the record's limit.
 // -> {list, runs}: the verdicts (null when the record did not end) and their runs, [verdict, count] each
 const REC_AFTER = 8, REC_MS = 30000;
-const SWAP_MAX_MS = 60000, SWAP_AFTER_FRAMES = 5;   // (the grids dropped from a held glide frame: the idle job builds them again, at most this long; then this many frames more)
+const SWAP_MAX_MS = 60000, GRID_MAX_MS = 120000, SWAP_AFTER_FRAMES = 5;   // (the grids dropped from a held glide frame: the idle job builds them again, at most this long; then this many frames more)
 const HOLD_MS = 2500;   // (a glide frame held on after a mesh of its stand-in could first be drawn, ms: the finer grid's mesh and points follow the first within 0.6 s on llvmpipe, 34 runs, so the span covers its arrival with room)
 const releaseFrames = async (fn, verdict, paint = false, act = 'GLR.holdLinks(false)', ms = REC_MS) => {
   await ev(`(() => { window.__lsFr = null;
@@ -470,6 +470,12 @@ for (const [T, inf, tie, inside] of [[0, false, false], [1, false, false], [1, t
   const held = await ev('(() => { const h = window.__lsHold; return { blank: h.blank, frames: h.frames, blankAt: h.blankAt, first: h.first > 0 }; })()');
   info[tag + 'Held'] = held;
   ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: no frame is blank once its stand-in can be drawn (${HOLD_MS / 1000} s on)`, shortG || (holdW.ok && held.first && held.blank === 0), held);
+  // (1/z: the idle job builds the preimage grids as it gets time, each with a SphereMesh of its own made after
+  // the grid: a drop read between the two, or before the first grid, has nothing to take both of, which a loaded
+  // machine meets. The wait is for the first grid and its mesh (a carried job done for it), by state: GLR's own
+  // idle slices come as the machine gives them)
+  const grids = inf ? await settled({ only: true, max: GRID_MAX_MS, until: '(() => { const c = __cmwCarried(); return __cmwSteps().pre.res > 0 && __cmwSphere().entries.length >= 2 && !!c && c.ready >= 2; })()' }) : { ok: true };
+  ok(`the glide frame at x = 1.5, colour plane ${what}, its programs held: a preimage grid and its SphereMesh are built to be dropped`, shortG || grids.ok, grids);
   // (what the frame has, to be back: the built grids (pre.res), the SphereMesh entries and those whose points are done)
   const have = await ev('(() => { const c = __cmwCarried(); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length, ready: c ? c.ready : 0 }; })()');
   const dropped = await ev('(() => { const h = window.__lsHold; h.f0 = h.frames; h.blank = 0; h.blankAt = []; __cmwSteps({ preDrop: true }); return { res: __cmwSteps().pre.res, entries: __cmwSphere().entries.length }; })()');
