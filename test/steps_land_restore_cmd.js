@@ -8,7 +8,7 @@
 // - after the rest frame, the context lost and restored (WEBGL_lose_context) and the steps view ready again, the same
 //   glide held: its frame at most NOISE_SHARE apart from the first and none of its pixels more than DIFF_TOL from it;
 // - the glide held with the carried refinement on, its refined frame once still: after the restore the same as before
-//   the loss (at most NOISE_SHARE apart, none over DIFF_TOL), so the carried grids refine again (#3467 moved this here).
+//   the loss (at most NOISE_SHARE apart, none over DIFF_TOL), so the carried grids refine again.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
