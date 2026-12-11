@@ -1403,10 +1403,11 @@
     return far;
   }
   // a ring size's mesh and its carried colour's textures, made by the idle job once it has made the size, so the frame
-  // that first draws the ring builds and allocates nothing
-  function svRingWarm(m) {
-    if (m && m.polar && m.ring) svRingWarm(m.ring);
-    const ring = svRingShape(m), r = ring ? svRingGPU(ring) : null;
+  // that first draws the ring builds and allocates nothing; with the parked map's ring of that size (svRingShape's
+  // parked, a polar size's plain ring), which a frame at rest draws
+  function svRingWarm(m, parked = false) {
+    if (m && !parked) svRingWarm(m.polar ? m.ring : m, true);
+    const ring = svRingShape(m, parked), r = ring ? svRingGPU(ring) : null;
     if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L);
     // (a polar ring's share of the plane: its own skip flags, with their vertex arrays, and the whole plane's mesh's)
     if (r && r.meshRes && ring.polar && GLR.carryReserve) {
@@ -1615,14 +1616,14 @@
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
     // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = svRingParked(src && ring0 && !ring0.polar ? null : ring0, F && !(map.mode || 0), map, pane), pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
-      const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
+      const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;

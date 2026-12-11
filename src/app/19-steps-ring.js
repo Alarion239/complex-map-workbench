@@ -10,10 +10,13 @@
   // lands in the view, as about a logarithm's branch point), or no ring does (the largest lands in it), a polar annulus
   // in place of the ring (svPolarGPU): about c (else clipWin's centre), out to the least R 2^k about it that lands past
   // the view and in to the least R 2^-k (without c, clipWin's inscribed circle less SV_RING_IN cells). Drawn in the same
-  // depth under the same key, where it overlaps the whole plane's mesh (its corners, and a band SV_RING_IN cells deep
-  // along clipWin's edge, where the inscribed circle would only touch it) it holds the same points in the same colour:
-  // the map bends the chords of the mesh's edge cells, and a ring from the inscribed circle itself would leave the
-  // points between those chords and the edge's image to no mesh where the circle touches the edge (#3378). m is the glide's
+  // depth under the same key, where it overlaps the whole plane's mesh (its corners, and an annulus SV_RING_IN cells
+  // deep inside the inscribed circle, which reaches clipWin's edge where the circle touches it) it holds the same points
+  // in the same colour: the map bends the chords of the mesh's edge cells, and a ring from the inscribed circle itself
+  // would leave the points between those chords and the edge's image to no mesh where the circle touches the edge
+  // (#3378). A parked map's ring (svRingFor) starts at the inscribed circle itself where the whole plane's pre-mapped
+  // mesh draws the frame (svRingParked): that one covers twice clipWin, and where it ends on its budget short of a sheet
+  // the ring's front sheet is what the pane shows, which an annulus inside the window would change. m is the glide's
   // at its nearest twentieth (svRingSize), kept while the planes, the window, the view and that twentieth stay
   // (svRingSizes): made ahead in idle moments for the glides into and out of the plane the thread is at (svRingAhead),
   // else in the frame. A number: the ring's size; null: none needed; {polar: true, c, k1, k2, ring}: the polar annulus
@@ -24,6 +27,18 @@
   // at most: clipWin's larger side over SV_ALL_BASE, the stretched mesh's cells being no wider)
   const SV_ALL_BASE = 80;
   const svAllCell = () => Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / SV_ALL_BASE;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_ring_overlap_cmd.js, __cmwSteps({ ringIn })) the cells the ring a tessellated whole plane's mesh meets
+  // starts inside the inscribed circle, in place of SV_RING_IN; null: SV_RING_IN
+  let svRingInTest = null;
+  // TEST-HOOK
+  // the cells the ring a tessellated whole plane's mesh meets starts inside the inscribed circle: SV_RING_IN
+  function svRingIn() {
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (svRingInTest !== null) return svRingInTest;
+    // TEST-HOOK
+    return SV_RING_IN;
+  }
   const SV_RING = { id: '__svRing', kind: 'annulus', c: [0, 0], r1: 1, r2: 2, visible: true };
   // (the sizes kept: SV_RING_Q + 1 a glide; the idle job makes those of every glide while the table is under half its
   // limit, so 400 holds those of a few views or windows; each is a number, and a full table is dropped whole)
@@ -156,29 +171,42 @@
       do r = gen.next(); while (!r.done);
       m = r.value;
       // (a stand-in, its poles not yet found, is not kept: the frames after it, or the idle job, make the size)
-      if (fr.partial) return svRingShape(m && m.polar && parked ? m.ring : m);
+      if (fr.partial) return svRingShape(m && m.polar && parked ? m.ring : m, parked);
       svRingSet(sk, m);
       const ps = globalThis.__svPathStats;
       if (ps) ps.ringFrame = (ps.ringFrame || 0) + 1;
     }
     // (a parked map draws the plain ring: its fix-ups and pre-mapped meshes refine the whole plane's mesh, not the polar
     // ring's; any other draws the polar ring, as the glides into it do)
-    const ring = svRingShape(m && m.polar && parked ? m.ring : m);
+    const ring = svRingShape(m && m.polar && parked ? m.ring : m, parked);
     svRingMemo = { key, ring, m };
     return ring;
   }
   // the outer ring of size m about clipWin, null for none (a shape of its own for each m: the rings of a glide's sizes
   // keep their meshes, not one rebuilt at each change); a polar size {polar: true, c, k1, k2}: the polar annulus about c from
   // R 2^-k1 (k1 null: clipWin's inscribed circle less SV_RING_IN cells, as the plain ring's) to R 2^k2, R clipWin's
-  // half-diagonal (polar: true; sing: about a singular point, k1 not null)
-  function svRingShape(m) {
+  // half-diagonal (polar: true; sing: about a singular point, k1 not null); parked: a parked map's plain ring, from the
+  // inscribed circle itself (parked: true, m its size)
+  function svRingShape(m, parked = false) {
     const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
-    const rIn = Math.max(0, Math.min(ax, ay) - SV_RING_IN * svAllCell());
+    const rIn = Math.max(0, Math.min(ax, ay) - (parked ? 0 : svRingIn() * svAllCell()));
     if (m && m.polar) {
       const r1 = m.k1 === null ? rIn : R * Math.pow(2, -m.k1);
       return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2) });
     }
-    return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m, c: [cx, cy], r1: rIn, r2: m * R }) : null;
+    return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m + (parked ? '|parked' : ''), c: [cx, cy], r1: rIn, r2: m * R }, parked ? { parked, m } : null) : null;
+  }
+  // the ring a frame of svCarryRegions draws in place of svRingFor's ring: a parked map's, from the inscribed circle,
+  // where the whole plane's pre-mapped mesh draws the frame (smFor's, or its old mesh standing in); where its tessellated
+  // mesh does (still false: the frame draws no pre-mapped mesh), the ring of the same size from SV_RING_IN cells inside
+  // the circle, as a glide's, whose chords overlap that mesh's edge cells (#3378). That one is drawn tessellated (tess),
+  // its pre-mapped mesh not asked for: the parked ring's is, in its place
+  function svRingParked(ring, still, map, pane) {
+    if (!ring || !ring.parked) return ring;
+    const all = still ? smFor(SV_ALL, svCarryGPU(SV_ALL), 'SV', 'flat', map, pane, 0, true) : null;
+    if (all && (all.e || all.old)) return ring;
+    if (still) smFor(ring, svRingGPU(ring), 'SV', 'flat', map, pane, 0, true);
+    return Object.assign(svRingShape(ring.m), { tess: true });
   }
   // the plane the frames of glide g (svBetween's) are read on, svCarrySrc's at the colour plane shown: the idle job makes
   // the ring sizes those frames draw (svRingKeys)
