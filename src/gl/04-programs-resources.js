@@ -6,7 +6,9 @@
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
-    uRevCells: 18, uRevIdx: 19 };
+    uRevCells: 18, uRevIdx: 19,
+    // (the map cache's index of a mesh's unique points, 04-mesh-weld.js)
+    uIdx: 24 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -1112,7 +1114,8 @@ float wabs(vec2 w) {
       pts.push((b[0][0] + b[1][0] + b[2][0]) / 3, (b[0][1] + b[1][1] + b[2][1]) / 3);
       for (let k = 0; k < 3; k++) data.push(b[0][0], b[0][1], b[1][0], b[1][1], b[2][0], b[2][1], k, 0, id[0], id[1], id[2], V + ti);
     });
-    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 12, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
+    const pt = new Float32Array(pts);
+    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 12, P: pts.length / 2, pts: makeBuf(pt), pt, V };
     // (for the fill's point pass, FILL_PTS_VS: each sub-triangle's three corners (uSub), and their places in the map
     // cache with its centroid's (uSubI))
     t.subs = new Float32Array(tris.flatMap((tr) => tr.flatMap(([i, j]) => [i / L, j / L])));
@@ -1129,7 +1132,7 @@ float wabs(vec2 w) {
     const buf = makeBuf(instances);
     const n = instances.length / 6;
     const org = origin || instances.origin || [0, 0];
-    const res = { kind: 'mesh', buf, n, org: [org[0], org[1]], vaos: new Map(), skips: [], tf: null };
+    const res = { kind: 'mesh', buf, n, org: [org[0], org[1]], vaos: new Map(), skips: [], tf: null, inst: instances };
     res.skip0 = createSkip(res);
     live.add(res);
     return res;
@@ -1421,6 +1424,7 @@ float wabs(vec2 w) {
       return;
     }
     freeCache(res);
+    weldFree(res);
     live.delete(res);
     for (const v of res.vaos.values()) gl.deleteVertexArray(v);
     gl.deleteBuffer(res.buf);
@@ -1505,7 +1509,8 @@ float wabs(vec2 w) {
   function tfEntry(res, isMesh, L, map, cacheKey, Pf) {
     if (!res.tf) res.tf = new Map();
     const c = res.tf;
-    const keyOf = (ch, m) => `${cacheKey}|${L}|${mapKeyOf(m)}|${ch.key}|${ch.hash}`;
+    const wk = isMesh && weldOn ? '|w' : '';
+    const keyOf = (ch, m) => `${cacheKey}|${L}|${mapKeyOf(m)}|${ch.key}|${ch.hash}${wk}`;
     const hit = Pf ? null : c.get(keyOf(cur, map));
     if (hit) return touch(hit);
     const P = Pf || program(isMesh ? 'tfRegion' : 'tfLine', map);
@@ -1513,8 +1518,8 @@ float wabs(vec2 w) {
     const key = keyOf(P.ch, mapIn(P, map));
     const hit2 = c.get(key);
     if (hit2) return touch(hit2);
-    const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
-    const count = tpl.P * res.n;
+    const tpl = isMesh ? regionTemplate(L) : lineTemplate(L), wd = isMesh && P.rt ? meshWeld(res, L) : null;
+    const count = wd ? wd.n : tpl.P * res.n;
     const W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(count / W));
     if (H > maxTex) return null;
     const bytes = W * H * 8;
@@ -1526,10 +1531,13 @@ float wabs(vec2 w) {
       if (now - e0.t > 250) freeEntry(e0);
     }
     const e = { tex: floatTex(), W, H, P: tpl.P, bytes, res, key, t: now, ck: cacheKey, L, chk: P.ch.key, over: overIn(P.ch, mapIn(P, map)) };
+    e.weld = wd;
     use(P, map);
     originUniforms(P, res.org);
-    const vao = isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L);
-    if (P.rt) runRT(P, vao, tpl.P, res.n, e.tex, W, H);
+    const vao = wd ? wd.vao : isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L);
+    noteEvals(isMesh, count, !!wd);
+    if (wd) runRT(P, vao, wd.n, 1, e.tex, W, H);
+    else if (P.rt) runRT(P, vao, tpl.P, res.n, e.tex, W, H);
     else runTF(P, vao, gl.POINTS, tpl.P, res.n, bytes, e.tex, W, H, gl.RG32F, gl.RG);
     c.set(key, e); cacheAll.set(e, true); cacheBytes += bytes;
     if (P.ch === cur && !sideMode) { dropSuperseded(c, e); if (!isMesh) chainEvaluated(res); }
@@ -1553,13 +1561,13 @@ float wabs(vec2 w) {
   function tmpEntry(res, isMesh, L, map) {
     const P = program(isMesh ? 'tfRegion' : 'tfLine', map);
     if (!P) return null;
-    const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
-    const count = tpl.P * res.n;
+    const tpl = isMesh ? regionTemplate(L) : lineTemplate(L), wd = isMesh && P.rt ? meshWeld(res, L) : null;
+    const count = wd ? wd.n : tpl.P * res.n;
     const W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(count / W));
     if (H > maxTex || !P.rt) return null;
     if (!res.tmp) res.tmp = new Map();
     const slot = (isMesh ? 'm' : 'l') + L;
-    const key = `${mapKeyOf(mapIn(P, map))}|${P.ch.key}|${P.ch.hash}`;
+    const key = `${mapKeyOf(mapIn(P, map))}|${P.ch.key}|${P.ch.hash}${wd ? '|w' : ''}`;
     let e = res.tmp.get(slot);
     const now = performance.now();
     sweepTmpLater();
@@ -1572,10 +1580,17 @@ float wabs(vec2 w) {
       if (cacheOver(e.bytes)) freeStaleTmp(now, e.bytes);
       res.tmp.set(slot, e); tmpAll.add(e); cacheBytes += e.bytes;
     }
-    e.key = key; e.over = overIn(P.ch, mapIn(P, map));
+    e.key = key; e.over = overIn(P.ch, mapIn(P, map)); e.weld = wd;
     use(P, map);
     originUniforms(P, res.org);
-    runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
+    noteEvals(isMesh, count, !!wd);
+    const TP = typeof window !== 'undefined' && window.__tmpProf;
+    const tpSync = () => { if (TP && TP.finish) { const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, TP.px || (TP.px = new Uint8Array(4))); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); } };
+    tpSync();
+    const tp0 = performance.now();
+    if (wd) runRT(P, wd.vao, wd.n, 1, e.tex, W, H, alloc);
+    else runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
+    if (TP) { tpSync(); if (TP.log.length < 20000) TP.log.push([+tp0.toFixed(2), +(performance.now() - tp0).toFixed(3), count, isMesh ? 1 : 0, L, res.n]); }
     if (!isMesh && !sideMode) chainEvaluated(res);
     return e;
   }
@@ -1677,6 +1692,7 @@ float wabs(vec2 w) {
     originUniforms(P, res.org);
     if (P.loc.uSub) gl.uniform2fv(P.loc.uSub, tpl.subs);
     if (P.loc.uSubI) gl.uniform4fv(P.loc.uSubI, tpl.subI);
+    bindWeld(P, gate.e);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gate.e.tex);
     u1i(P, 'uCW', gate.e.W); u1i(P, 'uCStride', gate.e.P); u1f(P, 'uKPx', gate.kpx); u1f(P, 'uKLim', gate.lim);
     { const w = gate.win; u4f(P, 'uKWin', w ? w.x0 : 0, w ? w.y0 : 0, w ? w.x1 : 0, w ? w.y1 : 0); }
@@ -1716,7 +1732,8 @@ float wabs(vec2 w) {
   // meshVAO) with the cells skip leaves out (none without it), so that draw creates none of them
   function carryReserve(res, L, skip) {
     if (!ok || !rtOK || !res || !res.n) return false;
-    const tpl = regionTemplate(L), W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(tpl.P * res.n / W));
+    const tpl = regionTemplate(L), wd = meshWeldMake(res, L), W = Math.min(maxTex, 4096);
+    const H = Math.max(1, Math.ceil((wd ? wd.n : tpl.P * res.n) / W));
     if (H > maxTex) return false;
     if (!res.tmp) res.tmp = new Map();
     const slot = 'm' + L;
@@ -1758,6 +1775,7 @@ float wabs(vec2 w) {
   let carryProbe = {};
   function carryProbes(f) { if (f !== undefined) carryProbe = f || {}; return carryProbe; }
   function bindCache(P, e) {
+    bindWeld(P, e);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, e.tex);
     u1i(P, 'uTexW', e.W);

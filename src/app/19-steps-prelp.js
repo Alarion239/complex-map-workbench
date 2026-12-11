@@ -209,7 +209,7 @@
     return r.lpSkip.skip;
   }
   // the log-polar grid's draw in svCarryRegions (its mesh r, the frame's sheet key): as the uniform grids', without a fix-up
-  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: SV_CARRY_L, skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
+  const svPreLpDraw = (r, key) => ({ res: r.meshRes, L: svCarryL(), skip: svPreLpSkip(r, svOpacity() < 1 ? key : null), stand: null, behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN });
   // (svPreLpLast: the log-polar grids the last sheet drawn took (svPreFor), those of them held in to c (inner), their
   // centres (cs), their sector edges' angles and outer radius ([t0, t1, r2], es), their cells together (cells), the
   // glide's map they were made by (map, a cpuMap spec: svPreMap's), and the whole plane's triangles left out for them

@@ -360,11 +360,21 @@ vec3 lift(vec2 w) {
 uniform vec2 uOrgHi; uniform vec2 uOrgLo;
 vec2 srcOf(vec2 l) { return uOrgHi + (l + uOrgLo); }
 `;
+  // the map cache's place of entry i (instance * P + template point): its unique point's, through the index uIdx where
+  // the cache holds each mesh point once (uIdxOn 1, 04-mesh-weld.js), else i
+  const WELD_IDX = `
+uniform highp sampler2D uIdx; uniform int uIdxW; uniform int uIdxOn;
+int WI(int i) { return uIdxOn == 1 ? int(texelFetch(uIdx, ivec2(i % uIdxW, i / uIdxW), 0).x) : i; }
+`;
   // where the mapped value of a template point comes from: 'tex' the cached texture, 'chain' the chain at O + l,
   // 'local' the identity in local coordinates (2D identity views), 'abs' the identity in absolute coordinates
   const FETCH = (mode) => (mode === 'tex' ? `
 uniform highp sampler2D uW; uniform int uTexW; uniform int uP;
-vec2 W(float k, vec2 s) { int i = gl_InstanceID * uP + int(k + 0.5); return texelFetch(uW, ivec2(i % uTexW, i / uTexW), 0).xy; }
+${WELD_IDX}
+vec2 W(float k, vec2 s) {
+  int i = WI(gl_InstanceID * uP + int(k + 0.5));
+  return texelFetch(uW, ivec2(i % uTexW, i / uTexW), 0).xy;
+}
 ` : `
 vec2 mapL(vec2 l) { return ${mode === 'chain' ? 'mapPoint(srcOf(l))' : mode === 'abs' ? 'srcOf(l)' : 'l'}; }
 vec2 W(float k, vec2 s) { return mapL(s); }
@@ -1014,13 +1024,14 @@ uniform vec2 uSub[12];
 uniform vec4 uSubI[4];
 uniform float uKPx; uniform float uKLim; uniform vec4 uKWin;
 uniform highp sampler2D uW; uniform int uCW; uniform int uCStride;
+${WELD_IDX}
 flat out vec4 tfOut4;
 uniform int uP; uniform int uRtW; uniform vec2 uRtSz;
 uniform int uFPass; uniform highp sampler2D uFA;
 ${SRC}
 ${BARY}
 ${VALID}
-vec2 WC(float k) { int i = gl_InstanceID * uCStride + int(k + 0.5); return texelFetch(uW, ivec2(i % uCW, i / uCW), 0).xy; }
+vec2 WC(float k) { int i = WI(gl_InstanceID * uCStride + int(k + 0.5)); return texelFetch(uW, ivec2(i % uCW, i / uCW), 0).xy; }
 vec4 FA(int i) { return texelFetch(uFA, ivec2(i % uRtW, i / uRtW), 0); }
 ${ON_CENTRE}${IN_KWIN}${FILL_DRAWN}void main() {
   int v = gl_VertexID, t = v / 4, k = v - 4 * t;
