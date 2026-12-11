@@ -6,7 +6,14 @@
 // - for each of HOLDS, the glide frame held at u (__cmwSteps({ x }), after a hold 0.05 before it, settled): a stop with
 //   no motion before it;
 // - a scrub of the thread along the rail to SCRUB_U over SCRUB_MOVES frames, let go there: a stop after motion, whose
-//   frames each asked for a redraw soon;
+//   frames each asked for a redraw soon (where a moving frame takes longer than that redraw's 180 ms, as on lavapipe, the
+//   ask has fired before the still frame draws);
+// - a moving frame and then the still frame drawn in one task, so no timer fires between them: the thread put at PAIR_U,
+//   whose first frame first draws its state once more as moving (its redraw asked 180 ms on, still pending when the
+//   still frame asks for its own). Besides the rows below: the redraws the two draws leave pending when the still one
+//   returns (the timers they set, less those they cleared) are all due at or after the wait's end, CARRY_STILL_MS from
+//   the moving draw: none would draw the still frame unrefined again. (On lavapipe the still frame itself takes longer
+//   than the wait, so a sooner redraw left pending fires only once the wait is over, and the rows below cannot tell.)
 // each:
 // - control: a call makes the carry's levels passes within WAIT_MS of the stop;
 // - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
@@ -16,7 +23,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HOLDS = [0.5, 0.3], SCRUB_U = 0.6, SCRUB_MOVES = 12, WAIT_MS = 8000;
+const HOLDS = [0.5, 0.3], SCRUB_U = 0.6, SCRUB_MOVES = 12, PAIR_U = 0.4, WAIT_MS = 8000, CARRY_STILL_MS = 350;
 await view(1200, 800, false, false);
 const ns = 'landstill' + Date.now();
 await loadView('steps', ns, { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
@@ -31,8 +38,19 @@ ok('the chain reads prepared on the Landscape (control)', ready.ok, await ev('JS
 // 1 when the frame was drawn as moving (its state's motion: carryStill neither refines nor waits for it)], and the
 // times of the redraws the GL layer's timers ask for (GLR.onReady({ main: true }): the refinement's, rfLater and rfPoll))
 await ev(`(() => { if (window.__lsr) return 1; const R = window.__lsr = { on: false, t0: 0, calls: [], asks: [] }; const f = GLR.drawLandscape;
-  GLR.drawLandscape = function () { if (!R.on) return f.apply(this, arguments); const p0 = GLR.carryRfStats.passes, mv = arguments[0] && arguments[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
-    try { return f.apply(this, arguments); } finally { R.calls.push([t, GLR.carryRfStats.passes - p0, mv]); } };
+  const call = (self, args) => { const p0 = GLR.carryRfStats.passes, mv = args[0] && args[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
+    try { return f.apply(self, args); } finally { R.calls.push([t, GLR.carryRfStats.passes - p0, mv]); } };
+  // (the timers set and cleared inside the pair's draws: id -> ms from the moving draw's start to when it is due)
+  const tm = new Map(), sT = window.setTimeout, cT = window.clearTimeout;
+  let inPair = false, pairT = 0;
+  window.setTimeout = function (fn, ms) { const id = sT.apply(this, arguments); if (inPair) tm.set(id, Math.round(performance.now() + (ms || 0) - pairT)); return id; };
+  window.clearTimeout = function (id) { tm.delete(id); return cT.apply(this, arguments); };
+  GLR.drawLandscape = function (st) { if (!R.on) return f.apply(this, arguments);
+    if (R.pair && st) {
+      R.pair = false; tm.clear(); inPair = true; pairT = performance.now();
+      try { call(this, [Object.assign({}, st, { motion: true })]); return call(this, arguments); } finally { inPair = false; R.pending = [...tm.values()].sort((a, b) => a - b); }
+    }
+    return call(this, arguments); };
   const o = GLR.onReady;
   GLR.onReady = function (w) { if (R.on && w && w.main) R.asks.push(Math.round(performance.now() - R.t0)); return o.apply(this, arguments); };
   return 1; })()`);
@@ -77,6 +95,18 @@ for (const u of HOLDS) {
   ok(`${tag}: the thread is parked between planes 0 and 1 (control)`, r.x > 0.05 && r.x < 0.95, r);
   // (the stop's first still frame: the first call after the pointer let go that is not drawn as moving)
   stopped(tag, r.calls, r.asks, r.calls.findIndex((c) => c[0] >= r.upAt && c[2] === 0));
+}
+// ---- a moving frame and the still frame in one task
+{
+  const tag = `a moving frame then the still frame in one task, at u ${PAIR_U}`;
+  await settled({ max: 30000, panes: false, until: '!GLR.carryRfStats.pending' });
+  await ev(`(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __lsr.pair = true, __cmwSteps({ x: ${PAIR_U} }), 1)`);
+  await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
+  const r = await ev('(__lsr.on = false, __lsr.pair = false, { calls: __lsr.calls, asks: __lsr.asks, pending: __lsr.pending || null })');
+  ok(`${tag}: the first call is the moving one (control)`, r.calls.length > 1 && r.calls[0][2] === 1 && r.calls[1][2] === 0, r.calls);
+  stopped(tag, r.calls, r.asks, 1);
+  info[tag].pending = r.pending;
+  ok(`${tag}: the redraws the two draws leave pending are due at or after the wait's end (${CARRY_STILL_MS} ms on)`, !!r.pending && r.pending.length > 0 && r.pending[0] >= CARRY_STILL_MS, r.pending);
 }
 await ev('__cmwSteps({ go: 0, now: true }); 1');
 return { pass: fails.length === 0, fails, info };
