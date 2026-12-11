@@ -7,7 +7,7 @@
   // continuously with t. The search is a generator that pauses every SV_POLE_CHUNK evaluations of the map, so a slice of
   // it stops at SV_POLE_BUDGET ms whatever step it is in
   const SV_POLE_K = 64, SV_POLE_SEED = 8, SV_POLE_GRID = 24, SV_POLE_MAX = 8, SV_POLE_TOP = 8;
-  const SV_POLE_CHUNK = 16, SV_POLE_BUDGET = 2;
+  const SV_POLE_CHUNK = 16, SV_POLE_BUDGET = 2, SV_POLE_CALM = 8;
   const svPoleMemo = new Map(), svPoleLast = new Map();
   // a pause of a search: once SV_POLE_CHUNK evaluations (E.n, counted by the map P.Ft gives) ran since the last. The
   // searches may pause at the start of each Newton or peak climb and of each grid, after each of their iterations and
@@ -270,7 +270,12 @@
       // (svSingNewton starts SV_SING_OFF of a cell off the grid's point: a root's cut through a Möbius step's pole runs
       // along a grid line where the pole is on an axis (the dipole's), and a start on it reads differences across it)
       if (!p && sing) p = yield* svSingNewton(F, C(box.x0 + (i + SV_SING_OFF[0]) * dx, box.y0 + (j + SV_SING_OFF[1]) * dy), lim, SV_SING_BIG, E);
-      if (p && lap && !(yield* svPoleGrows(F, p, E))) continue;
+      // (a point a frame's slice found is raw: refined here before the test, which reads |F| 1e-4 off the point and sees no
+      // growth where the point is 0.01 off a pole of order 5, as the search's stop allows, svPoleAt)
+      if (p && lap) {
+        if (p.raw) p = yield* svPoleRefine(F, p, box, E);
+        if (!(yield* svPoleGrows(F, p, E))) continue;
+      }
       if (p && !out.some((q) => svSamePole(p, q))) out.push(p);
     }
     return out;
@@ -657,19 +662,24 @@
   }
   // The idle job: every glide's pole tracks for the current windows, then the outer ring's sizes of the glides beside
   // the plane and of the chain's other glides, nearest first, with their meshes, as far as the caches take them (svRingAhead, svRingNext),
-  // SV_POLE_BUDGET ms an idle moment at most, so a glide finds them made. One job at a time (svPoleJob, its token: a
-  // new one ends the one before); it reads its inputs (the chain, clipWin, the camera) afresh each slice, and
-  // svPolesWatch starts it again once they change after it ended
-  let svPoleJob = 0, svPoleBusy = false;
+  // SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm), so a glide finds them made.
+  // One job at a time (svPoleJob, its token: a new one ends the one before); it reads its inputs (the chain, clipWin, the
+  // camera) afresh each slice, and svPolesWatch starts it again once they change after it ended
+  let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false;
+  // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag or held key
+  // for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth of the time; where
+  // nothing is drawn that is paid for with the first glide's wait for its tracks, which the Play gate holds for
+  const svPoleCalm = () => (!svMoving() || svGateWaiting()) && performance.now() - motionInT > 300;
   function svPolesAhead() {
     const tok = ++svPoleJob;
     svPoleBusy = true;
     const ric = window.requestIdleCallback, idle = (f) => (ric ? ric.call(window, f, { timeout: 2000 }) : setTimeout(() => f(null), 100));
     const next = (dl) => {
       if (tok !== svPoleJob) return;
-      const t0 = performance.now();
+      const t0 = performance.now(), calm = svPoleCalm(), budget = calm ? SV_POLE_CALM : SV_POLE_BUDGET;
+      if (svPoleSpy) svPoleSpy(budget, calm);
       // (a callback the browser ran for its timeout, not in an idle moment, has no time remaining and still runs one slice)
-      const left = () => Math.min(SV_POLE_BUDGET - (performance.now() - t0), dl && !dl.didTimeout ? dl.timeRemaining() : SV_POLE_BUDGET);
+      const left = () => Math.min(budget - (performance.now() - t0), dl && !dl.didTimeout ? dl.timeRemaining() : budget);
       try {
         while (left() > 0) {
           const P = svPolesLeft();
