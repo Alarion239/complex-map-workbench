@@ -201,18 +201,18 @@
     return [leftStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
       .join(',');
   }
-  function lineBend(a, ks) {
-    const v = paneL.view, k = leftStage();
+  // (o, a glide's: its camera v, the stage k its views are made for, and one flat budget with its pool for every curve)
+  function lineBend(a, ks, o = {}) {
+    const v = o.v || paneL.view, k = o.k ?? leftStage(), budget = o.budget || bendBudget;
     const views = ks.map((b) => {
       if (b !== k || !(paneL.w > 0)) return null;
       const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
       return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
     });
-    const own = bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : bendBudget, maxTotal = BEND_TOTAL * bendBudget;
-    const maxSing = own ? BEND_CAP : maxTotal;
-    const work = () => Expr.SUM_STAT.work;
-    return { M: OUTLINE_M, maxCost: bendBudget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
-      segK: OUTLINE_SEG_K, views, work };
+    const own = !o.budget && bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : budget;
+    const maxTotal = o.pool || BEND_TOTAL * budget, maxSing = own ? BEND_CAP : maxTotal;
+    return { M: OUTLINE_M, maxCost: budget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
+      segK: OUTLINE_SEG_K, views, work: () => Expr.SUM_STAT.work };
   }
   // (a shape's tally of the splits, which its curves' refinements add to (Lines.refine's caps.tally): skipped the
   // curves left as sampled, sing those near a singular point and singCost their cost, curve the most one spent)

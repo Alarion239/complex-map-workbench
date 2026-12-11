@@ -1,13 +1,14 @@
 // A glide's frames draw a region's outline from polylines refined for the glide's own maps (svGlideOutline): on [Cayley
-// (z − i)/(z + i), Γ] with a disc on z (c 0.3 + 0.2i, r 0.6), Inside regions, the frames of the glide between w₁ and w₂
-// held near w₂ (x 1.975, and 1.999999, where the rest lines' polygon showed) and off its twentieths (x 1.325) stray at
-// most STRAY_PX device px from the image (__cmwRept({ outlineM })), at ×¼ and ×1, on the desk and the phone; so do the
-// Airfoil example's last glide's frames off its twentieths (u 0.325 and 0.975). The glide's polylines only add splits
-// to the rest lines: with the glide's budget held so low that they end capped, every twentieth's frame strays no more
-// than the same frame drawn with the rest lines. Chosen once a glide: a glide that starts before its polylines are made
-// draws the rest lines throughout (no frame of it is drawn by glide polylines), and the next one, once they are made,
-// draws them. Info: the glide polylines' points against the rest lines', their buffers' bytes and their splits'
-// tallies.
+// (z − i)/(z + i), Γ] with a disc on z (c 0.3 + 0.2i, r 0.6), Inside regions, the frames of the glide from w₁ to w₂
+// (the thread parked on w₁, whose rest lines the glide starts from) held near w₂ (x 1.975, and 1.999999, where the rest
+// lines' polygon showed) and off its twentieths (x 1.325) stray at most STRAY_PX device px from the image
+// (__cmwRept({ outlineM })), at ×¼ and ×1, on the desk and the phone; so do the Airfoil example's last glide's frames
+// off its twentieths (u 0.325 and 0.975). The glide's polylines only add splits to the rest lines: with the glide's
+// budget held so low that they end capped, every twentieth's frame strays no more than the same frame drawn with the
+// rest lines. Chosen once a glide: a glide that starts before its polylines are made draws the rest lines throughout
+// (no frame of it is drawn by glide polylines), and the next one, once they are made, draws them. After a lost and
+// restored context, the polylines kept from before it are forgotten and made again. Info: the glide polylines' points
+// against the rest lines', their buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -44,14 +45,16 @@ const back = async (at) => { await ev(`__cmwSteps({ x: ${at} }), 1`); await sett
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);
   for (const [zoom, s] of [['×¼', 22.5], ['×1', 90]]) {
-    await open(CAYLEY_GAMMA(s), 2);
+    await open(CAYLEY_GAMMA(s), 1);
     const kept = (await ev('__cmwGlideLines()')).kept.map((e) => ({ pts: e.pts, base: e.base, bytes: e.bytes, bend: e.bend }));
     const rows = {};
     for (const x of [1.325, 1.975, 1.999999]) rows[x] = await held(x);
-    await back(2);
+    await back(1);
     info[`${d.name} ${zoom}`] = { rows, kept };
+    // (at ×¼ the rest lines stray past it near w₂, so the glide's polylines are kept with splits of their own; at ×1
+    // they need none)
     ok(`[Cayley, Γ], ${d.name}, ${zoom}: the glide w₁ → w₂ held at x 1.325, 1.975 and 1.999999 strays at most ${STRAY_PX} px`,
-      kept.length > 0 && Object.values(rows).every((w) => w <= STRAY_PX), { rows, kept });
+      (zoom !== '×¼' || kept.some((e) => e.bytes > 0)) && Object.values(rows).every((w) => w <= STRAY_PX), { rows, kept });
   }
 }
 await view(1200, 800, false, false);
@@ -102,4 +105,22 @@ const second = (await ev('__cmwGlideLines()')).drawn - d1;
 info['glide frames drawn by glide polylines: one started before they were made, the next'] = { first, second };
 ok('a glide that starts before its polylines are made draws the rest lines throughout; the next glide draws them',
   first === 0 && second > 0, { first, second });
+// (a lost and restored context: the polylines kept from before it are forgotten, those kept after it have their buffers
+// in the restored context, and a glide draws them)
+await open(CAYLEY_GAMMA(22.5), 1);
+await ev('(window.__glLose = GLR.gl.getExtension("WEBGL_lose_context"), __glLose.loseContext(), 1)');
+await settled({ max: 10000, only: true, until: '!GLR.ok' });
+await ev('(__glLose.restoreContext(), 1)');
+await settled({ max: 120000, until: `GLR.ok && ${DRAWN}` });
+const dead = (await ev('__cmwGlideLines()')).kept.filter((e) => e.live === false).length;
+await settled({ max: 120000, until: `${REFINED} && ${MADE}` });
+const after = (await ev('__cmwGlideLines()')).kept;
+const d2 = (await ev('__cmwGlideLines()')).drawn;
+await ev('__cmwSteps({ go: 2 }), 1');
+await settled({ max: 60000, until: `__cmwSteps().x === 2 && !__cmwSteps().anim && ${DRAWN}` });
+const restored = (await ev('__cmwGlideLines()')).drawn - d2;
+info['a lost and restored context'] = { dead, kept: after.length, live: after.filter((e) => e.live).length, restored };
+ok('a lost and restored context: no buffer of the lost one is kept, the glide polylines are made again and drawn',
+  dead === 0 && after.some((e) => e.live) && after.every((e) => e.live !== false) && restored > 0,
+  { dead, after, restored });
 return { pass: !fails.length, fails, info };

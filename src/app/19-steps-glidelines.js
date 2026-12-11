@@ -2,22 +2,24 @@
   // A glide's frames draw a shape's outline from its own source polylines: the rest lines (Lines.refine's, r.lpolys) of
   // the plane the glide starts from, split further by Lines.bendPolys under the glide's maps at its twentieths
   // (SV_RING_Q + 1 of them, svBetween's at u = q / SV_RING_Q kept off the ends by svPreT), judged in the left pane at
-  // the shared camera (S.srcView) as the rest lines are at rest (lineBend's window and px), at most GLIDE_BUDGET a
-  // curve and GLIDE_POOL a shape, the same work on every machine. Only splits are added, worst first over the maps, so
+  // the shared camera (S.srcView) as the rest lines are at rest (lineBend's), at most GLIDE_BUDGET a curve and
+  // GLIDE_POOL times that a shape, the same work on every machine. Only splits are added, worst first over the maps, so
   // under each of them the glide's polylines stray no more than the rest lines do. Made ahead by the idle job
   // (svGlideLinesAhead) for the glides into and out of the plane the thread rests at, once that plane's rest lines are
-  // refined, and kept in svGlideLines (at most SV_GLIDE_LINES_MAX; the oldest is dropped with its lines' buffer; one
-  // that adds no split keeps none and draws the rest lines). Chosen once a glide: a motion's first frame of a glide
-  // takes them where they are made, and the motion keeps that choice to its end (svGlidePicks), so an outline never
-  // switches lines mid-glide; a glide that finds them not made draws the rest lines throughout, and so does a glide All
-  // at once
-  const GLIDE_BUDGET = 1 << 20, GLIDE_POOL = 1 << 22, SV_GLIDE_LINES_MAX = 24;
-  // (a test hook's: the curve's budget, the shape's pool its 4 times; off, the rest lines in every frame; hold, none
-  // made; drawn, the frames' outlines drawn by glide polylines)
+  // refined, and kept in svGlideLines (at most SV_GLIDE_LINES_MAX, the latest of a shape's glide; the oldest, and those
+  // a shape's glide made before, are dropped with their lines' buffer; one that adds no split keeps none and draws the
+  // rest lines). Chosen once a glide: a motion's first frame of a glide takes them where they are made, and the motion
+  // keeps that choice to its end (svGlidePicks), so an outline never switches lines mid-glide; a glide that finds them
+  // not made draws the rest lines throughout, and so does a glide All at once
+  const GLIDE_BUDGET = 1 << 20, GLIDE_POOL = 4, SV_GLIDE_LINES_MAX = 24;
+  // (a test hook's: the curve's budget, the shape's pool GLIDE_POOL times it; off, the rest lines in every frame; hold,
+  // none made; drawn, the frames' outlines drawn by glide polylines)
   let svGlideBudget = GLIDE_BUDGET, svGlideOff = false, svGlideHold = false, svGlideDrawn = 0;
   // (key -> {res, rec, bend, pts, base, bytes}, or null where the glide draws the shape under no map, oldest first)
   const svGlideLines = new Map();
   const svGlidePicks = new Map();
+  // (a shape's glide, `${s.id}|${j}`, -> the key of the polylines last made for it)
+  const svGlideOwned = new Map();
   let svGlideLinesJob = null;
   // (the key of shape s's polylines for glide j, from planes svPlanes()[j] to [j + 1]: its rest lines (r's keys), the
   // chain and the camera)
@@ -38,14 +40,8 @@
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
   function svGlideBend(s, Fs, j) {
-    const v = S.srcView, hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
-    const win = { x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh };
-    const cost = bendCostOf(shapeStage(s), svPlanes()[j + 1]);
-    const view = Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr }, win, cost);
-    const pool = svGlideBudget === GLIDE_BUDGET ? GLIDE_POOL : 4 * svGlideBudget;
-    return { M: OUTLINE_M, maxCost: svGlideBudget, maxCap: svGlideBudget, maxTotal: pool, maxSing: pool,
-      guard: bendGuard, bent: OUTLINE_BENT, segK: OUTLINE_SEG_K, views: Fs.map(() => view),
-      work: () => Expr.SUM_STAT.work };
+    const b = svPlanes()[j + 1], pool = GLIDE_POOL * svGlideBudget;
+    return lineBend(shapeStage(s), Fs.map(() => b), { v: S.srcView, k: b, budget: svGlideBudget, pool });
   }
   // the next polylines to make: {s, r, j, key} for a glide into or out of the plane the thread rests at, of a shape
   // whose rest lines are refined for it; null when none is left (or the thread is not at rest)
@@ -68,15 +64,23 @@
     return null;
   }
   const svGlideLinesLeft = () => !!svGlideLinesJob || !!svGlideLinesNext();
-  // (keep e under key, the oldest dropped past SV_GLIDE_LINES_MAX with its lines' buffer, except one a motion chose)
-  function svGlideLinesSet(key, e) {
+  // (the polylines kept under key dropped with their lines' buffer)
+  function svGlideLinesDrop(key) {
+    const e = svGlideLines.get(key);
+    svGlideLines.delete(key);
+    if (e && e.res) GLR.destroy(e.res);
+  }
+  // (keep e under key, made for owner (a shape's glide): the ones made for it before are dropped with their lines'
+  // buffer, and so is the oldest past SV_GLIDE_LINES_MAX, except one a motion chose)
+  function svGlideLinesSet(key, e, owner) {
+    const picked = (x) => !!x && [...svGlidePicks.values()].includes(x), was = svGlideOwned.get(owner);
+    if (was !== undefined && was !== key && !picked(svGlideLines.get(was))) svGlideLinesDrop(was);
+    svGlideOwned.set(owner, key);
     svGlideLines.delete(key);
     svGlideLines.set(key, e);
     for (const [k, old] of svGlideLines) {
       if (svGlideLines.size <= SV_GLIDE_LINES_MAX) break;
-      if ([...svGlidePicks.values()].includes(old)) continue;
-      svGlideLines.delete(k);
-      if (old && old.res) GLR.destroy(old.res);
+      if (!picked(old)) svGlideLinesDrop(k);
     }
   }
   // the idle job's share: a glide's polylines made for at most ms (a curve's splits sliced: bendPolysGen yields once
@@ -86,7 +90,7 @@
       const n = svGlideLinesNext();
       if (!n) return false;
       const Fs = svGlideLineMaps(n.s, n.j);
-      if (!Fs) { svGlideLinesSet(n.key, null); return true; }
+      if (!Fs) { svGlideLinesSet(n.key, null, n.s.id + '|' + n.j); return true; }
       // (a curve's polylines together, one budget for them, as at rest: Lines.refine's polylines carry their curve)
       const groups = new Map();
       for (const p of n.r.lpolys) { const k = p.cv || p; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
@@ -114,7 +118,8 @@
     const res = polys.length && pts > base ? GLR.createLines(polys, job.r.lorigin) : null;
     const r = job.r, rec = { lpolys: polys, lineKey: r.lineKey + '|glide' + job.j, open: r.open, arcs: null,
       lorigin: r.lorigin };
-    svGlideLinesSet(job.key, { res, rec, bend: job.tally, pts, base, bytes: res ? res.n * 40 : 0 });
+    const e = { res, rec, bend: job.tally, pts, base, bytes: res ? res.n * 40 : 0 };
+    svGlideLinesSet(job.key, e, job.s.id + '|' + job.j);
     return true;
   }
   // The lines shape s's outline is drawn by in a frame of map map0 on pane (map: its own, svShapeMap's; r: its
@@ -132,22 +137,31 @@
     svGlideDrawn++;
     return { res: e.res, rec: e.rec };
   }
-  // (for the test hook: the glide polylines kept, {key, pts, base, bytes, bend} each, the motion's choices and the
-  // frames' outlines drawn by glide polylines; o: {budget} (null: GLIDE_BUDGET), {off}, {hold}, {drop}: all dropped)
+  // every glide polyline kept, chosen or being made forgotten, their buffers left alone (a restored context, whose
+  // shapes' keys match the lost one's, has none of them)
+  function svGlideLinesForget() {
+    svGlideLines.clear();
+    svGlidePicks.clear();
+    svGlideOwned.clear();
+    svGlideLinesJob = null;
+  }
+  // (for the test hook: the glide polylines kept, {key, pts, base, bytes, bend, live: its buffer of this context} each,
+  // the motion's choices and the frames' outlines drawn by glide polylines; o: {budget} (null: GLIDE_BUDGET), {off},
+  // {hold}, {drop}: all dropped)
   const svGlideLinesHook = (o) => {
     if (o && 'budget' in o) svGlideBudget = o.budget == null ? GLIDE_BUDGET : o.budget;
     if (o && 'off' in o) { svGlideOff = !!o.off; requestRender('L'); }
     if (o && 'hold' in o) svGlideHold = !!o.hold;
     if (o && o.drop) {
       for (const e of svGlideLines.values()) if (e && e.res) GLR.destroy(e.res);
-      svGlideLines.clear(); svGlidePicks.clear(); svGlideLinesJob = null;
+      svGlideLinesForget();
     }
     if (o) svPolesWatch();
     return svGlideLinesNow();
   };
   const svGlideLinesNow = () => ({
-    kept: [...svGlideLines].map(([key, e]) => (e ? { key, pts: e.pts, base: e.base, bytes: e.bytes, bend: e.bend }
-      : { key, none: true })),
+    kept: [...svGlideLines].map(([key, e]) => (e ? { key, pts: e.pts, base: e.base, bytes: e.bytes, bend: e.bend,
+      live: !e.res || GLR.gl.isBuffer(e.res.buf) } : { key, none: true })),
     picks: [...svGlidePicks].map(([key, e]) => ({ key, glide: !!e })), job: !!svGlideLinesJob, left: svGlideLinesLeft(),
     drawn: svGlideDrawn, max: SV_GLIDE_LINES_MAX,
   });

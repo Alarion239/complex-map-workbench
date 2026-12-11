@@ -99,7 +99,7 @@ const pageSrc = require('fs').readFileSync(pagePath, 'utf8');
 const pm = pageSrc.match(/BEND_BUDGET = 1 << (\d+), BEND_CAP = 1 << (\d+), BEND_TOTAL = (\d+);/);
 const BUDGET = pm ? 1 << +pm[1] : NaN, CAP = pm ? 1 << +pm[2] : NaN, TOTAL = pm ? +pm[3] * BUDGET : NaN;
 check('the page\'s budget, cap and pools are read from 03-exact-images.js (maxSing BEND_CAP on its own budget)',
-  !!pm && /const maxSing = own \? BEND_CAP : maxTotal;/.test(pageSrc), pm && pm.slice(1));
+  !!pm && / maxSing = own \? BEND_CAP : maxTotal;/.test(pageSrc), pm && pm.slice(1));
 // (at the page's cap: a cost an evaluation that puts the first pass just past it skips the curve, one just under
 // does not)
 const edge = Math.floor(CAP / pass);
