@@ -37,7 +37,8 @@ const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js')
 const STEPS = [{ type: 'joukowski', params: {}, on: true }, K.MOB, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
 // a pixel apart: its largest channel more than TOL levels from the other frame's; a frame is another's with at most HELD_SHARE of them
 const TOL = 32, HELD_SHARE = 0.005;
-// the largest step between two frames a scrub that follows the thread may make while the tracks are made (x1: 5,778 px, 1.1 %)
+// the largest step between two frames a scrub that follows the thread may make while the tracks are made: it fails a
+// whole-pane swap (99 %) and allows the tracks' own steps (8 px at x1 here)
 const STEP_MAX = 0.02;
 // the LED's words while the view waits for a glide's pole tracks, and when the hairline shows by (its 300 ms, and a frame)
 const POLES_TIP = 'Finding the poles for this glide…', HAIR_MS = 400;

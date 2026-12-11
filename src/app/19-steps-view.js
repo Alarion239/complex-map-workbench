@@ -1194,11 +1194,12 @@
   // glide or a play waits where it is, at the place of its last frame drawn (its start when it has drawn none) with its
   // clock still, judged at the place it was held for (A.held) until that place can be drawn, and then goes on from there
   // in the time it had left; a scrub's frame is the plane before the thread's while its key misses a pole of its tracks
-  // (svKeyShort). No frame between the planes is the carried mesh's, one keyed short of its tracks or the planes' plots
-  // in place of the meshes, and the first one drawn is the glide's own. After it svHoldB is plane b when the glide waits
-  // for the tracks, else 0. Each frame of such a wait makes the tracks for a frame's pole budget, so the wait ends within
-  // a bounded number of frames: a held play or glide asks for frame after frame, with no idle moment between those past
-  // their deadline. It also starts the idle job (svPolesWatch), which makes plane b's tracks first (svPolesLeft).
+  // (svKeyShort). So no frame between the planes is the carried mesh's, one keyed short of its tracks or the planes'
+  // plots in place of the meshes, and the first one drawn is the glide's own. After it svHoldB is plane b when the glide
+  // waits for the tracks, else 0. Each frame of such a wait makes the tracks for a frame's pole budget, so the wait ends
+  // within a bounded number of frames: a held play or glide asks for frame after frame, and where each takes past its
+  // deadline (a software renderer) no idle moment comes between them. Such a wait also starts the idle job
+  // (svPolesWatch), which makes plane b's tracks first (svPolesLeft).
   // holds: whether a frame must wait (svHolds on the plane, svGlobeHolds on the globe)
   // -> the place to draw instead of the thread's, or null (draw the thread's)
   function svLinkHold(holds = svHolds) {
