@@ -139,8 +139,12 @@
   // weights the fade since the last glide frame drew, in order (the test hook's)
   let svHandOff = null, svHand = null, svHandCv = null;
   const svHandAlphas = [];
-  // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
-  const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
+  // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade; on the
+  // Landscape and the globe, also what render3D and the globe read that a user changes mid-fade: the camera, the
+  // heights' mode, scale and level, the sheets' width, the mesh, the material)
+  const svHand3D = () => (lLand() ? [cam.yaw, cam.pitch, cam.dist, cam.tx, cam.ty, cam.tz, S.height, S.lscale, S.unitLevel, S.sheetW, S.meshN, landMaterial()]
+    : lGlobe() ? [camL.yaw, camL.pitch, camL.dist, camL.tx, camL.ty, camL.tz, camL.vyaw, camL.vpitch] : null);
+  const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + JSON.stringify(svHand3D()) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
   // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which
   // let go within 1/8 of a plane snaps onto it, svLetGo)
   const svHandTo = () => (SV.anim ? SV.anim.to : SV.play ? SV.play.to : Math.round(SV.g.target));
@@ -156,7 +160,9 @@
     draw();
     const off = svGliding() && !onPlane;
     if (off) svHandAlphas.length = 0;
-    svHandOff = off && SV.core === 'carry' && svFlatSurf() && lFlat() && !!svGlideRec && svGlideRec.path === 'mesh' ? svHandTo() : null;
+    // (any carry core frame off a plane, whatever its path or surface, but the Stack's and a d/dz step's, svJump's cross-fade)
+    const bt = off ? svBetween() : null, jump = !!bt && !bt.all && SV.surf !== 'land' && isDeriv(bt.b);
+    svHandOff = off && SV.core === 'carry' && !jump && !stackOn() ? svHandTo() : null;
     if (!svHand) return;
     const h = svHand, el = SV.clock ? h.n * SV.clock : now - h.t;
     h.s = Math.min(el / SV_HAND_FADE_MS, h.s + SV_HAND_S_STEP); h.n++;
