@@ -58,14 +58,14 @@ const heldAt = async (x, noClipCov, tag, clipShow = false) => {
   await settled({ max: WAIT, until: `Math.abs(__cmwSvX() - ${x}) < 1e-12 && ${UNHELD} && ${DRAWN}` });
   return (await grab(tag)) && !!(await ev('__cmwLandCarry()'));
 };
-// (in the page: sat(t), the pixels of the kept frame t that show surface; near(S, p), whether pixel p lies within BAND px
-// of a pixel of the other kind; far(A, B, p), whether the kept frames A and B are over EDGE_T apart at p)
+// (in the page: sat(t), the pixels of the kept frame t that show surface; near(S, p), whether pixel p lies within BAND
+// px of a pixel of the other kind; far(A, B, p), whether the kept frames A and B are over EDGE_T apart at p)
 const MASK = `const sat = (t) => { const B = window.__heldPx[t], G = window.__heldPx.rest, S = new Uint8Array(W * H); for (let p = 0, i = 0; p < W * H; p++, i += 4) { const g = 4 * (p - (p % W) + ${BG_X}); S[p] = Math.max(Math.abs(B[i] - G[g]), Math.abs(B[i + 1] - G[g + 1]), Math.abs(B[i + 2] - G[g + 2])) > ${BG_T} ? 1 : 0; } return S; };
   const near = (S, p) => { const x = p % W, y = (p / W) | 0; if (x < ${BAND} || y < ${BAND} || x >= W - ${BAND} || y >= H - ${BAND}) return true; for (let dy = -${BAND}; dy <= ${BAND}; dy++) for (let dx = -${BAND}; dx <= ${BAND}; dx++) if (S[p + dy * W + dx] !== S[p]) return true; return false; };
   const far = (A, B, p) => { const i = 4 * p; return Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${EDGE_T}; };`;
-// on the frame at rest's outline: its pixels, and those over EDGE_T from rest and their mean difference from it, by cover
-// and without; by the box's sides: its pixels and the halo's; away from them: the pixels the two carried frames differ in
-// at all; and whether the two are the same frame
+// on the frame at rest's outline: its pixels, and those over EDGE_T from rest and their mean difference from it, by
+// cover and without; by the box's sides: its pixels and the halo's; away from them: the pixels the two carried frames
+// differ in at all; and whether the two are the same frame
 const READ = `(() => { const K = window.__heldPx, cv = document.getElementById('canvasL'), W = cv.width, H = cv.height; ${MASK}
   const R = K.rest, C = K.cov, N = K.nocov, E = K.edge, SR = sat('rest'), SN = sat('nocov');
   const inside = (S, p) => { if (!S[p]) return false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!S[p + dy * W + dx]) return false; return true; };
