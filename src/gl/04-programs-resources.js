@@ -1725,8 +1725,8 @@ float wabs(vec2 w) {
   // A mesh's carried-colour textures and vertex arrays made before its first draw (the steps view's idle job, for the
   // outer ring's sizes): its map cache's scratch texture (tmpEntry's slot, kept as the carry's) and, for a chain whose
   // cuts the fill draws, its point pass's (fillPoints: both runs' for a cut not clipped), each at the size its draw
-  // asks for; the fragment passes' inputs, at the width their targets have (runPts, runFill: the mesh's and the
-  // template's points, meshTexOf and tplTexOf, and the fill's skip flags, skipTexOf); and the vertex arrays of its map
+  // asks for; the fragment passes' inputs (runPts, runFill): the mesh's points and the fill's skip flags at the width
+  // their targets have (meshTexOf, skipTexOf), and the template's points (tplTexOf); and the vertex arrays of its map
   // cache's pass, its point pass and its draw (meshTFVAO, fillPtsVAO, meshVAO) with the cells skip leaves out (none
   // without it), so that draw creates none of them
   function carryReserve(res, L, skip) {
