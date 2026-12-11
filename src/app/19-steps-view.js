@@ -2320,7 +2320,7 @@
       if (!outlineShown(s, !col)) continue;
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
-      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn()); continue; }
+      if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use', maskKey: svMaskKey(pane, x) } : {}), undefined, undefined, svCoarseOn()); continue; }
       const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane), M = o ? outlineM(map, o.rec, pane) : 0;
       if (!M) continue;
       const dash = openDash(o.rec, map);

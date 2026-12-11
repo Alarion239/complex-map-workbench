@@ -16,9 +16,18 @@
   function coarseCold() { for (const e of progs.values()) { e.warmHalf = false; e.warmHalfWanted = false; } }
   // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one
   function coarseUniforms(P, st, staged, cmake) {
-    const reads = st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
+    const km = st.coarse === 'use' && staged && st.coarseFrom ? maskOf(st.coarseFrom) : null;
+    const reads = !!km || (st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh);
     u1i(P, 'uCoarse', cmake ? 1 : reads ? 2 : 0);
     u1i(P, 'uCoarseM', reads ? 5 : 0);
+    if (km) {
+      // (the frame's pixel p over the half frame's point p / 2, whose texel is (p / 2) hw / km.fw: the frame's fraction of
+      // p, times fw / (2 km.fw), and the share hw / tw of the kept texture that the mask fills)
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, km.tex);
+      u2f(P, 'uCoarseSz', fw / (2 * km.fw) * km.hw / km.tw, fh / (2 * km.fh) * km.hh / km.th);
+      maskReads++;
+      return;
+    }
     if (!reads) return;
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
     u2f(P, 'uCoarseSz', coarseOf.hw / halfW, coarseOf.hh / halfH);
@@ -44,6 +53,41 @@
     if (scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...prevSc); }
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
+  }
+  // ---- a band's coarse mask kept for the stroke over a full frame (#3487) ----
+  // At a device pixel ratio of 2 or more the steps view draws a pulled-back region's band in its half-resolution frame, and the
+  // stroke of the same shape, on the plane the glide reaches, over the full frame (svOutlines). st.coarseKeep (a key) on a 'make'
+  // keeps that mask: the half target's texels the mask fills and one more row and column (the cleared texels the gate's taps read
+  // past its edge), copied into a texture of their own, with the half frame's size. st.coarseFrom (the key) on a 'use' of the
+  // full frame, twice the half frame's size each way (rounded up), reads it in place of the last mask made, so that stroke makes
+  // none. The masks kept are a frame's: a new frame (begin, not kept on) drops them, and so do a resize (GLR.bandWalkFree) and
+  // a lost context; at most MASK_KEEP at once. maskKeeps, maskReads: the masks kept and read (tests)
+  const MASK_KEEP = 8, maskKept = new Map();
+  let maskKeeps = 0, maskReads = 0;
+  // the mask just made (the half target bound, hw x hh texels of a frame fw x fh) kept as key's
+  function maskKeep(key, hw, hh, fw, fh) {
+    if (!maskKept.has(key) && maskKept.size >= MASK_KEEP) return;
+    const tw = Math.min(hw + 1, halfW), th = Math.min(hh + 1, halfH), old = maskKept.get(key);
+    const tex = old ? old.tex : gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tw, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const T = gl.TEXTURE_2D;
+    gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(T, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(T, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, tw, th);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    maskKept.set(key, { tex, hw, hh, tw, th, fw, fh });
+    maskKeeps++;
+  }
+  // the mask kept as key for the current frame fw x fh: made in a frame of half its size, rounded up; else null
+  function maskOf(key) {
+    const k = maskKept.get(key);
+    return k && k.fw === Math.ceil(fw / 2) && k.fh === Math.ceil(fh / 2) ? k : null;
+  }
+  // the masks dropped (del false: forgotten with a lost context)
+  function maskFree(del = true) {
+    if (del) for (const k of maskKept.values()) gl.deleteTexture(k.tex);
+    maskKept.clear();
   }
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
