@@ -247,6 +247,9 @@ const HomRange = (function <T>(factory: () => T): T {
   // ---- the arrows' glide: the place goes from its start to its end by the cubic ease in and out of v, the share of the
   // glide's time gone (svFrame)
   const ease3 = (v) => (v < 0.5 ? 4 * v * v * v : 1 - Math.pow(-2 * v + 2, 3) / 2);
+  // ease3inv(e): the share of the glide's time at which the ease reaches e in [0, 1] (ease3's inverse), so a frame's
+  // place read back as the glide's clock
+  const ease3inv = (e) => (e < 0.5 ? Math.cbrt(e / 4) : 1 - Math.cbrt(2 - 2 * e) / 2);
   // ---- the render-ahead frames' schedule (#1339): the places a motion shows, fixed when it starts, one every dt ms of its
   // ms (the display's frame time): x_k = from + (to - from) e(v_k), v_k = min(1, k dt / ms), k = 0 … N, N = ceil(ms / dt),
   // e the arrows' ease (eased) or v itself (Play's linear motion), so x_0 = from and x_N = to. aheadIndex(el, dt, N): the
@@ -293,6 +296,6 @@ const HomRange = (function <T>(factory: () => T): T {
     return { h, c, speeds: sp, L };
   }
   const aheadIndex = (el, dt, N) => Math.max(0, Math.min(N, Math.floor(el / dt)));
-  return { make, glider, ease3, aheadPlaces, aheadIndex, paceWarp };
+  return { make, glider, ease3, ease3inv, aheadPlaces, aheadIndex, paceWarp };
 });
 export { HomRange, HomRange as 'module.exports' };
