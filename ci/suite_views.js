@@ -286,6 +286,7 @@ const VIEWS = {
   'steps_glide_fixq_cmd.js': steps(),
   'steps_glide_fixq_quarter_cmd.js': steps(),
   'steps_pre_ahead_cmd.js': steps(),
+  'steps_fix_cancel_cmd.js': steps(),
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),

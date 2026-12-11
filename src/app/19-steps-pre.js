@@ -199,7 +199,7 @@
     return true;
   }
   const svPreShape = (b) => Object.assign({}, SV_PRE, { id: [SV_PRE.id, b.x0, b.x1, b.y0, b.y1, b.lp ? svPreLpId(b.lp) : ''].join('|'), pre: true, box: b, lp: b.lp || null });
-  const svPreGPU = (x) => (x.lp ? svPreLpGPU(x) : shapeGPU(x, { base: SV_PRE_BASE * svMeshScale, lines: false, win: x.box }));
+  const svPreGPU = (x) => (x.lp ? svPreLpGPU(x) : shapeGPU(x, { base: SV_PRE_BASE * svMeshScale, lines: false, win: x.box, quietFix: true }));
   // the preimage grids a frame draws (svCarryRegions'): those of the glide's twentieth made and built. One not made is asked
   // of the idle job (svPreWant), the frame drawn without it
   function svPreFor(pane, src, frame = {}) {

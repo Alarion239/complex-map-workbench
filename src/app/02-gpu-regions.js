@@ -221,7 +221,9 @@
         r.skey = sk;
         r.fadeBox = null;
         r.meshRes = mesh && mesh.tri.length && GLR.ok ? GLR.createMesh(Region.meshInstances(mesh)) : null;
-        scheduleFix();
+        // (o.quietFix, the steps view's pre grids: their builds ahead of the frame leave the running fix-up be; one the
+        // steps view's fix-up already refines restarts it, and a new one joins it through svWantFix, when a frame draws it)
+        if (!(o && o.quietFix && svPreQuiet) || svFixTargets(s)) scheduleFix();
       }
       // a hold of another geometry is shown only while the shape's live fix-up runs
       if (r.hold && r.hold.skey !== sk && !liveOn(s, r)) dropHold(r);
@@ -454,7 +456,7 @@
       if (ps) ps.fixSlices = (ps.fixSlices || 0) + 1;
       await yieldNow();
       while (fixBusy() && token === fixJob.token) await yieldNow(60);
-      if (token !== fixJob.token) return null;
+      if (token !== fixJob.token) { if (ps) ps.fixCancels = (ps.fixCancels || 0) + 1; return null; }
     }
   }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
@@ -676,6 +678,10 @@
   // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
   // change; 0: none)
   let svFixWant = null;
+  // whether the steps view's fix-up refines shape s now (its target list's ids); svPreQuiet, a test hook's: false
+  // restarts the fix-up on every pre grid's build, as each build did before (__cmwSteps({ preFixQuiet }))
+  const svFixTargets = (s) => !!(svFixWant && svFixWant.shapes.some((x) => x.id === s.id));
+  let svPreQuiet = true;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
   // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
@@ -730,9 +736,12 @@
         // the other plane may already have refined this mesh for the same map (after adding a step, the left
         // plane shows the stage the right one just refined)
         const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed && (f.res.tolKey || 0) === (tg.tol || 0));
+        const mk = r.meshKey;
         const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed, tg.tolV || null);
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
+        // (a mesh rebuilt while its fix-up ran: the pieces are the old mesh's, so none is installed and the job starts again)
+        if (r.meshKey !== mk) { scheduleFix(); return; }
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);
         requestRender(tg.pane || tg.role);
