@@ -145,11 +145,12 @@ async function stepsScene(B, base, run) {
   await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
-// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
+// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job (__cmwJobsBusy: read, never set; a build
+// without it reads none)
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
   for (;;) {
-    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwBusy === "function" ? !!__cmwBusy() : false }))()');
+    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwJobsBusy === "function" ? !!__cmwJobsBusy() : false }))()');
     if ((st.quiet > 800 && !st.busy) || Date.now() - t0 > maxMs) return;
     await sleep(100);
   }
