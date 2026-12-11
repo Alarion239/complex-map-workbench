@@ -679,7 +679,7 @@
   // change; 0: none)
   let svFixWant = null;
   // whether the steps view's fix-up refines shape s now (its target list's ids); svPreQuiet, a test hook's: false
-  // restarts the fix-up on every pre grid's build, as each build did before (__cmwSteps({ preFixQuiet }))
+  // restarts the fix-up on every pre grid's build (__cmwSteps({ preFixQuiet }))
   const svFixTargets = (s) => !!(svFixWant && svFixWant.shapes.some((x) => x.id === s.id));
   let svPreQuiet = true;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;

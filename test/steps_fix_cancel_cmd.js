@@ -11,8 +11,9 @@
 //   LATE_K x that time plus LATE_MS (on llvmpipe the time to fixed swings by about 800 ms between runs alike);
 // - ζ at s 240 and Γ at s 60: the held frame's pixels once fixed the same both ways;
 // - every fix-up target's installed fix-up is its current mesh's (__cmwSvFixKeys), also after the meshes are rebuilt
-//   while the fix-up runs (__cmwSteps({ meshScale: 2 }) RESCALE_MS after the hold), and that frame's pixels the same as
-//   a page held at meshScale 2 from the start.
+//   while the fix-up runs (__cmwSteps({ meshScale: 2 }) RESCALE_MS after the hold, the fix-up not yet in then:
+//   !__cmwSvFixed(), and the rebuild restarting it: more restarts than the hold alone makes), and that frame's pixels
+//   the same as a page held at meshScale 2 from the start.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -30,14 +31,14 @@ const held = async (steps, s, o) => {
   await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ preFixQuiet: ${o.quiet !== false}${o.scale ? `, meshScale: ${o.scale}` : ''} }); __cmwSteps({ go: 0, now: true, surf: 'plane', scope: 'all', T: 0 }); 1`);
   await settled({ max: 120000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvFixed()' });
   const r = await ev(`(async () => { globalThis.__svPathStats = {}; const t0 = performance.now(); __cmwSteps({ x: 0.5 });
-    let rescaled = false, at = null, seen = null; const end = t0 + 150000;
+    let rescaled = false, at = null, seen = null, running = null; const end = t0 + 150000;
     while (performance.now() < end) {
       await new Promise((r) => setTimeout(r, 20));
-      if (${!!o.rescale} && !rescaled && performance.now() - t0 > ${RESCALE_MS}) { rescaled = true; __cmwSteps({ meshScale: 2 }); }
+      if (${!!o.rescale} && !rescaled && performance.now() - t0 > ${RESCALE_MS}) { rescaled = true; running = !__cmwSvFixed(); __cmwSteps({ meshScale: 2 }); }
       if (seen == null && (rescaled || !${!!o.rescale}) && __cmwSvFixKeys().some((k) => k.id === '__svAll' && k.current)) seen = Math.round(performance.now() - t0);
       if ((rescaled || !${!!o.rescale}) && __cmwSteps().ready.ready && !!__cmwSteps().glide && GLR.pendingLinks === 0 && __cmwSvFixed()) { at = Math.round(performance.now() - t0); break; }
     }
-    return { at, seen, cancels: globalThis.__svPathStats.fixCancels || 0, keys: __cmwSvFixKeys() }; })()`, 200000);
+    return { at, seen, running, cancels: globalThis.__svPathStats.fixCancels || 0, keys: __cmwSvFixKeys() }; })()`, 200000);
   await ev(`(async () => { const raf = () => new Promise((r) => requestAnimationFrame(() => r())); __cmwHideStrokes(true); await raf(); await raf(); return 1; })()`, 60000);
   const rc = JSON.parse(await ev(`JSON.stringify((() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; })())`));
   return Object.assign(r, { px: await img(rc) });
@@ -67,8 +68,10 @@ for (const [name, steps] of [['Γ', GAMMA], ['Γ(z)^6', GAMMA6]]) {
 // the meshes rebuilt while the fix-up runs
 {
   const q = await held(ZETA, 240, { rescale: true }), fresh = await held(ZETA, 240, { scale: 2 });
-  info['ζ s 240, meshScale 2 mid-job'] = { at: q.at, cancels: q.cancels, targets: q.keys.length, differ: differ(q.px, fresh.px), freshAt: fresh.at };
+  info['ζ s 240, meshScale 2 mid-job'] = { at: q.at, running: q.running, cancels: q.cancels, targets: q.keys.length, differ: differ(q.px, fresh.px), freshAt: fresh.at };
   ok('ζ s 240 rebuilt mid-job: fixed', q.at != null, info['ζ s 240, meshScale 2 mid-job']);
+  ok('ζ s 240 rebuilt mid-job: the fix-up was still running at the rebuild', q.running === true, info['ζ s 240, meshScale 2 mid-job']);
+  ok('ζ s 240 rebuilt mid-job: the rebuild restarted the fix-up', q.cancels > info['ζ s 240'].cancels, info['ζ s 240, meshScale 2 mid-job']);
   ok('ζ s 240 rebuilt mid-job: every target has its current mesh\'s fix-up', current(q.keys), q.keys);
   ok('ζ s 240 rebuilt mid-job: the same pixels as a page held at meshScale 2', info['ζ s 240, meshScale 2 mid-job'].differ === 0, info['ζ s 240, meshScale 2 mid-job']);
 }
