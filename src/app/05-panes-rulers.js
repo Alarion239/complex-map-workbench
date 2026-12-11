@@ -93,11 +93,12 @@
     if (!GLR.drawGrid || !GLR.ok) Axes.draw(pane, TH, { unitCircle: S.unit, labels: false });
   }
   // the left plane: the steps view draws it through svDrawPlane, which draws the planes at rest with drawLeft; on the Stack,
-  // svDrawPlane draws its floor (stackDrawPlane)
+  // svDrawPlane draws its floor (stackDrawPlane). Either goes through svHandOver: a carried glide's last frame fades over
+  // the plane it ends on, and a fade the Stack's frame takes over from ends there (its key names the surface)
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
@@ -114,8 +115,7 @@
       if (hasTargets() && GLR.ok) { const cap = $t('Target preimages show on the Plane and the Sphere'); paneCaption(pane, cap); paneSay(pane, 'land', cap); }
       return;
     }
-    // X Sphere: this plane on the Riemann sphere, with its shapes or (Phase) the phase portrait (orbit only; drawing on
-    // the globes is P3b)
+    // X Sphere: this plane on the Riemann sphere, with its shapes or (Phase) the phase portrait
     if (lGlobe()) {
       cutHandlesL = [];
       let info = null;
@@ -166,7 +166,7 @@
       if (sp && sp.textContent !== txt) sp.textContent = txt;
     }
     Construct.syncChip();
-    // P3b: the globes take drawing (panels.md 9). What still draws nothing says so: the landscape, a planar-centred
+    // The globes take drawing (panels.md 9). What still draws nothing says so: the landscape, a planar-centred
     // tool on a globe (Annulus, Sector, Polar grid: 'Draw in Plane')
     const sc = $('sphereChipL');
     if (sc) {
@@ -254,7 +254,7 @@
     if (intPop && !lLand()) drawIntHighlight(paneL, projL);
     // the preimages of the hovered point w
     if (hov.w && hov.list && !lLand()) drawHoverPreimages(paneL, projL);
-    // the globe's handles, polygon vertices and snap ring (P3b)
+    // the globe's handles, polygon vertices and snap ring
     if (lGlobe() && globeEdit('L')) drawGlobeEdit('L');
     if (!sphL) drawRulers(paneL, true);
   }
@@ -439,11 +439,20 @@
   // to date says nothing, and a state that comes and goes within the wait is not said
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
+  // The tip of a GPU error without the driver's log: the GPU-error sentence's words before and after the log, in the page's language
+  function ledCause(tip) {
+    const [pre, post] = $t('The GPU could not compile this chain ({err}).', { err: '\u0000' }).split('\u0000');
+    if (!tip.startsWith(pre) || !tip.endsWith(post) || tip.length < pre.length + post.length) return tip;
+    return pre.replace(/\s*\($/, '') + post.replace(/^\)/, '');
+  }
   function ledSay(state, tip) {
-    // (what is said again is a different state, or a different error: busy is one state whatever its tip)
-    const key = state === 'err' ? 'err|' + tip : state;
+    // (what is said again is a different state, or a different error: busy is one state whatever its tip. A GPU error is said as its
+    // cause, without the driver's own log, whose line numbers change with the program that failed; the pane's note and the LED's tip
+    // keep the log)
+    const said = state === 'err' ? ledCause(tip) : tip;
+    const key = state === 'err' ? 'err|' + said : state;
     const same = !!ledNow.L && ledNow.L.key === key;
-    ledNow.L = { key, tip };
+    ledNow.L = { key, tip: said };
     if (same) return;
     clearTimeout(ledSayT);
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
@@ -485,9 +494,11 @@
   function reptTip(prog) {
     return prog && prog.total ? $tn('Drawing the exact picture… ({k}\u00a0of\u00a0{n} tile)', 'Drawing the exact picture… ({k}\u00a0of\u00a0{n} tiles)', prog.total, { k: prog.done, n: prog.total }) : $t('Drawing the exact picture…');
   }
+  // whether a background job of the panes runs: the tiling's fix-ups, the lines, the SphereMesh jobs (what the LEDs show)
+  const jobsBusy = () => !!(fixJob.running || lineJob.running || sm.running);
   function updateLeds() {
     const errStep = S.steps.findIndex((st, i) => st.on !== false && built[i] && built[i].error);
-    const busy = fixJob.running || !!lineJob.running || sm.running;
+    const busy = jobsBusy();
     // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
     // until the frame that draws the final picture
     const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
@@ -506,7 +517,8 @@
     const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
     // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
     // (its LED also reports a step that fails to build, and a frame's own error, a program that failed to compile: it holds as long as the pane says it)
-    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || ''; if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
+    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || '';
+    if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
   }
   // the colour plot's grid: the major grid and the axes in white over the colours, in 2D over the pane's frame (the
   // steps view's frames between planes draw it too, so a glide's frames look like the plane's)
@@ -655,11 +667,10 @@
     const hw = geo(A.x1 - A.x0, B.x1 - B.x0) / 2, hh = geo(A.y1 - A.y0, B.y1 - B.y0) / 2;
     return { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
   }
-  function render3D(pane, carry) {
-    pane.noteBox = null;   // (no note drawn yet in this frame, as renderColor's)
-    pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane);
-    if (!GLR.ok) { noGL(pane); return; }
-    backdrop(pane);
+  function render3D(pane, carry, warm = 0) {
+    if (!warm) { pane.noteBox = null; pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); }   // (no note drawn yet in this frame, as renderColor's)
+    if (!GLR.ok) { if (!warm) noGL(pane); return null; }
+    if (!warm) backdrop(pane);
     const box = carry ? carryBox(carry) : landBox();
     // All sheets (S.sheets, window S.sheetW): the whole covering surface of the focused map instead of its cut
     // principal branch; a single-valued F, as √ then z², draws its principal branch (multiSheet null)
@@ -744,14 +755,14 @@
     const view = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty, tz: geo.center[2], fov: CAM3.fov };
     // (the carried grid: over plane s's block)
     const src = carry ? landBox(carry.vs) : null;
-    const cells = S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256;   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs)) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
     // (a hatched surface says why, as the plane does: glStatusNote)
-    if (mask && mask.unres > 0) hatchNotes.set(pane, mask.refused ? refusedNote() : hatchedNote());
+    if (mask && mask.unres > 0 && !warm) hatchNotes.set(pane, mask.refused ? refusedNote() : hatchedNote());
     GLR.begin(pane.pw, pane.ph);
     // source outlines printed on the floor, in the plane the landscape is built on (stage focus - 1)
     const outlines = [];
@@ -772,8 +783,8 @@
         : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey, cpu });
     }
     const landMap = carry ? carry.hmap : focusMap();
-    const info = GLR.drawLandscape({
-      map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
+    const info = (warm ? GLR.drawLandWarm : GLR.drawLandscape)({
+      map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: warm ? null : landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
       // (the steps view's Opacity: each surface lets the ones behind it show through)
       opacity: svLandOpacity(),
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
@@ -789,6 +800,7 @@
         ...(artMode ? { floor: [1, 1, 1], box: [1, 1, 1], minor: [1, 1, 1], medium: [1, 1, 1], major: [1, 1, 1] } : {}),
       },
     });
+    if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };
@@ -800,7 +812,7 @@
     // leaves it as the screen's last frame set it)
     const standing = !!(info && info.standIn);
     if (!offRender && standing !== !!render3D.standIn) { render3D.standIn = standing; if (S.sheets) { updateFocusUI(); svSync(); } }
-    render3D.carried = info && info.carried ? { rf: info.carriedRf || null, u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, sheetCopies: info.copies ? carry.copies || [] : [], copyPatches: info.copyPatches || 0, copyPatch: info.copyPatch || 1, seamFar: info.seamFar || [], hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
+    render3D.carried = info && info.carried ? { rf: info.carriedRf || null, u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, copyDepth: info.copyDepth ?? null, copyFaint: !!info.copyFaint, sheetCopies: info.copies ? carry.copies || [] : [], copyPatches: info.copyPatches || 0, copyPatch: info.copyPatch || 1, seamFar: info.seamFar || [], hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
     render3D.box = box;
     render3D.floor = info ? { info, box, w: pane.w, h: pane.h } : null;   // (the last frame's floor: tests)
     render3D.mask = info ? mask : null;   // (the last frame's Inside-regions mask: tests)
@@ -1131,8 +1143,7 @@
   // o.stage lifted onto a plain globe with its graticule; otherwise the globe carries the phase portrait of the
   // focused map and the shapes are outlined. o.hom: the steps view's glide, its map and F (below). o.plane: the equatorial plane with the projection ray
   // of o.probeW; without it the probe is a dot on the globe. o.carried: the steps view's carried colour over the colour
-  // globe (GLR.drawSphere's st.carried), o.carriedCopies the other sheets' under it (its st.carriedCopies; o.sheetCut: drawn
-  // only where the principal sheet is not opaque, drawSphere's st.sheetCut, for the inverse pass's copies too); o.only: a Set of the shapes the globe's regions are drawn for (the rest left out); o.carryRegions: the steps view's carried colour by the inverse pass, the plain
+  // globe (GLR.drawSphere's st.carried), o.carriedCopies the other sheets' under it (its st.carriedCopies); o.only: a Set of the shapes the globe's regions are drawn for (the rest left out); o.carryRegions: the steps view's carried colour by the inverse pass, the plain
   // globe under it (drawSphere's regions, each an inverse record with its carry), or with o.carryBase the colour globe of
   // o.colorMap under it (the arrival plane's rest colour under a glide). Returns the frame's {MVP, eye,
   // carried} (carried: that colour was drawn) or null.
@@ -1261,7 +1272,7 @@
       colors: { plane: TH.planeRGB, gridMajor: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, ink: TH.inkRGB },
       shell: TH.planeRGB, ink: TH.dark ? [0.75, 0.8, 0.88] : [0.25, 0.3, 0.38],
       regions: imageMode ? regions : o.carryRegions || [], maskRegions: o.maskRegions ? regions : null, maskPre: o.maskRegions ? stagePreList(o.stage) : null, maskOver: o.maskRegions && !hideStrokes ? stagePreList(o.stage, true) : null, lines, plane: !!o.plane, probe: o.plane && o.probeW ? { w: o.probeW } : null, pre: o.pre || null,
-      post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null, sheetCut: !!o.sheetCut,
+      post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null,
     });
     // a program that waits for its first draw is warmed at a quiet moment (as drawScene); a deferred preparation draws
     // inverse on the next frame
@@ -1358,7 +1369,7 @@
   // view, in both paints (over the portrait, area fills at half strength)
   const leftPre = () => (hasTargets() ? { map: endMap(), targets: preimageTargets(false), halo: GLR.hexRGB(TH.halo) } : null);
   // what the left globe draws over its picture at rest: the net, the targets pulled back, the probe and a shape draft
-  // drawn on the globe (P3b) over the shapes (sphereView's options)
+  // drawn on the globe over the shapes (sphereView's options)
   const leftGlobeOver = () => ({ net: leftNet(), pre: preAll(leftPre(), false), probeW: probe || null, post: [globeDraftPass('L')] });
   function renderSphereLeft(pane) {
     // the steps view at rest on a plane past the colour plane: the colour carried to it, as the plane shows it (19)

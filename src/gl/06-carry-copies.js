@@ -5,6 +5,16 @@
   // lie at its cells' offset (COPY_OFF: a factor of LAND_PEEL_SLOPE and 32 units, inside LAND_PEEL's margin of uPeelS
   // times fwidth and 5e-7), so where they lie on the principal surface they are one layer with it at every pixel
   const COPY_OFF = [4, 32], COPY_PATCH = 0.5;
+  // the least alpha the fading copies are drawn at, of n copies: under it they are all left out, depth and colour passes
+  // and all. A premultiplied blend moves a channel by at most 255 times its alpha in levels, and copies that overlap
+  // switch off together, so n of them under 1 / (510 n) move a pixel by under half a level
+  const copyAlphaMin = (n) => 1 / (510 * Math.max(1, n));
+  // under this alpha the fading copies are faint: drawn without their depth pass and with their box's grid at half
+  // its points a side. Without the depth pass the stencil lets the first copy drawn at a pixel blend there, not the
+  // nearest, and a coarser grid moves where a copy's edges fall, but a blend at alpha moves a channel by at most 255
+  // alpha levels, here 2 (#3263): above about 2 levels a coarse grid's error, along straight edges, would read as
+  // facets
+  const COPY_FAINT_ALPHA = 2 / 255;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last
