@@ -488,8 +488,8 @@
     // midpoint test at depth 5 (view-independent: the mesh and the map only)
     let trouble = false;
     // (the steps view's fix-up, with the view's box: whether a piece made for the cell being refined reaches across the
-    // view, its images meeting the box with a corner beyond the box widened by its own size, nearView's; the cell then
-    // keeps its coarse cell, below)
+    // view, its images meeting the box with a corner beyond the box widened by its own size, nearView's; the cell's
+    // refinement then stops there and the cell keeps its coarse cell, below)
     let reach = false;
     const reaches = (wa, wb, wc) => inView(wa.re, wa.im, wb.re, wb.im, wc.re, wc.im) && !(nearView(wa) && nearView(wb) && nearView(wc));
     // depth-first subdivision of one bad triangle (up to 4^5 pieces) on an explicit stack, so the time slice is
@@ -506,7 +506,7 @@
           budget--;
           if (Math.hypot(wm.re - (wa.re + wb.re + wc.re) / 3, wm.im - (wa.im + wb.im + wc.im) / 3) <= 0.2 * e) {
             extra.push(ax, ay, bx, by, cx, cy);
-            if (vb && !reach && reaches(wa, wb, wc)) reach = true;
+            if (vb && svFixReach && reaches(wa, wb, wc)) { reach = true; return; }
             continue;
           }
         }
@@ -518,7 +518,7 @@
           trouble = true;
           if (keepFailed) {
             extra.push(ax, ay, bx, by, cx, cy);
-            if (vb && !reach && ok(wa.re, wa.im) && ok(wb.re, wb.im) && ok(wc.re, wc.im) && reaches(wa, wb, wc)) reach = true;
+            if (vb && svFixReach && ok(wa.re, wa.im) && ok(wb.re, wb.im) && ok(wc.re, wc.im) && reaches(wa, wb, wc)) { reach = true; return; }
           }
           continue;
         }
@@ -652,15 +652,17 @@
       }
       if (bad) {
         flags[t] = 1;
-        if (budget > 0) {
+        // In the steps view's fix-up (the view's box), a bad cell with a corner without a finite image, or one whose
+        // pieces reach across the view, keeps its coarse cell and none of its pieces: on a map of high degree (a
+        // recurrence's iterate) those pieces are slivers over the whole view, drawn at a cost of seconds a frame, and
+        // they are no closer to the map than the coarse cell. The first is not refined at all, the second only until
+        // its first such piece (#3404; svFixReach: a test hook's to turn off)
+        if (vb && svFixReach && nfin < 3) flags[t] = 0;
+        else if (budget > 0) {
           const n0 = extra.length;
           reach = false;
           yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
-          // In the steps view's fix-up (the view's box), a bad cell with a corner without a finite image, or one whose
-          // pieces reach across the view, keeps its coarse cell and none of its pieces: on a map of high degree (a
-          // recurrence's iterate) those pieces are slivers over the whole view, drawn at a cost of seconds a frame,
-          // and they are no closer to the map than the coarse cell (#3404; svFixReach: a test hook's to turn off)
-          if (vb && svFixReach && (nfin < 3 || reach)) { extra.length = n0; flags[t] = 0; }
+          if (reach) { extra.length = n0; flags[t] = 0; }
         } else flags[t] = 0;
       }
       if (due()) { yield; t0 = performance.now(); }
