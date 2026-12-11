@@ -29,6 +29,11 @@ const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const DIST = path.resolve(opt('dist', path.join(ROOT, 'dist')));
 const ROUNDS = Math.max(1, +opt('rounds', '2') || 1);
 const OUT = path.resolve(opt('out', path.join(ROOT, '.ci', 'first_visit.json')));
+// --strip: the big programs' comments and unreached functions taken out in flight (tools/glsl_strip.js: the most a smaller source could
+// save). --pair: each round runs the plain passes and the stripped ones, the order swapping round by round, and ends with the cold
+// medians side by side.
+const PAIR = argv.includes('--pair');
+let STRIP = argv.includes('--strip');
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const START_MS = 180000, GLIDE_MS = 600000;
 
@@ -94,7 +99,7 @@ const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Mat
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
 
 async function pass(base, profile, label) {
-  const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+  const B = await launch({ cache: profile, inject: STRIP ? INJECT + require('./glsl_strip.js').inject() : INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
   const r = { label };
   try {
     const prof = async (on) => { if (on) { await B.send('Profiler.enable'); await B.send('Profiler.setSamplingInterval', { interval: 500 }); await B.send('Profiler.start'); return null; } return selfTimes((await B.send('Profiler.stop')).profile); };
@@ -146,10 +151,15 @@ async function pass(base, profile, label) {
   try {
     for (let i = 0; i < ROUNDS; i++) {
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
+      let profileV = profile;
       process.env.MESA_SHADER_CACHE_DIR = path.join(profile, 'mesa');
-      for (const side of ['cold', 'warm']) {
+      const variants = PAIR ? (i % 2 ? ['strip', 'plain'] : ['plain', 'strip']) : [STRIP ? 'strip' : 'plain'];
+      for (const variant of variants) for (const side of ['cold', 'warm']) {
+        STRIP = variant === 'strip';
         if (side === 'cold' && CLEAR_METAL) clearMetal();
-        const r = await pass(base, profile, `${side} ${i + 1}`);
+        // (a variant's warm pass reuses its cold pass's profile; the other variant starts from a fresh one)
+        if (PAIR && side === 'cold') { profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-')); process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa'); }
+        const r = await pass(base, profileV, `${PAIR || STRIP ? variant + ' ' : ''}${side} ${i + 1}`);
         res.push(r);
         const s = r.start, g = r.glide, mk = s.marks;
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
@@ -159,6 +169,13 @@ async function pass(base, profile, label) {
       }
     }
   } finally { server.close(); }
+  if (PAIR) {
+    const med = (a) => { a = a.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
+    for (const side of ['cold', 'warm']) {
+      const line = ['plain', 'strip'].map((v) => { const rs = res.filter((r) => r.label.startsWith(`${v} ${side} `)); return `${v}: first picture ${med(rs.map((r) => r.start.marks.firstLDrawn))}, Play ready ${med(rs.map((r) => r.start.marks.gauge))} (n ${rs.length})`; });
+      console.log(`[first_visit] ${side} medians, ms: ${line.join(' | ')}`);
+    }
+  }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(res, null, 1));
   console.log(`[first_visit] wrote ${OUT}`);

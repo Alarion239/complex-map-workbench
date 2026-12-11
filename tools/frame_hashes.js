@@ -11,7 +11,7 @@
 //   masked    "Strip to disc" (2), Inside regions
 // Each frame is read until --equal (10) reads in a row, --every (200) ms apart, agree; a frame that never settles is recorded unsettled.
 //
-//   node tools/frame_hashes.js [--dist DIR] [--scenes a,b] [--sizes desk,phone] [--png DIR] [--equal N] [--every MS] [--out FILE]     the hashes, as JSON (default .ci/frame_hashes.json)
+//   node tools/frame_hashes.js [--dist DIR] [--scenes a,b] [--sizes desk,phone] [--strip] [--png DIR] [--equal N] [--every MS] [--out FILE]     the hashes, as JSON (default .ci/frame_hashes.json)
 //   node tools/frame_hashes.js --compare A.json B.json                                          each row equal or different; exit 1 on a difference
 // Run it on a build of the base and one of the head, on the same machine with the same renderer (the pass prints the renderer): the
 // hashes are the renderer's bits, so two renderers' differ.
@@ -32,6 +32,7 @@ const SCENES = {
 const SIZES = { desk: { w: 1440, h: 900, dpr: 1 }, phone: { w: 390, h: 844, dpr: 2 } };
 const READY_MS = 180000, STILL_TRIES = 120;
 const PNG = opt('png', '');
+const STRIP = argv.includes('--strip');   // (the big programs with their comments and unreached functions taken out, tools/glsl_strip.js: the hashes must not move)
 const EQUAL = +opt('equal', '10'), EVERY = +opt('every', '200');
 const RDY = '__cmwSvFixed() && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
 
@@ -65,7 +66,7 @@ const sizes = (opt('sizes', 'desk,phone')).split(',');
   try {
     for (const size of sizes) for (const scene of scenes) {
       const S = SCENES[scene], Z = SIZES[size];
-      const B = await launch({ width: Z.w, height: Z.h, dpr: Z.dpr });
+      const B = await launch({ width: Z.w, height: Z.h, dpr: Z.dpr, inject: STRIP ? require('./glsl_strip.js').inject() : undefined });
       const hash = async () => {
         await B.ev(`window.__h = null; (async () => { const c = document.getElementById('canvasL'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; const h = await crypto.subtle.digest('SHA-256', d); window.__h = [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join(''); })(); 1`);
         return B.until('window.__h', 120000, 50);
