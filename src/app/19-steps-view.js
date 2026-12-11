@@ -571,18 +571,12 @@
   // step it crosses); not with All sheets, whose surfaces are the carry's own, nor under Inside regions (plane b shows the principal's image)
   function svLandCopies(g, carry) {
     const sheets = !S.sheets && !carry.plain && !isDeriv(g.b) && svColoured(g.b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
-    // (the seams first: drawLandscape draws the opaque copies in this order, then the principal surface over them, then
-    // the translucent ones. band: the cut's angle when a seam may draw a band about it alone (svSeamCut), else null;
-    // seam: a seam, its cuts turned. alpha: the copies and seams fade in, none at plane a and whole from u = SV_FADE_END,
-    // so the frame leaves plane a as parked and has plane b's sheets before it parks; the late ones (svSheetWins' W.late:
-    // a log's sheets past the "sheets ±" choice, with their seams) are not drawn while svLateFade is 0 and fade in by
-    // it; late and offs (a seam's, its sheet's): for the tests; the principal sheet's seam (the first) is its
-    // own surface and stays opaque. An All-at-once span draws no seams: its cut on the carry's source plane is a curve,
-    // which no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut (#3234), so
-    // the slit along the cut's image stays. SV.glideFade: a test's fixed alpha, for both)
+    // (the copies and their seams, svCopiesOf: band, the cut's angle when a seam may draw a band about it alone
+    // (svSeamCut), else null. An All-at-once span draws no seams: its cut on the carry's source plane is a curve, which
+    // no band (svSeamCut) fits, and a seam over the whole box draws another sheet past its turned cut (#3234), so the
+    // slit along the cut's image stays)
     const band = svSeamCut(g.b, carry.s), seams = sheets.length && !g.all && SV.glideSeams !== 0 ? svGlideSeams(g.a, g.b, carry.s, landBox(carry.vb || carry.vs)) : [];
-    const fade = SV.glideFade != null ? SV.glideFade : smoothstep(0, SV_FADE_END, g.u), late = SV.glideFade != null ? SV.glideFade : svLateFade(g.u), on = (v) => !v || !v.late || late > 0, a = (v) => (v && v.late ? late : fade);
-    carry.copies = [...seams.map((v, n) => [v, sheets[n - 1]]).filter(([, w]) => on(w)).map(([v, w]) => ({ draw: (f) => svOnSheets(v, f), band, seam: true, alpha: w ? a(w) : 1, offs: w ? w.offs : null, late: !!(w && w.late) })), ...sheets.filter(on).map((v) => ({ draw: (f) => svOnSheets(v, f), band: null, seam: false, alpha: a(v), offs: v.offs, late: !!v.late }))];
+    carry.copies = svCopiesOf(seams, sheets, band, g.u);
     return carry;
   }
   // the carry the Landscape draws now (render3D's), undefined for a plane's own relief at rest
@@ -1835,15 +1829,16 @@
       const bs = Funcs.applyRepeats(steps, steps.map((st) => Funcs.build(st)));
       return { offs, steps, built: bs, sig: chainSig.map((g) => `${g}|${tag}`), gl: null };
     };
-    // (a combo whose values match the chain's or a kept copy's is not kept, nor one not late once SV_GLIDE_SHEETS_MAX − 1
-    // are (svSheetWins' W.cap); the GPU chain is built for the kept ones)
+    // (a combo whose values match the chain's or a kept copy's is not kept, nor one W.full has no room for; the GPU chain
+    // is built for the kept ones)
     const seen = [valsOf(S.steps, built)], list = [];
     for (const offs of combos) {
-      if (list.length >= W.cap) break;
-      const late = offs.some((o, i) => radix[i].late(o)); if (!late && list.filter((w) => !w.late).length >= SV_GLIDE_SHEETS_MAX - 1) continue;
+      const late = offs.some((o, i) => radix[i].late(o));
+      if (W.full(list, late)) continue;
       const v = variant(offs, `sheet${list.length + 1}`, false), vals = valsOf(v.steps, v.built);
       if (seen.some((w) => sheetValsSame(w, vals))) continue;
-      seen.push(vals); list.push(Object.assign(v, { late }));
+      seen.push(vals);
+      list.push(Object.assign(v, { late }));
     }
     // (the GPU chains, the chain's own first: a copy changes only a step's params.k and takes the chain's uniform slots, so
     // a chain the build refuses (GLChain.build throws over the slot cap; rebuild() reported it) has no copies, and the
