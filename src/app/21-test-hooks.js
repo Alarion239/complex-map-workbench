@@ -1114,7 +1114,8 @@
   // passes since, each {u: the glide's place, N: its grid's points a side, polar: a patch's}, grids: the last frame's
   // refined grids, {name: {cells: refined, maxL: the largest level along x or y, drop: the levels the budget took off every
   // cell (rfPlan), want: the levels asked for, with their counts}}, held: the GL bytes the carried grids' refinement
-  // holds (GLR.carryRfBytes), split: the refined grids' splits read (carrySplitWant's)}. reset: a new trace
+  // holds (GLR.carryRfBytes), split: the refined grids' splits read (carrySplitWant's), splitLive: their GL objects held,
+  // {n, dead: of a lost context}}. reset: a new trace
   window.__cmwLandRf = (reset = false) => {
     const rs = GLR.carryRfStats;
     if (reset) rs.trace = [];
@@ -1124,7 +1125,7 @@
       for (const v of lv) if (v) { cells++; maxL = Math.max(maxL, v & 7, v >> 3); }
       return [name, { cells, maxL, drop, want }];
     }));
-    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes(), split: Object.assign({}, rs.split) };
+    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes(), split: Object.assign({}, rs.split), splitLive: rs.splitLive ? rs.splitLive() : null };
   };
   // TEST-HOOK
 

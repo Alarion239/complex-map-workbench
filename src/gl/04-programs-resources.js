@@ -1483,7 +1483,8 @@ float wabs(vec2 w) {
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.disable(gl.RASTERIZER_DISCARD);
-    gl.bindVertexArray(null); if (!tex) return;
+    gl.bindVertexArray(null);
+    if (!tex) return;
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, scratch);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);

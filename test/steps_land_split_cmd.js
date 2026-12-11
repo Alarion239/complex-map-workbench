@@ -10,6 +10,10 @@
 //   draw), and with the split off (GLR._lw.noSplit) none does;
 // - held, after an orbit (the camera turned while held, the frame refined again) and parked at the same place: the left
 //   pane's pixels with the split are those with it off (FNV-1a over canvasL's RGBA);
+// in the first scene, around a lost and restored context (WEBGL_lose_context):
+// - control: before it, the splits' GL objects (index patterns, vertex array, lists) are held, all of the context;
+// - after it, and the frame held at another place, none held is of the lost context (a split drawn with them would leave
+//   its cells out), and the pixels with the split are those without it;
 // and once, over both scenes: no read of the split waits for the GPU: every fence wait in the split's task has timeout
 // 0, and each read follows a wait that found its fence signalled.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
@@ -19,7 +23,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = 0.5, YAW = 0.35;
 const SCENES = [
-  { tag: 'z² then z + 0.5', shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
+  { tag: 'z² then z + 0.5', restore: true, shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
     steps: [{ on: true, type: 'pown', params: { n: 2 } }, { on: true, type: 'add', params: { c: '0.5' } }], srcView: { cx: 0, cy: 0, s: 52 }, odd: false },
   { tag: '√ then log', shapes: [],
     steps: [{ on: true, type: 'root', params: { n: 2, cut: 180 } }, { on: true, type: 'log', params: { cut: 180, k: 0 } }], srcView: { cx: 0, cy: 0, s: 75 }, odd: true },
@@ -95,6 +99,20 @@ try {
     same(`${sc.tag}, parked`, info[sc.tag + ': parked'] = await redraws(sc, '__cmwSteps({ x: __cmwSteps().x })'));
     const f = await ev('({ waits: __lsp.waits, reads: __lsp.reads })');
     fence.waits.push(...f.waits); fence.reads.push(...f.reads);
+    if (sc.restore) {
+      const before = info[sc.tag + ': GL objects before the loss'] = await ev('__cmwLandRf().splitLive');
+      ok(`${sc.tag}: before a lost context, the splits' GL objects are held, all of the context (control)`, !!before && before.n > 0 && before.dead === 0, before);
+      await ev('(window.__lspLose = GLR.gl.getExtension("WEBGL_lose_context"), __lspLose.loseContext(), 1)');
+      await settled({ max: 10000, only: true, until: '!GLR.ok' });
+      await ev('(__lspLose.restoreContext(), 1)');
+      await settled({ max: 120000, panes: false, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+      await ev(`__cmwSteps({ x: ${U + 0.05} }); 1`);
+      await splitDone();
+      const again = info[sc.tag + ': restored'] = await redraws(sc, `__cmwSteps({ x: ${U + 0.05} })`);
+      again.live = await ev('__cmwLandRf().splitLive');
+      ok(`${sc.tag}, after a lost and restored context: no split GL object held is of the lost context`, !!again.live && again.live.dead === 0, again);
+      same(`${sc.tag}, after a lost and restored context`, again);
+    }
   }
   const w = info.fence = fence;
   ok('no read of the split waits for the GPU: its fence waits have timeout 0, and each read follows a signalled one', w.reads.length > 0 && w.waits.every((t) => t === 0) && w.reads.every((x) => x === 1), w);

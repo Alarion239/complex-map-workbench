@@ -163,7 +163,7 @@
       let split = !!(o.sp && o.sp.parts && o.sp.key === o.rkey);
       // TEST-HOOK (dropped from the published page by build.py)
       // (test/steps_land_split_cmd.js, tools/land_split_held.js) api._lw.noSplit: every refined cell drawn one instance a
-      // triangle, as with no split
+      // triangle, as with no split (and no split made for a refinement built meanwhile, carrySplitWant)
       if (api._lw && api._lw.noSplit) split = false;
       // TEST-HOOK
       if (split) drawSplit(Pc, o); else drawGroups(Pc, o.rf.groups);
@@ -173,8 +173,8 @@
   }
   // A refined grid's split (o.sp): its cells sorted into the clean, none of whose triangles the refined draw leaves out
   // (rfCut), and the others. Its pass (landCarrySplit, CARRY_SPLIT_VS) runs after the frame that built the refinement, in
-  // a task of its own, and is read back fenced, polled with timeout 0 (carrySplitStep), so that frame and any frame before
-  // the read draw every cell one instance a triangle (drawGroups) and none waits for it. Once read, every redraw of that
+  // idle tasks, one grid's each, and is read back fenced, polled with timeout 0 (carrySplitStep), so that frame and any
+  // frame before the read draw every cell one instance a triangle (drawGroups) and none waits for it. Once read, every redraw of that
   // refinement (an orbit, a zoom: lim and step are the carried state's, which the refinement's key holds) draws a group's
   // clean cells with shared vertices, one instance a cell over the level's index pattern (uRef 2, splitIndex), and its
   // others one instance a triangle (uRef 3), each cell from the split's list (o.sp.tex, uSl: each group's clean cells, then
@@ -183,13 +183,42 @@
   // carryRfStats.split: the splits read and the CPU ms of the last one's lists (the tests' __cmwLandRf)
   DEFS.landCarrySplit = { chain: false, vs: () => CARRY_SPLIT_VS(), fs: () => TF_FS, tf: true };
   carryRfStats.split = { made: 0, ms: 0, cells: 0, dirty: 0 };
-  let splitT = 0, splitVao = null;
+  // (splitT: the next step asked for, {idle, id}: an idle task's, which runs a grid's pass, or a timer's, which reads)
+  let splitT = null, splitVao = null;
+  const SPLIT_IDLE_MS = 500;   // (an idle task's latest start, as the page may not idle)
   const splitIdx = new Map();
+  function splitLater(idle) {
+    if (splitT || typeof setTimeout !== 'function') return;
+    splitT = idle && typeof requestIdleCallback === 'function' ? { idle: true, id: requestIdleCallback(carrySplitStep, { timeout: SPLIT_IDLE_MS }) } : { idle: false, id: setTimeout(carrySplitStep, idle ? 0 : 24) };
+  }
+  function splitCancel() {
+    if (splitT && splitT.idle) cancelIdleCallback(splitT.id); else if (splitT) clearTimeout(splitT.id);
+    splitT = null;
+  }
   function carrySplitWant(o, lim, step) {
     splitFree(o);
     if (!o.rf.groups.length || o.rf.groups.length > CARRY_SPLIT_GROUPS) return;
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (api._lw && api._lw.noSplit) return;
+    // TEST-HOOK
     o.sp = { key: o.rkey, lim, step, parts: null };
-    if (!splitT && typeof setTimeout === 'function') splitT = setTimeout(carrySplitStep, 0);
+    splitLater(true);
+  }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_land_split_cmd.js) the splits' GL objects held (the index patterns, the vertex array, the grids' lists):
+  // {n, dead: those not of the current context}
+  carryRfStats.splitLive = () => {
+    const live = [...splitIdx.values()].map((b) => gl.isBuffer(b)).concat(splitVao ? [gl.isVertexArray(splitVao)] : []);
+    for (const o of [landC, ...landPP]) if (o && o.sp && o.sp.tex) live.push(gl.isTexture(o.sp.tex));
+    return { n: live.length, dead: live.filter((x) => !x).length };
+  };
+  // TEST-HOOK
+  // A restored context (webglcontextrestored): the splits' GL objects went with the lost one, so they are forgotten, not
+  // deleted, and a grid's next refinement makes its split again
+  function carrySplitRestore() {
+    splitCancel();
+    splitIdx.clear(); splitVao = null;
+    for (const o of [landC, ...landPP]) if (o) o.sp = null;
   }
   // (with the grid's other refinement objects, rfFree)
   function splitFree(o) {
@@ -199,18 +228,26 @@
     if (o.sp.rbFence) gl.deleteSync(o.sp.rbFence);
     o.sp = null;
   }
+  // (one grid's pass a step, so that an input just after a refined frame waits behind one grid's at most; the reads of
+  // those passed, polled)
   function carrySplitStep() {
-    splitT = 0;
+    splitT = null;
     if (!gl || lost) return;
-    let more = false;
+    let passed = false, toPass = false, toRead = false;
     for (const o of [landC, ...landPP]) {
       const sp = o && o.sp;
       if (!sp || sp.parts || sp.key !== o.rkey || !o.rf || !o.rfTex) continue;
-      if (!sp.rbFence) splitPass(o, sp);
-      else if (lvTake(sp)) { splitMake(o, sp); continue; }
-      more = true;
+      if (sp.rbFence) {
+        if (lvTake(sp)) splitMake(o, sp); else toRead = true;
+      } else if (passed) toPass = true;
+      else {
+        // (no fence after it: its program still links)
+        splitPass(o, sp);
+        passed = true;
+        if (sp.rbFence) toRead = true; else toPass = true;
+      }
     }
-    if (more) splitT = setTimeout(carrySplitStep, 24);
+    if (toPass) splitLater(true); else if (toRead) splitLater(false);
   }
   // (none while its program links, in the background, started here and not in a frame: it is looked at again)
   function splitPass(o, sp) {
