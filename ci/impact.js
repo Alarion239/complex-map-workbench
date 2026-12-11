@@ -88,6 +88,7 @@ const MAP = [
   ['src/app/19-steps-pre.js', ui('views', 'desktop', 'phone', 'layout')],                           // the preimage grids of the frames between planes, past clipWin, a part of the steps view
   ['src/app/19-steps-prelp.js', ui('views', 'desktop', 'phone', 'layout')],                         // the preimage grids beside a singular point of the frame's map, log-polar about it
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
+  ['src/app/19-steps-glidelines.js', ui('views', 'desktop', 'phone', 'layout')],                    // a glide's frames' outlines, refined for the glide's maps, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
