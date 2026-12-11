@@ -5,13 +5,19 @@
 // more than any tolerance, so the work is counted, not timed: the glide's clock is fixed (__cmwSteps({ clock: CLOCK }):
 // the same frames at the same places on any machine), render-ahead is held live (ahead cost 1: no probe, no frames drawn
 // ahead), the colour layer is held at full resolution (half: false, not the frame governor's choice, #2386) and the
-// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's). Per scene of tools/glide_perf.js (SCENES), over REPS measured glides 0 -> last -> 0 after a warm pair,
+// background jobs are held during the measured glides (holdJobs, warmInv off: they are idle work, not the frame's); the
+// warm glides and the measured ones each start once the steps view's idle job has ended with no work left (what it
+// makes ahead for the glides is made before them, on any machine). Per scene of tools/glide_perf.js (SCENES), over REPS
+// measured glides 0 -> last -> 0 after a warm pair,
 // the frames on the move are counted with tools/glide_kit.js's WORK:
 //   frames         the frames on the move (the fixed clock's; a steps-view scene's must equal its entry's exactly)
 //   draws          WebGL draws per frame: the median (draws50) and the mean (draws)
 //   verts, mpx     vertices drawn (count x instances) and the megapixels the draws' viewports cover, per frame (mean)
 //   full           draws per frame that cover the whole drawing buffer (a full-screen pass each)
 //   uni            uniform calls per frame
+//   gp             getParameter reads per frame that go to the GPU process (a synchronous wait each; the names Chrome
+//                  answers in the page, tools/glide_kit.js's PAGE_SIDE_PARAMS, and the timer poll's GPU_DISJOINT_EXT,
+//                  read as often as timing results arrive, are not counted); an entry without it is 0
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
@@ -44,9 +50,11 @@ const ROOT = path.resolve(__dirname, '..');
 const BASELINE = process.env.CMW_GLIDE_BASELINE || path.join(__dirname, 'glide_baseline.json');   // (the env: test/t_glide_ratchet.js)
 const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
-// a steps-view scene's gated metrics besides uni and the passes
+// how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
+const IDLE_MS = 600000;
+// a steps-view scene's gated metrics besides uni, gp and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
-const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass\'s calls and draws per frame); it only goes down';
+const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, and each GLR pass\'s calls and draws per frame); it only goes down';
 
 // the means' rounding: PLACES decimals, so one count more in a scene of up to 10,000 frames still shows (1/144 per frame
 // is 0.0069); an entry made before places were recorded has 2
@@ -61,7 +69,7 @@ const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim(
 function summarize(frames) {
   const n = frames.length, mean = (f) => (n ? round(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
   const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
-  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), pass: {}, passDraws: {} };
+  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), gp: mean((x) => x.gp || 0), pass: {}, passDraws: {} };
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
   for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
   return m;
@@ -69,7 +77,7 @@ function summarize(frames) {
 
 // a scene's gated metrics (a pass: when it makes a draw)
 function keysOf(m) {
-  return [...METRICS, 'uni', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
+  return [...METRICS, 'uni', 'gp', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
@@ -188,13 +196,17 @@ async function measure(o) {
         // ignores)
         await B.ev(`__cmwSteps({ ahead: { cost: 1 }, clock: ${CLOCK}, half: false }), 1`);
         await P.settle(B);
+        // (the steps view's idle job ended with no work left, started where it has some, as a frame of the view would
+        // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
+        // the ready gauge does not wait for) is made before the warm glides, and what the warm glides left to it before
+        // the measured ones, not inside them on a machine that gave it less time; a job that has not ended after IDLE_MS
+        // fails the scene)
+        const idleEnded = (when) => B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250).catch(() => { throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when}`); });
+        await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
         await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
-        // (the idle job's work done before the jobs are held: a glide's twentieth fix-ups are made one after another and a
-        // glide draws only those made, so its counts would depend on how many had been; done: the job idle and the count of
-        // fix-ups unchanged for 3 s; a build without the hooks: no wait)
-        await B.until('(() => { const f = window.__cmwSvIdle, q = window.__cmwSvFixQ; if (!f) return true; const i = f(), k = q ? q().keys : 0, r = window.__rk; if (i.busy || i.mesh || !r || r.k !== k) { window.__rk = { k, t: performance.now() }; return false; } return performance.now() - r.t > 3000; })()', 240000, 250).catch(() => {});
+        await idleEnded('before the measured glides');
         // (the jobs held for the measured glides; the Play gate, which would wait for them, off: the chain is ready)
         await B.ev('__cmwSteps({ holdJobs: true, warmInv: false, gate: false }), 1');
         await P.settle(B);
@@ -205,7 +217,7 @@ async function measure(o) {
         await B.ev('__cmwSteps({ holdJobs: false, warmInv: true, gate: true }), 1');
         res.scenes[key] = summarize(frames);
         const m = res.scenes[key];
-        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}, GPU-process reads ${m.gp}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {
         res.scenes[key] = { error: String(e).slice(0, 300) };
         console.log(`${key}: ERROR ${String(e).slice(0, 300)}`);

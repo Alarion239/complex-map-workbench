@@ -54,7 +54,9 @@
 //                            for the GPU inside the frame (a readback, a synchronous query; which calls wait depends on the browser)
 //                            counts in cpu, so read their sum as the frame's cost and gpu as what was left at its end
 //   gl/frame                 draws, uniform calls, buffer and texture uploads (KB), readPixels (the sync's included), getError,
-//                            framebuffer binds, programs used, fence waits, per frame
+//                            getParameter (the reads that go to the GPU process / every read: tools/glide_kit.js's
+//                            PAGE_SIDE_PARAMS; dj: the timer poll's GPU_DISJOINT_EXT reads), framebuffer binds, programs
+//                            used, fence waits, per frame
 // Scenes (each a saved page, opened in the steps view):
 //   poly   z², then z + 0.2·z̄ (no inverse plan: carried meshes), a disc         rat    (z² − 1)/(z² + 1), a disc
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
@@ -146,11 +148,12 @@ async function stepsScene(B, base, run) {
   await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
-// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
+// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job (__cmwJobsBusy: read, never set; a build
+// without it reads none)
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
   for (;;) {
-    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwBusy === "function" ? !!__cmwBusy() : false }))()');
+    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwJobsBusy === "function" ? !!__cmwJobsBusy() : false }))()');
     if ((st.quiet > 800 && !st.busy) || Date.now() - t0 > maxMs) return;
     await sleep(100);
   }
@@ -241,7 +244,7 @@ async function main() {
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
-        console.log(`${LABEL} ${key}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} fbs ${glPer.checkFramebufferStatus} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
+        console.log(`${LABEL} ${key}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
       } catch (e) {
         out[key] = { error: String(e).slice(0, 300) };
         console.log(`${LABEL} ${key}: ERROR ${String(e).slice(0, 300)}`);

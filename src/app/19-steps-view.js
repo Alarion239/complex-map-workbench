@@ -48,7 +48,7 @@
   SV.span = null;   // the planes a glide crosses as one homotopy (All at once): {x0, x1, stepT?}, indices into svPlanes() and the steps' own times (svStepTSplit); null: plane by plane
   SV.play = null;   // play along the thread (#438): {from, to, start, t0, ms, held, drawn, label} a glide (held, drawn: svLinkHold's; label: the words of a crossing not yet drawn, svMotionDrawn), or {slide, start, end, timer} one plane at a time
   SV.hold = null;   // a hold in the middle of a play, shown on ▶ after SV_GATE_SHOW_MS (svHoldWait): {btn, A (the play), t0, timer, shown, keep, fill, gauge (the ring's fill: the share of svHoldLeft gone), left0, ending (the full ring stands two animation frames)}
-  SV.offscreen = 0;   // > 0 while an export draws a plane or a glide frame off-screen (svAtPlane, svGlideArt): the page is not written
+  SV.offscreen = 0;   // > 0 while an export draws a plane or a glide frame off-screen (svAtPlane, svGlideArt; moved by svOffscreen): the page is not written
   // the planes: z and the stage after each active step
   // (#437: a step shown alone narrows the thread to the plane before it and its own. So index 0 is not always z: while a step is
   // shown alone the list starts at its input plane. Code that needs z asks for stage 0, not svPlanes()[0])
@@ -333,7 +333,7 @@
     svPause(false);
     svKeepView();
     SV.span = null;
-    if (now || svReduced() || svNoGlide()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
+    if (svNoGlide() || now || svReduced()) { SV.anim = null; SV.g.set(i); svArrive(); svNoGlideSay(now); return; }
     SV.g.max = P.length - 1;
     const from = SV.g.x;
     if (Math.abs(i - from) < SV_REST_U) { SV.anim = null; SV.g.set(i); svArrive(); return; }
@@ -371,7 +371,7 @@
     const visit = (k, x) => { SV.span = null; SV.g.set(x); SV.i = k; svApply(); };
     const t0 = performance.now();
     // (the counter goes up just before the try whose finally takes it down: a throw in either visit cannot leave it up)
-    SV.offscreen++;
+    svOffscreen(1);
     try {
       if (!stay) {
         if (keep.play && keep.play.slide) clearTimeout(keep.play.timer);
@@ -381,12 +381,12 @@
       }
       return await draw();
     } finally {
-      if (stay) SV.offscreen--;
+      if (stay) svOffscreen(-1);
       else {
         const held = performance.now() - t0;
         for (const A of [keep.play, keep.anim]) if (A && A.t0 != null) A.t0 += held;
         SV.play = keep.play; SV.anim = keep.anim;
-        try { visit(keep.i, keep.x); } finally { SV.offscreen--; }
+        try { visit(keep.i, keep.x); } finally { svOffscreen(-1); }
         Object.assign(V.left, keep.view); SV.span = keep.span; SV.at = keep.at;
         if (keep.play && keep.play.slide) keep.play.timer = setTimeout(() => svSlide(false), svSlideMs());
         requestRender('L');
@@ -1061,10 +1061,9 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (Everywhere asks for the front one of all of H_t's points over w. A homotopy inverted by Newton finds them all only
-    // when its step's own exact ops seed walks back from t = 1 (InvOps.opNewt's back); without them it finds two, so
-    // that frame keeps the carried mesh)
-    if (u != null && list.includes(SV_ALL) && paths.some(invUnseeded)) { why.r = 'Everywhere under a Newton inverse with neither seeds nor every root'; return null; }
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere and across an
+    // All-at-once span: glideMeshWhy)
+    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
@@ -1693,7 +1692,7 @@
       svCarryStrip(pane, map, b, key, carry, tail);
       return true;
     };
-    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
+    const layered = layers ? GLR.carryLayers(a, drawAll, ties ? svTieBand() : null, ties || 0, false, svGliding(), svGlideLeft()) : ties ? GLR.carryResolve(svTieBand(), drawAll, ties) : null; if (layered !== null && GLR.carryLayerState().fading) requestRender('L');
     return (layered === null ? drawAll() : layered) || standIn();
   }
   // A frame of the plane between two planes (or at rest on a plane past the colour plane, where it is u = 0): the
@@ -3313,13 +3312,13 @@
     if (SV.own) { SV.own = false; SV.sig = svSigNow(); }
     svWantFocus();
   }
-  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy
-  // maps' (mode 1) and the carried colour's pre-mapped mesh, and its GPU programs; at start-up, when the chain changes
-  // and when the thread arrives at another plane (the glides of that plane, svPrestartInv)
+  // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
+  // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
+  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
   function svPrestart() {
     try {
       if (!GLR.ok) return;
-      if (GLR.prestartModes) GLR.prestartModes([1]);
+      if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
       // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
       // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
@@ -3659,7 +3658,7 @@
     svKeepView();
     SV.anim = null; SV.g.set(x); SV.g.max = P.length - 1;
     draft = null; probe = null;
-    if (svReduced() || svNoGlide()) {
+    if (svNoGlide() || svReduced()) {
       SV.g.set(Math.round(from));
       SV.play = { slide: true, start, end, timer: 0, steps: S.steps };
       svSlide(true);

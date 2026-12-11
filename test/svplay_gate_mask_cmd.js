@@ -42,6 +42,10 @@ async function section(T) {
   info[tag + ' wait'] = w;
   // the press waits behind the gate while the mask links: no glide moves
   ok(`${tag}: a press made while the mask links waits behind the gate, and the glide has not moved`, w.gating && w.x === 0 && !w.anim && w.w.moved === 0, w);
+  // (only the mask's link is left, a part with nothing counted inside it: the ring shows the unknown state, not a share nearly done)
+  const ring = await ev('(() => { const b = document.querySelector(".sv-next"); return { wait: b.dataset.wait, desc: b.getAttribute("aria-description"), fill: b.style.getPropertyValue("--wait") }; })()');
+  info[tag + ' ring'] = ring;
+  ok(`${tag}: while only the mask's link remains, the ring is the unknown state, with no percentage`, ring.wait === 'unknown' && !/%/.test(ring.desc || ''), ring);
   // linked: the glide starts and arrives
   await ev('(GLR.holdInverse(false), 1)');
   const arrived = await settled({ max: 60000, only: true, until: '!__cmwSteps().gating && !__cmwSteps().moving && __cmwSteps().i === 1' });
@@ -79,6 +83,9 @@ async function playCase(tag, steps, shapes) {
   const w = await ev('({ w: window.__w, play: __cmwSteps().play, gating: __cmwSteps().gating, x: __cmwSteps().x })');
   info[tag] = w;
   ok(`${tag}: a Play made while the mask links waits behind the gate for it, its first landing drawing it`, w.gating && w.w.played === 0 && w.play === null, w);
+  const ring = await ev('(() => { const b = document.querySelector(".sv-play"); return { wait: b.dataset.wait, desc: b.getAttribute("aria-description"), fill: b.style.getPropertyValue("--wait") }; })()');
+  info[tag + ' ring'] = ring;
+  ok(`${tag}: while only the mask's link remains, the ring is the unknown state, with no percentage`, ring.wait === 'unknown' && !/%/.test(ring.desc || ''), ring);
   await ev('(GLR.holdInverse(false), 1)');
 }
 const D1 = { id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true };

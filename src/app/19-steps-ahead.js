@@ -185,6 +185,14 @@
     else if (R.n >= R.N) { R.state = 'done'; R.t1 = performance.now(); R.cv = null; svAheadFeed(R); }
     return R.state === 'fill';
   }
+  // SV.offscreen up (d 1) or down (d -1), about a frame drawn off-screen (svAheadVisit, svAtPlane, svGlideArt): on the way
+  // up from 0 the carried colour's peel state is kept and on the way back down to 0 put back (GLR.carryPeelSave,
+  // carryPeelRestore), so the frames drawn off-screen leave the screen's next frame to fade its layers on from its own last one
+  let svPeelKept = null;
+  function svOffscreen(d) {
+    if (d > 0 && SV.offscreen++ === 0 && GLR.carryPeelSave) svPeelKept = GLR.carryPeelSave();
+    if (d < 0 && --SV.offscreen === 0 && svPeelKept) { GLR.carryPeelRestore(svPeelKept); svPeelKept = null; }
+  }
   // draw() run as the screen draws motion M at k·AHEAD_DT ms, at place x: a copy of the motion record at that time is the
   // motion (so the frame is a glide's, with the glide's light points, and svLinkHold and svMotionDrawn write to the copy),
   // under SV.offscreen. Everything the frame writes is put back, the pane's pending frame (dirty.L) and renderAsks too, so a
@@ -193,7 +201,7 @@
     const keep = { x: SV.g.x, span: SV.span, anim: SV.anim, play: SV.play, mf: mfDrawn, cm: cutMarksL, ch: cutHandlesL, rec: svGlideRec, rest: svRestRec, held: svHeldOn, hb: svHoldB, dirty: dirty.L, asks: renderAsks };
     const A = { from: M.from, to: M.to, ms: M.ms, warp: M.warp, t0: 0, el: 0, held: null, drawn: null };
     svSetElapsed(A, k * AHEAD_DT);
-    SV.offscreen++;
+    svOffscreen(1);
     try {
       SV.anim = A; SV.play = null; SV.span = M.span; SV.g.set(x);
       mfDrawn = null; cutMarksL = []; svGlideRec = null; svRestRec = null; svHeldOn = null; svCarryPreOff = 0;
@@ -202,7 +210,7 @@
       SV.anim = keep.anim; SV.play = keep.play; SV.span = keep.span; SV.g.set(keep.x);
       mfDrawn = keep.mf; cutMarksL = keep.cm; cutHandlesL = keep.ch; svGlideRec = keep.rec; svRestRec = keep.rest; svHeldOn = keep.held; svHoldB = keep.hb;
       dirty.L = keep.dirty; renderAsks = keep.asks;
-      SV.offscreen--;
+      svOffscreen(-1);
     }
   }
   // frame k of R drawn off-screen (svAheadVisit) into R's scratch canvas through a proxy of the left pane, its labels
