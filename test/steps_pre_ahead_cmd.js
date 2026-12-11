@@ -1,6 +1,9 @@
 // A glide's ahead grids (#3449): the boxes of its twentieths, which the idle job makes (svPreAhead) for the carried meshes' frames.
 // ζ alone, coloured from w1, Everywhere, the Plane, srcView s 60: its 21 twentieths' boxes made, which the page reports
 // (__cmwSvPre().memo).
+// - a heavy chain is deferred by the count of evaluations, the same wherever it runs: with the bound set to 1,000 evaluations
+//   (a test hook's) every twentieth is past it, 21 are deferred with or without a stall, and all 21 are made at the end, from where
+//   they stopped, with none left waiting;
 // - a stall in one slice (a test hook's: the slice of a twentieth's boxes held 300 ms once, as a collection pause or a busy thread
 //   would) does not cost the glide its ahead grids: the twentieths made again, all 21 are made. A twentieth is judged by the
 //   evaluations of the map it costs, which a stall does not change.
@@ -38,4 +41,16 @@ ok('the twentieths\' boxes are made once the idle job has run', info.before >= T
 await ev(`(__cmwSteps({ pre: { stall: 300, again: true } }), 1)`);
 info.afterStall = await made();
 ok(`a stall of 300 ms in one slice: the ${TWENTIETHS} twentieths' boxes are still made`, info.afterStall >= TWENTIETHS, info.afterStall);
+// (a heavy chain: the bound 1,000 evaluations, a twentieth costs more than 8,000)
+const heavy = async (stall) => {
+  await ev(`(__cmwSteps({ pre: { evals: 1000, stall: ${stall}, again: true } }), 1)`);
+  const n = await made();
+  return Object.assign({ made: n }, await ev('__cmwSvPre()'));
+};
+info.heavy = await heavy(0);
+info.heavyStall = await heavy(300);
+for (const [tag, r] of [['heavy', info.heavy], ['heavy, with a stall', info.heavyStall]]) {
+  ok(`${tag}: every twentieth is deferred by its count`, r.deferred === TWENTIETHS, r);
+  ok(`${tag}: all ${TWENTIETHS} are made at the end and none is left waiting`, r.made >= TWENTIETHS && r.late === 0, r);
+}
 return { pass: fails.length === 0, fails, info };
