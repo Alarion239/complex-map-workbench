@@ -901,7 +901,8 @@
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
     // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
-    // noClipCov: the carried draws keep or drop a fragment at the box's sides, not drawn by its cover (steps_land_clip_edge) }
+    // noClipCov: the carried draws keep or drop a fragment at the box's sides, not drawn by its cover, and clipShow: they
+    // draw magenta where a fragment's cover by the box is under 1, else black (steps_land_clip_edge) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1044,13 +1045,14 @@
     // draws the same surface
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
-    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 0 a fragment kept or dropped,
-    // in the peeled layers' passes, the depth passes and the fading copies; over one sheet (st.carry.cover 'blend', no
-    // copies), 1 its cover scaling the premultiplied colour, BLEND on for the relief at opacity 1, and 2 its cover scaling
-    // the alpha in the blended front pass over the layers; where the surface lies over itself ('cover'), 3 its cover as
-    // alpha to coverage at opacity 1, then the same grids' depth-only pass setting alpha 1 on the samples they covered
-    // (depth EQUAL: landCarryZ writes landCarry's depth to the ulp), as the canvas is premultiplied. A test's
-    // _lw.noClipCov: 0 throughout)
+    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1,
+    // where a fragment's cover by the box is its alpha and alpha to coverage draws it in that share of the pixel's
+    // samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; then the same grids'
+    // depth-only pass (landCarryZ, which writes landCarry's depth to the ulp, so depth EQUAL finds those samples) sets
+    // their alpha to 1, as the canvas is premultiplied. 0, a fragment kept or dropped, in the passes that blend (the
+    // front surface over the peeled layers at opacity below 1, the fading copies: a blended edge over a part of the
+    // surface drawn after it would leave the background showing), the peeled layers' own and the depth passes. A
+    // test's _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
     let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
@@ -1175,18 +1177,15 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
-        const cov = dbg.noClipCov ? null : st.carry.cover === 'blend' && !copies.length ? 'blend' : 'cover';
-        const Pa = lay === LAY0 && cov === 'cover' ? getProg('landCarryZ', cur, true) : null;
-        clipCov = cov === 'blend' ? (lay === LAY0 ? 1 : lay.front ? 2 : 0) : Pa ? 3 : 0;
-        if (clipCov === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-        if (clipCov === 3) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        const Pa = lay === LAY0 && !dbg.noClipCov && !dbg.clipShow ? getProg('landCarryZ', cur, true) : null;
+        clipCov = dbg.clipShow ? 2 : Pa ? 1 : 0;
+        if (Pa) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
-        if (clipCov === 1) gl.disable(gl.BLEND);
-        if (clipCov === 3) {
+        if (Pa) {
           gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
           const ka = kitOf(Pa);
           gl.depthFunc(gl.EQUAL); gl.depthMask(false);
