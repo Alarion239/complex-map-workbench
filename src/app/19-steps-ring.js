@@ -1,21 +1,29 @@
   // ---------------- the outer ring's size (a part of the steps view: the frames between planes, svCarryRegions, draw it) ----------------
   // Everywhere, the points the view needs from past the whole plane's mesh (it covers clipWin, about the camera's
   // window): where the map pulls far points into the view (the edge of clipWin lands in it), a coarse annulus about
-  // clipWin's centre, from its inscribed circle out to m times its half-diagonal: the least m of SV_RING_M whose circle
-  // the map sends past the view (a tenth wider), the largest when none does, the least when the map cannot be sampled.
+  // clipWin's centre, from its inscribed circle less SV_RING_IN of the whole plane's cells (svAllCell) out to m times its
+  // half-diagonal: the least m of SV_RING_M whose circle the map sends past the view (a tenth wider), the largest when
+  // none does, the least when the map cannot be sampled.
   // Its cells are coarser than the whole plane's (SV_RING_BASE a side over its box): the map is near the camera's
   // window's own there, and the cells beside a pole, where it is not, are the whole plane's. Where those do not hold the
   // view's points (a circle a whole-plane cell across about the singular point c of plane b's key nearest the window
   // lands in the view, as about a logarithm's branch point), or no ring does (the largest lands in it), a polar annulus
   // in place of the ring (svPolarGPU): about c (else clipWin's centre), out to the least R 2^k about it that lands past
-  // the view and in to the least R 2^-k (without c, clipWin's inscribed circle). Drawn in the same depth
-  // under the same key, its corners over the whole plane's mesh are the same points in the same colour. m is the glide's
+  // the view and in to the least R 2^-k (without c, clipWin's inscribed circle less SV_RING_IN cells). Drawn in the same
+  // depth under the same key, where it overlaps the whole plane's mesh (its corners, and a band SV_RING_IN cells deep
+  // along clipWin's edge, where the inscribed circle would only touch it) it holds the same points in the same colour:
+  // the map bends the chords of the mesh's edge cells, and a ring from the inscribed circle itself would leave the
+  // points between those chords and the edge's image to no mesh where the circle touches the edge (#3378). m is the glide's
   // at its nearest twentieth (svRingSize), kept while the planes, the window, the view and that twentieth stay
   // (svRingSizes): made ahead in idle moments for the glides into and out of the plane the thread is at (svRingAhead),
   // else in the frame. A number: the ring's size; null: none needed; {polar: true, c, k1, k2, ring}: the polar annulus
   // while gliding, the ring of size ring
   // (null: none) parked
-  const SV_RING_M = [1.5, 2, 3, 4], SV_RING_N = 128, SV_RING_BASE = 40;
+  const SV_RING_M = [1.5, 2, 3, 4], SV_RING_N = 128, SV_RING_BASE = 40, SV_RING_IN = 2;
+  // (the whole plane's mesh's base resolution over clipWin (svCarryGPU's), and svAllCell(), the width of its cells there
+  // at most: clipWin's larger side over SV_ALL_BASE, the stretched mesh's cells being no wider)
+  const SV_ALL_BASE = 80;
+  const svAllCell = () => Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / SV_ALL_BASE;
   const SV_RING = { id: '__svRing', kind: 'annulus', c: [0, 0], r1: 1, r2: 2, visible: true };
   // (the sizes kept: SV_RING_Q + 1 a glide; the idle job makes those of every glide while the table is under half its
   // limit, so 400 holds those of a few views or windows; each is a number, and a full table is dropped whole)
@@ -161,15 +169,16 @@
   }
   // the outer ring of size m about clipWin, null for none (a shape of its own for each m: the rings of a glide's sizes
   // keep their meshes, not one rebuilt at each change); a polar size {polar: true, c, k1, k2}: the polar annulus about c from
-  // R 2^-k1 (k1 null: clipWin's inscribed circle) to R 2^k2, R clipWin's half-diagonal (polar: true; sing: about a
-  // singular point, k1 not null)
+  // R 2^-k1 (k1 null: clipWin's inscribed circle less SV_RING_IN cells, as the plain ring's) to R 2^k2, R clipWin's
+  // half-diagonal (polar: true; sing: about a singular point, k1 not null)
   function svRingShape(m) {
     const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
+    const rIn = Math.max(0, Math.min(ax, ay) - SV_RING_IN * svAllCell());
     if (m && m.polar) {
-      const r1 = m.k1 === null ? Math.min(ax, ay) : R * Math.pow(2, -m.k1);
+      const r1 = m.k1 === null ? rIn : R * Math.pow(2, -m.k1);
       return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2) });
     }
-    return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m, c: [cx, cy], r1: Math.min(ax, ay), r2: m * R }) : null;
+    return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m, c: [cx, cy], r1: rIn, r2: m * R }) : null;
   }
   // the plane the frames of glide g (svBetween's) are read on, svCarrySrc's at the colour plane shown: the idle job makes
   // the ring sizes those frames draw (svRingKeys)
