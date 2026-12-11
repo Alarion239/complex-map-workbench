@@ -96,6 +96,7 @@ const VIEWS = {
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
+  'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
@@ -122,6 +123,7 @@ const VIEWS = {
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_handover_cmd.js': steps(),
+  'steps_land_arrive_cmd.js': steps(),
   'steps_glide_first_cmd.js': steps({ pin: true }),
   'steps_tiles_unit_line_cmd.js': steps({ pin: true }),
   'steps_glide_sheets_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -129,6 +131,9 @@ const VIEWS = {
   'steps_glide_hold_standin_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_land_glide_copies_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_copy_depth_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_copy_faint_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_reach_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_sheet_win_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
@@ -313,6 +318,7 @@ const VIEWS = {
   'steps_glide_rim_stroke_cmd.js': steps({ pin: true }),
   'steps_glide_rim_speck_cmd.js': steps({ pin: true }),
   'steps_glide_outline_cost_cmd.js': steps({ pin: true }),
+  'steps_outline_stray_cmd.js': steps({ pin: true }),
   'steps_line_index_cmd.js': steps({ pin: true }),
   'steps_repeat_glide_cmd.js': steps(),
   'newt_member0_cmd.js': steps({ pin: true }),
@@ -513,6 +519,7 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'export_wait_room_cmd.js': steps(),   // (its URLs ask for the steps view)
   'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
   'steps_paths_sphere_cmd.js': steps({ pin: true }),
@@ -540,6 +547,7 @@ const VIEWS = {
   'deform_dirichlet_cmd.js': steps({ pin: true }),
   'land_release_cmd.js': steps({ pin: true }),
   'link_standin_cmd.js': steps({ pin: true }),
+  'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),
   'land_standin_cmd.js': steps({ pin: true }),
   'land_carry_standin_cmd.js': steps({ pin: true }),

@@ -512,25 +512,31 @@ const Inverse = (() => {
     return out;
   }
   // The sheet order. Keys are compared in octaves of the sheet key D. Two keys tie when they differ by at most the tie
-  // band: TIE_D (2^-14 octave) plus the same part of D itself, the float error scale of a key (the GPU's carry a few
-  // 1e-6 of it per unit; the band is ten times that). The front is the candidate with the largest Im z (then the
-  // largest Re z) among all those whose key is within the band of the smallest key: a map symmetric about the window's
-  // centre (z^2 about 0) gives its points equal keys, which float rounding would otherwise order pixel by pixel. The
-  // band hangs off the smallest key, not off a rounding step, so a pair of equal keys is a tie wherever it falls, and
-  // the front of a set does not depend on the order its members are met. The band is a few hundredths of a pixel wide
-  // at a seam, and its edge is a contour of the key difference, parallel to the seam: fixed steps of D staggered the
-  // seam into teeth. Keys beyond the band never compete.
-  const TIE_D = 2 ** -14;
+  // band: ORDER_D (2^-17 octave) plus the same part of D itself. The front is the candidate with the largest Im z (then
+  // the largest Re z) among all those whose key is within the band of the smallest key: a map symmetric about the
+  // window's centre (z^2 about 0) gives its points equal keys, which float rounding would otherwise order pixel by pixel.
+  // The band is the float error of a key ten times over and more: the GPU's keys of a pixel's buffer entries differ from
+  // the float64 keys of the same roots by at most 5.3e-7 (1 + D) (lavapipe, read back as float bits: z^2 about 0, exp at
+  // scales 90 and 25 up to D 1.9, and Joukowski then Cayley then z^5 - 2z + 1 parked at u 0.73 and 0.80; the stored
+  // root's float error, its key's evaluation at most 1.4e-7 (1 + D)), 7.6e-6 (1 + D) the band. It is no wider: where two
+  // sheets' keys cross, the tie rule overrides the key across a strip of the band over the gradient of the key
+  // difference, so a band of 2^-14 swaps the rows about such a crossing whose roots mirror each other in Im z. The band
+  // hangs off the smallest key, not off a rounding step, so a pair of equal keys is a tie wherever it falls, and the
+  // front of a set does not depend on the order its members are met. Its edge is a contour of the key difference,
+  // parallel to the seam: fixed steps of D staggered the seam into teeth. Keys beyond the band never compete. TIE_D
+  // (2^-14 octave), the keep band's floor: the margin of the admission and of the early stops, which keep a candidate
+  // whose key is near the front's.
+  const ORDER_D = 2 ** -17, TIE_D = 2 ** -14;
   // tieBand: the band above. On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the
   // steps view's svGlideTie): the keep band, w octaves wide (TIE_D's elsewhere), keeps the walk going and admits the
   // rotation's partners, and Inverse.orbit(z1, z2, rot) tells them apart: z2 about the rotation's centre [rot[0], rot[1]]
   // at an angle from z1 within rot[3] of a multiple of 2 pi / rot[2] (the order; below 2 none; a point at the centre is
   // no other's partner) and at a distance from it within the factor e^rot[3] of z1's, as a rotation keeps it (the next
   // layer's preimages, at the same angles further out, are none). Inverse.order ties such partners within it
-  const tieBand = (D) => TIE_D * (1 + D), keepBand = (D, w = 0) => Math.max(TIE_D, w) * (1 + D), orbit = (z1, z2, rot) => { if (!rot || !(rot[2] >= 2) || (z1.re === rot[0] && z1.im === rot[1]) || (z2.re === rot[0] && z2.im === rot[1])) return false; const a = Math.atan2((z1.re - rot[0]) * (z2.im - rot[1]) - (z1.im - rot[1]) * (z2.re - rot[0]), (z1.re - rot[0]) * (z2.re - rot[0]) + (z1.im - rot[1]) * (z2.im - rot[1])) * rot[2] / TAU; return Math.abs(a - Math.floor(a + 0.5)) * TAU / rot[2] <= rot[3] && Math.abs(Math.log(Math.hypot(z2.re - rot[0], z2.im - rot[1]) / Math.hypot(z1.re - rot[0], z1.im - rot[1]))) <= rot[3]; };
+  const tieBand = (D) => ORDER_D * (1 + D), keepBand = (D, w = 0) => Math.max(TIE_D, w) * (1 + D), orbit = (z1, z2, rot) => { if (!rot || !(rot[2] >= 2) || (z1.re === rot[0] && z1.im === rot[1]) || (z2.re === rot[0] && z2.im === rot[1])) return false; const a = Math.atan2((z1.re - rot[0]) * (z2.im - rot[1]) - (z1.im - rot[1]) * (z2.re - rot[0]), (z1.re - rot[0]) * (z2.re - rot[0]) + (z1.im - rot[1]) * (z2.im - rot[1])) * rot[2] / TAU; return Math.abs(a - Math.floor(a + 0.5)) * TAU / rot[2] <= rot[3] && Math.abs(Math.log(Math.hypot(z2.re - rot[0], z2.im - rot[1]) / Math.hypot(z1.re - rot[0], z1.im - rot[1]))) <= rot[3]; };
   // the early stops (a side stops when its members' keys provably exceed the front's by more than the margin): the
-  // tie band, and 2^-8 octave more for the error of the lower bounds, which the GPU computes in float; a bound
-  // short by more than the tie band would stop a side whose member comes in front
+  // keep band, and 2^-8 octave more for the error of the lower bounds, which the GPU computes in float; a bound
+  // short by more than the keep band would stop a side whose member comes in front
   // (SAT_T: the front's transmittance below which the early stops may end a side, enumerate's DK, the GPU's IX_SAT_T: half
   // a level)
   const STOP_D = 2 ** -8, SAT_T = 1 / 510;
@@ -557,12 +563,13 @@ const Inverse = (() => {
     }
     return s;
   }
-  // The walk's buffer order: keys in the same step of ln(1 + D) / TIE_D (the tie band is one step wide, in that
+  // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
   // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order.
-  // The pre-mapped meshes' depth (PRE_KEY's rounding step) orders sheets the same way: Inverse.frontByStep(a, b) is it for a pair.
-  const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / TIE_D));
-  const byStep = (a, b) => (dStep(a.D) !== dStep(b.D) ? a.D < b.D : tieBefore(a, b));
+  // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^14 a unit of ln(1 + D)) orders sheets in steps
+  // of ln(1 + D) / TIE_D: Inverse.frontByStep(a, b) is it for a pair.
+  const dStep = (D, d = ORDER_D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / d));
+  const byStep = (a, b, d = ORDER_D) => (dStep(a.D, d) !== dStep(b.D, d) ? a.D < b.D : tieBefore(a, b));
 
   // =====================================================================================================
   // 6. Singular points and pull-backs (SPEC 3.7)
@@ -2262,7 +2269,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: (a, b) => byStep(a, b, TIE_D), order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
