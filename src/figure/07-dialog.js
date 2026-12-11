@@ -133,15 +133,18 @@
     const loupe = h('div', { class: 'xf-loupe', hidden: true });
     const stage = h('div', { class: 'xf-stage' }, h('div', { class: 'xf-bar' }, hint, h('span', { class: 'xf-sp' }), greyBtn, loupeBtn), scroll, loupe);
     const facts = h('div', { class: 'xf-facts', role: 'status' });
-    // (the warnings under the facts: setWarns writes a line again only when its text has changed)
+    // (the warnings under the facts: setWarns writes a line again only when its text has changed. An entry is a text, or
+    // { text, sr: true } for one that is announced and not shown, its sentence being on the page already)
     const warns = h('div', { class: 'xf-warns', role: 'status' });
-    const setWarns = (texts) => {
-      for (const [k, t] of texts.entries()) {
+    const setWarns = (items) => {
+      for (const [k, it] of items.entries()) {
+        const t = typeof it === 'string' ? it : it.text, cls = typeof it === 'string' || !it.sr ? 'xf-warn' : 'xf-warn xf-sr';
         let el = warns.children[k];
-        if (!el) warns.append(el = h('div', { class: 'xf-warn' }));
+        if (!el) warns.append(el = h('div', { class: cls }));
+        if (el.className !== cls) el.className = cls;
         if (el.textContent !== t) el.textContent = t;
       }
-      while (warns.children.length > texts.length) warns.lastChild.remove();
+      while (warns.children.length > items.length) warns.lastChild.remove();
     };
     // the loupe follows a mouse, and a finger or pen pressed on the paper (pointer events: a phone has no hover)
     let loupeT = 0;
@@ -568,7 +571,7 @@
     }
     const rebuild = async () => {
       const my = ++token;
-      st.building = true; scroll.classList.add('busy'); wait.hidden = false;
+      st.building = true; scroll.classList.add('busy'); wait.hidden = false; wait.removeAttribute('aria-hidden');
       wait.textContent = XD.ready() ? $t('Typesetting…') : $t('Preparing formulas…');
       // (once MathJax is in, the line says what the build is doing)
       if (!XD.ready()) XD.whenReady(20000, () => my === token && !closed).then((on) => { if (on && my === token && !wait.hidden) wait.textContent = $t('Typesetting…'); });
@@ -596,7 +599,12 @@
       } catch (e) {
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
         (/MathJax/.test(String(e && e.message)) ? console.warn : console.error)(e);
-        if (my === token) { wait.hidden = false; wait.textContent = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.'); }
+        // (a build that failed has no figure and no words to warn of: its failure shows once, on the wait line, and is announced
+        // once, by the warnings' status region: a screen reader reads that, and not the wait line, which is not a live region)
+        if (my === token) {
+          const fail = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.');
+          setWarns([{ text: fail, sr: true }]); wait.hidden = false; wait.setAttribute('aria-hidden', 'true'); wait.textContent = fail;
+        }
         return;
       } finally { if (my === token) { st.building = false; scroll.classList.remove('busy'); } }
       wait.hidden = true;

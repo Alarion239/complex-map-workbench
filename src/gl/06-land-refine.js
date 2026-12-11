@@ -311,7 +311,7 @@
     for (const g of groups) { g.E = e; g.y0 = y; at[g.v] = e; e += g.n; y += rowsOf(g.L[0], g.L[1], g.n); }
     const rows = Math.max(1, Math.ceil(e / 1024));
     const list = new Float32Array(rows * 1024);
-    // (the cells in row-major order, as before: k = 4 j Mq + i; then the ones filled in, dil)
+    // (the cells in row-major order: k = 4 j Mq + i; then the ones filled in, dil)
     for (let q = 0; q < nn; q++) {
       const w = fin[nzV[q]];
       if (!w) continue;
