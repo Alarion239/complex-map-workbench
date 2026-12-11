@@ -14,9 +14,8 @@
 // segment of the real axis through the three poles of 1/(z³ − z), under a short wave (+ 0.01i sin(500z)), broken by
 // the singular points the line pass finds (pieces too short to draw dropped) into at least three pieces, whose first
 // pass fits a budget of SCOPE_BUDGET but its whole pass does not, spends one budget for the curve (capped once, at most
-// one judging past it), not one for each piece; a grid
-// of 26 curves under the same map stops at the shape's total, BEND_TOTAL budgets of GRID_BUDGET, the same work when
-// refined again.
+// one judging past it), not one for each piece; a grid of 26 curves under the same map: those with no singular point
+// by them stop at their pool, BEND_TOTAL budgets of GRID_BUDGET, the same work when refined again.
 // The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
 // axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) takes splits with
 // the check on and none with it off, and meets the bound with it on.
@@ -29,9 +28,9 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const STRAY_PX = 1;
 // (the splits' budget, in elementary evaluations: less than one judging pass over the ×¼ scene's 160 segments takes)
 const CAPPED_COST = 3000;
-// (a budget less than the poles segment's first pass, one the grid's curves each fit but not all 14 together, and the
-// shape's total in budgets, 03-exact-images.js's BEND_TOTAL)
-const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 7000, BEND_TOTAL = 8;
+// (a budget less than the poles segment's first pass, one the grid's curves with no singular point by them cannot
+// all fit together, and the shape's pools in budgets, 03-exact-images.js's BEND_TOTAL)
+const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
@@ -142,8 +141,9 @@ for (const d of DEVICES) {
     const tb = three[0] && three[0].bend;
     ok(`the real axis through the poles of 1/(z³ − z) under a wave, budget ${SCOPE_BUDGET}: the curve, in ≥ 3 pieces, spends one budget`,
       three.length === 1 && three[0].pieces >= 3 && tb.capped === 1 && tb.skipped === 0 && tb.curve >= SCOPE_BUDGET && tb.curve < 1.5 * SCOPE_BUDGET, three);
-    // (the shape's total: a grid's 26 curves stop at BEND_TOTAL budgets, at most one judging past it, the rest left as
-    // sampled and capped, and the same work, the same polylines, when refined again)
+    // (the shape's pools: of a grid's 26 curves, those with no singular point by them stop at BEND_TOTAL budgets, their
+    // cost less the others' (singCost), at most one judging past it, the rest left as sampled, capped or skipped; the
+    // same work, the same polylines, when refined again)
     await open(POLES({ id: 's1', kind: 'cgrid', a: [-1.5, -1.5], b: [1.5, 1.5], n: 12 }), 1);
     await budget(GRID_BUDGET);
     const g1 = await ev(LINES);
@@ -153,8 +153,9 @@ for (const d of DEVICES) {
     await ev('__cmwRept({ bendBudget: null })');
     info['desk a grid under 1/(z² − 1), budget ' + GRID_BUDGET] = [g1, g2];
     const T = BEND_TOTAL * GRID_BUDGET, same = (a, b) => a.pts === b.pts && a.sum === b.sum && JSON.stringify(a.bend) === JSON.stringify(b.bend);
-    ok(`a grid of 26 curves under 1/(z² − 1), budget ${GRID_BUDGET}: it stops at the shape's total, ${T}, the rest capped, the same again`,
-      g1.length === 1 && g1[0].bend.cost >= T && g1[0].bend.cost < T + GRID_BUDGET / 2 && g1[0].bend.capped > 0 && g1[0].bend.skipped === 0
+    const gb = g1[0] && g1[0].bend, plain = gb ? gb.cost - gb.singCost : 0;
+    ok(`a grid of 26 curves under 1/(z² − 1), budget ${GRID_BUDGET}: those with no pole by them stop at their pool, ${T}, the same again`,
+      g1.length === 1 && plain >= T && plain < T + GRID_BUDGET / 2 && gb.singCost <= T && gb.capped > 0
         && same(g1[0], g2[0]), [g1, g2]);
     // (the wave: the check on walks the segments its inflections hide from the parabola test, off it walks none)
     await open(WAVE, 1);
