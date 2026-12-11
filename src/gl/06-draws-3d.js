@@ -900,7 +900,8 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd) }
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
+    // noClipCov: the carried draws keep or drop a fragment at the box's sides, not drawn by its cover (steps_land_clip_edge) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1043,12 +1044,17 @@
     // draws the same surface
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
+    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 0 a fragment kept or dropped,
+    // in the peeled layers' passes and the depth passes; 1 its cover scaling the premultiplied colour, over what is
+    // drawn already (the relief at opacity 1, BLEND on for it, and the fading copies); 2 its cover scaling the alpha,
+    // in the blended front pass over the layers. A test's _lw.noClipCov: 0 throughout)
+    let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
       landLight(P);
       u3(P, 'uCut', C.cut);
       u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H, info, c));
-      u2f(P, 'uClipA', aspect[0], aspect[1]);
+      u2f(P, 'uClipA', aspect[0], aspect[1]); u1i(P, 'uClipCov', clipCov);
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
@@ -1166,11 +1172,15 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
+        clipCov = dbg.noClipCov ? 0 : lay === LAY0 ? 1 : lay.front ? 2 : 0;
+        if (clipCov === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        if (clipCov === 1) gl.disable(gl.BLEND);
+        clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
@@ -1185,7 +1195,9 @@
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            clipCov = dbg.noClipCov ? 0 : 1;
             for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
+            clipCov = 0;
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }
