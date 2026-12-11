@@ -24,6 +24,8 @@
 // - the cue: from the second frame read with hold 3 on, the LED is busy and says POLES_TIP and #plotL is aria-busy, and
 //   where the wait lasts past HAIR_MS the hairline shows on a frame read past it; the last frame read after the wait has
 //   none of them;
+// - the cue follows the surface: a switch to the Sphere or the Landscape mid-wait (neither waits for tracks) clears it
+//   from the second frame after the switch; on the Stack, whose floor waits as the plane does, it is gone after the wait;
 // Control, x1/4: a glide played to plane 3 on the frame after the jump (the glide's clock fixed) waits for the tracks
 // before it starts, so each of its frames is keyed with both points.
 // The chain [Joukowski, Cayley, z^5 - 2z + 1], colour from z, Everywhere, the Plane, no shapes (the frames hold the
@@ -44,6 +46,8 @@ const STEP_MAX = 0.02;
 const POLES_TIP = 'Finding the poles for this glide…', HAIR_MS = 400;
 // a frame's pole search budget (ms; __cmwSteps({ poleFrameMs })), small so the wait lasts past HAIR_MS on a fast machine too
 const POLE_MS = 0.5;
+// the surfaces the cue row switches to mid-wait
+const SWITCH = ['sphere', 'land', 'stack'];
 // the thread's place, the frames read after the hold, the longest wait (ms), the held frames kept, and the glide's ms a frame
 const X = 2.741, AFTER = 6, WAIT_MS = 20000, KEEP = 120, CLOCK = 1000 / 60;
 const SCALES = [{ tag: 'x1/4', s: 22.5, short: true }, { tag: 'x1', s: 90, short: false }];
@@ -121,6 +125,24 @@ for (const sc of SCALES) {
     held.length > 1 && cueOff.length === 0 && (!late.length || late.some((f) => f.hair)) && !end.hair && !end.busy && end.tip !== POLES_TIP, info[sc.tag].cue);
   ok(`${sc.tag}: the wait ends with no further input: a frame after it is drawn at the thread's place, at plane 3's u, keyed with every point of the whole key`, post.length > AFTER && !!drawn && drawn.sing === whole, info[sc.tag]);
   ok(`${sc.tag}: after the wait the pane goes from the last held frame to the frame at ${X} in one step (each frame after it one of the two, the last the frame at ${X}; at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)`, post.length > 0 && post.every((p) => p.atX <= most || (p.held != null && p.held <= most)) && post[post.length - 1].atX <= most, info[sc.tag]);
+}
+// (the cue follows the surface: the scrub held at X at x1/4 and, once a frame read shows the cue, the surface switched to
+// SWITCH's. On the Sphere and the Landscape the frame waits for no tracks: from the second frame read after the switch on,
+// none shows the LED's poles tip, aria-busy or the hairline. On the Stack the floor is the plane's frame and waits as it
+// does: the last frame read, after the wait, shows none of them)
+for (const surf of SWITCH) {
+  await open(22.5);
+  await ev(reader(`__cmwSteps({ x: ${X} })`));
+  await ev(`__cmwSteps({ go: 2, now: true }); 1`);
+  const cued = await settled({ max: WAIT_MS, panes: false, until: `window.__th.fr.some((f) => f.hold && f.tip === ${JSON.stringify(POLES_TIP)} && f.busy)` });
+  const at = await ev(`(__cmwSteps({ surf: '${surf}' }), __th.fr.length)`);
+  await settled({ max: WAIT_MS + 30000, panes: false, until: 'window.__th.done' });
+  const fr = await ev('__th.fr'), after = fr.slice(at + 1), end = fr[fr.length - 1];
+  const cue = (f) => f.tip === POLES_TIP || f.busy || f.hair;
+  info['switch ' + surf] = { cued: cued.ok, at, frames: fr.length, after: after.map((f) => [f.hold, f.tip === POLES_TIP, f.busy, f.hair]).slice(0, 8), end: [end.hold, end.tip, end.busy, end.hair] };
+  ok(surf === 'stack' ? 'x1/4: a switch to the Stack mid-wait: the floor waits as the plane does, and after the wait no frame shows the cue'
+    : `x1/4: a switch to the ${surf === 'sphere' ? 'Sphere' : 'Landscape'} mid-wait clears the cue: from the second frame after the switch, no LED poles tip, aria-busy or hairline`,
+  cued.ok && after.length > 1 && (surf === 'stack' ? !cue(end) && end.hold === 0 : after.slice(1).every((f) => !cue(f))), info['switch ' + surf]);
 }
 // (control: a played glide waits for the tracks before it starts)
 await open(22.5);
