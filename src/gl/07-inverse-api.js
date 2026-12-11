@@ -403,7 +403,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let reptNodes = 1 << 30;
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
-  let powStopOn = true, powStops = 0;
+  // (stopsOff, a test's setStopsOff(true): every early stop off, each draw as with K past B at its own alpha: ixDK none)
+  let powStopOn = true, powStops = 0, stopsOff = false;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -1019,8 +1020,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // K of the drawn alpha; a draw at the shape's own alpha counts every covering candidate (exact opacity past B),
     // a hover-dimmed one stops at the B-th key (its transient look may approximate the far sheets)
     const aDraw = look.alpha ?? 1, aOwn = look.alphaOwn ?? aDraw;
-    u1i(P, 'uKsat', Math.max(1, Math.min(64, invK(aDraw))));
-    u1i(P, 'uKall', Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
+    u1i(P, 'uKsat', stopsOff ? 64 : Math.max(1, Math.min(64, invK(aDraw))));
+    u1i(P, 'uKall', stopsOff || Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
     u1i(P, 'uLastOpaque', look.lastOpaque ? 1 : 0);
     if (!globe) u1i(P, 'uStraight', sat ? 1 : 0);
     u1i(P, 'uCutIn', sat ? 1 : 0);
@@ -1725,7 +1726,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, setStopsOff: (off) => { stopsOff = !!off; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,

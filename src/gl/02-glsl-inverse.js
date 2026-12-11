@@ -737,11 +737,20 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
 // the buffer is indexed by loop counters only (unrolled: entries stay in registers, no thread-memory spill)
 int ixK() { return min(uKsat, IX_B); }
+// The key the early stops compare their lower bounds with (Inverse.enumerate's DK): the front's, the key of the first
+// entry, the K-th or past it, at which the transmittance of the buffer's layers up to it, prod (1 - a cv) at the drawn
+// alpha a, falls below IX_SAT_T, half a level (a member behind it shows less than that); none (1e38) while the front lets
+// more through: a front that covers its pixel partly, at a region's anti-aliased edge, leaves the rest of the pixel to
+// the members behind it (#3496). A hover-dimmed draw (uKall 0) whose K passes the buffer stops at the buffer's last key
+// once full
+const float IX_SAT_T = 1.0 / 510.0;
 float ixDK() {
   if (uKall > 0 && uKsat > IX_B) return 1e38;      // the K-th key is not kept: no early stop
-  int k = ixK();
-  float dk = 1e38;
-  for (int i = 0; i < IX_B; i++) if (i == k - 1 && i < nb) dk = bD[i];
+  float T = 1.0, a = uAlpha >= 0.999 ? 1.0 : uAlpha, dk = 1e38;
+  for (int i = 0; i < IX_B; i++) {
+    if (dk == 1e38 && i < nb) { T *= 1.0 - a * bC[i]; if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
+  }
+  if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
   return dk;
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
