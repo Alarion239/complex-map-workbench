@@ -10,6 +10,10 @@
 //   pane's centre, where two sheets' edges meet, narrows to a pixel, which the crack test would take for one;
 // - [z^5 - 668.2 z, Cayley] at x1, whose critical points 3.4 (1, i, -1, -i) lie on the points where the inscribed
 //   circle touches clipWin's edge.
+// - no new paper: the frame leaves the pane's background (PAPER) bare at no pixel the same frame drawn with the ring from
+//   the inscribed circle itself (the test hook's ringIn 0) covers (on [z^5 - 668.2 z, Cayley] at x1 the polar ring's
+//   far cells, whose images float32 cannot place, are dropped, so which ones go depends on where its log-radius grid
+//   lies: it is anchored at the inscribed circle, svPolarGPU's, so the cells past it are the same);
 // - control: the glide's frame is the carried meshes' (path mesh), at x X;
 // - parked, drawn tessellated: Gamma at x4 at rest on its last plane, the whole plane forced forward and parked as a
 //   map with a key is (the test hook's restPre 1), its pre-mapped meshes held back (GLR.createPreMesh unset: they never
@@ -30,7 +34,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, CRACK_REACH = 2, CRACK_RUN = 4, EDGE = 3;
-const ARRIVE_MAX = 0.005, DIFF_TOL = 32, TIP_R = 40;
+const ARRIVE_MAX = 0.005, DIFF_TOL = 32, TIP_R = 40, PAPER = [252, 253, 253];
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -89,8 +93,15 @@ for (const [name, steps, zooms] of SCENES) for (const zoom of zooms) {
   await ev(rAF2); await settled({ max: 180000, until: drawn });
   const at = `${name}, x${zoom}`, r = info[at] = await ev(CRACKS);
   delete r.runs;
+  // (the pixels bare with the ring as it is, then those of the same frame with the ring from the inscribed circle)
+  const PAPER_PX = `(() => { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(d.length / 4);
+    for (let i = 0; i < m.length; i++) m[i] = d[4 * i] === ${PAPER[0]} && d[4 * i + 1] === ${PAPER[1]} && d[4 * i + 2] === ${PAPER[2]} ? 1 : 0; return m; })()`;
+  await ev(`(window.__ringPaper = ${PAPER_PX}, __cmwSteps({ ringIn: 0 }), 1)`); await ev(rAF2); await settled({ max: 180000, until: drawn }); await ev(rAF2); await settled({ max: 180000, until: drawn });
+  r.paper = await ev(`(() => { const a = window.__ringPaper, b = ${PAPER_PX}; let bare = 0, inscribed = 0, opened = 0; for (let i = 0; i < a.length; i++) { bare += a[i]; inscribed += b[i]; if (a[i] && !b[i]) opened++; } return { bare, inscribed, opened }; })()`);
+  await ev('__cmwSteps({ ringIn: null }), 1'); await ev(rAF2); await settled({ max: 180000, until: drawn });
   ok(`${at}: control: the frame is the carried meshes' at x ${X}`, r.path === 'mesh' && Math.abs(r.x - X) < 0.01, r);
   ok(`${at}: no crack: no run of ${CRACK_RUN} or more pixels each apart from both neighbours ${CRACK_REACH} px away while they are alike`, r.cracks === 0, r);
+  ok(`${at}: no new paper: no pixel bare that the ring from the inscribed circle covers (${r.paper.opened} px; ${r.paper.bare} bare, ${r.paper.inscribed} with that ring)`, r.paper.opened === 0, r.paper);
 }
 // parked at rest, drawn tessellated, then by the pre-mapped meshes once they land
 {

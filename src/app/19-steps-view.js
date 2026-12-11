@@ -1342,7 +1342,7 @@
     const { NR, NT, dl } = r, [cx, cy] = ring.c, flags = new Float32Array(2 * NR * NT);
     const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; };
     for (let i = 0; i < NR; i++) {
-      const ra = ring.r1 * Math.exp(i * dl), rb = ring.r1 * Math.exp((i + 1) * dl);
+      const ra = r.r0 * Math.exp(i * dl), rb = r.r0 * Math.exp((i + 1) * dl);
       if (ra < rho + 2 * h) continue;
       for (let j = 0; j < NT; j++) {
         const ta = -Math.PI + 2 * Math.PI * j / NT, tb = ta + 2 * Math.PI / NT;
@@ -1353,13 +1353,16 @@
     r.share.key = key;
     return r.share.skip;
   }
+  // the polar ring's mesh: cells uniform in log r and in angle, laid from its grid's anchor rg (the inscribed circle, for
+  // a ring without a singular point; else r1) out to r2, and on in the same steps to r1 or just inside it, so the cells
+  // past rg are the same wherever r1 lies: {meshRes, NR, NT, dl, r0}, r0 the radius its cells start at
   function svPolarGPU(ring) {
     let r = svPolarRes.get(ring.id);
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
-    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
-    const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
-    r = { meshRes: GLR.createMesh(out), NR, NT, dl };
+    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d)), dl = Math.log(ring.r2 / rg) / NG, NR = NG + Math.max(0, Math.ceil(Math.log(rg / ring.r1) / dl - 1e-9)), r0 = rg * Math.exp((NG - NR) * dl);
+    const out = svPolarMesh(ring.c, r0, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
+    r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0 };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;
     while (svPolarRes.size >= SV_POLAR_KEEP) {

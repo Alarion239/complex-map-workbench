@@ -185,14 +185,15 @@
   // the outer ring of size m about clipWin, null for none (a shape of its own for each m: the rings of a glide's sizes
   // keep their meshes, not one rebuilt at each change); a polar size {polar: true, c, k1, k2}: the polar annulus about c from
   // R 2^-k1 (k1 null: clipWin's inscribed circle less SV_RING_IN cells, as the plain ring's) to R 2^k2, R clipWin's
-  // half-diagonal (polar: true; sing: about a singular point, k1 not null); parked: a parked map's plain ring, from the
+  // half-diagonal (polar: true; sing: about a singular point, k1 not null; rg: its cells' anchor, svPolarGPU's, the
+  // inscribed circle itself when k1 is null, so its cells past it are those of the ring from it); parked: a parked map's plain ring, from the
   // inscribed circle itself (parked: true, m its size)
   function svRingShape(m, parked = false) {
     const w = clipWin, cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2, ax = (w.x1 - w.x0) / 2, ay = (w.y1 - w.y0) / 2, R = Math.hypot(ax, ay);
     const rIn = Math.max(0, Math.min(ax, ay) - (parked ? 0 : svRingIn() * svAllCell()));
     if (m && m.polar) {
       const r1 = m.k1 === null ? rIn : R * Math.pow(2, -m.k1);
-      return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2) });
+      return Object.assign({}, SV_RING, { id: [SV_RING.id, 'polar', m.c[0], m.c[1], r1, m.k2, R].join('|'), polar: true, sing: m.k1 !== null, c: m.c.slice(), r1, r2: R * Math.pow(2, m.k2), rg: m.k1 === null ? Math.min(ax, ay) : r1 });
     }
     return m ? Object.assign({}, SV_RING, { id: SV_RING.id + '|' + m + (parked ? '|parked' : ''), c: [cx, cy], r1: rIn, r2: m * R }, parked ? { parked, m } : null) : null;
   }
