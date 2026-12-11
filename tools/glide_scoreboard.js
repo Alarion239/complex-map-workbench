@@ -16,26 +16,31 @@
 //   shown p50 / p95   ms between frames whose place moved (vint50 / vint95): what the eye sees, and the bar's measure
 //   cpu, gpu p50/p95  the main thread's ms per frame that drew, and the 1-px sync's (glide_perf's --sync 1)
 //   frames            frames drawn over the measured glides
-//   bar               "yes" when shown p95 <= 16.7 ms, "p95 over" when only p95 is over it, "over" when p50 is too
+//   bar               "yes" when shown p95 <= 16.7 ms, "p95 over" when only p95 is over it, "over" when p50 is too; on a
+//                     software renderer (llvmpipe, SwiftShader: the CPU rasterizes) "not judged", since the bar is a GPU's
+//                     frame, and the table says so under it
 //   classic           the classic core's glide of the same chain: none yet. The steps view draws a glide frame with the
 //                     carry core only, and no hook draws one with the classic core's pull-back (svDrawPlane), so the column
-//                     is a follow-up (#3434)
-// The renderer each run drew with (glide_perf's meta.renderer) heads the table: only llvmpipe's numbers count (ci/README.md,
-// Which lavapipe the local gate uses).
+//                     waits for one (#3441)
+// The renderer each run drew with (glide_perf's meta.renderer) heads the table. Of the software ones, only lavapipe's numbers
+// compare across heads (ci/README.md, Which lavapipe the local gate uses).
 const fs = require('fs');
+const { DEFAULT_SCENES } = require('./glide_perf.js');
 
-const SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin'];
 const NAMES = { poly: 'poly', rat: 'rat', def: 'default, Everywhere', pull: 'pull', land: 'default, Landscape', defin: 'default, Inside regions' };
 const BAR = 16.7;
 
 // the bar's verdict for a row's shown interval p50 and p95
 const barOf = (p50, p95) => (p50 > BAR ? 'over' : p95 > BAR ? 'p95 over' : 'yes');
+// whether a renderer (WEBGL_debug_renderer_info's string) rasterizes on the CPU, where the bar is not judged
+const softwareGL = (renderer) => /llvmpipe|swiftshader/i.test(renderer || '');
+const NOT_JUDGED = 'not judged (software GL)';
 
 // the rows of runs (glide_perf outputs) -> [{ scene, scale, vint50, vint95, cpu50, cpu95, gpu50, gpu95, frames, bar, error }],
-// by scene then scale
+// by scene then scale; bar is NOT_JUDGED for a run drawn by a software renderer
 function rows(runs) {
   const out = [];
-  for (const key of SCENES) {
+  for (const key of DEFAULT_SCENES) {
     const seen = new Set();
     for (const run of runs.slice().sort((a, b) => a.meta.scale - b.meta.scale)) {
       const r = run[key];
@@ -45,7 +50,8 @@ function rows(runs) {
       if (seen.has(scale) || (key === 'land' && run.meta.scale !== 1)) continue;
       seen.add(scale);
       if (r.error) { out.push({ scene: key, scale, error: r.error }); continue; }
-      out.push({ scene: key, scale, vint50: r.vint50, vint95: r.vint95, cpu50: r.cpu50, cpu95: r.cpu95, gpu50: r.gpu50, gpu95: r.gpu95, frames: r.frames, bar: barOf(r.vint50, r.vint95) });
+      const bar = softwareGL(run.meta.renderer) ? NOT_JUDGED : barOf(r.vint50, r.vint95);
+      out.push({ scene: key, scale, vint50: r.vint50, vint95: r.vint95, cpu50: r.cpu50, cpu95: r.cpu95, gpu50: r.gpu50, gpu95: r.gpu95, frames: r.frames, bar });
     }
   }
   return out;
@@ -72,7 +78,8 @@ function markdown(runs, R, head) {
     const mark = (x) => (x > BAR ? `**${x}**` : ms(x));
     lines.push(`| ${NAMES[r.scene]} | ${zoom} | ${mark(r.vint50)} | ${mark(r.vint95)} | ${ms(r.cpu50)} / ${ms(r.cpu95)} | ${ms(r.gpu50)} / ${ms(r.gpu95)} | ${r.frames} | ${r.bar} | none yet |`);
   }
-  lines.push('', `Bold: over ${BAR} ms. The Landscape keeps its own camera, so its row is at ×1 only. The classic core cannot draw a glide frame yet (tools/glide_scoreboard.js's header).`);
+  lines.push('', `Bold: over ${BAR} ms. The Landscape keeps its own camera, so its row is at ×1 only. The classic core cannot draw a glide frame yet (#3441).`);
+  if (R.some((r) => r.bar === NOT_JUDGED)) lines.push('', `Software GL (${renderers.filter(softwareGL).join('; ')}): the CPU rasterizes, so its rows compare heads and scenes on one renderer and are not judged against the bar, which is a GPU's frame (the Mac rows, #2787).`);
   return lines.join('\n') + '\n';
 }
 
@@ -88,5 +95,5 @@ function main() {
   if (json) fs.writeFileSync(json, JSON.stringify({ head, bar: BAR, renderers: [...new Set(runs.map((r) => r.meta.renderer))], meta: runs.map((r) => r.meta), rows: R }, null, 1));
 }
 
-module.exports = { rows, markdown, barOf, BAR, SCENES };
+module.exports = { rows, markdown, barOf };
 if (require.main === module) main();

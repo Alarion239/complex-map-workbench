@@ -4,15 +4,18 @@
 // (c) the bar's verdict: "yes" at shown p95 <= 16.7 ms, "p95 over" when only p95 is over, "over" when p50 is;
 // (d) a scene that failed keeps a row with its error;
 // (e) the markdown names the head and the renderer the runs drew with, bolds each shown interval over the bar, and says the
-//     classic core has no column yet.
+//     classic core has no column yet (#3441);
+// (f) runs drawn by a software renderer (llvmpipe, SwiftShader) are not judged against the bar, and the markdown says why.
 // Run: node test/t_glide_scoreboard.js
 const { rows, markdown, barOf } = require('../tools/glide_scoreboard.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
 const R = (vint50, vint95, scale) => ({ scale, vint50, vint95, cpu50: 5, cpu95: 9, gpu50: 0.4, gpu95: 0.8, frames: 90 });
-const run = (scale, extra = {}) => Object.assign({
-  meta: { scale, dpr: 1, sync: true, reps: 3, chrome: 'Chrome/1', renderer: 'ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)), llvmpipe)' },
+const GPU = 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)';
+const LVP = 'ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)), llvmpipe)';
+const run = (scale, extra = {}, renderer = GPU) => Object.assign({
+  meta: { scale, dpr: 1, sync: true, reps: 3, chrome: 'Chrome/1', renderer },
   poly: R(16.7, 16.7, scale), rat: R(16.6, 33.3, scale), def: R(33.3, 50, scale), pull: R(10, 12, scale), land: R(20, 30, 1), defin: R(16, 16.7, scale),
 }, extra);
 const runs = [run(4), run(1), run(0.25, { pull: { error: 'Error: timed out | waiting' } })];
@@ -36,10 +39,16 @@ check('(d) a failed scene keeps its row with the error', err && /timed out/.test
 // (e)
 const md = markdown(runs, T, 'fcab52388');
 check('(e) the head is named', md.includes('`fcab52388`'));
-check('(e) the renderer heads the table', md.includes('drawn by: ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe'));
+check('(e) the renderer heads the table', md.includes(`drawn by: ${GPU}`));
 check('(e) an interval over the bar is bold, one at it is not', md.includes('| **33.3** | **50** |') && md.includes('| 16.7 | 16.7 |'), md);
 check('(e) an error row keeps the table\'s columns', md.split('\n').filter((l) => l.startsWith('| pull | ×0.25 |'))[0].split('|').length === 11, md);
-check('(e) the classic core has no column yet', md.includes('none yet') && md.includes('classic core cannot draw a glide frame yet'));
+check('(e) the classic core has no column yet, pointing at #3441', md.includes('none yet') && md.includes('cannot draw a glide frame yet (#3441)'));
+check('(e) a GPU run has no software-GL note', !md.includes('Software GL'));
+// (f)
+const soft = [run(1, {}, LVP), run(4, {}, LVP)], S = rows(soft), smd = markdown(soft, S, 'fcab52388');
+check('(f) llvmpipe rows are not judged', S.every((r) => r.bar === 'not judged (software GL)'), S.map((r) => r.bar));
+check('(f) SwiftShader rows are not judged', rows([run(1, {}, 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')]).every((r) => r.bar === 'not judged (software GL)'));
+check('(f) the markdown says why, naming the renderer', smd.includes(`Software GL (${LVP})`) && smd.includes('not judged against the bar'), smd);
 
 console.log(`t_glide_scoreboard: ${checks - failed}/${checks} passed`);
 process.exit(failed ? 1 : 0);

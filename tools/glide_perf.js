@@ -78,6 +78,8 @@ const Frames = require('./glide_frames.js');
 
 // (the zeta and zeta4 scenes' chain)
 const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
+// the scenes run when --scenes is not given: the six of #2737's report (tools/glide_scoreboard.js's rows)
+const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin'];
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
@@ -145,15 +147,17 @@ async function stepsScene(B, base, run) {
   await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
-// puts run `run`'s plane at f times its saved srcView scale, about the same centre, and waits (at most 180 s) for the Play
-// gate's prepared chain at that view -> the scale the glides run at (1 on the Landscape, which keeps its own camera)
-async function zoomRun(B, run, f) {
-  if (f === 1 || RUNS[run][1] === 'land') return 1;
+// puts run `run`'s plane at f times its saved srcView scale, about its saved centre or about `centre` ([x, y]), for
+// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape, which keeps
+// its own camera and is left as it is
+async function zoomRun(B, run, f, centre = null) {
+  if (RUNS[run][1] === 'land') return 1;
   const v = stateOf(run).srcView;
-  await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: v.cx, cy: v.cy, s: v.s * f })}), 1)`);
-  await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).catch(() => {});
+  await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: centre ? centre[0] : v.cx, cy: centre ? centre[1] : v.cy, s: v.s * f })}), 1)`);
   return f;
 }
+// the expression that is true once the steps view rests with the Play gate's chain prepared
+const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 // waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
@@ -168,7 +172,7 @@ async function main() {
   const argv = process.argv.slice(2);
   const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
   const o = { dist: opt('dist', null), url: opt('url', null) };
-  const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
+  const scenes = opt('scenes', DEFAULT_SCENES.join()).split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
   const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null), HALF = opt('half', null);
   const REPS = +opt('reps', '3'), SCALE = +opt('scale', '1'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
@@ -182,7 +186,7 @@ async function main() {
     if (FRAMES) {
       for (const key of scenes) {
         try {
-          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, RUNS }, { setup: SETUP, shots: SHOTS, half: HALF, centre: CENTRE && CENTRE.split(',').map(Number) });
+          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, zoomRun, READY, RUNS }, { setup: SETUP, shots: SHOTS, half: HALF, centre: CENTRE && CENTRE.split(',').map(Number) });
           for (const f of Object.keys(res)) for (const to of ['last', 0]) console.log(`${LABEL} ${key} x${f} ->${to}: ${Frames.line(res[f][to])}`);
         } catch (e) {
           out[key] = { error: String(e).slice(0, 300) };
@@ -193,7 +197,8 @@ async function main() {
       const t0 = Date.now();
       try {
         const go = await stepsScene(B, base, key);
-        const scale = await zoomRun(B, key, SCALE);
+        const scale = SCALE === 1 ? 1 : await zoomRun(B, key, SCALE);
+        if (scale !== 1) await B.until(READY, 180000, 250).catch(() => {});
         if (SETUP) await B.ev(SETUP);
         if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
@@ -264,5 +269,5 @@ async function main() {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 }
 
-module.exports = { SC, RUNS, BASE, MOVING, stateOf, serve, pageBase, openRun, stepsScene, zoomRun, settle, perFrame };
+module.exports = { SC, RUNS, BASE, MOVING, DEFAULT_SCENES, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
