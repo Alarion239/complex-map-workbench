@@ -2,7 +2,7 @@
 // The programs the app starts ahead of their first draw (GLR.prestartNames, GLR.prestart, GLR.prestartCarry) are named
 // by string, and a name the GL layer's DEFS does not have is skipped without a word, so a renamed program would quietly
 // go back to linking in its first frame. Every program name given to them in src/gl/ and src/app/ must be a key of DEFS
-// (src/gl/04-programs-resources.js, its literal and its `DEFS.name =` assignments). The test reads:
+// (src/gl/04-programs-resources.js's literal, and the `DEFS.name =` assignments of any file in src/gl/). The test reads:
 //   - the quoted names in every array literal in a call's argument list, so `GLR.carryNames(false, true).concat(['regionPKZ'])`
 //     and `cond ? ['regionSP'] : ['regionP']` are read;
 //   - the quoted names in the array literal a call's bare argument names, when it is a constant (`PRESTART_2D`,
@@ -18,10 +18,12 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const defsSrc = read('src/gl/04-programs-resources.js');
 const d0 = defsSrc.indexOf('const DEFS = {');
 if (d0 < 0) { console.log('FAIL DEFS not found'); process.exit(1); }
-// (the keys at DEFS's own indent, four spaces: `name: {`, and the programs added after the literal as `DEFS.name = …`)
+// (the keys at DEFS's own indent, four spaces: `name: {`, and the programs added after the literal as `DEFS.name = …`, in
+// that file or another of the GL layer's)
+const glSrc = fs.readdirSync(path.join(ROOT, 'src/gl')).filter((f) => f.endsWith('.js')).map((f) => read('src/gl/' + f)).join('\n');
 const keys = new Set([
   ...defsSrc.slice(d0).split('\n  };')[0].matchAll(/^ {4}(\w+): \{/gm),
-  ...defsSrc.matchAll(/^\s*DEFS\.(\w+) =(?!=)/gm),
+  ...glSrc.matchAll(/^\s*DEFS\.(\w+) =(?!=)/gm),
 ].map((m) => m[1]));
 
 // The arguments of the call whose parenthesis opens at s[open - 1], split at the commas of its own level, with each

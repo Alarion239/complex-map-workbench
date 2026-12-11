@@ -16,21 +16,29 @@
   // count, since the base passes take the frame's GPU time as the mesh grows (at Max they take nearly all of it: the
   // refinement then made the GPU fall behind, and each read of the levels waited for it)
   const rfMove = (N) => RF_MOVE * Math.min(1, (256 / Math.max(N - 1, 1)) * (256 / Math.max(N - 1, 1)));
-  let rfTimer = 0;
+  let rfTimer = 0, rfDue = 0;
   // a mesh entry's refinement objects (textures, read-back buffer and fence), freed with it (a dropped
   // mesh would leave them to the garbage collector, ~100 MB at Max)
   function rfFree(o) {
     if (!o) return;
     for (const k of ['lvTex', 'lstTex', 'rfTex', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
     if (o.nb) { rfFree(o.nb); o.nb = null; }
+    splitFree(o);
     if (o.rbBuf) { gl.deleteBuffer(o.rbBuf); o.rbBuf = null; }
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
-  function rfLater() {
+  // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
+  // that time, the one asked for before dropped (a still carried frame's wait, carryStill: while the frame stands still
+  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over)
+  function rfLater(ms = 180, exact = false) {
     frameRefining = true;
-    if (rfTimer || typeof setTimeout !== 'function') return;
-    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, 180);
+    if (typeof setTimeout !== 'function') return;
+    const due = performance.now() + ms;
+    if (rfTimer && rfDue <= due && !exact) return;
+    if (rfTimer) clearTimeout(rfTimer);
+    rfDue = due;
+    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
@@ -84,7 +92,7 @@
   }
   let rfWarmTex = null;
   // o: the mesh entry; n floats of the scratch buffer; progs: the programs this frame's passes used; returns the levels
-  // or null (pending)
+  // or null (pending); ask: a redraw is asked for to read them (rfPoll), else the caller polls (carrySplit)
   // The read-back buffer of o for one read, bytes long: a fresh one each time (a kept one, written again
   // after its read, makes Chrome warn that its shadow copy was discarded on every read, and the reads take 30 to 50 ms
   // at the Max mesh instead of under 1)
@@ -96,7 +104,7 @@
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     return o.rbBuf;
   }
-  function lvFetch(o, rkey, n, sync, progs) {
+  function lvFetch(o, rkey, n, sync, progs, ask = true) {
     if (sync) return readScratch(n);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, rbOf(o, 4 * n));
     gl.bindBuffer(gl.COPY_READ_BUFFER, scratch);
@@ -106,7 +114,7 @@
     o.rbFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     o.rbFor = rkey; o.rbN = n; o.rbProgs = progs; o.rbT = performance.now();
-    rfPoll();
+    if (ask) rfPoll();
     return null;
   }
   // Reads the fenced levels of o when the GPU has them (-> true): into o.rbData, for o.rbDataFor
