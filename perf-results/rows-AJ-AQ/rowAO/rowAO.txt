@@ -1,0 +1,70 @@
+base1 poly: WAIT first 65.1 med 23 max 27.7 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.7/2.5 gpu 6.8/10.5 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+2 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+base1 zeta: WAIT first 17.8 med 33 max 53.9 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 652 | int 16.7/16.7 | cpu 1.5/3.1 gpu 7.5/13.2 | gl/frame draw 6.5 uni 27.6 buf 0+0 1KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.3 prog 6.5 wait 0
+base1 gamma: WAIT first 16.9 med 27.7 max 31.6 | motion 883.4 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.9/9.4 gpu 8.2/10.6 | gl/frame draw 12.2 uni 40.8 buf 0.1+0 4KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 11.3 prog 12.2 wait 0
+base1 def: WAIT first 63 med 23 max 29.5 | motion 1799.9 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 3.2/4.6 gpu 7.2/10.3 | gl/frame draw 9 uni 33.2 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 7 wait 0
+e1 poly: WAIT first 28.8 med 25.5 max 26.9 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.5/2.9 gpu 7.4/10.1 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+2 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+e1 zeta: WAIT first 41.8 med 27.8 max 62.1 | motion 1783.3 ms, shown int 16.7/16.8 max 33.3 || fr 650 | int 16.7/16.8 | cpu 1.5/3.1 gpu 7.4/13.8 | gl/frame draw 6.5 uni 29.7 buf 0+0 1KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.3 prog 6.5 wait 0
+e1 gamma: WAIT first 18.1 med 25.4 max 30.4 | motion 883.3 ms, shown int 16.7/16.7 max 33.3 || fr 329 | int 16.7/16.7 | cpu 1.5/6.7 gpu 8.4/11.2 | gl/frame draw 12.2 uni 43.1 buf 0.1+0 4KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 11.2 prog 12.2 wait 0
+e1 def: WAIT first 37.7 med 29.6 max 31.3 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 3.1/4.5 gpu 7.6/10.1 | gl/frame draw 9 uni 33.2 buf 1+0 46KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 7 wait 0
+base2 poly: WAIT first 18.3 med 27 max 28.5 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 1.3/2.4 gpu 6.9/9.8 | gl/frame draw 11.4 uni 34.9 buf 0+0 0KB tex 0+2 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+base2 zeta: WAIT first 16.6 med 30 max 61.3 | motion 1783.3 ms, shown int 16.7/16.7 max 33.4 || fr 650 | int 16.7/16.7 | cpu 1.5/3.2 gpu 6.7/13.4 | gl/frame draw 6.5 uni 27.5 buf 0+0 0KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.3 prog 6.5 wait 0
+base2 gamma: WAIT first 32.3 med 32.2 max 37.1 | motion 883.2 ms, shown int 16.7/16.7 max 33.3 || fr 327 | int 16.7/16.7 | cpu 1.5/9.3 gpu 8.1/10.6 | gl/frame draw 12.2 uni 40.8 buf 0.1+0 4KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 11.2 prog 12.2 wait 0
+base2 def: WAIT first 20.6 med 26.6 max 29.1 | motion 1799.9 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 3.1/4.5 gpu 7.2/10.1 | gl/frame draw 9 uni 33.2 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7.1 prog 7 wait 0
+e2 poly: WAIT first 359.4 med 29.3 max 29.7 | motion 1783.3 ms, shown int 16.7/16.8 max 16.8 || fr 654 | int 16.7/16.8 | cpu 1.6/2.7 gpu 7.4/10.9 | gl/frame draw 11.4 uni 35 buf 0+0 0KB tex 0+2 0KB rp 1 err 0 fbs 0 fb 6.1 prog 9.9 wait 0
+e2 zeta: WAIT first 48.4 med 29 max 31.2 | motion 1799.9 ms, shown int 16.7/16.8 max 50 || fr 650 | int 16.7/16.8 | cpu 1.6/3.2 gpu 8.5/13.9 | gl/frame draw 6.5 uni 29.6 buf 0+0 1KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 6.3 prog 6.5 wait 0
+e2 gamma: WAIT first 18 med 28.1 max 32 | motion 883.3 ms, shown int 16.7/16.7 max 16.8 || fr 330 | int 16.7/16.7 | cpu 1.6/8.7 gpu 8.3/11.6 | gl/frame draw 12.2 uni 42.9 buf 0.1+0 4KB tex 0+0 0KB rp 1 err 0 fbs 0 fb 11.2 prog 12.2 wait 0
+e2 def: WAIT first 18.9 med 29.8 max 31.6 | motion 1783.4 ms, shown int 16.7/16.7 max 16.8 || fr 654 | int 16.7/16.7 | cpu 3.2/4.5 gpu 6.5/8.1 | gl/frame draw 9 uni 33.1 buf 1+0 46KB tex 0.1+0 0KB rp 1 err 0 fbs 0 fb 7 prog 7 wait 0
+$ python3 build.py
+bundle test: 4685255 bytes -> dist/bundle-test.js
+bundle pub: 4565849 bytes -> dist/bundle-pub.js
+built 5694070 bytes; Russian and Italian data blocks 775084 bytes
+published page 4332066 bytes; offline page 7108188 bytes (MathJax, the PDF library and 520619 bytes of faces inline)
+dist/ at http://127.0.0.1:56643/; 1 run(s)
+renderer: ANGLE metal, chosen by the platform; drawn by: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+{
+ "software": false,
+ "machine": "darwin arm64 · Apple M4 · 10 cores",
+ "webgl2": true,
+ "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)",
+ "vendor": "Google Inc. (Apple)",
+ "parallelCompile": true,
+ "floatTargets": true,
+ "maxTexture": 16384,
+ "flags": "--use-angle=metal"
+}
+
+**WebGL2:** ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version) · parallel compile yes  
+darwin arm64 · Apple M4 · 10 cores · `--use-angle=metal`
+
+== pass steps_carry_frag_cmd.js (33 s)
+
+### Browser suites: 1 of 1 passed, 33 s
+
+darwin. Timing checks are reported, not gated (speed is gated on the GPU machines).
+
+| | suite | time | result | timing | software | known |
+|---|---|---|---|---|---|---|
+| ✅ | `steps_carry_frag_cmd.js` | 33 s | pass |  |  |  |
+
+<details><summary>Not run here (17 files: ci/browser_suites.js EXCLUDED)</summary>
+
+- `glsl_inverse_cmd.js`: the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform
+- `i18n_shots_cmd.js`: a screenshot writer: the Russian interface, no verdict
+- `inv_bench_cmd.js`: a benchmark of the inverse renderer: writes test/inv_bench_results/, no verdict
+- `landscape_walls_cmd.js`: needs a GPU: the Landscape mesh read back from float textures against a CPU oracle, speckles and contours counted in pixels, meshes up to 1920 (about 25 min on a Mac GPU), and r1/ and base/ builds served beside it
+- `rel161_smoke_cmd.js`: the release smoke of v16.1; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel162_smoke_cmd.js`: the release smoke of v16.2; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1631_smoke_cmd.js`: the release smoke of v16.3.1; rel1641_smoke_cmd.js carries its sections forward (its section 14, the tour card on a landscape phone, went with the card in v16.4)
+- `rel163_smoke_cmd.js`: the release smoke of v16.3; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `rel1641_smoke_cmd.js`: the release smoke of v16.4.1: it checks that release's strings by design (v16.5 changed the readout, the first-run card, the shapes' names); a release smoke is written for each release
+- `rel164_smoke_cmd.js`: the release smoke of v16.4; rel1641_smoke_cmd.js is it with v16.3.1's fixed items
+- `rel16_smoke_cmd.js`: the release smoke of v16; rel1641_smoke_cmd.js carries its sections forward on the current page
+- `seasong_rec_cmd.js`: a recorder: the Mountain King as audio (then test/seasong_wav.js and macOS afconvert), no verdict
+- `sound_clicks_cmd.js`: a recorder: real-time audio for test/sound_clicks.py, which gives the verdict (an underrun on a shared machine would be a click)
+- `sound_still_probe_cmd.js`: runs inside sound_cmd.js (its failures prefixed "still probe: ")
+- `ubfix_cmd.js`: superseded in part by the merged-views suite; it presses the old Phase key 4 and #phaseBtn, which are gone
+- `ux165_merge_shots_cmd.js`: a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict
+- `ux165_plane_shots_cmd.js`: a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict
+
+</details>
+

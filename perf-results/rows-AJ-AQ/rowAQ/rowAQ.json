@@ -1,0 +1,11 @@
+{
+ "__daemonError": "TypeError: Spread syntax requires ...iterable[Symbol.iterator] to be a function\n    at eval (eval at <anonymous> (/Users/alarion239/Desktop/g-aq/test/aq_cdp/cdpd.js:474:20), <anonymous>:36:14)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async /Users/alarion239/Desktop/g-aq/test/aq_cdp/cdpd.js:475:15",
+ "kitFaults": [
+  "ev \"localStorage.setItem('complex-map-workbench-v1:cullp951796766978848', \\\"{\\\\\\\"v3\\\\\\\":true,\\\\\\\"v4\\\\\\\":true,\\\\\\\"shapes\\\\\\\":[],\\\\\\\"steps\\\\\\\":[{\\\\\\\"type\\\\\\\":\\\\\\\"root\\\\\\\",\\\\\\\"params\\\\\\\":{\\\\\\\"n\\\\\\\":2,\": SecurityError: Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+  "H.settled \"typeof __cmwSteps === \\\"function\\\" && !!window.GLR\" did not come within 30000 ms: [\"until\"]",
+  "ev \"__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1\": ReferenceError: __cmwSet is not defined\n    at <anonymous>:1:1",
+  "ev \"__cmwSteps({ span: null }); __cmwSet('srcView', { cx: 0, cy: 0, s: 75 }); __cmwSteps({ span: null, go: 0, now: true }); 1\": ReferenceError: __cmwSteps is not defined\n    at <anonymous>:1:1",
+  "ev \"__cmwSteps({ order: 'all', span: [0, 2], glideSheets: 0, x: 1.6 }); 1\": ReferenceError: __cmwSteps is not defined\n    at <anonymous>:1:1",
+  "ev \"(() => { GLR._lw = Object.assign(GLR._lw || {}, { cull: 'off' }); __cmwTime(1); const out = []; for (let i = 0; i < 3; i++) out.push(__cmwTime(1).left); return \": ReferenceError: GLR is not defined\n    at <anonymous>:1:10\n    at <anonymous>:1:168"
+ ]
+}

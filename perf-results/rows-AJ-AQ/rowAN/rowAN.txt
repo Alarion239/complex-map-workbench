@@ -1,0 +1,243 @@
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 1191, first picture drawn 1303 (complete 1303), gauge full 5848; parts full at programs 4351, warm 3398, poles 2373, ring 1347, meshes 1347, inverse 5848, redraw null
+         GL 114 ms (getProgramParameter 73, 2d.drawImage 16, getParameter 12), long tasks 3 (1277 ms, max 1018), 27 links
+  Play: motion 62, first frame 118, first exact 62, end 2023; GL 14 ms (2d.drawImage 3, transformFeedbackVaryings 1, shaderSource 1), long tasks 0 (0 ms, max 0), 8 links: landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3888 B, landCarryS 28782 B, landTF 26302 B, land 42211 B, floor 33533 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 181, first picture drawn 263 (complete 263), gauge full undefined; parts full at programs 2273, warm 2062, poles 526, ring 183, meshes 183, inverse null
+         GL 26 ms (2d.drawImage 9, shaderSource 5, getProgramParameter 5), long tasks 3 (195 ms, max 70), 34 links
+  Play: motion 60, first frame 127, first exact 60, end 1841; GL 16 ms (2d.drawImage 5, uniform4fv 1, bufferData 1), long tasks 0 (0 ms, max 0), 1 links: inv (inverse) 109829 B
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 883, first picture drawn 919 (complete 1647), gauge full 5396; parts full at programs 4051, warm 3095, poles 2065, ring 954, meshes 954, inverse 5396, redraw null
+         GL 705 ms (getProgramParameter 651, getParameter 37, 2d.drawImage 8), long tasks 4 (1561 ms, max 779), 26 links
+  Play: motion 63, first frame 128, first exact 63, end 1838; GL 15 ms (2d.drawImage 5, shaderSource 1, bufferData 1), long tasks 0 (0 ms, max 0), 9 links: inv (inverse) 109829 B, landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3888 B, landCarryS 28782 B, landTF 26302 B, land 42211 B, floor 33533 B
+[first_visit] warm 2: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 178, first picture drawn 300 (complete 300), gauge full 2990; parts full at programs 2256, warm 2048, poles 464, ring 180, meshes 180, inverse 2990, redraw null
+         GL 65 ms (getProgramParameter 46, 2d.drawImage 7, shaderSource 5), long tasks 3 (221 ms, max 94), 34 links
+  Play: motion 61, first frame 120, first exact 61, end 1834; GL 17 ms (2d.drawImage 6, bufferData 1, shaderSource 1), long tasks 0 (0 ms, max 0), 1 links: inv (inverse) 109829 B
+[first_visit] wrote /Users/alarion239/Desktop/g-an/.ci/pp_mac.json
+cold 1 start first frame 1347 complete 2076
+t   | link(vs:fs)                | read ms | via
+ 1218 | region0 0:3030:8275              |       0 |  link@1080 getProg<program<Object.drawRegion [before 1st frame]
+ 1242 | line0 0:7145:1357                |       0 |  link@1081 getProg<program<Object.drawLines [before 1st frame]
+ 2074 | grid 0:288:3800                  |       0 |  link@1079 pollCompiles [1st..complete]
+ 2074 | regionC 0:3163:8275              |       0 |  link@1080 pollCompiles [1st..complete]
+ 2074 | lineC 0:8440:1357                |       0 |  link@1080 pollCompiles [1st..complete]
+ 2074 | mark 0:1867:581                  |       0 |  link@1081 pollCompiles [1st..complete]
+ 2074 | colorStandIn 0:288:10720         |       0 |  link@1081 pollCompiles [1st..complete]
+ 2075 | keepA 0:288:189                  |       0 |  link@1202 pollCompiles [1st..complete]
+ 2075 | color 0:288:29788                |       0 |  link@1202 pollCompiles [1st..complete]
+ 2736 | tfLine 0:19757:222               |       0 |  link@2688 pollCompiles [after complete]
+ 2753 | tfRegion 0:20245:222             |       0 |  link@2687 pollCompiles [after complete]
+ 2753 | tfLine 0:20034:222               |       0 |  link@2688 pollCompiles [after complete]
+ 2769 | tfRegion 0:20522:222             |       0 |  link@2688 pollCompiles [after complete]
+ 2836 | pre 0:288:30455                  |       0 |  link@2688 pollCompiles [after complete]
+ 2836 | regionKCN 0:27200:29431          |       0 |  link@2689 pollCompiles [after complete]
+ 2853 | regionP 0:601:12857              |       0 |  link@2687 pollCompiles [after complete]
+ 2853 | regionPKid 0:601:14587           |       0 |  link@2688 pollCompiles [after complete]
+ 3670 | inv(inv) 0:288:109522            |       0 |  link@3491 pollCompiles [after complete]
+ 4309 | inv(inv) 0:288:108998            |       0 |  link@4146 pollCompiles [after complete]
+ 4363 | invUp 0:288:422                  |       0 |  link@4314 pollCompiles [after complete]
+ 5610 | sphere 0:305:12194               |       0 |  link@5167 pollCompiles [after complete]
+ 5627 | disc 0:416:4746                  |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | sphereStandIn 0:305:13117        |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | regionSC 0:3367:9530             |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | lineSC 0:7205:1357               |     0.1 |  link@5168 pollCompiles [after complete]
+ 5807 | inv(inv) 0:288:99720             |       0 |  link@5601 pollCompiles [after complete]
+window (first frame..complete) by caller: {"pollCompiles":[7,0]}
+cold 1 glide first frame 1347 complete 2076
+t   | link(vs:fs)                | read ms | via
+ 1218 | region0 0:3030:8275              |       0 |  link@1080 getProg<program<Object.drawRegion [before 1st frame]
+ 1242 | line0 0:7145:1357                |       0 |  link@1081 getProg<program<Object.drawLines [before 1st frame]
+ 2074 | grid 0:288:3800                  |       0 |  link@1079 pollCompiles [1st..complete]
+ 2074 | regionC 0:3163:8275              |       0 |  link@1080 pollCompiles [1st..complete]
+ 2074 | lineC 0:8440:1357                |       0 |  link@1080 pollCompiles [1st..complete]
+ 2074 | mark 0:1867:581                  |       0 |  link@1081 pollCompiles [1st..complete]
+ 2074 | colorStandIn 0:288:10720         |       0 |  link@1081 pollCompiles [1st..complete]
+ 2075 | keepA 0:288:189                  |       0 |  link@1202 pollCompiles [1st..complete]
+ 2075 | color 0:288:29788                |       0 |  link@1202 pollCompiles [1st..complete]
+ 2736 | tfLine 0:19757:222               |       0 |  link@2688 pollCompiles [after complete]
+ 2753 | tfRegion 0:20245:222             |       0 |  link@2687 pollCompiles [after complete]
+ 2753 | tfLine 0:20034:222               |       0 |  link@2688 pollCompiles [after complete]
+ 2769 | tfRegion 0:20522:222             |       0 |  link@2688 pollCompiles [after complete]
+ 2836 | pre 0:288:30455                  |       0 |  link@2688 pollCompiles [after complete]
+ 2836 | regionKCN 0:27200:29431          |       0 |  link@2689 pollCompiles [after complete]
+ 2853 | regionP 0:601:12857              |       0 |  link@2687 pollCompiles [after complete]
+ 2853 | regionPKid 0:601:14587           |       0 |  link@2688 pollCompiles [after complete]
+ 3670 | inv(inv) 0:288:109522            |       0 |  link@3491 pollCompiles [after complete]
+ 4309 | inv(inv) 0:288:108998            |       0 |  link@4146 pollCompiles [after complete]
+ 4363 | invUp 0:288:422                  |       0 |  link@4314 pollCompiles [after complete]
+ 5610 | sphere 0:305:12194               |       0 |  link@5167 pollCompiles [after complete]
+ 5627 | disc 0:416:4746                  |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | sphereStandIn 0:305:13117        |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | regionSC 0:3367:9530             |       0 |  link@5168 pollCompiles [after complete]
+ 5709 | lineSC 0:7205:1357               |     0.1 |  link@5168 pollCompiles [after complete]
+ 5807 | inv(inv) 0:288:99720             |       0 |  link@5601 pollCompiles [after complete]
+ 6262 | inv(inv) 0:288:109541            |       0 |  link@5854 pollCompiles [after complete]
+ 6665 | landCarryNrm 0:288:3600          |       0 |  link@6381 pollCompiles [after complete]
+ 6699 | landNrm 0:2786:190 tf            |       0 |  link@6380 pollCompiles [after complete]
+ 6715 | floorS 0:439:14556               |       0 |  link@6380 pollCompiles [after complete]
+ 6766 | landS 0:3603:22126               |       0 |  link@6380 pollCompiles [after complete]
+ 6766 | landCarryS 0:8417:20365          |       0 |  link@6381 pollCompiles [after complete]
+ 6920 | landTF 0:26112:190 tf            |       0 |  link@6381 pollCompiles [after complete]
+ 6920 | land 0:4822:37389                |       0 |  link@6381 finishGroup<pollCompiles [after complete]
+ 6920 | floor 0:439:33094                |       0 |  link@6818 finishGroup<pollCompiles [after complete]
+window (first frame..complete) by caller: {"pollCompiles":[7,0]}
+warm 1 start first frame 265 complete 265
+t   | link(vs:fs)                | read ms | via
+  209 | region0 0:3030:8275              |       0 |  link@118 getProg<program<Object.drawRegion [before 1st frame]
+  216 | line0 0:7145:1357                |       0 |  link@118 getProg<program<Object.drawLines [before 1st frame]
+  257 | grid 0:288:3800                  |       0 |  link@118 pollCompiles [before 1st frame]
+  257 | regionC 0:3163:8275              |       0 |  link@118 pollCompiles [before 1st frame]
+  257 | lineC 0:8440:1357                |       0 |  link@118 pollCompiles [before 1st frame]
+  257 | mark 0:1867:581                  |       0 |  link@118 pollCompiles [before 1st frame]
+  257 | colorStandIn 0:288:10720         |       0 |  link@118 pollCompiles [before 1st frame]
+  257 | keepA 0:288:189                  |       0 |  link@198 pollCompiles [before 1st frame]
+  257 | color 0:288:29788                |       0 |  link@199 pollCompiles [before 1st frame]
+ 1079 | sphere 0:305:12194               |       0 |  link@1062 pollCompiles [after complete]
+ 1079 | sphereStandIn 0:305:13117        |       0 |  link@1063 pollCompiles [after complete]
+ 1079 | regionSC 0:3367:9530             |       0 |  link@1063 pollCompiles [after complete]
+ 1079 | lineSC 0:7205:1357               |       0 |  link@1064 pollCompiles [after complete]
+ 1079 | disc 0:416:4746                  |       0 |  link@1064 pollCompiles [after complete]
+ 1481 | landNrm 0:2786:190 tf            |       0 |  link@1465 pollCompiles [after complete]
+ 1498 | landS 0:3603:22126               |       0 |  link@1466 pollCompiles [after complete]
+ 1498 | floorS 0:439:14556               |       0 |  link@1466 pollCompiles [after complete]
+ 1498 | landCarryNrm 0:288:3600          |       0 |  link@1466 pollCompiles [after complete]
+ 1498 | landCarryS 0:8417:20365          |       0 |  link@1467 pollCompiles [after complete]
+ 1515 | landTF 0:26112:190 tf            |       0 |  link@1467 pollCompiles [after complete]
+ 1515 | land 0:4822:37389                |       0 |  link@1468 finishGroup<pollCompiles [after complete]
+ 1516 | floor 0:439:33094                |       0 |  link@1499 finishGroup<pollCompiles [after complete]
+ 1713 | regionP 0:601:12857              |       0 |  link@1680 pollCompiles [after complete]
+ 1713 | tfRegion 0:20245:222             |       0 |  link@1681 pollCompiles [after complete]
+ 1713 | tfRegion 0:20522:222             |       0 |  link@1681 pollCompiles [after complete]
+ 1713 | tfLine 0:19757:222               |       0 |  link@1681 pollCompiles [after complete]
+ 1714 | tfLine 0:20034:222               |       0 |  link@1682 pollCompiles [after complete]
+ 1714 | pre 0:288:30455                  |       0 |  link@1682 pollCompiles [after complete]
+ 1714 | regionPKid 0:601:14587           |       0 |  link@1682 pollCompiles [after complete]
+ 1714 | regionKCN 0:27200:29431          |       0 |  link@1683 pollCompiles [after complete]
+ 2250 | inv(inv) 0:288:109522            |       0 |  link@2201 pollCompiles [after complete]
+ 2592 | inv(inv) 0:288:108998            |       0 |  link@2559 pollCompiles [after complete]
+ 2609 | invUp 0:288:422                  |       0 |  link@2593 pollCompiles [after complete]
+ 2970 | inv(inv) 0:288:99720             |       0 |  link@2937 pollCompiles [after complete]
+window (first frame..complete) by caller: {}
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome/com.apple.metalfe
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metal
+[first_visit] removed Chrome's Metal cache /var/folders/ft/8gyf1c2175n8zv_hkz9j0z1w0000gp/C/com.google.Chrome.helper/com.apple.metalfe
+[first_visit] cold 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 683, first picture drawn 722 (complete 1440), gauge full 5241; parts full at programs 3906, warm 2900, poles 1818, ring 758, meshes 758, inverse 5241, redraw null
+         GL 697 ms (readPixels 646, getParameter 35, 2d.drawImage 8), long tasks 4 (1355 ms, max 631), 27 links
+  Play: motion 62, first frame 123, first exact 62, end 1834; GL 16 ms (2d.drawImage 4, readPixels 2, bufferData 1), long tasks 0 (0 ms, max 0), 8 links: landNrm 2976 B, landS 25729 B, floorS 14995 B, landCarryNrm 3888 B, landCarryS 28782 B, landTF 26302 B, land 42211 B, floor 33533 B
+[first_visit] warm 1: ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)
+  start: DOMContentLoaded 179, first picture drawn 319 (complete 319), gauge full undefined; parts full at programs 2529, warm 2270, poles 582, ring 180, meshes 180, inverse null, redraw null
+         GL 96 ms (readPixels 79, 2d.drawImage 6, shaderSource 3), long tasks 3 (229 ms, max 100), 34 links
+  Play: motion 67, first frame 127, first exact 67, end 1844; GL 16 ms (2d.drawImage 5, uniform4fv 1, useProgram 1), long tasks 0 (0 ms, max 0), 1 links: inv (inverse) 109829 B
+[first_visit] wrote /Users/alarion239/Desktop/g-an/.ci/pp_mac_finish.json
+cold 1 start first frame 758 complete 1444
+t   | link(vs:fs)                | read ms | via
+  709 | line0 0:7145:1357                |     8.1 | drain    8.1 | link@617 getProg<program<Object.drawLines [before 1st frame]
+  802 | grid 0:288:3800                  |   628.8 | drain  628.8 | link@616 pollCompiles [1st..complete]
+ 1432 | regionC 0:3163:8275              |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | region0 0:3030:8275              |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | lineC 0:8440:1357                |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | mark 0:1867:581                  |     0.1 | drain    0.1 | link@617 pollCompiles [1st..complete]
+ 1433 | colorStandIn 0:288:10720         |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1433 | keepA 0:288:189                  |       0 | drain      0 | link@690 pollCompiles [1st..complete]
+ 1433 | color 0:288:29788                |     0.1 | drain    0.1 | link@691 pollCompiles [1st..complete]
+ 2249 | tfRegion 0:20245:222             |     1.4 | drain    1.4 | link@2182 pollCompiles [after complete]
+ 2250 | tfLine 0:19757:222               |     0.1 | drain    0.1 | link@2183 pollCompiles [after complete]
+ 2267 | tfRegion 0:20522:222             |     0.3 | drain    0.3 | link@2183 pollCompiles [after complete]
+ 2267 | tfLine 0:20034:222               |       0 | drain      0 | link@2183 pollCompiles [after complete]
+ 2332 | regionP 0:601:12857              |     0.2 | drain    0.2 | link@2182 pollCompiles [after complete]
+ 2333 | regionPKid 0:601:14587           |       0 | drain      0 | link@2184 pollCompiles [after complete]
+ 2333 | regionKCN 0:27200:29431          |     0.1 | drain    0.1 | link@2185 pollCompiles [after complete]
+ 2350 | pre 0:288:30455                  |     0.1 | drain    0.1 | link@2184 pollCompiles [after complete]
+ 3168 | inv(inv) 0:288:109522            |       1 | drain      1 | link@2983 invProgram<Object.inverseWarmup<svInvCount [after complete]
+ 3883 | inv(inv) 0:288:108998            |     1.4 | drain    1.4 | link@3703 pollCompiles [after complete]
+ 3939 | invUp 0:288:422                  |     0.2 | drain    0.2 | link@3889 pollCompiles [after complete]
+ 5024 | disc 0:416:4746                  |     1.1 | drain    1.1 | link@4745 pollCompiles [after complete]
+ 5042 | sphere 0:305:12194               |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5108 | sphereStandIn 0:305:13117        |     0.2 | drain    0.2 | link@4745 pollCompiles [after complete]
+ 5108 | lineSC 0:7205:1357               |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5125 | regionSC 0:3367:9530             |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5223 | inv(inv) 0:288:99720             |     0.1 | drain    0.1 | link@4999 pollCompiles [after complete]
+window (first frame..complete) by caller: {"pollCompiles":[8,629]}
+cold 1 glide first frame 758 complete 1444
+t   | link(vs:fs)                | read ms | via
+  709 | line0 0:7145:1357                |     8.1 | drain    8.1 | link@617 getProg<program<Object.drawLines [before 1st frame]
+  802 | grid 0:288:3800                  |   628.8 | drain  628.8 | link@616 pollCompiles [1st..complete]
+ 1432 | regionC 0:3163:8275              |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | region0 0:3030:8275              |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | lineC 0:8440:1357                |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1432 | mark 0:1867:581                  |     0.1 | drain    0.1 | link@617 pollCompiles [1st..complete]
+ 1433 | colorStandIn 0:288:10720         |       0 | drain      0 | link@617 pollCompiles [1st..complete]
+ 1433 | keepA 0:288:189                  |       0 | drain      0 | link@690 pollCompiles [1st..complete]
+ 1433 | color 0:288:29788                |     0.1 | drain    0.1 | link@691 pollCompiles [1st..complete]
+ 2249 | tfRegion 0:20245:222             |     1.4 | drain    1.4 | link@2182 pollCompiles [after complete]
+ 2250 | tfLine 0:19757:222               |     0.1 | drain    0.1 | link@2183 pollCompiles [after complete]
+ 2267 | tfRegion 0:20522:222             |     0.3 | drain    0.3 | link@2183 pollCompiles [after complete]
+ 2267 | tfLine 0:20034:222               |       0 | drain      0 | link@2183 pollCompiles [after complete]
+ 2332 | regionP 0:601:12857              |     0.2 | drain    0.2 | link@2182 pollCompiles [after complete]
+ 2333 | regionPKid 0:601:14587           |       0 | drain      0 | link@2184 pollCompiles [after complete]
+ 2333 | regionKCN 0:27200:29431          |     0.1 | drain    0.1 | link@2185 pollCompiles [after complete]
+ 2350 | pre 0:288:30455                  |     0.1 | drain    0.1 | link@2184 pollCompiles [after complete]
+ 3168 | inv(inv) 0:288:109522            |       1 | drain      1 | link@2983 invProgram<Object.inverseWarmup<svInvCount [after complete]
+ 3883 | inv(inv) 0:288:108998            |     1.4 | drain    1.4 | link@3703 pollCompiles [after complete]
+ 3939 | invUp 0:288:422                  |     0.2 | drain    0.2 | link@3889 pollCompiles [after complete]
+ 5024 | disc 0:416:4746                  |     1.1 | drain    1.1 | link@4745 pollCompiles [after complete]
+ 5042 | sphere 0:305:12194               |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5108 | sphereStandIn 0:305:13117        |     0.2 | drain    0.2 | link@4745 pollCompiles [after complete]
+ 5108 | lineSC 0:7205:1357               |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5125 | regionSC 0:3367:9530             |     0.1 | drain    0.1 | link@4745 pollCompiles [after complete]
+ 5223 | inv(inv) 0:288:99720             |     0.1 | drain    0.1 | link@4999 pollCompiles [after complete]
+ 5617 | inv(inv) 0:288:109541            |     0.2 | drain    0.2 | link@5262 pollCompiles [after complete]
+ 6090 | landNrm 0:2786:190 tf            |     1.1 | drain    1.1 | link@5954 pollCompiles [after complete]
+ 6109 | landCarryNrm 0:288:3600          |     0.1 | drain    0.1 | link@5955 pollCompiles [after complete]
+ 6143 | floorS 0:439:14556               |     0.1 | drain    0.1 | link@5955 pollCompiles [after complete]
+ 6177 | landS 0:3603:22126               |     0.1 | drain    0.1 | link@5955 pollCompiles [after complete]
+ 6177 | landCarryS 0:8417:20365          |       0 | drain      0 | link@5955 pollCompiles [after complete]
+ 6295 | landTF 0:26112:190 tf            |     0.1 | drain    0.1 | link@5955 pollCompiles [after complete]
+ 6295 | land 0:4822:37389                |       0 | drain      0 | link@5955 finishGroup<pollCompiles [after complete]
+ 6295 | floor 0:439:33094                |       0 | drain      0 | link@6211 finishGroup<pollCompiles [after complete]
+window (first frame..complete) by caller: {"pollCompiles":[8,629]}
+warm 1 start first frame 321 complete 321
+t   | link(vs:fs)                | read ms | via
+  207 | region0 0:3030:8275              |     2.1 | drain    2.1 | link@119 getProg<program<Object.drawRegion [before 1st frame]
+  217 | line0 0:7145:1357                |    35.6 | drain   35.5 | link@119 getProg<program<Object.drawLines [before 1st frame]
+  291 | grid 0:288:3800                  |     0.4 | drain    0.4 | link@118 pollCompiles [before 1st frame]
+  305 | regionC 0:3163:8275              |      11 | drain     11 | link@119 pollCompiles [before 1st frame]
+  316 | lineC 0:8440:1357                |     0.1 | drain    0.1 | link@119 pollCompiles [before 1st frame]
+  316 | mark 0:1867:581                  |       0 | drain      0 | link@119 pollCompiles [before 1st frame]
+  316 | colorStandIn 0:288:10720         |     0.1 | drain    0.1 | link@119 pollCompiles [before 1st frame]
+  316 | keepA 0:288:189                  |     0.2 | drain    0.2 | link@196 pollCompiles [before 1st frame]
+  317 | color 0:288:29788                |       0 | drain      0 | link@196 pollCompiles [before 1st frame]
+ 1136 | sphere 0:305:12194               |     0.6 | drain    0.6 | link@1119 pollCompiles [after complete]
+ 1137 | sphereStandIn 0:305:13117        |     0.1 | drain    0.1 | link@1120 pollCompiles [after complete]
+ 1137 | regionSC 0:3367:9530             |     0.1 | drain    0.1 | link@1120 pollCompiles [after complete]
+ 1138 | lineSC 0:7205:1357               |     0.1 | drain    0.1 | link@1120 pollCompiles [after complete]
+ 1138 | disc 0:416:4746                  |     0.1 | drain    0.1 | link@1120 pollCompiles [after complete]
+ 1538 | landNrm 0:2786:190 tf            |     3.7 | drain    3.7 | link@1522 pollCompiles [after complete]
+ 1542 | floorS 0:439:14556               |       0 | drain      0 | link@1523 pollCompiles [after complete]
+ 1543 | landCarryNrm 0:288:3600          |     0.1 | drain    0.1 | link@1523 pollCompiles [after complete]
+ 1543 | landCarryS 0:8417:20365          |     0.1 | drain    0.1 | link@1524 pollCompiles [after complete]
+ 1642 | landTF 0:26112:190 tf            |     0.2 | drain    0.2 | link@1524 pollCompiles [after complete]
+ 1643 | land 0:4822:37389                |       0 | drain      0 | link@1525 finishGroup<pollCompiles [after complete]
+ 1643 | floor 0:439:33094                |     0.1 | drain    0.1 | link@1626 finishGroup<pollCompiles [after complete]
+ 1692 | landS 0:3603:22126               |     2.9 | drain    2.9 | link@1523 pollCompiles [after complete]
+ 1695 | regionP 0:601:12857              |       0 | drain      0 | link@1681 pollCompiles [after complete]
+ 1695 | tfRegion 0:20245:222             |     0.2 | drain    0.2 | link@1681 pollCompiles [after complete]
+ 1696 | tfRegion 0:20522:222             |       0 | drain      0 | link@1681 pollCompiles [after complete]
+ 1696 | tfLine 0:19757:222               |       0 | drain      0 | link@1681 pollCompiles [after complete]
+ 1696 | tfLine 0:20034:222               |       0 | drain      0 | link@1681 pollCompiles [after complete]
+ 1696 | pre 0:288:30455                  |       0 | drain      0 | link@1681 pollCompiles [after complete]
+ 1696 | regionPKid 0:601:14587           |     0.1 | drain    0.1 | link@1682 pollCompiles [after complete]
+ 1697 | regionKCN 0:27200:29431          |       0 | drain      0 | link@1682 pollCompiles [after complete]
+ 2505 | inv(inv) 0:288:109522            |     1.5 | drain    1.5 | link@2456 pollCompiles [after complete]
+ 2841 | inv(inv) 0:288:108998            |     1.4 | drain    1.4 | link@2808 pollCompiles [after complete]
+ 2859 | invUp 0:288:422                  |     1.3 | drain    1.3 | link@2843 pollCompiles [after complete]
+ 2929 | inv(inv) 0:288:99720             |     1.3 | drain    1.3 | link@2896 pollCompiles [after complete]
+window (first frame..complete) by caller: {}

@@ -1,0 +1,319 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "",
+  "draws": false,
+  "vsOnly": false,
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "zeta": {
+  "frames": 183,
+  "rows": [
+   {
+    "call": "begin",
+    "ms": 3.7,
+    "calls": 2
+   },
+   {
+    "call": "carryLayers",
+    "ms": 3.6,
+    "calls": 0.3
+   },
+   {
+    "call": "layerDraw",
+    "ms": 3.2,
+    "calls": 2
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 2,
+    "calls": 0.7
+   },
+   {
+    "call": "blit",
+    "ms": 0.9,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.6,
+    "calls": 7.7
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.4,
+    "calls": 0.1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0.1,
+    "calls": 1.1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.1,
+    "calls": 0.9
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "setSkip",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "half": {
+   "force": null,
+   "pin": null,
+   "frames": {
+    "half": 302,
+    "full": 61
+   },
+   "kept": true,
+   "size": [
+    848,
+    720
+   ],
+   "guard": {
+    "level": 1,
+    "half": true,
+    "demote": false,
+    "budget": 14,
+    "exit": 8,
+    "over": 0,
+    "last": {
+     "gpuMs": null,
+     "intervalMs": 16.5,
+     "over": false,
+     "under": true,
+     "level": 1
+    },
+    "probe": false,
+    "gap": 16000,
+    "stuck": 1,
+    "floor": 0
+   }
+  }
+ },
+ "gamma": {
+  "frames": 87,
+  "rows": [
+   {
+    "call": "carryLayers",
+    "ms": 6.8,
+    "calls": 1
+   },
+   {
+    "call": "begin",
+    "ms": 3.8,
+    "calls": 2
+   },
+   {
+    "call": "layerDraw",
+    "ms": 3.2,
+    "calls": 1.9
+   },
+   {
+    "call": "blit",
+    "ms": 0.9,
+    "calls": 1
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.6,
+    "calls": 3
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.3,
+    "calls": 0.1
+   },
+   {
+    "call": "carryPrep",
+    "ms": 0.3,
+    "calls": 3
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0.1,
+    "calls": 1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0.2
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "setSkip",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "half": {
+   "force": null,
+   "pin": null,
+   "frames": {
+    "half": 152,
+    "full": 15
+   },
+   "kept": true,
+   "size": [
+    848,
+    720
+   ],
+   "guard": {
+    "level": 1,
+    "half": true,
+    "demote": false,
+    "budget": 14,
+    "exit": 8,
+    "over": 0,
+    "last": {
+     "gpuMs": null,
+     "intervalMs": 16.59999990463257,
+     "over": false,
+     "under": true,
+     "level": 1
+    },
+    "probe": false,
+    "gap": 16000,
+    "stuck": 1,
+    "floor": 0
+   }
+  }
+ }
+}

@@ -1,0 +1,168 @@
+{
+ "meta": {
+  "dpr": 2,
+  "surf": "plane",
+  "setup": "__cmwSteps({ ahead: { cost: 1 }, half: false })",
+  "draws": false,
+  "vsOnly": false,
+  "chrome": "Chrome/158.0.8127.108"
+ },
+ "pull": {
+  "frames": 119,
+  "rows": [
+   {
+    "call": "drawInverse.edge",
+    "ms": 11.7,
+    "calls": 5
+   },
+   {
+    "call": "drawInverse.colour",
+    "ms": 7.5,
+    "calls": 1
+   },
+   {
+    "call": "drawLines",
+    "ms": 2.5,
+    "calls": 2
+   },
+   {
+    "call": "begin",
+    "ms": 1.8,
+    "calls": 1
+   },
+   {
+    "call": "layerDraw",
+    "ms": 1.6,
+    "calls": 0.9
+   },
+   {
+    "call": "packShapes",
+    "ms": 0.7,
+    "calls": 5.2
+   },
+   {
+    "call": "blit",
+    "ms": 0.7,
+    "calls": 1
+   },
+   {
+    "call": "drawColorPlot",
+    "ms": 0.4,
+    "calls": 0.1
+   },
+   {
+    "call": "drawPreimage",
+    "ms": 0.3,
+    "calls": 0.1
+   },
+   {
+    "call": "inverseWarmup",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "scissored",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "bareMs",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "setFormAnchor",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "reptPendingTake",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerKeep",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "bandWalkHas",
+    "ms": 0,
+    "calls": 1
+   },
+   {
+    "call": "layerDrop",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "releaseLandscape",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colorProgName",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "colourHeld",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "stepsOf",
+    "ms": 0,
+    "calls": 0.1
+   },
+   {
+    "call": "prestartModes",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartNames",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestart",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "prestartCarry",
+    "ms": 0,
+    "calls": 0
+   },
+   {
+    "call": "slowLinks",
+    "ms": 0,
+    "calls": 0
+   }
+  ],
+  "half": {
+   "force": false,
+   "pin": null,
+   "frames": {
+    "half": 0,
+    "full": 220
+   },
+   "kept": false,
+   "size": null,
+   "guard": {
+    "level": 0,
+    "half": false,
+    "demote": false,
+    "budget": 14,
+    "exit": 8,
+    "over": 0,
+    "last": null,
+    "probe": false,
+    "gap": 16000,
+    "stuck": 0,
+    "floor": 0
+   }
+  }
+ }
+}
