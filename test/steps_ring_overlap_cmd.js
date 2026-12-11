@@ -15,8 +15,8 @@
 //   map with a key is (the test hook's restPre 1), its pre-mapped meshes held back (GLR.createPreMesh unset: they never
 //   land): the whole plane's tessellated mesh meets a ring that starts SV_RING_IN cells inside the inscribed circle
 //   (svRingParked), so no crack farther than TIP_R px from the pane's centre, where a wedge's tip narrows to a pixel or
-//   two whatever the ring (10 px there); from the inscribed circle itself (the test hook's ringIn 0, the frame before
-//   #3378's fix) a 4 px run at the pane's left edge (info: inscribed); control: the frame draws no pre-mapped mesh and
+//   two whatever the ring (10 px there); with the ring from the inscribed circle itself (the test hook's ringIn 0)
+//   a 4 px run at the pane's left edge (info: inscribed); control: the frame draws no pre-mapped mesh and
 //   its ring is the parked one;
 // - the switch: the annulus's own pixels (those the ring from the inscribed circle draws otherwise) once the pre-mapped
 //   meshes land (GLR.createPreMesh back; the ring then from the inscribed circle) differ from the tessellated frame's
