@@ -654,7 +654,10 @@
     const hw = geo(A.x1 - A.x0, B.x1 - B.x0) / 2, hh = geo(A.y1 - A.y0, B.y1 - B.y0) / 2;
     return { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh };
   }
-  function render3D(pane, carry, warm = 0) {
+  // the Landscape's grid, cells a side (spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max)
+  const landCells = () => (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);
+  // (ahead, svLandAhead's: with warm the screen's cells, one pass of plane b's frame at rest built ahead, GLR.landAhead)
+  function render3D(pane, carry, warm = 0, ahead = false) {
     if (!warm) { pane.noteBox = null; pane.begin(artRelief ? 'rgba(255,255,255,0)' : TH.plane); }   // (no note drawn yet in this frame, as renderColor's)
     if (!GLR.ok) { if (!warm) noGL(pane); return null; }
     if (!warm) backdrop(pane);
@@ -742,7 +745,7 @@
     const view = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty, tz: geo.center[2], fov: CAM3.fov };
     // (the carried grid: over plane s's block)
     const src = carry ? landBox(carry.vs) : null;
-    const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    const cells = warm || landCells();
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
     const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
@@ -770,7 +773,7 @@
         : { res: o.res, color: GLR.hexRGB(shapeInk(s).edge), map: omap, cacheKey, cpu });
     }
     const landMap = carry ? carry.hmap : focusMap();
-    const info = (warm ? GLR.drawLandWarm : GLR.drawLandscape)({
+    const info = (ahead ? GLR.landAhead : warm ? GLR.drawLandWarm : GLR.drawLandscape)({
       map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: warm ? null : landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
       // (the steps view's Opacity: each surface lets the ones behind it show through)
       opacity: svLandOpacity(),
@@ -788,6 +791,7 @@
       },
     });
     if (warm) return info;   // (warm, svWarmLand's: the GL frame alone, on a grid of that many cells a side, never copied to the pane)
+    if (pane === paneL) svLandAheadFrame(!!carry);
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (info && (artMode || artCam)) artLand = { MVP: info.MVP, aspect: info.aspect, floorZ: info.floorZ, eye: info.eye, top: info.top, heightOf: info.heightOf, mask: mask && mask.cut ? mask : null, box, w: pane.w, h: pane.h };

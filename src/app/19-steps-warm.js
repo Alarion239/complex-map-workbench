@@ -447,3 +447,57 @@
       return true;
     });
   }
+  // The Landscape's play target built ahead (#3483): while a Play glides (svLandAheadFrame, from the pane's carried
+  // frames), the frame at rest on the plane it goes to (SV.play.to) is built one GPU pass a slot, never in a glide's
+  // frame: an idle moment, or SV_LAND_AHEAD_MS after the last pass at the latest, between two frames (a play's frames come
+  // back to back where each takes past its deadline, so a slot an idle moment alone could wait for the whole play): the thread visits that plane for the call (as an export's visit, under SV.offscreen, the play held
+  // and put back as it was) and render3D's frame there is handed to GLR.landAhead instead of drawn, which makes its next
+  // pass into a record of its own. The frame on arrival takes the whole record (GLR's landAheadTake): no heights or
+  // levels are built in it. Dropped (GLR.landAheadDrop) when the play has another target, when a frame at rest is drawn
+  // with no play (stopped, or arrived: the arrival took it), and when the surface is not the Landscape. A target whose
+  // rest frame is itself carried (svLandRest) or All sheets builds nothing ahead
+  const SV_LAND_AHEAD_MS = 50;
+  const svLandAheadSlot = (f) => (window.requestIdleCallback ? window.requestIdleCallback(f, { timeout: SV_LAND_AHEAD_MS }) : setTimeout(f, SV_LAND_AHEAD_MS));
+  let svLandAheadJob = null;
+  function svLandAheadFrame(carried) {
+    const P = SV.play && !SV.play.slide ? SV.play : null;
+    if (!P) { if (!carried) svLandAheadEnd(); return; }
+    if (!carried || SV.offscreen || (svLandAheadJob && svLandAheadJob.to === P.to)) return;
+    svLandAheadEnd();
+    const job = svLandAheadJob = { to: P.to, passes: 0 };
+    const slot = () => {
+      if (svLandAheadJob !== job) return;
+      if (!SV.play || SV.play.to !== job.to || SV.surf !== 'land' || !lLand()) { svLandAheadEnd(); return; }
+      const r = svLandAheadPass(job.to);
+      job.passes++;
+      if (r && !r.done) svLandAheadSlot(slot);
+    };
+    svLandAheadSlot(slot);
+  }
+  function svLandAheadEnd() {
+    if (svLandAheadJob && GLR.landAheadDrop) GLR.landAheadDrop();
+    svLandAheadJob = null;
+  }
+  // one pass of plane `to`'s frame at rest built ahead: the thread at plane to for the call and the view as an arrival there
+  // sets it (svApply: past plane z, V.left is the camera every plane shares), render3D's frame there handed to
+  // GLR.landAhead with the screen's cells; what the visit and render3D set for the screen put back (the thread, the play, the view, the
+  // camera's fit and render3D.linear, as svWarmLand does) -> GLR.landAhead's { step, done }, or null
+  function svLandAheadPass(to) {
+    const keep = { x: SV.g.x, i: SV.i, span: SV.span, anim: SV.anim, play: SV.play, held: SV.restHeld, view: Object.assign({}, V.left), fit: [cam.dist, CAM3.dist, render3D.linear, camTweens.map((tw) => [tw.from.dist, tw.to.dist])] };
+    let r = null;
+    SV.offscreen++;
+    try {
+      SV.anim = null; SV.play = null; SV.span = null; SV.restHeld = -1; SV.g.set(to); SV.i = to;
+      if (svStage(to) > 0) Object.assign(V.left, S.srcView);
+      r = render3D(paneL, svLandRest(svStage(to)), landCells(), true);
+    } catch (e) {
+      r = null;
+    } finally {
+      SV.anim = keep.anim; SV.play = keep.play; SV.span = keep.span; SV.restHeld = keep.held; SV.g.set(keep.x); SV.i = keep.i;
+      Object.assign(V.left, keep.view);
+      [cam.dist, CAM3.dist, render3D.linear] = keep.fit;
+      camTweens.forEach((tw, i) => { if (keep.fit[3][i]) [tw.from.dist, tw.to.dist] = keep.fit[3][i]; });
+      SV.offscreen--;
+    }
+    return r;
+  }

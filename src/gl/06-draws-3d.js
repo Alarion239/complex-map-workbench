@@ -184,31 +184,20 @@
     if (P3r && !P3 && st.motion) rfLater();
     const cuts = cm && (!P3 || P3.ch !== P1.ch || P3.mode !== P1.mode) ? -1 : cm;
     const key = [P1.ch.key, P1.ch.hash, mapKeyOf(mapIn(P1, st.map)), b.x0, b.x1, b.y0, b.y1, N, mode, H, mu, landHComp, cuts].join('|');
-    if (land && land.key === key) { lastLand = land; landRefine(st, land, P1, N, mode, H, mu, aspect, rf); return land; }
-    if (!land) {
-      // (the pane's grid and the stage cards' (64) are kept, one each: another pane size is freed)
-      for (const [k, l] of lands) {
-        if ((k === 64) !== (N === 64)) continue;
-        rfFree(l);
-        for (const t of [l.tex1, l.tex2, ...l.edges]) gl.deleteTexture(t);
-        lands.delete(k);
-        if (lastLand === l) lastLand = null;
-      }
-      land = { N, tex1: floatTex(), tex2: floatTex(), edges: [floatTex(), floatTex(), floatTex()] };
-      lands.set(N, land);
-    }
-    lastLand = land;
     const bytes = N * N * 16;
-    use(P1, st.map);
-    u1i(P1, 'uN', N);
-    u4f(P1, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    heightUniforms(P1, mode, mu, H); u1i(P1, 'uPass', 0);
-    // (landTF built on the stages' sheets: its heights are the continuation at each point's own centre over
-    // the stages the map applies, a..b)
-    if (tfKind(P1.ch, P1.mode) === 'S') { const m0 = mapIn(P1, st.map) || {}; u1i(P1, 'uSheetA', m0.a || 0); u1i(P1, 'uSheetB', m0.b || 0); }
-    runTF(P1, empty(), gl.POINTS, N * N, 0, bytes, land.tex1, N, N, gl.RGBA32F, gl.RGBA);
-    // the real jumps across the grid's edges (+x, +y, the diagonal)
-    if (cuts > 0) {
+    // (the passes, each into the record l: the heights, the jumps across the grid's edges ds (of 0, 1, 2: +x, +y, the
+    // diagonal), and the normals, which read both)
+    const heights = (l) => {
+      use(P1, st.map);
+      u1i(P1, 'uN', N);
+      u4f(P1, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      heightUniforms(P1, mode, mu, H); u1i(P1, 'uPass', 0);
+      // (landTF built on the stages' sheets: its heights are the continuation at each point's own centre over
+      // the stages the map applies, a..b)
+      if (tfKind(P1.ch, P1.mode) === 'S') { const m0 = mapIn(P1, st.map) || {}; u1i(P1, 'uSheetA', m0.a || 0); u1i(P1, 'uSheetB', m0.b || 0); }
+      runTF(P1, empty(), gl.POINTS, N * N, 0, bytes, l.tex1, N, N, gl.RGBA32F, gl.RGBA);
+    };
+    const edges = (l, ds) => {
       const m = mapIn(P3, st.map) || {};
       use(P3, st.map);
       u1i(P3, 'uN', N);
@@ -218,26 +207,49 @@
       u1i(P3, 'uSteps', 13); u1i(P3, 'uTwo', 2);
       if (P3 === P1) u1i(P3, 'uPass', 3);   // (landTF's own edge pass)
       u1i(P3, 'uSheetA', m.a || 0); u1i(P3, 'uSheetB', m.b || 0); u1i(P3, 'uSheetW', 0);
-      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, land.tex1);
-      for (let d = 0; d < 3; d++) {
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, l.tex1);
+      for (const d of ds) {
         u1i(P3, 'uDir', d);
         // (runTF binds its target on the active unit: a spare one, so unit 2 keeps the heights)
         gl.activeTexture(gl.TEXTURE15);
-        runTF(P3, empty(), gl.POINTS, N * N, 0, bytes, land.edges[d], N, N, gl.RGBA32F, gl.RGBA);
+        runTF(P3, empty(), gl.POINTS, N * N, 0, bytes, l.edges[d], N, N, gl.RGBA32F, gl.RGBA);
       }
+    };
+    const normals = (l) => {
+      l.cuts = cuts; l.P3 = P3;
+      use(P2);
+      u1i(P2, 'uN', N);
+      u2f(P2, 'uAspect', aspect[0], aspect[1]);
+      u1f(P2, 'uH', H);
+      u1i(P2, 'uCuts', cuts);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, l.tex1);
+      for (let d = 0; d < 2; d++) { gl.activeTexture(gl.TEXTURE5 + d); gl.bindTexture(gl.TEXTURE_2D, l.edges[d]); }
+      gl.activeTexture(gl.TEXTURE15);
+      runTF(P2, empty(), gl.POINTS, N * N, 0, bytes, l.tex2, N, N, gl.RGBA32F, gl.RGBA);
+      l.key = key;
+      l.rkey = null;
+    };
+    // (a play's target built ahead, GLR.landAhead: one of the passes a call, into a record of its own, never drawn)
+    if (st.ahead) { landAheadPass(st, key, N, cuts, heights, edges, normals, (l, strip) => landRefine(st, l, P1, N, mode, H, mu, aspect, rf, strip)); return null; }
+    if (land && land.key === key) { lastLand = land; landRefine(st, land, P1, N, mode, H, mu, aspect, rf); return land; }
+    // (built ahead for these heights and whole: it is the pane's record from here on, landAheadTake)
+    if (landAheadTake(N, key)) { landRefine(st, lastLand, P1, N, mode, H, mu, aspect, rf); return lastLand; }
+    if (!land) {
+      // (the pane's grid and the stage cards' (64) are kept, one each: another pane size is freed)
+      for (const [k, l] of lands) {
+        if ((k === 64) !== (N === 64)) continue;
+        landFree(l);
+        lands.delete(k);
+        if (lastLand === l) lastLand = null;
+      }
+      land = { N, tex1: floatTex(), tex2: floatTex(), edges: [floatTex(), floatTex(), floatTex()] };
+      lands.set(N, land);
     }
-    land.cuts = cuts; land.P3 = P3;
-    use(P2);
-    u1i(P2, 'uN', N);
-    u2f(P2, 'uAspect', aspect[0], aspect[1]);
-    u1f(P2, 'uH', H);
-    u1i(P2, 'uCuts', cuts);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, land.tex1);
-    for (let d = 0; d < 2; d++) { gl.activeTexture(gl.TEXTURE5 + d); gl.bindTexture(gl.TEXTURE_2D, land.edges[d]); }
-    gl.activeTexture(gl.TEXTURE15);
-    runTF(P2, empty(), gl.POINTS, N * N, 0, bytes, land.tex2, N, N, gl.RGBA32F, gl.RGBA);
-    land.key = key;
-    land.rkey = null;
+    lastLand = land;
+    heights(land);
+    // the real jumps across the grid's edges
+    if (cuts > 0) edges(land, [0, 1, 2]);
+    normals(land);
     landRefine(st, land, P1, N, mode, H, mu, aspect, rf);
     return land;
   }
@@ -929,6 +941,8 @@
     const warm = (name) => { const P = readyProg(name, st.map); return !!(P && P.used1); };
     const cStand = carryWait && !hs ? carryStandSurface(st, carryWait, mode, H, aspect, heightOf, carryJump) : null;
     let hd = cStand || (st.carry && !hs ? carryHeights(st, N, mode, H, mu, aspect, null, null, carryJump) : hs || (sp && !Ls && !(warm('land') && warm('landTF')) ? null : landHeights(st, N, mode, H, mu, aspect, rf)));
+    // (a play's target built ahead, GLR.landAhead: its pass is made, and nothing is drawn)
+    if (st.ahead) return info;
     // (nothing to draw from yet, the principal surface's programs still linking: the stand-in's relief)
     if (!hd && !st.carry) hd = landStandSurface(st, mode, H, mu, aspect, heightOf);
     else if (hd && !hd.standIn) { landStandRelease(); carryStandRelease(); }

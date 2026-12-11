@@ -348,14 +348,16 @@
   }
   // the principal surface's refinement for the heights in land (rf: {pxW, motion, full, minPx}): the lattice's heights
   // (the chain pass on the grid of quarter cells), the levels (landLv), read back and listed (rfBuild); per group, the
-  // points to evaluate (landRP), the chain pass on them, the vertex records (landRA)
-  function landRefine(st, land, P0, N, mode, H, mu, aspect, rf) {
+  // points to evaluate (landRP), the chain pass on them, the vertex records (landRA). strip (a play's target built ahead,
+  // landAheadPass): the levels' pass alone, its strip `strip` of the lattice and its levels, and after the last strip the
+  // fence the read waits on -> 'more' while strips are left, else 'done' (the groups are the arrival frame's)
+  function landRefine(st, land, P0, N, mode, H, mu, aspect, rf, strip = null) {
     const M = N - 1, Mq = (M + 3) >> 2, b = st.box;
-    if (!rf || !(land.cuts >= 0)) { land.rf = null; return; }
+    if (!rf || !(land.cuts >= 0)) { land.rf = null; return 'done'; }
     // (programs without the chain: they compile once per page, in the background; drawn unrefined until they land)
-    if (!rfWarmed(rf.Lp)) { if (land.rfFor !== land.key) land.rf = null; return; }
+    if (!rfWarmed(rf.Lp)) { if (land.rfFor !== land.key) land.rf = null; return 'done'; }
     const PL = program('landLv'), PP = program('landRP'), PA = program('landRA'), P1 = P0;
-    if (!PL || !PP || !PA) { land.rf = null; return; }
+    if (!PL || !PP || !PA) { land.rf = null; return 'done'; }
     const rkey = land.key + '|' + rf.pxW.toPrecision(3) + '|' + rf.minPx;
     const move = rf.motion && !rf.full;
     // (moving: the levels from the half cells, capped to the budget; at rest the quarter cells' lattice, in full: a
@@ -400,7 +402,9 @@
         const cs = Math.max(1, Math.min(M, Math.floor((8 * 1024 * 1024 / (16 * sN) - 1) / s)));
         rbOf(land, Mq * M * 16);
         if (!land.lvTmp) { gl.activeTexture(gl.TEXTURE15); land.lvTmp = floatTex(); }
-        for (let j0 = 0; j0 < M; j0 += lmode === 2 ? M : cs) {
+        const j0s = [];
+        for (let j0 = 0; j0 < M; j0 += lmode === 2 ? M : cs) j0s.push(j0);
+        for (const j0 of strip == null ? j0s : j0s.slice(strip, strip + 1)) {
           if (lmode === 2) {
             use(PL); common(PL); u1i(PL, 'uJ0', 0);
             gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, land.tex1);
@@ -424,6 +428,7 @@
           gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, j0 * Mq * 16, nr * Mq * 16);
           gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
         }
+        if (strip != null && strip < j0s.length - 1) return 'more';
         // (a figure, a film or an export: waited for; else fenced, picked up a frame or two later, rfPoll)
         if (land.rbFence) gl.deleteSync(land.rbFence);
         land.rbFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -435,8 +440,10 @@
           if (lv) { land.lvRaw = lv; land.lvKey = lk; land.lvM = M; }
         } else rfPoll();
       }
+      if (strip != null) return 'done';
       if (land.lvKey !== lk && !(move && land.lvRaw && land.lvM === M)) { if (land.rfFor !== land.key) land.rf = null; return; }
     }
+    if (strip != null) return 'done';
     // (a vertex record is two texels; its normal takes 4 evaluations besides its own)
     const nv = (lx, ly) => ((1 << lx) + 1) * ((1 << ly) + 1);
     // (moving, with the levels it was built from: the list stands, only its vertices are evaluated again for these
