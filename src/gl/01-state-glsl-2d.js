@@ -360,11 +360,50 @@ vec3 lift(vec2 w) {
 uniform vec2 uOrgHi; uniform vec2 uOrgLo;
 vec2 srcOf(vec2 l) { return uOrgHi + (l + uOrgLo); }
 `;
+  // a mesh's template levels (04-levels.js): its triangle i's worst deviations from flat over the glide, in the image's
+  // units (its edges AB, AC, BC and its centre), against uLvEps, the glide's ε in those units; uLvOn 0: no levels
+  const LV_GLSL = `
+uniform highp sampler2D uLv; uniform int uLvW; uniform int uLvOn; uniform float uLvEps;
+vec4 LV(int i) { return texelFetch(uLv, ivec2(i % uLvW, i / uLvW), 0); }
+bool lvFlat(vec4 d) { return max(max(d.x, d.y), max(d.z, d.w)) <= uLvEps; }
+`;
+  // (the map cache's pass with levels, L 2: a flat edge's midpoint, and a flat triangle's centroids, are not evaluated:
+  // drawn outside the target, their texels left as they were, which no reader reads)
+  const LV_SKIP = `
+bool lvSkip() {
+  if (uLvOn != 1) return false;
+  vec4 d = LV(gl_InstanceID + uInst0);
+  if (aT == vec2(0.5, 0.0)) return d.x <= uLvEps;
+  if (aT == vec2(0.0, 0.5)) return d.y <= uLvEps;
+  if (aT == vec2(0.5, 0.5)) return d.z <= uLvEps;
+  return fract(2.0 * aT) != vec2(0.0) && max(max(d.x, d.y), max(d.z, d.w)) <= uLvEps;
+}
+`;
+  // (REGION_VS's sheet key error with levels: a flat triangle's wm is its corners' mean, so f2 reads 0 there; its error
+  // is at least the level's certified deviation, carried back to the source plane)
+  const LV_KERR = glsl`    if (uLvOn == 1) {
+      vec4 dl = LV(gl_InstanceID);
+      if (lvFlat(dl)) dz = max(dz, max(max(dl.x, dl.y), max(dl.z, dl.w)) / max(len2(fp), 1e-30));
+    }
+`;
   // where the mapped value of a template point comes from: 'tex' the cached texture, 'chain' the chain at O + l,
   // 'local' the identity in local coordinates (2D identity views), 'abs' the identity in absolute coordinates
+  // (with the template's levels, uLvOn 1 at L 2, 04-levels.js: a flat edge's midpoint is not in the cache, and is its
+  // ends' mean: the same sum from either triangle that holds the edge, so both place it alike)
   const FETCH = (mode) => (mode === 'tex' ? `
 uniform highp sampler2D uW; uniform int uTexW; uniform int uP;
-vec2 W(float k, vec2 s) { int i = gl_InstanceID * uP + int(k + 0.5); return texelFetch(uW, ivec2(i % uTexW, i / uTexW), 0).xy; }
+${LV_GLSL}
+vec2 W0(int k) { int i = gl_InstanceID * uP + k; return texelFetch(uW, ivec2(i % uTexW, i / uTexW), 0).xy; }
+vec2 W(float k, vec2 s) {
+  int j = int(k + 0.5);
+  if (uLvOn == 1 && (j == 1 || j == 3 || j == 4)) {
+    vec4 d = LV(gl_InstanceID);
+    if (j == 3 && d.x <= uLvEps) return 0.5 * (W0(0) + W0(5));
+    if (j == 1 && d.y <= uLvEps) return 0.5 * (W0(0) + W0(2));
+    if (j == 4 && d.z <= uLvEps) return 0.5 * (W0(5) + W0(2));
+  }
+  return W0(j);
+}
 ` : `
 vec2 mapL(vec2 l) { return ${mode === 'chain' ? 'mapPoint(srcOf(l))' : mode === 'abs' ? 'srcOf(l)' : 'l'}; }
 vec2 W(float k, vec2 s) { return mapL(s); }
@@ -491,7 +530,9 @@ ${o.points ? `  vec2 w0 = FT(0, d0), w1 = FT(1, d1), w2 = FT(2, d2);
   }
   vTorn = o0 || o1 || o2 ? 1.0 : 0.0;` : `  vec2 w0 = onCentreSheet(zc, s0, d0), w1 = onCentreSheet(zc, s1, d1), w2 = onCentreSheet(zc, s2, d2);
   vec2 wm = onCentreSheet(zc, (s0 + s1 + s2) / 3.0, dMid);`}` : `  vec2 w0 = W(aIdx.x, s0), w1 = W(aIdx.y, s1), w2 = W(aIdx.z, s2);
-  vec2 wm = W(aIdx.w, (s0 + s1 + s2) / 3.0);`}${o.sheet && o.clip ? glsl`
+  vec2 wm = W(aIdx.w, (s0 + s1 + s2) / 3.0);${fetch === 'tex' ? `
+  // (a flat triangle's centroids are not in the cache: each is its sub-triangle's corners' mean, within the level's ε)
+  if (uLvOn == 1 && lvFlat(LV(gl_InstanceID))) wm = (w0 + w1 + w2) / 3.0;` : ''}`}${o.sheet && o.clip ? glsl`
   // (uKPass 1: the triangle again, continued from a vertex past the cut, so its part on that vertex's side shows on
   // that vertex's branch; a triangle with no vertex past it is not drawn: a vertex whose side value is negative, the
   // part the pass 0 draw clipped)
@@ -535,6 +576,7 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
     float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
+${fetch === 'tex' ? LV_KERR : ''}
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
@@ -975,10 +1017,10 @@ float preKeyRes(vec2 sa) {
   // when a step is added (spec 8.7). Without the extension: transform feedback, copied via a buffer.
   const TF_EMIT = (rt) => (rt ? `
 flat out vec2 tfOut;
-uniform int uP; uniform int uRtW; uniform vec2 uRtSz;
+uniform int uP; uniform int uRtW; uniform vec2 uRtSz; uniform int uInst0;
 void emit(vec2 w) {
   tfOut = w;
-  int i = gl_InstanceID * uP + gl_VertexID;
+  int i = (gl_InstanceID + uInst0) * uP + gl_VertexID;
   gl_Position = vec4((vec2(float(i % uRtW), float(i / uRtW)) + 0.5) / uRtSz * 2.0 - 1.0, 0.0, 1.0);
   gl_PointSize = 1.0;
 }
@@ -993,7 +1035,11 @@ layout(location = 3) in vec2 aC;
 ${TF_EMIT(rt)}
 ${SRC}
 ${BARY}
-void main() { emit(mapPoint(srcOf(bary(aT)))); }
+${rt ? LV_GLSL + LV_SKIP : 'bool lvSkip() { return false; }'}
+void main() {
+  if (lvSkip()) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; return; }
+  emit(mapPoint(srcOf(bary(aT))));
+}
 `;
   // The fill's point pass (drawRegionCarry, fillPoints): for every sub-triangle t of every instance (uSub: its three
   // template corners, regionTemplate's order; uSubI: their places in the map cache and its centroid's), REGION_VS's

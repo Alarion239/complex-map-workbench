@@ -373,8 +373,8 @@
     if (tmpSweepT && tmpSweepT.unref) tmpSweepT.unref();   // (node tests: never keeps the process alive)
   }
   // cacheKey null: the per-resource scratch texture (tmpEntry), which only the rt path has
-  function cached(res, isMesh, L, map, cacheKey) {
-    const e = cacheKey ? tfEntry(res, isMesh, L, map, cacheKey) : tmpEntry(res, isMesh, L, map);
+  function cached(res, isMesh, L, map, cacheKey, lv) {
+    const e = cacheKey ? tfEntry(res, isMesh, L, map, cacheKey) : tmpEntry(res, isMesh, L, map, lv);
     if (e) return e;
     const s = progs.get(progId(isMesh ? 'tfRegion' : 'tfLine', cur, map));
     return s && s.state === 'pending' ? PENDING : null;
@@ -764,7 +764,9 @@
     // the frames wait behind)
     if (carryProbe.noCarry) return true;
     const cache = rtOK && !isIdent(st.map), linked = programLinked;
-    let e = cache ? cached(res, true, L, st.map, null) : null;
+    // (a glide's template levels, st.lv {since, eps} from the app, 04-levels.js: L 2, with no cut the fill draws)
+    const lvE = cache && !cuts && L === 2 && st.lv ? levelsFor(res, st.map, st.lv) : null;
+    let e = cache ? cached(res, true, L, st.map, null, lvE ? { E: lvE, eps: st.lv.eps } : null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
     if (e) carryNow.add(e);

@@ -6,7 +6,9 @@
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
-    uRevCells: 18, uRevIdx: 19 };
+    uRevCells: 18, uRevIdx: 19,
+    // (the carried meshes' template levels, 04-levels.js: a draw's, and the reduction's inputs)
+    uLv: 24, uLvS: 1, uLvPrev: 2 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -200,6 +202,8 @@
     // the map cache passes: a point draw into the cache texture (rt), else transform feedback
     tfRegion: { chain: true, vs: () => TF_REGION_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
     tfLine: { chain: true, vs: () => TF_LINE_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
+    // the template levels' reduction (04-levels.js)
+    lvReduce: { chain: false, vs: () => FIN + VALID + LV_REDUCE_VS, fs: () => RT4_FS },
     // TEST-HOOK (dropped from the published page by build.py)
     evalPt: { chain: true, vs: () => EVAL_VS, fs: () => TF_FS, tf: true },
     // TEST-HOOK
@@ -1421,6 +1425,7 @@ float wabs(vec2 w) {
       return;
     }
     freeCache(res);
+    levelsDrop(res);
     live.delete(res);
     for (const v of res.vaos.values()) gl.deleteVertexArray(v);
     gl.deleteBuffer(res.buf);
@@ -1550,7 +1555,9 @@ float wabs(vec2 w) {
   // one scratch texture per resource and template size that each such draw overwrites (rt only). So 2D views never
   // need the per-vertex chain programs (region, line): adding a step compiles two chain programs instead of four
   // (spec 8.7), and a frame evaluates the chain ~10x less often than per vertex. null while nothing can evaluate.
-  function tmpEntry(res, isMesh, L, map) {
+  // (lv: the glide's template levels {E, eps}, 04-levels.js: the pass skips the points they make flat, and the entry
+  // keeps them, so its readers take those points as means)
+  function tmpEntry(res, isMesh, L, map, lv) {
     const P = program(isMesh ? 'tfRegion' : 'tfLine', map);
     if (!P) return null;
     const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
@@ -1559,7 +1566,7 @@ float wabs(vec2 w) {
     if (H > maxTex || !P.rt) return null;
     if (!res.tmp) res.tmp = new Map();
     const slot = (isMesh ? 'm' : 'l') + L;
-    const key = `${mapKeyOf(mapIn(P, map))}|${P.ch.key}|${P.ch.hash}`;
+    const key = `${mapKeyOf(mapIn(P, map))}|${P.ch.key}|${P.ch.hash}${lv ? `|lv${lv.E.seq}:${lv.eps}` : ''}`;
     let e = res.tmp.get(slot);
     const now = performance.now();
     sweepTmpLater();
@@ -1572,9 +1579,10 @@ float wabs(vec2 w) {
       if (cacheOver(e.bytes)) freeStaleTmp(now, e.bytes);
       res.tmp.set(slot, e); tmpAll.add(e); cacheBytes += e.bytes;
     }
-    e.key = key; e.over = overIn(P.ch, mapIn(P, map));
+    e.key = key; e.over = overIn(P.ch, mapIn(P, map)); e.lvE = lv ? lv.E : null; e.lvEps = lv ? lv.eps : 0;
     use(P, map);
     originUniforms(P, res.org);
+    if (isMesh) bindLevels(P, e.lvE, e.lvEps);
     runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
     if (!isMesh && !sideMode) chainEvaluated(res);
     return e;
@@ -1758,6 +1766,7 @@ float wabs(vec2 w) {
   let carryProbe = {};
   function carryProbes(f) { if (f !== undefined) carryProbe = f || {}; return carryProbe; }
   function bindCache(P, e) {
+    bindLevels(P, e.lvE || null, e.lvEps || 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, e.tex);
     u1i(P, 'uTexW', e.W);
