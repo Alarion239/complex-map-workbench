@@ -87,6 +87,9 @@ const SC = {
   // (#3099: ζ alone, whose frames the whole plane's mesh alone draws, so they draw the twentieths' fix-ups for frames in motion; zalone4 the same at x4)
   zalone: { shapes: [], steps: [{ type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } },
   zalone4: { shapes: [], steps: [{ type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
+  zalone025: { shapes: [], steps: [{ type: 'zeta', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 15 } },
+  gamma4: { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 360 } },
+  gamma025: { shapes: [], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 22.5 } },
   // (#2320's span scenes: z³ − 3z then √, and √ then log, coloured by their last plane; their glide All at once is one
   // span, --setup "__cmwSteps({ order: 'all' })")
   span: { shapes: [], steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 }, on: true }, { type: 'root', params: { n: 2, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 300 } },
@@ -98,7 +101,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
-  zalone: ['zalone', 'plane', 'all'], zalone4: ['zalone4', 'plane', 'all'],
+  zalone: ['zalone', 'plane', 'all'], zalone4: ['zalone4', 'plane', 'all'], zalone025: ['zalone025', 'plane', 'all'], gamma4: ['gamma4', 'plane', 'all'], gamma025: ['gamma025', 'plane', 'all'],
   spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
