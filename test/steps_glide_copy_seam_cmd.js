@@ -6,7 +6,10 @@
 // tile edges) instead of lying on one, as the cut at 180° does on |w2| = 1, whose white line would read as a ridge.
 // At each Opacity of ALPHAS (1, and 0.85, where two copies that both cover a seam pixel would show it twice), the colour
 // layer alone (bare: no cut drawn over the seam, as a glide frame draws its nearest plane's), lines and paths off, at
-// srcView s of SCALES, the thread held at x 1.5 on exp's glide. Along the cut's image (H_u at
+// srcView s of SCALES, the thread held at x 1.5 on exp's glide. A glide draws the copies only with the sheets off, between
+// planes at or before T (svGlideSheets, svColoured), and such a frame is opaque at any Opacity (svCarryAlpha): the frame at
+// 0.85 is the frame at 1, byte for byte (its pixels' hash), a row that fails once the copies are drawn at the slider's
+// opacity, and the double cover becomes visible to the ridge rows. Along the cut's image (H_u at
 // z = rho e^(i CUT), rho log-spaced over RHO, H_u the glide record's own map), each pixel whose sides OFF px either way
 // along the curve's normal lie in the pane is a row (each pixel once, none within FAR px of H_u(0), where the sheets meet
 // at a point), unless a side is the no-value colour (one copy missing, not two meeting) or the pixel lies within EDGE_PX
@@ -117,12 +120,20 @@ const ridges = (tag, mark = null) => ev(`(() => {
   return { rows, pale, dark, off, blanks, edges, where, path: g.path, sheets: g.sheets };
 })()`);
 
+const hashes = {};
 for (const s of SCALES) for (const alpha of ALPHAS) {
   await open(s, alpha);
   const at = `√z (cut ${CUT}°) then exp, s ${s}, Opacity ${alpha * 100} %, x ${HELD_X}`;
   { const h = await hold(HELD_X); ok(`${at}: the thread is held`, h.ok, h); }
   ok(`${at}: the frame settles`, await grab('M' + at), null);
   const r = info[at] = await ridges('M' + at);
+  const hash = await ev(`(() => { const d = window.__heldPx[${JSON.stringify('M' + at)}]; let h = 2166136261;
+    for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h + ':' + d.length; })()`);
+  hashes[s + ':' + alpha] = hash;
+  if (alpha < 1) {
+    const h1 = hashes[s + ':1'], same = { hash, at1: h1 };
+    ok(`${at}: the copies' frame is opaque at Opacity ${alpha * 100} %: byte for byte the frame at 100 %`, !!h1 && h1 === hash, same);
+  }
   ok(`${at}: the frame draws both of √'s sheets, by the inverse pass`, !!r && r.sheets >= 2 && r.path === 'inverse', r);
   const blankOk = !!r && r.blanks <= BLANK_MAX * (r.rows + r.blanks);
   ok(`${at}: at most ${BLANK_MAX * 100} % of the seam's pixels have a no-value side`, blankOk, r);
