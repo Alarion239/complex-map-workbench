@@ -91,13 +91,22 @@ check('the cap at the first pass: judged, not skipped, within it',
 check(`a budget of 100 under a wide cap: twice the first pass, ${2 * pass}, at most one judging past it`,
   wide.bend.skipped === 0 && wide.bend.added > 0 && wide.bend.curve > 100 + JUDGE
     && wide.bend.curve <= 2 * pass + JUDGE, wide.bend);
-// (at the page's cap, 2^22, 03-exact-images.js's BEND_CAP: a cost an evaluation that puts the first pass just past it
-// skips the curve, one just under does not)
-const CAP = 1 << 22, edge = Math.floor(CAP / pass);
+// (the page's budget, cap and pools, read from 03-exact-images.js's lineBend: so the rows below test what the page
+// passes, a curve's budget BEND_BUDGET, the cap BEND_CAP, and the pools BEND_TOTAL budgets and, near a singular point,
+// BEND_CAP)
+const pagePath = require('path').join(__dirname, '..', 'src', 'app', '03-exact-images.js');
+const pageSrc = require('fs').readFileSync(pagePath, 'utf8');
+const pm = pageSrc.match(/BEND_BUDGET = 1 << (\d+), BEND_CAP = 1 << (\d+), BEND_TOTAL = (\d+);/);
+const BUDGET = pm ? 1 << +pm[1] : NaN, CAP = pm ? 1 << +pm[2] : NaN, TOTAL = pm ? +pm[3] * BUDGET : NaN;
+check('the page\'s budget, cap and pools are read from 03-exact-images.js (maxSing BEND_CAP on its own budget)',
+  !!pm && /const maxSing = own \? BEND_CAP : maxTotal;/.test(pageSrc), pm && pm.slice(1));
+// (at the page's cap: a cost an evaluation that puts the first pass just past it skips the curve, one just under
+// does not)
+const edge = Math.floor(CAP / pass);
 const atCap = (cost) => run(Object.assign(bend(100, 8 << 20),
   { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost })] }));
 const past = atCap(edge + 1), within = atCap(edge);
-check(`the page's cap 2^22: 4 x ${segs} segments x cost ${edge + 1} is past it, skipped; x cost ${edge} is not`,
+check(`the page's cap ${CAP}: 4 x ${segs} segments x cost ${edge + 1} is past it, skipped; x cost ${edge} is not`,
   past.bend.skipped === 1 && past.bend.cost === 0 && within.bend.skipped === 0 && within.bend.cost > 0,
   [past.bend, within.bend]);
 const flat = Region.Lines.refine(curve(), (z) => CX.mul(z, C(2, 1)), [],
@@ -108,14 +117,15 @@ check('a flat curve: its first pass only, an end and three quarter points a segm
 
 // (the cap 2^22 is for a curve near a singular point the sampler found: the same flat curve with no such point, its
 // first pass past the page's budget 2^16, keeps that cap and is skipped; with the pole at 0 by it, it is judged)
-const dear = Math.floor((1 << 16) / (4 * fsegs)) + 1, wideBend = () => Object.assign(bend(1 << 16, 8 << 20),
+const dear = Math.floor(BUDGET / (4 * fsegs)) + 1, wideBend = () => Object.assign(bend(BUDGET, TOTAL),
   { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost: dear })] });
 const flatRun = (sing) => Region.Lines.refine(curve(), (z) => CX.mul(z, C(2, 1)), sing,
   { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: wideBend() });
 const lone = flatRun([]), bySing = flatRun(pole);
-check(`a flat curve whose first pass (cost ${dear}) is past 2^16: skipped with no singular point by it, judged with one`,
+check(`a flat curve whose first pass (cost ${dear}) is past ${BUDGET}: skipped with no singular point by it, `
+  + 'judged with one',
   lone.bend.skipped === 1 && lone.bend.cost === 0 && lone.bend.sing === 0
-    && bySing.bend.skipped === 0 && bySing.bend.cost > 1 << 16 && bySing.bend.sing === 1,
+    && bySing.bend.skipped === 0 && bySing.bend.cost > BUDGET && bySing.bend.sing === 1,
   [lone.bend, bySing.bend]);
 
 // (the page's pools, 03-exact-images.js's lineBend: a shape's curves with no singular point by them share 8 x 2^16,
@@ -123,7 +133,7 @@ check(`a flat curve whose first pass (cost ${dear}) is past 2^16: skipped with n
 // the first, stop at it; the looped segment, the pole at 0 by it, refined after them on the same tally, goes past it)
 const WAVE = (z) => CX.add(z, CX.mul(C(0, 0.15), CX.mul(CX.sin(CX.mul(z, C(420, 0))),
   CX.exp(CX.neg(CX.mul(CX.mul(z, C(15, 0)), CX.mul(z, C(15, 0))))))));
-const TOTAL = 8 << 16, pools = (px) => Object.assign(bend(1 << 16, TOTAL), { maxCap: CAP, maxSing: CAP,
+const pools = (px) => Object.assign(bend(BUDGET, TOTAL), { maxCap: CAP, maxSing: CAP,
   views: [Object.assign({}, bend(1).views[0], { px, cost: 8 })] });
 const shape = { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
 const wave = { id: 'w', visible: true, kind: 'segment', a: [-1, 0], b: [1, 0] };
