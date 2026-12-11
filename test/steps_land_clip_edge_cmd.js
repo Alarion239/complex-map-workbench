@@ -22,7 +22,13 @@
 //   surface as rest and the frame without draw it (it and its eight neighbours) shows the background by cover more than
 //   both by over EDGE_T levels (a partly drawn edge in front of a part drawn after it would leave such a gap);
 // - away from the box's sides the frame by cover is the frame without, to the byte (no transparent speck: the alpha
-//   pass finds every sample the relief covered).
+//   pass finds every sample the relief covered);
+// - the canvas has a stencil (the alpha pass finds the samples by it), and the relief draws by cover at opacity 1
+//   alone.
+// And on the copies glide (√ then log, Im heights, 1 -> 2 at s 300, lines, paths and strokes off), the carried frame
+// held at COPY_X, where its copies fade in, drawn blended over the relief after the alpha pass: a control (the copies
+// fade, the relief draws by cover), and a translucent copy keeps its alpha: away from the box's sides the frame by
+// cover is the frame without, to the byte.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const { grab, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const fails = [], info = {};
@@ -43,6 +49,9 @@ const WAIT = 120000;                // ms
 const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const SHAPES = [{ id: 's1', kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }, { id: 's2', kind: 'line', a: [0, 0.8], b: [1, 0.8] }, { id: 's3', kind: 'point', p: [0, 0], label: 'z₀' }];
 const STEPS = [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }];
+// the copies glide: √ then log, Im heights, 1 -> 2 at s 300, held at COPY_X, where its copies fade in at alpha 0.648
+const COPY_STEPS = [{ type: 'root', params: { n: 2 }, on: true }, { type: 'log', params: {}, on: true }];
+const COPY_X = 1.3;
 const open = async (alpha, s, pitch) => {
   await loadView('steps', 'svce' + Date.now(), { v5: true, v6: true, alpha: 0.85, landAlpha: alpha, shapes: SHAPES, steps: STEPS, srcView: { cx: 0, cy: 0, s } }, { lang: 'en' });
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
@@ -52,11 +61,14 @@ const open = async (alpha, s, pitch) => {
   await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
   if (pitch != null) { await ev(`__cmwCam('L', { pitch: ${pitch} }); 1`); await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` }); }
 };
-// the carried frame held at x, by cover or without (noClipCov), unrefined, kept as tag; whether it was a carried one
+// the carried frame held at x, by cover or without (noClipCov), unrefined, kept as tag: its carry's record (the
+// canvas's stencil, whether the relief drew by cover, and its copies'), or null when it was not a carried frame or not
+// still
 const heldAt = async (x, noClipCov, tag, clipShow = false) => {
   await ev(`GLR._lw = Object.assign(GLR._lw || {}, { noCarryRf: true, noClipCov: ${noClipCov}, clipShow: ${clipShow} }), __cmwSteps({ x: ${x} }), 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSvX() - ${x}) < 1e-12 && ${UNHELD} && ${DRAWN}` });
-  return (await grab(tag)) && !!(await ev('__cmwLandCarry()'));
+  const still = await grab(tag);
+  return still ? await ev('(() => { const c = __cmwLandCarry(); return c && { stencil: c.stencil, clipCover: c.clipCover, copies: c.copies, copyAlpha: c.copyAlpha, copyDepth: c.copyDepth }; })()') : null;
 };
 // (in the page: sat(t), the pixels of the kept frame t that show surface; near(S, p), whether pixel p lies within BAND
 // px of a pixel of the other kind; far(A, B, p), whether the kept frames A and B are over EDGE_T apart at p)
@@ -89,13 +101,34 @@ for (const alpha of OPACITIES) for (const [tag, s, pitch] of VIEWS) {
   await ev('GLR._lw.noCarryRf = false, GLR._lw.noClipCov = false, GLR._lw.clipShow = false, __cmwSteps({ go: 1, now: true }), 1');
   await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
   const still = await grab('rest');
-  const r = info[key] = Object.assign({ still }, await ev(READ));
+  const r = info[key] = Object.assign({ still, carry: carried[0] }, await ev(READ));
   ok(`${key}: control: the outline holds at least ${BAND_MIN} px, the frames are carried ones, and without cover more than ${EDGE_MIN} of its px are over ${EDGE_T} levels from rest`, still && carried.every(Boolean) && r.band >= BAND_MIN && r.nocov > EDGE_MIN, r);
+  ok(`${key}: the canvas has a stencil, and the relief draws by cover at opacity 1 alone`, !!carried[0] && carried[0].stencil === true && carried[0].clipCover === (alpha === 1), carried);
   if (alpha === 1) {
     ok(`${key}: by cover, the outline is nearer rest: its mean difference at most ${MEAN_FRAC} of the frame's without`, r.covMean <= MEAN_FRAC * r.nocovMean, r);
     ok(`${key}: by cover, fewer of the outline's px are over ${EDGE_T} levels from rest than without`, r.cov < r.nocov, r);
   } else ok(`${key}: at opacity below 1 (the front surface blended over the layers) the frame is the frame without cover`, r.frameSame, r);
   ok(`${key}: no halo: by the box's sides, no px the carried surface covers whole (black in the edge frame) and inside the surface as rest and the frame without draw it shows the background by cover more than both (by over ${EDGE_T} levels)`, r.halo === 0, r);
   ok(`${key}: away from the box's sides (more than ${BAND} px from a fragment the box covers in part) the frame by cover is the frame without, to the byte`, r.edge > 0 && r.inner > 0 && r.innerDiff === 0, r);
+}
+// the copies glide: a frame whose carried copies fade in, blended over the relief after it; the frame at rest, on the
+// plane at the glide's end, only gives READ its sizes (the outline's rows are not asked here)
+{
+  const key = 'copies';
+  await loadView('steps', 'svcc' + Date.now(), { v5: true, v6: true, shapes: [], steps: COPY_STEPS, srcView: { cx: 0, cy: 0, s: 300 } }, { lang: 'en' });
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+  await adopted();
+  await wordsOff();
+  await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'land', go: 1, now: true }); 1`);
+  await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
+  await ev(`(document.querySelector('#heightSeg button[data-v="im"]') || {}).click?.(), __cmwSteps({ go: 1, now: true }), 1`);
+  await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
+  const carried = [await heldAt(COPY_X, false, 'cov'), await heldAt(COPY_X + 1e-9, true, 'nocov'), await heldAt(COPY_X + 2e-9, false, 'edge', true)];
+  await ev('GLR._lw.noCarryRf = false, GLR._lw.noClipCov = false, GLR._lw.clipShow = false, __cmwSteps({ go: 2, now: true }), 1');
+  await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
+  const still = await grab('rest'), c = carried[0] || {};
+  const r = info[key] = Object.assign({ still, carry: c }, await ev(READ));
+  ok(`${key}: control: the frames are carried ones, drawn by cover, with copies fading in (their depth pass drawn, the least alpha between 0 and 1)`, still && carried.every(Boolean) && c.clipCover === true && c.copyDepth === 'landCarryZ' && c.copyAlpha > 0 && c.copyAlpha < 1, carried);
+  ok(`${key}: a translucent copy keeps its alpha: away from the box's sides the frame by cover is the frame without, to the byte`, r.edge > 0 && r.inner > 0 && r.innerDiff === 0, r);
 }
 return { pass: fails.length === 0, fails, info };

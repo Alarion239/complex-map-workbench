@@ -63,6 +63,12 @@
   // fragment's cover keeps), the patches' and far rings' tests read the bits below it (0x7f), and their clears keep it,
   // so that carryOpaqueA can set the alpha of exactly those samples to 1 after the last of them
   let carryMark = 0;
+  // whether the canvas has a stencil (its context's attributes, read once a context): carryMark needs one
+  let stencilGl = null, stencilOn = false;
+  function canvasStencil() {
+    if (stencilGl !== gl) { stencilGl = gl; stencilOn = !!(gl.getContextAttributes() || {}).stencil; }
+    return stencilOn;
+  }
   // cells drawn without patches: the mark alone, every fragment passing
   function markCells(cells) {
     if (!carryMark) { cells(); return; }

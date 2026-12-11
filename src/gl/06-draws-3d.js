@@ -1045,14 +1045,15 @@
     // draws the same surface
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
-    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1,
-    // where a fragment's cover by the box is its alpha and alpha to coverage draws it in that share of the pixel's
-    // samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the stencil's bit 7
-    // (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the canvas is
-    // premultiplied. 0, a fragment kept or dropped, in the passes that blend (the
-    // front surface over the peeled layers at opacity below 1, the fading copies: a blended edge over a part of the
-    // surface drawn after it would leave the background showing), the peeled layers' own and the depth passes. A
-    // test's _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
+    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1 on
+    // a canvas with a stencil, where a fragment's cover by the box is its alpha and alpha to coverage draws it in that
+    // share of the pixel's samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the
+    // stencil's bit 7 (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the
+    // canvas is premultiplied. 0, a fragment kept or dropped, in the passes that blend (the front surface over the
+    // peeled layers at opacity below 1, the fading copies: a blended edge over a part of the surface drawn after it
+    // would leave the background showing), the peeled layers' own, the depth passes, and on a canvas with no stencil.
+    // info.stencil, info.clipCover: the canvas's stencil and whether the relief drew by cover, for the tests. A test's
+    // _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
     let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
@@ -1177,8 +1178,9 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
-        const Qa = lay === LAY0 && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
+        const Qa = lay === LAY0 && canvasStencil() && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
         clipCov = dbg.clipShow ? 2 : Qa ? 1 : 0;
+        info.stencil = canvasStencil(); info.clipCover = !!Qa;
         if (Qa) { carryMark = 0x80; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
