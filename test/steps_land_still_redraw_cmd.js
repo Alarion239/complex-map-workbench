@@ -23,6 +23,8 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+// (CARRY_STILL_MS: the page's private constant of that name in src/gl/06-carry-refine.js, which carryStill waits; the two
+// change together)
 const HOLDS = [0.5, 0.3], SCRUB_U = 0.6, SCRUB_MOVES = 12, PAIR_U = 0.4, WAIT_MS = 8000, CARRY_STILL_MS = 350;
 await view(1200, 800, false, false);
 const ns = 'landstill' + Date.now();
