@@ -1045,9 +1045,12 @@
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
     // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 0 a fragment kept or dropped,
-    // in the peeled layers' passes and the depth passes; 1 its cover scaling the premultiplied colour, over what is
-    // drawn already (the relief at opacity 1, BLEND on for it, and the fading copies); 2 its cover scaling the alpha,
-    // in the blended front pass over the layers. A test's _lw.noClipCov: 0 throughout)
+    // in the peeled layers' passes, the depth passes and the fading copies; over one sheet (st.carry.cover 'blend', no
+    // copies), 1 its cover scaling the premultiplied colour, BLEND on for the relief at opacity 1, and 2 its cover scaling
+    // the alpha in the blended front pass over the layers; where the surface lies over itself ('cover'), 3 its cover as
+    // alpha to coverage at opacity 1, then the same grids' depth-only pass setting alpha 1 on the samples they covered
+    // (depth EQUAL: landCarryZ writes landCarry's depth to the ulp), as the canvas is premultiplied. A test's
+    // _lw.noClipCov: 0 throughout)
     let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
@@ -1172,8 +1175,9 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
-        const Pa = lay === LAY0 && !dbg.noClipCov && !dbg.clipBlend ? getProg('landCarryZ', cur, true) : null;
-        clipCov = dbg.noClipCov ? 0 : Pa ? 3 : lay === LAY0 ? 1 : lay.front ? 2 : 0;
+        const cov = dbg.noClipCov ? null : st.carry.cover === 'blend' && !copies.length ? 'blend' : 'cover';
+        const Pa = lay === LAY0 && cov === 'cover' ? getProg('landCarryZ', cur, true) : null;
+        clipCov = cov === 'blend' ? (lay === LAY0 ? 1 : lay.front ? 2 : 0) : Pa ? 3 : 0;
         if (clipCov === 1) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
         if (clipCov === 3) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
@@ -1207,9 +1211,7 @@
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            clipCov = dbg.noClipCov ? 0 : 1;
             for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
-            clipCov = 0;
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }

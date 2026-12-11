@@ -110,6 +110,23 @@
     }
     return null;
   }
+  // How a carry from plane s to plane e draws its box's sides (GLR's carried relief, uClipCov): 'blend', by an edge
+  // blend, where the carried surface lies over itself nowhere on the box (one sheet: every op of invPlan(s, e) has one
+  // branch, or the one op with an additive family has a period the key's window spans less than once, as exp's at ×4);
+  // else 'cover', by alpha to coverage, whose samples the depth test orders where the carried surface's layers lie over
+  // each other (a blended edge would composite one layer's over another's). Decided once a motion (SV.anim, a glide,
+  // or SV.play) and kept for it, so the outline is drawn one way on every frame of a glide
+  function svLandCover(s, e, key) {
+    const m = SV.anim || SV.play, k = s + '|' + e;
+    if (m && m.cover && k in m.cover) return m.cover[k];
+    const plan = s === e ? null : invPlan(s, e), T = plan ? Inverse.keyPeriod(plan) : null, w = key ? key.win : clipWin;
+    let one = !!plan && plan.ok;
+    if (one) for (const o of plan.ops) if (o.lattice || (o.fam && !(o.fam.type === 'fin' && o.fam.count === 1) && !(o.fam.type === 'add' && T))) one = false;
+    if (one && T) one = (Math.abs((w.x1 - w.x0) * T.re) + Math.abs((w.y1 - w.y0) * T.im)) / Math.hypot(T.re, T.im) < Math.hypot(T.re, T.im);
+    const v = one ? 'blend' : 'cover';
+    if (m) (m.cover || (m.cover = {}))[k] = v;
+    return v;
+  }
   // An All-at-once span's carry (svBetween's g, g.all) keyed as the Plane keys the span's frame: where its places fold,
   // the point in front is the one the inverse pass fronts at u (invSpanPath's prepared key: its window, radius and
   // points, Inverse.keySing over the span's plan at its steps' times, or svSheetKeySpanAt's through a Newton op), which
