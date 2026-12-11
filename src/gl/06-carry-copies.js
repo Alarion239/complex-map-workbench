@@ -58,6 +58,36 @@
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
     };
   }
+  // carryMark: 0x80 while the carried relief at opacity 1 is drawn by alpha to coverage (drawLandscape), else 0. Every
+  // opaque carried draw then writes that stencil bit in the samples it covers (with alpha to coverage, those its
+  // fragment's cover keeps), the patches' and far rings' tests read the bits below it (0x7f), and their clears keep it,
+  // so that carryOpaqueA can set the alpha of exactly those samples to 1 after the last of them
+  let carryMark = 0;
+  // whether the canvas has a stencil (its context's attributes, read once a context): carryMark needs one
+  let stencilGl = null, stencilOn = false;
+  function canvasStencil() {
+    if (stencilGl !== gl) { stencilGl = gl; stencilOn = !!(gl.getContextAttributes() || {}).stencil; }
+    return stencilOn;
+  }
+  // cells drawn without patches: the mark alone, every fragment passing
+  function markCells(cells) {
+    if (!carryMark) { cells(); return; }
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(carryMark); gl.stencilFunc(gl.ALWAYS, carryMark, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    cells();
+    gl.disable(gl.STENCIL_TEST);
+  }
+  // after the last opaque carried draw, before anything blended: alpha 1 in the samples carryMark's bit marks (program
+  // Q, landOpaqueA, over the whole frame), where alpha to coverage wrote the fragment's cover as the alpha; the
+  // canvas is premultiplied, and a sample the surface covers is opaque
+  function carryOpaqueA(Q) {
+    use(Q);
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0); gl.stencilFunc(gl.EQUAL, carryMark, carryMark);
+    gl.disable(gl.BLEND); gl.depthFunc(gl.ALWAYS); gl.depthMask(false); colorMask(false, false, false, maskA);
+    gl.bindVertexArray(empty());
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.stencilMask(0xff); gl.disable(gl.STENCIL_TEST);
+  }
   // one carried surface with program P: its box's cells (cells, drawn by the function), then its patches ps (pole and
   // branch point patches) and fs (far patches), each drawn by drawPatch, at the polygon offset (f, u) behind them. The
   // stencil marks the pixels the box's cells and the pole patches drew (bit 0), so a branch point's patch (polar.hole,
@@ -71,13 +101,14 @@
   // front of the patch's points (its throat behind the funnel's front wall) it would leave those points out of every
   // layer, which the layers show through (#3045)
   function stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far = null, layered = false) {
-    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-    gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    // (the clear keeps bit 7, carryMark's; every draw here writes it with its own bits)
+    gl.enable(gl.STENCIL_TEST); gl.stencilMask(0x7f); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.stencilMask(0x7f | carryMark); gl.stencilFunc(gl.ALWAYS, 1 | carryMark, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     marked(P, cells);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(f, u);
     for (const p of ps) if (!p.polar.hole) marked(P, () => drawPatch(p));
     // (bit 0 clear passes, or every fragment when layered; REPLACE writes the reference's bit 1 alone, through the mask)
-    gl.stencilMask(0x02); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    gl.stencilMask(0x02 | carryMark); gl.stencilFunc(layered ? gl.ALWAYS : gl.EQUAL, 2 | carryMark, 0x01); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     for (const p of ps) if (p.polar.hole) marked(P, () => drawPatch(p));
     if (far) far();
     else drawFarRings(P, null, fs, drawPatch, { noAlone: true });
@@ -88,7 +119,7 @@
   // (patched: stencilPatches) at full alpha and for the depth; under the colour pass's own stencil, which lets each pixel
   // blend once, in the same order, so a patch blends only where the copy's cells did not
   function copySurface(pass, patched, drawPatch, cells, h, f, u) {
-    if (pass !== 'colour') { if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, f, u); else cells(); return; }
+    if (pass !== 'colour') { if (h.pp.length || h.far.length) patched(cells, h.pp, h.far, f, u); else markCells(cells); return; }
     cells();
     gl.polygonOffset(f, u);
     for (const p of h.pp) if (!p.polar.hole) drawPatch(p);

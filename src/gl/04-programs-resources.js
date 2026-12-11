@@ -272,6 +272,8 @@
     carryLayers: { chain: false, vs: () => QUAD_VS, fs: () => CARRY_LAYERS_FS },
     landLayers: { chain: false, vs: () => QUAD_VS, fs: () => LAND_LAYERS_FS },
     keepA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
+    // (the carried relief's covered samples made opaque, carryOpaqueA: alpha 1 where the stencil's bit 7 is set)
+    landOpaqueA: { chain: false, vs: () => QUAD_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0, 0.0, 0.0, 1.0); }\n' },
     // a REPT draw's accumulation target (drawInverse's reptDraw) into the pane: its pixels (uAccMode 0); the same less
     // the unresolved marks (1, 0, 0, 0) and (1, 0, 1, 0) (on the image's rim) of a region mask's pass (1); the marks alone,
     // for the stencil (2); the continue marks (0, 1, 0, 0) alone, for the occlusion query of the second pass's tiles (3);

@@ -900,7 +900,9 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd) }
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
+    // noClipCov: the carried draws keep or drop a fragment at the box's sides, not drawn by its cover, and clipShow: they
+    // draw magenta where a fragment's cover by the box is under 1, else black (steps_land_clip_edge) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1043,12 +1045,22 @@
     // draws the same surface
     // (the carried surface's program uniforms that need no chain, landCarry's and its stand-in's: c the carry, sb the box of plane s it
     // draws, info the chain info carryStep reads: of the program drawing it, or the current chain's for the stand-in)
+    // (how the carried draws end at the box's sides, uClipCov in LAND_FS's carry forms: 1 in the relief at opacity 1 on
+    // a canvas with a stencil, where a fragment's cover by the box is its alpha and alpha to coverage draws it in that
+    // share of the pixel's samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the
+    // stencil's bit 7 (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the
+    // canvas is premultiplied. 0, a fragment kept or dropped, in the passes that blend (the front surface over the
+    // peeled layers at opacity below 1, the fading copies: a blended edge over a part of the surface drawn after it
+    // would leave the background showing), the peeled layers' own, the depth passes, and on a canvas with no stencil.
+    // info.stencil, info.clipCover: the canvas's stencil and whether the relief drew by cover, for the tests. A test's
+    // _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
+    let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
       landLight(P);
       u3(P, 'uCut', C.cut);
       u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H, info, c));
-      u2f(P, 'uClipA', aspect[0], aspect[1]);
+      u2f(P, 'uClipA', aspect[0], aspect[1]); u1i(P, 'uClipCov', clipCov);
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
@@ -1166,11 +1178,17 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
+        const Qa = lay === LAY0 && canvasStencil() && !dbg.noClipCov && !dbg.clipShow ? program('landOpaqueA') : null;
+        clipCov = dbg.clipShow ? 2 : Qa ? 1 : 0;
+        info.stencil = canvasStencil(); info.clipCover = !!Qa;
+        if (Qa) { carryMark = 0x80; gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        if (Qa) { gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); carryOpaqueA(Qa); carryMark = 0; }
+        clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then; info.copyDepth: the program it drew with, for the tests)
