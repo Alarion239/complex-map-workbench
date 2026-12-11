@@ -265,13 +265,15 @@
     };
     for (const [k, n] of svPreWant) {
       const m = svPreMemo.get(k);
-      if (!m) return n;
+      if (!m) { if (!svPreMesh()) continue; return n; }
       const u = unbuilt(m, n.room);
       if (u) return Object.assign(u, { want: true });
       svPreWant.delete(k);
     }
     if (wantsOnly) return null;
-    const v = S.srcView;
+    // (no twentieth is made while the whole plane's mesh is not: svPreCoarse has nothing to gate its boxes by, and the boxes it
+    // would keep are ones the gate drops once the mesh is there; the frame is drawn without it as for any not made)
+    const meshed = !!svPreMesh(), v = S.srcView;
     let late = null;
     for (const { j } of svGlidesNear()) {
       const g = svBetween(j + 0.5, null);
@@ -281,6 +283,7 @@
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
         // (a twentieth past SV_PRE_AHEAD_EVALS is made after the rest, from where it stopped)
         if (!m && svPreLate.has(key)) { late = late || { key, late: svPreLate.get(key) }; continue; }
+        if (!m && !meshed) continue;
         if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, ahead: true };
         const u = svPreRes.size < svPreGpu ? unbuilt(m) : null;
         if (u) return u;

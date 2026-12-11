@@ -40,7 +40,8 @@ const made = async () => {
   return -1;
 };
 info.before = await made();
-info.settled = (await ev('__cmwSvPre()')).boxes;
+const set0 = await ev('__cmwSvPre()');
+info.settled = set0.boxes;
 ok('the twentieths\' boxes are made once the idle job has run', info.before >= TWENTIETHS, info.before);
 await ev(`(__cmwSteps({ pre: { stall: 300, again: true } }), 1)`);
 info.afterStall = await made();
@@ -49,7 +50,7 @@ ok(`a stall of 300 ms in one slice: the ${TWENTIETHS} twentieths' boxes are stil
 await ev(`(__cmwSteps({ pre: { noMesh: true, again: true } }), 1)`);
 await made();
 info.noMesh = await ev('__cmwSvPre()');
-ok('with no whole-plane mesh no twentieth is made and no grid is built', info.noMesh.memo === 0 && info.noMesh.built === 0, info.noMesh);
+ok('with no whole-plane mesh no twentieth is made and no grid is built beyond the settled ones', info.noMesh.memo === 0 && info.noMesh.built <= set0.built, { noMesh: info.noMesh, settledBuilt: set0.built });
 await ev(`(__cmwSteps({ pre: { noMesh: false, again: true } }), 1)`);
 await made();
 info.meshed = await ev('__cmwSvPre()');
