@@ -21,7 +21,11 @@ cleanup() { git -C "$ROOT" worktree remove --force "$W/base" 2>/dev/null || true
 trap cleanup EXIT
 git -C "$ROOT" worktree add --detach "$W/base" "$BASE" >/dev/null
 git -C "$ROOT" worktree add --detach "$W/head" "$HEAD" >/dev/null
-for s in base head; do (cd "$W/$s" && python3 build.py > "$OUT/build-$s.log" 2>&1); done
+# (a fresh worktree has none of the clone's untracked installs: node_modules and vendor/ are linked from it)
+for s in base head; do
+  for d in node_modules vendor; do [ -e "$ROOT/$d" ] && [ ! -e "$W/$s/$d" ] && ln -s "$ROOT/$d" "$W/$s/$d"; done
+  (cd "$W/$s" && python3 build.py > "$OUT/build-$s.log" 2>&1)
+done
 cd "$ROOT"
 for rep in $(seq 1 "$ROUNDS"); do
   for dpr in $DPRS; do
