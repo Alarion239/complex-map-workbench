@@ -1239,10 +1239,11 @@
   // rest); H: that map ({re, im} -> {re, im}, the identity at rest); eye and key: the last frame's camera position and
   // key light direction (drawSphere's, world coordinates); meshWin: the window of the sheet key the last carried mesh
   // was built with (svGlobeMesh), and its singular points (meshSing, [re, im] each), and clipWin, the tiling's; sheets:
-  // the sheet combos the last glide frame drew, the principal one counted (null: no carried colour)
+  // the sheet combos the last glide frame drew, the principal one counted (null: no carried colour); holes: whether its
+  // sheet copies were shaded only under the principal sheet's holes (GLR's sphereHoles)
   window.__cmwSvGlobe = (re, im) => {
     const g = svBetween(), z = C(re, im), w = g.H ? g.H(z) : z, si = leftSphereInfo;
-    return { carried: !!(si && si.carried), path: (si && si.carryPath) || null, a: g.a, b: g.b, u: g.u, w: w && CX.isFin(w) ? [w.re, w.im] : null, H: g.H || ((q) => q), eye: si ? si.eye : null, key: si ? si.key : null, meshWin: svGlobeKeyRec ? Object.assign({}, svGlobeKeyRec.win) : null, meshSing: svGlobeKeyRec ? (svGlobeKeyRec.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]) : null, clipWin: Object.assign({}, clipWin), sheets: svGlobeSheetsRec };
+    return { carried: !!(si && si.carried), path: (si && si.carryPath) || null, holes: !!(si && si.holes), a: g.a, b: g.b, u: g.u, w: w && CX.isFin(w) ? [w.re, w.im] : null, H: g.H || ((q) => q), eye: si ? si.eye : null, key: si ? si.key : null, meshWin: svGlobeKeyRec ? Object.assign({}, svGlobeKeyRec.win) : null, meshSing: svGlobeKeyRec ? (svGlobeKeyRec.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]) : null, clipWin: Object.assign({}, clipWin), sheets: svGlobeSheetsRec };
   };
   // the steps view's paths: Paths on, the deformation source (svPathsSource), the last frame's moving points (how many,
   // and how far in px the farthest is from H_T(z) of its start z; globeHeads: how many on a globe; globeEpoch: how many

@@ -267,6 +267,29 @@
     sphereStandIn: { chain: false, vs: () => SPHERE_VS, fs: () => FIN + UTIL + DCOLOR + SHADE_GLOBE + TIERS + SPHERE_LINES + STANDIN_W + SPHERE_STANDIN_FS },
     // (the globe's depth alone, drawSphere's depth again after the carried colour: SPHERE_VS's geometry, no colour)
     sphereDepth: { chain: false, vs: () => SPHERE_VS, fs: () => 'out vec4 o;\nvoid main() { o = vec4(0.0); }\n' },
+    // (sphereRegions' hole mask: the principal sheet's pass in a pane-sized target, uHole, whose pixel 0 is the pane's
+    // uHoleOff in the framebuffer. uHoleMode 1 keeps the pixels it holds opaque and 2 those it does not hold (the clear
+    // colour (1, 0, 0, 0), which no pass writes: a pixel the multisampled pane rasterises and the target does not), each
+    // for the stencil; 0 draws the target's pixel)
+    sphereHole: { chain: false, vs: () => SPHERE_VS, fs: () => `uniform highp sampler2D uHole;
+uniform vec2 uHoleOff;
+uniform int uHoleMode;
+out vec4 o;
+bool holeNone(ivec2 p) {
+  ivec2 n = textureSize(uHole, 0) - 1;
+  vec4 t = texelFetch(uHole, clamp(p, ivec2(0), n), 0);
+  return t.r == 1.0 && t.a == 0.0;
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy - uHoleOff);
+  vec4 t = texelFetch(uHole, p, 0);
+  bool none = false;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) none = none || holeNone(p + ivec2(i, j));
+  if (uHoleMode == 1 && (none || t.a < 1.0 - 0.5 / 255.0)) discard;
+  if (uHoleMode == 2 && !none) discard;
+  o = uHoleMode == 0 ? t : vec4(0.0);
+}
+` },
     disc: { chain: false, vs: () => DISC_VS, fs: () => UTIL + 'uniform float uDpr;\n' + TIERS + DISC_FS },
     invUp: { chain: false, vs: () => QUAD_VS, fs: () => INV_UP_FS },
     carryLayers: { chain: false, vs: () => QUAD_VS, fs: () => CARRY_LAYERS_FS },
