@@ -221,7 +221,9 @@
         r.skey = sk;
         r.fadeBox = null;
         r.meshRes = mesh && mesh.tri.length && GLR.ok ? GLR.createMesh(Region.meshInstances(mesh)) : null;
-        scheduleFix();
+        // (o.quietFix, the steps view's pre grids: their builds ahead of the frame leave the running fix-up be; one the
+        // steps view's fix-up already refines restarts it, and a new one joins it through svWantFix, when a frame draws it)
+        if (!(o && o.quietFix && svPreQuiet) || svFixTargets(s)) scheduleFix();
       }
       // a hold of another geometry is shown only while the shape's live fix-up runs
       if (r.hold && r.hold.skey !== sk && !liveOn(s, r)) dropHold(r);
@@ -454,7 +456,7 @@
       if (ps) ps.fixSlices = (ps.fixSlices || 0) + 1;
       await yieldNow();
       while (fixBusy() && token === fixJob.token) await yieldNow(60);
-      if (token !== fixJob.token) return null;
+      if (token !== fixJob.token) { if (ps) ps.fixCancels = (ps.fixCancels || 0) + 1; return null; }
     }
   }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
@@ -462,8 +464,10 @@
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
-  // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+  // each piece's edges by about that much; tolCell below). motion: the fix-up of a glide's twentieth (svFixQ*, 19-steps-fixq.js):
+  // the view's tolerance alone, a cell that fails the midpoint test or has a corner without a finite image is left whole,
+  // drawn by the frame as without a fix-up
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null, motion = false) {
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
@@ -629,7 +633,7 @@
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
-      if (nfin === 0) { flags[t] = 1; continue; } // entirely out of range: nothing to recover
+      if (nfin === 0) { if (!motion) flags[t] = 1; continue; } // entirely out of range: nothing to recover
       if (!bad) {
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
@@ -637,7 +641,7 @@
         // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
         if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
-      if (bad) {
+      if (bad && !motion) {
         flags[t] = 1;
         if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
         else flags[t] = 0;
@@ -674,6 +678,10 @@
   // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
   // change; 0: none)
   let svFixWant = null;
+  // whether the steps view's fix-up refines shape s now (its target list's ids); svPreQuiet, a test hook's: false
+  // restarts the fix-up on every pre grid's build (__cmwSteps({ preFixQuiet }))
+  const svFixTargets = (s) => !!(svFixWant && svFixWant.shapes.some((x) => x.id === s.id));
+  let svPreQuiet = true;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
   // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
@@ -705,7 +713,7 @@
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
-  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
+  const holdCovered = (r) => Object.keys(r.hold.fix).every((k) => k === 'SV' || k[0] === 'Q' || (r.fix[k] && r.fix[k].meshKey === r.meshKey));
   async function runFix() {
     if (!GLR.ok) return;
     // started during motion: try again once it is over (the token stays, so the job is not lost)
@@ -728,9 +736,12 @@
         // the other plane may already have refined this mesh for the same map (after adding a step, the left
         // plane shows the stage the right one just refined)
         const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed && (f.res.tolKey || 0) === (tg.tol || 0));
+        const mk = r.meshKey;
         const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed, tg.tolV || null);
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
+        // (a mesh rebuilt while its fix-up ran: the pieces are the old mesh's, so none is installed and the job starts again)
+        if (r.meshKey !== mk) { scheduleFix(); return; }
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);
         requestRender(tg.pane || tg.role);
