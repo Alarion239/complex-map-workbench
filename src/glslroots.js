@@ -405,14 +405,17 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   // argument is quantized well above where it underflows: its components flush at the least normal, 1.2e-38, so its
   // error is about 1.2e-38 / |w|, under 3e-7 rad above 1e-33 and 0.1 at 1e-37 (#3367). The stand-in's modulus is exp(L)
   // down to e^CX_KEEP_LN_FLOOR, 1e-35 (below it its own components would flush: there its argument is within 1.2e-38 /
-  // 1e-35 = 1.2e-3 rad), and 2.9e38 past float32's top, where 2.9e38 cos t never flushes. So across the band the
+  // 1e-35 = 1.2e-3 rad), and 2.9e38 past float32's top (cx_keepat takes L between CX_KEEP_LN_FLOOR and CX_KEEP_LN_TOP,
+  // ln 2.9e38: a product that is not finite has an exact L past it), where 2.9e38 cos t never flushes. So across the band the
   // argument and ln |w| are continuous, and dcolor draws the exact value's colour down to the floor, flat in modulus
   // below it. Elsewhere the value itself: a place, a height or a later step's value keeps 0 or infinity, which its
   // non-finite tests drop.
   // - cx_keepout(w, z): w below the band or not finite, from a finite, nonzero base z (written in the subset
   //   test/t_keeparg.js runs as JavaScript); tested on w before L and t are formed, so the common path forms neither;
   // - cx_keeparg(w, z, s, t): w = z^s, a real power, its argument t; cx_keepargn(w, z, n): w = z^n, n an integer
-  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument);
+  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument). Their ln |z| and arg z are cx_keepln and cx_keepth,
+  //   for the finite, nonzero z that cx_keepout has passed (cx_abs and carg also take the zeros, the infinities and the
+  //   ranges it excludes, which a kept power site would carry in every copy of the chain);
   // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
   //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
   //   without it 0 below -104, where e^{Re z} is under float32's resolution, so that without CX_KEEP cexp
@@ -422,25 +425,32 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
   //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
   //   text in every program without CX_KEEP stays as it is (no call added)
-  // KEEP_LN: ln of the floor, of the band and of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
-  // kf and Landscape's modulus line take FLOOR and FADE from here), as GLSL literals
-  const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138' };
+  // KEEP_LN: ln of the floor, of the band, of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
+  // kf and Landscape's modulus line take FLOOR and FADE from here) and of the stand-in's ceiling, 2.9e38, as GLSL literals
+  const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138', TOP: '88.562944' };
   const KEEP_FNS = `#ifdef CX_KEEP
 #define CX_KEEP_BAND 1e-33
 #define CX_KEEP_LN_FLOOR ${KEEP_LN.FLOOR}
+#define CX_KEEP_LN_TOP ${KEEP_LN.TOP}
 #define CX_EXP_LOW ${KEEP_LN.BAND}
 #define CX_EXP_UNDER cx_keepexp(z)
 bool cx_keepout(vec2 w, vec2 z) {
-  if ((z.x == 0.0 && z.y == 0.0) || !(abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38)) return false;
-  return max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38);
+  return !(z.x == 0.0 && z.y == 0.0) && abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38
+    && (max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38));
 }
 vec2 cx_keepat(vec2 w, float L, float t) {
-  float m = abs(w.x) < 3e38 && abs(w.y) < 3e38 ? exp(max(L, CX_KEEP_LN_FLOOR)) : 2.9e38;
-  return vec2(m * cx_cos(t), m * cx_sin(t));
+  return exp(clamp(L, CX_KEEP_LN_FLOOR, CX_KEEP_LN_TOP)) * cx_sc(t).yx;
 }
 vec2 cx_keepexp(vec2 z) {
   if (z.x > -3.4e38 && abs(z.y) < 3.4e38) return cx_keepat(vec2(0.0), z.x, z.y);
   return vec2(0.0);
+}
+float cx_keepln(vec2 z) {
+  float a = max(max(abs(z.x), abs(z.y)), 1e-37), x = z.x / a, y = z.y / a;
+  return log(a) + 0.5 * log(x * x + y * y);
+}
+float cx_keepth(vec2 z) {
+  return z.y == 0.0 ? (z.x < 0.0 ? CX_PI : 0.0) : z.x == 0.0 ? (z.y > 0.0 ? CX_HALF_PI : -CX_HALF_PI) : atan(z.y, z.x);
 }
 #else
 #define CX_EXP_LOW -104.0
@@ -454,13 +464,13 @@ vec2 cx_exp0(vec2 z) {
 }
 vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, s * log(cx_abs(z)), t);
+  if (cx_keepout(w, z)) return cx_keepat(w, s * cx_keepln(z), t);
 #endif
   return w;
 }
 vec2 cx_keepargn(vec2 w, vec2 z, float n) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, n * log(cx_abs(z)), n * carg(z));
+  if (cx_keepout(w, z)) return cx_keepat(w, n * cx_keepln(z), n * cx_keepth(z));
 #endif
   return w;
 }
