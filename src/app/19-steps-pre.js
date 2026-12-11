@@ -44,13 +44,13 @@
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
   // and asked for, the test hooks' record)
   // (svPreStall: ms a test hook's stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreDeferred = 0, svPreNoMesh = false;
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreDeferred = 0;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
   // (a test hook's: a stall for the next slice of a twentieth made ahead, ms; the boxes and the grids made, left only to be made again)
   function svPreTest(o) {
     if ('stall' in o) svPreStall = o.stall;
     if ('evals' in o) svPreEvals = o.evals > 0 ? o.evals : SV_PRE_AHEAD_EVALS;
-    if ('noMesh' in o) { svPreNoMesh = !!o.noMesh; requestRender('L'); }
+    if (o.dropMesh) svPreDropMesh();
     if (o.again) { svPreMemo.clear(); svPreLate.clear(); svPreDeferred = 0; requestRender('L'); }
   }
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
@@ -179,8 +179,15 @@
     }
     return boxes;
   }
-  // the whole plane's mesh (null while it is not made; a test hook's noMesh says it is not)
-  const svPreMesh = () => { const r = svPreNoMesh ? null : gpu.get(SV_ALL.id); return r && r.mesh; };
+  // the whole plane's mesh (null while it is not made), and the id its builds' failures are counted under (svPreFail)
+  const svPreMesh = () => { const r = gpu.get(SV_ALL.id); return r && r.mesh; }, SV_PRE_MESH_ID = '__svPreMesh';
+  // (a test hook's: the whole plane's mesh given back, as shapeGPU does for a shape no longer an area)
+  function svPreDropMesh() {
+    const r = gpu.get(SV_ALL.id);
+    if (!r) return;
+    destroyFix(r); dropHold(r); dropLive(r); GLR.destroy(r.meshRes);
+    r.meshRes = r.mesh = r.meshKey = null;
+  }
   // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
   // more across in a view of scale s and that spans SV_PRE_RATIO or more of a grid's cells of side h (on the source plane,
   // so the map's stretch is the same for both: a grid no finer than the whole plane's own cells there adds nothing): its
@@ -265,14 +272,15 @@
     };
     for (const [k, n] of svPreWant) {
       const m = svPreMemo.get(k);
-      if (!m) { if (!svPreMesh()) continue; return n; }
+      if (!m) return n;
       const u = unbuilt(m, n.room);
       if (u) return Object.assign(u, { want: true });
       svPreWant.delete(k);
     }
     if (wantsOnly) return null;
-    // (no twentieth is made while the whole plane's mesh is not: svPreCoarse has nothing to gate its boxes by, and the boxes it
-    // would keep are ones the gate drops once the mesh is there; the frame is drawn without it as for any not made)
+    // (no twentieth is made ahead while the whole plane's mesh is not: svPreCoarse has nothing to gate its boxes by, and the boxes it
+    // would keep are ones the gate drops once the mesh is there. The mesh is made first, as a frame would make it; one a frame
+    // asked for is made as before, the frame having drawn the mesh)
     const meshed = !!svPreMesh(), v = S.srcView;
     let late = null;
     for (const { j } of svGlidesNear()) {
@@ -283,7 +291,7 @@
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
         // (a twentieth past SV_PRE_AHEAD_EVALS is made after the rest, from where it stopped)
         if (!m && svPreLate.has(key)) { late = late || { key, late: svPreLate.get(key) }; continue; }
-        if (!m && !meshed) continue;
+        if (!m && !meshed && !svPreFailed(SV_PRE_MESH_ID)) return { mesh: true };
         if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, ahead: true };
         const u = svPreRes.size < svPreGpu ? unbuilt(m) : null;
         if (u) return u;
@@ -314,6 +322,11 @@
     if (!svPreJob) {
       const n = svPreNext();
       if (!n) return false;
+      if (n.mesh) {
+        const r = svCarryGPU(SV_ALL);
+        if (!(r && r.mesh)) svPreFailSet(SV_PRE_MESH_ID, (svPreFail.get(SV_PRE_MESH_ID) || 0) + 1);
+        return true;
+      }
       if (n.fixq) svPreJob = svFixQJob(n.fixq);
       else if (n.build) {
         // (room for it: the grids drawn longest ago dropped)
