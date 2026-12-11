@@ -112,8 +112,11 @@
     }
     return true;
   }
-  // a pole found from z (svPoleAt, then svPoleRefine), or null. In a frame's slice (E.idle false) it is not refined:
-  // marked raw, svPoleGen refines it in an idle slice, so the frame never pays for it
+  // a pole found from z (svPoleAt, then svPoleRefine), or null. In a frame's slice (E.idle false) it is not refined
+  // here: marked raw, and svPoleGen refines it in an idle slice. A frame's seed search (svPolesNear) does refine the
+  // raw points it finds, in svPolesIn before its growth test (svPoleGrows), so the frames that make a seed step's
+  // search pay for it: about 13 evaluations a point (3 a step, at most 4 steps, one more to check), 10 to 20 points
+  // a search, about 0.3 ms on llvmpipe, in the slice's own budget (svPoleTick pauses it)
   function* svPoleFound(F, z, box, E) {
     const p = yield* svPoleAt(F, z, box, E);
     if (!p) return null;
