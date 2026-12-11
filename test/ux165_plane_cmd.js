@@ -525,7 +525,7 @@ await section('LAY', async () => {
   await move(5, 400); await settle(200);
   const ct2 = await ev(`Math.round(document.getElementById('draftChipL').getBoundingClientRect().top)`);
   ok('UX10 the chip stays put when the readout goes back to one line', ct2 === g.ct, [g.ct, ct2]);
-  // the key's "=" and parentheses in the maths face (not the old mono face's "[")
+  // the key's "=" and parentheses in the maths face (not the mono face's "[")
   await move(p[0], p[1]); await settle(200);
   const ff = await ev(`[...document.querySelectorAll('#leftReadout .rk .rm')].map((e) => getComputedStyle(e).fontFamily.split(',')[0])`);
   // (the steps view's key reads `F(z)`: the two parentheses, and no "=", because the plane it belongs to is the one shown, not the right pane's image)
