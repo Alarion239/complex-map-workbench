@@ -7,6 +7,9 @@
 // - a stall in one slice (a test hook's: the slice of a twentieth's boxes held 300 ms once, as a collection pause or a busy thread
 //   would) does not cost the glide its ahead grids: the twentieths made again, all 21 are made. A twentieth is judged by the
 //   evaluations of the map it costs, which a stall does not change.
+// - a twentieth asked for before the whole plane's mesh exists (a test hook's noMesh: the mesh reads as not made) gets no boxes and
+//   builds no grid from that guess, which keeps boxes the mesh's gate drops later (svPreCoarse); once the mesh is there, the
+//   boxes of every twentieth are the settled ones, the same as the first time.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -37,10 +40,21 @@ const made = async () => {
   return -1;
 };
 info.before = await made();
+const set0 = await ev('__cmwSvPre()');
+info.settled = set0.boxes;
 ok('the twentieths\' boxes are made once the idle job has run', info.before >= TWENTIETHS, info.before);
 await ev(`(__cmwSteps({ pre: { stall: 300, again: true } }), 1)`);
 info.afterStall = await made();
 ok(`a stall of 300 ms in one slice: the ${TWENTIETHS} twentieths' boxes are still made`, info.afterStall >= TWENTIETHS, info.afterStall);
+// (no mesh: the twentieths asked for with the whole plane's mesh not made)
+await ev(`(__cmwSteps({ pre: { noMesh: true, again: true } }), 1)`);
+await made();
+info.noMesh = await ev('__cmwSvPre()');
+ok('with no whole-plane mesh no twentieth is made and no grid is built beyond the settled ones', info.noMesh.memo === 0 && info.noMesh.built <= set0.built, { noMesh: info.noMesh, settledBuilt: set0.built });
+await ev(`(__cmwSteps({ pre: { noMesh: false, again: true } }), 1)`);
+await made();
+info.meshed = await ev('__cmwSvPre()');
+ok('once the mesh is there every twentieth has the settled boxes', info.meshed.memo >= TWENTIETHS && JSON.stringify(info.meshed.boxes) === JSON.stringify(info.settled), { settled: info.settled, meshed: info.meshed.boxes });
 // (a heavy chain: the bound 1,000 evaluations, a twentieth costs more than 8,000)
 const heavy = async (stall) => {
   await ev(`(__cmwSteps({ pre: { evals: 1000, stall: ${stall}, again: true } }), 1)`);

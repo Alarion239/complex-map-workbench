@@ -44,12 +44,13 @@
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
   // and asked for, the test hooks' record)
   // (svPreStall: ms a test hook's stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreDeferred = 0;
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreDeferred = 0, svPreNoMesh = false;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
   // (a test hook's: a stall for the next slice of a twentieth made ahead, ms; the boxes and the grids made, left only to be made again)
   function svPreTest(o) {
     if ('stall' in o) svPreStall = o.stall;
     if ('evals' in o) svPreEvals = o.evals > 0 ? o.evals : SV_PRE_AHEAD_EVALS;
+    if ('noMesh' in o) { svPreNoMesh = !!o.noMesh; requestRender('L'); }
     if (o.again) { svPreMemo.clear(); svPreLate.clear(); svPreDeferred = 0; requestRender('L'); }
   }
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
@@ -178,12 +179,14 @@
     }
     return boxes;
   }
+  // the whole plane's mesh (null while it is not made; a test hook's noMesh says it is not)
+  const svPreMesh = () => { const r = svPreNoMesh ? null : gpu.get(SV_ALL.id); return r && r.mesh; };
   // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
   // more across in a view of scale s and that spans SV_PRE_RATIO or more of a grid's cells of side h (on the source plane,
   // so the map's stretch is the same for both: a grid no finer than the whole plane's own cells there adds nothing): its
   // triangle about p, its corners mapped; true where it has no mesh or none about p
   function svPreCoarse(p, f, s, h) {
-    const r = gpu.get(SV_ALL.id), m = r && r.mesh;
+    const m = svPreMesh();
     if (!m) return true;
     const T = m.tri, P0 = m.src, side = (ax, ay, bx, by) => (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax);
     for (let t = 0; t < T.length; t += 3) {
@@ -262,13 +265,15 @@
     };
     for (const [k, n] of svPreWant) {
       const m = svPreMemo.get(k);
-      if (!m) return n;
+      if (!m) { if (!svPreMesh()) continue; return n; }
       const u = unbuilt(m, n.room);
       if (u) return Object.assign(u, { want: true });
       svPreWant.delete(k);
     }
     if (wantsOnly) return null;
-    const v = S.srcView;
+    // (no twentieth is made while the whole plane's mesh is not: svPreCoarse has nothing to gate its boxes by, and the boxes it
+    // would keep are ones the gate drops once the mesh is there; the frame is drawn without it as for any not made)
+    const meshed = !!svPreMesh(), v = S.srcView;
     let late = null;
     for (const { j } of svGlidesNear()) {
       const g = svBetween(j + 0.5, null);
@@ -278,6 +283,7 @@
         const key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key);
         // (a twentieth past SV_PRE_AHEAD_EVALS is made after the rest, from where it stopped)
         if (!m && svPreLate.has(key)) { late = late || { key, late: svPreLate.get(key) }; continue; }
+        if (!m && !meshed) continue;
         if (!m) return { key, g, q, v: { cx: v.cx, cy: v.cy, s: v.s }, pw: paneL.w, ph: paneL.h, src, ahead: true };
         const u = svPreRes.size < svPreGpu ? unbuilt(m) : null;
         if (u) return u;

@@ -1482,7 +1482,12 @@
   }
   // a carried shape's tessellated mesh (shapeGPU; the whole plane's at 80 base cells a side, not 140: it has no edge
   // to draw)
-  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: 80 * svMeshScale } : undefined);
+  // (the whole plane's mesh made here: the glides' twentieths wait for it, svPreNext, and the idle job starts again for them)
+  const svCarryGPU = (x) => {
+    const had = x === SV_ALL && svPreMesh(), r = shapeGPU(x, x === SV_ALL ? { base: 80 * svMeshScale } : undefined);
+    if (x === SV_ALL && !had && r && r.mesh) svPolesWatch();
+    return r;
+  };
   // The carried meshes of a chain with a step whose glide has no inverse plan (Inverse.homOps of its homotopy fails:
   // its frames, and those of the glides after it, draw svCarryRegions): built, and their carried colour's textures
   // reserved, by the idle job, so the first frame of such a glide builds and allocates nothing. svMeshNext: the key of
