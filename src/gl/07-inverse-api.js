@@ -209,11 +209,18 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
+  // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
+  // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
+  let lazyShade = true, lazyDraws = 0;
+  const lazyOf = (extra) => lazyShade && !extra.staged;
+  const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
+  const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
   // which calls it; dcolor after it, which declares uDpr)
-  function invCarrySrc(info) {
-    return '#define IX_CARRY 1\nuniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+  function invCarrySrc(info, extra) {
+    const lazy = lazyOf(extra) ? '#define IX_LAZY 1\n' : '';
+    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
@@ -294,7 +301,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -1130,6 +1137,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (sat) gl.blendFuncSeparate(gl.SRC_ALPHA_SATURATE, gl.ONE, gl.ONE, gl.ONE);
     try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fromDist) distDone(); }
     invDraws++;
+    if (extra && extra.carry && lazyOf(extra)) lazyDraws++;
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
       if (scOn) setScissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
@@ -1725,7 +1733,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,

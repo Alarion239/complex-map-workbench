@@ -362,11 +362,16 @@ for (const t of TYPES) {
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
   check('a formula shape\'s level compiles', form.ok);
+  // (the carried variant shaded on admission, as GLR.setLazyShade(false) links it: its one call site is ixShadeAdm's)
+  GLR.setLazyShade(false);
+  const eager = prog(8, false, CARRY);
+  GLR.setLazyShade(true);
   const CASES = [
     ['the carried program', prog(5, false, CARRY), { chainRange: 1, dcolorD: 1 }],
     ['the carried program on the globe', prog(5, true, CARRY), { chainRange: 1, dcolorD: 1 }],
     ['the carried program of a later plane\'s shape', prog(5, false, STAGED), { chainRange: 2, dcolorD: 1 }],
-    ['the carried program at B = 8', prog(8, false, CARRY), { ixShadeAdm: 1, chainRange: 1, dcolorD: 1 }],
+    ['the carried program at B = 8', prog(8, false, CARRY), { ixCarryCol: 1, chainRange: 1, dcolorD: 1 }],
+    ['the carried program at B = 8 shaded on admission', eager, { ixShadeAdm: 1, ixCarryCol: 1, chainRange: 1, dcolorD: 1 }],
     ['the program at B = 8', prog(8, false), { ixShadeAdm: 1 }],
     ['the program with a formula shape', prog(5, false, undefined, [form.source]), { ixFormLevel: 1 }],
   ];
@@ -374,6 +379,8 @@ for (const t of TYPES) {
     const c = copies(src);
     for (const [f, k] of Object.entries(want)) check(`${name} holds ${k} cop${k > 1 ? 'ies' : 'y'} of ${f}`, c.get(f) === k, `${c.get(f)} copies`);
   }
+  // (the carried colour shaded after the walk, IX_LAZY: no candidate is shaded on admission)
+  check('the carried program at B = 8 holds no copy of ixShadeAdm', !copies(prog(8, false, CARRY)).get('ixShadeAdm'));
   // (the inverse walk's trigonometric lines: SIN, COS and SINH hand ix_asin the line's own square root, TAN and TANH reach
   // ix_atan0 from one call site, and below |w| = 0.1 both walks take the bare series, without the zoom paths' casin or catan)
   const ASIN = { ix_sqrt1m: 1, casin: 0 }, ATAN = { ix_atan0: 1, catan: 0 };
