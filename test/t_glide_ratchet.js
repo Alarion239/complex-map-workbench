@@ -5,7 +5,8 @@
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
 // renderer to the other renderers' entries the same way, and with --why makes an entry over another clock, reps or
-// places again; a pass that makes no draw is not gated. (standards-ok: no classic-scene rows: the ratchet's
+// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp) are,
+// an entry without them at 0. (standards-ok: no classic-scene rows: the ratchet's
 // scenes are the steps view's, with no draws-only gating, #999)
 // Run: node test/t_glide_ratchet.js
 const fs = require('fs');
@@ -53,6 +54,11 @@ ok('a pass that makes no draw (a CPU step) is reported, not gated', !C(res({ pul
 ok('a pass called once more in 100 frames fails, and one more draw in it', C(res({ pull: pull({ pass: { drawLines: 1.01 } }), poly })).rises.some((x) => x.key === 'pass.drawLines') && C(res({ pull: pull({ passDraws: { drawLines: 10.01 } }), poly })).rises.some((x) => x.key === 'passDraws.drawLines'));
 ok('pull\'s vertices, a rise of 0.15 %, fail too (#2846)', C(res({ pull: pull({ verts: 60 * 1.0015 }), poly })).rises.some((x) => x.key === 'verts'));
 ok('the smallest rise in uniforms fails', C(res({ pull: pull({ uni: 100.01 }), poly })).rises.some((x) => x.key === 'uni'));
+ok('summarize: the GPU-process reads per frame (gp), 0 in a frame that records none', G.summarize([fr(1, { gp: 1 }), fr(1)]).gp === 0.5);
+// (the checked-in entries have no gp: it reads as 0, so a result with none passes and one read in 100 frames fails)
+const noGp = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ gp, ...m }) => m)(pull()), poly } } } };
+ok('an entry without gp: a result with no GPU-process read passes, one read in 100 frames fails', !G.compare(noGp, res({ pull: pull(), poly })).rises.length && G.compare(noGp, res({ pull: pull({ gp: 0.01 }), poly })).rises.some((x) => x.key === 'gp' && x.was === 0));
+ok('update stores gp in an entry that had none', G.apply(noGp, res({ pull: pull(), poly })).next.renderers[R].scenes.pull.gp === 0);
 ok('another frame count fails (the fixed clock did not hold), up or down', C(res({ pull: pull({ frames: 3 }), poly })).rises.some((x) => x.key === 'frames') && C(res({ pull: pull({ frames: 1 }), poly })).rises.some((x) => x.key === 'frames'));
 const cl = C(res({ pull: pull({ draws: 9, pass: {} , passDraws: {} }), poly }));
 ok('less work passes and is reported to lower, a pass gone included', !cl.rises.length && cl.lowered.some((x) => x.key === 'draws') && cl.lowered.some((x) => x.key === 'pass.drawLines'), cl);
