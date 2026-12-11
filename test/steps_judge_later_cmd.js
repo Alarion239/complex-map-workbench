@@ -1,15 +1,17 @@
 // held_frames.js's judge with a region of a later plane, Inside regions (#3447): √z then exp, colour on the image (T 2),
 // a disc on plane 2 (the right pane's) pulled back to z, strokes hidden and bare, paths off, srcView s 60. Late in exp's
-// glide a pixel's front point in the region lies far from the window, past plane z's parked frame. The judge's reference
-// reads a point past that frame's canvas as unknown (its colour cannot be read there), and not by the regions' levels at
-// z, which for a region of a later plane belong at z's image on its plane. The parked frame is WIDE times wider than the
-// glide's view (its window holds the reference's Newton seeds, so the far points are found), and √'s branch point is a
-// mark (window.__giMarks: a point next to it, where the region's preimage pinches, is left out as by a colour line).
+// glide a pixel's front point lies far from the window, past plane z's parked frame. The judge's reference reads the
+// regions' levels at such a point's image on each region's own plane (a disc of plane 2 at exp(√z), not at z): out of
+// every region the point is paper, and judged; in one it is unknown, since the frame cannot show its colour there. The
+// parked frame is WIDE times wider than the glide's view (its window holds the reference's Newton seeds, so the far
+// points are found), and √'s branch point is a mark (window.__giMarks: a point next to it, where the region's preimage
+// pinches, is left out as by a colour line).
 // - exactness: the frame held at each x of HELD_X is the inverse pass's, and its carried colour is the exact picture
 //   (judge passes);
 // - controls, each with at least JUDGE_MIN_N pixels compared, fail the judge: the frame with its coloured pixels' red
-//   and blue swapped (a region coloured wrongly where the reference reads it), and with them painted the paper (the
-//   region missing).
+//   and blue swapped (a region coloured wrongly where the reference reads it), with them painted the paper (the region
+//   missing), and at SHIFT_X the frame drawn with the disc's centre moved by SHIFT (the region pulled back off its
+//   place: wrong along its edge, where most front points lie past the parked frame's canvas and out of the disc).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -22,6 +24,7 @@ const HELD_X = [1.5, 1.75], WIDE = 16, SCALE = 60, STEP = 6;
 const S = (type, params = {}) => ({ type, params, on: true });
 const STEPS = [S('root', { n: 2, cut: 180, k: 0 }), S('exp')];
 const SHAPES = [{ id: 'w1', kind: 'disc', c: [1, 0.5], r: 1.2, stage: 2 }];
+const SHIFT = 0.2, SHIFT_X = 1.75, SHIFTED = [Object.assign({}, SHAPES[0], { c: [SHAPES[0].c[0] + SHIFT, SHAPES[0].c[1]] })];
 await view(1200, 800, false, false);
 await openSteps(PORT, STEPS, { shapes: SHAPES, alpha: 1, srcView: { cx: 0, cy: 0, s: SCALE } });
 const go0 = "__cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, T: 2, bare: true })";
@@ -68,6 +71,18 @@ for (const x of HELD_X) {
     ok(`${at}: control: the frame with its region's colour ${what} fails the judge, over ${JUDGE_MIN_N} pixels compared`,
       !j.pass && j.n >= JUDGE_MIN_N, j);
   }
+  // (the region pulled back off its place, at SHIFT_X: the frame drawn with the disc's centre moved by SHIFT, judged
+  // against the scene's own disc; its error lies along the region's edge, most of it at front points past P's canvas
+  // and out of the disc, which the judge reads as the paper)
+  if (x !== SHIFT_X) continue;
+  need(await ev(`(__cmwSet('shapes', ${JSON.stringify(SHIFTED)}), 1)`), 'the shifted disc');
+  await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+  ok(`${at}: the shifted disc's frame is still`, await grab('S' + x), null);
+  need(await ev(`(__cmwSet('shapes', ${JSON.stringify(SHAPES)}), 1)`), 'the disc');
+  await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+  const js = r.shift = await judge('R0', 'S' + x, { step: STEP });
+  ok(`${at}: control: the frame with the disc pulled back from c + ${SHIFT} fails the judge, over ${JUDGE_MIN_N} pixels compared`,
+    !js.pass && js.n >= JUDGE_MIN_N, js);
 }
 const isErr = (x) => x.t === 'EXC' || x.t === 'error' || x.t === 'log-error';
 const exc = (await logs()).filter((x) => isErr(x) && !/Failed to load resource/.test(x.m || ''));
