@@ -52,7 +52,9 @@
   // HomRange.ease3inv), from SV_LATE_V0 to SV_LATE_V1 of it: about 13 of a 54-frame arrow glide's frames (0.11 of alpha a
   // frame at most) and 0 before u = ease3(SV_LATE_V0), about 0.64; whole from u about 0.97. The choice's copies are whole
   // from SV_FADE_END (½), before the late ones start, so a frame fades one tier at a time: #3414's half grid, taken while
-  // every fading copy is under its alpha, sees the late tier alone
+  // every fading copy is under its alpha, sees the late tier alone. ease3inv reads the arrows' plain ease: a glide with a
+  // departure pace warp (#2820, svDepartMotion's warp) plays its own places, so the 13 frames are nominal there, and
+  // the frames a glide plays (steps_land_sheet_win's played walk) are what bound the alpha a frame
   const SV_LATE_V0 = 0.55, SV_LATE_V1 = 0.8;
   const svLateFade = (u) => smoothstep(SV_LATE_V0, SV_LATE_V1, HomRange.ease3inv(u));
   function svSheetWins(b, win) {
