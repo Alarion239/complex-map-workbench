@@ -27,6 +27,165 @@
   // places are made again only with the walls
   const LAND_WALL_E_COPIES = 1e-2, LAND_WALL_GAP = 0.15, svLandWallsWide = new WeakMap();
   let svLandWallE = LAND_WALL_E_COPIES;   // (a test hook's width in its place: __cmwSteps({ wallE }))
+  // The reach of the carried geometry toward the plane the frame arrives at (#3243): the outer far ring's radius and a
+  // patch's inner radius about a pole or branch point (svLandFar, svLandPatches), so that win, the arrival plane's own
+  // box (landBox of the carry's view vb), is covered once the map has arrived, and on the way there. The glide's map at
+  // each of LAND_REACH_TS (a map at rest, mode 0, alone) is read on circles about c, the radius going out
+  // LAND_REACH_GROW times a circle from r toward bound (an outer reach) or in as many times (an inner one): the reach
+  // is the circle past the last one with a point in win, after two circles in a row with none (an image can leave the
+  // window and come back); inward, a circle counts only while its image spreads over more than 1/LAND_REACH_SPREAD of
+  // the window's size, as about a point where the map is singular (log's 0), not about a point where it is smooth (a
+  // zero of a glide's homotopy at its own t, which the maps read pass by), whose small circles land on the point's own
+  // image. A circle is read at LAND_REACH_PTS points, doubled to at most LAND_REACH_PTS_MAX while two images next to
+  // each other lie further apart than win's size (an image arc across the window falls between them). The radius stops
+  // where the GPU could no longer place the ring: CARRY_ZIN places its points in float32, and a step's GLSL squares its
+  // input (|z|² in log and in a division), so each value on the way, the circle's points and their images in every
+  // plane from s to b (svLandEnd's, and the glide's own at each t), stays under F32_STAGE_MAX; and, outward, at
+  // LAND_REACH_MAX, inward at the patch's float32 floor, and LAND_REACH_MIN, whose square is still a float32 above its
+  // least normal value. A step's own powers show in the next plane's values; a custom formula's inner terms (z⁴ in
+  // z⁴/(z³ + 1), whose value is near z) do not, nor do a polynomial's or rational step's Horner sums, so they are read
+  // too, at each step's input (svLandInner): the GPU forms them, and past float32 a renderer may make NaN of one or a
+  // finite place far off. Past the reach the plane stays bare.
+  // Each answer is kept per key (the chain, the map but its t, win, the circle and the bound) in memo: the far rings' in
+  // svLandReachMemo, the patches' in svLandPatchMemo (a patch's point is a pole that a glide's map may move each frame, so
+  // its keys come and go): one far ring search a glide
+  const LAND_REACH_PTS = 16, LAND_REACH_PTS_MAX = 128, LAND_REACH_GROW = 8, LAND_REACH_MAX = 1e18, LAND_REACH_MIN = 1e-18, LAND_REACH_SPREAD = 64;
+  // F32_STAGE_MAX: the largest value on the way (a circle's point, its image in a plane, a glide's or span's at its t) the
+  // reach lets the GPU form: a step's GLSL squares its input once (|z|² in log, in a division), and 1e18² = 1e36 stays
+  // under float32's largest, 3.4e38, so every such square is finite (whether close is the place rows', steps_land_reach)
+  const F32_STAGE_MAX = 1e18, LAND_REACH_TS = [0.25, 0.5, 0.75, 1], svLandReachMemo = new Map(), svLandPatchMemo = new Map();
+  // the map from plane s to the plane a frame arrives at, mode 0 (a glide's, mode 1 or 3, or a map at rest's)
+  const svLandEnd = (map) => ({ mode: 0, a: map.mode === 0 ? map.a : map.base || 0, b: map.mode === 1 ? map.hi : map.b });
+  // the float32 floor of a patch about the point b: 32 float32 spacings at its larger coordinate (CARRY_ZIN places a ring's
+  // points in float32, and a narrower ring rounds onto a few points about it, out of their order round it); at 0, none
+  const svLandF32 = (b) => 32 * 2 ** (Math.floor(Math.log2(Math.fround(Math.max(Math.abs(b.re), Math.abs(b.im))))) - 23);
+  // svLandRatBound(bk) -> r ↦ |c| (r + R)^d for a step drawn by a rational zoom path (bk.nat.kind 'ratzoom', its natData's
+  // P and Q, highest degree first), else null: the Möbius, Joukowski and power paths form nothing past their values
+  function svLandRatBound(bk) {
+    const nd = bk.nat && bk.nat.kind === 'ratzoom' ? bk.natData : null;
+    if (!nd || !Array.isArray(nd.P) || !Array.isArray(nd.Q)) return null;
+    const PQ = [nd.P, nd.Q].filter((P) => P.length && CX.abs(P[0]) > 0), d = Math.max(nd.P.length, nd.Q.length) - 1;
+    if (!(d > 0) || !PQ.length) return null;
+    const R = 1 + Math.max(0, ...PQ.flatMap((P) => P.slice(1).map((c) => CX.abs(c) / CX.abs(P[0]))));
+    const c = Math.max(...PQ.map((P) => CX.abs(P[0])));
+    return (r) => c * (r + R) ** d;
+  }
+  // svLandHorner(b) -> (x, track) ↦ the sums a polynomial or rational step's GLSL forms at its input x (glsl.js: Horner,
+  // p = p z + c, for the numerator and the denominator), each to track; null for any other step
+  function svLandHorner(b) {
+    const id = b && b.def && b.def.id, v = b && b.vals;
+    const lists = !v ? null : id === 'poly' ? [v.co] : id === 'rational' ? [v.p, v.q] : null;
+    if (!lists || !lists.every(Array.isArray)) return null;
+    return (x, track) => {
+      for (const co of lists) { let p = C(0, 0); for (const c of CX.polyTrim(co)) { p = CX.add(CX.mul(p, x), c); track(p); } }
+    };
+  }
+  // svLandInner(end, m) -> [z ↦ the largest modulus a step on the way forms past its value]: one for each step k in
+  // (end.a, end.b] that forms such terms, at its input on map m: a span's (mode 3) at its t where step k lies inside it
+  // (the steps before k mid-homotopy, as its own planes are read), else the map from plane end.a to plane k − 1 at rest,
+  // which a glide's input to its step is (mode 1: the planes before it stay at rest). Such terms are a polynomial or
+  // rational step's Horner sums (svLandHorner: |P(x)| where its value is P(x)/Q(x)); a custom formula's own terms
+  // (Expr.compile's track), and, where it is recognized as a chain of catalog steps (b.rec, which the GPU draws), each
+  // piece's in turn; and where a rational step or formula moves (the glide's step, or inside the span), its path's
+  // (natpaths' ratPath: products of its zeros' and poles' factors, up to |c| (|x| + R)^d: d its larger degree, c its
+  // larger leading coefficient, R the roots' bound 1 + max |cᵢ/c|, Cauchy; svLandRatBound)
+  function svLandInner(end, m) {
+    const out = [];
+    for (let k = end.a + 1; k <= end.b; k++) {
+      const st = S.steps[k - 1], bk = built[k - 1];
+      if (!st || !bk) continue;
+      let mx = 0;
+      const track = (v) => { const r = CX.abs(v); if (r > mx) mx = r; };
+      const custom = st.type === 'custom' && bk.ast ? Expr.compile(bk.ast, { theta: svCut(st) * Math.PI / 180, track }) : null;
+      const pieces = (bk.rec ? bk.rec.built : [bk]).map((b) => ({ f: b.f, H: svLandHorner(b) }));
+      const inSpan = m.mode === 3 && k - 1 > m.a, moving = (m.mode === 1 && m.hi === k) || (m.mode === 3 && k > m.a && k <= m.b);
+      const rat = moving ? svLandRatBound(bk) : null;
+      if (!custom && !rat && !pieces.some((q) => q.H)) continue;
+      const G = inSpan ? cpuMap(Object.assign({}, m, { b: k - 1 })) : k - 1 > end.a ? cpuMap({ mode: 0, a: end.a, b: k - 1 }) : null;
+      out.push((z) => {
+        mx = 0;
+        try {
+          const x = G ? G(z) : z;
+          if (!x || !CX.isFin(x)) return 0;
+          if (custom) custom(x);
+          if (rat) track(C(rat(CX.abs(x)), 0));
+          let u = x;
+          for (const q of pieces) { if (!u || !CX.isFin(u)) break; if (q.H) q.H(u, track); u = q.f(u); }
+        } catch (e) { /* (a point the step cannot be read at) */ }
+        return mx;
+      });
+    }
+    return out;
+  }
+  // the patch q ([x, y, r0, r1], svLandPatches) with its inner radius as near its point as the plane the map arrives at
+  // needs (svLandReach, down to the float32 floor and LAND_REACH_MIN, no farther out than half r1). n0, a branch point's
+  // patch: its rings' count (its fifth entry, at least n0) is the one its step in log r gives from its inner radius before
+  // the reach; a pole's patch keeps its GLR.CARRY_POLE_N rings. Either way the reach keeps the count and the step grows
+  // with ln(r1/r0): the grid is N x N, so more rings would be as many more points round each, and about a log's point
+  // (the one a reach moves in for) a ring's radius goes to a line of Re, which a coarser step draws as well
+  function svLandReachPatch(map, win, q, step, n0) {
+    const p = C(q[0], q[1]), r0 = q[2];
+    q[2] = Math.min(svLandReach(map, win, p, q[2], Math.max(svLandF32(p), LAND_REACH_MIN), svLandPatchMemo), q[3] / 2);
+    if (n0) q[4] = Math.max(n0, 1 + Math.ceil(Math.log(q[3] / r0) / step));
+    return q;
+  }
+  function svLandReach(map, win, c, r, bound, memo = svLandReachMemo) {
+    const end = map && svLandEnd(map);
+    if (!end || !win || end.a === end.b || !(r > 0) || r === bound) return r;
+    const key = JSON.stringify([chainSig[nSteps()], map.mode, map.base, map.hi, map.a, map.b, map.post, win.x0, win.x1, win.y0, win.y1, c.re, c.im, r, bound]);
+    if (memo.has(key)) return memo.get(key);
+    // (each map read, F, with the values on the way that depend on its t, own: a span's planes inside it; and the planes at
+    // rest on the way, the same for every t: a glide's before its last step, a span's before it)
+    const maps = map.mode === 0 ? [map] : LAND_REACH_TS.map((t) => Object.assign({}, map, { t }));
+    const ownOf = (m) => (m.mode === 3 ? Array.from({ length: Math.max(0, m.b - m.a - 1) }, (_, k) => cpuMap(Object.assign({}, m, { b: m.a + 1 + k }))) : []);
+    const reads = maps.map((m) => ({ F: cpuMap(m), own: ownOf(m), inner: svLandInner(end, m) })).filter((q) => q.F);
+    const rest = map.mode === 1 ? map.hi - 1 : map.mode === 3 ? map.a : end.b - 1, stages = [];
+    for (let j = end.a + 1; j <= rest; j++) stages.push(cpuMap({ mode: 0, a: end.a, b: j }));
+    const size = Math.max(win.x1 - win.x0, win.y1 - win.y0), safe = (z) => CX.isFin(z) && CX.abs(z) <= F32_STAGE_MAX;
+    const at = (f, z) => { try { return f(z); } catch (e) { return null; } };
+    const out = bound > r, next = (rr) => (out ? Math.min(bound, rr * LAND_REACH_GROW) : Math.max(bound, rr / LAND_REACH_GROW));
+    // (the circle of radius rr: 'over' where a value on the way is past the float32 bound, 'in' where an image lies in win)
+    const circle = (rr) => {
+      const big = (w) => !!w && CX.isFin(w) && CX.abs(w) > F32_STAGE_MAX;
+      for (let n = LAND_REACH_PTS; ; n *= 2) {
+        const zs = [];
+        for (let k = 0; k < n; k++) {
+          const th = (2 * Math.PI * (k + 0.5)) / n, z = C(c.re + rr * Math.cos(th), c.im + rr * Math.sin(th));
+          if (!safe(z) || stages.some((G) => big(at(G, z)))) return 'over';
+          zs.push(z);
+        }
+        let wide = false;
+        for (const { F, own, inner } of reads) {
+          let inWin = false, prev = null, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+          for (const z of zs) {
+            const w = at(F, z);
+            if (big(w) || own.some((G) => big(at(G, z))) || inner.some((I) => I(z) > F32_STAGE_MAX)) return 'over';
+            if (!w || !CX.isFin(w)) continue;
+            if (w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1) inWin = true;
+            if (prev && CX.abs(CX.sub(w, prev)) > size) wide = true;
+            prev = w; x0 = Math.min(x0, w.re); x1 = Math.max(x1, w.re); y0 = Math.min(y0, w.im); y1 = Math.max(y1, w.im);
+          }
+          // (outward, a point in the window is reach to go on with; inward, only an image still spread over the window: a
+          // circle about a point where the map is singular (log's 0: its image spans 2π in Im) and not one where it is
+          // smooth, whose small circles all land on the point's own image)
+          if (inWin && (out || Math.max(x1 - x0, y1 - y0) > size / LAND_REACH_SPREAD)) return 'in';
+        }
+        if (!wide || n >= LAND_REACH_PTS_MAX) return 'miss';
+      }
+    };
+    let R = r, reach = r, misses = 0;
+    for (;;) {
+      const v = circle(R);
+      if (v === 'over') { reach = out ? Math.min(reach, R / LAND_REACH_GROW) : Math.max(reach, R * LAND_REACH_GROW); break; }
+      if (v === 'in') { misses = 0; reach = next(R); } else if (++misses >= 2) break;
+      if (R === bound) break;
+      R = next(R);
+    }
+    reach = out ? Math.max(r, reach) : Math.min(r, reach);
+    if (memo.size > 64) memo.clear();
+    memo.set(key, reach);
+    return reach;
+  }
   let svLandFarCover = true;   // (a test hook's false: the far rings by the box alone, svLandFar; __cmwSteps({ farCover }))
   // The far ring of places with a period whose heights have none, the carry's only one (svLandFar's cover, out to
   // LAND_FAR_COPIES half-periods): its points a side (its fifth entry, GLR.drawLandscape's farN) grow as its log radius
