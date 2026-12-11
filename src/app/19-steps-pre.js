@@ -37,22 +37,39 @@
   // (SV_PRE_AHEAD_EVALS: the evaluations of a glide's map that one twentieth's boxes may cost made ahead before they wait for the rest: about
   // 200 ms of ζ's map, the costliest per evaluation of the chains measured, 2 µs an evaluation on llvmpipe (drawn by: ANGLE (Mesa, Vulkan
   // 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)))); a twentieth costs 8,000 to 38,000 of them; svPreLate: the twentieths past it, by key, with
-  // their boxes' generator; svPreDeferred: how many there were, a test hook's)
+  // their boxes' generator)
   // (svPreFail: the builds of a grid that came to no mesh, by id; after SV_PRE_TRIES it is asked for no more)
   const svPreFail = new Map(), SV_PRE_TRIES = 3, svPreFailed = (id) => (svPreFail.get(id) || 0) >= SV_PRE_TRIES;
   const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
   // and asked for, the test hooks' record)
-  // (svPreStall: ms a test hook's stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreStall = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreDeferred = 0;
+  // (svPreEvals: the bound, SV_PRE_AHEAD_EVALS unless a test hook set another; svPreSpy: a test hook's, called before each slice of a
+  // twentieth's boxes ('slice', its job) and when one is deferred ('deferred'))
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreEvals = SV_PRE_AHEAD_EVALS, svPreSpy = null;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
-  // (a test hook's: a stall for the next slice of a twentieth made ahead, ms; the boxes and the grids made, left only to be made again)
+  // TEST-HOOK (dropped from the published page by build.py): the ahead grids' test hooks, __cmwSteps({ pre })
+  // (svPreStall: ms a stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would;
+  // svPreDeferred: the twentieths deferred since the last svPreTest again)
+  let svPreStall = 0, svPreDeferred = 0;
+  svPreSpy = (what, job) => {
+    if (what === 'deferred') svPreDeferred++;
+    else if (svPreStall && job.ahead) { for (const t1 = performance.now(); performance.now() - t1 < svPreStall;); svPreStall = 0; }
+  };
+  // the whole plane's mesh given back, as shapeGPU does for a shape no longer an area
+  function svPreDropMesh() {
+    const r = gpu.get(SV_ALL.id);
+    if (!r) return;
+    destroyFix(r); dropHold(r); dropLive(r); GLR.destroy(r.meshRes);
+    r.meshRes = r.mesh = r.meshKey = null;
+  }
+  // stall: a stall for the next slice, ms; evals: the bound; dropMesh; again: the boxes and the grids made left only to be made again
   function svPreTest(o) {
     if ('stall' in o) svPreStall = o.stall;
     if ('evals' in o) svPreEvals = o.evals > 0 ? o.evals : SV_PRE_AHEAD_EVALS;
     if (o.dropMesh) svPreDropMesh();
     if (o.again) { svPreMemo.clear(); svPreLate.clear(); svPreDeferred = 0; requestRender('L'); }
   }
+  // TEST-HOOK
   const SV_PRE = { id: '__svPre', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true };
   const svPreMemo = new Map();
   // (svPreWant: the twentieths frames asked for, by key, each with the chain it was drawn under: a sheet's copy is drawn
@@ -181,13 +198,6 @@
   }
   // the whole plane's mesh (null while it is not made), and the id its builds' failures are counted under (svPreFail)
   const svPreMesh = () => { const r = gpu.get(SV_ALL.id); return r && r.mesh; }, SV_PRE_MESH_ID = '__svPreMesh';
-  // (a test hook's: the whole plane's mesh given back, as shapeGPU does for a shape no longer an area)
-  function svPreDropMesh() {
-    const r = gpu.get(SV_ALL.id);
-    if (!r) return;
-    destroyFix(r); dropHold(r); dropLive(r); GLR.destroy(r.meshRes);
-    r.meshRes = r.mesh = r.meshKey = null;
-  }
   // whether the whole plane's mesh carries the point p (on its source plane) in a cell that the map f lands SV_PRE_PX or
   // more across in a view of scale s and that spans SV_PRE_RATIO or more of a grid's cells of side h (on the source plane,
   // so the map's stretch is the same for both: a grid no finer than the whole plane's own cells there adds nothing): its
@@ -279,8 +289,8 @@
     }
     if (wantsOnly) return null;
     // (no twentieth is made ahead while the whole plane's mesh is not: svPreCoarse has nothing to gate its boxes by, and the boxes it
-    // would keep are ones the gate drops once the mesh is there. The mesh is made first, as a frame would make it; one a frame
-    // asked for is made as before, the frame having drawn the mesh)
+    // would keep are ones the gate drops once the mesh is there. The mesh is made first, as a frame would make it; a want is
+    // served as it is, the frame that asked having drawn the mesh)
     const meshed = !!svPreMesh(), v = S.srcView;
     let late = null;
     for (const { j } of svGlidesNear()) {
@@ -350,14 +360,14 @@
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)
       const job = svPreJob;
-      if (svPreStall && job.ahead) { for (const t1 = performance.now(); performance.now() - t1 < svPreStall;); svPreStall = 0; }
+      if (svPreSpy) svPreSpy('slice', job);
       const r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
       // (a twentieth made ahead that costs more than SV_PRE_AHEAD_EVALS evaluations of the map is deferred: made after the others,
       // from where it stopped; its glide's frames ask for theirs meanwhile)
       if (job.ahead && !job.late && !r.done && job.cnt.n > svPreEvals) {
         if (svPreLate.size >= SV_PRE_KEEP) svPreLate.clear();
         job.late = true;
-        svPreDeferred++;
+        if (svPreSpy) svPreSpy('deferred', job);
         svPreLate.set(job.key, job);
         svPreJob = null;
         return true;
