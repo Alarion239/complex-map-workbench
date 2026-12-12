@@ -1515,7 +1515,9 @@ const Inverse = (() => {
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
     const admitLimit = Math.min(B, K + 2);
-    const DK = () => (noStop ? Infinity : ent.length >= K ? ent[K - 1].D : Infinity);
+    // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
+    // stops at the B-th key)
+    const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
     const rest = (cv) => { restT *= 1 - alphaR * Math.min(1, cv / Math.max(U, 1e-6)); };
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;

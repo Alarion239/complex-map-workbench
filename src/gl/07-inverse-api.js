@@ -403,7 +403,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let reptNodes = 1 << 30;
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
-  let powStopOn = true, powStops = 0;
+  // (stopsOff, a test's setStopsOff(true), false on the published page: every early stop off, each draw as with K past B
+  // at its own alpha: ixDK none)
+  let powStopOn = true, powStops = 0, stopsOff = false;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -1019,8 +1021,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // K of the drawn alpha; a draw at the shape's own alpha counts every covering candidate (exact opacity past B),
     // a hover-dimmed one stops at the B-th key (its transient look may approximate the far sheets)
     const aDraw = look.alpha ?? 1, aOwn = look.alphaOwn ?? aDraw;
-    u1i(P, 'uKsat', Math.max(1, Math.min(64, invK(aDraw))));
-    u1i(P, 'uKall', Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
+    u1i(P, 'uKsat', stopsOff ? 64 : Math.max(1, Math.min(64, invK(aDraw))));
+    u1i(P, 'uKall', stopsOff || Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
     u1i(P, 'uLastOpaque', look.lastOpaque ? 1 : 0);
     if (!globe) u1i(P, 'uStraight', sat ? 1 : 0);
     u1i(P, 'uCutIn', sat ? 1 : 0);
@@ -1881,6 +1883,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (kind) d.vs = () => UTIL_V + HEIGHT + LAND_TF_VS(kind);
       try { return sources(name, cur, mode || 0); } finally { d.vs = save; }
     },
+    // (steps_glide_stop_seam_cmd.js) every early stop off: the full walk to draw the stops' frames against (stopsOff)
+    setStopsOff: (off) => { stopsOff = !!off; },
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
