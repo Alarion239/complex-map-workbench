@@ -37,7 +37,9 @@
   // svSheetMemo.full) and hold every sheet of each root (0 … n − 1 with the chain's own): then every copy of a root's
   // sector (InvPatterns.sectorSpec) that the frame's whole-plane colour draws has each of its partners, and the copies
   // add up to the one walk over all its sectors; else each copy is drawn alone and covers by its own share (svInvArg's
-  // secAll)
+  // secAll). svSecAll is frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
+  // only: a draw outside a frame (the warm draws, svInvWarm, the gate's ready parts) reads the last frame's, harmlessly,
+  // as uIxSecAlone is a uniform that neither the program nor its pass data keys on
   let svSecAll = false;
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
