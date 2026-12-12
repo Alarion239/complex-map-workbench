@@ -93,10 +93,11 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   const linted = async (es, file) => !(await es.isPathIgnored(path.join(ROOT, file)));
   const hidden = new ESLint({ cwd: ROOT, overrideConfig: { ignores: ['test/regress/perf/run.js'] } });
   check('a file the config ignores fails the linted row (the real config with run.js ignored)', !(await linted(hidden, 'test/regress/perf/run.js')) && await linted(eslint, 'test/regress/perf/run.js'));
-  // the perf runner's node scripts (test/regress/perf/*.js but inject.js, the page code injected into the app) are
-  // linted, so max-lines counts them against the aim like every other linted file
+  // the perf runner's node scripts (test/regress/perf/*.js but inject.js, the page code injected into the app, and the
+  // *_cmd.js command files a CDP daemon runs) are linted, so max-lines counts them against the aim like every other
+  // linted file
   const PERF = 'test/regress/perf';
-  const perf = fs.readdirSync(path.join(ROOT, PERF)).filter((f) => f.endsWith('.js') && f !== 'inject.js').map((f) => `${PERF}/${f}`);
+  const perf = fs.readdirSync(path.join(ROOT, PERF)).filter((f) => f.endsWith('.js') && f !== 'inject.js' && !f.endsWith('_cmd.js')).map((f) => `${PERF}/${f}`);
   check('the perf runner has its node scripts (run.js among them)', perf.includes(`${PERF}/run.js`) && perf.length > 1, JSON.stringify(perf));
   for (const file of perf) {
     const rule = (((await eslint.calculateConfigForFile(path.join(ROOT, file))) || {}).rules || {})['max-lines'] || [];

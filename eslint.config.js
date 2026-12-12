@@ -137,9 +137,9 @@ const closure = {
 module.exports = [
   // not linted: built pages, notes, generated tables, and the test/ files other than the unit tests and the perf
   // runner's node scripts (most of the others are *_cmd.js snippets that the browser harness runs inside the page,
-  // with a top-level return; test/regress/perf/inject.js is page code too, injected before the app's scripts and
-  // reading its globals)
-  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js', '!test/regress/', '!test/regress/perf/', '!test/regress/perf/*.js', 'test/regress/perf/inject.js'] },
+  // with a top-level return, as test/regress/perf/*_cmd.js are; test/regress/perf/inject.js is page code too, injected
+  // before the app's scripts and reading its globals)
+  { ignores: ['dist/**', '_site/**', 'notes/**', '.ci/**', 'node_modules/**', 'vendor/**', 'src/i18n_ru.js', 'src/i18n_it.js', 'src/seasong.js', 'test/**', '!test/', '!test/t_*.js', '!test/regress/', '!test/regress/perf/', '!test/regress/perf/*.js', 'test/regress/perf/*_cmd.js', 'test/regress/perf/inject.js'] },
   js.configs.recommended,
   { rules },
   ...Object.entries(SIZE_BUDGET).map(([f, max]) => ({ files: [f], rules: { 'max-lines': maxLines(max, 'error') } })),
