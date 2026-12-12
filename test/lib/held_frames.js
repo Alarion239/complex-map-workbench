@@ -54,7 +54,8 @@
 // - refOf(base, tag, tol, step = 10): __giRef of two kept frames (base: plane z's parked frame, in the camera grab kept for
 //   it, which may be wider than tag's) sampled every step px, by the glide's record grab kept for tag, or null when that
 //   record has no sheet key (a frame the carried mesh draws); timeout (ms) bounds the page call; as: the kept frame whose
-//   record grades tag (tag's own by default; for a frame made in the page, such as fade's);
+//   record grades tag (tag's own by default; for a frame made in the page, such as fade's); noKey: a record with no
+//   sheet key is graded with every key 0 (for a frame whose points over a pixel are one, which any key orders alike);
 // - fade(a, b, t, tag): the kept frames a and b cross-faded, (1 - t) a + t b per channel, kept as __heldPx[tag] (what a
 //   frame that blends the two planes' pictures instead of carrying the colour would show); true when both exist;
 // - judge(base, tag, o): the carried colour of the kept frame tag, held between plane z's parked frame base and a later
@@ -276,10 +277,11 @@
   })()`);
   const GI_REF = `${RANGE}
 ${REF}`;
-  const refOf = (base, tag, tol, step = 10, timeout = 20000, as = tag) => ev(`(() => {
+  const refOf = (base, tag, tol, step = 10, timeout = 20000, as = tag, noKey = false) => ev(`(() => {
     ${GI_REF}
     const c = document.getElementById('canvasL'), K = window.__heldPx, A = window.__heldAt || {}, at = A[${JSON.stringify(as)}];
-    const g = (at && at.g) || __cmwSteps().glide, f = (t, own) => Object.assign({ W: c.width, H: c.height, d: K[t] }, own);
+    const g0 = (at && at.g) || __cmwSteps().glide, f = (t, own) => Object.assign({ W: c.width, H: c.height, d: K[t] }, own);
+    const g = g0 && ${noKey} && !g0.key ? Object.assign({}, g0, { key: () => 0 }) : g0;
     if (!g || !g.key || !K[${JSON.stringify(base)}] || !K[${JSON.stringify(tag)}]) return { path: g && g.path, u: g && g.u, ref: null };
     const b = A[${JSON.stringify(base)}];
     return { path: g.path, u: g.u, ref: __giRef(f(${JSON.stringify(base)}, b && { v: b.v }), f(${JSON.stringify(tag)}, { g }), ${tol}, ${step}) };
