@@ -28,8 +28,9 @@ for (const sc of SCALES) {
   ok(`${sc.tag}: the search at each seed step has no pole twice: as many points as the tracks have poles`, rows.every((r) => r.seed === r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
 }
 // A scrub that waits for plane 3's pole tracks (the thread held at 2.741 on a fresh page at plane 2, the frames that hold the
-// glide make the tracks): its key has a point for each pole the finished tracks have at every frame of the wait, as the search's
-// points are the key's alone until the tracks are whole (svSheetKeyAt, svPolesNow)
+// glide make the tracks): its key has a point for each pole the finished tracks have at every frame of the wait from the first
+// step of the tracks made (as the search's points are the key's alone until the tracks are whole, svSheetKeyAt, svPolesNow;
+// before a step is made no pole is known, and a held scrub is drawn at the plane before the thread, svKeyShort)
 for (const sc of SCALES) {
   await K.openChain({ ns: 'scrub' + Date.now(), steps: STEPS, shapes: [], srcView: { cx: 0, cy: 0, s: sc.s }, w: 1200, h: 800, mobile: false, max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on" });
   await ev(`__cmwSteps({ T: 0, scope: 'all' }); __cmwSteps({ surf: 'plane' }); __cmwSteps({ go: 2, now: true }); 1`);
@@ -39,7 +40,7 @@ for (const sc of SCALES) {
     __cmwSteps({ x: 2.741 });
     await wait();
     let min = Infinity, frames = 0, k = key();
-    while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) { frames++; min = Math.min(min, k.sing.length); await wait(); k = key(); }
+    while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) { if (k.tracks.k > 0) { frames++; min = Math.min(min, k.sing.length); } await wait(); k = key(); }
     return { frames, min: frames ? min : null, whole: k.sing.length, ms: Math.round(performance.now() - t0) };
   })()`, 120000);
   info['scrub ' + sc.tag] = w;
