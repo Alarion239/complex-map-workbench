@@ -159,7 +159,7 @@
     // canvas text (rulers, legend, plot labels) is redrawn once the Cyrillic faces have loaded (review i18n-12)
     I18N.onFonts(() => { for (const k in rulerCache) rulerCache[k] = null; drawLegend(); requestRender('L', 'R'); });
     GLR.init();
-    GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); requestRender('L', 'R'); };
+    GLR.onRestore = () => { gpu.clear(); for (const e of sm.entries.values()) e.res = null; rebuild(); if (guard) guard.reset(); for (const g of Object.values(paneG)) { g.qs.length = 0; g.reads.length = 0; g.t = 0; } invWaiting.clear(); svContextRestored(); svGlideLinesForget(); requestRender('L', 'R'); };
     // a lost context shows its "restoring" note at once; a background compile that lands redraws with it
     GLR.onLost = () => requestRender('L', 'R');
     // w.main: the user's chain (panes, step thumbnails); w.side: example thumbnails (GLR side mode)
@@ -174,9 +174,13 @@
     const warmNext = () => {
       try {
         if (!GLR.ok || !GLR.prestartModes || warmI >= WARM.length) return;
-        // (no group starts while the user is active: the first after 300 ms of quiet, the later ones after a second; nor,
-        // where links are slow, while a formula is being typed, until the edit is committed: typingHold)
-        if (GLR.compiling || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
+        // (no group starts while the user is active: the first after 300 ms of quiet, the later ones after a second;
+        // nor, where links are slow, while a formula is being typed, until the edit is committed: typingHold; nor while
+        // the steps view glides or plays, whose frames a group's links landing among them would hold up, or while a Play
+        // waits at its gate for the links of the glide that follows: it starts at rest, #3279. The first group, the map
+        // modes' programs, runs during that wait: they are what the gate waits for, and a chain edit's new chain has
+        // them listed only once it is ready, after the gate's own start, svPrestart)
+        if (GLR.compiling || svGliding() || (svGateWaiting() && warmI > 0) || performance.now() - lastInputT < (warmI ? 1000 : 300) || typingHold() > 0) { modesT = setTimeout(warmNext, 400); warmKick(); return; }
         WARM[warmI++]();
         modesT = setTimeout(warmNext, 400);
         warmKick();

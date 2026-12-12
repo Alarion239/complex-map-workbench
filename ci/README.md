@@ -463,13 +463,19 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   `gamma` and `zeta`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
-  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
-  (`GLR.*`) its calls and the draws inside it.
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, the synchronous calls
+  to the GPU process (`getParameter` reads, `gp`: the names Chrome answers in the page, `PAGE_SIDE_PARAMS`, and the
+  timer poll's `GPU_DISJOINT_EXT`, read as often as timing results arrive, are not counted; `getError` calls, `err`;
+  `checkFramebufferStatus` calls, `fbs`), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
+  `isEnabled` is answered in the page for every cap, so it is counted by `tools/glide_perf.js`, not gated. Which names
+  and caps are page-side was measured on Chrome 153 (#3301, #3323): when the CI Chrome's major version changes, measure
+  them again (the timing tables are in those PRs).
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
-  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
-  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
-  the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
-  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, the GPU-process calls (an entry without `gp`, `err`
+  or `fbs` has 0), and each drawing pass's calls and draws. While the clock is fixed, the scratch evaluations' sweep
+  is held (#2799), so these counts repeat exactly from run to run; the means are kept to 4 decimals, so one count more
+  in a glide shows. A pass the entry lacks is a rise from 0, and a pass that makes no draw (a CPU step) is reported,
+  not gated. A renderer with no entry fails, and so does one whose name could not be read.
 - **Where it runs:** in the gate on this machine (`ci/gate.js`, step `glide`), on the build, wherever lavapipe is
   installed, and so in a wave's gate. No job on GitHub runs it: tests run on our own machines (#2379).
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
@@ -598,7 +604,7 @@ node ci/snapshots.js && node ci/unit.js                                         
 npm run -s typecheck                                                                     # runs tools/join_src.js, then tsc
 ```
 
-- **The browser suites pick their renderer themselves** (`test/cdp_kit/renderer.js`): lavapipe through ANGLE's Vulkan back end, as the browser jobs, when the machine has it (the Vulkan ICD `lvp_icd.json` and its library: the package `mesa-vulkan-drivers`), with `GALLIUM_OVERRIDE_CPU_CAPS=avx` and CI's Vulkan flags; else SwiftShader, with a warning line. The first line of `ci/browser.js`'s output says which one drew (`renderer: …; drawn by: …`). The Vulkan loader is pointed at the lavapipe ICD found (`VK_ICD_FILENAMES`, unless you set it), because the package also ships the GPU drivers' ICDs and a machine with a GPU would draw on that. If Chrome has no WebGL2 through lavapipe here (the colour keys hidden and every picture blank), the run goes on with SwiftShader and says so. `CMW_ANGLE=swiftshader`, as above, opts out. A red on SwiftShader that CI does not show (`steps_chain`, `steps_strip_layout`: #2025) is checked with lavapipe first. The GLSL, Quality and Perf runs keep SwiftShader on Linux, as their CI jobs do. A bare `npx tsc` needs `node tools/join_src.js` first; `npm run typecheck` does both.
+- **The browser suites pick their renderer themselves** (`test/cdp_kit/renderer.js`): lavapipe through ANGLE's Vulkan back end, as the browser jobs, when the machine has it (the Vulkan ICD `lvp_icd.json` and its library: the package `mesa-vulkan-drivers`, or, where the package is not installed, a container's own lavapipe in `/opt/lavapipe`, whose Vulkan 1.4.335 has no layout or glide baseline entry), with `GALLIUM_OVERRIDE_CPU_CAPS=avx` and CI's Vulkan flags; else SwiftShader, with a warning line. The first line of `ci/browser.js`'s output says which one drew (`renderer: …; drawn by: …`). The Vulkan loader is pointed at the lavapipe ICD found (`VK_ICD_FILENAMES`, unless you set it), because the package also ships the GPU drivers' ICDs and a machine with a GPU would draw on that. If Chrome has no WebGL2 through lavapipe here (the colour keys hidden and every picture blank), the run goes on with SwiftShader and says so. `CMW_ANGLE=swiftshader`, as above, opts out. `CMW_ANGLE=vulkan` set on its own is completed to lavapipe's setup (the Vulkan flags, the cap and the ICD pin the caller left out; CI's browser jobs pass all but the pin, which their loader does not need, and get nothing added), since by itself it drew with SwiftShader, or with no WebGL2 where lavapipe is only in `/opt/lavapipe`. A container's Chrome wrapper reads `CHROMIUM_WEBGL_RENDERER` (and `_FIRST`) and, set to `swiftshader-llvm-fast`, moves the Vulkan loader to its SwiftShader whatever is pinned: when the kit chooses lavapipe, Chrome gets such a variable empty, so the kit's pin and flags hold (CI never sets it). A warning line names a `VK_DRIVER_FILES` that is not lavapipe's, and, when lavapipe was chosen but another renderer drew, such a variable if it is set. `ci/browser.js --expect-renderer llvmpipe` stops a run before any suite when another renderer answers. A red on SwiftShader that CI does not show (`steps_chain`, `steps_strip_layout`: #2025) is checked with lavapipe first. The GLSL, Quality and Perf runs keep SwiftShader on Linux, as their CI jobs do. A bare `npx tsc` needs `node tools/join_src.js` first; `npm run typecheck` does both.
 - **A shallow clone** lacks the old commits that `ci/snapshots.js` restores. It fetches them, and the six tests that read the snapshots fail with a line saying what is missing (never skip).
 - **Keep your own scripts' output out of the repository:** screenshots and measurements go to a scratch folder (a script run from the repository's root once left a `shots/` folder in it).
 - **The lint ratchet** is the same as in CI: `npx eslint -f json . > es.json; npm run -s typecheck > tsc.txt; node ci/lint_ratchet.js check es.json tsc.txt`.
@@ -644,7 +650,7 @@ Settings (environment variables):
 
 | variable | meaning |
 |---|---|
-| `CMW_ANGLE` | Chrome's ANGLE back end: `metal` (macOS default), `d3d11` (Windows default), `vulkan` with Mesa's lavapipe (`mesa-vulkan-drivers`) for the browser suites on Linux when it is installed, else `swiftshader` (CPU rendering, with a warning); the browser jobs use `vulkan` with lavapipe. `CMW_ANGLE=swiftshader` opts out of lavapipe (`test/cdp_kit/renderer.js`) |
+| `CMW_ANGLE` | Chrome's ANGLE back end: `metal` (macOS default), `d3d11` (Windows default), `vulkan` with Mesa's lavapipe (`mesa-vulkan-drivers`) for the browser suites on Linux when it is installed, else `swiftshader` (CPU rendering, with a warning); the browser jobs use `vulkan` with lavapipe. `CMW_ANGLE=swiftshader` opts out of lavapipe; `CMW_ANGLE=vulkan` alone is completed to lavapipe's flags, cap and ICD pin (`test/cdp_kit/renderer.js`) |
 | `CMW_CHROME_ARGS` | extra Chrome flags, space-separated (CI on Linux: `--no-sandbox`; the browser jobs add `--enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface`) |
 | `CMW_DPR` | the device pixel ratio the browser daemon's `view()` emulates (default 1; `steps_glide_look_cmd.js` runs at 1 and at 2, ci/browser_suites.js) |
 | `CHROME_BIN` / `CHROME` | Chrome's path for the perf / quality runners, when it is not in the usual place |

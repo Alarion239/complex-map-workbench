@@ -1,0 +1,236 @@
+{
+ "head": "fcab52388",
+ "bar": 16.7,
+ "renderers": [
+  "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)"
+ ],
+ "meta": [
+  {
+   "label": "fcab52388",
+   "dpr": 1,
+   "sync": true,
+   "reps": 3,
+   "scale": 1,
+   "setup": "",
+   "chrome": "Chrome/158.0.8127.88",
+   "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "base": "http://127.0.0.1:42509/"
+  },
+  {
+   "label": "fcab52388",
+   "dpr": 1,
+   "sync": true,
+   "reps": 3,
+   "scale": 0.25,
+   "setup": "",
+   "chrome": "Chrome/158.0.8127.88",
+   "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "base": "http://127.0.0.1:33161/"
+  },
+  {
+   "label": "fcab52388",
+   "dpr": 1,
+   "sync": true,
+   "reps": 3,
+   "scale": 4,
+   "setup": "",
+   "chrome": "Chrome/158.0.8127.88",
+   "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+   "base": "http://127.0.0.1:39369/"
+  }
+ ],
+ "rows": [
+  {
+   "scene": "poly",
+   "scale": 0.25,
+   "vint50": 33.4,
+   "vint95": 183.4,
+   "cpu50": 33.5,
+   "cpu95": 174.6,
+   "gpu50": 0.5,
+   "gpu95": 0.8,
+   "frames": 170,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "poly",
+   "scale": 1,
+   "vint50": 50,
+   "vint95": 216.6,
+   "cpu50": 41.4,
+   "cpu95": 203.7,
+   "gpu50": 0.7,
+   "gpu95": 1.8,
+   "frames": 148,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "poly",
+   "scale": 4,
+   "vint50": 66.6,
+   "vint95": 200,
+   "cpu50": 53.8,
+   "cpu95": 198.1,
+   "gpu50": 0.6,
+   "gpu95": 1.3,
+   "frames": 125,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "rat",
+   "scale": 0.25,
+   "vint50": 33.4,
+   "vint95": 50.1,
+   "cpu50": 32.1,
+   "cpu95": 40.3,
+   "gpu50": 0.5,
+   "gpu95": 0.8,
+   "frames": 150,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "rat",
+   "scale": 1,
+   "vint50": 33.4,
+   "vint95": 66.7,
+   "cpu50": 35.1,
+   "cpu95": 49.1,
+   "gpu50": 0.5,
+   "gpu95": 1.1,
+   "frames": 131,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "rat",
+   "scale": 4,
+   "vint50": 50,
+   "vint95": 66.7,
+   "cpu50": 41.4,
+   "cpu95": 51.5,
+   "gpu50": 0.5,
+   "gpu95": 0.8,
+   "frames": 122,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "def",
+   "scale": 0.25,
+   "vint50": 83.3,
+   "vint95": 100.1,
+   "cpu50": 79.1,
+   "cpu95": 91.6,
+   "gpu50": 0.5,
+   "gpu95": 0.8,
+   "frames": 140,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "def",
+   "scale": 1,
+   "vint50": 83.4,
+   "vint95": 116.7,
+   "cpu50": 84.7,
+   "cpu95": 103.5,
+   "gpu50": 0.5,
+   "gpu95": 0.9,
+   "frames": 137,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "def",
+   "scale": 4,
+   "vint50": 66.8,
+   "vint95": 116.7,
+   "cpu50": 64.6,
+   "cpu95": 116.8,
+   "gpu50": 0.5,
+   "gpu95": 0.8,
+   "frames": 139,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "pull",
+   "scale": 0.25,
+   "vint50": 116.6,
+   "vint95": 166.7,
+   "cpu50": 107.9,
+   "cpu95": 135.8,
+   "gpu50": 0.6,
+   "gpu95": 1.2,
+   "frames": 102,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "pull",
+   "scale": 1,
+   "vint50": 100.1,
+   "vint95": 166.7,
+   "cpu50": 99.5,
+   "cpu95": 162.3,
+   "gpu50": 0.7,
+   "gpu95": 1.3,
+   "frames": 99,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "pull",
+   "scale": 4,
+   "vint50": 83.3,
+   "vint95": 100,
+   "cpu50": 73.2,
+   "cpu95": 93.6,
+   "gpu50": 0.5,
+   "gpu95": 0.7,
+   "frames": 145,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "land",
+   "scale": 1,
+   "vint50": 250.1,
+   "vint95": 400,
+   "cpu50": 231,
+   "cpu95": 388.3,
+   "gpu50": 0.6,
+   "gpu95": 4.5,
+   "frames": 49,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "defin",
+   "scale": 0.25,
+   "vint50": 99.9,
+   "vint95": 133.3,
+   "cpu50": 83.7,
+   "cpu95": 114.7,
+   "gpu50": 0.6,
+   "gpu95": 1.6,
+   "frames": 125,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "defin",
+   "scale": 1,
+   "vint50": 83.3,
+   "vint95": 100,
+   "cpu50": 78.7,
+   "cpu95": 96,
+   "gpu50": 0.5,
+   "gpu95": 0.7,
+   "frames": 144,
+   "bar": "not judged (software GL)"
+  },
+  {
+   "scene": "defin",
+   "scale": 4,
+   "vint50": 100,
+   "vint95": 150,
+   "cpu50": 82.2,
+   "cpu95": 131.2,
+   "gpu50": 0.6,
+   "gpu95": 1.3,
+   "frames": 123,
+   "bar": "not judged (software GL)"
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-// The phone sheets' drag target (#483): since #500 the sheet's grab handle (button.ph-grab) is an 18 px strip above the title row, and
+// The phone sheets' drag target (#483): the sheet's grab handle (button.ph-grab) is an 18 px strip above the title row, and
 // phone.css and the 44 px audits exempt it, so this holds the real target to 44 px. In every sheet (Editor,
 // Display, Menu, Tools), in English, Russian and Italian, at 360 and 390 px: the head row (the Editor's title row, the Inspector's .ihead,
 // where its head is an 18 px bar) is 44 px tall at least and has an empty part to press, and a press there with a drag up opens the sheet

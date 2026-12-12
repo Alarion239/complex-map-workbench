@@ -9,6 +9,19 @@
   // and all. A premultiplied blend moves a channel by at most 255 times its alpha in levels, and copies that overlap
   // switch off together, so n of them under 1 / (510 n) move a pixel by under half a level
   const copyAlphaMin = (n) => 1 / (510 * Math.max(1, n));
+  // under this alpha the fading copies are faint: drawn without their depth pass and with their box's grid at half
+  // its points a side. Without the depth pass the stencil lets the first copy drawn at a pixel blend there, not the
+  // nearest, and a coarser grid moves where a copy's edges fall, but a blend at alpha moves a channel by at most 255
+  // alpha levels, here 2 (#3263): above about 2 levels a coarse grid's error, along straight edges, would read as
+  // facets
+  const COPY_FAINT_ALPHA = 2 / 255;
+  // under this alpha the fading copies are coarse: both their passes draw their box's grid at half its points a side
+  // (and the faint copies' one pass). Their depth pass still finds the nearest copy and the stencil blends it once,
+  // so a pixel moves against the full grid's only where the coarser grid moves which copy covers it, or whether one
+  // does (the copies' silhouettes, the curves where two cross in depth, the edges from a branch point), there by one
+  // blend, at most 255 alpha levels and one for rounding; the eyes chose 32/255 in motion, where those edges lie within
+  // 2 px of the full grid's (#3381)
+  const COPY_COARSE_ALPHA = 32 / 255;
   // the columns of a far patch (polar [x, y, r0, r1] of N points a side, CARRY_Z: column i at the angle -2 pi i / (N - 1)
   // about (x, y), or at wallTheta's angle on a ring with walls, polar.walls) that the ray from 0 at angle deg (degrees)
   // crosses in the ring r0 to r1, SEAM_COLS more on each side: [first, last] of its N - 1 cells' columns (first > last
@@ -44,16 +57,19 @@
   // and branch point patches pp at COPY_PATCH of their points, none for a seam; far: the far patches farPatches at that
   // share, or a seam's about the cut's ray alone, where the sheets' far patches tear (seamCols), with a band, whole
   // without one}. A seam's band, drawn where the surfaces leave the slit along the cut, reaches past the branch point,
-  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole
-  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect) {
+  // where its own turned cut runs: its triangles across that cut close the slit's tip, so the jump rule leaves it whole.
+  // part: carryHeights' passes (1: the heights alone, for the cull, 06-carry-cull.js); each grid's nrm() runs its normals
+  // pass after them
+  function copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part = 3) {
     const tex = landCopies[i] || (landCopies[i] = { box: {}, pp: [] });
-    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: carryHeights(st, m, mode, H, mu, aspect, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
+    const grid = (s, m, polar, o, jump) => Object.assign(carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, part), { nrm: () => carryHeights(s, m, mode, H, mu, aspect, polar, o, jump, 2) });
+    const patch = (p, k) => { const m = Math.round(p.N * COPY_PATCH); return { polar: p.polar, N: m, o: grid(st, m, p.polar, tex.pp[k] || (tex.pp[k] = {}), carryJump) }; };
     const seamFar = (p, k) => {
       const q = patch(p, CARRY_POLES + k), cols = cp.band == null ? [0, q.N - 2] : seamCols(p.polar, q.N, cp.band);
       return cols ? Object.assign(q, { polar: Object.assign(p.polar.slice(), p.polar, { cols }) }) : null;
     };
     return {
-      o: carryHeights(sc, n, mode, H, mu, aspect, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
+      o: grid(sc, n, null, tex.box, band ? CARRY_NO_JUMP : carryJump),
       pp: cp.seam ? [] : pp.map(patch),
       far: cp.seam ? farPatches.map(seamFar).filter(Boolean) : farPatches.map((p, k) => patch(p, CARRY_POLES + k)),
     };

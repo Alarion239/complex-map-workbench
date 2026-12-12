@@ -1,12 +1,14 @@
   // ---------------- program management ----------------
-  const SAMPLER_UNITS = { uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
+  const SAMPLER_UNITS = { uMesh: 12, uTpl: 13, uSkipT: 14, uLut: 0, uW: 1, uT1: 2, uT2: 3, uNodes: 4, uEdges: 4, uPts: 4, uWNodes: 4, uStandW: 4, uCEdges: 13, uE0: 5, uE1: 6, uE2: 7, uLv: 8, uLst: 9, uRf: 10, uCP: 11, uLp: 11, uPq: 12, uPv: 13, uPalT: 14, uFT: 12, uMask: 15, uAcc: 15, uIxRepPrev: 15,
     // (the Landscape relief's layers, landLayers: the previous layer's depth and the colour layers; the plane's own layers
     // set uPeelD for each draw)
     uPeelD: 16, uBehind: 17,
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
-    uRevCells: 18, uRevIdx: 19 };
+    uRevCells: 18, uRevIdx: 19,
+    // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
+    uCull: 20, uCullT: 21 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -175,7 +177,7 @@
     regionKSm: { chain: true, sheet: true, vs: () => REGION_K_VS('chain', true), fs: REGION_KM_FS(false) },
     regionKSCptm: { chain: true, sheet: true, vs: () => REGION_VS(false, 'tex', { carry: true, sheet: true, points: true, own: true }), fs: REGION_KM_FS(false) },
     regionKSCclippt: { chain: true, sheet: true, vs: () => REGION_VS(false, 'tex', { carry: true, sheet: true, clip: true, points: true }), fs: REGION_K_FS(true) },
-    fillPts: { chain: true, sheet: true, vs: () => FILL_PTS_VS, fs: () => RT4_FS, tf: 'rt' },
+    fillPts: { chain: true, sheet: true, vs: () => (rtOK ? QUAD_VS : FILL_PTS_VS), fs: () => (rtOK ? FILL_PTS_FS : RT4_FS), tf: 'rt' },
     // (and on a pre-mapped mesh, drawPreMapped with st.carry: places mapped on the CPU, the carried colour per fragment,
     // its depth the sheet key)
     regionPK: { chain: true, vs: () => PRE_VS(false), fs: () => UTIL + DCOLOR + CARRY_FS(false, true, true) },
@@ -198,7 +200,7 @@
     lineFM: { chain: true, vs: () => LINE_VS('F', 'chain'), fs: () => FADE + LINE_FS },
     lineFC: { chain: false, vs: () => FIN + LINE_VS('F', 'tex'), fs: () => FADE + LINE_FS },
     // the map cache passes: a point draw into the cache texture (rt), else transform feedback
-    tfRegion: { chain: true, vs: () => TF_REGION_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
+    tfRegion: { chain: true, vs: () => (rtOK ? QUAD_VS : TF_REGION_VS(false)), fs: () => (rtOK ? TF_REGION_FS : TF_FS), tf: 'rt' },
     tfLine: { chain: true, vs: () => TF_LINE_VS(rtOK), fs: () => (rtOK ? RT_FS : TF_FS), tf: 'rt' },
     // TEST-HOOK (dropped from the published page by build.py)
     evalPt: { chain: true, vs: () => EVAL_VS, fs: () => TF_FS, tf: true },
@@ -349,6 +351,11 @@ float wabs(vec2 w) {
     }
     return sheet && /\bchainSheetRange\b/.test(info.source || '') ? 'S' : 'N';
   }
+  // a colour evaluation: the fragment stage of a chain program that evaluates the chain and draws dcolor of its value
+  // (the colour plot, the carried colour, the Landscape's, the floor's and the globe's colours). It alone defines
+  // CX_KEEP (GLChain.LIB's cx_keeparg: a power that underflows or overflows float32 keeps its argument, #3341); a vertex
+  // stage, and every place, height, fill and inverse pass, computes without it, so their values keep 0 and infinity
+  const colourFs = (d, fs) => !!d.chain && /\bdcolor\w*\s*\(/.test(fs) && libUse(fs) === 2;
   function sources(name, ch, mode = 0) {
     const d = DEFS[name];
     const vs = d.vs(ch, mode), fs = d.fs();
@@ -356,7 +363,8 @@ float wabs(vec2 w) {
     // (the sheet programs also take the deformation's sheets, chainSheetHom: GLChain's sheetHom)
     const lib = GLChain.LIB + '\n' + ch.info.source + (d.sheet ? ch.info.sheetHom || '' : '') + MAP(ch.info, mode);
     const pre = (s) => ['', FIN, lib][libUse(s)];
-    return [HEAD + pre(vs) + vs, HEAD + pre(fs) + fs];
+    const keep = colourFs(d, fs) ? '#define CX_KEEP\n' : '';
+    return [HEAD + pre(vs) + vs, HEAD + keep + pre(fs) + fs];
   }
   // shader limits are reported in plain words in the pane (spec 8.6)
   function friendly(err) {
@@ -609,7 +617,7 @@ float wabs(vec2 w) {
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
-  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ'];
+  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ', 'landCullTiles', 'landCullFlags'];
   const LAND_CHAIN = ['landTF', 'land'];
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is
@@ -1112,7 +1120,7 @@ float wabs(vec2 w) {
       pts.push((b[0][0] + b[1][0] + b[2][0]) / 3, (b[0][1] + b[1][1] + b[2][1]) / 3);
       for (let k = 0; k < 3; k++) data.push(b[0][0], b[0][1], b[1][0], b[1][1], b[2][0], b[2][1], k, 0, id[0], id[1], id[2], V + ti);
     });
-    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 12, P: pts.length / 2, pts: makeBuf(new Float32Array(pts)) };
+    const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 12, P: pts.length / 2, ptsData: new Float32Array(pts), pts: makeBuf(new Float32Array(pts)) };
     // (for the fill's point pass, FILL_PTS_VS: each sub-triangle's three corners (uSub), and their places in the map
     // cache with its centroid's (uSubI))
     t.subs = new Float32Array(tris.flatMap((tr) => tr.flatMap(([i, j]) => [i / L, j / L])));
@@ -1129,21 +1137,21 @@ float wabs(vec2 w) {
     const buf = makeBuf(instances);
     const n = instances.length / 6;
     const org = origin || instances.origin || [0, 0];
-    const res = { kind: 'mesh', buf, n, org: [org[0], org[1]], vaos: new Map(), skips: [], tf: null };
+    const res = { kind: 'mesh', buf, n, org: [org[0], org[1]], vaos: new Map(), skips: [], tf: null, inst: instances };
     res.skip0 = createSkip(res);
     live.add(res);
     return res;
   }
   // Per-triangle skip flags (1 = do not draw); a mesh can have several, one per view that refines it.
   function createSkip(res, flags) {
-    const buf = makeBuf(flags || new Float32Array(res.n), gl.DYNAMIC_DRAW);
-    const sk = { buf, id: ++skipIds };
+    const f = flags || new Float32Array(res.n), buf = makeBuf(f, gl.DYNAMIC_DRAW);
+    const sk = { buf, id: ++skipIds, flags: f, ver: 0 };
     res.skips.push(sk);
     return sk;
   }
   function setSkip(skip, flags) {
     gl.bindBuffer(gl.ARRAY_BUFFER, skip.buf);
-    gl.bufferData(gl.ARRAY_BUFFER, flags, gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, flags, gl.DYNAMIC_DRAW); skip.flags = flags; skip.ver++;
   }
   function attrib(loc, size, stride, off, div) {
     gl.enableVertexAttribArray(loc);
@@ -1424,12 +1432,12 @@ float wabs(vec2 w) {
     live.delete(res);
     for (const v of res.vaos.values()) gl.deleteVertexArray(v);
     gl.deleteBuffer(res.buf);
-    for (const sk of res.skips || []) gl.deleteBuffer(sk.buf);
+    for (const sk of res.skips || []) { gl.deleteBuffer(sk.buf); if (sk.tex) gl.deleteTexture(sk.tex); }
     for (const b of (res.arcs || new Map()).values()) gl.deleteBuffer(b);
     if (res.arcs) res.arcs.clear();
     res.vaos.clear();
     if (res.fillPts) { gl.deleteTexture(res.fillPts.tex); if (res.fillPts.tex1) gl.deleteTexture(res.fillPts.tex1); res.fillPts = null; }
-    res.n = 0;
+    if (res.ptsTex) { gl.deleteTexture(res.ptsTex.tex); res.ptsTex = null; } res.n = 0;
   }
 
   // ---------------- map cache (spec 8.1) ----------------
@@ -1508,7 +1516,7 @@ float wabs(vec2 w) {
     const keyOf = (ch, m) => `${cacheKey}|${L}|${mapKeyOf(m)}|${ch.key}|${ch.hash}`;
     const hit = Pf ? null : c.get(keyOf(cur, map));
     if (hit) return touch(hit);
-    const P = Pf || program(isMesh ? 'tfRegion' : 'tfLine', map);
+    const P = Pf || program(isMesh ? tfRegionName() : 'tfLine', map);
     if (!P) return null;
     const key = keyOf(P.ch, mapIn(P, map));
     const hit2 = c.get(key);
@@ -1529,7 +1537,7 @@ float wabs(vec2 w) {
     use(P, map);
     originUniforms(P, res.org);
     const vao = isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L);
-    if (P.rt) runRT(P, vao, tpl.P, res.n, e.tex, W, H);
+    if (P.rt) (isMesh ? runPts(P, res, L, e.tex, W, H, true) : runRT(P, vao, tpl.P, res.n, e.tex, W, H));
     else runTF(P, vao, gl.POINTS, tpl.P, res.n, bytes, e.tex, W, H, gl.RG32F, gl.RG);
     c.set(key, e); cacheAll.set(e, true); cacheBytes += bytes;
     if (P.ch === cur && !sideMode) { dropSuperseded(c, e); if (!isMesh) chainEvaluated(res); }
@@ -1551,7 +1559,7 @@ float wabs(vec2 w) {
   // need the per-vertex chain programs (region, line): adding a step compiles two chain programs instead of four
   // (spec 8.7), and a frame evaluates the chain ~10x less often than per vertex. null while nothing can evaluate.
   function tmpEntry(res, isMesh, L, map) {
-    const P = program(isMesh ? 'tfRegion' : 'tfLine', map);
+    const P = program(isMesh ? tfRegionName() : 'tfLine', map);
     if (!P) return null;
     const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
     const count = tpl.P * res.n;
@@ -1575,7 +1583,7 @@ float wabs(vec2 w) {
     e.key = key; e.over = overIn(P.ch, mapIn(P, map));
     use(P, map);
     originUniforms(P, res.org);
-    runRT(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
+    if (isMesh) runPts(P, res, L, e.tex, W, H, alloc); else runRT(P, lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
     if (!isMesh && !sideMode) chainEvaluated(res);
     return e;
   }
@@ -1660,7 +1668,7 @@ float wabs(vec2 w) {
   // points for one texture), and the sheet program draws in the fill's place (carryPrep)
   function fillPoints(res, L, map, gate) {
     if (L > 2 || !rtOK) return null;
-    const P = program('fillPts', map);
+    const P = program(fillPtsName(), map);
     if (!P) return null;
     const tpl = regionTemplate(L), per = 4 * (tpl.count / 3), count = per * res.n;
     const W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(count / W));
@@ -1684,12 +1692,12 @@ float wabs(vec2 w) {
     u1i(P, 'uFA', 13); u1i(P, 'uFPass', 0);
     gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE12);
-    runRT(P, vao, per, res.n, f.tex, W, H, alloc, true, true);
+    runFill(P, res, vao, per, f.tex, W, H, alloc, gate.skip || res.skip0);
     if (gate.two) {
       u1i(P, 'uFPass', 1);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, f.tex);
       gl.activeTexture(gl.TEXTURE12);
-      runRT(P, vao, per, res.n, f.tex1, W, H, alloc1, true, true);
+      runFill(P, res, vao, per, f.tex1, W, H, alloc1, gate.skip || res.skip0);
       gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null);
     }
     gl.activeTexture(unit);
@@ -1712,8 +1720,10 @@ float wabs(vec2 w) {
   // A mesh's carried-colour textures and vertex arrays made before its first draw (the steps view's idle job, for the
   // outer ring's sizes): its map cache's scratch texture (tmpEntry's slot, kept as the carry's) and, for a chain whose
   // cuts the fill draws, its point pass's (fillPoints: both runs' for a cut not clipped), each at the size its draw
-  // asks for; and the vertex arrays of its map cache's pass, its point pass and its draw (meshTFVAO, fillPtsVAO,
-  // meshVAO) with the cells skip leaves out (none without it), so that draw creates none of them
+  // asks for; the fragment passes' inputs (runPts, runFill): the mesh's points and the fill's skip flags at the width
+  // their targets have (meshTexOf, skipTexOf), and the template's points (tplTexOf); and the vertex arrays of its map
+  // cache's pass, its point pass and its draw (meshTFVAO, fillPtsVAO, meshVAO) with the cells skip leaves out (none
+  // without it), so that draw creates none of them
   function carryReserve(res, L, skip) {
     if (!ok || !rtOK || !res || !res.n) return false;
     const tpl = regionTemplate(L), W = Math.min(maxTex, 4096), H = Math.max(1, Math.ceil(tpl.P * res.n / W));
@@ -1739,6 +1749,11 @@ float wabs(vec2 w) {
         }
       }
     }
+    if (tfRegionName() === 'tfRegion') {
+      meshTexOf(res, W);
+      tplTexOf(tpl);
+    }
+    if (res.fillPts && fillPtsName() === 'fillPts') skipTexOf(skip || res.skip0, W);
     meshTFVAO(res, L);
     if (res.fillPts) fillPtsVAO(res, skip || res.skip0);
     meshVAO(res, L, skip);
