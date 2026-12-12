@@ -16,14 +16,17 @@
 //   than the wait, so a sooner redraw left pending fires only once the wait is over, and the rows below cannot tell.)
 // - WARM_TRIES times, a stop across a plane's middle (from u 0.45 to 0.5) with the warm-up's jobs queued for the place
 //   it leaves: the colour's plane set to 1 and back to 0 just before it, whose inverse programs the warm-up then queues
-//   (svPrestartInv). The stop changes svInvKey, and the warm-up's next idle step, inside the wait, drops those jobs; it
-//   queues the new key's without drawing a frame (on a loaded machine the holds above met this case now and then).
-//   Besides the rows below: control, at one stop of the WARM_TRIES at least the warm-up's jobs are queued
+//   (svPrestartInv). The stop changes svInvKey, and the warm-up's next idle step, inside the wait, drops those jobs
+//   without drawing a frame: the case a loaded machine can meet in the holds above.
+//   Besides the rows below: control, the warm-up's jobs are queued at least at one stop of the WARM_TRIES
 //   (__cmwSteps().invWarm false; a loaded machine can finish them first, which info keeps per stop);
 // each:
 // - control: a call makes the carry's levels passes within WAIT_MS of the stop;
 // - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
 //   the scrub, the calls counted start at the first one drawn still once the pointer has let go (its state's motion off).
+// Then, after those stops, the thread set on plane 0: the warm-up's jobs for it run to their end (__cmwSteps().invWarm)
+// within 120 s. It guards that the stops leave the warm-up going, by whichever path queues those jobs (its first frame
+// at rest on the plane, as the stops leave the thread parked); it does not tell which path did.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
@@ -135,6 +138,15 @@ for (let i = 1; i <= WARM_TRIES; i++) {
   stopped(tag, r.calls, r.asks, 0);
   info[tag].queued = queued;
 }
-ok(`the stops from u 0.45 to 0.5: at one at least the warm-up's jobs are queued (control)`, queuedStops > 0, queuedStops);
+ok(`the stops from u 0.45 to 0.5: the warm-up's jobs are queued at least at one of them (control)`, queuedStops > 0, queuedStops);
+{
+  const tag = 'after the stops, the thread back on plane 0';
+  await ev('__cmwSteps({ x: 0 }); 1');
+  const t0 = Date.now();
+  await settled({ max: 120000, panes: false, until: '__cmwSteps().invWarm' });
+  const warm = await ev('__cmwSteps().invWarm');
+  info[tag] = { ms: Date.now() - t0, warm, x: await ev('__cmwSteps().x') };
+  ok(`${tag}: the warm-up's jobs for the new place are queued and run to their end`, warm === true, info[tag]);
+}
 await ev('__cmwSteps({ go: 0, now: true }); 1');
 return { pass: fails.length === 0, fails, info };
