@@ -37,22 +37,29 @@ for (const sc of SCALES) {
   await settled({ max: 60000, until: '!__cmwSteps().moving' });
   const w = await ev(`(async () => {
     const wait = () => new Promise((r) => requestAnimationFrame(r)), t0 = performance.now(), key = () => __cmwSvKey(3, 0.741);
-    __cmwSteps({ x: 2.741 });
+    // (the first 8 frames' slices get 0.1 us, so they make no step of the tracks and are held for 'none')
+    __cmwSteps({ poleFrameMs: 1e-4, x: 2.741 });
     await wait();
     let min = Infinity, frames = 0, k = key();
-    // (a frame held at the plane before the thread, svKeyShort's reason, draws no key of its own: before a step is made it gives
-    // 'none', each such frame must; one with a step made and its seed step not yet searched gives 'seed', and is counted apart)
-    const k0 = { none: 0, other: [] };
-    let held = 0;
+    // (a frame held at the plane before the thread, svKeyShort's reason, draws no key of its own. Held for timing: 'none' (no step
+    // made, k 0 in the hook's record) and 'seed' (its seed step not yet searched), each counted. Held for 'point' (the seed grid
+    // missed a pole a track followed) is the regression this guards, and any other reason is unknown: both are recorded in bad)
+    let k0none = 0, seed = 0, n = 0;
+    const bad = [];
     while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) {
-      const w = __cmwSteps().keyShort;
-      if (k.tracks.k > 0) { if (w && w.why) held++; else { frames++; min = Math.min(min, k.sing.length); } } else if (w && w.why === 'none') k0.none++; else k0.other.push(w ? w.why : null);
+      const ks = __cmwSteps().keyShort, why = ks ? ks.why : false;
+      if (why === 'none') { if (ks.k === 0) k0none++; else bad.push('none@' + ks.k); }
+      else if (why === 'seed') seed++;
+      else if (why) bad.push(why);
+      else if (k.tracks.k > 0) { frames++; min = Math.min(min, k.sing.length); }
       await wait(); k = key();
+      if (++n === 8) __cmwSteps({ poleFrameMs: 0 });
     }
-    return { frames, held, min: frames ? min : null, whole: k.sing.length, k0none: k0.none, k0other: k0.other, ms: Math.round(performance.now() - t0) };
+    return { frames, seed, min: frames ? min : null, whole: k.sing.length, k0none, bad, ms: Math.round(performance.now() - t0) };
   })()`, 120000);
   info['scrub ' + sc.tag] = w;
-  ok(`${sc.tag}: a scrub to 2.741 keys each frame it draws in its wait for plane 3's tracks with a point for each pole of the finished tracks`, w.frames > 0 && w.whole === 2 && w.min >= w.whole && !w.k0other.length, w);
+  ok(`${sc.tag}: a scrub to 2.741 keys each frame it draws in its wait for plane 3's tracks with a point for each pole of the finished tracks`, w.frames > 0 && w.whole === 2 && w.min >= w.whole && !w.bad.length, w);
+  ok(`${sc.tag}: the frames before a step of the tracks is made are held for 'none'`, w.k0none > 0, w);
 }
 // The idle job's slices: SV_POLE_CALM (8 ms) with nothing moving, SV_POLE_BUDGET (2 ms) while the view is moving (a thread parked
 // between planes is moving), so a glide in motion is never made to wait for a longer slice, and the first glide's wait for its
