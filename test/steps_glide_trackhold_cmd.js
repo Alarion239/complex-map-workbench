@@ -14,9 +14,10 @@
 //   HELD_SHARE of the pixels more than TOL levels apart in a channel); at x1/4 there are such frames;
 // - the first frame drawn at the thread's place (its glide record at plane 3's u) has every point of the whole key;
 // - x1: the scrub follows the thread: no frame read while it waits keyed at X with a step of the tracks made is plane
-//   2's frame at rest. One with no step made knows no pole yet, and one past the tracks made whose seed step's search
-//   at X is not done would be keyed with the tracks' last poles, not X's (svKeyShort's 'none' and 'seed',
-//   __cmwSteps().keyShort): each of those waits, plane 2's frame. From the first frame at the thread's place on, no frame
+//   2's frame at rest. One with no step made knows no pole yet, one past the tracks made whose seed step's search at X
+//   is not done would be keyed with the tracks' last poles, not X's, and one whose key misses a point of the tracks'
+//   would be another picture (svKeyShort's 'none', 'seed' and 'point', __cmwSteps().keyShort): each of those waits,
+//   plane 2's frame. Every frame with a step made has its reason (none is left out of both). From the first frame at the thread's place on, no frame
 //   steps more than STEP_MAX pixels from the one before (the tracks' own steps);
 // - x1: so does it while the tracks made lag the thread (their next step not past X's): there are such frames keyed at
 //   X, and none of them is plane 2's frame at rest;
@@ -123,13 +124,13 @@ for (const sc of SCALES) {
   ok(`${sc.tag}: the first frame drawn at the thread's place has every point of the whole key`, there >= 0 && fr[there].sing === whole, info[sc.tag]);
   if (!sc.short) {
     // (a frame with no step of the tracks made knows no pole yet, and waits; so does one past the tracks made whose seed
-    // step's search at X is not done: svKeyShort's 'none' and 'seed', __cmwSteps().keyShort at its draw. The others with a
-    // step made are keyed at X)
-    const made = cmp.held.filter((h) => fr[h.i].tracks > 0), keyed = made.filter((h) => !fr[h.i].why), seedWait = made.filter((h) => fr[h.i].why === 'seed' || fr[h.i].why === 'none');
+    // step's search at X is not done, and one whose key misses a point of the tracks': svKeyShort's 'none', 'seed' and
+    // 'point', __cmwSteps().keyShort at its draw. The others with a step made are keyed at X)
+    const made = cmp.held.filter((h) => fr[h.i].tracks > 0), keyed = made.filter((h) => fr[h.i].why === false), seedWait = made.filter((h) => ['none', 'seed', 'point'].includes(fr[h.i].why));
     const lag = keyed.filter((h) => fr[h.i].tracks <= (X - 2) * 64);
     info[sc.tag].why = made.map((h) => [h.i, fr[h.i].tracks, fr[h.i].why, h.apart]);
     ok(`${sc.tag}: the scrub follows the thread while the tracks made lag it: there are such frames (keyed at X), none of them plane 2's frame at rest`, lag.length > 0 && lag.every((h) => h.apart > most), { lag: lag.map((h) => [h.i, fr[h.i].tracks, h.apart]) });
-    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits keyed at X with a step of the tracks made is plane 2's frame at rest, each that waits for X's seed step is, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
+    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits keyed at X with a step of the tracks made is plane 2's frame at rest, each held for X's seed step or a missed point is, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
       keyed.length > 0 && keyed.length + seedWait.length === made.length && keyed.every((h) => h.apart > most) && seedWait.every((h) => h.apart <= most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
   }
   const cueOff = held.slice(1).filter((f) => !(f.led && f.led.split(' ').includes('busy') && f.tip === POLES_TIP && f.busy)), late = held.filter((f) => f.t - fr[first].t >= HAIR_MS), end = fr[fr.length - 1];
