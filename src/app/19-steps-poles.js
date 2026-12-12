@@ -224,6 +224,8 @@
   // finite (a pole or a removable singularity on the point, as 0 under a Joukowski step, whose 1 / z a Möbius step after it
   // takes to a finite value) is read again SV_SING_OFF of a cell off it, and a start there begins at that point: the
   // infinite |F| of the point would otherwise stop each of its eight neighbours from being a maximum, and start no search
+  // With lap, two points are one pole by svPoleOne (svSamePole, within E.rhoMax, or in one stop region): the refined
+  // points of one pole from different starts differ by their conditioning, which svSamePole alone does not cover
   function* svPolesIn(F, box, n, lim, E, sing = false, lap = false, off = false) {
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, M = [], moved = new Map();
     const read = (z) => {
