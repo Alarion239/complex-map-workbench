@@ -18,8 +18,8 @@
 //   segments)
 // - near plane w₂ (x = 2 - 1e-3), a glide's frame, the same rows as at the other held u;
 // - at rest on plane w₂ (the hook's park at x = 2), the plane's own frame is a glide's arrival's: the same carry (u = 1,
-//   from plane z, the same patches), the same points bare (the wedge past the branch cut, which no sheet of the principal
-//   root reaches), and the pixels of its Landscape canvas at most BAND_PX over 16/255 apart; the coloured share of the block's
+//   from plane z, the same patches), the same points bare (the wedge past the branch cut: the scene's sheets are off, so the
+//   surface drawn is the principal root's, and the wedge is the other sheet's), and the pixels of its Landscape canvas at most BAND_PX over 16/255 apart; the coloured share of the block's
 //   screen area is that of the half the root's surface stands over (FILL_MIN to FILL_MAX), the wedge past the cut paper.
 // Held at those u and at every u = 0.04 to 0.96 in steps of 0.04 (p read from the map at 0.05i, on the cut):
 // - no point of the wedge |arg w| > p pi + EDGE is covered (no carried triangle straddles the cut and bridges it), at
@@ -72,7 +72,7 @@ const branchRows = (tag, b) => {
 const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); await ev(rAF2); };
 // (a glide's arrival at plane w₂: the carry and the Landscape's pixels the park at x = 2 has to equal)
 await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
-await ev('__cmwSteps({ go: 2 }); 1'); await settled({ max: 120000 }); await ev(rAF2);
+await ev('__cmwSteps({ go: 2 }); 1'); await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' }); await ev(rAF2);
 const arrived = { carried: await carried(), covered: await cover() };
 await keep('arrived');
 await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
@@ -88,8 +88,9 @@ for (const [tag, x, rest] of [['held at u = 0.1', 1.1, false], ['held at u = 0.5
     await keep('parked');
     const px = info.restPx = await apart('arrived', 'parked');
     ok(`${tag}: the plane's own frame has the pixels of a glide's arrival (at most ${BAND_PX} over 16/255 apart)`, px <= BAND_PX, px);
-    // (the surface of the principal root stands over the half of the block with |arg w| < pi/2 only: that half and the paper-
-    // coloured wedge are the whole of the block's screen area, so the chromatic pixels, in CSS px, are about half of it)
+    // (the scene has its sheets off, so the surface drawn is the principal root's, which stands over the half of the block with
+    // |arg w| < pi/2 only; the wedge past it is the other sheet's, not drawn. The coloured pixels, in CSS px, are about half
+    // of the block's screen area)
     const fill = info.restFill = await ev(`(() => { const b = __cmwLandCarry().box, cv = document.getElementById('canvasL'), k = cv.width / cv.getBoundingClientRect().width, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, P = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map((q) => __cmwLandFloorPx(q[0], q[1])); let A = 0, n = 0; for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; A += p[0] * q[1] - q[0] * p[1]; } A = Math.abs(A) / 2; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) >= ${CHROMA}) n++; return { block: Math.round(A), coloured: Math.round(n / (k * k)), share: n / (k * k) / A }; })()`);
     ok(`${tag}: the plane's own frame colours the sector's half of the block's screen area and leaves the wedge paper (${FILL_MIN} to ${FILL_MAX} of it coloured)`, fill.share >= FILL_MIN && fill.share <= FILL_MAX, fill);
     branchRows(tag, c.branch = await branch());

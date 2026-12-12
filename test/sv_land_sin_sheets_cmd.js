@@ -13,6 +13,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const SHEETS = 2;   // √z has two sheets; sin z adds none
 const STRETCH_X = 0.5;
+const IDLE = '!__cmwSteps().moving && __cmwSteps().ready.ready';   // (a glide's last frame is drawn and nothing is waiting)
+const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
 const REST_PX = 50;   // (the pixels of a parked frame over 16/255 apart from the arrival's frame)
 await view(1200, 800, false, false);
 const ns = 'landsin' + Date.now();
@@ -45,10 +47,10 @@ const keep = (tag) => ev(`(window.__lsKeep = window.__lsKeep || {})[${JSON.strin
 const apart = (a, b) => ev(`(() => { const A = window.__lsKeep[${JSON.stringify(a)}], B = window.__lsKeep[${JSON.stringify(b)}]; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.abs(A[i] - B[i]) > 16 || Math.abs(A[i + 1] - B[i + 1]) > 16 || Math.abs(A[i + 2] - B[i + 2]) > 16) n++; return n; })()`);
 for (const g of [1, 2]) {
   await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
-  await ev(`__cmwSteps({ go: ${g} }); 1`); await settled({ max: 120000 });
+  await ev(`__cmwSteps({ go: ${g} }); 1`); await settled({ max: 120000, until: IDLE }); await ev(rAF2);
   const arrived = await rest(); await keep('arrived');
   await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
-  await ev(`__cmwSteps({ x: ${g} }); 1`); await settled({ max: 120000 });
+  await ev(`__cmwSteps({ x: ${g} }); 1`); await settled({ max: 120000, until: IDLE }); await ev(rAF2);
   const parked = info['rest' + g] = await rest(); await keep('parked');
   ok(`x = ${g} (at rest): the plane's own frame draws no sheets (none reported, none shown, no linear carry)`, parked.drawn === null && parked.shown === null && parked.linear === false, parked);
   ok(`x = ${g} (at rest): the park's frame reports what a glide's arrival does`, JSON.stringify(parked) === JSON.stringify(arrived), { parked, arrived });
