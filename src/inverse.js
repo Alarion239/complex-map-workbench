@@ -537,9 +537,7 @@ const Inverse = (() => {
   // the early stops (a side stops when its members' keys provably exceed the front's by more than the margin): the
   // keep band, and 2^-8 octave more for the error of the lower bounds, which the GPU computes in float; a bound
   // short by more than the keep band would stop a side whose member comes in front
-  // (SAT_T: the front's transmittance below which the early stops may end a side, enumerate's DK, the GPU's IX_SAT_T: half
-  // a level)
-  const STOP_D = 2 ** -8, SAT_T = 1 / 510;
+  const STOP_D = 2 ** -8;
   const stopBand = (D, w = 0) => STOP_D + keepBand(D, w);
   const dTie = (a, b) => a === b || Math.abs(a - b) <= tieBand(Math.min(a, b));
   // tie point of a candidate (its z, or a far point in its direction when z overflowed)
@@ -1504,24 +1502,22 @@ const Inverse = (() => {
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
   //  (1 - alpha cv / U) over the covering candidates the buffer did not keep (opts.alpha, default 1).
   function enumerate(plan, prep, w, pix, opts = {}) {
-    const ops = plan.ops, paths = !!opts.paths, ramp = opts.ramp ?? RAMP;
+    const ops = plan.ops;
     const B = opts.B || B_DEFAULT, Kt = Math.max(1, opts.K || 1), K = Math.min(Kt, B), full = opts.full || 0, keep = opts.leaves !== false;
     const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1, tw = opts.tieW || 0, trot = opts.tieRot || null;
+    const ramp = opts.ramp ?? RAMP;
     const dwX = opts.dwdX || C(pix, 0), dwY = opts.dwdY || C(0, pix);
+    const paths = !!opts.paths;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
     let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
-    const admitLimit = Math.min(B, K + 2), aSat = alphaR >= 0.999 ? 1 : alphaR;
-    // (the key the early stops compare with, the GPU's ixDK: the front's, the first entry, the K-th or past it, at which
-    // the transmittance of the entries up to it, prod (1 - a cv) at the drawn alpha a, falls below SAT_T; none while the
-    // front lets more through, a partly covering front's pixel left to the members behind it (#3496); past B for a dimmed
-    // draw (not opts.all), the B-th key once the buffer is full)
-    const DK = () => { let T = 1;
-      for (const [i, e] of (noStop ? [] : ent).entries()) if ((T *= 1 - aSat * e.cv) < SAT_T && i >= K - 1) return e.D;
-      return !noStop && !opts.all && Kt > B && ent.length >= B ? ent[B - 1].D : Infinity; };
+    const admitLimit = Math.min(B, K + 2);
+    // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
+    // stops at the B-th key)
+    const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
     const rest = (cv) => { restT *= 1 - alphaR * Math.min(1, cv / Math.max(U, 1e-6)); };
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
