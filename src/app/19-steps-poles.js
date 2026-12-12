@@ -415,11 +415,17 @@
   // a frame, kept while t stays nearest it; until it is done, the last one done (none at first). Its frames' time is
   // counted in __svPathStats.poleSyncMs, its searches in poleSync, where a measurement sets that object
   function svPolesNow(P, t) {
-    const out = svPolesSeed(P, t), d = svSeedDrop;
-    return d ? out.filter((p) => CX.abs(CX.sub(p, C(d[0], d[1]))) > d[2]) : out;
+    let out = svPolesSeed(P, t);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedDrop, __cmwSteps({ seedDrop }): the poles within r of re + i im left out of a frame's seed search; the tracks keep them)
+    if (svSeedDrop) out = out.filter((p) => CX.abs(CX.sub(p, C(svSeedDrop[0], svSeedDrop[1]))) > svSeedDrop[2]);
+    // TEST-HOOK
+    return out;
   }
+  // TEST-HOOK (dropped from the published page by build.py)
   // (a test's) [re, im, r]: a frame's seed search leaves out the poles within r of re + i im, and the tracks keep them, or null
   let svSeedDrop = null;
+  // TEST-HOOK
   function svPolesSeed(P, t) {
     const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
     if (P.found && P.found.j === j) return P.found.poles;
