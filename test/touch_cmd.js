@@ -51,9 +51,15 @@ const quiet = async (cond, ms = 8000) => {
 // (the panes have taken the viewport's size: the page's pane width and height are those of the plot's element, so what the next rows read is laid out;
 // the viewport's own size only guards: `view` returns as soon as the metrics are set)
 const laidOut = (w, h) => `(() => { const r = document.querySelector('#plotL').getBoundingClientRect(), p = __cmwClipWin().pane; return innerWidth === ${w}${h ? ` && innerHeight === ${h}` : ''} && Math.abs(p[0] - r.width) < 1.5 && Math.abs(p[1] - r.height) < 1.5; })()`;
-// (a cool-down before the frame-time rows measure or read: the page's own timers and idle work (link prestarts, warm-ups, debounced saves)
-// are not something it can report as done, so the quiet comes after a floor, which is the time they are given, not a wait for them)
-const cool = (floor) => settled({ floor });
+// (a cool-down before the frame-time rows measure or read: the page's debounced save cannot report that it is done, so
+// the quiet comes after a floor, the time it is given; the warm-up and the links it asks for can: the cool-down also
+// waits until the warm-up's phase reads done with no link pending (__cmwWarm, GLR.pendingLinks). After a 1500 ms floor
+// the warm-up was still in its globe or modes phase in 6 of 10 cool-downs, for another 230-700 ms on lavapipe)
+const WARM_DONE = '(typeof __cmwWarm !== "function" || ["done", "none"].includes(__cmwWarm().phase))'
+  + ' && GLR.pendingLinks === 0';
+const cool = (floor) => settled({ floor, max: 60000, until: WARM_DONE });
+// (the row after a cool-down: what it waited on is done)
+const coolDone = async (tag) => ok(`${tag}: after the cool-down the warm-up is done and no link is pending`, await ev(WARM_DONE), await ev('({ phase: typeof __cmwWarm === "function" ? __cmwWarm().phase : null, pending: GLR.pendingLinks })'));
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -740,7 +746,7 @@ await section('F', async () => {
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
   const perfOf = async (what, k) => {
-    await load(NS + 'pf' + what + k, scene(k)); await cool(1500);
+    await load(NS + 'pf' + what + k, scene(k)); await cool(1500); await coolDone(`F cool-down before the drag ${what}`);
     await tool('select');
     await instrument();
     if (what === 'T') {
@@ -784,7 +790,7 @@ await section('F', async () => {
   await shot('touch-perf');
   // the draft: the hint (after T) and the rings (after P) while hovering, 20 shapes on the page
   const hov = async (k) => {
-    await load(NS + 'hv' + k, scene('h' + k)); await cool(1500);
+    await load(NS + 'hv' + k, scene('h' + k)); await cool(1500); await coolDone(`F hover ${k}`);
     await tool('touch');
     const cs = await W(Math.cos(-2.4), Math.sin(-2.4));
     await click(cs[0] + 1, cs[1]); await quiet();
