@@ -12,8 +12,9 @@
   // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
   // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
   // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
-  // the sheet key's band (Inverse.tieBand), Inverse.front's TIE_D, 2^-14 octave and the same part of D (2^-14 =
-  // 0.00006103515625). On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
+  // the order's band (Inverse.tieBand), IX_ORDER_D (Inverse.ORDER_D, 2^-17 = 0.00000762939453125 octave, the key's float
+  // error ten times over and more) and the same part of D. ixKeepBand's floor, IX_TIE_D (Inverse.TIE_D, 2^-14 =
+  // 0.00006103515625), is the admission's and the early stops' margin. On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
   // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
   // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
   // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
@@ -21,9 +22,9 @@
   // next layer's preimages, at the same angles further out, are no partners; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
   // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
   // winner is the one whose partners count.
-  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625;
+  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625, IX_ORDER_D = 0.00000762939453125;
 uniform float uIxTieW; uniform vec4 uIxRot;
-float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
+float ixTieBand(float D) { return IX_ORDER_D * (1.0 + D); }
 float ixKeepBand(float D) { return max(IX_TIE_D, uIxTieW) * (1.0 + D); }
 bool ixOrbit(vec2 z1, vec2 z2) {
   if (uIxRot.z < 2.0) return false;
@@ -91,6 +92,9 @@ void ixTieOrder() {
   // is put together, not when this part loads
   const INV_SEC = () => glsl`#define IX_SEC 1
 uniform int uIxSecOp;
+// uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
+// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
+uniform int uIxSecAlone;
 float ixOwn = 1.0;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);
@@ -737,11 +741,20 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
 // the buffer is indexed by loop counters only (unrolled: entries stay in registers, no thread-memory spill)
 int ixK() { return min(uKsat, IX_B); }
+// The key the early stops compare their lower bounds with (InvPatterns.satKey, Inverse.enumerate's DK): the front's,
+// the key of the first entry, the K-th or past it, at which the transmittance of the buffer's layers up to it,
+// prod (1 - a cv) at the drawn alpha a, falls below IX_SAT_T, half a level (a member behind it shows less than that);
+// none (1e38) while the front lets more through: a front that covers its pixel partly, at a region's anti-aliased edge,
+// leaves the rest of the pixel to the members behind it (#3496). A hover-dimmed draw (uKall 0) whose K passes the buffer
+// stops at the buffer's last key once full
+const float IX_SAT_T = 1.0 / 510.0;   // (InvPatterns.SAT_T)
 float ixDK() {
   if (uKall > 0 && uKsat > IX_B) return 1e38;      // the K-th key is not kept: no early stop
-  int k = ixK();
-  float dk = 1e38;
-  for (int i = 0; i < IX_B; i++) if (i == k - 1 && i < nb) dk = bD[i];
+  float T = 1.0, a = uAlpha >= 0.999 ? 1.0 : uAlpha, dk = 1e38;
+  for (int i = 0; i < IX_B; i++) {
+    if (dk == 1e38 && i < nb) { T *= 1.0 - a * bC[i]; if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
+  }
+  if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
   return dk;
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
@@ -763,8 +776,9 @@ float ixDKTail() {
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
 // drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
 void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
-${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_TIE_D rounded; bQ holds each buffer entry's, one log per key as it enters
-float ixStep(float D) { return floor(log(1.0 + D) / IX_TIE_D + 0.5); }
+${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_ORDER_D rounded (below 2^24 for every finite float D, so a whole
+// float); bQ holds each buffer entry's, one log per key as it enters
+float ixStep(float D) { return floor(log(1.0 + D) / IX_ORDER_D + 0.5); }
 bool ixFront(float q1, vec2 t1, float q2, vec2 t2) {
   // (the walk's buffer order, Inverse's byStep: keys in the same step are ordered by the tie rule, so a buffer cut to its first entries keeps those of that total order; ixTieOrder then puts the entries front to back)
   if (q1 != q2) return q1 < q2;
@@ -1087,6 +1101,11 @@ float invLeaf(Lf L, out bool cov) {
   vec2 lgi = cut ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
   float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+#ifdef IX_SEC
+  // (a copy drawn alone, uIxSecAlone: the layer's coverage is its share of it, which the admission, the stop's front key
+  // (ixDK), the composite and the tail rule all read; its colour then takes no share again)
+  if (sec && uIxSecAlone == 1) { cv *= ixOwn; ixOwn = 1.0; }
+#endif
 #ifdef IX_REPT
   // a REPT leaf (ixRepDel >= 0: its chain error, z within it of a true member; Inverse.enumerate's leaf): within
   // ixRepDel and half a pixel of the region's edge its coverage is known only when ixRepDel is at most REPT_AA_TOL px;
@@ -1124,14 +1143,11 @@ float invLeaf(Lf L, out bool cov) {
   // a globe program's pixel is anisotropic: the walk's range levels are converted to pixels along the footprint vectors
   // (GLChain's ixFoot under IX_ANISO; set by INV_MAIN(globe))
   const INV_GLOBE_PRE = '#define IX_ANISO 1\nvec2 ixAwX, ixAwY;\n';
-  // B: compile-time buffer size; globe: Sphere view geometry. A globe program's uOpaqueOnly = 1 discards a pixel the
-  // composite does not cover opaquely, so the pass draws (and marks the stencil) only where it hides everything behind it
-  // (sphereRegions' sheet copies under the principal sheet). Opaque: an alpha that rounds to 255 in the 8-bit target
-  // (a >= 1 - 0.5/255), so what a pass under it would add, at most 1 - a of full scale, is under half a level. A flat
-  // program's uStraight = 1 outputs straight colour (the composite's colour over its alpha, and its alpha), for a draw
-  // blended by SRC_ALPHA_SATURATE (drawInverse's saturate); 0, premultiplied
+  // B: compile-time buffer size; globe: Sphere view geometry. A flat program's uStraight = 1 outputs straight colour
+  // (the composite's colour over its alpha, and its alpha), for a draw blended by SRC_ALPHA_SATURATE (drawInverse's
+  // saturate); 0, premultiplied
   const INV_MAIN = (globe) => glsl`
-${globe ? 'in vec3 vP; uniform vec3 uEye; uniform int uOpaqueOnly;' : 'uniform int uStraight;'}
+${globe ? 'in vec3 vP; uniform vec3 uEye;' : 'uniform int uStraight;'}
 void main() {
 ${globe ? glsl`  vec3 P = normalize(vP);
   // S = 0, N = infinity, the conjugate lift's inverse w = (P.x - i P.y) / (1 - P.z); near the north pole w = 1 / u
@@ -1213,7 +1229,6 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   float cover = 1.0 - T;
 #endif
 ${globe ? `  float a = U * cover;
-  if (uOpaqueOnly == 1 && a < 1.0 - 0.5 / 255.0) discard;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
   o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * cover;

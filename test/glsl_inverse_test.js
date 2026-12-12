@@ -394,7 +394,7 @@ void main() {
     const B = GLR.inverseB(o.alpha), K = Math.min(B, GLR.inverseK(o.alpha));
     return o.pts.map((w, i) => ({
       gpu: Array.from({ length: ROWS }, (_, r) => Array.from(g.out.subarray(4 * (r * NP + i), 4 * (r * NP + i) + 4))),
-      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
+      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, alpha: o.alpha, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
       rec: GLR.packShapes([o.shape], { debounce: false }).recs.get(o.shape.id),
     }));
   }
@@ -469,7 +469,8 @@ void main() {
       if (g.error) { gpuFailed(ch.name, g); continue; }
       R.programs.add(GLR.inverseInfo && GLR.inverseInfo.key);
       const px32 = Math.fround(pix);
-      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, paths: true });
+      // (at the walk's alpha: the early stops' front is the entries whose transmittance falls below half a level, #3496)
+      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, alpha, paths: true });
       for (let i = 0; i < NP; i++) {
         R.points++;
         const w = pts[i];
