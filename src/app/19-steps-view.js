@@ -1308,8 +1308,8 @@
   let svPolarBuilds = 0;
   // Under a polar ring the whole plane's mesh and the ring's share the plane, each where its cells are the finer, so
   // no point is drawn twice by two meshes that place it differently (in the same depth, the worse one's straight edges
-  // would cut into the other's picture): the whole plane's inside clipWin (its cells h across, clipWin's larger side /
-  // 80, stretching towards the edge), and, about a singular point c the ring reaches in to past rho - h, outside the
+  // would cut into the other's picture): the whole plane's inside clipWin (its cells h across, svAllCell(), stretching
+  // towards the edge), and, about a singular point c the ring reaches in to past rho - h, outside the
   // disc of radius rho = h (SV_POLAR_NT / 2 pi - 1) about it, a cell inside the radius within which the ring's cells are
   // the finer (beside a logarithm's branch point a whole-plane cell spans radii the map sends far apart); the ring's
   // everywhere else. The whole plane's keeps the triangles wholly in its share (one that reaches past clipWin is a
@@ -1318,7 +1318,7 @@
   // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
   // svPolarShare: the radius rho about the ring's centre (0: none)
   function svPolarShare(ring) {
-    const w = clipWin, h = Math.max(w.x1 - w.x0, w.y1 - w.y0) / 80, rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
+    const h = svAllCell(), rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
     return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
   }
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
@@ -1345,7 +1345,7 @@
     const { NR, NT, dl } = r, [cx, cy] = ring.c, flags = new Float32Array(2 * NR * NT);
     const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; };
     for (let i = 0; i < NR; i++) {
-      const ra = ring.r1 * Math.exp(i * dl), rb = ring.r1 * Math.exp((i + 1) * dl);
+      const ra = r.r0 * Math.exp(i * dl), rb = r.r0 * Math.exp((i + 1) * dl);
       if (ra < rho + 2 * h) continue;
       for (let j = 0; j < NT; j++) {
         const ta = -Math.PI + 2 * Math.PI * j / NT, tb = ta + 2 * Math.PI / NT;
@@ -1356,13 +1356,17 @@
     r.share.key = key;
     return r.share.skip;
   }
+  // the polar ring's mesh: cells uniform in log r and in angle, laid from its grid's anchor rg (the inscribed circle, for
+  // a ring without a singular point; else r1) out to r2, and on in the same steps to r1 or just inside it, so the cells
+  // past rg are the same wherever r1 lies: {meshRes, NR, NT, dl, r0}, r0 the radius its cells start at
   function svPolarGPU(ring) {
     let r = svPolarRes.get(ring.id);
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
-    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
-    const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
-    r = { meshRes: GLR.createMesh(out), NR, NT, dl };
+    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d));
+    const dl = Math.log(ring.r2 / rg) / NG, NR = NG + Math.max(0, Math.ceil(Math.log(rg / ring.r1) / dl - 1e-9)), r0 = rg * Math.exp((NG - NR) * dl);
+    const out = svPolarMesh(ring.c, r0, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
+    r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0 };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;
     while (svPolarRes.size >= SV_POLAR_KEEP) {
@@ -1406,10 +1410,11 @@
     return far;
   }
   // a ring size's mesh and its carried colour's textures, made by the idle job once it has made the size, so the frame
-  // that first draws the ring builds and allocates nothing
-  function svRingWarm(m) {
-    if (m && m.polar && m.ring) svRingWarm(m.ring);
-    const ring = svRingShape(m), r = ring ? svRingGPU(ring) : null;
+  // that first draws the ring builds and allocates nothing; with the parked map's ring of that size (svRingShape's
+  // parked, a polar size's plain ring), which a frame at rest draws
+  function svRingWarm(m, parked = false) {
+    if (m && !parked) svRingWarm(m.polar ? m.ring : m, true);
+    const ring = svRingShape(m, parked), r = ring ? svRingGPU(ring) : null;
     if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L);
     // (a polar ring's share of the plane: its own skip flags, with their vertex arrays, and the whole plane's mesh's)
     if (r && r.meshRes && ring.polar && GLR.carryReserve) {
@@ -1485,7 +1490,7 @@
   }
   // a carried shape's tessellated mesh (shapeGPU; the whole plane's at 80 base cells a side, not 140: it has no edge
   // to draw)
-  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: 80 } : undefined);
+  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: SV_ALL_BASE } : undefined);
   // The carried meshes of a chain with a step whose glide has no inverse plan (Inverse.homOps of its homotopy fails:
   // its frames, and those of the glides after it, draw svCarryRegions): built, and their carried colour's textures
   // reserved, by the idle job, so the first frame of such a glide builds and allocates nothing. svMeshNext: the key of
@@ -1618,14 +1623,14 @@
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
     // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = svRingParked(src && ring0 && !ring0.polar ? null : ring0, still, map, pane), pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
-      const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
+      const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
