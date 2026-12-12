@@ -72,6 +72,8 @@ const laidOut = (w, h) => `(() => { const r = document.querySelector('#plotL').g
 const WARM_DONE = '(typeof __cmwWarm !== "function" || ["done", "none"].includes(__cmwWarm().phase))'
   + ' && GLR.pendingLinks === 0';
 const cool = (floor) => settled({ floor, max: 60000, until: WARM_DONE });
+// (the row after a cool-down: what it waited on is done)
+const coolDone = async (tag) => ok(`${tag}: after the cool-down the warm-up is done and no link is pending`, await ev(WARM_DONE), await ev('({ phase: typeof __cmwWarm === "function" ? __cmwWarm().phase : null, pending: GLR.pendingLinks })'));
 // (a drag starts from a hover: the press needs the pointer to have been there a frame before, as a hand gives it)
 const dragH = async (x0, y0, x1, y1, n, dt) => {
   await move(x0, y0);
@@ -564,6 +566,7 @@ await section('F', async () => {
     }
     await load(NS + 'pf' + n + '_' + (perfOf.k = (perfOf.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0.5, s: 90 }, nextId: 500 });
     await cool(1500);
+    await coolDone(`BUDGET60 ${n} dependents`);
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; window.__pm = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
