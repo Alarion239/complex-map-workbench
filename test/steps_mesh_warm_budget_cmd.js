@@ -115,10 +115,13 @@ const rested = await settled({ max: REST_MS, until: `!__cmwSteps().moving && __c
 ok(`chain edits: the glide frame at ${HELD_X} draws carried entries, and plane 0 is drawn again (control)`, heldFrame.ok && heldN > 0 && rested.ok, { held: heldFrame.ok, n: heldN, path: heldPath, rested: rested.ok });
 const edits = [];
 for (let i = 0; i < EDITS; i++) {
+  // (each edit frees the entries the last one's jobs drew: they are read once the page holds them again, the jobs' end
+  // being no sign that they are drawn)
+  const entries = await settled({ max: JOBS_MS, panes: false, until: 'GLR.carryTmp.n > 0' });
   const n0 = await ev('GLR.carryTmp.n'), steps = await ev(`__cmwAddStep('mul', { c: '1' }, 0)`);
   await settled({ max: 30000, panes: false, until: `__cmwSteps().planes.length === ${steps + 1}` });
   const r = await settled({ max: JOBS_MS, panes: false, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready' });
-  edits.push([n0, steps, r.ok]);
+  edits.push([n0, steps, r.ok, entries.ms]);
 }
 const held = await ev('GLR.carryTmp'), frame = Math.max((kept && kept.bytes) || 0, (held && held.bytes) || 0);
 let near2, overNear;
