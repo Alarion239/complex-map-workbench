@@ -10,10 +10,15 @@
 // - parity: the frame with the cull in 'flag' and in 'read' mode is the frame with it off (GLR._lw.cull), pixel for pixel,
 //   and so is a still frame, once its principal grids are refined (render3D.carried.rf: waited for); the control:
 //   two frames with the cull off are the same, so the rows can pass only by the frames agreeing;
-// - boundary: a piece built for the test (GLR.landCullProbe, 2 x 2 places over the block [-1, 1]², half extents 1) with one
+// - boundary (after the restore below): a piece built for the test (GLR.landCullProbe, 2 x 2 places over the block [-1, 1]², half extents 1) with one
 //   place exactly on the +x side and the others past it is not culled (pastBlock keeps a triangle with a corner there), nor
 //   with that place at 1 + 2^-23, which blockAt's float32 arithmetic puts back on the side (the draw keeps it the same way);
-//   with it at 1 + 2^-22, the first place blockAt puts past the side, or with no finite place, it is culled.
+//   with it at 1 + 2^-22, the first place blockAt puts past the side, or with no finite place, it is culled;
+// - after a context loss and restore (WEBGL_lose_context, as steps_land_restore), the step glide at the zoomed scale drawn
+//   with the cull before the loss: the cull's passes run again (the restore handler forgets their textures, cullLost):
+//   a piece built for the test answers (GLR.landCullProbe; none answers while the cull holds the lost context's textures),
+//   the boundary rows above run after the restore, and the glide held again has the frame with the cull the frame without
+//   it, pixel for pixel. (Its pieces' flags against their places need the carried grids made again too: steps_land_restore's.)
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -80,6 +85,28 @@ for (const s of SCALES) {
     ok(`${at}, a still frame: with the cull it is the frame without it, pixel for pixel`, r.still === 0, r.still);
     await ev('delete window.__cullPx; GLR._lw = {}; 1');
   }
+}
+// ---- a context loss and restore ----
+{
+  const at = 'after a context restore', r = info.restore = {};
+  const [, hold] = SCENES[1];
+  await ev(`__cmwSteps({ span: null }); __cmwSet('srcView', { cx: 0, cy: 0, s: ${ZOOMED} }); __cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
+  await settled({ max: 120000 });
+  r.before = await drawn('flag', 'before');
+  await ev('(window.__ccLose = GLR.gl.getExtension("WEBGL_lose_context"), __ccLose.loseContext(), 1)');
+  await settled({ max: 10000, only: true, until: '!GLR.ok' });
+  await ev('(__ccLose.restoreContext(), 1)');
+  await settled({ max: 120000, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+  await ev(`__cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
+  await settled({ max: 120000 });
+  ok(`${at}: the held frame is still`, (r.still = await still()) > 0, r.still);
+  r.probe = await ev(`GLR.landCullProbe(2, [[0, 0, 1], [0.5, 0, 1], [0, 0.5, 1], [0.5, 0.5, 1]], [-1, -1, 2, 2], [1, 1])`);
+  ok(`${at}: the cull's passes run again (a piece built for the test inside the block answers, not culled)`, r.probe === false, r.probe);
+  r.off = await drawn('off', 'rOff');
+  r.flag = await drawn('flag', 'rFlag');
+  r.same = await differ('rOff', 'rFlag');
+  ok(`${at}: with the cull the frame is the frame without it, pixel for pixel`, r.same === 0, r.same);
+  await ev('delete window.__cullPx; GLR._lw = {}; 1');
 }
 // ---- the boundary: a place on the block's +x side is inside ----
 {

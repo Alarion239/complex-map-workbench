@@ -32,6 +32,12 @@
     for (const o of landCull.pieces) { o.cullAt = 0; o.culled = false; }
     Object.assign(landCull, { pieces: [], past: null });
   }
+  // cullLost(): the context's objects are gone (05-frames-2d-draws.js's webglcontextrestored handler): the cull holds no
+  // pieces and no textures, so the next carried frame makes its textures again instead of drawing into the lost ones
+  function cullLost() {
+    cullDrop();
+    Object.assign(landCull, { tiles: null, tw: 0, th: 0, flags: null, fw: 0, ub: null, aspect: null });
+  }
   // the flags of pieces (grids {tex1, N}, the copies' pieces in order) over the block ub ([x0, y0, width, height]) with half
   // extents aspect, the uBox and uAspect their draw reads (drawLandscape's common): each piece's o.cullAt its flag's index + 1, 0 for one
   // not tested (a refined piece, or every piece while the passes' programs link or past CULL_PIECES pieces); in 'read'
