@@ -29,7 +29,7 @@ await view(1440, 900, false, false);
 const { grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const still = `GLR.pendingLinks === 0 && !__cmwSteps().moving && ${UNHELD}`;
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); return settled({ max: 60000, until: `__cmwSteps().ready.ready && __cmwSvX() === ${i} && ${still}` }); };
-const at = async (x) => { await ev(`__cmwSteps({ x: ${x} }), 1`); return settled({ max: 60000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${x}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${x - Math.floor(x)}) < 1e-6` }); };
+const at = async (x) => { await ev(`__cmwSteps({ x: ${x} }), 1`); return settled({ max: 60000, until: `GLR.pendingLinks === 0 && __cmwSvFixed() && Math.abs(__cmwSvX() - ${x}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${x - Math.floor(x)}) < 1e-6` }); };
 const mean = async (a, b) => { const d = await compare(a, b); return d ? d.mean : null; };
 const frac = async (a, b) => { const d = await compare(a, b); return d ? +d.frac.toFixed(4) : null; };
 // the kept frame tag's pinholes: pixels more than PIN_TOL apart (largest channel) from each of their four neighbours
