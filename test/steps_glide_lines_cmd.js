@@ -5,12 +5,12 @@
 // (__cmwRept({ outlineM })), at ×¼ and ×1, on the desk and the phone; so do the Airfoil example's last glide's frames
 // off its twentieths (u 0.325 and 0.975). The glide's polylines only add splits to the rest lines: with the glide's
 // budget held so low that they end capped, every twentieth's frame strays no more than the same frame drawn with the
-// rest lines. Chosen once a glide: a glide that starts before its polylines are made draws the rest lines throughout
-// (no frame of it is drawn by glide polylines), and the next one, once they are made, draws them. After a lost and
-// restored context, the polylines kept from before it are forgotten and made again; and those that wait for rest lines
-// refined to the same polylines after the idle job ended are made. With more outlined shapes than it keeps, it makes
-// the plane's first SV_GLIDE_LINES_MAX and ends. Info: the glide polylines' points against the rest lines', their
-// buffers' bytes and their splits' tallies.
+// rest lines. A glide waiting at the gate draws the glide polylines made while it waits. Chosen once a glide: a glide
+// that starts before its polylines are made draws the rest lines throughout (no frame of it is drawn by glide
+// polylines), and the next one, once they are made, draws them. After a lost and restored context, the polylines kept
+// from before it are forgotten and made again; and those that wait for rest lines refined to the same polylines after
+// the idle job ended are made. With more outlined shapes than it keeps, it makes the plane's first SV_GLIDE_LINES_MAX
+// and ends. Info: the glide polylines' points against the rest lines', their buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -107,6 +107,22 @@ const second = (await ev('__cmwGlideLines()')).drawn - d1;
 info['glide frames drawn by glide polylines: one started before they were made, the next'] = { first, second };
 ok('a glide that starts before its polylines are made draws the rest lines throughout; the next glide draws them',
   first === 0 && second > 0, { first, second });
+// (a glide waiting at the gate: the glide polylines made while it waits, the idle job held from the drop until the
+// gate waits, are the ones its frames choose: it draws them)
+await open(CAYLEY_GAMMA(22.5), 1);
+await ev("__cmwGlideLines({ drop: true, hold: true }), __cmwSteps({ holdJobs: true }), 1");
+const dg = (await ev('__cmwGlideLines()')).drawn;
+await ev('__cmwSteps({ go: 2 }), 1');
+await settled({ max: 30000, until: '__cmwSteps().gating' });
+await ev('__cmwGlideLines({ hold: false }), __cmwSvIdle({ watch: true }), 1');
+await settled({ max: 30000, until: '!__cmwSvIdle().busy' });
+const atGate = await ev('({ kept: __cmwGlideLines().kept.length, gating: __cmwSteps().gating })');
+await ev('__cmwSteps({ holdJobs: false }), 1');
+await settled({ max: 60000, until: `__cmwSteps().x === 2 && !__cmwSteps().anim && ${DRAWN}` });
+const gated = { atGate, drawn: (await ev('__cmwGlideLines()')).drawn - dg };
+info['a glide waiting at the gate: glide polylines kept while it waits, frames drawn by them'] = gated;
+ok('a glide waiting at the gate: the glide polylines made while it waits are drawn by its frames',
+  atGate.gating && atGate.kept > 0 && gated.drawn > 0, gated);
 // (a lost and restored context: the polylines kept from before it are forgotten, those kept after it have their buffers
 // in the restored context, and a glide draws them)
 await open(CAYLEY_GAMMA(22.5), 1);

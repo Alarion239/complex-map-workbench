@@ -134,15 +134,21 @@
   }
   // The lines shape s's outline is drawn by in a frame of map map0 on pane (map: its own, svShapeMap's; r: its
   // shapeGPU record): outlineRes's, but in a frame of a glide from plane to plane (mode 1) in the left pane, its glide
-  // polylines where the motion chose them (svGlidePicks); a frame at rest with nothing moving drops the choices
+  // polylines where the motion chose them (svGlidePicks); a frame at rest with nothing moving and no motion at the gate
+  // drops the choices. The left pane's proxy (svProxy: a frame drawn off-screen) is the left pane, so a frame drawn
+  // ahead draws the glide's polylines as the live frame does. An off-screen frame chooses for the motion only while the
+  // gate waits for it (its frames drawn ahead, after the gate's other parts, so the polylines made meanwhile are
+  // chosen); one drawn at rest (a warm draw, a probe) takes the choice made, or the polylines made, and keeps no choice
   function svGlideOutline(s, r, map, map0, pane) {
     const rest = outlineRes(map, r, pane), m = map0.mode || 0, moving = !!(SV.anim || SV.drag || SV.play);
-    if (m !== 1 && m !== 3 && !moving && svGlidePicks.size) svGlidePicks.clear();
-    if (m !== 1 || !rest || pane !== paneL || svGlideOff || repeatIn(map)) return rest;
+    if (m !== 1 && m !== 3 && !moving && !SV.gate && svGlidePicks.size) svGlidePicks.clear();
+    const left = pane === paneL || Object.getPrototypeOf(pane) === paneL;
+    if (m !== 1 || !rest || !left || svGlideOff || repeatIn(map)) return rest;
     const j = svPlanes().indexOf(map0.hi) - 1, key = j >= 0 ? svGlideLineKey(s, r, j) : '';
+    const choose = moving && (!SV.offscreen || !!SV.gate);
     let e = null;
     if (moving && svGlidePicks.has(key)) e = svGlidePicks.get(key);
-    else { e = svGlideLines.get(key) || null; if (moving) svGlidePicks.set(key, e); }
+    else { e = svGlideLines.get(key) || null; if (choose) svGlidePicks.set(key, e); }
     if (!e || !e.res) return rest;
     svGlideDrawn++;
     return { res: e.res, rec: e.rec };
