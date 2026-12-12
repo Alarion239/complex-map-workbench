@@ -746,7 +746,7 @@ await section('F', async () => {
       const r = { work_p95: q(__frw, 0.95), work_max: q(__frw, 1), delta_p50: q(__frd, 0.5), delta_p95: q(__frd, 0.95), move_p95: q(__pm, 0.95), n: (__frd || []).length };
       window.__frw = null; window.__frd = null; window.__pm = null; return r; })()`);
   const perfOf = async (what, k) => {
-    await load(NS + 'pf' + what + k, scene(k)); await cool(1500); await coolDone(`F BUDGET60 drag ${what}`);
+    await load(NS + 'pf' + what + k, scene(k)); await cool(1500); await coolDone(`F cool-down before the drag ${what}`);
     await tool('select');
     await instrument();
     if (what === 'T') {

@@ -566,7 +566,7 @@ await section('F', async () => {
     }
     await load(NS + 'pf' + n + '_' + (perfOf.k = (perfOf.k || 0) + 1), { shapes, steps: [{ type: 'recip', params: {}, on: true }], srcView: { cx: 0, cy: 0.5, s: 90 }, nextId: 500 });
     await cool(1500);
-    await coolDone(`BUDGET60 ${n} dependents`);
+    await coolDone(`cool-down before the drag, ${n} dependents`);
     await tool('select');
     await ev(`(()=>{ window.__frw = []; window.__frd = []; window.__pm = []; let lastT = 0;
       if (!window.__rafWrapped) { window.__rafWrapped = true; const raf = window.requestAnimationFrame.bind(window);
