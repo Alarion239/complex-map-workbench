@@ -38,6 +38,14 @@ const gpuProbeSource = `(() => {
   return true;
 })()`;
 
+// rendererSource: the renderer's name (WEBGL_debug_renderer_info's UNMASKED_RENDERER_WEBGL, else RENDERER) and whether it is a
+// software one (llvmpipe, lavapipe, softpipe, SwiftShader), where the GPU is CPU threads the page shares
+const rendererSource = `(() => { try {
+  const g = document.createElement('canvas').getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info');
+  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER));
+  return { renderer: name, software: /llvmpipe|lavapipe|softpipe|swiftshader/i.test(name) };
+} catch (e) { return { renderer: String(e), software: false }; } })()`;
+
 const blockingSource = `(() => {
   const protos = [['gl', WebGL2RenderingContext.prototype], ['2d', CanvasRenderingContext2D.prototype]];
   let saved = [], calls = [], t0 = 0;
@@ -57,4 +65,4 @@ const blockingSource = `(() => {
   return 1;
 })()`;
 
-module.exports = { gpuProbeSource, blockingSource, BLOCK_MS };
+module.exports = { gpuProbeSource, blockingSource, rendererSource, BLOCK_MS };

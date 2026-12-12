@@ -69,7 +69,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
+const { gpuProbeSource, blockingSource, rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // GLR's calls, wrapped as the app exposes GLR: a setter on globalThis, which src/expose.js's Object.assign calls, from a
 // script that runs before each page's own (Page.addScriptToEvaluateOnNewDocument). So the app's one-shot warm draw is
@@ -204,16 +204,21 @@ try {
     ok('Douady–Hubbard u = 0.5: the press was read against a GPU probe (control)', k.probe > 0, k);
     ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_WORK_MS} ms (at the GPU's quiet speed) with the canvas copies' waits for the GPU inside it taken out (the page's own work: a link, a build or a spin lands here)`, k.work != null && k.work <= workBound(k), Object.assign({ workBound: workBound(k) }, k));
     // (the same press with GPU work queued just before it, as another process's draws on a shared machine queue it: the canvas copy waits
-    // for it too, the page's work does not change. The first of the two rows after the press judges llvmpipe's shared GPU, software
-    // GL where the 'GPU' is CPU threads and the copy waits for the queue; on a hardware GPU the copy need not wait and that row can
-    // read red when the suite is run by hand there: no list of the kit (TIMING, SOFTWARE) gates a check by the renderer's kind in
-    // that direction, so the row's name says where it holds)
+    // for it too, the page's work does not change. The wait clause is asserted where the renderer is software (llvmpipe, lavapipe,
+    // softpipe, SwiftShader: the 'GPU' is CPU threads and the copy waits for the queue) and recorded in info where it is not, a hardware
+    // GPU's copy need not wait; the control's other clauses and the page's work are asserted on every renderer)
     await ev(`__cmwSet('srcView', { cx: ${NEWT_CTL + 1} / 90, cy: 0, s: 90 }), 1`);
     await rest(0);
     const rq = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
     const qd = info['Douady–Hubbard u=0.5 with GPU work queued'] = Object.assign(await press(NEWT_QUEUED), { rested: rq.ok });
-    ok(`Douady–Hubbard u = 0.5: a press with ${NEWT_QUEUED} probe draws queued before it is the inverse pass's, makes no program, and its canvas copy waits at least two probes longer than the plain press's (control, llvmpipe's shared GPU: where the GL canvas's copy waits for queued GPU work)`,
-      qd.rested && qd.held && !!qd.glide && qd.glide.path === 'inverse' && qd.made.length === 0 && qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
+    ok(`Douady–Hubbard u = 0.5: a press with ${NEWT_QUEUED} probe draws queued before it is the inverse pass's and makes no program (control)`,
+      qd.rested && qd.held && !!qd.glide && qd.glide.path === 'inverse' && qd.made.length === 0, qd);
+    // (where the GPU is software and shared, the copy waits for the queue; a hardware GPU's need not, so there the wait is recorded and not asserted)
+    const gpu = qd.renderer = await ev(rendererSource);
+    if (gpu.software) {
+      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least two probes longer than the plain press's (control)`,
+        qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
+    }
     ok(`Douady–Hubbard u = 0.5: with GPU work queued before it the press's own work is still at most ${NEWT_WORK_MS} ms (at the GPU's quiet speed): the wait is the GPU's, not the page's`, qd.work != null && qd.work <= workBound(qd), Object.assign({ workBound: workBound(qd) }, qd));
   }
 
