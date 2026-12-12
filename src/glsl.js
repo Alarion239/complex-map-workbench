@@ -25,13 +25,8 @@ const GLChain = (() => {
   // missing, is off by up to 2^-11 absolute (about 5e-4), enough to move the inverse renderer's leaves and to draw a
   // region where it is not (#1739: a wedge at z^1.5's parked glide frame). useRenderer chooses one for the context,
   // before its first program; LIB is the library with the one chosen.
-  // cx_sc(x) -> (sin x, cos x), under CX_KEEP only: the kept stand-in of a value (GLSLRoots.KEEP_FNS' cx_keepat) takes both in one call,
-  // where cx_sin and cx_cos would be two, each a copy of cx_sincos on TRIG_ACCURATE in every copy of the chain; its x is finite there
   const TRIG_BUILTIN = `float cx_sin(float x) { return abs(x) <= 3.4e38 ? sin(x) : cx_nan(); }
-float cx_cos(float x) { return abs(x) <= 3.4e38 ? cos(x) : cx_nan(); }
-#ifdef CX_KEEP
-vec2 cx_sc(float x) { return vec2(sin(x), cos(x)); }
-#endif`;
+float cx_cos(float x) { return abs(x) <= 3.4e38 ? cos(x) : cx_nan(); }`;
   // (Cody-Waite: x - q pi/2 in three parts, the first with 8 bits so that q times it is exact for |q| < 2^16, |x| up to
   // about 1.03e5; then the degree-9 and degree-10 polynomials of sin and cos on [-pi/4, pi/4]: within 1e-7 of Math.sin
   // and Math.cos for |x| <= 200, 1e-6 up to 1e5. Past 1e5 the reduction leaves [-pi/4, pi/4] and the polynomials grow
@@ -47,10 +42,7 @@ vec2 cx_sc(float x) { return vec2(sin(x), cos(x)); }
   return m < 0.5 ? vec2(s, c) : m < 1.5 ? vec2(c, -s) : m < 2.5 ? vec2(-s, -c) : vec2(-c, s);
 }
 float cx_sin(float x) { return abs(x) <= 1e5 ? cx_sincos(x).x : abs(x) <= 3.4e38 ? sin(x) : cx_nan(); }
-float cx_cos(float x) { return abs(x) <= 1e5 ? cx_sincos(x).y : abs(x) <= 3.4e38 ? cos(x) : cx_nan(); }
-#ifdef CX_KEEP
-vec2 cx_sc(float x) { return abs(x) <= 1e5 ? cx_sincos(x) : vec2(sin(x), cos(x)); }
-#endif`;
+float cx_cos(float x) { return abs(x) <= 1e5 ? cx_sincos(x).y : abs(x) <= 3.4e38 ? cos(x) : cx_nan(); }`;
   // (built-in sin and cos are good enough on every GPU, and cheaper: only these renderers take TRIG_ACCURATE)
   const TRIG_SOFT = /SwiftShader/i;
   let trigAccurate = false;
@@ -3405,7 +3397,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
   const reptLevels = () => Inverse.REPEAT_COPIES_MAX + 1;
   // a REPT draw's tile bound and node budget (GLR's reptDraw): root solves of one tile, and at most a pixel
   const reptTile = () => ({ solves: Inverse.REPT_TILE_SOLVES, nodes: Inverse.REPEAT_NODES_MAX, fast: Inverse.REPT_FAST_NODES });
-  const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE);
+  const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE).replace(GLSLRoots.KEEP_SC, GLSLRoots.KEEP_SC_ACCURATE);
   return {
     get LIB() { return trigAccurate ? LIB_ACCURATE : LIB; },
     useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
