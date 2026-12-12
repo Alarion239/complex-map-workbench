@@ -5,7 +5,7 @@ const { sceneState } = require('./scenes');
 const ctx = require('./ctx');
 const { opt, REPS, VIEW_W, VIEW_H } = require('./options');
 const { put, detail, legSummary, putInteraction } = require('./report');
-const { settle, jankIn, pageNow, AT, openApp, paneRect, windowStats } = require('./page');
+const { settle, pageNow, AT, openApp, paneRect, legStats } = require('./page');
 
 // ---------------- the phone profile (CI: ci/README.md) ----------------
 // A phone emulated in the same headless Chrome: a 390 x 844 CSS px mobile viewport at device pixel ratio 3 (the app's
@@ -32,9 +32,7 @@ async function touchLeg(dx, dy, from = null, n = 40, dt = 16) {
   const a = await pageNow();
   await ctx.B.touchDrag(x0, y0, x0 + dx, y0 + dy, { n, dt });
   const b = await pageNow();
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
+  return legStats(a, b);
 }
 // opening the app: navigation start -> the first frame that drew, REPS fresh pages
 async function phoneOpenUnit() {

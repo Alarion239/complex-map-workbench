@@ -6,5 +6,4 @@
 //   BASE          the URL the app is served at
 //   CURRENT_UNIT  the unit whose scenarios are running (stored on every metric: run.sh re-runs failing units)
 //   OPENED        the scenes the running unit opened on the running side (openApp adds to it), or null
-//   nsCounter     the count of the pages opened, which names each page's storage namespace (set too: openApp counts it)
 module.exports = {};

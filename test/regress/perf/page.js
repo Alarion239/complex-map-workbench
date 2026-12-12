@@ -50,20 +50,30 @@ const AT = {
   globeW: `${SV.main('phase')} && ${inside} && ${SV.surface('sphere')}`,
   globeZ: `${SV.main('xy')} && ${inside} && ${SV.surface('sphere')}`,
 };
-// open the app with a saved state (written by an init script before the app's scripts run), standing where `at` says
-// (an AT entry; default z)
-async function openApp(state, at = AT.z) {
-  const ns = `perf${process.pid}_${++ctx.nsCounter}`;
-  const key = `complex-map-workbench-v1:${ns}`;
-  // (the app's chain is 188 px; the scenes keep a 272 px chain, through the test hook)
-  const id = await ctx.B.addInit(`window.__cmwChainH = 272; if (location.pathname.endsWith('/test.html') && new URLSearchParams(location.search).get('ns') === ${JSON.stringify(ns)}) { try { localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(state))}); } catch (e) {} }`);
+// Opens a fresh page of the test app (its storage namespace perf<tag><pid>_<n>, each its own) and waits for the hooks and the
+// typesetter. state: a saved page for the init script to write before the app's scripts run (none: the default page);
+// prelude: more of the init script (it runs before the app's scripts); steps: the steps view (?view=steps, waits for its hook, else
+// the pane's). Answers { ns, t0 (the clock at the navigation), mj ('yes' once MathJax has arrived, 'no' when the wait ran out) }
+let nsCounter = 0;
+async function openFresh({ tag = '', state = null, prelude = '', steps = false }) {
+  const ns = `perf${tag}${process.pid}_${++nsCounter}`;
+  const seed = state ? `if (location.pathname.endsWith('/test.html') && new URLSearchParams(location.search).get('ns') === ${JSON.stringify(ns)}) { try { localStorage.setItem(${JSON.stringify('complex-map-workbench-v1:' + ns)}, ${JSON.stringify(JSON.stringify(state))}); } catch (e) {} }` : '';
+  const id = prelude + seed ? await ctx.B.addInit(prelude + seed) : null;
   const t0 = Date.now();
-  await ctx.B.nav(`${ctx.BASE}test.html?ns=${ns}`);
-  await ctx.B.removeInit(id);
-  await ctx.B.until('typeof __cmwInfo === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
+  await ctx.B.nav(`${ctx.BASE}test.html?ns=${ns}${steps ? '&view=steps' : ''}`);
+  if (id) await ctx.B.removeInit(id);
+  await ctx.B.until(`typeof ${steps ? '__cmwSteps' : '__cmwInfo'} === "function" && typeof __perf === "object" && __perf.draws > 0`, 20000);
   // MathJax typesets the page's formulas when it arrives: wait for it (bounded), so it does not land inside a
   // measurement
   const mj = await ctx.B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+  return { ns, t0, mj };
+}
+// the steps view on a fresh page (state: the saved page to start from, else the default one), its first frame and the typesetter waited for
+async function openSteps(state) { await openFresh({ tag: 'svg', state, steps: true }); }
+// open the app with a saved state (an AT entry says where the scene stands; default z)
+async function openApp(state, at = AT.z) {
+  // (the app's chain is 188 px; the scenes keep a 272 px chain, through the test hook)
+  const { ns, t0, mj } = await openFresh({ state, prelude: 'window.__cmwChainH = 272; ' });
   await ctx.B.until(SV.started(), 20000);
   await ctx.B.ev(at);
   const s = await settle(await pageNow());
@@ -140,6 +150,16 @@ async function windowStats(a, b) {
   return { drawn, frame, cpu, ints, events, lat, dur: Math.max(1, b - a) };
 }
 
+// the measurements of a leg that ended at page time b, from a: its window's, then the settle after it (`between`, awaited after
+// the window and before the settle: what the leg does once the input is over), and the longest stall until the page was quiet.
+// `until` is the page time the settle ended
+async function legStats(a, b, between = null) {
+  const w = await windowStats(a, b);
+  if (between) await between();
+  const s = await settle(b);
+  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b, until: s.now });
+}
+
 // ---------------- interactions ----------------
 // one leg of a drag on a pane (pixels relative to the pane centre)
 // space: Space is held through the drag (outside the timed window). From P3b on, a left drag on an editable globe draws
@@ -153,9 +173,7 @@ async function dragLeg(dx, dy, button, n = 40, dt = 16, space = false) {
   await ctx.B.drag(x0, y0, x0 + dx, y0 + dy, { n, dt, button });
   const b = await pageNow();
   if (space) await ctx.B.key('keyUp');
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b, until: s.now });
+  return legStats(a, b);
 }
 // a wheel gesture: `steps` wheel events of deltaY 50 (x1.083 zoom each) every `gap` ms at a point near the centre.
 // delta: the deltaY sent over CDP (with a device scale factor of 2 the page receives half of it, so dpr-2 units send
@@ -176,9 +194,7 @@ async function wheelLeg(steps, dir, gap = 16, delta = 50) {
   await Promise.all(sent);
   await sleep(20);
   const b = await pageNow();
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
+  return legStats(a, b);
 }
 
 // GPU memory + geometry of the current scene, and the cost of a full static redraw of the plane
@@ -211,4 +227,4 @@ async function sceneStatics(prefix) {
   await settle(await pageNow());
 }
 
-module.exports = { status, settle, jankIn, pageNow, inside, AT, openApp, sceneHealth, viewShape, refCannot, paneRect, paneShot, windowStats, dragLeg, wheelLeg, sceneStatics };
+module.exports = { status, settle, jankIn, pageNow, inside, AT, openFresh, openSteps, openApp, legStats, sceneHealth, viewShape, refCannot, paneRect, paneShot, windowStats, dragLeg, wheelLeg, sceneStatics };

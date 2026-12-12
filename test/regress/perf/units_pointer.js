@@ -5,7 +5,7 @@ const { sceneState } = require('./scenes');
 const ctx = require('./ctx');
 const { REPS } = require('./options');
 const { put, detail, legSummary, putPooled } = require('./report');
-const { settle, jankIn, pageNow, openApp, paneRect, windowStats } = require('./page');
+const { settle, pageNow, openApp, paneRect, legStats } = require('./page');
 
 // ---------------- pointer and per-frame work ----------------
 // Work on pointer paths and on the frame (notes/ux-build/w1-review-regress.json regress-6, regress-7):
@@ -34,10 +34,8 @@ async function pathLeg(pts, held = false) {
   const [x1, y1] = pts[pts.length - 1];
   if (held) await ctx.B.mouse('mouseReleased', x1, y1, { button: 'left', buttons: 0, clickCount: 1 });
   const b = await pageNow();
-  const w = await windowStats(a, b);
-  if (!held) await ctx.B.move(5, 5);   // (leave the plane: the next sweep starts with a fresh search)
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
+  // (leave the plane: the next sweep starts with a fresh search)
+  return legStats(a, b, held ? null : () => ctx.B.move(5, 5));
 }
 // a sweep through a pane: 61 points along a wave over half its width
 async function sweepPts() {

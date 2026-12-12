@@ -47,8 +47,8 @@ const abOut = () => path.resolve(opt('ab-out', OUT.replace(/\.json$/, '') + '-ba
 const OUT = path.resolve(opt('out', path.join(HERE, 'results', 'latest.json')));
 const ONLY = opt('only', '') ? new RegExp(opt('only')) : null;
 const SKIP = opt('skip', '') ? new RegExp(opt('skip')) : null;
-let BASE = opt('base', 'http://localhost:8793/');
-if (!BASE.endsWith('/')) BASE += '/';
+let BASE_OPT = opt('base', 'http://localhost:8793/');   // (the URL the options name; run.js's BASE is where the app is served, once main() has served dist/)
+if (!BASE_OPT.endsWith('/')) BASE_OPT += '/';
 const QUIET_MS = 600;       // settled = no draw and no LED change for this long, no LED busy, no program pending
 const SETTLE_TIMEOUT = Number(opt('settle-timeout', '20000'));   // (CI on software rendering: longer, ci/perf_shard.js)
 const MESHES = [240, 480, 1920];
@@ -56,4 +56,4 @@ const VIEW_W = 1440, VIEW_H = 900;
 
 const log = (...a) => console.error('[perf]', ...a);
 
-module.exports = { HERE, ROOT, DIST, argv, opt, flag, QUICK, WITH_OPT_IN, REPS, QUICK_UNITS, LOAD_MAX, LOAD_WAIT_S, REQUIRE_QUIET, UNIT_TIMEOUT_S, RAF_MAX, AB_DIST, AB_FLIP, refFirst, abOut, OUT, ONLY, SKIP, BASE, QUIET_MS, SETTLE_TIMEOUT, MESHES, VIEW_W, VIEW_H, log };
+module.exports = { HERE, ROOT, DIST, argv, opt, flag, QUICK, WITH_OPT_IN, REPS, QUICK_UNITS, LOAD_MAX, LOAD_WAIT_S, REQUIRE_QUIET, UNIT_TIMEOUT_S, RAF_MAX, AB_DIST, AB_FLIP, refFirst, abOut, OUT, ONLY, SKIP, BASE_OPT, QUIET_MS, SETTLE_TIMEOUT, MESHES, VIEW_W, VIEW_H, log };
