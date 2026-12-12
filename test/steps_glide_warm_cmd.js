@@ -146,6 +146,9 @@ try {
   }
 
   // ---- a NEWT glide: the roots pass and its reader made ready at rest
+  // (a long task's startTime and a call's start are rounded to ms and read at different ticks of performance.now(): a call that begins at its task's start
+  // can read a few ms before it, so a copy inside a task is taken within this slack of the task's edges)
+  const CLOCK_SLACK_MS = 5;
   const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 4;
   // (the page's own work allowed in a press: NEWT_WORK_MS at the GPU's quiet speed, scaled by its probe over the quiet one where the machine is busier)
   const workBound = (x) => NEWT_WORK_MS * Math.max(1, x.probe / PROBE_QUIET_MS);
@@ -177,7 +180,8 @@ try {
       // (each long task less the canvas copies' waits for the GPU that ran inside it: the page's own work on the main thread; the longest
       // of them, and the longest copy's wait)
       const copies = blocked.filter((x) => x[0] === '2d.drawImage');
-      const works = Array.isArray(long) && Array.isArray(starts) ? long.map((d, i) => Math.max(0, d - copies.filter((x) => x[3] >= starts[i] - 5 && x[3] + x[1] <= starts[i] + d + 5).reduce((a, x) => a + x[1], 0))) : null;
+      const inside = (i) => copies.filter((x) => x[3] >= starts[i] - CLOCK_SLACK_MS && x[3] + x[1] <= starts[i] + long[i] + CLOCK_SLACK_MS);
+      const works = Array.isArray(long) && Array.isArray(starts) ? long.map((d, i) => Math.max(0, d - inside(i).reduce((a, x) => a + x[1], 0))) : null;
       const wait = Math.max(0, ...copies.map((x) => x[1]));
       const max = Array.isArray(long) ? Math.max(0, ...long) : null;
       return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, starts, works, max, wait, work: works ? Math.max(0, ...works) : null, queued, blocked, probe: Math.min(before, after), probes: [before, after] };
@@ -194,10 +198,8 @@ try {
     }
     ok(`Douady–Hubbard u = 0.5: ${NEWT_CTL} controls, each panned one px and rested, are the inverse pass's and make no program`,
       ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null && x.probe > 0), ctl);
-    // (the floor scaled by the press's probe where the machine is slower than CI's quiet one, the controls' longest scaled by the
-    // press's probe over each one's)
-    // (info only, no row reads them: the task bound this row had, the floor scaled by the probe or the controls' longest at the press's probe, kept to
-    // set beside the page's work)
+    // (info only, no row reads them: the task bound this row had, kept to set beside the page's work: the floor scaled by the press's probe
+    // where the machine is slower than CI's quiet one, or the controls' longest scaled by the press's probe over each one's)
     k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
     k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
     k.bound = Math.max(NEWT_TASK_MS * k.load, NEWT_TASK_X * k.ctlMax);
