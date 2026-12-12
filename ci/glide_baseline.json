@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "40249514dd64eaba9ecaf915ed3755fcc825c2cf",
+   "made": "f6623613f0f5bed68acd99d50d8d7fda2ef60abd",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -194,7 +194,7 @@
       "landGeom": 0.9722,
       "onReady": 0.0417,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.2917
+      "warmBarStep": 0.3056
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -204,10 +204,10 @@
      "frames": 72,
      "draws": 8.0278,
      "draws50": 8,
-     "verts": 804362,
-     "mpx": 3.898,
+     "verts": 792516.6667,
+     "mpx": 3.888,
      "full": 5.7778,
-     "uni": 23.3611,
+     "uni": 23.4722,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -221,8 +221,7 @@
       "layerKeep": 0.1111,
       "packShapes": 2.7222,
       "reptPendingTake": 0.9444,
-      "scissored": 0.9444,
-      "setSkip": 0.0556
+      "scissored": 0.9444
      },
      "passDraws": {
       "carryLayers": 4.75,
@@ -459,6 +458,13 @@
      ],
      "why": "#3504 (#3378): on a glide the outer ring starts SV_RING_IN = 2 whole-plane cells inside clipWin's inscribed circle, so its cells overlap the whole plane's mesh all round and its edge cells' bent chords leave no crack; the polar ring keeps its cells from the inscribed circle outward and adds whole cells inward, so no far cell moves. gamma: +1,184 verts a frame (the ring's added inner cells), +0.0002 Mpx (their coverage); both gone with SV_RING_IN = 0. Bisected to #3504 alone on llvmpipe, deterministic x3; rvC agreed.",
      "made": "40249514dd64eaba9ecaf915ed3755fcc825c2cf"
+    },
+    {
+     "keys": [
+      "gamma uni"
+     ],
+     "why": "gamma uni: #3491's seed search changes the sheet key's points in the first 13 % of Γ's glide (drops two non-poles, finds real poles the base missed), which moves the polar ring in 4 of 72 frames: no whole-mesh skip-flag reset there (pass.setSkip 0.0556 → 0, verts −1.5 %), +8 uniform calls",
+     "made": "f6623613f0f5bed68acd99d50d8d7fda2ef60abd"
     }
    ],
    "setup": [

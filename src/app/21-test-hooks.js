@@ -1224,6 +1224,11 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // (the test hooks go on: a second block, as t_publish caps a block's length)
   /** @type {any} */ (window).__cmwSvPreBoxes = (q, b = 1) => { const g = svBetween(b - 0.5, null), src = svGlideSrc(g), v = S.srcView, key = svPreKey(g, q, v, paneL.w, paneL.h, src), m = svPreMemo.get(key), gen = svPreBoxes(g, q, v, paneL.w, paneL.h, src); let r; do { r = gen.next(); } while (!r.done); const ids = (L) => (L ? L.map((x) => svPreShape(x).id) : null); return { made: ids(m), now: ids(r.value || []), from: key.split(SV_PRE_FROM)[1] || '', poles: svPreLpSing(b, svPreT(q), src).map((p) => [p.re, p.im]) }; };   // (the boxes of the twentieth q of the glide into plane b, at the view on the screen, as the idle job made them (svPreMemo at svPreKey; null: none made) and as they are made now (svPreBoxes), each by its grid's id)
+  /** @type {any} */ (window).__cmwSvPoleSlices = (o) => {
+    const f = /** @type {any} */ (window).__cmwSvPoleSlices;
+    if (o && o.reset) { const c = f.c = { calm: { n: 0, max: 0 }, moving: { n: 0, max: 0 } }; svPoleSpy = (budget, calm) => { const x = calm ? c.calm : c.moving; x.n++; x.max = Math.max(x.max, budget); }; }
+    return f.c || null;
+  };   // (the idle job's slices since reset: how many the job made with nothing moving (calm) and while something moved, and the largest budget in ms either was given)
   /** @type {any} */ (window).__cmwSvIdle = (o) => { if (o && o.watch) svPolesWatch(); return { busy: svPoleBusy, mesh: !!svMeshNext(), left: svIdleLeft() }; };   // (the steps view's idle job: running, its meshes still to make (svMeshAhead, which reserves the glide's layered programs), and whether it has any work left (svIdleLeft); watch: started first where it has work left and is not running, as a frame of the view starts it (svPolesWatch), so a wait at rest, where no frame starts it, ends)
   /** @type {any} */ (window).__cmwSvRingMade = (j) => { const P = svPlanes(); let made = 0, left = 0, unbuilt = 0; for (let k = 0; k + 1 < P.length; k++) { if (j != null && k !== j) continue; for (const { key } of svGlideRingKeys(k)) { const m = svRingSizes.get(key); if (m === undefined) left++; else { made++; if (m && m.polar && !svPolarRes.has(svPolarId(m))) unbuilt++; } } } return { made, left, unbuilt, glides: Math.max(0, P.length - 1), polar: svPolarRes.size, sizes: svRingSizes.size }; };   // (__cmwSvRingMade: the ring sizes of every glide of the chain (of glide j alone, given j), made or left, and the made polar ones whose mesh is not built, at the view the frames between planes draw in; the polar meshes kept and the sizes kept)
   /** @type {any} */ (window).__cmwSvRing = (builds) => (builds ? [...gpu].reduce((n, [id, r]) => n + (id.startsWith(SV_RING.id) ? r.builds || 0 : 0), svPolarBuilds) : svRingMemo && svRingMemo.ring ? { m: svRingMemo.ring.polar ? svRingMemo.ring.id : svRingMemo.m, c: svRingMemo.ring.c.slice(), r1: svRingMemo.ring.r1, r2: svRingMemo.ring.r2 } : null); Object.defineProperty(window, '__svCarryProbe', { configurable: true, get: () => GLR.carryProbes(), set: (f) => { const was = !!(GLR.carryProbes() || {}).powOnePhase; GLR.carryProbes(f || null); Funcs.setOnePhase(!!(f && f.powOnePhase)); if (was !== !!(f && f.powOnePhase)) { dropAllGPU(); rebuild(); if (f && f.powOnePhase) chainSig = chainSig.map((x) => x + '|powOnePhase'); } requestRender('L'); } }); /** @type {any} */ (window).__svCarryProbeSettings = { base: {}, cacheOnly: { noFill: true, noKCDraw: true }, noCarry: { noCarry: true }, powOnePhase: { powOnePhase: true } };   // (__cmwSvRing: the steps view's outer ring of carried points, Everywhere (svRingFor): {m (a polar ring's: its id), c, r1, r2} or null; builds: its meshes' builds in all, the polar ones' too. the carry probes, perf's svq units: __svCarryProbe = one of the settings' flags, or null; GLR.carryProbes; powOnePhase: powa's one-phase glide for an exponent with a negative real part (Funcs.setOnePhase), the chain rebuilt, a control)
@@ -1232,6 +1237,7 @@
   // they found unpolished, the frame's own key refining those it reads): {path, reason, sing ([re, im, weight] each, or
   // null where the span's plan takes no key of its own), tracks ([re, im] of each track at u)})
   /** @type {any} */ (window).__cmwSvKeySpan = (a, b, u, stepT = null, raw = false) => { const span = { a, stepT }, k = svSheetKey(b), P = svPoleTracks(b, k.win, 0, span); svPoleMake(P, Infinity, raw ? 'frame' : null); let sing = null; const r = invSpanPath(SV_ALL, 0, a, b, u, stepT, (h) => (sing = svSheetKeySpanAt(span, b, u, h))); return { path: r.path, reason: r.reason || null, sing: sing && sing.map((p) => [p.re, p.im, Inverse.keyW(p)]), tracks: svTracksAt(P.tr, u).map((p) => [p.re, p.im]) }; };
+  /** @type {any} */ (window).__cmwSvSeed = (b, j, src = 0) => { const P = svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src), at = (p) => [p.re, p.im]; const seed = svDrain(svPolesNear(P.Ft(j / SV_POLE_K), P)); svPoleMake(P, Infinity, null); return { j, seed: seed.map(at), tracks: svTracksAt(P.tr, j / SV_POLE_K).filter(Boolean).map(at), win: P.win, box: P.box, cz: at(P.cz), n: SV_POLE_GRID, rs: svSheetKeyAt(b, j / SV_POLE_K, src).rs, k: P.k }; };   // (plane b's seed step j's search (svPolesNear, run to its end) and the finished tracks' poles at that step: [re, im] each, with the search's boxes (win: the fine grid's, box: the coarse one's), the grid's n and the key's rs)
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, whole === 'raw' ? 'frame' : null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null, raw: P.tr.reduce((n, r) => n + r.filter((p) => p && p.raw).length, 0) } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed, raw}: its pole tracks' next step of t (whole: made whole first; 'raw': as a frame's slice makes them, its points left for the idle job to polish) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone(); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)
@@ -1270,7 +1276,8 @@
     const kept = mfCache.sel ? mfCache.sel.kept.length : 0;
     const heads = d ? d.heads.length : 0;
     const globeHeads = mfGlobeDrawn ? mfGlobeDrawn.heads : 0, globeError = (mfGlobeDrawn && mfGlobeDrawn.error) || null;
-    return { on: pathsOn(), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
+    // (pending: the selection for the view is still to come: its job runs or its wait of 150 ms for stillness is armed)
+    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
   };
   // the steps view's paths figure without the typesetting: the paths chosen for the shown plane's step at a figure's size,
   // and how far their ends are from the planes' images of their starts (the previous plane's, and the shown one's); keepIm:
@@ -1353,6 +1360,9 @@
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();
+  // whether a frame of the left pane is still to be drawn: the animation frame asked for (raf, rafId; 0 for none) and
+  // the pane marked changed (dirtyL); asks: the frames of it asked for so far (renderAsks)
+  /** @type {any} */ (window).__cmwRenderQueued = () => ({ raf: rafId, dirtyL: dirty.L, asks: renderAsks });
   // the parts of the gauge the Play gate waits on (svReady for the gate's motion M and glides G, peeked), null when no gate waits
   /** @type {any} */ (window).__cmwGateParts = () => (SV.gate ? svReady(SV.gate.M, true, SV.gate.G).parts : null);
   // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
@@ -1367,6 +1377,21 @@
   // vs one after another ([v0, v1, ...], one look each), on a button apart from the page (svWaitLook): the wait's words
   // for a screen reader at any gauge, the unknown one included -> the last look's { desc, fill, wait }
   /** @type {any} */ (window).__cmwWaitSay = (v) => { const b = document.createElement('button'), vs = Array.isArray(v) ? v : [v], w = { btn: b, gauge: () => vs[0], fill: 0 }; for (const x of vs) { w.gauge = () => x; svWaitLook(w); } return { desc: b.getAttribute('aria-description'), fill: +b.style.getPropertyValue('--wait'), wait: b.dataset.wait }; };
+  // (steps_glide_root_stop_cmd.js) how far (device px) shape id, a region of a later plane, is grown where it is drawn as a
+  // fill (pullGrow, drawInverse's grow), at the left pane's dpr
+  /** @type {any} */ (window).__cmwPullGrow = (id) => pullGrow(S.shapes.find((q) => q.id === id), paneL.dpr);
+  // (#3232) the glide's prepared sheet keys, as its frame prepares them (invHomPath with the glide's own singular points,
+  // svSheetKeyAt): how many singular points each holds, the principal sheet's first, then each copy's (svGlideSheets); null
+  // off a glide or where a plan is not the inverse pass's
+  /** @type {any} */ (window).__cmwGlideSing = () => {
+    const g = svBetween();
+    if (g.all || !(g.u > 0 && g.u < 1)) return null;
+    const one = () => {
+      const p = invHomPath(SV_ALL, 0, g.b, g.u, () => svSheetKeyAt(g.b, g.u).sing);
+      return p && p.prep ? p.prep.sing.length : null;
+    };
+    return [one(), ...svGlideSheets(g.a, g.b).map((v) => svOnSheets(v, one))];
+  };
   // (#363) the regions' display: their fill (always the phase for the user), grid lines, their step, chevrons, opacity
   // the loaded settings and ids, read back plain (a getter: the suites that load a saved state with a key left out or set oddly read what the load made of it)
   /** @type {any} */ (window).__cmwKeys = () => ({ alpha: S.alpha, meshN: S.meshN, nextId: S.nextId, shapeIds: S.shapes.map((s) => s.id), targetIds: S.targets.map((t) => t.id), shapeCi: S.shapes.map((s) => s.ci), shapeColor: S.shapes.map((s) => s.color || null), v3: !!S.v3, v4: !!S.v4, v5: !!S.v5, v6: !!S.v6, focus: S.focus });
