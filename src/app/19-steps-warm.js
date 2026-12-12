@@ -326,10 +326,10 @@
       // (a chain that failed to compile: the jobs end, and the pane is drawn, which shows the error. Jobs of a key that is no
       // longer svInvKey's (a stop across a plane's middle, another colour plane, chain or scope): dropped with no frame
       // drawn, as a frame here could be a still Landscape frame's again inside the wait before its refinement
-      // (CARRY_STILL_MS). svReady queues the new key's (svPrestartInv) when the thread rests on a plane, jobs are left and
-      // nothing is flushing; a thread parked between planes, as after that stop, has them queued by its first frame at rest
-      // on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is looked at in a
-      // later idle moment)
+      // (CARRY_STILL_MS). svReady queues the new key's (svPrestartInv) when the thread rests on a plane, its inverse glides
+      // are not all ready and nothing is flushing; a thread parked between planes is looked at again by its first frame at
+      // rest on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is looked at in
+      // a later idle moment)
       const failed = svReady(null, true).failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); return; }
