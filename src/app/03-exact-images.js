@@ -138,6 +138,90 @@
   // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
   // finite image
   const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // The scale of Lines.refine's stretch-adaptive splits for a line spec's planes ks of a shape of plane a (its
+  // caps.bend): the map to the plane X's pane shows (leftStage; the page's one pane, paneL) is judged in that pane's
+  // device px per unit and window grown by BEND_MARGIN_CSS (the widest stroke's half and its anti-aliasing); ks's other
+  // plane (rightStage's, F's, which no pane shows) is not judged. The rest frame's OUTLINE_M pieces per segment, its
+  // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), at most bendBudget
+  // (BEND_BUDGET; a test hook's, __cmwRept) per curve and BEND_TOTAL budgets per shape, the same work on every
+  // machine; bendGuard: the staged judge's check of a parabola's quarter points (a test hook turns it off).
+  // lineBendKey: what it depends on, the left pane's plane, its scale in half octaves, its centre in quarters of the
+  // pane, the budget and the guard, for the spec's key. Within one key the scale moves by at most half an octave from
+  // the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x BEND_PX, about 0.71 px
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_TOTAL = 8;
+  let bendBudget = BEND_BUDGET, bendGuard = true;
+  // (an evaluation's cost by step kind, in elementary steps' (about 0.08 us each), rounded up to a power of 2 from the
+  // us per evaluation measured on the gallery's own outlines (llvmpipe, Chromium, desk): the elementary steps 0.026 to
+  // 0.145, Γ 0.35 (example 18), ζ 2.1 to 5.3 (examples 16 and 17), a series 39 (21), a recurrence 1.45 (22), Böttcher's
+  // 0.27 to 0.79 (25). A formula's is counted as it runs: formulaCost)
+  const BEND_COST = { gamma: 8, zeta: 64, series: 512, recurrence: 32, bottcher: 16, dh: 16 };
+  // A formula's cost, {cost, per}: an operation outside its loops costs 1 (an elementary step's: the gallery's formulas
+  // take 0.3 to 0.6 of one per operation, examples 4, 10 to 13 and 24), a special function by its kind (BEND_FN), a
+  // constant part nothing; per, the most a pass of one of its loops costs (its body's operations and 2, the sum's own),
+  // counted per pass as it runs (Expr.SUM_STAT.work), so a series pays for the terms it takes at each z
+  const BEND_FN = { gamma: 8, digamma: 8, fact: 8, zeta: 64, zetad: 64 };
+  const formulaCosts = new Map();
+  function formulaCost(src) {
+    if (formulaCosts.has(src)) return formulaCosts.get(src);
+    let per = 0;
+    const ops = (n) => {
+      if (!n || typeof n !== 'object' || !n.t || !Expr.depends(n)) return 0;
+      if (n.t === 'num' || n.t === 'var' || n.t === 'idx') return 0;
+      if (n.t === 'sum' || n.t === 'iter') { per = Math.max(per, ops(n.a) + 2); return ops(n.lo) + ops(n.hi); }
+      return (n.t === 'call' ? BEND_FN[n.f] || 1 : 1) + ['a', 'b', 'n'].reduce((t, k) => t + ops(n[k]), 0);
+    };
+    // (a formula that does not parse draws no outline: any cost)
+    let c = { cost: 1, per: 0 };
+    try { const cost = ops(Expr.parse(src)); c = { cost, per }; } catch (e) { /* (kept) */ }
+    formulaCosts.set(src, c);
+    return c;
+  }
+  // (the cost of an evaluation of the steps from plane a to plane b: {cost, per}, a step of a Repeat's block once per
+  // copy)
+  const bendCostOf = (a, b) => {
+    let c = 0, per = 0;
+    const times = S.steps.map(() => 1);
+    S.steps.forEach((st, i) => {
+      if (st.repeat && st.repeat.n > 1) for (let j = Math.max(0, i + 1 - st.repeat.len); j <= i; j++) times[j] = st.repeat.n;
+    });
+    for (let i = a; i < b; i++) {
+      const st = S.steps[i];
+      if (!st || st.on === false) continue;
+      const f = st.type === 'custom' ? formulaCost(String(st.params.expr)) : { cost: BEND_COST[st.type] || 1, per: 0 };
+      c += f.cost * times[i]; per = Math.max(per, f.per);
+    }
+    return { cost: Math.max(1, c), per };
+  };
+  function lineBendKey() {
+    const v = paneL.view;
+    if (!(paneL.w > 0)) return '-';
+    const q = paneL.w / 4 / v.s;
+    return [leftStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
+      .join(',');
+  }
+  function lineBend(a, ks) {
+    const v = paneL.view, k = leftStage();
+    const views = ks.map((b) => {
+      if (b !== k || !(paneL.w > 0)) return null;
+      const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
+      return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
+    });
+    const maxTotal = BEND_TOTAL * bendBudget;
+    const work = () => Expr.SUM_STAT.work;
+    return { M: OUTLINE_M, maxCost: bendBudget, maxTotal, guard: bendGuard, bent: OUTLINE_BENT, segK: OUTLINE_SEG_K, views, work };
+  }
+  // (a shape's tally of the splits, which every refinement of its curves adds to (Lines.refine's caps.tally): {capped,
+  // skipped, cost, added, curve, spread}: skipped the curves left as sampled whose first pass could not fit the budget,
+  // curve the most one curve spent, spread the polylines that took a split)
+  const bendTally = () => ({ capped: 0, skipped: 0, cost: 0, added: 0, curve: 0, spread: 0 });
+  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged
+  // at)
+  let lineBendSeen = '';
+  function lineBendNow() {
+    const bk = lineBendKey();
+    if (bk !== lineBendSeen) { lineBendSeen = bk; scheduleLines(); }
+    return bk;
+  }
   // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
   let outlineCalls = [];
   function outlineM(map, rec, pane) {
@@ -633,6 +717,15 @@
   // whether inverse path q's plan has a Newton op that neither walks back from its step's own exact ops (back) nor finds
   // every root (deg): such an op misses points over w, the front one Everywhere (it finds two) and points of a region alike
   const invUnseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
+  // whether a glide's frame keeps the carried mesh, its reason put in why.r: Everywhere (all) or across an All-at-once
+  // glide's span (span), when its inverse paths (paths, svInvPaths') hold an op invUnseeded takes. Such an op finds two
+  // of H_t's points over w: not the front one of all that Everywhere asks for, and, through the span's composed steps,
+  // not every one of a region's. A step's own glide Inside regions keeps its path (its Newton op's seeds are the step's)
+  function glideMeshWhy(paths, all, span, why) {
+    if (!(all || span) || !paths.some(invUnseeded)) return false;
+    why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;
+    return true;
+  }
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
@@ -643,7 +736,7 @@
     // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
     // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
     // left the table's guard asks for one of its own though its plans by Newton's method are kept)
-    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
+    const rev = glideRevServes(a, k, skel), revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
     const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
