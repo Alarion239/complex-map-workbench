@@ -13,7 +13,10 @@
   // height, in the block's world units, as the draw places them. uColOn 1 keeps only the cells of columns uCol0 to uCol1
   // (a seam's far patch about the cut's ray, seamCols; uCol0 > uCol1 wraps round through column 0). pastBlock: a
   // triangle wholly past one of the block's sides (its half extent uAspect), every fragment of which LAND_FS would
-  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it
+  // discard: the draw leaves it out (LAND_CARRY_VS), the refinement keeps it, as its normals and levels read it.
+  // blockAt (BLOCK_AT): a place on the plane in the block's world units, the one expression pastBlock, carryWorld and the
+  // copies' cull (CULL_TILES_FS) read, so the cull compares the very values the draw does
+  const BLOCK_AT = 'vec2 blockAt(vec2 q) { return ((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect; }\n';
   function carryKeep() {
     return glsl`
 uniform highp sampler2D uT1; uniform highp sampler2D uT2;
@@ -41,12 +44,11 @@ ${CARRY_ALONE}bool keptTri(ivec2 c, int hf, out vec4 t0, out vec4 t1, out vec4 t
   int j0 = jumpsAt(V0), jE = hf == 0 ? (j0 & 5) | (jumpsAt(V1) & 2) : (j0 & 6) | (jumpsAt(V2) & 1);
   return jE == 0;
 }
-bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
-  vec2 p0 = ((t0.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, p1 = ((t1.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect;
-  vec2 p2 = ((t2.xy - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
+${BLOCK_AT}bool pastBlock(vec4 t0, vec4 t1, vec4 t2) {
+  vec2 p0 = blockAt(t0.xy), p1 = blockAt(t1.xy), p2 = blockAt(t2.xy), lo = min(min(p0, p1), p2), hi = max(max(p0, p1), p2);
   return any(greaterThan(lo, uAspect)) || any(lessThan(hi, -uAspect));
 }
-vec3 carryWorld(vec2 q, float h) { return vec3(((q - uBox.xy) / uBox.zw - 0.5) * 2.0 * uAspect, h); }`;
+vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   }
   // A carried grid's refinement, for a still frame (carryRefine in 06-carry-refine.js), in the program of its places
   // (LAND_CARRY_TF_VS's ref variant, landCarryTFr), as the rest grid's (REFINE, REFINE_BUILD), with the carried point in

@@ -845,7 +845,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
             // a constant exponent without a shared number: its kind, and an integer's value, go into the program key
             // (baked; Expr.compile takes constants at their principal value whatever the cut), so only the branch of
             // cx_powk that it takes is compiled. Direct3D's FXC inlines all three branches at every call
-            // site and unrolls cx_ipow32's 32 rounds: 0.5 to 1.4 s of compile per power (sound/impl/CUSTOM-PLAN.md P1).
+            // site and unrolls cx_ipow32's 32 rounds: 0.5 to 1.4 s of compile per power.
             // (Measured on Iris Xe, D3D11, 16 call sites in one program: cx_powk 6.8 to 16 s, cx_ipow32 alone 0.15 to
             // 0.45 s, cpowr or cx_powg alone 0.6 to 2.2 s, so the cost is the three branches together. cx_ipow32 keeps
             // its constant-bound loop: the same rounds with the test at the end of the loop took 0.9 to 2.1 s.)
@@ -1014,15 +1014,15 @@ vec2 cx_zetaEM(vec2 s) {
   }
   return sum + cmul(bt, Nms);
 }
-// ζ′ by the same sum differentiated term by term (Q as above, R = P′_j N^{1-2j})
+// ζ′ by the same sum differentiated term by term (Q as above, R = P′_j N^{1-2j}), summed as 2^σ ζ′, σ ≥ 0 (KEEP_FNS)
 vec2 cx_zetaEMd(vec2 s) {
   if (s.x == 1.0 && s.y == 0.0) return vec2(cx_inf());
   int N = int(ceil(abs(s.y))) + 10;
   vec2 sum = vec2(0.0);
   bool tab = uLogK[0].x != 0.0;
-  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cx_exp0(-s * lk) * lk; }
+  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cx_exp0(vec2(-s.x * (lk - CX_LN2), -s.y * lk)) * lk; }
   float fN = float(N), lnN = log(fN);
-  vec2 Nms = cx_exp0(-s * lnN), r = cinv(s - vec2(1.0, 0.0));
+  vec2 Nms = cx_exp0(vec2(-s.x * (lnN - CX_LN2), -s.y * lnN)), r = cinv(s - vec2(1.0, 0.0));
   sum -= 0.5 * lnN * Nms + cmul(Nms * fN, r * lnN + cmul(r, r));
   vec2 Q = s / fN, R = vec2(1.0 / fN, 0.0), bt = CX_EMC[0] * (R - lnN * Q);
   for (int j = 1; j < 6; j++) {
@@ -1031,7 +1031,7 @@ vec2 cx_zetaEMd(vec2 s) {
     Q = cmul(Q, q) / (fN * fN);
     bt += CX_EMC[j] * (R - lnN * Q);
   }
-  return sum + cmul(bt, Nms);
+  return cmul(sum + cmul(bt, Nms), cexp(vec2(-s.x * CX_LN2, 0.0)));
 }
 // ζ(s): Euler–Maclaurin for Re s >= 0; the functional equation 2^s π^{s-1} sin(πs/2) Γ(1 − s) ζ(1 − s), in log form.
 // (issue #72) cx_zetaEM, its 200-term loop and all, is called once (at s or at 1 − s)
@@ -1643,7 +1643,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const ck = subs.map(({ Q, pl }) => cutKindOf(Q, pl));
     // (own1: the path answers t >= 1 with the map itself, so it takes no t = 1 shortcut and chainAt no copy of it
     // without one: the loop on a uniform trip count is written twice, in the map and the path; a third copy made
-    // Metal's compiler run it wrong, #1911)
+    // Metal's compiler run it wrong)
     return {
       sig: ['custom', 'repeat', subs.map(({ pl }) => pl.sig)], pre, f, h, own1: true,
       cutF: ck.some((c) => c.fo), cutH: ck.some((c) => c.ho) || subs.some(({ pl }) => !!pl.hc),
@@ -2895,6 +2895,8 @@ bool ${P}_one_b(inout Lf L, int b) {
       // (the closed forms, JOUK, QUAD, RAT2, RAT3 and RAT4, and f⁻¹ by a series-reversion table, REV: GLSLRoots.closedFns)
       case 'JOUK': case 'QUAD': case 'RAT2': case 'RAT3': case 'RAT4': case 'REV': case 'BLEND': return GLSLRoots.closedFns(o, P, U, NOR);
       // ---- log family (ROOTPOW): L_m = u0 + m st with u0 = beta Log w, st = S = 2 pi i beta, d0 = beta / w ----
+      // (IX_SEC_AT: a copy of a root's sector's code, 02-glsl-inverse.js's INV_SEC, for the op of the root, uIxSecOp; empty
+      // in any other program)
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   vec4 P = ${U(0)};
@@ -2903,12 +2905,12 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   vec4 P = ${U(0)};
-  vec2 Lm = u0 + m * st, u = cexp(Lm);
+  vec2 Lm = u0 + m * st, u = cexp(Lm), g = ixUnit(vec2(d0.y, d0.x));
+  float a = Lm.y - P.z, b = P.w - Lm.y, lo = min(a, b) * ${U(1)}.x * cx_abs(L.u);
+  IX_SEC_AT(${j}, L, u0, a, P.w - P.z, ${U(1)}.x, g, lo, u);
   ${j === 0 ? '' : 'if (!ixFin(u)) return false;'}
-  float a = Lm.y - P.z, b = P.w - Lm.y;
-  vec2 g = ixUnit(vec2(d0.y, d0.x));
   R = L;
-  return ixApply(R, u, cmul(d0, u), false, min(a, b) * ${U(1)}.x * cx_abs(L.u), a < b ? g : -g, ${lam0}, Lm, d0);
+  return ixApply(R, u, cmul(d0, u), false, lo, a < b ? g : -g, ${lam0}, Lm, d0);
 }
 `;
     }
@@ -3341,11 +3343,11 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     const S = Math.max(1, slots), N = Math.max(1, ops.length);
     // compile-time features of this op list (smaller programs; Inverse.opFeatures): IX_LAM, Lambda = log z can reach a
     // leaf; IX_MOB, the Mobius-prefix centre and stop can apply; IX_POW, the power prefix's stop can (compiled wherever
-    // an additive family has one IPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the stop, which
-    // also wants the IPOW's degree over 1 and no MOB); IX_ANC, an ATANH / ATAN op can be the saturation anchor of a plan
-    // (SPEC 13.12; Inverse.prepare decides, uAncJ names the op): its member records the stable offset from +-1 (+-i) for
-    // the leaf (gl.js ixAnchorPx)
-    const { lam, mob, pow, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
+    // an additive family has one IPOW or ROOTPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the
+    // stop, which also wants the IPOW's degree over 1 or the ROOTPOW's power real and over 0, and no MOB); IX_ANC, an
+    // ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ names the op):
+    // its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
+    const { lam, mob, pow, sec, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
@@ -3355,8 +3357,8 @@ ${anc ? INV_ANC : ''}
 uniform vec4 uInv[${S}];
 uniform vec2 uIxRef[${N}];   // op inputs' reference points (log families: lambda_ref, SPEC 3.2)
 uniform int uIxN[${N}];      // per-op scan budget (3.4)
-uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch
-uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B
+uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch, 4 a root's sector
+uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B; sector: (al, be) of y = al u + be
 uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
 uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
 uniform bool uIxStopMobOn; uniform float uIxPAccInP;
@@ -3377,7 +3379,7 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
     const { lib, walker, nr } = txt;
     let vals = null;
     return {
-      ok: true, key, srcKey, lib, walker, nr, nOps: ops.length, slots: S, rev: revs[0] || null,
+      ok: true, key, srcKey, lib, walker, nr, sec, nOps: ops.length, slots: S, rev: revs[0] || null,
       ops: ops.map((o) => ({ kind: o.kind, step: o.step, node: o.node, j: o.j, cell: o.cell })),
       fill(out) {
         if (!vals) {
@@ -3395,11 +3397,11 @@ uniform bool uIxStopMobOn; uniform float uIxPAccInP;
   const reptLevels = () => Inverse.REPEAT_COPIES_MAX + 1;
   // a REPT draw's tile bound and node budget (GLR's reptDraw): root solves of one tile, and at most a pixel
   const reptTile = () => ({ solves: Inverse.REPT_TILE_SOLVES, nodes: Inverse.REPEAT_NODES_MAX, fast: Inverse.REPT_FAST_NODES });
-  const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE);
+  const LIB_ACCURATE = LIB.replace(TRIG_BUILTIN, TRIG_ACCURATE).replace(GLSLRoots.KEEP_SC, GLSLRoots.KEEP_SC_ACCURATE);
   return {
     get LIB() { return trigAccurate ? LIB_ACCURATE : LIB; },
     useRenderer, trigAccurate: () => trigAccurate, build, buildInverse, mobPathData, maxChainSlots, OTHER_UNIFORM_VECS, setUniformVecs, levelGLSL, circleRel: GPU_REL, ZETA_LN_K_COUNT,
-    INV_LIB, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
+    INV_LIB, get SEC_N_MAX() { return Inverse.SEC_N_MAX; }, seriesTrust, FINITE_CAP: SER_GPU_FINITE, LOOP_CAP: SER_GPU_LOOP, TERMS_BUDGET: SER_GPU_TERMS, reptLevels, reptTile,
   };
 })();
 import { CX } from './cx.js';

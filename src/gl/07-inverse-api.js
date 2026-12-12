@@ -297,7 +297,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -374,8 +374,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
-      if (heldOf(e)) { /* (tests: holdInverse) */ }
-      else if (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR)) {
+      if (!heldOf(e) && (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR))) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
@@ -407,7 +406,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let reptNodes = 1 << 30;
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
-  let powStopOn = true, powStops = 0;
+  // (stopsOff, a test's setStopsOff(true), false on the published page: every early stop off, each draw as with K past B
+  // at its own alpha: ixDK none)
+  let powStopOn = true, powStops = 0, stopsOff = false;
+  // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
+  let secAllForce = null;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -421,7 +424,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -448,12 +451,17 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (sp && sp.kind === 'clip') { d.RK[g] = 1; d.AB.set([sp.A.re, sp.A.im, sp.B.re, sp.B.im], 4 * g); }
       else if (sp && sp.kind === 'box') { d.RK[g] = 2; d.box.set([sp.e ? sp.e.re : 0, sp.e ? sp.e.im : 0, fcl(sp.lo), fcl(sp.hi)], 4 * g); }
       else if (sp && sp.kind === 'branch') d.RK[g] = 3;
+      else if (sp && sp.kind === 'sector') {
+        d.RK[g] = 4;
+        d.AB.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im], 4 * g);
+      }
       if (prep.stopOp === j) d.stopOp = g;
+      if (prep.secRoot === j) d.secOp = g;
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
     // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
     if (prep.stopPer && d.stopOp >= 0) { const sp = prep.stopPer, on = perStopOn && sp.d >= 0; d.stopPer.set([on ? sp.d : -1, sp.n, sp.o, sp.eps]); if (on) perStops++; }
-    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, 0]); }
+    if (prep.stopPow && d.stopOp >= 0 && powStopOn) { const sp = prep.stopPow; powStops++; d.mobOn = true; d.pInP = -1; d.stopT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, sp.inv, sp.F, sp.g]); }
     if (prep.stopMob && d.stopOp >= 0) {
       const sm = prep.stopMob, T = CX.mobScaled(sm.T);
       d.mobOn = true; d.stopMob = [sm.uPole.re, sm.uPole.im, sm.pAcc.re, sm.pAcc.im]; d.pInP = sm.pInP;
@@ -521,11 +529,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (x1 > x0 && y1 > y0) {
       const Q = program('invUp');
       if (Q) {
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
         upDraw(Q, halfTex, [vpX, vpY, fw, fh], [hb.hw / halfW, hb.hh / halfH]);
       }
     }
-    if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
+    if (hb.scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...hb.prevSc); } else gl.disable(gl.SCISSOR_TEST);
   }
   // Half resolution before the pane's main pass (13.14). Binding the half-size target in the middle of a pane's frame
   // ends its render pass: on Metal the multisampled colour and depth are stored, then reloaded for the upsample, which
@@ -955,8 +963,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a draw outside reptDraw reads no earlier pass's target: uIxRepPass 0, whatever a REPT draw of the program last set)
     if (!isRept) u1i(P, 'uIxRepPass', 0);
     u1i(P, 'uIxStopOp', d.stopOp);
+    u1i(P, 'uIxSecOp', d.secOp);
+    // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
+    u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
     u4f(P, 'uIxStopMob', ...d.stopMob);
-    if (P.loc.uIxStopT) gl.uniform4fv(P.loc.uIxStopT, d.stopT);
+    // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
+    if (P.loc.uIxStopT) {
+      const t = d.stopT, h0 = uHeld(P, 'uIxStopT', 4, t[0], t[1], t[2], t[3]);
+      const h1 = uHeld(P, 'uIxStopT[1]', 4, t[4], t[5], t[6], t[7]);
+      if (!h0 || !h1) gl.uniform4fv(P.loc.uIxStopT, t);
+    }
     u4f(P, 'uIxStopPer', d.stopPer[0], d.stopPer[1], d.stopPer[2], d.stopPer[3]);
     u1i(P, 'uIxStopMobOn', d.mobOn ? 1 : 0); u1f(P, 'uIxPAccInP', d.pInP);
     u1i(P, 'uIxTail', rec.stage ? 0 : d.tail);
@@ -1012,8 +1028,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // K of the drawn alpha; a draw at the shape's own alpha counts every covering candidate (exact opacity past B),
     // a hover-dimmed one stops at the B-th key (its transient look may approximate the far sheets)
     const aDraw = look.alpha ?? 1, aOwn = look.alphaOwn ?? aDraw;
-    u1i(P, 'uKsat', Math.max(1, Math.min(64, invK(aDraw))));
-    u1i(P, 'uKall', Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
+    u1i(P, 'uKsat', stopsOff ? 64 : Math.max(1, Math.min(64, invK(aDraw))));
+    u1i(P, 'uKall', stopsOff || Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
     u1i(P, 'uLastOpaque', look.lastOpaque ? 1 : 0);
     if (!globe) u1i(P, 'uStraight', sat ? 1 : 0);
     u1i(P, 'uCutIn', sat ? 1 : 0);
@@ -1052,17 +1068,15 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (globe) {
       // (the scissor of the image's w-box on the sphere, globeScissorOf: device px of the pane, intersected with the
       // pane's own scissor)
-      const gsc = st.scissor, gScOn = gsc ? gl.isEnabled(gl.SCISSOR_TEST) : false, gPrev = gsc && gScOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+      const gsc = st.scissor, gScOn = gsc ? gl.isEnabled(gl.SCISSOR_TEST) : false, gPrev = gsc && gScOn ? scissorBox() : null;
       if (gsc) {
         let x0 = vpX + gsc[0], y0 = vpY + gsc[1], x1 = x0 + gsc[2], y1 = y0 + gsc[3];
         if (gPrev) { x0 = Math.max(x0, gPrev[0]); y0 = Math.max(y0, gPrev[1]); x1 = Math.min(x1, gPrev[0] + gPrev[2]); y1 = Math.min(y1, gPrev[1] + gPrev[3]); }
         if (x1 <= x0 || y1 <= y0) return 'drawn';
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
         invGlobeSc++; invGlobeScPx += (x1 - x0) * (y1 - y0);
       }
       uM4(P, 'uMVP', st.sphere.MVP); u3(P, 'uEye', st.sphere.eye);
-      // (st.opaqueOnly: only the pixels the composite covers opaquely; the stencil the caller set marks them)
-      u1i(P, 'uOpaqueOnly', st.opaqueOnly ? 1 : 0);
       globeLight(P, st.sphere);
       const g = sphere();
       const dt = gl.isEnabled(gl.DEPTH_TEST);
@@ -1073,7 +1087,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       gl.bindVertexArray(null);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       if (!dt) gl.disable(gl.DEPTH_TEST);
-      if (gsc) { if (gScOn) gl.scissor(gPrev[0], gPrev[1], gPrev[2], gPrev[3]); else gl.disable(gl.SCISSOR_TEST); }
+      if (gsc) { if (gScOn) setScissor(gPrev[0], gPrev[1], gPrev[2], gPrev[3]); else gl.disable(gl.SCISSOR_TEST); }
       invDraws++;
       return 'drawn';
     }
@@ -1085,7 +1099,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const sc = st.scissor;
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
     const scOn = pre ? false : half && halfOpen ? halfOpen.scOn : gl.isEnabled(gl.SCISSOR_TEST);
-    const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? gl.getParameter(gl.SCISSOR_BOX) : null);
+    const prevSc = pre ? null : half && halfOpen ? halfOpen.prevSc : (scOn ? scissorBox() : null);
     if (cmake) coarseBind(hw, hh, P); else if (half) {
       if (!halfOpen || halfOpen.hw !== hw || halfOpen.hh !== hh || !!halfOpen.pre !== pre) {
         if (halfOpen) { flushHalf(true); gl.useProgram(P.p); }     // (the upsample bound its own program)
@@ -1095,7 +1109,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
         halfOpen = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, scOn, prevSc, hw, hh, pre };
       }
-      if (sc) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.floor(sc[0] / 2), Math.floor(sc[1] / 2), Math.ceil(sc[2] / 2) + 2, Math.ceil(sc[3] / 2) + 2); }
+      if (sc) { gl.enable(gl.SCISSOR_TEST); setScissor(Math.floor(sc[0] / 2), Math.floor(sc[1] / 2), Math.ceil(sc[2] / 2) + 2, Math.ceil(sc[3] / 2) + 2); }
       else gl.disable(gl.SCISSOR_TEST);
       const b = sc ? [sc[0] - 2, sc[1] - 2, sc[0] + sc[2] + 4, sc[1] + sc[3] + 4] : [0, 0, fw, fh];
       halfOpen.x0 = Math.min(halfOpen.x0, Math.max(0, b[0])); halfOpen.y0 = Math.min(halfOpen.y0, Math.max(0, b[1]));
@@ -1114,7 +1128,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         }
         if (x1 <= x0 || y1 <= y0) return 'drawn';
         if (isRept) return reptDraw(P, st, [x0, y0, x1, y1], scOn, prevSc);
-        gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+        gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
       }
     }
     gl.bindVertexArray(empty());
@@ -1125,7 +1139,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     invDraws++;
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
-      if (scOn) gl.scissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
+      if (scOn) setScissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
     }
     gl.bindVertexArray(null);
     return 'drawn';
@@ -1137,7 +1151,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
     resetState();
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
     if (e.name === 'invS') { const g = sphere(); gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0); }
@@ -1262,10 +1276,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function reptDraw(P, st, rect, scOn, prevSc) {
     const [ax0, ay0, ax1, ay1] = rect, w = ax1 - ax0, h = ay1 - ay0, mark = st.rept === 1;
     reptStat.calls++;
-    const restoreSc = () => { if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); };
+    const restoreSc = () => { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); };
     if (st.direct) {
       u1i(P, 'uIxRepPass', 0); u2f(P, 'uIxRepFc', 0, 0); u1i(P, 'uIxRepHatch', mark ? 1 : 0);
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(ax0, ay0, w, h);
+      gl.enable(gl.SCISSOR_TEST); setScissor(ax0, ay0, w, h);
       gl.bindVertexArray(empty());
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
@@ -1311,7 +1325,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       do {
         const [tx, ty, tw, th] = list[E.next];
         gl.flush();
-        gl.scissor(tx, ty, tw, th);
+        setScissor(tx, ty, tw, th);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.flush();
         E.next++; k++;
@@ -1346,7 +1360,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         gl.bindVertexArray(empty());
         E.q = E.tilesB.map(([tx, ty, tw, th]) => {
           const q = gl.createQuery();
-          gl.scissor(tx, ty, tw, th);
+          setScissor(tx, ty, tw, th);
           gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, q);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
@@ -1395,7 +1409,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     use(Q);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D, E.src.tex);
     u2f(Q, 'uAccOff', ax0, ay0);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(ax0, ay0, w, h);
+    gl.enable(gl.SCISSOR_TEST); setScissor(ax0, ay0, w, h);
     gl.bindVertexArray(empty());
     u1i(Q, 'uAccMode', mark ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1534,7 +1548,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!Q) return false;
     use(Q);
     resetState();
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, 1, 1);
+    gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     const tex = (halfTarget(Math.max(1, halfW), Math.max(1, halfH)) && halfTex) || null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(vpX, vpY, fw, fh);
     upDraw(Q, tex, [-1e6, -1e6, 1, 1], [0, 0]);
@@ -1708,7 +1722,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   }
 
   const api = {
-    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryPeelMoving, carryLayerState, carryPeelFrames, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawSphere, drawPreimage, carryState, carryProgsState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
+    init, begin, viewport, scissored, blit, layerKeep, layerInto, layerDraw, layerDrop, cauchyUsable, gpuDone, prestart, prestartModes, prestartNames, prestartCarry, carryNames, carryCauchyLinking, progStatus, discardChains, freeChain, chainStats, fillPointsStats, carryProbes, carryReserve, prestartLand, warmStatus, warmBarStep, GLOBE_PROGS, profile, setChain, drawGrid, drawRegion, carryPrep, carryLayers, carryLayersReserve, carryLayerFrames: () => layerFrames, carryPeelMoving, carryLayerState, carryPeelFrames, carryPeelSave, carryPeelRestore, carryResolve, carryResolveFrames: () => resFrames, carryResolveOrd: () => resOrd, carryDepthEnd, drawLines, drawColorPlot, drawLandscape, drawLandWarm, drawSphere, drawPreimage, carryState, carryProgsState, refuseChain: (msg) => { if (!sideMode) { chainRefused = String(msg); lastError = chainRefused; } }, landLayerFrames: () => landLayerFrames,
     // exact images (SPEC 4.5): see packShapes, drawInverse, inverseStatus, timer, CostGuard above
     // whether a REPT draw answered 'pending' since the last call: { prog } (its second pass's tiles { done, total }, or
     // null), else null; reset by it (the pane's status, glStatusNote)
@@ -1753,7 +1767,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },
     // internals for tests: shader sources (REGION_FS byte identity, the parity page's recording program, every program's uniforms against
     // the texture units finishLink sets, SAMPLER_UNITS)
-    _src: { logK, DEFS, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
+    _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
     createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
@@ -1866,6 +1880,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
+    landCull: lwCull, landCullProbe: lwCullProbe,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
@@ -1876,6 +1892,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (kind) d.vs = () => UTIL_V + HEIGHT + LAND_TF_VS(kind);
       try { return sources(name, cur, mode || 0); } finally { d.vs = save; }
     },
+    // (steps_glide_stop_seam_cmd.js) every early stop off: the full walk to draw the stops' frames against (stopsOff)
+    setStopsOff: (off) => { stopsOff = !!off; },
+    // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
+    setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // TEST-HOOK

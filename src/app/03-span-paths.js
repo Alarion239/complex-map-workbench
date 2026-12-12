@@ -1,4 +1,4 @@
-  // ---------------- an All-at-once glide's inverse path (map mode 3, #1742) ----------------
+  // ---------------- an All-at-once glide's inverse path (map mode 3) ----------------
   // The inverse path of area shape s under an All-at-once glide's map (mode 3) at u: the plan of stages (a, b] in which
   // each active step k of the span (lo, b] stands for its homotopy at its own time t_k = HR.stepTime(stepT, k, u)
   // (Inverse.homBuilt: no ops at t_k = 0, the step itself at 1) and every step up to lo for itself; its inverse op list
