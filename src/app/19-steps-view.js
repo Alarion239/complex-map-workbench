@@ -977,8 +977,9 @@
   // rest). Through a step with an inverse plan, at t = 1 the glide's poles are plane b's: the key meets plane b's own.
   // Through one with none, plane b's key has no poles (svSheetKey falls back to the window), so the glide's poles fade
   // out by t = 1 (svPolesOn's weight, which an All-at-once span's key gives its own too), where the key meets plane b's
-  // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest)
-  function svSheetKeyAt(b, t, src = 0) {
+  // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest); given: the glide's poles at t
+  // to key with (svKeyShort's), in place of those its tracks or a seed step find
+  function svSheetKeyAt(b, t, src = 0, given = null) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
     const acc = svKeyAcc(b, src, k.win);
@@ -988,7 +989,7 @@
     // a cut. A glide's frames make no tracks; the frames that hold the glide for them do, svLinkHold. A glide through
     // entire maps alone has no poles: none, svGlideEntire)
     let P = svGlideEntire(b) ? { tr: [] } : svPoleTracks(b, k.win, src), at = null;
-    if (P.k <= SV_POLE_K) {
+    if (!given && P.k <= SV_POLE_K) {
       svPolesWatch();
       const L = src ? null : svPoleLast.get(b);
       if (L && L.sig === chainSig[b]) P = L;
@@ -996,7 +997,7 @@
     }
     const cz = C((k.win.x0 + k.win.x1) / 2, (k.win.y0 + k.win.y1) / 2), near = (p, q) => CX.abs(CX.sub(p, q)) < 1e-9 * (1 + CX.abs(p));
     const poles = (k.sing || []).filter((p) => !acc.some((q) => near(p, q)));
-    for (const p of svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
+    for (const p of given || svPolesOn(P, at, t, invPlan(src, b), true)) if (!acc.some((q) => near(p, q)) && !poles.some((q) => near(p, q) || svSamePole(p, q))) poles.push(p);
     poles.sort((p, q) => CX.abs(CX.sub(p, cz)) - CX.abs(CX.sub(q, cz)));
     // (the period: the glide map's at t, invHomPer, which meets plane b's as t -> 1; one point of each class modulo it,
     // as at rest)
@@ -1193,12 +1194,13 @@
   // whose step the carried meshes draw (no inverse plan, or All at once), while their programs link (svMeshLinking): a
   // glide or a play waits where it is, at the place of its last frame drawn (its start when it has drawn none) with its
   // clock still, judged at the place it was held for (A.held) until that place can be drawn, and then goes on from there
-  // in the time it had left; a scrub's frame is that of the plane before the thread. So no frame between the planes is
-  // the carried mesh's, one drawn without its tracks or the planes' plots in place of the meshes, and the first one drawn
-  // is the glide's own. After it svHoldB is plane b when the glide waits for the tracks, else 0. Each frame of such a
-  // wait makes the tracks for a frame's pole budget, so the wait ends within a bounded number of frames: a held play or
-  // glide asks for frame after frame, and where each takes past its deadline (a software renderer) no idle moment comes
-  // between them. Such a wait also starts the idle job (svPolesWatch), which makes plane b's tracks first (svPolesLeft).
+  // in the time it had left; a scrub's frame is the plane before the thread's while its key misses a pole of its tracks
+  // (svKeyShort). So no frame between the planes is the carried mesh's, one keyed short of its tracks or the planes'
+  // plots in place of the meshes, and the first one drawn is the glide's own. After it svHoldB is plane b when the glide
+  // waits for the tracks, else 0. Each frame of such a wait makes the tracks for a frame's pole budget, so the wait ends
+  // within a bounded number of frames: a held play or glide asks for frame after frame, and where each takes past its
+  // deadline (a software renderer) no idle moment comes between them. Such a wait also starts the idle job
+  // (svPolesWatch), which makes plane b's tracks first (svPolesLeft).
   // holds: whether a frame must wait (svHolds on the plane, svGlobeHolds on the globe)
   // -> the place to draw instead of the thread's, or null (draw the thread's)
   function svLinkHold(holds = svHolds) {
@@ -1728,10 +1730,10 @@
         probeMoving();
         if (svJump(pane, still)) { svHeldOn = null; svMotionDrawn(svMotion()); return; }
         // (a glide waiting for its programs (svLinkHold): held on plane z, that plane's frame as it is at rest (svRestAt:
-        // its plot, plane z's own colours whatever chain's programs draw it, which the carry core's frame at u = 0
-        // cannot draw while the chain links). Any other plane's frame at rest would stand in another chain's picture
-        // while this one links: a scrub held is drawn at the thread's place and a glide's or a play's frame where it
-        // waits, by the carry core, which draws nothing of another chain)
+        // its plot, plane z's own colours whatever chain's programs draw it, which the carry core's frame at u = 0 cannot
+        // draw while the chain links). Any other plane's frame at rest would stand in another chain's picture while this
+        // one links: a held scrub's frame is drawn at the thread's place (at the plane before while its key misses a
+        // pole, svKeyShort), a glide's or a play's where it waits, by the carry core)
         // (asks: the frames asked for before the hold's own ask, svRenderMoving's held-frame test)
         const asks = renderAsks, land = SV.surf === 'land', hold = land ? null : svLinkHold(SV.surf === 'sphere' && lGlobe() ? svGlobeHolds : svHolds);
         const at = hold == null ? -1 : Math.round(hold), onPlane = at >= 0 && Math.abs(hold - at) <= SV_REST_U;
@@ -1754,7 +1756,7 @@
           return;
         }
         SV.core = 'carry';
-        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play ? null : hold, asks);
+        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
     }

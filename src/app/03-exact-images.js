@@ -1049,11 +1049,11 @@
     // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
     // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, poles: !!svHoldB, exact: invPendN, t: now };
     invPendN = 0;
-    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
-    // when it starts, moves on a tile or ends)
-    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg)) updateLeds();
+    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, a REPT draw's cue, when it starts,
+    // moves on a tile or ends, and the steps view's wait for a glide's pole tracks (svHoldB), when it starts or ends: updateLeds)
+    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg) || !!svHoldB !== !!(was && was.poles)) updateLeds();
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)

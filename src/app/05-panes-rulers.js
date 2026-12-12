@@ -499,22 +499,23 @@
   function updateLeds() {
     const errStep = S.steps.findIndex((st, i) => st.on !== false && built[i] && built[i].error);
     const busy = jobsBusy();
-    // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
-    // until the frame that draws the final picture
-    const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
+    // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept), or held the steps view's glide for its
+    // pole tracks (paneGl's poles, svHoldB): its LED busy and its plot aria-busy until the frame that draws the final picture
+    const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null), poles = !!(paneGl.L && paneGl.L.poles);
     const pl = $('plotL');
-    if (pl) { if (rept('L')) pl.setAttribute('aria-busy', 'true'); else pl.removeAttribute('aria-busy'); }
-    setHairline(!!busy || !!rept('L'));
+    if (pl) { if (rept('L') || poles) pl.setAttribute('aria-busy', 'true'); else pl.removeAttribute('aria-busy'); }
+    setHairline(!!busy || !!rept('L') || poles);
     const errTip = errStep >= 0 ? `f${sub(errStep + 1)}: ${built[errStep].error}` : '';
     // without WebGL2 the plane cannot show its regions: its LED reports the failure (spec 5.14)
     if (!GLR.ok) { setLed('err', $t('WebGL2 is unavailable, so regions cannot be drawn')); return; }
     // (a pane whose last frame said why its plot has no value, glStatusNote's note, keeps saying it, as an error; one whose
     // frames stand in for a compiling program is busy from its first such frame; one whose exact picture is still drawing in
-    // tiles, a REPT draw, is busy with the cue's words; the left pane's colour plot still a quick stand-in while its program
-    // links, colourPending, is busy too; and its LED says so: the notes are canvas text, which a screen reader does not read)
+    // tiles, a REPT draw, is busy with the cue's words; the left pane held for a glide's pole tracks is busy finding them; its
+    // colour plot still a quick stand-in while its program links, colourPending, is busy too; and its LED says so: the notes
+    // are canvas text, which a screen reader does not read)
     const note = (side) => (paneGl[side] && paneGl[side].note) || '';
     const compTip = (side) => (compileBusy[side] ? $t('Compiling…') : !ledFramed ? $t('Starting…') : undefined);
-    const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
+    const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : poles ? ['busy', $t('Finding the poles for this glide…')] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
     // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
     // (its LED also reports a step that fails to build, and a frame's own error, a program that failed to compile: it holds as long as the pane says it)
     const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || '';

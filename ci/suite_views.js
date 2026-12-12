@@ -179,6 +179,7 @@ const VIEWS = {
   'sum_runout_cmd.js': steps(),
   'sum_terms_cmd.js': steps(),
   'steps_glide_linkhold_cmd.js': steps(),
+  'steps_glide_trackhold_cmd.js': steps(),
   'steps_linkhold_chain_cmd.js': steps(),
   'steps_sm_standin_cmd.js': steps(),
   'steps_pullback_speck_cmd.js': steps({ pin: true }),
