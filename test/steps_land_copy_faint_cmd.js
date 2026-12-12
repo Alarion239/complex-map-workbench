@@ -7,10 +7,12 @@
 // - u = U_FAINT at s SCALE: the copies are faint (carried.copyFaint, copyDepth 'none'); control: at u = U_FULL (alpha
 //   0.010) they are not, and their depth pass draws;
 // - at each view, u = 1/4 with the copies' alpha at 0.98 COPY_FAINT_ALPHA (glideFade): the frame is the frame with
-//   the copies drawn in full (GLR._lw.copyFaintAlpha 0) within FAINT_MAX levels a channel, no pixel over it;
+//   the copies drawn in full (GLR._lw.copyFaintAlpha 0 and copyCoarseAlpha 0: both passes, the full grid) within
+//   FAINT_MAX levels a channel, no pixel over it;
 // - at each view, the copies' alpha just under COPY_FAINT_ALPHA and just over it (glideFade, 0.98 and 1.02 of it): the
 //   two frames within SWITCH_MAX levels a channel, at most SWITCH_SHARE of the pixels over FAINT_MAX (crossing it,
-//   the depth pass and the full grid come back with alpha 4 % higher: no step a viewer sees);
+//   the depth pass comes back with alpha 4 % higher, on the same coarser grid up to COPY_COARSE_ALPHA,
+//   steps_land_copy_coarse_cmd: no step a viewer sees);
 // - u = U_FAINT at s SCALE, the frame redrawn TIMES times each way, interleaved: the median times faint and in full and
 //   their ratio, recorded (info.time) and not judged: a wall-clock ratio on a shared runner is noise near any bound.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -28,7 +30,7 @@ const FAINT_MAX = 2;                  // the faint frame's levels from the full 
 const SWITCH_MAX = 3;                 // the frames either side of COPY_FAINT_ALPHA, at most ⌊2.04⌋ + 1 levels apart
 const SWITCH_SHARE = 0.0005;          // an empirical guard: at most this share of their pixels over FAINT_MAX
 const TIMES = 5;                      // redraws timed each way
-const FAINT = { noCarryRf: true }, FULL = { noCarryRf: true, copyFaintAlpha: 0 };
+const FAINT = { noCarryRf: true }, FULL = { noCarryRf: true, copyFaintAlpha: 0, copyCoarseAlpha: 0 };
 const step = (type, params) => ({ type, params: params || {}, on: true });
 const STEPS = [step('root', { n: 2, cut: 180 }), step('log', { cut: 180, k: 0 })];
 // √ then log on the Landscape, Everywhere, Im heights, at scale px per unit, parked on plane 2, the view w x h
