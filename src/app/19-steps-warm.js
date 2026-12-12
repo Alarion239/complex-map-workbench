@@ -107,8 +107,17 @@
     if (!svMaskOn() || !GLR.inverseRequest || !svInvGlides().length) return [];
     const P = svPlanes(), j = svPlaneShown(P), areas = visibleAreas();
     if (svInvMaskLand()) return [{ mask: true, land: true, b: P[P.length - 1] }];
-    const drawn = (k) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
-    return drawn(P[j + 1]) || drawn(P[j - 1]) ? [{ mask: true }] : [];
+    return svMaskDrawnAt(P[j + 1], areas) || svMaskDrawnAt(P[j - 1], areas) ? [{ mask: true }] : [];
+  }
+  // whether plane k's frame draws the regions of an earlier plane by the regions' mask's program (not across a d/dz step)
+  const svMaskDrawnAt = (k, areas = visibleAreas()) => k != null && areas.some((x) => shapeStage(x) < k && !derivIn(shapeStage(x), k));
+  // whether the glide M of a press from rest lands on a plane whose frame draws the regions' mask, Inside regions on the flat plane:
+  // while that program links, its landing would wait for the rest of the link, so the press's wait counts it (svReady). G: the
+  // steps the wait is for (a Play's first step, whose landing is the last of them, forward): the landing is the last of G, else M's end
+  function svMaskLanding(M, G = null) {
+    if (!M || svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !GLR.inverseRequest || !GLR.inverseWarmup || !svMaskOn()) return false;
+    const P = svPlanes();
+    return svMaskDrawnAt(P[G && G.length && M.to >= M.from ? P.indexOf(G[G.length - 1]) : Math.round(M.to)]);
   }
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
   // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
@@ -161,26 +170,33 @@
   }
   // the inverse paths of plane b's carried colour at rest as svCarryExact draws it, and their programs' states (sts,
   // GLR.inverseState's arguments, with the rest's look: the slider's opacity, which picks the B class): {h, sts}; h null
-  // (the carried meshes draw it) when it has no inverse paths or its plan has a NEWT op, whose roots pass at rest (t = 1,
-  // svCarryExact's) this job leaves to the landing's frame. scope: as svInvFrame's
+  // (the carried meshes draw it) when it has no inverse paths, or its plan has a NEWT op for the scope not shown (scope
+  // set: its roots pass is the landing's, which costs 85 ms at the pane's size on a quiet page). nt: a path's plan has a
+  // NEWT op, whose roots pass runs at rest at t = 1 (svCarryExact's). scope: as svInvFrame's
   function svRestWarmFrame(b, scope) {
     const h = svInvPaths(b, null, 'flat', { r: null }, null, false, scope);
-    if (!h || h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'))) return { h: null, sts: [] };
+    const nt = !!h && h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'NEWT'));
+    if (!h || (nt && scope)) return { h: null, sts: [] };
     const carry = svCarryStyle(svT()), offView = !!scope && scope !== SV.scope;
-    return { h, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat', offView }, svInvArg(paneL, p, h.list[i], carry))) };
+    return { h, nt, sts: h.paths.map((p, i) => Object.assign({ viewKind: 'flat', offView }, svInvArg(paneL, p, h.list[i], carry))) };
   }
   // plane b's frame at rest drawn into a frame no pane shows (into: { open }), as svRenderMoving's colour layer draws
   // it on the flat plane: the carried colour by the inverse pass (f: svRestWarmFrame's) or else by the carried meshes,
-  // and the outlines over it. The left pane's count of pre-mapped draws (svCarryPre) is the screen frame's and stays as
-  // it was. inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's)
-  // -> whether the colour was drawn
+  // and the outlines over it. The meshes draw nothing where the scratch entries their frame makes would put the map
+  // cache over its budget (GLR.carryOver: the sweep would free them a second later, as svMeshWarm's). The left pane's
+  // count of pre-mapped draws (svCarryPre) is the screen frame's and stays as it was. A NEWT plan's frame (f.nt) is
+  // drawn as svCarryExact draws it, its roots pass at t = 1 on the pane's own size: that pass's first draw at the
+  // landing's size is what a landing would otherwise make (400 ms on lavapipe at 848 x 620), which a pass on svWarmPane's
+  // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
+  // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
+  // the colour was drawn
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
     try {
-      drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into) === 'drawn';
+      drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, b) === 'drawn';
       if (inverseOnly) return drawn;
-      if (!drawn) drawn = svCarryRegions(paneL, map, T, b, into, null);
+      if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
       if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
     } catch (e) {
       // (the landing's own frame draws it, and makes what this one did not)
@@ -197,7 +213,9 @@
   // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
   // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
   // programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to carry, a
-  // d/dz step). The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
+  // d/dz step), and with nothing drawn where the scratch entries the frame makes would put the map cache over its
+  // budget (GLR.carryOver): the sweep would free them a second after the draw, so the glide's first frame makes them.
+  // The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
@@ -211,6 +229,7 @@
     if (state !== 'ready') return state === 'pending' ? 'pending' : 'none';
     const key = `${chainSig[nSteps()]}|${SV.scope}|${T}|${S.dc}|${b}|${u}`, was = svMeshDrawn.get(key);
     if (was && was.length === got.length && was.every((p, i) => p === got[i])) return 'none';
+    if (GLR.carryOver && GLR.carryOver()) return 'none';
     const pre = svCarryPre, read = svCarryRead;
     let drawn = false;
     GLR.begin(paneL.pw, paneL.ph);
@@ -252,9 +271,15 @@
   }
   // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
   // each plane they land on that is still late (svInvLate)
-  function svInvCount(G) {
-    const inv = GLR.inverseWarmup(svInvList(G)), late = svInvLate.filter((k) => !G || G.includes(k)).length;
-    return late ? { done: inv.done, total: inv.total + late } : inv;
+  // M: the glide a press from rest starts: when it lands on a plane that draws the regions' mask (svMaskLanding), and that
+  // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
+  // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
+  // with nothing counted inside it, which the Play gate's ring shows as unknown (svGateFill) once it is all that is left
+  function svInvCount(G, M = null) {
+    const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
+    const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
+    const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
+    return late || mask ? { done: inv.done, total: inv.total + late + (landing ? mask : 0), mask } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
@@ -282,16 +307,33 @@
   // is committed (typingHold). A job whose programs still link is looked at again every SV_INV_WARM_AGAIN_MS for as long
   // as they take
   const SV_INV_WARM_AGAIN_MS = 250;
-  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a plane's frame at rest that no
-  // glide the jobs make ready lands on (land), and, for a wait for the glides through steps G (SV.gate.G, a step's press
-  // or a play's first), a job of a step outside G other than the regions' mask, which svInvList counts for any G
-  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  // a layer job for a glide job's place (svInvWarmNext's job.layer), queued after the glides' jobs, ahead of those a press
+  // waiting behind the gate puts off
+  function svLayerJob(job) {
+    const i = svInvJobs.findIndex((j) => j.u == null || j.scope || j.layer);
+    svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { layer: true, b: job.b, u: job.u });
+  }
+  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
+  // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
+  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask, which
+  // svInvList counts for any G
+  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   function svInvWarmNext() {
     if (!svInvJobs.length) { glideRevWarmed(); return; }
     const key = svInvWarmKey;
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
-      if (key !== svInvKey()) { svInvJobs = []; requestRender('L'); return; }
+      // (a chain that failed to compile: the jobs end, and the pane is drawn, which shows the error. Jobs of a key that is no
+      // longer svInvKey's (a stop across a plane's middle, another colour plane, chain or scope): dropped with no frame
+      // drawn, as a frame here could be a still Landscape frame's again inside the wait before its refinement
+      // (CARRY_STILL_MS). The new key's are queued (svPrestartInv) as a frame's svReady and glideRevRest would queue them:
+      // by svReady when the thread rests on a plane, its inverse glides are not all ready and nothing is flushing, and
+      // Inside regions at rest by glideRevRequeue; a thread parked between planes is looked at again by its first frame at
+      // rest on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is looked at in
+      // a later idle moment)
+      const failed = svReady(null, true).failed;
+      if (failed) { svInvJobs = []; requestRender('L'); return; }
+      if (key !== svInvKey()) { svInvJobs = []; svReady(null); glideRevRequeue(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
@@ -300,7 +342,7 @@
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j));
       if (at < 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
-      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => svInvJobs.splice(svInvJobs.indexOf(job), 1);
+      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (the regions' mask's program, on the surface shown: asked for until it has linked, as no pane's yet; then, the
       // scope shown's, asked for as a pane's, so its first draw is made at this quiet moment (scheduleWarm) and not in the
       // landing's frame, which would draw a stand-in until it was)
@@ -309,6 +351,22 @@
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
+        svInvWarmNext();
+        return;
+      }
+      // (the bands of the regions pulled back in a glide's frame, svStagedLayer's at its place, into a frame no pane shows:
+      // their programs asked for, the layer drawn again while one of them links; then the half-size pipelines that its
+      // programs and its frame's (svInvFrame's, asked for by its job) draw with, the bands' coarse masks and the half frames,
+      // built at this quiet moment (GLR.warmInverse), or at the next one, scheduleWarm, while the upsample links)
+      if (job.layer) {
+        const mark = GLR.useMark;
+        const r = glideRevWarmJob(() => svStagedLayer(paneL, { open: false, offView: false }, svBetween(svPlanes().indexOf(job.b) - 1 + job.u)));
+        if (r === 'pending') { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
+        GLR.wantHalfSince(mark);
+        if (GLR.warmInverse(true)) requestRender('L');
+        if (GLR.inverseColdWaiting) scheduleWarm(0);
+        done();
+        if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
         svInvWarmNext();
         return;
       }
@@ -326,11 +384,13 @@
       let next = 0;
       if (!f) {
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
-        // they have linked, then the frame drawn once for its key and those programs)
+        // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
+        // pass's, svStagedLayer's: a layer job for them once the frame is done)
         const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u)) : 'none';
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
           done();
+          if (!globe && !job.scope) svLayerJob(job);
           if (m === 'drawn' && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; svInvWarmNext(); }); return; }
         }
       } else if (!job.asked) { GLR.inverseWarmup(f.sts, { start: true }); job.asked = true; }
@@ -344,7 +404,12 @@
           if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
             const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
+            const mark = GLR.useMark;
             try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
+            // (the scope shown's programs it drew then ask for their half-size pipelines, which the glide's half frames
+            // draw with: built by a layer job, which draws the pulled-back regions' bands, so the first glide's frames do
+            // not refuse them; queued after the glides' jobs, ahead of those a press waiting behind the gate puts off)
+            if (drawn && !job.scope) { GLR.wantHalfSince(mark); svLayerJob(job); }
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
@@ -362,4 +427,41 @@
     const k0 = Math.max(0, Math.floor(Math.min(x0, x1) + SV_REST_U)), k1 = Math.min(P.length - 1, Math.ceil(Math.max(x0, x1) - SV_REST_U));
     for (let k = k0 + 1; k <= k1; k++) out.push(P[k]);
     return out;
+  }
+  // ---------------- the Landscape's glide frame at rest (#3268) ----------------
+  // The Landscape's carried surface drawn once at rest, as the plane's glides are made ready above: a Landscape glide's
+  // first moved frame draws the carry's programs in states no frame at rest draws (its patches, far rings and copies'
+  // passes), and a renderer that makes a draw's machine code at its first use (llvmpipe) holds the first such frame
+  // 0.6-2.4 s for them. Once the Landscape has drawn a picture at rest (render3D.box) and the carry's programs have linked
+  // (svPrestart's prestartNames, one an idle moment where links are not parallel), an idle moment draws the frame of the
+  // glide a press would start from the thread's plane (to the next plane; All at once, to the last; from the last, back)
+  // at SV_WARM_LAND_U of its way, where the copies fade in: render3D's warm frame, on a grid of SV_WARM_LAND_CELLS a side
+  // (the machine code does not depend on the grid's size), into the GL canvas, which no pane shows, never copied to a pane;
+  // its commands sent (GLR.gpuDone's flush), never waited on. GLR.drawLandWarm draws it on grids of its own, so the rest
+  // frame's grids, refinement and records stay as they are, and what render3D sets for the screen is put back after it:
+  // the camera's fit (cam's and its tweens' distance, CAM3's) and render3D.linear. Not while the pane draws a stand-in
+  // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
+  const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
+  // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
+  // carried colour (svWarmCarry) and the Landscape's glide frame (svWarmLand)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); };
+  let svWarmLandSig = null;
+  const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
+  function svWarmLand(n, t0) {
+    if (SV.surf !== 'land' || svWarmLandSig === svWarmLandKey() || n > SV_WARM_TRIES || !GLR.ok || svPlanes().length < 2) return;
+    svWarmWhenIdle(svWarmLand, n, t0, () => {
+      if (SV.surf !== 'land' || !lLand() || !render3D.box || render3D.standIn || !paneL || svMoving()) return false;
+      if (!GLR.linked(['landCarryTF', 'landCarry'], { mode: 1 }) || !GLR.linked(['landCarryNrm', 'landCullTiles', 'landCullFlags'])) return false;
+      const last = svPlanes().length - 1, from = Math.round(SV.g.x), to = homAll() ? (from < last ? last : 0) : from < last ? from + 1 : from - 1;
+      const g = svBetween(Math.min(from, to) + SV_WARM_LAND_U * Math.abs(to - from), svSpanOf(from, to));
+      const fit = [cam.dist, CAM3.dist, render3D.linear, camTweens.map((tw) => [tw.from.dist, tw.to.dist])];
+      let info = null;
+      try { info = render3D(paneL, svLandCopies(g, svLandCarryNow(g)), SV_WARM_LAND_CELLS); } catch (e) { info = null; }
+      [cam.dist, CAM3.dist, render3D.linear] = fit;
+      camTweens.forEach((tw, i) => { if (fit[3][i]) [tw.from.dist, tw.to.dist] = fit[3][i]; });
+      if (!info) return false;
+      if (GLR.gpuDone) GLR.gpuDone();
+      svWarmLandSig = svWarmLandKey();
+      return true;
+    });
   }

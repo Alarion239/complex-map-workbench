@@ -7,7 +7,7 @@
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) return false;
       shadowUniforms(gl);
-      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer, #1739)
+      // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
       GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
@@ -41,13 +41,18 @@
         scratchBytes = 0;
         reptAccs.clear(); ctxGen++;
         lands.clear(); lastLand = landS = null;
+        // (the Landscape's carried grids, the box's, the pole and far patches' and the copies': their textures are the
+        // lost context's, so the next carried frame makes them again)
+        landC = null; landPP.length = 0; landCopies.length = 0;
         // (the refinement's programs are warmed again one per frame, and its read-back buffer is gone)
         rfWarmAll = false; rfWarmT = -1e9; rfWarmTex = null; rdBuf = null;
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null;
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = null;
         ok = true; lost = false;
+        // (the copies' cull holds textures of the lost context too: cullLost forgets them)
+        cullLost();
         prestart(PRESTART_2D);
         if (api.onRestore) api.onRestore();
       });
@@ -59,6 +64,7 @@
   // a new frame of pw x ph device px, cleared to clear (rgba 0-1; transparent by default). keep: it goes on with the
   // status of the frame before it (frameStatus), for a pane drawn in several frames: it reports what each waited for
   function begin(pw, ph, clear, keep) {
+    if (carryNow.size) { carryLast = carryNow; carryNow = new Set(); }
     distOf = null;   // (a band's kept walk is its own frame's: drawInverse's st.dist)
     if (canvas.width < pw || canvas.height < ph) {
       canvas.width = Math.max(canvas.width, Math.ceil(pw));
@@ -82,7 +88,7 @@
     gl.clearDepth(1);
     gl.depthMask(true);
     // (a frame writes every channel: a write mask ends with the frame it was set in)
-    if (!maskRGB || !maskA) { maskRGB = maskA = true; gl.colorMask(true, true, true, true); }
+    if (!maskRGB || !maskA) { maskRGB = maskA = true; colorMask(true, true, true, true); }
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     resetState();
   }
@@ -94,7 +100,7 @@
     frameErr = ''; framePending = false; frameRefining = false; frameCompiling = false; invAltUsed = false; frameOver = 0; invFrame++;
     gl.viewport(x, y, w, h);
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x, y, w, h);
+    setScissor(x, y, w, h);
     if (clear !== false) {
       const c = clear || [0, 0, 0, 0];
       gl.clearColor(c[0], c[1], c[2], c[3]);
@@ -114,7 +120,7 @@
   }
   // a promise that settles once the GPU has finished every command issued so far: a fence polled between tasks,
   // never waited on (SPEC 10.6: the export reads its rasters back only then, so a readback does not hold the main
-  // thread while the GPU finishes 300 dpi passes; P3 review). Settles anyway after maxMs or on a lost context.
+  // thread while the GPU finishes 300 dpi passes). Settles anyway after maxMs or on a lost context.
   // (a hidden page runs timers about once a second: a video made there polls through a message channel instead)
   const laterQ = [], laterCh = typeof MessageChannel !== 'undefined' ? new MessageChannel() : null;
   if (laterCh) laterCh.port1.onmessage = () => { const f = laterQ.shift(); if (f) f(); };
@@ -336,8 +342,13 @@
   // carryHeld: the Play gate is waiting (carryHold): its wait is not a rest, so the keep time does not run, and counts from
   // the moment the gate opens
   let CARRY_TMP_MS = 30000, carryTmpT = 0, carryHeld = false;
+  // the carried entries drawn by the frame being drawn (carryNow) and by the last frame that drew any (carryLast, begin
+  // takes them over); carryNeed: the bytes of carryLast's entries that tmpAll does not hold (the sweep or an edit freed
+  // them), which a carried frame drawn now makes again, at most one frame's
+  let carryNow = new Set(), carryLast = new Set();
+  const carryNeed = () => [...carryLast].reduce((n, e) => (tmpAll.has(e) ? n : n + e.bytes), 0);
   function freeStaleTmp(now, need = 0) {
-    const pressed = cacheBytes + need > CACHE_BYTES;
+    const pressed = cacheOver(need);
     for (const e of [...tmpAll]) {
       if (e.carry && !pressed ? !carryHeld && now - carryTmpT > CARRY_TMP_MS : now - e.t > 1000) freeTmp(e);
     }
@@ -377,15 +388,15 @@
   // set, the pane's own), or once with no rects; then the scissor is put back
   function scissored(rects, draw) {
     if (!rects) { draw(); return; }
-    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? gl.getParameter(gl.SCISSOR_BOX) : null;
+    const scOn = gl.isEnabled(gl.SCISSOR_TEST), prevSc = scOn ? scissorBox() : null;
     for (const sc of rects) {
       let x0 = vpX + sc[0], y0 = vpY + sc[1], x1 = x0 + sc[2], y1 = y0 + sc[3];
       if (prevSc) { x0 = Math.max(x0, prevSc[0]); y0 = Math.max(y0, prevSc[1]); x1 = Math.min(x1, prevSc[0] + prevSc[2]); y1 = Math.min(y1, prevSc[1] + prevSc[3]); }
       if (x1 <= x0 || y1 <= y0) continue;
-      gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      gl.enable(gl.SCISSOR_TEST); setScissor(x0, y0, x1 - x0, y1 - y0);
       draw();
     }
-    if (scOn) gl.scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
+    if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST);
   }
   // the end of draws sharing one depth (drawRegionCarry's st.depth 'first' .. 'last', or one that failed before its last)
   // (a layer of carryLayers keeps its depth: the next layer reads it)
@@ -406,28 +417,56 @@
   let peelSeen = 0, peelQ = null;
   let peelOn = 0;   // the 1-based layer being drawn, 0 outside carryLayers
   let peelRes = false;   // carryLayers' own resolve pass is being drawn (resMin): the draws' shares apply to it as to the layers
-  // (the frames carryLayers composited and the last one's layers; the tests read them: carryLayerFrames, carryLayerState)
-  let layerFrames = 0, layerN = 0;
-  // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_STEP levels rather than 1, the
-  // fronts past them left to the farthest drawn (at opacity 0.85, 2 layers, not 3: the third's at most 0.15² of the pixel,
-  // 5.7 levels). The frames at rest after one fade the layers it left out in over PEEL_FADE_MS from 0, so the first is
-  // the moving frame's picture (peelCut: the last layered frame left some out; peelFadeT: when the fade began, 0 none).
+  // (the frames carryLayers composited, the last one's layers and whether it moved; the tests read them: carryLayerFrames,
+  // carryLayerState)
+  let layerFrames = 0, layerN = 0, layerMoved = false;
+  // a moving frame's layers (carryLayers' moving): those whose weight can reach PEEL_MOVE levels, the fronts past them
+  // left to the farthest drawn (at opacity 0.85, 1 layer: the second's at most 0.15 of the pixel, 38 levels; one layer is
+  // the first layer the frame at rest peels, composited opaque, in the order the resolve gives where sheets tie). The first
+  // moving frame after one that showed more layers fades the next layer out over PEEL_FADE_MS (peelOutT: when that fade
+  // began, 0 none), so the press does not pop, and a motion whose end is known fades it back in before it arrives (carryLayers'
+  // left), so the frame at rest, the exact pass's or the layers', does not pop either; the frames at rest after one fade the
+  // layers past m in over PEEL_FADE_MS from the last moving frame's own picture, so neither an arrival nor a motion let
+  // go mid-fade pops (peelCut: the last layered frame left some out; peelFadeT: the fade's start, 0 none; peelW0: its w).
   // Only the caller that says whether its frame moves (the steps view's) keeps this state, by the app's frames
   // (carryPeelFrames, once before each draw of the left pane): a frame after one that drew no such layers ends the cut
-  // and the fade (peelFrame: the frames counted; peelKeptAt: the last that drew them), so neither outlives the glide's
+  // and the fades (peelFrame: the frames counted; peelKeptAt: the last that drew them), so none outlives the glide's
   // frames, while a frame's own later begins (its half-resolution layer, outlines) leave them be.
-  // peelMoving and peelFadeMs, a test hook's (carryPeelMoving; undefined keeps either): true peels every frame as a
-  // moving one, false none, null as it moves; the fade's ms (null: PEEL_FADE_MS)
-  const PEEL_STEP = 6, PEEL_FADE_MS = 200;
-  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelFrame = 0, peelKeptAt = -1;
-  function carryPeelMoving(on, fadeMs) {
+  // peelMoving, peelFadeMs and peelClock, a test hook's (carryPeelMoving; undefined keeps each): true peels every frame
+  // as a moving one, false none, null as it moves; the fades' ms (null: PEEL_FADE_MS); a fixed clock's ms a frame (the
+  // glide's, __cmwSteps({ clock })), which the fades then advance by at each frame (peelNow), 0: by time
+  const PEEL_MOVE = 40, PEEL_FADE_MS = 200;
+  let peelMoving = null, peelFadeMs = PEEL_FADE_MS, peelCut = false, peelFadeT = 0, peelOutT = 0, peelFrame = 0, peelKeptAt = -1;
+  let peelClock = 0, peelNow = 1, peelW0 = 0;
+  function carryPeelMoving(on, fadeMs, clock) {
     if (on !== undefined) peelMoving = on == null ? null : !!on;
     if (fadeMs !== undefined) peelFadeMs = fadeMs == null ? PEEL_FADE_MS : fadeMs;
+    if (clock !== undefined) peelClock = clock > 0 ? clock : 0;
   }
-  // the last layered frame's layers (n) and whether those a moving frame left out are still fading in (fading: the caller
-  // asks for another frame)
-  const carryLayerState = () => ({ n: layerN, fading: peelFadeT > 0 });
-  function carryPeelFrames() { peelFrame++; if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = 0; } }
+  // the last layered frame's layers (n: 1 for the front layer alone), whether it moved and whether a fade is under way
+  // (fading: the caller asks for another frame); seen: the layers the occlusion queries last found drawn, asked: whether
+  // a frame's queries wait to be read (the tests read them)
+  const carryLayerState = () => ({ n: layerN, moved: layerMoved, fading: peelFadeT > 0 || peelOutT > 0, seen: peelSeen, asked: !!peelQ });
+  // the peel state, the layers the screen's frames have seen drawn and their pending occlusion queries, and the last
+  // layered frame's record, the screen's: carryPeelSave() -> a copy, the queries taken from the frames that follow (they
+  // count their own, from no layer seen), and carryPeelRestore(copy) puts it all back, deleting the queries those frames
+  // left; when the context was lost and restored in between (ctxGen), the screen's queries belong to the lost one and
+  // would never answer, so the screen counts its layers again from none seen. Frames drawn off-screen as moving or resting ones (the steps view's frames drawn ahead, its render-ahead probe
+  // and an export's, svOffscreen) are drawn between the two, so the screen's next frame goes on from its own last one
+  function carryPeelSave() {
+    const k = { peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved, peelSeen, peelQ, gen: ctxGen };
+    peelSeen = 0; peelQ = null;
+    return k;
+  }
+  function carryPeelRestore(k) {
+    if (peelQ) peelQ.forEach((q) => gl.deleteQuery(q));
+    ({ peelCut, peelFadeT, peelOutT, peelW0, peelKeptAt, layerFrames, layerN, layerMoved } = k);
+    if (k.gen === ctxGen) ({ peelSeen, peelQ } = k); else { peelSeen = 0; peelQ = null; }
+  }
+  function carryPeelFrames() {
+    peelFrame++; peelNow += peelClock;
+    if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }
+  }
   let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
@@ -550,11 +589,11 @@
       gl.activeTexture(gl.TEXTURE0 + KMIN_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[0]);
       gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D, T.dep[1]);
       gl.activeTexture(gl.TEXTURE0 + KPOS_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
-      gl.colorMask(!!resOrd, !!resOrd, false, false);
+      colorMask(!!resOrd, !!resOrd, false, false);
       if (resOrd) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       resOn = 1;
       return draw();
-    } finally { resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    } finally { resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
   }
   // the program and targets of carryLayers at opacity alpha made ahead (the idle job), so the first layered frame of a glide
   // creates nothing
@@ -573,28 +612,38 @@
   // about the front group's key alone: a second group of tied sheets behind it (z³ + z⁶'s outer ring of three) peels by
   // the key's own order)
   // moving: whether the frame moves (the steps view's), null for a caller that keeps no peel state (the colour stand-in's,
-  // drawn as at rest)
+  // drawn as at rest); left: the ms before the motion comes to rest (Infinity: not known), over whose last PEEL_FADE_MS a
+  // moving frame fades layer m + 1 back in, so it arrives with the frame at rest's picture to within the third layer
   /** @param {number | { n: number, w: number, tau: number }} [ord] */
-  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null) {
+  function carryLayers(alpha, draw, band = null, ord = 0, noCompile = false, moving = null, left = Infinity) {
     if (!ok || peelBad || peelOn || resOn) return null;
     let n = Math.min(PEEL_MAX, invK(alpha));
     if (n < 2) return null;
-    // (m: the layers a moving frame peels, at least 2, as the frame at rest's peelSeen clamp has it, so that m < n cuts
-    // a layer a moving frame does peel; the rest faded in after one: weight w, 0 to 1)
-    const m = Math.max(2, Math.min(n, invK(alpha, PEEL_STEP))), t = performance.now();
-    let w = 1;
+    // (m: the layers a moving frame shows; the composite is mix(base, comp(n), w), w 0 to 1, base comp(m) in motion:
+    // layer m + 1 faded out at the press or in at the arrival; at rest the last moving frame's, comp(m + 1) by w0)
+    const m = Math.min(n, invK(alpha, PEEL_MOVE)), t = peelClock ? peelNow : performance.now();
+    // (w0: the base's share of comp(m + 1), the last moving frame's w at rest, 0 in motion)
+    let w = 1, w0 = 0;
     if (moving !== null) {
       const mov = peelMoving ?? moving;
       peelKeptAt = peelFrame;
-      if (mov) { peelCut = m < n; n = m; peelFadeT = 0; } else if (peelCut) { peelCut = false; peelFadeT = t; }
-      w = mov || !peelFadeT ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs);
-      if (w >= 1) peelFadeT = 0;
+      if (mov && m < n) {
+        if (!peelCut) peelOutT = t;
+        peelCut = true; peelFadeT = 0;
+        const out = peelOutT && peelFadeMs > 0 ? 1 - (t - peelOutT) / peelFadeMs : 0;
+        if (out <= 0) peelOutT = 0;
+        w = Math.min(1, Math.max(0, out, peelFadeMs > 0 ? 2 - (2 * left) / peelFadeMs : 0));
+        peelW0 = w;
+        n = w > 0 ? m + 1 : m;
+      } else if (!mov && peelCut) { peelCut = false; peelFadeT = t; peelOutT = 0; }
+      if (!mov) { w = !peelFadeT || !(peelFadeMs > 0) ? 1 : Math.min(1, (t - peelFadeT) / peelFadeMs); w0 = peelW0; }
+      if (!mov && w >= 1) peelFadeT = 0;
     }
     if (peelQ && peelQ.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) {
       peelSeen = peelQ.reduce((m, q, j) => (gl.getQueryParameter(q, gl.QUERY_RESULT) ? j + 1 : m), 0);
       peelQ.forEach((q) => gl.deleteQuery(q)); peelQ = null;
     }
-    if (peelSeen) n = Math.max(2, Math.min(n, peelSeen + 1));
+    if (peelSeen && n > 1) n = Math.max(2, Math.min(n, peelSeen + 1));
     const Q = noCompile ? programLinked('carryLayers') : program('carryLayers'), T = Q ? peelTarget(n) : null;
     if (!T) return null;
     let done = true, nq = null;
@@ -604,7 +653,7 @@
       if (done) { resOn = 2; resBind(T); }
     } else { resOrd = 0; resKeep = [0, 0]; }
     // (the layers hold alpha: the frame's write mask does not apply to them)
-    gl.colorMask(true, true, true, true);
+    colorMask(true, true, true, true);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo);
     try {
       for (let j = 0; j < n && done; j++) {
@@ -618,15 +667,15 @@
         done = draw();
         if (q) { gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE); (nq || (nq = [])).push(q); }
       }
-    } finally { peelOn = 0; resOn = 0; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    } finally { peelOn = 0; resOn = 0; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (nq && !peelQ) peelQ = nq; else if (nq) nq.forEach((q) => gl.deleteQuery(q));
     if (!done) return false;
-    layerFrames++; layerN = n;
+    layerFrames++; layerN = n; layerMoved = moving !== null && !!(peelMoving ?? moving);
     use(Q);
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.activeTexture(gl.TEXTURE0 + PEEL_UNIT); gl.bindTexture(gl.TEXTURE_2D_ARRAY, T.col);
-    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, m)); u1f(Q, 'uW', w);
+    u1i(Q, 'uL', PEEL_UNIT); u1i(Q, 'uN', n); u1f(Q, 'uA', alpha); u1i(Q, 'uM', Math.min(n, w0 >= 1 ? m + 1 : m)); u1f(Q, 'uSettle', w); u1f(Q, 'uW0', w0 > 0 && w0 < 1 ? w0 : 0);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -666,17 +715,20 @@
   }
   function prestartCarry(peel) { return prestartNames(carryNames(peel), [1]); }
   // the programs a frame of map draws its carried colour with at full quality (carryPrep's for a glide's meshes, under
-  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a chain with
-  // a cut, the fill's (carryNames); without it, the plain program or, with a cut, the sheet program and its mask. On the
-  // globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk, cz: their variants as carryPrep names them
-  // (st.peel's, which write the sheet key; the Cauchy style's, whose masks are the others')
+  // the sheet key): with the map cache (rtOK), its places' program (tfRegion), the cached program and, for a cut the
+  // map's mode has (carryPrep's kinds: none at rest), the fill's (carryNames); without it, the plain program or, with a
+  // cut, the sheet program and its mask. On the globe (globe: {id}, plane s the colour plane), drawCarriedGlobe's. pk,
+  // cz: their variants as carryPrep names them (st.peel's, which write the sheet key; the Cauchy style's, whose masks
+  // are the others')
   function carryProgs(map, globe, pk = false, cz = false) {
     if (globe) return [globe.id ? 'carryGId' : 'carryG'];
     const m = map || {}, kinds = m.mode === 1 || m.mode === 3 ? carryKinds() : [];
     const cuts = kinds.some((c) => c && (c.clip || c.h === 'sheet')), clip = cuts && kinds.some((c) => c && c.clip) && clipIn(kinds, m);
-    if (rtOK && !isIdent(m)) return carryNames(pk, cz, m).concat(['tfRegion']);
-    const named = !cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm'];
-    return named.map((n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : '')));
+    const N = (n) => (/m$/.test(n) ? (pk ? n.slice(0, -1) + 'Pm' : n) : (pk ? n + 'P' : n) + (cz ? 'Z' : ''));
+    if (rtOK && !isIdent(m)) {
+      return (cuts ? carryNames(pk, cz, m) : [N(noCutProg('regionKC', false))]).concat(['tfRegion']);
+    }
+    return (!cuts ? [noCutProg('regionK', false)] : clip ? ['regionKSclip'] : ['regionKS', 'regionKSm']).map(N);
   }
   // the state of the programs a carried frame of map draws its meshes with (carryProgs; o: {peel, carry: the frame's carry
   // style, whose Cauchy data picks those variants, layers: carryLayers' own program too, got: an array that takes each
@@ -701,11 +753,11 @@
   // (carryProgs) is linked for this chain and map mode, not an earlier version's or the start's that program() stands
   // in with; 'error' when one cannot link; else 'pending'. Asking starts the programs not yet started, as a draw does,
   // and a frame that waits on them is drawn again when they land (as program() has it); a renderer that links at once
-  // has them linked here
-  function carryState(map, globe) {
+  // has them linked here. carry: the frame's carry style, whose Cauchy data picks those variants (carryPrep's)
+  function carryState(map, globe, carry = null) {
     if (!ok || lost || !cur.info) return 'error';
     let state = 'ready';
-    for (const name of carryProgs(map, globe)) {
+    for (const name of carryProgs(map, globe, false, carryCauchyOn(carry))) {
       if (!DEFS[name] || getProg(name, cur, true, map)) continue;
       const e = progs.get(progId(name, cur, map));
       if (e && e.state === 'error') return 'error';
@@ -715,8 +767,8 @@
     }
     return state;
   }
-  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes' and the pre-mapped mesh's, both map modes, started
-  // as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
+  // whether a carried program of the Cauchy style (CARRY_CAUCHY: the meshes', both map modes, and the pre-mapped mesh's, map mode
+  // 0, started as the style is chosen) is still linking for the current chain: a glide waits on its first plane for them (svLinkHold),
   // as for its inverse program, since no other program draws the Cauchy integral past z
   function carryCauchyLinking() {
     if (!ok || lost || sideMode || !cur.info) return false;
@@ -758,6 +810,7 @@
     let e = cache ? cached(res, true, L, st.map, null) : null;
     if (e === PENDING) e = null;
     if (e) { e.carry = true; carryTmpT = performance.now(); }
+    if (e) carryNow.add(e);
     let P = e ? program(N(noCutProg('regionKC', cuts)), st.map) : null;
     // (the fill's places from its point pass, fillPoints: the chain once per point of a torn sub-triangle. The fill never
     // evaluates them itself, so its frames are the point pass's whatever the compiler does with either program; while
@@ -828,9 +881,9 @@
       if (!clip && !(mask && k && !carryProbe.noMask)) { if (pass === 0) { set(sheet); scissored(st.scissors, drawAll); } return; }
       if (clip) { passOf(sheet, pass); scissored(st.scissors, drawAll); return; }
       passOf(mask, pass);
-      gl.colorMask(false, false, false, false);
+      colorMask(false, false, false, false);
       scissored(st.scissors, drawAll);
-      gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+      colorMask(maskRGB, maskRGB, maskRGB, maskA);
       passOf(sheet, pass);
       gl.depthFunc(gl.EQUAL);
       scissored(st.scissors, drawAll);
@@ -849,12 +902,16 @@
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
-  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side} (side 1 the whole plane's mesh, -1
-  // the ring's), or null
+  // draw's share of the plane in the layers (uKBandOwn.y, its window the key's): {r, side, inset, disc} (side 1 the whole
+  // plane's mesh, -1 the ring's; inset [x, y], the share box's inset from the key's window, none: 0; disc {i, r}, the disc
+  // about the key's point i left out of the whole plane's share, none: null), or null. A disc about a point past the
+  // key's first KEY_SING_N, which the program does not hold, is no share at all
+  const KEY_SING_N = 4;
   function keyUniforms(Q, k, own = null) {
     u1i(Q, 'uKeyOn', k ? 1 : 0);
     u1i(Q, 'uPeelOn', k && peelOn ? (peelOn > 1 ? 1 : 2) : 0); u1i(Q, 'uPeelD', PEEL_UNIT);
-    const o = k && (peelOn || peelRes) && own ? own : null;
+    const sing = k ? (k.sing || []).slice(0, KEY_SING_N) : [], disc = own && own.disc;
+    const o = k && (peelOn || peelRes) && own && (!disc || disc.i < sing.length) ? own : null;
     // (uKBandOwn: the key's band, the draw's share, and a glide's keep band and orbit tolerance (resKeep), one vector,
     // as the chain's uniform slots are counted)
     u4f(Q, 'uKBandOwn', resBand, o ? o.side * o.r : 0, resKeep[0], resKeep[1]);
@@ -862,12 +919,12 @@
     u2i(Q, 'uKRes', k ? resOn : 0, k && resOn === 2 ? resOrd : 0); u1i(Q, 'uKMin', KMIN_UNIT);
     u1i(Q, 'uKPos', KPOS_UNIT);
     if (!k) return;
-    const w = k.win, sing = (k.sing || []).slice(0, 4), sv = new Float32Array(12);
+    const w = k.win, sv = new Float32Array(3 * KEY_SING_N), inset = o && o.inset || [0, 0];
     sing.forEach((p, i) => { sv[3 * i] = p.re; sv[3 * i + 1] = p.im; sv[3 * i + 2] = p.w === undefined ? 1 : p.w; });
-    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u2f(Q, 'uKR', k.R, k.rs);
+    u4f(Q, 'uKWin', w.x0, w.y0, w.x1, w.y1); u4f(Q, 'uKR', k.R, k.rs, inset[0], inset[1]);
     if (Q.loc.uKSing) gl.uniform3fv(Q.loc.uKSing, sv);
     u1i(Q, 'uKSingN', sing.length);
-    u2f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0);
+    u4f(Q, 'uKSingT', k.per ? k.per.re : 0, k.per ? k.per.im : 0, o && disc ? disc.i : 0, o && disc ? disc.r : 0);
   }
   // a carried-colour draw under the sheet key k (none: the draw order). depth: 'only' (default) a depth of its own;
   // 'first', 'mid', 'last' draws sharing one depth, so the key orders the points of all of them: the first clears it,
@@ -921,7 +978,7 @@
   }
   // st: {map, view, dpr, M, width (device px), color, alpha, casing:{color, alpha, width}, fade, cacheKey, sphere,
   //      floor, sync, dash:[on, off] (CSS px, 2D only; the casing stays solid), arc:{key, data}, cpu}
-  // cpu (2D and the globe, not the floor): () => the map's CPU twin, which evaluates the stand-in while the chain's
+  // cpu (2D, the globe and the Landscape's floor): () => the map's CPU twin, which evaluates the stand-in while the chain's
   // first version links (stand)
   // arc.data: per segment (in createLines order) the arc length of the mapped curve at the segment start and the
   // segment's length, in plane units (the dash phase follows the curve across pieces and segments).
@@ -936,7 +993,7 @@
       if (pend) e = null;
       const nameOf = () => (flo ? (ident ? 'lineF' : e ? 'lineFC' : 'lineFM') : sph ? (e ? 'lineSC' : 'lineS') : (ident ? 'line0' : e ? 'lineC' : 'line'));
       let P = pend ? readyProg(nameOf(), st.map, 'tfLine') : program(nameOf(), st.map);
-      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? 'tfLine' : nameOf(), flo ? null : st.cpu))) P = program(nameOf(), st.map);
+      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? 'tfLine' : nameOf(), st.cpu))) P = program(nameOf(), st.map);
       if (!P) return;
       use(P, st.map);
       if (e) bindCache(P, e);
@@ -975,7 +1032,11 @@
         u3(P, 'uColor', col3(color, [0, 0, 0]));
         u1f(P, 'uAlpha', alpha ?? 1);
         u2f(P, 'uDash', d ? d[0] * dpr : 0, d ? d[1] * dpr : 0);
-        gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (test/steps_line_index_cmd.js) api._lineArrays: the same triangles drawn without the template's index
+        if (api._lineArrays) { gl.drawArraysInstanced(gl.TRIANGLES, 0, count, res.n); return; }
+        // TEST-HOOK
+        gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0, res.n);
       };
       const cs = st.casing;
       if (cs && cs.width > 0 && (cs.alpha ?? 1) > 0) pass(cs.width, cs.color || [1, 1, 1], cs.alpha ?? 1, null);
@@ -1177,18 +1238,18 @@
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
   function writeMask(rgb, a) {
     const was = [maskRGB, maskA];
-    if (ok) { maskRGB = !!rgb; maskA = !!a; gl.colorMask(maskRGB, maskRGB, maskRGB, maskA); }
+    if (ok) { maskRGB = !!rgb; maskA = !!a; colorMask(maskRGB, maskRGB, maskRGB, maskA); }
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
   // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
   function clearRGB(rgb) {
     if (!ok) return;
-    gl.colorMask(true, true, true, false);
+    colorMask(true, true, true, false);
     gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
-    gl.colorMask(maskRGB, maskRGB, maskRGB, maskA);
+    colorMask(maskRGB, maskRGB, maskRGB, maskA);
   }
   // the frame's colour kept only where its alpha is: each pixel's colour times its alpha, the alpha as it is (a mask
   // the regions wrote before the colour was drawn over it). False while its program links (probe: only ask)

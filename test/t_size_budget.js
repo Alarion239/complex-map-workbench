@@ -18,8 +18,8 @@ const { Linter, ESLint } = require('eslint');
 // integration head when growth past an entry became an error (max-lines' count)
 const RESET = {
   'src/glsl.js': 2847,
-  'src/app/19-steps-view.js': 2581,
-  'src/inverse.js': 1737,
+  'src/app/19-steps-view.js': 2579,
+  'src/inverse.js': 1735,
 };
 
 const ROOT = path.join(__dirname, '..');
@@ -61,7 +61,7 @@ const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encodin
   let bad = 0, n = 0;
   const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
 
-  // the rules on made-up bases (B: the budget, R: RESET)
+  // the rules on made-up bases (B: the budget, R: RESET); the real table is judged against the real bases below
   const B = (g, s) => ({ 'src/glsl.js': g, 'src/app/19-steps-view.js': s });
   const R = B(2855, 2864);
   check('judge: the reset PR (a base before RESET) may raise an entry to its RESET number', judge(B(2855, 2864), B(2150, 2887), R, null).length === 0);

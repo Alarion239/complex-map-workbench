@@ -4,7 +4,7 @@
 // frames it shows, the main thread's time in each frame and the GPU's, and the GL calls a frame makes.
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
-//                            [--until EXPR] [--read EXPR] [--prof] [--label L] [--out FILE]
+//                            [--until EXPR] [--read EXPR] [--prof] [--scale F] [--label L] [--out FILE]
 //   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--half MS] [--shots DIR] [--dist DIR | --url URL]
 //                            [--scenes ...] [--dpr N] [--setup EXPR] [--label L] [--out FILE]
 //
@@ -23,12 +23,16 @@
 //              glides should find ready ("__cmwSteps().ready.ready")
 // --read EXPR  a page expression read after each scene's glides, kept as probe.read (e.g. "GLR.bandWalks")
 // --prof       a V8 CPU profile over the glides, <label>.<scene>.cpuprofile beside --out (open it in Chrome's DevTools)
+// --scale F    the glides at F times the scene's own srcView scale, about its centre (default 1), as --frames' --scales zoom
+//              (tools/glide_scoreboard.js's columns: 0.25, 1, 4); the Landscape (land, polyland) keeps its own camera, so its
+//              rows are at 1 whatever F is, and each result says the scale it ran at (scale)
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
 //              render-ahead state at the end: the chain's cost, its plan, the last motion's frames drawn ahead and the probe's log,
 //              and half: the half-resolution governor's frames at each size, __cmwSteps().half, where the build has it; perFrame:
-//              each glide's shown intervals, places, drawn-frame intervals and the governor's readings, frame by frame: perFrame below)
+//              each glide's shown intervals, places, drawn-frame intervals and the governor's readings, frame by frame, the shown
+//              interval vint[k] ending at the place xs[k + 1]: perFrame below)
 // --frames     the smoothness check instead of the timings (tools/glide_frames.js, #2826): per scene and srcView scale, a glide
 //              0 -> last plane and back at a fixed glide clock (1/60 s a frame), every frame of the left pane read, and its breaks
 //              reported: pops (a one-frame spike of the change per unit of x), still changes (the picture changes while x does
@@ -53,7 +57,10 @@
 //                            for the GPU inside the frame (a readback, a synchronous query; which calls wait depends on the browser)
 //                            counts in cpu, so read their sum as the frame's cost and gpu as what was left at its end
 //   gl/frame                 draws, uniform calls, buffer and texture uploads (KB), readPixels (the sync's included), getError,
-//                            framebuffer binds, programs used, fence waits, per frame
+//                            getParameter (the reads that go to the GPU process / every read: tools/glide_kit.js's
+//                            PAGE_SIDE_PARAMS; dj: the timer poll's GPU_DISJOINT_EXT reads), checkFramebufferStatus,
+//                            isEnabled (answered in the page), getProgramParameter and getShaderParameter, framebuffer
+//                            binds, programs used, fence waits, per frame
 // Scenes (each a saved page, opened in the steps view):
 //   poly   z², then z + 0.2·z̄ (no inverse plan: carried meshes), a disc         rat    (z² − 1)/(z² + 1), a disc
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
@@ -74,6 +81,8 @@ const Frames = require('./glide_frames.js');
 
 // (the zeta and zeta4 scenes' chain)
 const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
+// the scenes run when --scenes is not given: the six of #2737's report (tools/glide_scoreboard.js's rows)
+const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin'];
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
@@ -83,6 +92,10 @@ const SC = {
   zeta4: { shapes: [], steps: ZETA_STEPS, srcView: { cx: 0, cy: 0, s: 240 } },
   gammad: { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s: 90 } },
   dh: { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8 }], steps: [{ type: 'dh', params: { N: 64 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } },
+  // (#2320's span scenes: z³ − 3z then √, and √ then log, coloured by their last plane; their glide All at once is one
+  // span, --setup "__cmwSteps({ order: 'all' })")
+  span: { shapes: [], steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 }, on: true }, { type: 'root', params: { n: 2, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 300 } },
+  spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -90,6 +103,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
+  spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
@@ -99,11 +113,11 @@ const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'injec
 
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
 const r1 = (x) => Math.round(x * 10) / 10;
-// each glide's frames one by one: vint, the shown intervals; xs, the glide's place at each frame whose place moved (to 0.001);
-// ints, the intervals of the frames that drew; reads, the half-resolution
-// governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read, over and under its
-// verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the floor), null on a build
-// without the log
+// each glide's frames one by one: xs, the glide's place at each frame whose place moved (to 0.001); vint, the shown intervals,
+// one fewer than xs (vint[k] ends at the frame of xs[k + 1]); ints, the intervals of the frames that drew; reads, the
+// half-resolution governor's own readings (__cmwSteps().half.log: t from the glide's first reading, int and gpu the ms it read,
+// over and under its verdict, lv the level it was read at, level the level the frame was drawn at, after the reading and the
+// floor), null on a build without the log
 const perFrame = (G) => G.map((g) => ({ vint: g.vint.map(r1), xs: (g.xs || []).map((x) => Math.round(x * 1000) / 1000), ints: g.ints.map(r1),
   reads: g.reads && g.reads.map((x, i, a) => ({ t: r1(x.t - a[0].t), int: x.int == null ? null : r1(x.int), gpu: x.gpu == null ? null : r1(x.gpu), over: x.over, under: x.under, lv: x.lv, level: x.level })) }));
 
@@ -136,11 +150,23 @@ async function stepsScene(B, base, run) {
   await B.until('(() => { const s = __cmwSteps(); return !s.ready || s.ready.ready; })()', 90000, 250).catch(() => {});
   return (to) => B.ev(`__cmwSteps({ go: ${to === 'last' ? '__cmwSteps().planes.length - 1' : to} }), 1`);
 }
-// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job
+// puts run `run`'s plane at f times its saved srcView scale, about its saved centre or about `centre` ([x, y]), for
+// --scale here and --frames' --scales (glide_frames.js) -> the scale the glides run at: 1 on the Landscape, which keeps
+// its own camera and is left as it is
+async function zoomRun(B, run, f, centre = null) {
+  if (RUNS[run][1] === 'land') return 1;
+  const v = stateOf(run).srcView;
+  await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: centre ? centre[0] : v.cx, cy: centre ? centre[1] : v.cy, s: v.s * f })}), 1)`);
+  return f;
+}
+// the expression that is true once the steps view rests with the Play gate's chain prepared
+const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
+// waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job (__cmwJobsBusy: read, never set; a build
+// without it reads none)
 async function settle(B, maxMs = 30000) {
   const t0 = Date.now();
   for (;;) {
-    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwBusy === "function" ? !!__cmwBusy() : false }))()');
+    const st = await B.ev('(() => ({ quiet: performance.now() - __perf.lastActT, busy: typeof __cmwJobsBusy === "function" ? !!__cmwJobsBusy() : false }))()');
     if ((st.quiet > 800 && !st.busy) || Date.now() - t0 > maxMs) return;
     await sleep(100);
   }
@@ -150,20 +176,21 @@ async function main() {
   const argv = process.argv.slice(2);
   const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
   const o = { dist: opt('dist', null), url: opt('url', null) };
-  const scenes = opt('scenes', 'poly,rat,def,pull,land,defin').split(',');
+  const scenes = opt('scenes', DEFAULT_SCENES.join()).split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
   const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null), HALF = opt('half', null);
-  const REPS = +opt('reps', '3'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
+  const REPS = +opt('reps', '3'), SCALE = +opt('scale', '1'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR });
-  console.error(`[glide_perf] ${B.version.product}; ${await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()')}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
-  const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, setup: SETUP, chrome: B.version.product, base } };
+  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()');
+  const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, setup: SETUP, chrome: B.version.product, renderer, base } };
+  console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   try {
     if (FRAMES) {
       for (const key of scenes) {
         try {
-          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, RUNS }, { setup: SETUP, shots: SHOTS, half: HALF, centre: CENTRE && CENTRE.split(',').map(Number) });
+          const res = out[key] = await Frames.check(B, base, key, SCALES, { openRun, settle, stateOf, zoomRun, READY, RUNS }, { setup: SETUP, shots: SHOTS, half: HALF, centre: CENTRE && CENTRE.split(',').map(Number) });
           for (const f of Object.keys(res)) for (const to of ['last', 0]) console.log(`${LABEL} ${key} x${f} ->${to}: ${Frames.line(res[f][to])}`);
         } catch (e) {
           out[key] = { error: String(e).slice(0, 300) };
@@ -174,6 +201,8 @@ async function main() {
       const t0 = Date.now();
       try {
         const go = await stepsScene(B, base, key);
+        const scale = SCALE === 1 ? 1 : await zoomRun(B, key, SCALE);
+        if (scale !== 1) await B.until(READY, 180000, 250).catch(() => {});
         if (SETUP) await B.ev(SETUP);
         if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
@@ -181,7 +210,7 @@ async function main() {
         // one glide to plane `to`: its frames (inject.js's), its sampled places and its GL calls
         const glide = async (to) => {
           const gl0 = await B.ev('Object.assign({}, __glc)');
-          await B.ev('__sampStart(() => __cmwSteps().x)');
+          await B.ev('__sampStart(__cmwSvX)');
           // (the half-resolution governor's readings of this glide: its log emptied; a build without the hook ignores it)
           await B.ev('(__cmwSteps({ halfLog: true }), 1)');
           const a = await B.ev(`(__perf.sync = ${SYNC}, performance.now())`);
@@ -222,7 +251,7 @@ async function main() {
         const glPer = {};
         for (const k of Object.keys(G[0].gl)) glPer[k] = r1(G.reduce((s, g) => s + g.gl[k], 0) / Math.max(1, nfr));
         const res = {
-          openMs, firstWait: r1(first.wait), wait50: r1(q(G.map((g) => g.wait), 0.5)), waitMax: r1(Math.max(...G.map((g) => g.wait))), mdur: r1(q(G.map((g) => g.mdur), 0.5)),
+          scale, openMs, firstWait: r1(first.wait), wait50: r1(q(G.map((g) => g.wait), 0.5)), waitMax: r1(Math.max(...G.map((g) => g.wait))), mdur: r1(q(G.map((g) => g.mdur), 0.5)),
           vint50: r1(q(all('vint'), 0.5)), vint95: r1(q(all('vint'), 0.95)), vintMax: r1(Math.max(0, ...all('vint'))),
           frames: nfr, int50: r1(q(all('ints'), 0.5)), int95: r1(q(all('ints'), 0.95)),
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
@@ -231,7 +260,7 @@ async function main() {
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
-        console.log(`${LABEL} ${key}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} fbs ${glPer.checkFramebufferStatus} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
+        console.log(`${LABEL} ${key}${scale === 1 ? '' : ` x${scale}`}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} isEn ${glPer.isEnabled} pp ${glPer.getProgramParameter} sp ${glPer.getShaderParameter} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
       } catch (e) {
         out[key] = { error: String(e).slice(0, 300) };
         console.log(`${LABEL} ${key}: ERROR ${String(e).slice(0, 300)}`);
@@ -244,5 +273,5 @@ async function main() {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 }
 
-module.exports = { SC, RUNS, BASE, MOVING, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
+module.exports = { SC, RUNS, BASE, MOVING, DEFAULT_SCENES, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

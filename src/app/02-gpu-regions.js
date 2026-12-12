@@ -794,17 +794,38 @@
   // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key. It
   // ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far side
   // among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px of
-  // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px)
-  const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16;
+  // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px. Once it is
+  // drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is meshed in the idle slices and
+  // replaces it, so the first stand-in comes as soon as the coarse mesh can: past a square root's cut at rest the
+  // coarse budget leaves far cells pending, the more the wider the pane, and on a phone at scale 90 the finer mesh
+  // leaves a quarter of the bare pixels the coarse one does)
+  const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (the finer mesh's key: the coarse one's and this)
+  const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
   // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
   // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
+  // whether the live carried mesh has had nothing to draw map m with for over SM_LINKING_MS, as smNeed's area rule
+  // waits (svCarryBare, the steps view's record of its frame at rest that found nothing to draw: svCarryBareAt), and
+  // its programs, as the current carry style picks them, are still linking (GLR.carryState, which starts them and marks
+  // the frame pending: the plain ones, not the layers' that write the sheet key, which a frame drops for the plain ones
+  // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
+  // the style's now: a style changed to programs that have linked ends the wait
+  const smCarryLinking = (m) => {
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
+    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+  };
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
-    // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU orders
-    // them, so the live carried mesh draws it, the mesh its glides end on; SV.restPre 1, a test hook's, pre-maps it)
-    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) return null;
+    // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
+    // orders them, so the live carried mesh draws it, the mesh its glides end on, once the programs it draws with have
+    // linked (smCarryLinking): until then the stand-in, as for the area programs above; SV.restPre 1, a test hook's,
+    // pre-maps it)
+    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) {
+      return smCarryLinking(m) ? 'linking' : null;
+    }
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed
@@ -945,28 +966,41 @@
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
-    if (!why) return null;
+    // (no stand-in: a finer one still meshing for this shape is not needed now)
+    if (!why) { if (!offRender) smDropFine(`${s.id}|${role}|${kind}`); return null; }
     const v = smView(kind, pane, R);
     if (!v) return null;
     const lk = why === 'linking' ? '|link' : '';
     const ck = smContent(s, role, kind, m) + lk, ck0 = smContent(s, role, kind, m, false) + lk;
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
-    let best = null, old = null;
+    // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
+    // for once the coarse one is drawn)
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
+    let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
       if (!best && e.ck === ck && smValid(e, v)) best = e;
+      if (fk && !fine && e.ck === fk && smValid(e, v)) fine = e;
       if (!old || (e.ck === ck) > (old.ck === ck) || ((e.ck === ck) === (old.ck === ck) && e.t > old.t)) old = e;
     }
     const slot = `${s.id}|${role}|${kind}`;
-    if (best) {
-      best.t = performance.now();
-      if (!offRender && sm.want.get(slot)) { const j = sm.jobs.get(sm.want.get(slot)); if (j && j.ck === ck) smCancel(j); sm.want.delete(slot); }
-      return { e: best, why };
+    if (fine || best) {
+      const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
+      e.t = performance.now(); if (e === fine && best) smDrop(best);
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
+      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
+      return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
+  }
+  // the finer stand-in mesh wanted for slot, cancelled
+  function smDropFine(slot) {
+    const w = sm.want.get(slot), j = w && sm.jobs.get(w);
+    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -975,7 +1009,8 @@
     sm.stats.cancelled++;
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  function smRequest(slot, ck, s, role, kind, m, v, why) {
+  // (fine: the finer mesh of a linking stand-in, smFor's fk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -992,10 +1027,13 @@
         left: smLeft(),
         view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
-        maxWork: why === 'linking' ? Math.min(SM_LINK_WORK, smWork()) : smWork(), devExpiry: why === 'linking' ? SM_LINK_DEV : undefined,
+        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork(),
+        devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         budgetMs: SM_MS_CAP, maxNodes: SM_NODES,
       };
-      sm.jobs.set(key, { key, ck, ck0: smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : ''), slot, role, kind, view: v, why, cfg, mesh: null, ms: 0, slices: 0, t0: performance.now() });
+      const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, cfg, mesh: null, ms: 0, slices: 0,
+        t0: performance.now() });
     }
     smPumpLater();
   }
@@ -1013,8 +1051,13 @@
     sm.running = true; updateLeds();
     try {
       for (;;) {
+        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
         let job = null;
-        for (const key of sm.want.values()) { const j = sm.jobs.get(key); if (j && !j.cancelled) { job = j; break; } }
+        for (const key of sm.want.values()) {
+          const j = sm.jobs.get(key);
+          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
+          if (job && !job.fine) break;
+        }
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key) { if (!job.cancelled) smCancel(job); continue; }
@@ -1050,9 +1093,9 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
-    // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
-    // another view) go now; the new one is the stand-in of the slot's next rebuild
-    for (const x of [...sm.entries.values()]) if (x.slot === e.slot) smDrop(x);
+    // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
+    // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
+    for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
     sm.entries.set(e.key, e); sm.cpuBytes += bytes;
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
@@ -1126,7 +1169,7 @@
   // stays drawn through later motion (its samples are fixed in the source plane like the unrefined ones). A new line key (the
   // shape or clipWin changed) is refined at once in shapeGPU when it fits the frame (refineNow); only a
   // shape whose refinement does not fit draws the unrefined samples until this job swaps the refined ones in.
-  const lineJob = { token: 0, timer: 0, running: 0 };
+  const lineJob = { token: 0, timer: 0, running: 0, refined: () => {} };     // (refined: called as a run ends)
   const LINE_QUIET = 150, LINE_SLICE = 5;
   function scheduleLines() {
     clearTimeout(lineJob.timer);
@@ -1162,7 +1205,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1170,10 +1213,10 @@
   const lineSpecC = new Map(), LINE_SPECS = 64;
   let lineSpecCtx = '';
   function lineSpecNow(s) {
-    const a = shapeStage(s), win = winOf(s);
+    const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
     const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
-    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
     let spec = null;
     try { spec = lineSpec(a, win); } catch (e) { spec = null; }
@@ -1183,11 +1226,11 @@
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
   function refinePolys(s, mesh, spec, origin, pc) {
-    const polys = [];
+    const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend }).next();
         if (!st.done) return null;
         ps = st.value;
       } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
@@ -1238,11 +1281,11 @@
     }
     return alive();
   }
-  // swap in refined polylines (nothing uploaded when they equal the drawn ones)
+  // swap in refined polylines (nothing uploaded when they equal the drawn ones, which take their splits' tally)
   function swapLines(r, polys, origin) {
     const old = r.lpolys || [];
     const same = old.length === polys.length && polys.every((p, i) => p.length === old[i].length && p.every((x, k) => x === old[i][k]));
-    if (same) return;
+    if (same) { /** @type {any} */ (old).bend = /** @type {any} */ (polys).bend; return; }
     const res = polys.length ? GLR.createLines(polys, origin) : null;
     GLR.destroy(r.lineRes);
     r.lineRes = res; r.lpolys = polys; r.lorigin = origin; r.arcs = null;
@@ -1282,13 +1325,13 @@
         const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
-        const polys = [];
+        const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
         // (its refinement's own time, the slices summed: refineNow's estimate of it next time)
         let work = 0;
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
           } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
@@ -1302,7 +1345,7 @@
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }
     } finally {
-      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); }
+      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); lineJob.refined(); }
     }
   }
 

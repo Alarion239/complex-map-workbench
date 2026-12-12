@@ -14,7 +14,7 @@ const paneRect = () => ev(`(() => { const r = document.getElementById('overlayL'
 const CHAIN = [{ type: 'exp', params: {}, on: true }, { type: 'zp', params: { a: '1', zeros: '0.5', poles: '-0.5i' }, on: true }];
 const SHAPES = [{ id: 's2', kind: 'circle', c: [0, 0], r: 0.8 }];
 const TRIALS = 5, BUSY_MS = 110, PERIOD_MS = 130, MAX_MS = 60000;
-const RING_FULL = `!!document.querySelector('.pm-ring.full')`, MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+const lp = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'long_press_kit.js'), 'utf8'))({ send, settled, sleep });
 const busy = (on) => ev(`(() => { if (window.__busyT) { clearInterval(window.__busyT); window.__busyT = 0; } if (${on}) window.__busyT = setInterval(() => { const t = performance.now(); while (performance.now() - t < ${BUSY_MS}); }, ${PERIOD_MS}); return 1; })()`);
 const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
 const fresh = async (tag) => {
@@ -46,7 +46,7 @@ for (const sl of SLIDES) for (let i = 0; i < TRIALS; i++) {
   await touch('touchEnd', x + 40, y);
   await settled({ until: `!document.querySelector('.pm-ring')`, only: true, max: 4000 });
   await settled({ until: `Math.abs(__cmwPlaneMenu().view('L').cx - ${v0.cx}) > 0.2`, only: true, max: 4000 });
-  const v1 = await H(`view('L')`), menu = await ev(MENU_OPEN), ring = await ev(`!document.querySelector('.pm-ring')`);
+  const v1 = await H(`view('L')`), menu = await ev(lp.MENU_OPEN), ring = await ev(`!document.querySelector('.pm-ring')`);
   ok(`a pan first on a busy page, ${sl.name} (trial ${i + 1}): the view pans, the ring is gone, no menu opens`, Math.abs(v1.cx - v0.cx) > 0.2 && !menu && ring, { v0, v1, menu, ring });
 }
 // the control: a finger that stays still for the ring's time opens the menu on release
@@ -54,13 +54,8 @@ for (let i = 0; i < 3; i++) {
   await fresh('c' + i);
   const s = await H(`w2s('L', 0.8 * Math.cos(2), 0.8 * Math.sin(2))`);
   await busy(true);
-  await touch('touchStart', s[0], s[1]);
-  await settled({ until: RING_FULL, only: true, max: MAX_MS });
-  const full = await ev(RING_FULL);
-  await touch('touchEnd', s[0], s[1]);
-  await settled({ until: MENU_OPEN, only: true, max: MAX_MS });
-  const menu = await ev(MENU_OPEN);
+  const press = await lp.longPress(s[0], s[1], { opens: true, max: MAX_MS });
   await busy(false);
-  ok(`a real long press on a busy page (trial ${i + 1}): the ring fills and the release opens the menu`, full && menu, { full, menu });
+  ok(`a real long press on a busy page (trial ${i + 1}): the ring fills and the release opens the menu`, press.ring && press.end, press);
 }
 return { pass: fails.length === 0, fails, info: {} };

@@ -89,8 +89,8 @@ const rules = {
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
   'src/glsl.js': 2847,
-  'src/app/19-steps-view.js': 2581,
-  'src/inverse.js': 1737,
+  'src/app/19-steps-view.js': 2579,
+  'src/inverse.js': 1735,
 };
 
 // the parts of a split file: each is linted as the joined file (its own text in its place, as the editor holds it), and
