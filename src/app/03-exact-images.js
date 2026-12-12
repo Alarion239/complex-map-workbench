@@ -140,20 +140,22 @@
   const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
   // The scale of Lines.refine's stretch-adaptive splits for a line spec's planes ks of a shape of plane a (its
   // caps.bend): the map to the plane X's pane shows (leftStage; the page's one pane, paneL) is judged in that pane's
-  // device px per unit and window grown by BEND_MARGIN_CSS (the widest stroke's half and its anti-aliasing); ks's other
+  // device px per unit and window grown by BEND_MARGIN_CSS (the widest stroke's half and anti-aliasing); ks's other
   // plane (rightStage's, F's, which no pane shows) is not judged. The rest frame's OUTLINE_M pieces per segment, its
-  // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), at most bendBudget
-  // (BEND_BUDGET; a test hook's, __cmwRept) per curve and BEND_TOTAL budgets per shape, the same work on every
-  // machine; bendGuard: the staged judge's check of a parabola's quarter points (a test hook turns it off).
-  // lineBendKey: what it depends on, the left pane's plane, its scale in half octaves, its centre in quarters of the
-  // pane, the budget and the guard, for the spec's key. Within one key the scale moves by at most half an octave from
-  // the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x BEND_PX, about 0.71 px
-  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_TOTAL = 8;
+  // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), a curve's budget bendBudget
+  // (BEND_BUDGET; a test hook's, __cmwRept) or, near a singular point, twice its first pass, at most BEND_CAP, and a
+  // shape's BEND_TOTAL budgets, and a pool of BEND_CAP apart for its curves near a singular point (a hook's budget: its
+  // own cap, both pools BEND_TOTAL of it), in evaluations; bendGuard: the staged judge's check of a parabola's quarter
+  // points (a test hook turns it off). lineBendKey: what it depends on, the left pane's plane, scale in half octaves
+  // and centre in quarter panes, the budget and the guard, for the spec's key. Within one key the scale moves by at
+  // most half an octave from the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x
+  // as much
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 22, BEND_TOTAL = 8;
   let bendBudget = BEND_BUDGET, bendGuard = true;
-  // (an evaluation's cost by step kind, in elementary steps' (about 0.08 us each), rounded up to a power of 2 from the
-  // us per evaluation measured on the gallery's own outlines (llvmpipe, Chromium, desk): the elementary steps 0.026 to
-  // 0.145, Γ 0.35 (example 18), ζ 2.1 to 5.3 (examples 16 and 17), a series 39 (21), a recurrence 1.45 (22), Böttcher's
-  // 0.27 to 0.79 (25). A formula's is counted as it runs: formulaCost)
+  // (an evaluation's cost by step kind, in units of about 0.025 us: llvmpipe's CPU (Chromium) takes 0.017 to 0.048 us a
+  // counted unit on the gallery's special functions, series and recurrences and example 15's 227 operations;
+  // arithmetic, elementary steps and finite loops' passes take 0.002 to 0.018, an over-count that only ends a budget
+  // sooner. A formula's is counted as it runs)
   const BEND_COST = { gamma: 8, zeta: 64, series: 512, recurrence: 32, bottcher: 16, dh: 16 };
   // A formula's cost, {cost, per}: an operation outside its loops costs 1 (an elementary step's: the gallery's formulas
   // take 0.3 to 0.6 of one per operation, examples 4, 10 to 13 and 24), a special function by its kind (BEND_FN), a
@@ -206,14 +208,15 @@
       const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
       return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
     });
-    const maxTotal = BEND_TOTAL * bendBudget;
+    const own = bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : bendBudget, maxTotal = BEND_TOTAL * bendBudget;
+    const maxSing = own ? BEND_CAP : maxTotal;
     const work = () => Expr.SUM_STAT.work;
-    return { M: OUTLINE_M, maxCost: bendBudget, maxTotal, guard: bendGuard, bent: OUTLINE_BENT, segK: OUTLINE_SEG_K, views, work };
+    return { M: OUTLINE_M, maxCost: bendBudget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
+      segK: OUTLINE_SEG_K, views, work };
   }
-  // (a shape's tally of the splits, which every refinement of its curves adds to (Lines.refine's caps.tally): {capped,
-  // skipped, cost, added, curve, spread}: skipped the curves left as sampled whose first pass could not fit the budget,
-  // curve the most one curve spent, spread the polylines that took a split)
-  const bendTally = () => ({ capped: 0, skipped: 0, cost: 0, added: 0, curve: 0, spread: 0 });
+  // (a shape's tally of the splits, which its curves' refinements add to (Lines.refine's caps.tally): skipped the
+  // curves left as sampled, sing those near a singular point and singCost their cost, curve the most one spent)
+  const bendTally = () => ({ capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 });
   // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged
   // at)
   let lineBendSeen = '';
