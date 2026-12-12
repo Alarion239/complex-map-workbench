@@ -43,7 +43,8 @@ for (const sc of SCALES) {
     let min = Infinity, frames = 0, k = key();
     // (a frame held at the plane before the thread, svKeyShort's reason, draws no key of its own. Held for timing: 'none' (no step
     // made, k 0 in the hook's record) and 'seed' (its seed step not yet searched), each counted. Held for 'point' (the seed grid
-    // missed a pole a track followed) is the regression this guards, and any other reason is unknown: both are recorded in bad)
+    // missed a pole a track followed) is the regression this guards, and any other reason is unknown: both are recorded in bad.
+    // svKeyShort gives 'none' only with no step made, so the 'none@' entry is a guard that cannot fire today)
     let k0none = 0, seed = 0, n = 0;
     const bad = [];
     while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) {
@@ -55,6 +56,7 @@ for (const sc of SCALES) {
       await wait(); k = key();
       if (++n === 8) __cmwSteps({ poleFrameMs: 0 });
     }
+    __cmwSteps({ poleFrameMs: 0 });
     return { frames, seed, min: frames ? min : null, whole: k.sing.length, k0none, bad, ms: Math.round(performance.now() - t0) };
   })()`, 120000);
   info['scrub ' + sc.tag] = w;
