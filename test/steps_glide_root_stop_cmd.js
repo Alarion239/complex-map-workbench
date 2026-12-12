@@ -43,10 +43,10 @@ const REF_N = 300, REF_OVER = 0.002, INK = 0.01, INK_PAPER = 240, WAIT = 60000, 
 // (∛z then sin with a region on plane 2: EDGE_MAX, EDGE_SHARE for the stop against the full walk; STEP, K_MAX, PAPER for
 // the analytic truth. The edge band: a region of a later plane is drawn grown by g, half its band plus half a pixel
 // (pullGrow, drawInverse's grow, read from the page: __cmwPullGrow), so its anti-aliased ramp lies at an edge distance e
-// in [-(g + 1/2), 1/2] px of the true edge)
+// in [-(g + 1/2), 1/2] device px of the true edge: BAND, in css px)
 const EDGE_MAX = 24, EDGE_SHARE = 1e-4, STEP = 8, K_MAX = 40, PAPER = 245;
-// (SLACK: the analytic grid's cut below the band, -(g + 1/2) - SLACK px, absorbs the first-order distance's overstatement
-// near high curvature, measured at <= 0.18 px; the pixels it leaves ungraded are counted in info)
+// (SLACK: the analytic grid's cut below the band, BAND's lower end - SLACK css px, absorbs the first-order distance's
+// overstatement near high curvature, measured at <= 0.18 px; the pixels it leaves ungraded are counted in info)
 const SLACK = 0.25;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT = (n) => S('root', { n, cut: 180, k: 0 });
@@ -116,10 +116,11 @@ const TRUTH = (tag, band, list = null) => ev(`(() => {
   }
   return { N, inN, outN, miss, extra, ex, slack: { n: sn, e: +se.toFixed(2) } };
 })()`, 600000);
-// (the edge band [-(g + 1/2), 1/2] in css px, g SIN_LAST's grow, pullGrow: device px at the left pane's dpr)
+// (the edge band [-(g + 1/2) / dpr, 1/2 / dpr] in css px: g SIN_LAST's grow and the ramp's half pixel, both device px at the
+// left pane's dpr, pullGrow)
 const BAND = () => ev(`(() => {
-  const c = document.getElementById('canvasL'), g = __cmwPullGrow('s2') / (c.width / c.getBoundingClientRect().width);
-  return [-(g + 0.5), 0.5];
+  const c = document.getElementById('canvasL'), dpr = c.width / c.getBoundingClientRect().width, g = __cmwPullGrow('s2');
+  return [-(g + 0.5) / dpr, 0.5 / dpr];
 })()`);
 // (the pixels of kept frames a and b more than SAME_MAX levels apart in a channel, [px, py, levels], CSS px)
 const APART = (a, b) => ev(`(() => {

@@ -1367,12 +1367,12 @@
   // vs one after another ([v0, v1, ...], one look each), on a button apart from the page (svWaitLook): the wait's words
   // for a screen reader at any gauge, the unknown one included -> the last look's { desc, fill, wait }
   /** @type {any} */ (window).__cmwWaitSay = (v) => { const b = document.createElement('button'), vs = Array.isArray(v) ? v : [v], w = { btn: b, gauge: () => vs[0], fill: 0 }; for (const x of vs) { w.gauge = () => x; svWaitLook(w); } return { desc: b.getAttribute('aria-description'), fill: +b.style.getPropertyValue('--wait'), wait: b.dataset.wait }; };
-  // (#3232) the glide's prepared sheet keys, as its frame prepares them (invHomPath with the glide's own singular points,
-  // svSheetKeyAt): how many singular points each holds, the principal sheet's first, then each copy's (svGlideSheets); null
-  // off a glide or where a plan is not the inverse pass's
   // (steps_glide_root_stop_cmd.js) how far (device px) shape id, a region of a later plane, is grown where it is drawn as a
   // fill (pullGrow, drawInverse's grow), at the left pane's dpr
   /** @type {any} */ (window).__cmwPullGrow = (id) => pullGrow(S.shapes.find((q) => q.id === id), paneL.dpr);
+  // (#3232) the glide's prepared sheet keys, as its frame prepares them (invHomPath with the glide's own singular points,
+  // svSheetKeyAt): how many singular points each holds, the principal sheet's first, then each copy's (svGlideSheets); null
+  // off a glide or where a plan is not the inverse pass's
   /** @type {any} */ (window).__cmwGlideSing = () => {
     const g = svBetween();
     if (g.all || !(g.u > 0 && g.u < 1)) return null;
