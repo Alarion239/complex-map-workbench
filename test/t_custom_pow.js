@@ -51,6 +51,8 @@ function runBody(body, w) {
     if ((m = /vec2 (\w+) = csin\(z\);/.exec(line))) env[m[1]] = w;
     else if ((m = /vec2 (\w+) = cmul\(([\w.(), ]+?), (\w+)\);/.exec(line))) env[m[1]] = CX.mul(get(m[2]), get(m[3]));
     else if ((m = /vec2 (\w+) = cinv\((\w+)\);/.exec(line))) env[m[1]] = CX.inv(get(m[2]));
+    // (cx_keepargn: the power itself outside a colour evaluation, CX_KEEP undefined, and for every value float32 holds)
+    else if ((m = /vec2 (\w+) = cx_keepargn\((\w+), \w+, -?\d+\.\d+\);/.exec(line))) env[m[1]] = get(m[2]);
     else if ((m = /vec2 \w+ = ([\w.(), ]+?) \+ z;/.exec(line))) res = get(m[1]);
     else if (/vec2 \w+ = /.test(line)) return { error: line };
   }

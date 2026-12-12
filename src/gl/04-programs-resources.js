@@ -351,6 +351,11 @@ float wabs(vec2 w) {
     }
     return sheet && /\bchainSheetRange\b/.test(info.source || '') ? 'S' : 'N';
   }
+  // a colour evaluation: the fragment stage of a chain program that evaluates the chain and draws dcolor of its value
+  // (the colour plot, the carried colour, the Landscape's, the floor's and the globe's colours). It alone defines
+  // CX_KEEP (GLChain.LIB's cx_keeparg: a power that underflows or overflows float32 keeps its argument, #3341); a vertex
+  // stage, and every place, height, fill and inverse pass, computes without it, so their values keep 0 and infinity
+  const colourFs = (d, fs) => !!d.chain && /\bdcolor\w*\s*\(/.test(fs) && libUse(fs) === 2;
   function sources(name, ch, mode = 0) {
     const d = DEFS[name];
     const vs = d.vs(ch, mode), fs = d.fs();
@@ -358,7 +363,8 @@ float wabs(vec2 w) {
     // (the sheet programs also take the deformation's sheets, chainSheetHom: GLChain's sheetHom)
     const lib = GLChain.LIB + '\n' + ch.info.source + (d.sheet ? ch.info.sheetHom || '' : '') + MAP(ch.info, mode);
     const pre = (s) => ['', FIN, lib][libUse(s)];
-    return [HEAD + pre(vs) + vs, HEAD + pre(fs) + fs];
+    const keep = colourFs(d, fs) ? '#define CX_KEEP\n' : '';
+    return [HEAD + pre(vs) + vs, HEAD + keep + pre(fs) + fs];
   }
   // shader limits are reported in plain words in the pane (spec 8.6)
   function friendly(err) {

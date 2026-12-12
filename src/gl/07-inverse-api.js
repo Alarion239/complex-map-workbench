@@ -1893,6 +1893,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setStopsOff: (off) => { stopsOff = !!off; },
     // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
+    colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
