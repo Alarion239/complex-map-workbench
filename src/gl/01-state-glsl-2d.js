@@ -812,11 +812,14 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // the front sheet of every sample is the one the inverse path shows (one D per leaf would draw jagged seams where
   // sheets meet). D is Inverse.sheetKey's: the distance to the window's centre, the poles penalised.
   // preKeyDepth(sa, stepped), sa the source point: depth = (s + 0.999 (tie order)) / (KEY_SMAX + 1), s = KEY_STEPS ln(1 + D).
-  // - KEY_STEPS = 2^14: the key's steps per unit of ln(1 + D). Inverse.front ties two sheets within a relative band of
-  //   2^-14 (1 + D), a constant step of ln(1 + D), so the key is uniform in that variable: keys a tie step apart are one
-  //   unit of s apart, and the tie order, in [0, 1) and scaled by 0.999 to stay below a unit, decides only between keys
-  //   within a step. A map symmetric about the centre gives its sheets equal D, which the mesh's placement (1e-3 of |z|)
-  //   would otherwise order fragment by fragment.
+  // - KEY_STEPS = 2^17: the key's steps per unit of ln(1 + D). Inverse.front ties two sheets within a relative band of
+  //   ORDER_D (1 + D) = 2^-17 (1 + D), a constant step of ln(1 + D), so the key is uniform in that variable: keys a tie
+  //   step apart are one unit of s apart, and the tie order, in [0, 1) and scaled by 0.999 to stay below a unit, decides
+  //   only between keys within a step. A constant that stands for a range of ln(1 + D) is that range times KEY_STEPS
+  //   (KEY_BAND_WIDE, the resolve's behind order KEY_BEHIND); one that is a quantum of the key stays in steps (the
+  //   resolve's floor of one step, the steps view's SV_TIE_BAND); a depth fraction is a range of ln(1 + D) by itself
+  //   (OWN_DUP; the steps view's SV_POLAR_BEHIND). A map symmetric about the centre gives its sheets equal D, which the
+  //   mesh's placement (1e-3 of |z|) would otherwise order fragment by fragment.
   // - stepped (a fragment stage: PRE_KEY, after PAT_PRE.pre or CARRY_FS): s rounded to its step, so two sheets in one
   //   step are ordered by the tie order alone (a depth is one number per fragment, so the mesh's tie is a rounding step;
   //   the inverse pass's tie is a band under the smallest key, Inverse.order). Not stepped (a vertex stage: REGION_VS's carry option): s itself, since a
@@ -825,8 +828,10 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // - The tie order: larger Im z in front, then larger Re z, by the atan of the offset from the centre (the whole
   //   plane into a bounded range; Re z weighted 1e-3, normalised by 1.001).
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX
-  //   = 2^14 ln 64 (about 2^16.1) and the depth is linear in [0, 1): a step spans about 2^7.9 of the 24-bit depth buffer's levels,
-  //   which keep the tie order apart.
+  //   = 2^17 ln 64 (about 2^19.1) and the depth is linear in [0, 1): a step spans about 31 of the 24-bit depth buffer's
+  //   levels, which keep the tie order apart to about 1/31 (two keys in one step whose tie orders are nearer are ordered
+  //   by neither: within about 0.1 R of the horizontal through the key's centre, inside a step's strip; where sheets tie
+  //   by a rotation the resolve orders them by the tie order alone, at the depth's full resolution).
   // uPeelOn (the carried colour's layers, GLR.carryLayers): 2, the first layer; 1, a later one, only the fragments behind
   // the previous layer's depth, which uPeelD holds (a 32-bit float). In the layers a fragment's depth is half its key's,
   // or 0.5 more for a copy sent behind (below); the step past the previous layer, 5e-8 below 0.5 and 1e-7 above (an ulp
@@ -839,7 +844,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // where the two meshes' interpolated source points disagree, and the whole plane's mesh all of the ring's share past
   // that band, where the ring's cells, coarser than the whole plane's beside the window's axes, leave the front sheet out
   // along a cut's image over about one of them (#2917). A copy is dropped where its key is within OWN_DUP of the layer
-  // before (the same point: 2e-3 of the depth is about 136 of the key's steps, which near the window's scale is about
+  // before (the same point: 2e-3 of the depth is about 1090 of the key's steps, which near the window's scale is about
   // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
   // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
   // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
@@ -871,7 +876,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
-const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
+const float KEY_STEPS = 131072.0, KEY_DMAX = 63.0, KEY_SMAX = 545128.0;
 // the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
@@ -927,16 +932,16 @@ float ownIn(vec2 sa) {
   //   not).
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
-  // into each other are kept in the key's order. The others go behind them, by s rounded to its step and then the tie
-  // order, as preKeyDepth's stepped key orders them, so that sheets behind the front which tie with each other (z^2 then
-  // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all. A
-  // step is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7, so two of them peel apart when
-  // their tie orders differ by more than about 0.027: z and -z do except within about 0.042 R of the horizontal through
-  // the key's centre, where their Im differs too little and Re z enters at only 1e-3: there they peel as one layer, as
-  // with preKeyDepth.
+  // into each other are kept in the key's order. The others go behind them, by s rounded to a step of KEY_BEHIND (2^-14 of
+  // ln(1 + D), eight of the key's steps) and then the tie order, so that sheets behind the front which tie with each
+  // other (z^2 then Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer
+  // for them all. A step of KEY_BEHIND is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7,
+  // so two of them peel apart when their tie orders differ by more than about 0.027: z and -z do except within about
+  // 0.042 R of the horizontal through the key's centre, where their Im differs too little and Re z enters at only 1e-3:
+  // there they peel as one layer, as with preKeyDepth.
   const PRE_KEY_RES = glsl`flat in float vKErr; flat in float vKDz;
 uniform highp sampler2D uKMin; uniform highp sampler2D uKPos;
-const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 1024.0, KEY_ORBIT_TOL = 0.01;
+const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 0.0625 * KEY_STEPS, KEY_ORBIT_TOL = 0.01, KEY_BEHIND = 16384.0 / KEY_STEPS;
 float preKeyRes(vec2 sa) {
   float tie, s = preKeyS(sa, tie);
   if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
@@ -953,7 +958,7 @@ float preKeyRes(vec2 sa) {
     if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
     else tied = rel;
   }
-  return tied ? 0.5 * tie : 0.5 + 0.5 * (floor(s + 0.5) + tie) / (KEY_SMAX + 1.0);
+  return tied ? 0.5 * tie : 0.5 + 0.5 * (floor(s * KEY_BEHIND + 0.5) + tie) / (KEY_SMAX * KEY_BEHIND + 1.0);
 }
 `;
   const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || (behind && uKRes.x == 1) || ((behind || copy) && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = behind && !(uKRes.x == 2 && kd < 0.5) ? 0.5 + 0.5 * kd : 0.5 * (copy || behind ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
