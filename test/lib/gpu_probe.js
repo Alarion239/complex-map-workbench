@@ -11,8 +11,8 @@
 //   behind that press's leftover GPU work on the shared GPU process, so a reading across a press is the lesser of the one
 //   before it and the one after it.
 // - blockingSource: window.__blocking.start() wraps every WebGL2 and Canvas2D method with a timer, window.__blocking.stop()
-//   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start()], the longest
-//   first. A press's long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
+//   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start(), the call's start in
+//   performance.now()'s time, a long task's startTime's], the longest first. A press's long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
 const ITER = 120;
 const W = 1200, H = 800;
 const BLOCK_MS = 25;
@@ -46,7 +46,7 @@ const blockingSource = `(() => {
         const d = Object.getOwnPropertyDescriptor(proto, k);
         if (!d || typeof d.value !== 'function' || k === 'constructor') continue;
         const f = d.value; saved.push([proto, k, f]);
-        proto[k] = function () { const t = performance.now(), r = f.apply(this, arguments), dt = performance.now() - t; if (dt >= ${BLOCK_MS}) calls.push([tag + '.' + k, Math.round(dt), Math.round(t - t0)]); return r; };
+        proto[k] = function () { const t = performance.now(), r = f.apply(this, arguments), dt = performance.now() - t; if (dt >= ${BLOCK_MS}) calls.push([tag + '.' + k, Math.round(dt), Math.round(t - t0), Math.round(t)]); return r; };
       }
       return 1;
     },
