@@ -6,7 +6,9 @@
     // (the NEWT roots pass, 07-inverse-api.js: the main inverse program reads uNrTex*, the roots program uNrPrev*; never both)
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
-    uRevCells: 18, uRevIdx: 19 };
+    uRevCells: 18, uRevIdx: 19,
+    // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
+    uCull: 20, uCullT: 21 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -609,7 +611,7 @@ float wabs(vec2 w) {
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
-  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ'];
+  const LAND_STATIC = ['landNrm', 'landS', 'floorS', 'landCarryNrm', 'landCarryS', 'landCarryZ', 'landCullTiles', 'landCullFlags'];
   const LAND_CHAIN = ['landTF', 'land'];
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is

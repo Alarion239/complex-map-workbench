@@ -1877,6 +1877,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
+    landCull: lwCull, landCullProbe: lwCullProbe,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
