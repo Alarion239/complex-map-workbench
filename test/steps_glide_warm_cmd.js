@@ -169,7 +169,8 @@ try {
       let h, blocked;
       try { h = await hold(0.5); } finally { blocked = await ev('window.__blocking.stop()'); }
       const ms = Date.now() - t0, p1 = await invProgs();
-      const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()'), starts = await ev('window.__longS');
+      const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
+      const starts = await ev('window.__longS');
       const after = await gpuNow();
       const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, cx: g.view && g.view.cx }; })()');
       await ev('window.__svScrubUp(), 1');
