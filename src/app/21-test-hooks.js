@@ -95,7 +95,9 @@
   // levels have no cell), whether it is the globe's or the Landscape's, whether it is a carried frame's (carry), and its
   // nodes, its evaluations, CPU ms, slices, the first slice and the longest after it (ms) and why it stopped (null while
   // it runs); null when none
-  /** @type {any} */ (window).__cmwStandIn = () => { const j = standInJob, g = j && j.grid; return j ? { cell: g ? g.cell : null, globe: !!j.globe, land: !!j.land, carry: !!j.H, nodes: g ? g.nx * g.ny : 0, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, firstSlice: +j.firstSlice.toFixed(1), maxSlice: +j.maxSlice.toFixed(1), end: j.end } : null; };
+  // the level after which the stand-in's job stops ('stopped'; Infinity: none), for a frame of one level
+  /** @type {any} */ (window).__cmwStandInStopAfter = (n) => { standInStopAfter = n == null ? Infinity : n; };
+  /** @type {any} */ (window).__cmwStandIn = () => { const j = standInJob, g = j && j.grid; return j ? { first: j.first, cell: g ? g.cell : null, globe: !!j.globe, land: !!j.land, carry: !!j.H, nodes: g ? g.nx * g.ny : 0, n: j.n, ms: +j.ms.toFixed(1), slices: j.slices, firstSlice: +j.firstSlice.toFixed(1), maxSlice: +j.maxSlice.toFixed(1), end: j.end } : null; };
   /** @type {any} */ (window).__cmwCarryStandIn = (n = 9) => { const j = standInJob, g = j && j.H ? j.grid : null; if (!g) return null; const out = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = 2 * (Math.round(b * (g.ny - 1) / (n - 1)) * g.nx + Math.round(a * (g.nx - 1) / (n - 1))); out.push({ fx: Math.round(a * (g.nx - 1) / (n - 1)) / (g.nx - 1), fy: Math.round(b * (g.ny - 1) / (n - 1)) / (g.ny - 1), w: [g.w[i], g.w[i + 1]], q: [g.q[i], g.q[i + 1]] }); } return { box: j.land, nx: g.nx, nodes: out }; };   // (tests) the finest level done of a carried Landscape's stand-in, n x n of its nodes: the box's fractions, the value w and the place q
   // the carried colour's stand-in past T > 0 (carriedW): its latest mesh's job, the corners done of all, its evaluations,
   // CPU ms, slices, rests, the work as last costed (ms), why it stopped (null while it runs), whether it is dead (what
@@ -119,9 +121,15 @@
   // the level predictLevel would give X's pane's passes (13.14's estimate; not a floor)
   window.__cmwPredict = () => { const list = S.shapes.filter((x) => x.visible !== false); return predictLevel(list, stageMap(leftStage()), 'L', paneL, lastRecs); };
   // per shape: the line key, whether the settle-time refinement is in (SPEC 9.1), segments and pieces drawn
+  // the outlines' glide polylines kept and the motion's choices of them (svGlideLinesHook)
+  window.__cmwGlideLines = (o) => svGlideLinesHook(o);
   window.__cmwLines = () => [...gpu.entries()].map(([id, r]) => ({ id, refined: !!r.refKey && r.refKey.startsWith(r.lineKey + '|'), current: (() => { const sh = S.shapes.find((x) => x.id === id), sp = sh ? lineSpecNow(sh) : null; return !sp || r.refKey === r.lineKey + '|' + sp.key; })(), segs: r.lineRes ? r.lineRes.n : 0, pieces: r.lpolys ? r.lpolys.length : 0, refMs: r.refMs, running: !!lineJob.running,
     // (the drawn polylines' size and a weighted sum of their coordinates: a sliced refinement must give the same)
-    pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0, sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0 }));
+    pts: r.lpolys ? r.lpolys.reduce((n, p) => n + p.length, 0) : 0,
+    sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
+    // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, skipped and near a singular point, the
+    // evaluations' cost, the samples added, the most one curve spent and the polylines that took a split)
+    bend: (r.lpolys && r.lpolys.bend) || null }));
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });
   // a fresh cost guard with policy options (GLR.CostGuard opts, e.g. {budget: 1e9}: measure only), for measurements
@@ -348,31 +356,65 @@
   /** @type {any} */ (window).__cmwDropTargets = () => { for (const t of S.targets.slice()) deleteShape(t.id); return S.targets.length === 0; };   // the w-plane targets deleted, as a user would
   // the Repeat of step k (1-based) set to N passes of its block (len steps, the block it has, else 1), as the Inspector's Repeat row does; N 0 ends it
   /** @type {any} */ (window).__cmwRepeat = (k, n) => { const st = S.steps[k - 1]; if (!st) return false; const len = st.repeat ? st.repeat.len : 1; setRepeat(k, n > 0 ? { n, len } : null); return true; };
-  // (outlineM's call {F, ps, pane, M} against the dense pass o.outlineM reads)
+  // (outlineM's call {F, ps, pane, M} against the dense pass o.outlineM reads; atMOn: atM over the pieces of a finite
+  // image with a walked point on the pane, inf: the segments whose image is not finite, and loose: the places the
+  // outline stops on the pane, a polyline's end or a vertex beside one of no finite image, whose own image is on it,
+  // each its source point and its image's place on the pane in css px; drop: the pieces with a walked point on the pane
+  // that GLR.drawLines' jump test does not draw, LINE_VS's: the midpoint's image off the chord's by more than
+  // Lines.GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
   const outlineCheck = ({ F, ps, pane, M }) => {
     const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
     const at = (p, i, f) => F(CX.C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
-    // (the farthest a point of segment i's image is from the chord of its piece, the segment in m pieces, device px)
-    const stray = (p, i, m) => {
+    const inPane = (z) => Math.abs(z.re - v.cx) <= hw && Math.abs(z.im - v.cy) <= hh;
+    // (the farthest a point of segment i's image is from the chord of its piece, the segment in m pieces, device px;
+    // onWorst: the same over the pieces with a walked point on the pane)
+    let onWorst = 0, drop = 0;
+    const stray = (p, i, m, count) => {
       let worst = 0;
+      onWorst = 0;
       for (let j = 0; j < m; j++) {
         const a = at(p, i, j / m), b = at(p, i, (j + 1) / m), dx = b.re - a.re, dy = b.im - a.im, d2 = dx * dx + dy * dy;
         if (!Number.isFinite(a.re + a.im + b.re + b.im)) return Infinity;
+        let piece = 0, on = inPane(a) || inPane(b);
         for (let q = 1; q < 16; q++) {
           const z = at(p, i, (j + q / 16) / m), u = d2 > 0 ? Math.max(0, Math.min(1, ((z.re - a.re) * dx + (z.im - a.im) * dy) / d2)) : 0;
-          worst = Math.max(worst, Math.hypot(z.re - a.re - u * dx, z.im - a.im - u * dy) * k);
+          piece = Math.max(piece, Math.hypot(z.re - a.re - u * dx, z.im - a.im - u * dy) * k);
+          on = on || inPane(z);
         }
+        worst = Math.max(worst, piece);
+        if (on) onWorst = Math.max(onWorst, piece);
+        const h = at(p, i, (j + 0.5) / m), gap = Math.hypot(h.re - (a.re + b.re) / 2, h.im - (a.im + b.im) / 2) * k;
+        if (count && on && !(gap <= Region.Lines.GPU_JUMP * Math.sqrt(d2) * k + Region.Lines.GPU_JUMP_PX * pane.dpr)) drop++;
       }
       return worst;
     };
-    let atM = 0, at8 = 0, onPane = false;
+    let atM = 0, atMOn = 0, at8 = 0, onPane = false, segs = 0, inf = 0;
+    const loose = [];
     for (const p of ps) {
+      const w = (i) => (i >= 0 && i < p.length ? F(CX.C(p[i], p[i + 1])) : CX.C(NaN, NaN));
+      for (let i = 0; i < p.length; i += 2) {
+        const z = w(i);
+        // (a closed polyline's two ends are one point, to rounding)
+        const shut = Math.hypot(p[0] - p[p.length - 2], p[1] - p[p.length - 1]) <= 1e-12 * (1 + Math.hypot(p[0], p[1]));
+        const end = shut && (i === 0 || i === p.length - 2);
+        if (CX.isFin(z) && inPane(z) && (!CX.isFin(w(i - 2)) || !CX.isFin(w(i + 2))) && !end) {
+          loose.push({ z: [p[i], p[i + 1]], px: [Math.round((z.re - v.cx) * v.s + pane.w / 2), Math.round((v.cy - z.im) * v.s + pane.h / 2)] });
+        }
+      }
       for (let i = 2; i < p.length; i += 2) {
-        if (M) { atM = Math.max(atM, stray(p, i, M)); at8 = Math.max(at8, stray(p, i, OUTLINE_M)); continue; }
-        for (let q = 0; q <= 16 && !onPane; q++) { const z = at(p, i, q / 16); onPane = Math.abs(z.re - v.cx) <= hw && Math.abs(z.im - v.cy) <= hh; }
+        segs++;
+        if (M) {
+          const w = stray(p, i, M, true);
+          atM = Math.max(atM, w);
+          if (w === Infinity) inf++;
+          else atMOn = Math.max(atMOn, onWorst);
+          at8 = Math.max(at8, stray(p, i, OUTLINE_M));
+          continue;
+        }
+        for (let q = 0; q <= 16 && !onPane; q++) onPane = inPane(at(p, i, q / 16));
       }
     }
-    return { M, atM: +atM.toFixed(3), at8: +at8.toFixed(3), onPane };
+    return { M, atM: +atM.toFixed(3), atMOn: +atMOn.toFixed(3), at8: +at8.toFixed(3), onPane, segs, inf, loose, drop };
   };
   window.__cmwRept = (o) => {
     if (o && o.tileStats) return GLR.reptTiles();
@@ -392,6 +434,14 @@
       svLandMaskC = null; requestRender('L', 'R');
     }
     if (o && o.outline) return { runs: reptOutlineRuns, verts: reptOutlineVerts };
+    // o.bendBudget: the budget of the outlines' stretch-adaptive splits per curve (null: BEND_BUDGET); o.bendGuard:
+    // their staged judge's parabola check on or off; the outlines are refined again under them
+    if (o && ('bendBudget' in o || 'bendGuard' in o)) {
+      if ('bendBudget' in o) bendBudget = o.bendBudget == null ? BEND_BUDGET : o.bendBudget;
+      if ('bendGuard' in o) bendGuard = o.bendGuard !== false;
+      scheduleLines(); requestRender('L');
+      return { budget: bendBudget, guard: bendGuard };
+    }
     // o.outlineM: outlineM's calls since the last read, each against a dense pass on the same CPU twin (every piece
     // walked at 16 points): the M it gave, the farthest the image strays from the pieces drawn at that M and at OUTLINE_M
     // (device px), and, for an outline it left out (M 0), whether a point of its image is on the pane. With
@@ -405,6 +455,16 @@
       return outlineCheck({ F, ps, pane, M: outlineMOf(F, ps, pane) });
     }
     if (o && o.outlineM) { const c = outlineCalls; outlineCalls = []; return c.map(outlineCheck); }
+    // o.outlineRest: the same for the left plane's outlines as its rest frame draws them (renderLeft: the plane's map,
+    // OUTLINE_M pieces), per shape drawn: {id, ...}
+    if (o && o.outlineRest) {
+      const map0 = stageMap(leftStage()), pane = { view: paneL.view, w: paneL.w, h: paneL.h, dpr: paneL.dpr }, out = [];
+      for (const s of S.shapes) {
+        const map = outlineShown(s) ? shapeMap(s, map0) : null, rec = map ? outlineRes(map, shapeGPU(s), paneL) : null;
+        if (rec && rec.rec.lpolys) out.push(Object.assign({ id: s.id }, outlineCheck({ F: cpuMap(map), ps: rec.rec.lpolys, pane, M: OUTLINE_M })));
+      }
+      return out;
+    }
     if (o && o.land) {
       if (!svLandMaskC) return { unresolved: null, marked: null };
       const cv = svLandMaskC.cv, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
@@ -1065,6 +1125,36 @@
   // whose bits differ only on an edge at a tie of the rule (its step within GAP_TIE of J times its neighbours' or of w) is a tie,
   // not a difference. Per ring with a gap: {n, gap, gpu, cpu: the bits set among them, apart, ties, at: the first few
   // differing [i, j, gpu, cpu]}; null with no carried frame
+  // The places the GPU gave the last carried Landscape frame's far rings and pole patches (GLR.landCarryBits: float32, as
+  // CARRY_ZIN and the chain's GLSL make them) against the carry's map on the CPU in float64 at the same grid points
+  // (svPatchZ), both on the screen with the frame's camera at the CPU point's height: a far ring's or patch's reach set
+  // past what float32 can place would show as places off or not finite (#3243). Only the points whose CPU place lies in
+  // the frame's box count. Per grid (pole k, far k): {pts: those read, gaps: the ones whose GPU place is not finite,
+  // off: those more than tol css px apart, worst (css px), at: the worst one's [z.re, z.im, w.re, w.im]}, or null with no
+  // carried frame
+  window.__cmwLandPlacePx = (tol = 1) => {
+    const c = render3D.carried, f = render3D.floor;
+    if (!c || !c.map || c.sheets || !f) return null;
+    const F = cpuMap(c.map), h = cpuMap(c.hmap), b = c.box, info = f.info, g32 = GLR.landCarryBits(c.patches || 0, (c.far || []).length), out = {};
+    const hgt = (z) => { const v = h(z); return CX.isFin(v) ? info.heightOf(landValue(v)) : NaN; };
+    const grids = [...(c.polar || []).slice(0, c.patches || 0).map((q, k) => ['pole' + k, q]), ...(c.far || []).map((q, k) => ['far' + k, q])];
+    for (const [name, ring] of grids) {
+      const G = g32 && g32[name];
+      if (!G) continue;
+      const n = G.n, r = out[name] = { pts: 0, gaps: 0, off: 0, worst: 0, at: null };
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const zz = svPatchZ(ring, i, j, n), z = C(zz[0], zz[1]), w = F(z), hx = hgt(z);
+        if (!CX.isFin(w) || !Number.isFinite(hx) || w.re < b.x0 || w.re > b.x1 || w.im < b.y0 || w.im > b.y1) continue;
+        r.pts++;
+        const x = G.P[2 * (j * n + i)], y = G.P[2 * (j * n + i) + 1];
+        if (!Number.isFinite(x) || !Number.isFinite(y)) { r.gaps++; continue; }
+        const p = landWorldPx(f, x, y, hx), q = landWorldPx(f, w.re, w.im, hx), e = p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : 0;
+        if (e > tol) r.off++;
+        if (e > r.worst) { r.worst = +e.toFixed(3); r.at = [z.re, z.im, w.re, w.im].map((v) => +v.toPrecision(4)); }
+      }
+    }
+    return out;
+  };
   window.__cmwLandGapBits = () => {
     const c = render3D.carried;
     if (!c || !c.map || c.sheets || !c.jump) return null;
@@ -1159,12 +1249,10 @@
   // rest); H: that map ({re, im} -> {re, im}, the identity at rest); eye and key: the last frame's camera position and
   // key light direction (drawSphere's, world coordinates); meshWin: the window of the sheet key the last carried mesh
   // was built with (svGlobeMesh), and its singular points (meshSing, [re, im] each), and clipWin, the tiling's; sheets:
-  // the sheet combos the last glide frame drew, the principal one counted (null: no carried colour); cut: the path whose
-  // copies the last frame drew only where the principal sheet is not opaque ('inverse' or 'mesh', SV.glideStencil), or
-  // null
+  // the sheet combos the last glide frame drew, the principal one counted (null: no carried colour)
   window.__cmwSvGlobe = (re, im) => {
     const g = svBetween(), z = C(re, im), w = g.H ? g.H(z) : z, si = leftSphereInfo;
-    return { carried: !!(si && si.carried), path: (si && si.carryPath) || null, cut: (si && si.cut) || null, a: g.a, b: g.b, u: g.u, w: w && CX.isFin(w) ? [w.re, w.im] : null, H: g.H || ((q) => q), eye: si ? si.eye : null, key: si ? si.key : null, meshWin: svGlobeKeyRec ? Object.assign({}, svGlobeKeyRec.win) : null, meshSing: svGlobeKeyRec ? (svGlobeKeyRec.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]) : null, clipWin: Object.assign({}, clipWin), sheets: svGlobeSheetsRec };
+    return { carried: !!(si && si.carried), path: (si && si.carryPath) || null, a: g.a, b: g.b, u: g.u, w: w && CX.isFin(w) ? [w.re, w.im] : null, H: g.H || ((q) => q), eye: si ? si.eye : null, key: si ? si.key : null, meshWin: svGlobeKeyRec ? Object.assign({}, svGlobeKeyRec.win) : null, meshSing: svGlobeKeyRec ? (svGlobeKeyRec.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]) : null, clipWin: Object.assign({}, clipWin), sheets: svGlobeSheetsRec };
   };
   // the steps view's paths: Paths on, the deformation source (svPathsSource), the last frame's moving points (how many,
   // and how far in px the farthest is from H_T(z) of its start z; globeHeads: how many on a globe; globeEpoch: how many
@@ -1239,10 +1327,9 @@
   // scope, surf, play, loop, order, span, range; bare: the colour layer alone; strip: 0 draws no strips along a cut's lips (svCarryStrip), 2 on every lip of every sheet (svStripSides); preGrids: false draws a glide's frames without the preimage grids (svPreFor), true back on; fix: false draws the carried meshes without the tiling's fix-up and asks for none (svWantFix), as in motion, true back on; fixPx: the fix-up's pixel tolerance in the view (svFixPx; 0 the midpoint test alone, null the page's SV_FIX_PX); preDrop: true drops every built preimage grid (svPreDropAll), 'all' the boxes made for them too; preGpu: n bounds the built grids at n (null: SV_PRE_GPU, svPreGpuSet), and pre reads the grids the last frame took, those built and the bound; peelMoving: true peels the carried colour's layers as a moving frame does at rest too, false as at rest when moving, null back (GLR.carryPeelMoving), peelFade: the ms the first moving frames fade a layer out over and the frames at rest after a moving one fade its left-out layers in over (null: PEEL_FADE_MS), and layerN reads the last layered frame's layers, layerMoved whether that frame moved, layerFading whether a fade is under way; clock: ms of glide time a frame, the fades' too (GLR.carryPeelMoving), 0 the wall
   // clock (set, the scratch sweep is held and the preimage grids are made ahead whatever they cost, svPreClock); holdJobs: true (the idle jobs of svReady) or a list of its part names count as unfinished; holdWarm: its warm draw does; warmInv: false stops the warm-up of the glides at rest
   // (svPrestartInv; true back on); gate: false switches the Play gate off (true back on); play: false
-  // ends a wait of the gate too; moving counts a wait, gating is the wait alone, hand the weights the last hand-over at a glide's end drew (svHandOver); poleFrameMs: a frame's pole search budget; dropTracks: every pole track forgotten; glideSheets: 1 draws a glide's chain as it is alone,
+  // ends a wait of the gate too; moving counts a wait, gating is the wait alone, hand the weights the last hand-over at a glide's end drew (svHandOver); poleFrameMs: a frame's pole search budget; seedDrop: [re, im, r], a frame's seed search leaving out the poles within r of re + i im (null: none); seedHold: [b, n], plane b's glide's seed search waiting until a frame's own slice has made n of its tracks' steps, then ended in one call (null: none); keyShort: { why, k, seeded }, the reason the last held frame's key was not t's own (svKeyShort: 'none', 'seed', 'point'; false: it was), its tracks' steps made and whether t's seed step was done as its paths found it; dropTracks: every pole track forgotten; glideSheets: 1 draws a glide's chain as it is alone,
   // without the other sheets' copies (SV.glideSheets); polarKept: 0 gives the polar ring's share by clipWin, not by the box the whole plane's mesh keeps (SV.polarKept, svPolarKeptBox); glideOrder: 'painter' draws a glide's copies in painter's order,
-  // anything else front to back (SV.glideSat); glideStencil: 1 draws the sphere's copies only where the
-  // principal sheet is not opaque (SV.glideStencil); glideSeams: 0 draws a Landscape glide's copies without their
+  // anything else front to back (SV.glideSat); glideSeams: 0 draws a Landscape glide's copies without their
   // seams (SV.glideSeams, svGlideSeams); glideFade: the copies' alpha, fixed over the glide (SV.glideFade; null:
   // the fade over u); wallE: the walls' cell's half-width in a frame with copies (svLandWallE; null: LAND_WALL_E_COPIES); farCover: false sizes the carry's far rings by the box alone and draws them together (svLandFarCover); restPaint: 0 leaves out the arrival plane's picture under a glide's carried colour (SV.restPaint); restPre: true pre-maps a frame at rest with no inverse plan, as the other planes', and draws the plain ring, 2 the plain ring alone (SV.restPre);
   // plotsKeep: 0 draws a glide frame's plots under its carried colour every frame, never from the kept layer
@@ -1272,6 +1359,8 @@
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();
+  // the parts of the gauge the Play gate waits on (svReady for the gate's motion M and glides G, peeked), null when no gate waits
+  /** @type {any} */ (window).__cmwGateParts = () => (SV.gate ? svReady(SV.gate.M, true, SV.gate.G).parts : null);
   // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
   // waits before it shows it, SV_GATE_HANG_MS
   /** @type {any} */ (window).__cmwGateToast = () => (svGateMessageUp() ? SV.gate.toast : null);
@@ -1279,7 +1368,7 @@
   // (on: true, the steps view being the app's one view, for the suites that wait on it)
   // (x moves the thread's position and nothing else: SV.i stays. A frame held between planes is drawn with the source view, S.srcView, and its
   // scale and rulers read it (leftView); to read the other labels against the picture freeze a glide with clock, as steps_glide_labels does)
-  /** @type {any} */ (window).__cmwSteps = (o) => { if (o && o.go != null) svGo(o.go, !!o.now); if (o && 'fixPx' in o) { svFixPx = o.fixPx == null ? SV_FIX_PX : o.fixPx; requestRender('L'); } if (o && 'coarsePx' in o) { SV.coarsePx = o.coarsePx; requestRender('L'); } if (o && 'poleFrameMs' in o) SV.poleFrameMs = o.poleFrameMs; if (o && o.dropTracks) svDropTracks(); if (o && o.x != null) { SV.g.set(o.x); requestRender('L'); } if (o && 'bare' in o) { SV.bare = !!o.bare; requestRender('L'); } if (o && 'strip' in o) { SV.strip = o.strip; requestRender('L'); } if (o && ('peelMoving' in o || 'peelFade' in o)) { GLR.carryPeelMoving('peelMoving' in o ? o.peelMoving : undefined, 'peelFade' in o ? o.peelFade : undefined); requestRender('L'); } if (o && 'preGrids' in o) { SV.preGrids = !!o.preGrids; requestRender('L'); } if (o && 'fix' in o) { SV.fix = !!o.fix; requestRender('L'); } if (o && o.preDrop) svPreDropAll(o.preDrop === 'all'); if (o && 'preGpu' in o) svPreGpuSet(o.preGpu); if (o && 'glideSheets' in o) { SV.glideSheets = o.glideSheets; requestRender('L'); } if (o && 'polarKept' in o) { SV.polarKept = o.polarKept; requestRender('L'); } if (o && 'glideOrder' in o) { SV.glideSat = o.glideOrder === 'painter' ? 0 : 1; requestRender('L'); } if (o && 'glideStencil' in o) { SV.glideStencil = o.glideStencil; requestRender('L'); } if (o && 'restPaint' in o) { SV.restPaint = o.restPaint; requestRender('L'); } if (o && 'restPre' in o) { SV.restPre = o.restPre === 2 ? 2 : o.restPre ? 1 : 0; requestRender('L'); } if (o && 'plotsKeep' in o) { SV.plotsKeep = o.plotsKeep; requestRender('L'); } if (o && 'coarse' in o) { SV.coarse = o.coarse; requestRender('L'); } if (o && 'oneWalk' in o) { SV.oneWalk = o.oneWalk; requestRender('L'); } if (o && 'noValueFade' in o) { SV.noValueFade = o.noValueFade; requestRender('L'); } if (o && ('half' in o || 'halfMs' in o || 'halfLog' in o)) svHalfSet(o); if (o && 'glideSeams' in o) { SV.glideSeams = o.glideSeams; requestRender('L'); } if (o && 'landBranches' in o) { SV.landBranches = o.landBranches; requestRender('L'); } if (o && 'glideFade' in o) { SV.glideFade = o.glideFade; requestRender('L'); } if (o && 'wallE' in o) { svLandWallE = o.wallE == null ? LAND_WALL_E_COPIES : o.wallE; requestRender('L'); } if (o && 'farCover' in o) { svLandFarCover = !!o.farCover; requestRender('L'); } if (o && 'tieBand' in o) { svTieBandSet = o.tieBand; requestRender('L'); } if (o && 'tieGlide' in o) { svTieGlideOn = !!o.tieGlide; requestRender('L'); } if (o && 'clock' in o) { SV.clock = o.clock > 0 ? +o.clock : null; GLR.sweepHold(!!SV.clock); svPreClock(); GLR.carryPeelMoving(undefined, undefined, SV.clock || 0); } if (o && o.park != null) { SV.g.set(o.park); svLetGo(); } if (o && o.T != null) svSetT(o.T); if (o && o.scope) { svChoose('scope', o.scope); svPrestartSoon(300); svSync(); requestRender('L'); } if (o && o.surf) { svChoose('surf', o.surf); svPrestartSoon(300); svApply(); } if (o && 'holdJobs' in o) svJobsHoldSet(o.holdJobs); if (o && 'holdWarm' in o) svWarmHoldSet(o.holdWarm); if (o && 'warmInv' in o) svInvWarmOffSet(!o.warmInv); if (o && 'ahead' in o) svAheadTune(o.ahead); if (o && 'gate' in o) svGateOffSet(!o.gate); if (o && o.play != null) { if (o.play) svPlay(); else { svGateEnd(); svPause(true); } } if (o && 'loop' in o) svSetLoop(!!o.loop); if (o && o.order) svSetOrder(o.order); if (o && 'span' in o) SV.span = o.span && svAllOk(o.span[0], o.span[1]) ? { x0: o.span[0], x1: o.span[1] } : null; if (o && 'range' in o) { if (o.range) svSetRange(o.range[0], o.range[1], false); else svClearRange(); } return { get ready() { return svReady(null, true); }, on: true, plots: { drawn: svPlotsUse.drawn, rim: svPlotsUse.rim, kept: svPlotsUse.kept, held: svPlotsKey !== null }, half: svHalfHook(), svSpeed: S.sv ? S.sv.speed : null, homRange: homRange() ? [homRange().a, homRange().b] : null, play: !SV.play ? null : SV.play.slide ? 'slide' : 'glide', playRec: SV.play && !SV.play.slide ? { from: SV.play.from, to: SV.play.to, ms: SV.play.ms, t0: SV.play.t0, el: svElapsed(SV.play) } : null, rebased: SV.rebased || null, rebaseMinSpan: SV_REBASE_MIN_SPAN, loop: SV.loop, range: svRange(), i: SV.i, x: SV.g.x, sel: S.sel, all: svBetween().all, between: svBetween().map, span: SV.span ? { x0: SV.span.x0, x1: SV.span.x1, stepT: SV.span.stepT || null } : null, restored: SV.restored || null, fits: SV.fits, homAll: homAll(), moving: svMoving() || svGateWaiting(), gating: svGateWaiting(), hand: svHandAlphas.slice(), speed: SV.speed, anim: SV.anim, T: svT(), scope: SV.scope, surf: SV.surf, adopted: SV.sig === svSigNow(), planes: svPlanes(), stage: leftStage(), main: S.view.main, paint: svPaint(), core: SV.core, lColor: lColor(), solo: solo(), focus: S.focus, map: focusMap(), label: svLabel(), names: { title: svTitleParts(), call: svMapCall('text'), key: svKeyName() }, note: paneL.noteBox || null, paths: svPathsHook(), glide: svGlideRec, get ahead() { return svAheadHook(); }, get aheadCost() { return svAheadCostNow(); }, get aheadPlan() { return svAheadPlanHook(); }, get aheadProbe() { return svAheadProbeHook(); }, hold: svHoldB, rest: svRestRec, tieBand: svTieBand(), tieGlide: (b, u) => svGlideTie(b, u), carryPre: svCarryPre, fix: SV.fix, pre: { last: svPreLast, drawn: svPreDrawn, res: svPreRes.size, gpu: svPreGpu, lp: svGlideRec && svGlideRec.path === 'mesh' ? svPreLpLast : null }, layerN: GLR.carryLayerState ? GLR.carryLayerState().n : 0, layerFading: GLR.carryLayerState ? GLR.carryLayerState().fading : false, layerMoved: GLR.carryLayerState ? GLR.carryLayerState().moved : false, resolved: GLR.carryResolveFrames ? GLR.carryResolveFrames() : 0, invWarm: svInvWarmKey === svInvKey() && !svInvJobs.length && !svInvFlushing, get invJobs() { return svInvJobs.slice(); }, get invGlides() { return svInvGlides().map((g) => [g.b, g.u]); }, landWarm: svWarmLandSig === svWarmLandKey(), restU: SV_REST_U, restUMin: SV_REST_U_MIN, win: (() => { const v = leftView(); return [v.cx, v.cy, v.s]; })() }; };
+  /** @type {any} */ (window).__cmwSteps = (o) => { if (o && o.go != null) svGo(o.go, !!o.now); if (o && 'fixPx' in o) { svFixPx = o.fixPx == null ? SV_FIX_PX : o.fixPx; requestRender('L'); } if (o && 'coarsePx' in o) { SV.coarsePx = o.coarsePx; requestRender('L'); } if (o && 'poleFrameMs' in o) SV.poleFrameMs = o.poleFrameMs; if (o && 'seedDrop' in o) svSeedDrop = o.seedDrop || null; if (o && 'seedHold' in o) svSeedHold = o.seedHold ? { b: o.seedHold[0], n: o.seedHold[1], open: false } : null; if (o && o.dropTracks) svDropTracks(); if (o && o.x != null) { SV.g.set(o.x); requestRender('L'); } if (o && 'bare' in o) { SV.bare = !!o.bare; requestRender('L'); } if (o && 'strip' in o) { SV.strip = o.strip; requestRender('L'); } if (o && ('peelMoving' in o || 'peelFade' in o)) { GLR.carryPeelMoving('peelMoving' in o ? o.peelMoving : undefined, 'peelFade' in o ? o.peelFade : undefined); requestRender('L'); } if (o && 'preGrids' in o) { SV.preGrids = !!o.preGrids; requestRender('L'); } if (o && 'fix' in o) { SV.fix = !!o.fix; requestRender('L'); } if (o && o.preDrop) svPreDropAll(o.preDrop === 'all'); if (o && 'preGpu' in o) svPreGpuSet(o.preGpu); if (o && 'glideSheets' in o) { SV.glideSheets = o.glideSheets; requestRender('L'); } if (o && 'polarKept' in o) { SV.polarKept = o.polarKept; requestRender('L'); } if (o && 'glideOrder' in o) { SV.glideSat = o.glideOrder === 'painter' ? 0 : 1; requestRender('L'); } if (o && 'restPaint' in o) { SV.restPaint = o.restPaint; requestRender('L'); } if (o && 'restPre' in o) { SV.restPre = o.restPre === 2 ? 2 : o.restPre ? 1 : 0; requestRender('L'); } if (o && 'plotsKeep' in o) { SV.plotsKeep = o.plotsKeep; requestRender('L'); } if (o && 'coarse' in o) { SV.coarse = o.coarse; requestRender('L'); } if (o && 'oneWalk' in o) { SV.oneWalk = o.oneWalk; requestRender('L'); } if (o && 'noValueFade' in o) { SV.noValueFade = o.noValueFade; requestRender('L'); } if (o && ('half' in o || 'halfMs' in o || 'halfLog' in o)) svHalfSet(o); if (o && 'glideSeams' in o) { SV.glideSeams = o.glideSeams; requestRender('L'); } if (o && 'landBranches' in o) { SV.landBranches = o.landBranches; requestRender('L'); } if (o && 'glideFade' in o) { SV.glideFade = o.glideFade; requestRender('L'); } if (o && 'wallE' in o) { svLandWallE = o.wallE == null ? LAND_WALL_E_COPIES : o.wallE; requestRender('L'); } if (o && 'farCover' in o) { svLandFarCover = !!o.farCover; requestRender('L'); } if (o && 'tieBand' in o) { svTieBandSet = o.tieBand; requestRender('L'); } if (o && 'tieGlide' in o) { svTieGlideOn = !!o.tieGlide; requestRender('L'); } if (o && 'clock' in o) { SV.clock = o.clock > 0 ? +o.clock : null; GLR.sweepHold(!!SV.clock); svPreClock(); GLR.carryPeelMoving(undefined, undefined, SV.clock || 0); } if (o && o.park != null) { SV.g.set(o.park); svLetGo(); } if (o && o.T != null) svSetT(o.T); if (o && o.scope) { svChoose('scope', o.scope); svPrestartSoon(300); svSync(); requestRender('L'); } if (o && o.surf) { svChoose('surf', o.surf); svPrestartSoon(300); svApply(); } if (o && 'holdJobs' in o) svJobsHoldSet(o.holdJobs); if (o && 'holdWarm' in o) svWarmHoldSet(o.holdWarm); if (o && 'warmInv' in o) svInvWarmOffSet(!o.warmInv); if (o && 'ahead' in o) svAheadTune(o.ahead); if (o && 'gate' in o) svGateOffSet(!o.gate); if (o && o.play != null) { if (o.play) svPlay(); else { svGateEnd(); svPause(true); } } if (o && 'loop' in o) svSetLoop(!!o.loop); if (o && o.order) svSetOrder(o.order); if (o && 'span' in o) SV.span = o.span && svAllOk(o.span[0], o.span[1]) ? { x0: o.span[0], x1: o.span[1] } : null; if (o && 'range' in o) { if (o.range) svSetRange(o.range[0], o.range[1], false); else svClearRange(); } return { get ready() { return svReady(null, true); }, on: true, plots: { drawn: svPlotsUse.drawn, rim: svPlotsUse.rim, kept: svPlotsUse.kept, held: svPlotsKey !== null }, half: svHalfHook(), svSpeed: S.sv ? S.sv.speed : null, homRange: homRange() ? [homRange().a, homRange().b] : null, play: !SV.play ? null : SV.play.slide ? 'slide' : 'glide', playRec: SV.play && !SV.play.slide ? { from: SV.play.from, to: SV.play.to, ms: SV.play.ms, t0: SV.play.t0, el: svElapsed(SV.play) } : null, rebased: SV.rebased || null, rebaseMinSpan: SV_REBASE_MIN_SPAN, loop: SV.loop, range: svRange(), i: SV.i, x: SV.g.x, sel: S.sel, all: svBetween().all, between: svBetween().map, span: SV.span ? { x0: SV.span.x0, x1: SV.span.x1, stepT: SV.span.stepT || null } : null, restored: SV.restored || null, fits: SV.fits, homAll: homAll(), moving: svMoving() || svGateWaiting(), gating: svGateWaiting(), hand: svHandAlphas.slice(), speed: SV.speed, anim: SV.anim, T: svT(), scope: SV.scope, surf: SV.surf, adopted: SV.sig === svSigNow(), planes: svPlanes(), stage: leftStage(), main: S.view.main, paint: svPaint(), core: SV.core, lColor: lColor(), solo: solo(), focus: S.focus, map: focusMap(), label: svLabel(), names: { title: svTitleParts(), call: svMapCall('text'), key: svKeyName() }, note: paneL.noteBox || null, paths: svPathsHook(), glide: svGlideRec, get ahead() { return svAheadHook(); }, get aheadCost() { return svAheadCostNow(); }, get aheadPlan() { return svAheadPlanHook(); }, get aheadProbe() { return svAheadProbeHook(); }, hold: svHoldB, rest: svRestRec, tieBand: svTieBand(), tieGlide: (b, u) => svGlideTie(b, u), carryPre: svCarryPre, fix: SV.fix, pre: { last: svPreLast, drawn: svPreDrawn, res: svPreRes.size, gpu: svPreGpu, lp: svGlideRec && svGlideRec.path === 'mesh' ? svPreLpLast : null }, layerN: GLR.carryLayerState ? GLR.carryLayerState().n : 0, layerFading: GLR.carryLayerState ? GLR.carryLayerState().fading : false, layerMoved: GLR.carryLayerState ? GLR.carryLayerState().moved : false, resolved: GLR.carryResolveFrames ? GLR.carryResolveFrames() : 0, invWarm: svInvWarmKey === svInvKey() && !svInvJobs.length && !svInvFlushing, get invJobs() { return svInvJobs.slice(); }, get invGlides() { return svInvGlides().map((g) => [g.b, g.u]); }, landWarm: svWarmLandSig === svWarmLandKey(), keyShort: svKeyShortWhy, restU: SV_REST_U, restUMin: SV_REST_U_MIN, win: (() => { const v = leftView(); return [v.cx, v.cy, v.s]; })() }; };
   // the description, ring and state a waiting control takes for a gauge of v (a share, or null: unknown), or for gauges
   // vs one after another ([v0, v1, ...], one look each), on a button apart from the page (svWaitLook): the wait's words
   // for a screen reader at any gauge, the unknown one included -> the last look's { desc, fill, wait }

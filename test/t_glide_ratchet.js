@@ -5,8 +5,10 @@
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
 // renderer to the other renderers' entries the same way, and with --why makes an entry over another clock, reps or
-// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp) are,
-// an entry without them at 0. (standards-ok: no classic-scene rows: the ratchet's
+// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp), and
+// the getError (err) and checkFramebufferStatus (fbs) calls are, an entry without them at 0; prepLog lists the frames
+// whose carried-colour layers change, and how.
+// (standards-ok: no classic-scene rows: the ratchet's
 // scenes are the steps view's, with no draws-only gating, #999)
 // Run: node test/t_glide_ratchet.js
 const fs = require('fs');
@@ -59,6 +61,12 @@ ok('summarize: the GPU-process reads per frame (gp), 0 in a frame that records n
 const noGp = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ gp, ...m }) => m)(pull()), poly } } } };
 ok('an entry without gp: a result with no GPU-process read passes, one read in 100 frames fails', !G.compare(noGp, res({ pull: pull(), poly })).rises.length && G.compare(noGp, res({ pull: pull({ gp: 0.01 }), poly })).rises.some((x) => x.key === 'gp' && x.was === 0));
 ok('update stores gp in an entry that had none', G.apply(noGp, res({ pull: pull(), poly })).next.renderers[R].scenes.pull.gp === 0);
+ok('summarize: getError (err) and checkFramebufferStatus (fbs) calls per frame, 0 in a frame that records none', (({ err, fbs }) => err === 0.5 && fbs === 1)(G.summarize([fr(1, { err: 1, fbs: 2 }), fr(1)])));
+// (the checked-in entries have no err or fbs either: they read as 0)
+const noSync = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ err, fbs, ...m }) => m)(pull()), poly } } } };
+ok('an entry without err and fbs: a result with neither passes, one call of either in 100 frames fails on its own key', !G.compare(noSync, res({ pull: pull(), poly })).rises.length
+  && ['err', 'fbs'].every((k) => G.compare(noSync, res({ pull: pull({ [k]: 0.01 }), poly })).rises.map((x) => x.key).join() === k));
+ok('update stores err and fbs in an entry that had none', (({ err, fbs }) => err === 0 && fbs === 0)(G.apply(noSync, res({ pull: pull(), poly })).next.renderers[R].scenes.pull));
 ok('another frame count fails (the fixed clock did not hold), up or down', C(res({ pull: pull({ frames: 3 }), poly })).rises.some((x) => x.key === 'frames') && C(res({ pull: pull({ frames: 1 }), poly })).rises.some((x) => x.key === 'frames'));
 const cl = C(res({ pull: pull({ draws: 9, pass: {} , passDraws: {} }), poly }));
 ok('less work passes and is reported to lower, a pass gone included', !cl.rises.length && cl.lowered.some((x) => x.key === 'draws') && cl.lowered.some((x) => x.key === 'pass.drawLines'), cl);
@@ -129,6 +137,21 @@ ok('update with --raise and --why before the file reads the file, not a flag\'s 
 ok('update: lowering writes the file', run('update', file(res({ pull: pull({ draws: 9 }), poly }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].scenes.pull.draws === 9);
 ok('update --init --why on another clock writes the file', run('update', '--init', '--why', 'the clock is 40', file(res({ pull: pull({ frames: 3 }), poly }, { clock: 40 }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].clock === 40);
 fs.rmSync(dir, { recursive: true, force: true });
+
+// prepLog (--prep-log): each frame's carried-colour layers from WORK's why lists, listed where they change, and how
+const prep = (m, o = {}) => Object.assign({ k: 'prep', m, n: 100, L: 4, peel: false, skip: false, sc: 0, depth: 'only', got: 'cache', draws: 1 }, o);
+const pre = (m) => ({ k: 'pre', m, n: 100, drawn: true, draws: 1 });
+const wf = (why) => fr(2, { why });
+const pl = G.prepLog([wf([pre(1)]), wf([pre(1)]), wf([prep(1)]), wf([prep(1)]), wf([prep(1, { peel: true }), prep(2)]), wf([prep(1, { peel: true }), prep(1, { peel: true })]), wf([pre(1)]), wf([])]);
+ok('prepLog: the frames, the frames that prepared and the calls', pl.frames === 8 && pl.prepFrames === 4 && pl.prepCalls === 6, pl);
+ok('prepLog: a frame is listed only where its layers change (the first whole)', pl.changes.map((c) => c.i).join() === '0,2,4,5,6,7', pl.changes.map((c) => c.i));
+const ch = (i) => (pl.changes.find((c) => c.i === i) || {}).changed || [];
+ok('prepLog: a mesh prepared that was drawn pre-mapped the frame before', ch(2).includes('+m1 was pre'), ch(2));
+ok('prepLog: a field of the state it was asked with, and a new mesh', ch(4).includes('m1 L4 only: cache -> L4 peel only: cache') && ch(4).includes('+m2 new'), ch(4));
+ok('prepLog: a mesh no longer prepared, and one prepared twice in a frame', ch(5).includes('-m2 gone') && ch(5).includes('m1 prepared 2 times'), ch(5));
+ok('prepLog: a mesh drawn pre-mapped again, then not drawn', ch(6).includes('-m1 now pre') && ch(7).includes('-m1 pre, gone'), [ch(6), ch(7)]);
+ok('prepLog: a frame\'s prep entry names its mesh, its points, its state, what it chose and its draws', pl.changes[1].prep[0] === 'm1 n100 L4 only: cache, 1 draws', pl.changes[1].prep);
+ok('prepLog: frames without why lists (the flag off) prepare nothing', G.prepLog([fr(1), fr(2)]).prepFrames === 0);
 
 console.log(`t_glide_ratchet: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

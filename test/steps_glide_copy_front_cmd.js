@@ -31,7 +31,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const PD = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
 const REF = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sheet_ref.js'), 'utf8'));
 const GLIDE_U = 0.4;          // the glide's u held
@@ -52,8 +52,9 @@ const SCENES = [
 await view(1200, 800, false, false);
 const names = exampleNames();
 // (a frame kept once the chain's programs are linked, the view ready and the frame fixed, as other glide suites wait)
-const READY = '(() => { const q = __cmwSteps(); return GLR.pendingLinks === 0 && q.ready && q.ready.ready && __cmwSvFixed(); })()';
-const keep = async (tag) => { await settled({ max: 120000, until: READY }); await settled({ max: 30000 }); return grab(tag); };
+// (and, with fix false, as a glide in motion draws it: held_frames' MOTION_FIX, no fix-up)
+const READY = (fix) => `(() => { const q = __cmwSteps(); return GLR.pendingLinks === 0 && q.ready && q.ready.ready${fix ? ' && __cmwSvFixed()' : ''}; })()`;
+const keep = async (tag, fix = true) => { await settled({ max: 120000, until: READY(fix) }); await settled({ max: 30000 }); return grab(tag); };
 for (const c of SCENES) {
   const ex = names.indexOf(c.example);
   ok(`${c.example}: the example is listed`, ex >= 0, names.length);
@@ -72,11 +73,15 @@ for (const c of SCENES) {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await keep('mesh');
   paths.push(await ev('__cmwSteps().glide.path'));
+  await ev(`__cmwSteps({ fix: ${MOTION_FIX} }); __cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
+  await keep('meshM', MOTION_FIX);
+  paths.push(await ev('__cmwSteps().glide.path'));
+  await ev('__cmwSteps({ fix: true }); 1');
   await ev(`__cmwForceForward([]); __cmwSteps({ glideSheets: 1, park: ${GLIDE_U} }); 1`);
   await keep('nocopy');
-  ok(`${c.example}: the exact frame by the inverse pass and the other by the meshes`, paths[0] === 'inverse' && paths[1] === 'mesh', paths);
-  const r = info[c.example] = await ev(`(() => {
-    const cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, E = __heldPx.exact, M = __heldPx.mesh, B = __heldPx.nocopy;
+  ok(`${c.example}: the exact frame by the inverse pass and the others, held and in motion, by the meshes`, paths[0] === 'inverse' && paths[1] === 'mesh' && paths[2] === 'mesh', paths);
+  const rr = info[c.example] = await ev(`(() => {
+    const cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, E = __heldPx.exact, B = __heldPx.nocopy;
     const g = __heldAt.exact.g, n = g.sheets || 1, tie = g.tie;
     // (the split row from the top: the lower half's first, the pane being the canvas)
     const ys = tie && tie.row != null ? H - tie.row : null;
@@ -85,6 +90,7 @@ for (const c of SCENES) {
     const per = []; for (let s = 0; s < n; s++) per.push(__sheetRef(Object.assign({ only: s }, base)));
     const off = (col, F, i) => (col ? Math.max(...[0, 1, 2].map((k) => Math.abs(col[k] - F[i + k]))) : 999);
     const apartAt = (P, Q, i) => Math.max(Math.abs(P[i] - Q[i]), Math.abs(P[i + 1] - Q[i + 1]), Math.abs(P[i + 2] - Q[i + 2]));
+    const gradeFor = (M) => {
     const R = { sheets: n, row: ys, copyPx: 0, unread: 0, tie: 0, tieMiss: 0, tieFront: 0, key: 0, keyMiss: 0, control: 0, controlOf: 0, miss: [] };
     px.forEach(([x, y], p) => {
       const zs = per.map((q) => q.z[p]);
@@ -132,21 +138,28 @@ for (const c of SCENES) {
     };
     if (ys != null && ys >= 2 && ys < H - 1) { R.rowGrade = rowGrade(ys - 1, ys + 1); R.rowControl = rowGrade(ys - 2, ys - 1); }
     return R;
+    };
+    return { held: gradeFor(__heldPx.mesh), moving: gradeFor(__heldPx.meshM) };
   })()`, 900000);
-  const t = c.example;
-  ok(`${t}: copy-front pixels to grade`, r.copyPx >= 50, r.copyPx);
-  ok(`${t}: the reference reads all but ${UNREAD_FRAC} of the copy-front pixels`, r.unread <= UNREAD_FRAC * r.copyPx, r.unread);
-  const own = c.cls === 'tie' ? r.tie : r.key;
-  ok(`${t}: the scene's class (${c.cls === 'tie' ? 'exact ties' : 'the sheet key'}) holds at least ${CLASS_MIN} of the copy-front pixels read`, own >= CLASS_MIN * (r.copyPx - r.unread), { tie: r.tie, key: r.key, read: r.copyPx - r.unread });
-  ok(`${t}: exact ties: one of the tied copies, the meshes as the exact frame, all but ${MISS_MAX}`, r.tieMiss <= MISS_MAX * r.tie, r.miss);
-  ok(`${t}: the rest: the copy the sheet key fronts, both frames, all but ${MISS_MAX}`, r.keyMiss <= MISS_MAX * r.key, r.miss);
-  ok(`${t}: off the split row, at most ${APART_MAX} px apart`, r.apart <= APART_MAX, r.apart);
-  ok(`control: ${t}: the exact frame without the copies shows no copy's root at more than ${CONTROL_FRAC} of the pixels`, r.control > CONTROL_FRAC * r.controlOf, [r.control, r.controlOf]);
-  if (c.row) {
-    ok(`${t}: copies k and -k split the pane at a row`, r.row != null && !!r.rowGrade, r.row);
-    if (r.rowGrade) {
-      ok(`${t}: the split row is a mix of its two sides in both frames, within half their difference of each other, all but ${ROW_MISS_MAX} px`, r.rowGrade.miss <= ROW_MISS_MAX, r.rowGrade);
-      ok(`control: ${t}: the split row graded against two rows above it fails at more than ${CONTROL_ROW} px`, r.rowControl.miss > CONTROL_ROW, r.rowControl);
+  for (const [how, r] of [['held', rr.held], ['in motion', rr.moving]]) {
+    const t = `${c.example}, ${how}`;
+    ok(`${t}: copy-front pixels to grade`, r.copyPx >= 50, r.copyPx);
+    ok(`${t}: the reference reads all but ${UNREAD_FRAC} of the copy-front pixels`, r.unread <= UNREAD_FRAC * r.copyPx, r.unread);
+    const own = c.cls === 'tie' ? r.tie : r.key;
+    ok(`${t}: the scene's class (${c.cls === 'tie' ? 'exact ties' : 'the sheet key'}) holds at least ${CLASS_MIN} of the copy-front pixels read`, own >= CLASS_MIN * (r.copyPx - r.unread), { tie: r.tie, key: r.key, read: r.copyPx - r.unread });
+    ok(`${t}: exact ties: one of the tied copies, the meshes as the exact frame, all but ${MISS_MAX}`, r.tieMiss <= MISS_MAX * r.tie, r.miss);
+    ok(`${t}: the rest: the copy the sheet key fronts, both frames, all but ${MISS_MAX}`, r.keyMiss <= MISS_MAX * r.key, r.miss);
+    // (in motion the two frames are 617 px apart (the square root) and 106 (the logarithm) off the split row, over this bound of 40: a glide in
+    // motion draws the copies without their fix-up (#3225). The row is recorded, not graded, until #3225's fix; then it is asserted at 40)
+    if (how === 'held') ok(`${t}: off the split row, at most ${APART_MAX} px apart`, r.apart <= APART_MAX, r.apart);
+    else info[`${t}: off the split row (px apart, bound ${APART_MAX} held)`] = r.apart;
+    ok(`control: ${t}: the exact frame without the copies shows no copy's root at more than ${CONTROL_FRAC} of the pixels`, r.control > CONTROL_FRAC * r.controlOf, [r.control, r.controlOf]);
+    if (c.row) {
+      ok(`${t}: copies k and -k split the pane at a row`, r.row != null && !!r.rowGrade, r.row);
+      if (r.rowGrade) {
+        ok(`${t}: the split row is a mix of its two sides in both frames, within half their difference of each other, all but ${ROW_MISS_MAX} px`, r.rowGrade.miss <= ROW_MISS_MAX, r.rowGrade);
+        ok(`control: ${t}: the split row graded against two rows above it fails at more than ${CONTROL_ROW} px`, r.rowControl.miss > CONTROL_ROW, r.rowControl);
+      }
     }
   }
 }
