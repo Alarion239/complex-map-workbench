@@ -8,8 +8,9 @@
 // rest lines. Chosen once a glide: a glide that starts before its polylines are made draws the rest lines throughout
 // (no frame of it is drawn by glide polylines), and the next one, once they are made, draws them. After a lost and
 // restored context, the polylines kept from before it are forgotten and made again; and those that wait for rest lines
-// refined to the same polylines after the idle job ended are made. Info: the glide polylines' points against the rest
-// lines', their buffers' bytes and their splits' tallies.
+// refined to the same polylines after the idle job ended are made. With more outlined shapes than it keeps, it makes
+// the plane's first SV_GLIDE_LINES_MAX and ends. Info: the glide polylines' points against the rest lines', their
+// buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -134,4 +135,26 @@ const woke = await ev('(() => { const g = __cmwGlideLines(); return { kept: g.ke
 info['the rest lines refined to the same polylines after the idle job ended'] = woke;
 ok('the rest lines refined again to the same polylines after the idle job ended: the glide polylines are made',
   woke.kept > 0 && !woke.job && !woke.left, woke);
+// (more outlined shapes than the polylines kept: 14 discs want 28 glide polylines at rest, more than
+// SV_GLIDE_LINES_MAX; the plane's first SV_GLIDE_LINES_MAX are made and kept, the idle job ends with none left, and
+// makes no more when started again; the glide budget held at 1, so each is made at once, its curves left as the rest
+// lines)
+const DISCS = Array.from({ length: 14 }, (_, k) => ({ id: 'd' + k, kind: 'disc', c: [-1.3 + 0.2 * k, 0.2], r: 0.08 }));
+await loadView('steps', 'glines' + Date.now(), Object.assign(CAYLEY_GAMMA(22.5), { shapes: DISCS }));
+await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev("__cmwSteps({ scope: 'in' }), __cmwGlideLines({ budget: 1 }), 1");
+await ev('__cmwSteps({ go: 1, now: true }), 1');
+await settled({ max: 120000, until: `__cmwSteps().x === 1 && !__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+await settled({ max: 60000, until: `${MADE} && !__cmwSvIdle({ watch: true }).left` });
+const MANY = `(() => { const g = __cmwGlideLines();
+  return { kept: g.kept.length, made: g.made, max: g.max, job: g.job, left: g.left, idle: __cmwSvIdle().left }; })()`;
+const many0 = await ev(MANY);
+// (the idle job started again, as a frame of the view starts it, and ended: it made none)
+await ev('__cmwSvIdle({ watch: true }), 1');
+await settled({ max: 30000, until: '!__cmwSvIdle().busy' });
+const many1 = await ev(MANY);
+info['14 discs: the glide polylines kept and made, and after the idle job is started again'] = { many0, many1 };
+ok('14 outlined discs: the idle job ends with none left, keeps at most SV_GLIDE_LINES_MAX polylines, makes no more',
+  !many0.job && !many0.left && !many0.idle && many0.kept > 0 && many0.kept <= many0.max && many1.made === many0.made
+    && !many1.left && !many1.idle, { many0, many1 });
 return { pass: !fails.length, fails, info };
