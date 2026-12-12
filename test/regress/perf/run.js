@@ -15,346 +15,27 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
-const http = require('http');
 const { launch, sleep } = require('./cdp');
 const { SCENES, sceneState, wState, MESH_SHAPES, mobiusHalfplanePole } = require('./scenes');
 const SV = require('../../../ci/steps_scenes');
+// (the runner's parts: options.js, its options; ctx.js, its state as its modules read it; report.js, the statistics and
+// the results; page.js, the page and the inputs measured; meta.js, the run's meta; units_pointer.js and units_phone.js,
+// two families of units)
+const O = require('./options');
+const { HERE, ROOT, DIST, opt, flag, QUICK, WITH_OPT_IN, REPS, QUICK_UNITS, LOAD_MAX, LOAD_WAIT_S, REQUIRE_QUIET, UNIT_TIMEOUT_S, RAF_MAX, AB_DIST, refFirst, abOut, OUT, ONLY, SKIP, QUIET_MS, SETTLE_TIMEOUT, MESHES, VIEW_W, VIEW_H, log } = O;
+const { quant, r3, put, detail, sampleLines, legSummary, pooled, putPooled, putInteraction } = require('./report');
+const { settle, jankIn, pageNow, AT, openFresh, openSteps, openApp, sceneHealth, refCannot, paneRect, paneShot, windowStats, dragLeg, wheelLeg, sceneStatics } = require('./page');
+const { sha, srcHash, reachable, serveDist, rafMedian } = require('./meta');
+const { pickTool, pointerHoverUnit, pointerSnapDragUnit, pointerGliderUnit, pointerProbeXUnit } = require('./units_pointer');
+const { PHONE, PHONE_CPU, PHONE_EXAMPLES, phoneOpenUnit, phonePanUnit, phoneLandUnit, phoneExamplesUnit } = require('./units_phone');
 
-const HERE = __dirname;
-const ROOT = path.resolve(HERE, '..', '..', '..');
-const DIST = path.join(ROOT, 'dist');
-
-// ---------------- options ----------------
-const argv = process.argv.slice(2);
-const opt = (name, def) => { const i = argv.indexOf('--' + name); return i >= 0 ? argv[i + 1] : def; };
-const flag = (name) => argv.includes('--' + name);
-const QUICK = flag('quick');
-// opt-in units (a separate runner: swiftshader.ratio drives its own CPU-rendered browser for ~1.5 min) run only with
-// --swiftshader or when --only names them; a full run without them records them in meta.optInSkipped, and
-// compare_perf.py reports their baseline metrics as SKIP instead of missing
-const WITH_OPT_IN = flag('swiftshader');
-const REPS = Math.max(1, parseInt(opt('reps', QUICK ? '2' : '3'), 10));
-// --quick (~3 min): the units the sphere-meshing work can move (unbounded regions, zoom/pan settle, the Max mesh,
-// the region sphere, example loads, a per-frame map change, the probe's search), plus the costliest per-pixel inverse case of
-// SPEC 12.5 (z^i of H at dpr 2), 2 reps. The full suite runs at phase gates.
-const QUICK_UNITS = new Set(['mesh', 'image.default.m240', 'image.logUHP.m240', 'image.logUHP.m1920', 'image.chain4.m240', 'sphere.logUHP', 'examples', 'scrub', 'hover.default', 'image.ziH.m240.dpr2']);
-// Timings are only comparable on a quiet machine: before every unit the runner waits (up to LOAD_WAIT_S) for the
-// 1-minute load average to drop under LOAD_MAX, and records the units that started busy (meta.busyUnits). With
-// --require-quiet (baseline recording) a busy machine aborts the run instead. A unit is cut off after UNIT_TIMEOUT_S
-// (the browser is relaunched), so a stalled machine cannot hold the suite for 25 minutes.
-const LOAD_MAX = Number(opt('load-max', String(Math.max(4, os.cpus().length * 0.45))));
-const LOAD_WAIT_S = Number(opt('load-wait', '90'));
-const REQUIRE_QUIET = flag('require-quiet');
-const UNIT_TIMEOUT_S = Number(opt('unit-timeout', '180'));
-// a throttled machine (mac-gpu with its display asleep: runs 41264000039 and 41268369131, where every frame waited on a
-// ~45-50 ms cadence and every timing came out 2-3x on both sides) measures nothing worth comparing: before each unit, and
-// after the last, the median rAF interval of an idle page; over RAF_MAX ms the run fails, naming the cause (run.js exit 5),
-// instead of reporting numbers. --raf-max 0: no check
-const RAF_MAX = Number(opt('raf-max', '20'));
-// --ab DIR: a PAIRED run. DIR is the dist/ of the reference app (run.sh --paired builds it from a source snapshot);
-// every unit runs on the reference and on the current app back to back in the same browser, alternating which goes
-// first, so both see the same machine state (a busy machine slows both alike instead of failing the comparison).
-// Which side goes first is fixed per unit (by its id: a re-run of some units keeps each unit's order); --ab-flip
-// swaps it, so a confirmation re-run can cancel what going first or second costs on a machine.
-// The reference results go to --ab-out (default: OUT with -base before .json); compare OUT against them.
-const AB_DIST = opt('ab', '') ? path.resolve(opt('ab')) : null;
-const AB_FLIP = flag('ab-flip');
-const refFirst = (id) => ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 2 === 0) !== AB_FLIP;
-const abOut = () => path.resolve(opt('ab-out', OUT.replace(/\.json$/, '') + '-base.json'));
-const OUT = path.resolve(opt('out', path.join(HERE, 'results', 'latest.json')));
-const ONLY = opt('only', '') ? new RegExp(opt('only')) : null;
-const SKIP = opt('skip', '') ? new RegExp(opt('skip')) : null;
-let BASE = opt('base', 'http://localhost:8793/');
-if (!BASE.endsWith('/')) BASE += '/';
-const QUIET_MS = 600;       // settled = no draw and no LED change for this long, no LED busy, no program pending
-const SETTLE_TIMEOUT = Number(opt('settle-timeout', '20000'));   // (CI on software rendering: longer, ci/perf_shard.js)
-const MESHES = [240, 480, 1920];
-const VIEW_W = 1440, VIEW_H = 900;
-
-const log = (...a) => console.error('[perf]', ...a);
-
-// ---------------- statistics ----------------
-const sorted = (a) => a.slice().sort((x, y) => x - y);
-function quant(a, p) {
-  if (!a.length) return NaN;
-  const s = sorted(a);
-  const i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
-  return s[lo] + (s[hi] - s[lo]) * (i - lo);
-}
-const median = (a) => quant(a, 0.5);
-const r3 = (x) => (Number.isFinite(x) ? Math.round(x * 1000) / 1000 : x);
-
-// ---------------- results ----------------
+// ---------------- state (ctx.js: the modules read it there) ----------------
+let BASE = O.BASE_OPT;
 let RES = { meta: {}, metrics: {}, details: {}, errors: [] };
-// kind decides the tolerance in compare_perf.py: frame_ms, cpu_ms, latency_ms, jank_ms, settle_ms, oneshot_ms, throughput, mem_bytes,
-// quality_err, quality_min, coverage, check, info
 let CURRENT_UNIT = null; // the unit whose scenarios are running (stored on every metric: run.sh re-runs failing units)
-function put(name, kind, unit, reps, extra) {
-  const vals = reps.filter((v) => v !== null && v !== undefined && !(typeof v === 'number' && Number.isNaN(v)));
-  let value;
-  if (kind === 'check') value = vals.length ? vals.every(Boolean) : false;
-  else value = vals.length ? r3(median(vals)) : null;
-  RES.metrics[name] = Object.assign({ value, unit, kind, reps: reps.map((v) => (typeof v === 'number' ? r3(v) : v)), unit_id: CURRENT_UNIT }, extra || {});
-}
-const detail = (k, v) => { RES.details[k] = v; };
-// the frame_p95 metrics of a unit as log lines: the metric's value (pooled over the reps' frames when putPooled set it, else
-// the median of the reps), then the value of each rep in the order they ran. A job's artifact is not always readable, and
-// the log then says whether the side timed first is the high one
-function sampleLines(metrics, unit) {
-  return Object.entries(metrics)
-    .filter(([name, m]) => m.unit_id === unit && m.kind === 'frame_ms' && /\.frame_p95_ms$/.test(name))
-    .map(([name, m]) => `${name}: ${m.pooled ? 'pooled' : 'median'} ${m.value} ms, reps ${m.reps.map(String).join(' ')}`);
-}
-
-// ---------------- page helpers ----------------
 let B = null;           // the browser (cdp.launch)
-let nsCounter = 0;
-
-async function status() { return B.ev('__perf.status()'); }
-// wait until the app is idle: LEDs not busy, no program compile pending (GLR.frameStatus().pending: the app draws a
-// stand-in or nothing while a program compiles, and the LEDs do not show compiles), no draw / LED change for
-// QUIET_MS. Returns {t (page time of the last activity), timeout}
-// since: page time the wait starts from (the end of an input); activity before it does not count, and the quiet
-// window is measured from max(since, last activity), so a frame that has not run yet cannot be missed.
-async function settle(since = 0, quiet = QUIET_MS, timeout = SETTLE_TIMEOUT) {
-  const t0 = Date.now();
-  for (;;) {
-    const s = await status();
-    const last = Math.max(s.lastActT, since);
-    if (s.ledL !== 'busy' && !s.pending && s.now - last >= quiet) return { t: last, now: s.now, timeout: false };
-    if (Date.now() - t0 > timeout) return { t: s.now, now: s.now, timeout: true };
-    await sleep(80);
-  }
-}
-// the longest main-thread stall in [a, b]: the longest frame (main thread + GPU sync) or long task (>= 50 ms)
-async function jankIn(a, b) {
-  const fr = await B.ev(`__perf.framesSince(${a}, ${b})`);
-  const lt = await B.ev(`__perf.longSince(${a}, ${b})`);
-  return Math.max(0, ...fr.map((f) => f[1] + f[2]), ...lt.map((t) => t[1]));
-}
-async function pageNow() { return B.ev('performance.now()'); }
-
-// Where a unit's scene stands in the steps view, as a page statement (ci/steps_scenes.js). The page opens on z, with the
-// last plane as the colour plane and the colour Everywhere; a unit names the picture it measures:
-//   z       the shapes' plane z (the regions, the colour pulled back from the last plane)
-//   image   the last plane, Inside regions: the regions' images, coloured
-//   phase   the last plane, Everywhere: the phase portrait of the map
-//   land    the last plane's Landscape
-//   globeW  the last plane on the globe, Inside regions: the regions' images through infinity
-//   globeZ  z on the globe, Inside regions: the regions themselves through infinity
-const inside = "(__cmwSteps({ scope: 'in' }), true)";
-const AT = {
-  z: SV.main('xy'),
-  image: `${SV.main('phase')} && ${inside}`,
-  phase: SV.main('phase'),
-  land: SV.main('land'),
-  globeW: `${SV.main('phase')} && ${inside} && ${SV.surface('sphere')}`,
-  globeZ: `${SV.main('xy')} && ${inside} && ${SV.surface('sphere')}`,
-};
-// open the app with a saved state (written by an init script before the app's scripts run), standing where `at` says
-// (an AT entry; default z)
-async function openApp(state, at = AT.z) {
-  const ns = `perf${process.pid}_${++nsCounter}`;
-  const key = `complex-map-workbench-v1:${ns}`;
-  // (the app's chain is 188 px; the scenes keep a 272 px chain, through the test hook)
-  const id = await B.addInit(`window.__cmwChainH = 272; if (location.pathname.endsWith('/test.html') && new URLSearchParams(location.search).get('ns') === ${JSON.stringify(ns)}) { try { localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(state))}); } catch (e) {} }`);
-  const t0 = Date.now();
-  await B.nav(`${BASE}test.html?ns=${ns}`);
-  await B.removeInit(id);
-  await B.until('typeof __cmwInfo === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-  // MathJax typesets the page's formulas when it arrives: wait for it (bounded), so it does not land inside a
-  // measurement
-  const mj = await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
-  await B.until(SV.started(), 20000);
-  await B.ev(at);
-  const s = await settle(await pageNow());
-  const st = await B.ev('__cmwSteps()');
-  const exc = B.logs().filter((l) => l.t === 'EXC');
-  if (exc.length) RES.errors.push({ where: 'open ' + ns, exc: exc.slice(0, 3) });
-  const health = Object.assign({ exc: exc.map((l) => String(l.m).slice(0, 160)), settled: !s.timeout }, await sceneHealth());
-  if (OPENED) OPENED.push(health);
-  return { ns, loadMs: Date.now() - t0, mathjax: mj, settled: !s.timeout, steps: { i: st.i, T: st.T, scope: st.scope, surf: st.surf, planes: st.planes.length }, health };
-}
-// what a scene built and drew once it settled: the steps' errors (one per step, '' for none) and the shapes that
-// have geometry (a mesh or lines). A paired run compares the two sides' (refCannot): a reference that fails where the
-// current build succeeds lacks the feature the unit measures (a formula its parser cannot read draws nothing)
 let OPENED = null;   // the scenes the running unit opened on the running side
-async function sceneHealth() {
-  return B.ev(`(() => {
-    try {
-      const p = typeof __cmwP === 'function' ? __cmwP() : null;
-      const info = typeof __cmwInfo === 'function' ? __cmwInfo() : [];
-      return { stepErrors: p && Array.isArray(p.errors) ? p.errors.map((e) => (e ? String(e).slice(0, 160) : '')) : [], drawn: info.filter((q) => (q.tris || 0) + (q.segs || 0) > 0).map((q) => q.id) };
-    } catch (e) { return { stepErrors: [], drawn: [], hookError: String(e) }; }
-  })()`).catch((e) => ({ stepErrors: [], drawn: [], hookError: String(e) }));
-}
-// why the reference cannot run a unit that the current build runs, or null: per scene opened (in order), a step that
-// errs only on the reference, a user's shape that draws only on the current build (both settled: a mesh still being
-// built is not a shape that cannot draw), or an exception only the reference threw; or the unit itself failed only on
-// the reference. The steps view's own shapes (ids '__sv…': the whole plane, the outer rings, the warm-up disc) are
-// made by the view as it needs them, not by the scene: one drawn only on the current build is no feature the reference
-// lacks
-const viewShape = (id) => String(id).startsWith('__sv');
-function refCannot(ref, cur, refErr, curErr) {
-  if (refErr && !curErr) return `the unit failed on the reference: ${String(refErr).split('\n')[0].slice(0, 160)}`;
-  for (let i = 0; i < Math.min(ref.length, cur.length); i++) {
-    const a = ref[i], b = cur[i];
-    const k = a.stepErrors.findIndex((e, j) => e && !b.stepErrors[j]);
-    if (k >= 0) return `step f${k + 1} does not build there: ${a.stepErrors[k]}`;
-    const gone = a.settled && b.settled ? b.drawn.filter((id) => !a.drawn.includes(id) && !viewShape(id)) : [];
-    if (gone.length) return `shape ${gone.join(', ')} draws nothing there`;
-    if (a.exc.length && !b.exc.length) return `the scene throws there: ${a.exc[0]}`;
-  }
-  return null;
-}
-
-// the plane's pane (the steps view has one, pane L) and a hash of its screenshot
-async function paneRect() {
-  return B.ev(`(() => { const e = document.getElementById('overlayL'); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2 }; })()`);
-}
-async function paneShot() {
-  const r = await paneRect();
-  const buf = await B.shot({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.w), height: Math.round(r.h) });
-  return crypto.createHash('sha1').update(buf).digest('hex');
-}
-
-// measurements of one interaction window [a, b] (page times) followed by a settle
-async function windowStats(a, b) {
-  const fr = await B.ev(`__perf.framesSince(${a}, ${b + 20})`); // [t0, cpu, gpu, draws, n, ts, t1]
-  const ev = await B.ev(`__perf.evtsSince(${a}, ${b + 20})`);   // [type, timeStamp, ms]
-  // every animation frame that ran app callbacks (planes redrawn with WebGL, or overlays only, e.g. while hovering)
-  const drawn = fr.filter((f) => f[4] > 0);
-  const frame = drawn.map((f) => f[1] + f[2]);
-  const cpu = drawn.map((f) => f[1]);
-  const ints = [];
-  for (let i = 1; i < drawn.length; i++) ints.push(drawn[i][5] - drawn[i - 1][5]);
-  // per dispatched event: the sum over its listeners
-  const per = new Map();
-  for (const [type, ts, ms] of ev) { const k = type + '|' + ts; per.set(k, { type, ts, ms: (per.has(k) ? per.get(k).ms : 0) + ms }); }
-  const events = [...per.values()];
-  // input-to-frame latency: from each input event's timestamp to the end of the first frame that drew after it
-  const lat = [];
-  for (const e of events) {
-    if (!/^(pointermove|wheel)$/.test(e.type)) continue;
-    const f = drawn.find((d) => d[0] >= e.ts);
-    if (f) lat.push(f[6] - e.ts);
-  }
-  return { drawn, frame, cpu, ints, events, lat, dur: Math.max(1, b - a) };
-}
-
-// ---------------- interactions ----------------
-// one leg of a drag on a pane (pixels relative to the pane centre)
-// space: Space is held through the drag (outside the timed window). From P3b on, a left drag on an editable globe draws
-// or moves the shape under it; with Space held it turns the globe in every tool and on every point, and a build before
-// P3b ignores Space and turns it too, so a globe orbit leg measures the same orbit on both builds of a paired run.
-async function dragLeg(dx, dy, button, n = 40, dt = 16, space = false) {
-  const r = await paneRect();
-  const x0 = r.cx - dx / 2, y0 = r.cy - dy / 2;
-  if (space) await B.key('keyDown');
-  const a = await pageNow();
-  await B.drag(x0, y0, x0 + dx, y0 + dy, { n, dt, button });
-  const b = await pageNow();
-  if (space) await B.key('keyUp');
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b, until: s.now });
-}
-// a wheel gesture: `steps` wheel events of deltaY 50 (x1.083 zoom each) every `gap` ms at a point near the centre.
-// delta: the deltaY sent over CDP (with a device scale factor of 2 the page receives half of it, so dpr-2 units send
-// 50 x dpr to zoom by the same factor)
-async function wheelLeg(steps, dir, gap = 16, delta = 50) {
-  const r = await paneRect();
-  await B.move(r.cx + 13, r.cy - 11);
-  const a = await pageNow();
-  // dispatched without waiting for each acknowledgement (a wheel ACK takes about two frames), like a trackpad
-  // or a free-spinning wheel delivering an event every 16 ms
-  const sent = [];
-  const t0 = Date.now();
-  for (let i = 0; i < steps; i++) {
-    sent.push(B.wheel(r.cx + 13, r.cy - 11, dir * delta));
-    const left = t0 + (i + 1) * gap - Date.now();
-    if (left > 0) await sleep(left);
-  }
-  await Promise.all(sent);
-  await sleep(20);
-  const b = await pageNow();
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
-}
-
-// per-rep summary of one or more legs
-function legSummary(legs, inputType) {
-  const frame = legs.flatMap((l) => l.frame), cpu = legs.flatMap((l) => l.cpu), ints = legs.flatMap((l) => l.ints);
-  const lat = legs.flatMap((l) => l.lat);
-  const nDrawn = legs.reduce((s, l) => s + l.drawn.length, 0), dur = legs.reduce((s, l) => s + l.dur, 0);
-  const inp = legs.flatMap((l) => l.events.filter((e) => e.type === inputType).map((e) => e.ms));
-  const settles = legs.map((l) => l.settle);
-  const pool = { frame, cpu, lat, inp };
-  return {
-    pool, jank: Math.max(...legs.map((l) => l.jank || 0)),
-    frame_p50: quant(frame, 0.5), frame_p95: quant(frame, 0.95), cpu_p50: quant(cpu, 0.5), cpu_p95: quant(cpu, 0.95),
-    raf_p50: quant(ints, 0.5), raf_p95: quant(ints, 0.95), fps: nDrawn / (dur / 1000), frames: nDrawn,
-    lat_p50: quant(lat, 0.5), lat_p95: quant(lat, 0.95), input_p50: quant(inp, 0.5), input_p95: quant(inp, 0.95), inputs: inp.length,
-    settle: settles.some((s) => s === null) ? null : settles.reduce((s, x) => s + x, 0) / settles.length,
-    settleTimeout: legs.some((l) => l.settleTimeout),
-  };
-}
-// Percentiles are taken over the frames / events pooled from all reps (more stable than a median of per-rep
-// percentiles: 240 frames instead of 3 x 80); the per-rep values are kept in reps.
-function pooled(reps, key, p) { return quant(reps.flatMap((r) => r.pool[key]), p); }
-function putPooled(name, kind, unit, reps, key, p, perRep, extra) {
-  put(name, kind, unit, reps.map((r) => r[perRep]), extra);
-  const v = pooled(reps, key, p);
-  RES.metrics[name].value = Number.isFinite(v) ? r3(v) : null;
-  RES.metrics[name].pooled = true;
-}
-function putInteraction(prefix, reps, { input = 'pointermove' } = {}) {
-  const col = (k) => reps.map((r) => r[k]);
-  putPooled(`${prefix}.frame_p50_ms`, 'frame_ms', 'ms', reps, 'frame', 0.5, 'frame_p50');
-  putPooled(`${prefix}.frame_p95_ms`, 'frame_ms', 'ms', reps, 'frame', 0.95, 'frame_p95');
-  putPooled(`${prefix}.cpu_p95_ms`, 'frame_ms', 'ms', reps, 'cpu', 0.95, 'cpu_p95');
-  // throughput: frames per second while dragging / zooming (an input event every 16 ms)
-  put(`${prefix}.fps`, 'throughput', 'frames/s', col('fps'));
-  putPooled(`${prefix}.latency_p95_ms`, 'latency_ms', 'ms', reps, 'lat', 0.95, 'lat_p95');
-  put(`${prefix}.raf_p95_ms`, 'info', 'ms', col('raf_p95'));
-  putPooled(`${prefix}.input_p95_ms`, 'cpu_ms', 'ms', reps, 'inp', 0.95, 'input_p95', { input });
-  // the longest stall between the end of the input and the settled view (remesh / fix-up frames, long tasks)
-  put(`${prefix}.settle_jank_ms`, 'jank_ms', 'ms', col('jank'));
-  put(`${prefix}.settle_ms`, 'settle_ms', 'ms', col('settle'));
-  put(`${prefix}.settled`, 'check', '', reps.map((r) => !r.settleTimeout));
-}
-
-// GPU memory + geometry of the current scene, and the cost of a full static redraw of the plane
-async function sceneStatics(prefix) {
-  const mem = await B.ev('__perf.mem()');
-  const info = await B.ev('__cmwInfo()');
-  const sum = (k) => info.reduce((s, r) => s + (r[k] || 0), 0);
-  put(`${prefix}.gpu_live_bytes`, 'mem_bytes', 'B', [mem.live]);
-  put(`${prefix}.gpu_peak_bytes`, 'mem_bytes', 'B', [mem.peak]);
-  put(`${prefix}.tris`, 'info', '', [sum('tris')]);
-  put(`${prefix}.fix_tris`, 'info', '', [sum('fixR') + sum('fixL')]);
-  put(`${prefix}.segs`, 'info', '', [sum('segs')]);
-  detail(`${prefix}.cmwInfo`, info);
-  detail(`${prefix}.mem`, mem);
-  // static redraw: re-render the plane N times (no state change), GPU-synchronised
-  // (the first redraw after a settle is always slower, GPU clocks ramping up: it is dropped)
-  const fr = [];
-  for (let i = 0; i < (QUICK ? 5 : 13); i++) {
-    const a = await pageNow();
-    await B.ev(`__cmwSet('__perfNoop', ${i}); 1`);
-    let got = null;
-    for (let k = 0; k < 40 && !got; k++) {
-      await sleep(20);
-      const f = await B.ev(`__perf.framesSince(${a}).filter((f) => f[3] > 0)`);
-      if (f.length) got = f[0];
-    }
-    if (got && i > 0) fr.push(got[1] + got[2]);
-  }
-  put(`${prefix}.redraw_ms`, 'frame_ms', 'ms', [median(fr)], { samples: fr.map(r3) });
-  await settle(await pageNow());
-}
+Object.defineProperties(require('./ctx'), { B: { get: () => B }, RES: { get: () => RES }, BASE: { get: () => BASE }, CURRENT_UNIT: { get: () => CURRENT_UNIT }, OPENED: { get: () => OPENED } });
 
 // ---------------- units ----------------
 // A unit is one page load with its scenarios; --only / --skip select units by id (see --list).
@@ -685,9 +366,7 @@ async function svFirstGlideUnit() {
   for (const scene of ['default', 'zeta']) {
     const longest = [], waits = [], waitMs = [], first95 = [], warm95 = [];
     for (let i = 0; i < REPS; i++) {
-      await B.nav(`${BASE}test.html?ns=perfsv${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'sv', steps: true });
       if (scene === 'zeta') await B.ev(`__cmwExample(${exampleIndex('Zeros of the zeta function')}), 1`);
       await settle(await pageNow());
       if (OPENED) OPENED.push(Object.assign({ exc: [], settled: true }, await sceneHealth()));
@@ -725,9 +404,7 @@ async function svFirstGlideUnit() {
 async function svPrestartEditUnit() {
   const frame = [], longest = [], left = [], tframe = [], tlongest = [];
   for (let i = 0; i < REPS; i++) {
-    await B.nav(`${BASE}test.html?ns=perfspe${process.pid}_${++nsCounter}&view=steps`);
-    await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-    await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+    await openFresh({ tag: 'spe', steps: true });
     await settle(await pageNow());
     await B.until('__cmwSteps().ready.ready === true', SETTLE_TIMEOUT, 50);
     await B.ev(`__cmwAddStep('joukowski', {}), 1`);
@@ -766,9 +443,7 @@ async function svColdGlideUnit() {
   for (const scene of ['default', 'king']) {
     const R = { first: [], edit: [] }, ring = { over: [], build: [] };
     for (let i = 0; i < REPS; i++) {
-      await B.nav(`${BASE}test.html?ns=perfsvc${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'svc', steps: true });
       await B.ev('globalThis.__svPathStats = {}, 1');
       if (scene === 'king') await B.ev(`__cmwExample(${exampleIndex('In the Hall of the Mountain King')}), 1`);
       await settle(await pageNow());
@@ -818,14 +493,10 @@ async function svColdGlideUnit() {
 // Info rows: the first and last five scrubs' median p95, and the counts after the first and the last scrub
 const SV_LONG_N = 20;
 async function svLongSessionUnit() {
-  const init = await B.addInit(`(() => { const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!P || P.__counted) return; P.__counted = 1; const live = window.__glLive = {};
+  await openFresh({ tag: 'svl', steps: true, prelude: `(() => { const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!P || P.__counted) return; P.__counted = 1; const live = window.__glLive = {};
     for (const k of ['Texture', 'Buffer', 'Program', 'VertexArray', 'Framebuffer']) { const c = P['create' + k], d = P['delete' + k]; live[k] = 0;
       P['create' + k] = function () { const o = c.apply(this, arguments); if (o) live[k]++; return o; };
-      P['delete' + k] = function (o) { if (o) live[k]--; return d.apply(this, arguments); }; } })();`);
-  await B.nav(`${BASE}test.html?ns=perfsvl${process.pid}_${++nsCounter}&view=steps`);
-  await B.removeInit(init);
-  await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-  await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      P['delete' + k] = function (o) { if (o) live[k]--; return d.apply(this, arguments); }; } })();` });
   await B.ev(`__cmwExample(${exampleIndex('In the Hall of the Mountain King')}), 1`);
   await settle(await pageNow());
   await sleep(SV_IDLE_MS);
@@ -948,9 +619,7 @@ async function svInteractUnit(scene) {
     const t0 = Date.now(), budget = 0.75 * unitLimitS(UNITS.find((u) => u.id === `sv.interact.${scene}`)) * 1000;
     for (let i = 0; i < REPS; i++) {
       if (i > 0 && (Date.now() - t0) / i * (i + 1) > budget) { detail(`sv.interact.${scene}.reps`, `${i} of ${REPS} (the next rep would pass 75% of the unit's time limit)`); break; }
-      await B.nav(`${BASE}test.html?ns=perfsvi${process.pid}_${++nsCounter}&view=steps`);
-      await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-      await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
+      await openFresh({ tag: 'svi', steps: true });
       if (EX[scene]) await B.ev(`__cmwExample(${exampleIndex(EX[scene])}), 1`);
       await settle(await pageNow());
       if (OPENED) OPENED.push(Object.assign({ exc: [], settled: true }, await sceneHealth()));
@@ -1030,16 +699,6 @@ async function svInteractUnit(scene) {
 // scope ('all': Everywhere | 'in': Inside regions), planes: [a, b] the glide's two planes (default [0, 1]), info: its rows
 // are info, state: the saved page to open instead of the default one}. On a build whose Landscape changes plane at once, with no frames between (surf 'land'), the unit fails, so a
 // reference without the Landscape's glide makes it NEW (refCannot)
-// Opens the steps view on a fresh page (state: the saved page to start from, else the default one) and waits for its first frame
-// and the typesetter.
-async function openSteps(state) {
-  const gns = `perfsvg${process.pid}_${++nsCounter}`;
-  const seed = state ? await B.addInit(`if (location.pathname.endsWith('/test.html') && new URLSearchParams(location.search).get('ns') === ${JSON.stringify(gns)}) { try { localStorage.setItem(${JSON.stringify('complex-map-workbench-v1:' + gns)}, ${JSON.stringify(JSON.stringify(state))}); } catch (e) {} }`) : null;
-  await B.nav(`${BASE}test.html?ns=${gns}&view=steps`);
-  if (seed) await B.removeInit(seed);
-  await B.until('typeof __cmwSteps === "function" && typeof __perf === "object" && __perf.draws > 0', 20000);
-  await B.until('(window.MathJax && MathJax.tex2svg && MathJax.startup && MathJax.startup.document) ? "yes" : (performance.now() > 12000 ? "no" : "")', 15000).catch(() => 'no');
-}
 const SV_GLIDE_JANK_MS = 25;
 // A glide unit with o.ready waits for its chain to be prepared (__cmwSteps().ready: the Play gate holds a glide until it
 // reads ready): at most SV_READY_TIMEOUT_MS, and it stops sooner once no part's count has moved for SV_READY_STALL_MS. A
@@ -1553,228 +1212,12 @@ async function hoverDimUnit() {
   put(`${pre}.no_job`, 'check', '', [busy === 0]);
 }
 
-// ---------------- pointer and per-frame work ----------------
-// Work on pointer paths and on the frame (notes/ux-build/w1-review-regress.json regress-6, regress-7):
-// the snap and detent search of a hover with Point or a construction tool, of a body drag with Snap on and of a rail
-// glide; the hover probe's readout on the plane z. On the GPU gate these meet the 60 fps budget (frames, input
-// handlers); on GitHub's machines they are reported.
-const w2s = (side, re, im) => B.ev(`__cmwW2S('${side}', ${re}, ${im})`);
-async function pickTool(id) {
-  const ok = await B.ev(`(() => { const b = [...document.querySelectorAll('[data-tool="${id}"]')].find((e) => e.offsetParent) || document.querySelector('[data-tool="${id}"]'); if (!b) return false; b.click(); return true; })()`);
-  if (!ok) throw new Error(`no tool ${id}`);
-  await settle(await pageNow());
-}
-// moves along page points 16 ms apart, with the left button held when `held` (press at the first, release at the
-// last) -> the window's stats and its settle, as dragLeg's
-async function pathLeg(pts, held = false) {
-  const btn = held ? { button: 'left', buttons: 1 } : {};
-  await B.mouse('mouseMoved', pts[0][0], pts[0][1]);
-  if (held) await B.mouse('mousePressed', pts[0][0], pts[0][1], { button: 'left', buttons: 1, clickCount: 1 });
-  const a = await pageNow();
-  for (const [x, y] of pts.slice(1)) {
-    const t = Date.now();
-    await B.mouse('mouseMoved', x, y, btn);
-    const left = 16 - (Date.now() - t);
-    if (left > 0) await sleep(left);
-  }
-  const [x1, y1] = pts[pts.length - 1];
-  if (held) await B.mouse('mouseReleased', x1, y1, { button: 'left', buttons: 0, clickCount: 1 });
-  const b = await pageNow();
-  const w = await windowStats(a, b);
-  if (!held) await B.move(5, 5);   // (leave the plane: the next sweep starts with a fresh search)
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
-}
-// a sweep through a pane: 61 points along a wave over half its width
-async function sweepPts() {
-  const r = await paneRect();
-  return Array.from({ length: 61 }, (_, k) => { const u = k / 60; return [r.cx + (u - 0.5) * r.w * 0.5, r.cy + Math.sin(u * Math.PI * 2) * r.h * 0.15]; });
-}
-// points round a circle of the left plane (centre c, radius r; degrees a0 to a1)
-async function arcPts(c, r, a0, a1, n) {
-  const out = [];
-  for (let i = 0; i <= n; i++) { const t = (a0 + (a1 - a0) * i / n) * Math.PI / 180; out.push(await w2s('L', c[0] + r * Math.cos(t), c[1] + r * Math.sin(t))); }
-  return out;
-}
-const shapeOf = (id) => B.ev(`(() => { const s = (__cmwCI({ shapes: true }).list || []).find((x) => x.id === ${JSON.stringify(id)}); return s ? JSON.parse(JSON.stringify(s)) : null; })()`);
-// the hover metrics: the pointermove handlers (the snap search runs in them), the frames, the input-to-frame latency
-function putPointer(pre, reps) {
-  putPooled(`${pre}.input_p50_ms`, 'cpu_ms', 'ms', reps, 'inp', 0.5, 'input_p50', { input: 'pointermove' });
-  putPooled(`${pre}.input_p95_ms`, 'cpu_ms', 'ms', reps, 'inp', 0.95, 'input_p95', { input: 'pointermove' });
-  putPooled(`${pre}.frame_p95_ms`, 'frame_ms', 'ms', reps, 'frame', 0.95, 'frame_p95');
-  putPooled(`${pre}.cpu_p95_ms`, 'frame_ms', 'ms', reps, 'cpu', 0.95, 'cpu_p95');
-  put(`${pre}.fps`, 'throughput', 'frames/s', reps.map((r) => r.fps));
-  putPooled(`${pre}.latency_p95_ms`, 'latency_ms', 'ms', reps, 'lat', 0.95, 'lat_p95');
-}
-// hovering X with a tool over the Line grid and its circles: Point (snapAt with the display curves and detentAt on
-// every move), Orthogonal (a construction tool's target search)
-async function pointerHoverUnit(pre, toolId) {
-  detail(`${pre}.open`, await openApp(sceneState('gridCircles', { meshN: 240 })));
-  await pickTool(toolId);
-  const reps = [];
-  for (let i = 0; i < REPS; i++) reps.push(legSummary([await pathLeg(await sweepPts())], 'pointermove'));
-  putPointer(pre, reps);
-  // the search ran: on a grid line inside the unit circle the ring names a target (recorded, not gated)
-  const at = await w2s('L', 0.5, 0.004);
-  await B.move(at[0], at[1]); await settle(await pageNow());
-  detail(`${pre}.ring`, await B.ev(`(() => { const d = typeof __cmwCI === 'function' && __cmwCI(null); return d && d.ring ? d.ring.chip || null : null; })()`).catch(() => null));
-  await B.move(5, 5);
-}
-// a body drag of the disc with Snap on across the grid (anchorMove's snapAt on every pointermove)
-async function pointerSnapDragUnit() {
-  const pre = 'pointer.snap_drag';
-  const reps = [];
-  let moved = true;
-  for (let i = 0; i < REPS; i++) {
-    await openApp(sceneState('gridCircles', { meshN: 240 }));
-    await pickTool('select');
-    const d0 = await shapeOf('d1');
-    const p0 = await w2s('L', d0.c[0], d0.c[1]), p1 = await w2s('L', 1.1, -0.8);
-    const pts = Array.from({ length: 41 }, (_, k) => [p0[0] + (p1[0] - p0[0]) * k / 40, p0[1] + (p1[1] - p0[1]) * k / 40]);
-    reps.push(legSummary([await pathLeg(pts, true)], 'pointermove'));
-    const d1 = await shapeOf('d1');
-    moved = moved && !!d1 && Math.hypot(d1.c[0] - d0.c[0], d1.c[1] - d0.c[1]) > 1;
-  }
-  putPointer(pre, reps);
-  put(`${pre}.settle_ms`, 'settle_ms', 'ms', reps.map((r) => r.settle));
-  put(`${pre}.moved`, 'check', '', [moved]);
-}
-// the glider g dragged round the unit circle (railDrag: detentAt and the dwell timer on every move)
-async function pointerGliderUnit() {
-  const pre = 'pointer.glider';
-  const reps = [];
-  let glided = true;
-  for (let i = 0; i < REPS; i++) {
-    await openApp(sceneState('gridCircles', { meshN: 240 }));
-    await pickTool('select');
-    const g0 = await shapeOf('g');
-    reps.push(legSummary([await pathLeg(await arcPts([0, 0], 1, 36, 300, 44), true)], 'pointermove'));
-    const g1 = await shapeOf('g');
-    glided = glided && !!g1 && g1.def && g1.def.op === 'glider' && Math.abs(g1.t - g0.t) > 0.5 && Math.abs(Math.hypot(g1.p[0], g1.p[1]) - 1) < 1e-9;
-  }
-  putPointer(pre, reps);
-  put(`${pre}.on_circle`, 'check', '', [glided]);
-}
-// the hover probe on the plane z (the default example): setReadouts on every pointermove
-async function pointerProbeXUnit() {
-  const pre = 'pointer.probe_x';
-  detail(`${pre}.open`, await openApp(sceneState('default', { meshN: 240 })));
-  await pickTool('select');
-  const reps = [];
-  for (let i = 0; i < REPS; i++) reps.push(legSummary([await pathLeg(await sweepPts())], 'pointermove'));
-  putPointer(pre, reps);
-}
 // SwiftShader (CPU WebGL2, the renderer of machines without a usable GPU): pan-frame p50 of the image (the last plane,
 // Inside regions) for the quality suite's bounded golden scenes drawn by the exact pass (default, the 'on' leg) and with every shape forced
 // forward (__cmwForceForward, the forward path, the 'off' leg). SPEC 4.7 gate: the ratio on / off <= 3 with the cost guard active. Before P2 both draws are forward
 // (ratio about 1; inv_draws_on 0). Runs in its own headless Chrome (--use-angle=swiftshader).
 const SS_SCENES = ['disc_cube', 'joukowski', 'annulus_log', 'poly_mobius'];
 const SS_RATIO_LIMIT = 3;
-// ---------------- the phone profile (CI: ci/README.md) ----------------
-// A phone emulated in the same headless Chrome: a 390 x 844 CSS px mobile viewport at device pixel ratio 3 (the app's
-// phone layout), touch input (one-finger drags), and the page's main thread slowed --phone-cpu times
-// (Emulation.setCPUThrottlingRate; 4 is DevTools' mid-tier mobile). It approximates a phone's screen and CPU; the GPU
-// stays the machine's. Every phone unit opens its own page, so the desktop units are unaffected.
-const PHONE = { width: 390, height: 844, dpr: 3 };
-const PHONE_CPU = Math.max(1, Number(opt('phone-cpu', '4')));
-async function asPhone(fn) {
-  await B.send('Emulation.setDeviceMetricsOverride', { width: PHONE.width, height: PHONE.height, deviceScaleFactor: PHONE.dpr, mobile: true });
-  await B.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await B.send('Emulation.setCPUThrottlingRate', { rate: PHONE_CPU });
-  try { return await fn(); } finally {
-    await B.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-    await B.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-    await B.send('Emulation.setDeviceMetricsOverride', { width: VIEW_W, height: VIEW_H, deviceScaleFactor: 1, mobile: false });
-  }
-}
-// a one-finger drag on the phone's plane by (dx, dy) px, from `from` (page px; default: centred on the plane), measured
-// as dragLeg measures a mouse drag
-async function touchLeg(dx, dy, from = null, n = 40, dt = 16) {
-  const r = await paneRect();
-  const [x0, y0] = from || [r.cx - dx / 2, r.cy - dy / 2];
-  const a = await pageNow();
-  await B.touchDrag(x0, y0, x0 + dx, y0 + dy, { n, dt });
-  const b = await pageNow();
-  const w = await windowStats(a, b);
-  const s = await settle(b);
-  return Object.assign(w, { settle: s.timeout ? null : Math.max(0, s.t - b), settleTimeout: s.timeout, jank: await jankIn(b + 1, s.now), a, b });
-}
-// opening the app: navigation start -> the first frame that drew, REPS fresh pages
-async function phoneOpenUnit() {
-  const first = [], settled = [];
-  for (let i = 0; i < REPS; i++) {
-    const o = await asPhone(async () => {
-      const r = await openApp(sceneState('default', { meshN: 240 }));
-      const f = await B.ev('__perf.framesSince(0).filter((f) => f[3] > 0)');
-      r.layout = await B.ev(`document.documentElement.classList.contains('ph') ? 'phone' : 'desktop'`);
-      return Object.assign(r, { first: f.length ? f[0][6] : null });
-    });
-    first.push(o.first); settled.push(o.settled);
-    detail(`phone.open.layout_${i}`, o.layout);
-    put('phone.open.phone_layout', 'check', '', [o.layout === 'phone']);
-  }
-  put('phone.open.first_frame_ms', 'oneshot_ms', 'ms', first);
-  put('phone.open.settled', 'check', '', settled);
-}
-// one-finger pans of the plane the phone shows, there and back (as panPlane). A finger on a shape moves the shape, on
-// empty space it pans: the drag starts on the empty point 2.6i above the default scene's strip |Im z| < pi/2 (the
-// point stays under the finger, so the leg back starts there too)
-async function phonePanUnit() {
-  await asPhone(async () => {
-    await openApp(sceneState('default', { meshN: 240 }));
-    const reps = [];
-    let moved = true;
-    for (let i = 0; i < REPS; i++) {
-      const w0 = await B.ev(`__cmwW2S('L', 0, 0)`);
-      const p0 = await B.ev(`__cmwW2S('L', 0, 2.6)`);
-      const leg1 = await touchLeg(120, 40, p0);
-      const w1 = await B.ev(`__cmwW2S('L', 0, 0)`);
-      const leg2 = await touchLeg(-120, -40, [p0[0] + 120, p0[1] + 40]);
-      moved = moved && Math.abs(w1[0] - w0[0] - 120) < 6 && Math.abs(w1[1] - w0[1] - 40) < 6;
-      reps.push(legSummary([leg1, leg2], 'pointermove'));
-    }
-    putInteraction('phone.pan', reps);
-    put('phone.pan.view_moved', 'check', '', [moved]);
-  });
-}
-// the Landscape view: one-finger orbits
-async function phoneLandUnit() {
-  await asPhone(async () => {
-    await openApp(sceneState('default', { meshN: 240 }), AT.land);
-    const reps = [];
-    for (let i = 0; i < REPS; i++) reps.push(legSummary([await touchLeg(140, 0), await touchLeg(-140, 0)], 'pointermove'));
-    putInteraction('phone.landscape.orbit', reps);
-  });
-}
-// loading examples: the call -> the first frame that drew, and -> settled
-const PHONE_EXAMPLES = [1, 2, 4, 7, 9, 12];
-async function phoneExamplesUnit() {
-  const per = new Map();
-  await asPhone(async () => {
-    for (let rep = 0; rep < REPS; rep++) {
-      await openApp(sceneState('default', { meshN: 240 }));
-      for (const i of PHONE_EXAMPLES) {
-        const a = await B.ev(`(() => { const t0 = performance.now(); __cmwExample(${i}); return t0; })()`);
-        let first = null;
-        for (let k = 0; k < 600 && !first; k++) {
-          const f = await B.ev(`__perf.framesSince(${a}).filter((f) => f[3] > 0)`);
-          if (f.length) first = f[0]; else await sleep(10);
-        }
-        let from = a;
-        if ((await B.ev('__cmwSteps()')).play) from = await B.ev(`(() => { __cmwSteps({ play: false }); return performance.now(); })()`);
-        const s = await settle(from);
-        const rec = per.get(i) || { ttff: [], settle: [], ok: [] };
-        rec.ttff.push(first ? first[6] - a : null); rec.settle.push(s.timeout ? null : s.t - from); rec.ok.push(!s.timeout);
-        per.set(i, rec);
-      }
-    }
-  });
-  for (const [i, r] of per) {
-    put(`phone.examples.${i}.first_frame_ms`, 'oneshot_ms', 'ms', r.ttff);
-    put(`phone.examples.${i}.settle_ms`, 'settle_ms', 'ms', r.settle);
-    put(`phone.examples.${i}.settled`, 'check', '', r.ok);
-  }
-}
 
 async function swiftshaderUnit() {
   const pre = 'swiftshader.ratio';
@@ -2026,40 +1469,6 @@ unit('phone.examples', `phone profile: load examples ${PHONE_EXAMPLES.join(', ')
 unit('swiftshader.ratio', `(opt-in: --swiftshader) SwiftShader (own browser): pan of the image of ${SS_SCENES.join(', ')} drawn by the exact pass (on) and with every shape forced forward (off)`, swiftshaderUnit, { optIn: true });
 
 // ---------------- meta ----------------
-function sha(file) { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 16); } catch (e) { return null; } }
-function srcHash() {
-  const h = crypto.createHash('sha256');
-  const dir = path.join(ROOT, 'src');
-  try { for (const f of fs.readdirSync(dir).sort()) h.update(f).update(fs.readFileSync(path.join(dir, f))); } catch (e) { return null; }
-  return h.digest('hex').slice(0, 16);
-}
-async function reachable(url) {
-  return new Promise((res) => {
-    const req = http.get(url, (r) => { r.resume(); res(r.statusCode === 200); });
-    req.on('error', () => res(false));
-    req.setTimeout(3000, () => { req.destroy(); res(false); });
-  });
-}
-// a tiny static server for dist/ (used with --serve, or when the base URL is unreachable)
-function serveDist(dir = DIST) {
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.pdf': 'application/pdf' };
-  const srv = http.createServer((req, res) => {
-    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const f = path.join(dir, path.normalize(u).replace(/^([/\\])+/, ''));
-    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'Content-Type': types[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-    fs.createReadStream(f).pipe(res);
-  });
-  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res(srv)));
-}
-
-// the median interval between animation frames on an idle page in browser br (ms), or -1 when none came in 5 s
-async function rafMedian(br) {
-  await br.nav('about:blank');
-  const r = await br.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `new Promise((res) => { const t = []; let last = 0, n = 0; const f = (ts) => { if (last) t.push(ts - last); last = ts; if (++n < 62) requestAnimationFrame(f); else { t.sort((x, y) => x - y); res(t[t.length >> 1]); } }; requestAnimationFrame(f); setTimeout(() => res(-1), 5000); })` });
-  const v = r && r.result ? r.result.value : -1;
-  return typeof v === 'number' ? v : -1;
-}
 async function main() {
   if (flag('list')) { for (const u of UNITS) console.log(u.id.padEnd(22), u.desc); return; }
   const t0 = Date.now();
