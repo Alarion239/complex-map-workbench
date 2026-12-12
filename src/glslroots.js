@@ -425,7 +425,11 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   term under the floor to 1e-35, by an unbounded factor, and a sum of stand-ins under the floor weighs them
   //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
   //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
-  //   text in every program without CX_KEEP stays as it is (no call added)
+  //   text in every program without CX_KEEP stays as it is (no call added). ζ′ (cx_zetaEMd), whose leading term is
+  //   ln 2 2^-s, sums 2^σ ζ′ at σ = Re s >= 0 only (cx_zetad takes Re s < 0 from 1 - s, by the functional equation),
+  //   where every term (k / 2)^-σ ln k is at most ln k and the sum about ln 2, and takes it back by cexp(-σ ln 2)
+  //   (CX_LN2): one exponential, which a colour program keeps, so that ζ′'s argument holds past where ln 2 2^-s
+  //   flushes in float32, σ about 125 (#3403)
   // KEEP_LN: ln of the floor, of the band, of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
   // kf and Landscape's modulus line take FLOOR and FADE from here) and of the stand-in's ceiling, 2.9e38, as GLSL
   // literals
@@ -463,6 +467,7 @@ float cx_keepth(vec2 z) {
 #define CX_EXP_LOW -104.0
 #define CX_EXP_UNDER vec2(0.0)
 #endif
+const float CX_LN2 = 0.6931471805599453;
 vec2 cx_exp0(vec2 z) {
   if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
   float e = exp(z.x);

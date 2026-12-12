@@ -1014,15 +1014,15 @@ vec2 cx_zetaEM(vec2 s) {
   }
   return sum + cmul(bt, Nms);
 }
-// ζ′ by the same sum differentiated term by term (Q as above, R = P′_j N^{1-2j})
+// ζ′ by the same sum differentiated term by term (Q as above, R = P′_j N^{1-2j}), summed as 2^σ ζ′, σ ≥ 0 (KEEP_FNS)
 vec2 cx_zetaEMd(vec2 s) {
   if (s.x == 1.0 && s.y == 0.0) return vec2(cx_inf());
   int N = int(ceil(abs(s.y))) + 10;
   vec2 sum = vec2(0.0);
   bool tab = uLogK[0].x != 0.0;
-  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cx_exp0(-s * lk) * lk; }
+  for (int k = 2; k < max(200, uNoUnroll); k++) { if (k >= N) break; float lk = cx_lnk(k, tab); sum -= cx_exp0(vec2(-s.x * (lk - CX_LN2), -s.y * lk)) * lk; }
   float fN = float(N), lnN = log(fN);
-  vec2 Nms = cx_exp0(-s * lnN), r = cinv(s - vec2(1.0, 0.0));
+  vec2 Nms = cx_exp0(vec2(-s.x * (lnN - CX_LN2), -s.y * lnN)), r = cinv(s - vec2(1.0, 0.0));
   sum -= 0.5 * lnN * Nms + cmul(Nms * fN, r * lnN + cmul(r, r));
   vec2 Q = s / fN, R = vec2(1.0 / fN, 0.0), bt = CX_EMC[0] * (R - lnN * Q);
   for (int j = 1; j < 6; j++) {
@@ -1031,7 +1031,7 @@ vec2 cx_zetaEMd(vec2 s) {
     Q = cmul(Q, q) / (fN * fN);
     bt += CX_EMC[j] * (R - lnN * Q);
   }
-  return sum + cmul(bt, Nms);
+  return cmul(sum + cmul(bt, Nms), cexp(vec2(-s.x * CX_LN2, 0.0)));
 }
 // ζ(s): Euler–Maclaurin for Re s >= 0; the functional equation 2^s π^{s-1} sin(πs/2) Γ(1 − s) ζ(1 − s), in log form.
 // (issue #72) cx_zetaEM, its 200-term loop and all, is called once (at s or at 1 − s)
