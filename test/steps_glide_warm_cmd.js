@@ -177,7 +177,8 @@ try {
       // of them, and the longest copy's wait)
       const copies = blocked.filter((x) => x[0] === '2d.drawImage');
       const works = Array.isArray(long) && Array.isArray(starts) ? long.map((d, i) => Math.max(0, d - copies.filter((x) => x[3] >= starts[i] - 5 && x[3] + x[1] <= starts[i] + d + 5).reduce((a, x) => a + x[1], 0))) : null;
-      const wait = Math.max(0, ...copies.map((x) => x[1])), max = Array.isArray(long) ? Math.max(0, ...long) : null;
+      const wait = Math.max(0, ...copies.map((x) => x[1]));
+      const max = Array.isArray(long) ? Math.max(0, ...long) : null;
       return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, starts, works, max, wait, work: works ? Math.max(0, ...works) : null, queued, blocked, probe: Math.min(before, after), probes: [before, after] };
     };
     const k = info['Douady–Hubbard u=0.5'] = await press();
@@ -194,18 +195,23 @@ try {
       ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null && x.probe > 0), ctl);
     // (the floor scaled by the press's probe where the machine is slower than CI's quiet one, the controls' longest scaled by the
     // press's probe over each one's)
-    const load = k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
-    const ctlMax = k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
-    const bound = k.bound = Math.max(NEWT_TASK_MS * load, NEWT_TASK_X * ctlMax);
+    // (info only, no row reads them: the task bound this row had, the floor scaled by the probe or the controls' longest at the press's probe, kept to
+    // set beside the page's work)
+    k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
+    k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
+    k.bound = Math.max(NEWT_TASK_MS * k.load, NEWT_TASK_X * k.ctlMax);
     ok('Douady–Hubbard u = 0.5: the press was read against a GPU probe (control)', k.probe > 0, k);
     ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_WORK_MS} ms (at the GPU's quiet speed) with the canvas copies' waits for the GPU inside it taken out (the page's own work: a link, a build or a spin lands here)`, k.work != null && k.work <= workBound(k), Object.assign({ workBound: workBound(k) }, k));
     // (the same press with GPU work queued just before it, as another process's draws on a shared machine queue it: the canvas copy waits
-    // for it too, the page's work does not change)
+    // for it too, the page's work does not change. The first of the two rows after the press judges llvmpipe's shared GPU, software
+    // GL where the 'GPU' is CPU threads and the copy waits for the queue; on a hardware GPU the copy need not wait and that row can
+    // read red when the suite is run by hand there: no list of the kit (TIMING, SOFTWARE) gates a check by the renderer's kind in
+    // that direction, so the row's name says where it holds)
     await ev(`__cmwSet('srcView', { cx: ${NEWT_CTL + 1} / 90, cy: 0, s: 90 }), 1`);
     await rest(0);
     const rq = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
     const qd = info['Douady–Hubbard u=0.5 with GPU work queued'] = Object.assign(await press(NEWT_QUEUED), { rested: rq.ok });
-    ok(`Douady–Hubbard u = 0.5: a press with ${NEWT_QUEUED} probe draws queued before it is the inverse pass's, makes no program, and its canvas copy waits ${NEWT_QUEUED > 2 ? 'at least two probes longer' : 'longer'} than the plain press's (control)`,
+    ok(`Douady–Hubbard u = 0.5: a press with ${NEWT_QUEUED} probe draws queued before it is the inverse pass's, makes no program, and its canvas copy waits at least two probes longer than the plain press's (control, llvmpipe's shared GPU: where the GL canvas's copy waits for queued GPU work)`,
       qd.rested && qd.held && !!qd.glide && qd.glide.path === 'inverse' && qd.made.length === 0 && qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
     ok(`Douady–Hubbard u = 0.5: with GPU work queued before it the press's own work is still at most ${NEWT_WORK_MS} ms (at the GPU's quiet speed): the wait is the GPU's, not the page's`, qd.work != null && qd.work <= workBound(qd), Object.assign({ workBound: workBound(qd) }, qd));
   }

@@ -30,7 +30,8 @@ const gpuProbeSource = `(() => {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.viewport(0, 0, ${W}, ${H});
   const px = new Uint8Array(4);
   window.__gpuProbe = () => { const t = performance.now(); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Math.round(performance.now() - t); };
-  // (n draws of the probe's frame queued with no read: work for the GPU that the page's next canvas copy waits on)
+  // (n draws of the probe's frame queued with no read: work for the GPU that the page's next canvas copy waits on where the GPU is
+  // shared and software, llvmpipe's CPU threads; a hardware GPU's copy need not wait on it)
   window.__gpuQueue = (n) => { for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); };
   window.__gpuProbe(); window.__gpuProbe();
   return true;
