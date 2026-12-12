@@ -112,6 +112,13 @@
     }
     return true;
   }
+  // whether q is p's pole: svSamePole, within E.rhoMax (the span key's own merge distance), or in one stop region with it
+  // within a quarter of 1 + |p| (svOneStop): the search stops anywhere in a pole's stop region, wide where its refine does
+  // not converge (an order-5 pole's refined points differ by their conditioning, 1e-6 and more)
+  const svPoleOne = (F, q, p, E) => {
+    const d = CX.abs(CX.sub(q, p));
+    return svSamePole(q, p) || d < E.rhoMax || (d < 0.25 * (1 + CX.abs(p)) && svOneStop(F, q, p));
+  };
   // a pole found from z (svPoleAt, then svPoleRefine), or null. In a frame's slice (E.idle false) it is not refined
   // here: marked raw, and svPoleGen refines it in an idle slice. A frame's seed search (svPolesNear) does refine the
   // raw points it finds, in svPolesIn before its growth test (svPoleGrows), so the frames that make a seed step's
@@ -279,7 +286,7 @@
         if (p.raw) p = yield* svPoleRefine(F, p, box, E);
         if (!(yield* svPoleGrows(F, p, E))) continue;
       }
-      if (p && !out.some((q) => svSamePole(p, q))) out.push(p);
+      if (p && !out.some((q) => (lap ? svPoleOne(F, q, p, E) : svSamePole(p, q)))) out.push(p);
     }
     return out;
   }
@@ -363,7 +370,7 @@
             // enter the key whole over the step before, as svTracksAt's one-sided point. Two poles closer than
             // E.rhoMax at a seed step are one track until they part: a later seed step finds the second and
             // back-tracks it, so the key read at a u before then changes once it does)
-            const same = (q) => { const d = CX.abs(CX.sub(q, p)); return svSamePole(q, p) || d < E.rhoMax || (d < 0.25 * (1 + CX.abs(p)) && svOneStop(F, q, p)); };
+            const same = (q) => svPoleOne(F, q, p, E);
             if (tr.some((r) => r[k] && same(r[k]))) continue;
             // (a track lost near p is p's: the steps between are bridged on the line from there to p, so the key keeps the
             // pole through them, never dropping it for a step and taking it back)
