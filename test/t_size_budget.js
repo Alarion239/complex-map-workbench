@@ -17,7 +17,7 @@ const { Linter, ESLint } = require('eslint');
 // integration head when growth past an entry became an error (max-lines' count)
 const RESET = {
   'src/glsl.js': 2847,
-  'src/app/19-steps-view.js': 2581,
+  'src/app/19-steps-view.js': 2579,
   'src/inverse.js': 1735,
 };
 

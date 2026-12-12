@@ -89,7 +89,7 @@ const rules = {
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
   'src/glsl.js': 2847,
-  'src/app/19-steps-view.js': 2581,
+  'src/app/19-steps-view.js': 2579,
   'src/inverse.js': 1735,
 };
 
