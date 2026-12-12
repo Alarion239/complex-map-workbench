@@ -1093,10 +1093,13 @@
   const svCarryLook = (base, shape, glide, T) => Object.assign(svCarryAlpha(base, shape, glide, T), { lastOpaque: base >= 1, pattern: 'carry', cell: 1, lines: false });
   // drawInverse's arguments (without the view) for one shape's inverse path p. alphaOf(shape): the opacity of its fill; edgeOf(shape): {width, alpha, ...} draws its boundary alone (GLR.drawInverse's edge);
   // a shape of a later plane drawn as a fill is grown by half the band's width plus half a pixel, so the colour reaches as far
-  // as the band's outer edge
+  // as the band's outer edge. secAll, read when the pass draws (a getter: a globe's arguments are made before its frame's
+  // copies): the whole plane's colour in a frame that draws every copy of a root's sectors, svSecAll; else each copy of a
+  // root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
+  // as the frame computes its copies): a warm draw outside a frame reads the last frame's, harmlessly (a uniform alone)
   const svInvArg = (pane, p, shape, carry, alphaOf, edgeOf, glide) => {
     return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, shape, dpr: pane.dpr, look: svCarryLook(alphaOf ? alphaOf(shape) : 1, shape, glide, carry.T),
-      carry, edge: edgeOf ? edgeOf(shape) : null, grow: shapeStage(shape) && !edgeOf ? 0.5 * pullBandW(shape, pane.dpr) + 0.5 : 0, half: false, motion: false, coldOk: true, whole: offRender };
+      carry, edge: edgeOf ? edgeOf(shape) : null, grow: shapeStage(shape) && !edgeOf ? 0.5 * pullBandW(shape, pane.dpr) + 0.5 : 0, half: false, motion: false, coldOk: true, whole: offRender, get secAll() { return shape === SV_ALL && svSecAll; } };
   };
   // At rest on plane a that is not coloured (past the colour plane T, or before it with a d/dz step between): exactly,
   // by the tiling's inverse pass (GLR.drawInverse, its carried colour variant): at each pixel w of plane a, the shapes'
@@ -1299,7 +1302,8 @@
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
   // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units, about a step of the sheet key (2^-24 a unit):
+  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-10 of the depth, about 0.004 of
+  // the sheet key's ln(1 + D), a range of it whatever its steps:
   // where the ring and the whole plane's mesh overlap along their shares' edge, the whole plane's finer cells are in
   // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge)
   const SV_POLAR_BEHIND = 16384;
@@ -1308,8 +1312,8 @@
   let svPolarBuilds = 0;
   // Under a polar ring the whole plane's mesh and the ring's share the plane, each where its cells are the finer, so
   // no point is drawn twice by two meshes that place it differently (in the same depth, the worse one's straight edges
-  // would cut into the other's picture): the whole plane's inside clipWin (its cells h across, clipWin's larger side /
-  // 80, stretching towards the edge), and, about a singular point c the ring reaches in to past rho - h, outside the
+  // would cut into the other's picture): the whole plane's inside clipWin (its cells h across, svAllCell(), stretching
+  // towards the edge), and, about a singular point c the ring reaches in to past rho - h, outside the
   // disc of radius rho = h (SV_POLAR_NT / 2 pi - 1) about it, a cell inside the radius within which the ring's cells are
   // the finer (beside a logarithm's branch point a whole-plane cell spans radii the map sends far apart); the ring's
   // everywhere else. The whole plane's keeps the triangles wholly in its share (one that reaches past clipWin is a
@@ -1318,7 +1322,7 @@
   // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
   // svPolarShare: the radius rho about the ring's centre (0: none)
   function svPolarShare(ring) {
-    const w = clipWin, h = Math.max(w.x1 - w.x0, w.y1 - w.y0) / 80, rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
+    const h = svAllCell(), rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
     return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
   }
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
@@ -1345,7 +1349,7 @@
     const { NR, NT, dl } = r, [cx, cy] = ring.c, flags = new Float32Array(2 * NR * NT);
     const inWin = (rr, th) => { const x = cx + rr * Math.cos(th), y = cy + rr * Math.sin(th); return x > w.x0 + 2 * h && x < w.x1 - 2 * h && y > w.y0 + 2 * h && y < w.y1 - 2 * h; };
     for (let i = 0; i < NR; i++) {
-      const ra = ring.r1 * Math.exp(i * dl), rb = ring.r1 * Math.exp((i + 1) * dl);
+      const ra = r.r0 * Math.exp(i * dl), rb = r.r0 * Math.exp((i + 1) * dl);
       if (ra < rho + 2 * h) continue;
       for (let j = 0; j < NT; j++) {
         const ta = -Math.PI + 2 * Math.PI * j / NT, tb = ta + 2 * Math.PI / NT;
@@ -1356,13 +1360,17 @@
     r.share.key = key;
     return r.share.skip;
   }
+  // the polar ring's mesh: cells uniform in log r and in angle, laid from its grid's anchor rg (the inscribed circle, for
+  // a ring without a singular point; else r1) out to r2, and on in the same steps to r1 or just inside it, so the cells
+  // past rg are the same wherever r1 lies: {meshRes, NR, NT, dl, r0}, r0 the radius its cells start at
   function svPolarGPU(ring) {
     let r = svPolarRes.get(ring.id);
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
-    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, NR = Math.max(1, Math.ceil(Math.log(ring.r2 / ring.r1) / d)), dl = Math.log(ring.r2 / ring.r1) / NR;
-    const out = svPolarMesh(ring.c, ring.r1, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
-    r = { meshRes: GLR.createMesh(out), NR, NT, dl };
+    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d));
+    const dl = Math.log(ring.r2 / rg) / NG, NR = NG + Math.max(0, Math.ceil(Math.log(rg / ring.r1) / dl - 1e-9)), r0 = rg * Math.exp((NG - NR) * dl);
+    const out = svPolarMesh(ring.c, r0, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
+    r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0 };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;
     while (svPolarRes.size >= SV_POLAR_KEEP) {
@@ -1406,10 +1414,11 @@
     return far;
   }
   // a ring size's mesh and its carried colour's textures, made by the idle job once it has made the size, so the frame
-  // that first draws the ring builds and allocates nothing
-  function svRingWarm(m) {
-    if (m && m.polar && m.ring) svRingWarm(m.ring);
-    const ring = svRingShape(m), r = ring ? svRingGPU(ring) : null;
+  // that first draws the ring builds and allocates nothing; with the parked map's ring of that size (svRingShape's
+  // parked, a polar size's plain ring), which a frame at rest draws
+  function svRingWarm(m, parked = false) {
+    if (m && !parked) svRingWarm(m.polar ? m.ring : m, true);
+    const ring = svRingShape(m, parked), r = ring ? svRingGPU(ring) : null;
     if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L);
     // (a polar ring's share of the plane: its own skip flags, with their vertex arrays, and the whole plane's mesh's)
     if (r && r.meshRes && ring.polar && GLR.carryReserve) {
@@ -1485,7 +1494,7 @@
   }
   // a carried shape's tessellated mesh (shapeGPU; the whole plane's at 80 base cells a side, not 140: it has no edge
   // to draw)
-  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: 80 } : undefined);
+  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: SV_ALL_BASE } : undefined);
   // The carried meshes of a chain with a step whose glide has no inverse plan (Inverse.homOps of its homotopy fails:
   // its frames, and those of the glides after it, draw svCarryRegions): built, and their carried colour's textures
   // reserved, by the idle job, so the first frame of such a glide builds and allocates nothing. svMeshNext: the key of
@@ -1618,14 +1627,14 @@
     // two of its cells inside its outer radius, where its chords still cover the circle, with the whole plane's mesh's copy
     // behind it for a sheet the ring leaves out along a cut; the whole plane's mesh covers the plane. The polar ring and
     // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
-    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = src && ring0 && !ring0.polar ? null : ring0, pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     const draws = [], fixed = [], still = F && !(map.mode || 0);
+    const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = svRingParked(src && ring0 && !ring0.polar ? null : ring0, still, map, pane), pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
       if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
-      const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
+      const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
@@ -1811,7 +1820,7 @@
       if (e.k <= from || e.k > b || !SV_SHEET_STEPS.includes(st.type)) continue;
       // (the piece's sheets as the sheets module reads them, from sheet 0 on round the circle: 0, 1 … W, −W … −1)
       const all = Funcs.sheetOffsets(e, W(e, st)).filter((o) => W.has(e, st, o)), i0 = all.indexOf(0), offs = [...all.slice(i0), ...all.slice(0, i0)];
-      radix.push({ k: e.k, offs, far: (o) => (e.n > 0 ? Math.min(o, e.n - o) : Math.abs(o)) });
+      radix.push({ k: e.k, n: e.n, offs, far: (o) => (e.n > 0 ? Math.min(o, e.n - o) : Math.abs(o)) });
     }
     // (every combo but the chain as it is, the first of the product: nearest the principal sheet first)
     let combos = [[]];
@@ -1862,7 +1871,7 @@
     // (the seams: every surface drawn, the chain as it is first, with its cuts turned, made when first asked for)
     let seams = null;
     const seamList = () => seams || (seams = [radix.map(() => 0), ...list.map((v) => v.offs)].map((offs, n) => { const v = variant(offs, `seam${n}`, true); if (GLR.ok) v.gl = GLChain.build(v.steps, v.built); return v; }));
-    svSheetMemo = { key, list, W: W.max, seamList, own };
+    svSheetMemo = { key, list, W: W.max, seamList, own, radix, full: list.length === combos.length };
     return list;
   }
   // The seams of a Landscape glide's copies (svGlideSheets(a, b, from, win)): the carried grid leaves out a cell its map
@@ -2036,7 +2045,7 @@
     };
     const colour = () => {
       // (the other sheets' copies, svGlideSheets, nearest the principal sheet first)
-      const sheets = !still && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(a, b) : [];
+      const sheets = svCopySheets(!still && map.mode === 1 && !isDeriv(b) && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1, a, b);
       // (front to back, when the inverse pass draws the frame and its copies into a frame still empty: the principal sheet
       // and then the copies, nearest first, each blended by SRC_ALPHA_SATURATE (drawInverse's saturate), then the
       // planes' plots under them (drawColorPlot's under), plane a's no-value colour first so that it stays over plane
@@ -2501,7 +2510,7 @@
     // (the other sheets' copies under it, svGlideSheets, as the plane draws them: each copy's regions made and drawn with
     // the chain on that copy's sheets (svOnSheets), the farthest from the principal sheet first, so that a nearer sheet is
     // drawn over a farther one and the principal one over them all)
-    const sheets = own && map.mode === 1 && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1 ? svGlideSheets(a, b) : [];
+    const sheets = svCopySheets(own && map.mode === 1 && svColoured(b) && !svMaskOn() && SV.glideSheets !== 1, a, b);
     const copies = sheets.slice().reverse().flatMap((v) => (svOnSheets(v, () => svGlobeCarryInv(pane, b, u, T)) || []).map((r) => Object.assign(r, { around: (draw) => svOnSheets(v, draw) })));
     const inv = own && copies.length ? copies.concat(own) : own;
     // (the carried mesh, between two planes that show the colour: the colour plane's grid carried by the glide's map)
@@ -3328,10 +3337,11 @@
       // drawn in mode 0 only, GLR plans in mode 0 alone)
       if (GLR.prestartNames) GLR.prestartNames(['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRegion', 'tfLine', 'color', 'pre'], [0, 1]);
       if (GLR.prestart) GLR.prestart(['regionP', 'keepA', 'regionPKid']);
-      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the sheets' places under
-      // All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment; heights and rest are mode 0's)
+      // (the Landscape shown: its glide's carry, the moved grid (landCarryTF), its normals and surface, the copies' cull passes,
+      // the sheets' places under All sheets and the floor's outlines (lineFC), where links are not parallel one an idle moment;
+      // heights and rest are mode 0's)
       if (SV.surf === 'land') {
-        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry', 'landCarryNrm', 'lineFC'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
+        if (GLR.prestartNames) GLR.prestartNames(['landCarryTF', 'landCarry', 'landCarryNrm', 'landCullTiles', 'landCullFlags', 'lineFC'].concat(S.sheets && multiSheet() ? ['landCarryPlace'] : []), [1]);
         // (All sheets on a multivalued chain: the sheets' programs, which the carried glide's first frame draws the sheets with
         // in map mode 0, landSheetC for the linear heights (Re, Im) alone; started at rest, so that frame links none and
         // svReady counts them)

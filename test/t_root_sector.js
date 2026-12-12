@@ -13,6 +13,10 @@
 //   image of the apex y = 0 (z = 0; not on it, where z = 0 has no member), where every copy's level tends to 0 (each
 //   copy's share is its coverage over the n copies' sum, sectorShare), and there every copy's entries have the same
 //   points to the bit (the root's member exp(beta Log w) in every copy, sectorMember);
+// - a copy drawn alone (Inverse.enumerate's secAll false, the GPU's uIxSecAlone): over truth mode's walk, each copy's
+//   leaf covers by its share, its cover in the walk of every copy (secAll true) times its share there, to 1e-12, so that
+//   another sector's leaf is no layer of it (every copy, at opacity 1), and its stop's K front entries are truth mode's
+//   (at opacity 1 and 0.85); the shares above and the stop, the count and the disc below are of the walk of every copy;
 // - the stop: at opacity 1 and 0.85 the walk's K front entries are truth mode's (a window of +-M members, no range, budget
 //   or stop), each z within 1e-9 of it;
 // - the count: the walk's leaves at most the bound B_px = sum over bases of max(2 sqrt(rs^2 - d^2) / |dy| + 1, 2 K + 5) + 2,
@@ -119,7 +123,7 @@ const CASES = [];
 for (const [fn, ks] of [['exp', { 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 2] }], ['sin', { 2: [0, 1] }]]) {
   for (const [nr, kl] of Object.entries(ks)) for (const k of kl) CASES.push({ fn, n: +nr, k });
 }
-let worst = 0, maxB = 0, discPx = 0;
+let worst = 0, maxB = 0, discPx = 0, aloneMax = 0;
 for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] of [[0, 0, 60], [30, 20, 15], [30, 20, 600]]) {
   const plan = glide([St('root', { n: cs.n, cut: 180, k: cs.k }), St(cs.fn)], t);
   const tag = `z^(1/${cs.n}) k ${cs.k} then ${cs.fn}, t ${t}, view ${cx}+${cy}i s ${sc}`;
@@ -144,7 +148,7 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   if (wp) for (const r of [0.4, 1.5, 2.5, 6]) for (const an of [0.3, 2.1, 4.4]) {
     pxs.push(C(wp.re + r * pix * Math.cos(an), wp.im + r * pix * Math.sin(an)));
   }
-  const fault = { range: null, apex: null, same: null, stop: null, count: null, trunc: null, paper: null };
+  const fault = { range: null, apex: null, same: null, alone: null, aloneStop: null, stop: null, count: null, trunc: null, paper: null };
   // (the apex y = 0, the image of z = 0, where every copy's level tends to 0: pixels within 1 px of its image; not on it,
   // a point of measure zero where y = 0 has no finite log member (z = 0 is the root's branch point), so that no walk has
   // that member and the far members behind it tie on the cut)
@@ -154,7 +158,7 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
     if (inWin(wA)) for (const r of [0.05, 0.15, 0.4, 0.7, 1]) for (const an of [0, 1.3, 2.6, 3.9, 5.2]) {
       const w = C(wA.re + r * pix * Math.cos(an), wA.im + r * pix * Math.sin(an));
       for (const alpha of [1, 0.85]) {
-        const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
+        const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false, secAll: true };
         const rs = copies.map((c) => Inverse.enumerate(c.plan, c.P, w, pix, o));
         const sum = rs.reduce((acc, e) => acc + shareAlpha(e, alpha, true), 0);
         const one = shareAlpha(Inverse.enumerate(plan, P, w, pix, o), alpha, false);
@@ -172,13 +176,31 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
     const bases = F.bases(v);
     // (the shares: every copy of the root, once per root and step: the case's first branch)
     if (shareAll && !fault.range) for (const alpha of [1, 0.85]) {
-      const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
+      const o = { K: Inverse.Kraw(alpha), B: Inverse.Bof(alpha), all: true, alpha, leaves: false, secAll: true };
       const sum = copies.reduce((acc, c) => acc + shareAlpha(Inverse.enumerate(c.plan, c.P, w, pix, o), alpha, true), 0);
       const one = shareAlpha(Inverse.enumerate(plan, P, w, pix, o), alpha, false);
       if (!(Math.abs(sum - one) <= 1 / 255)) fault.range = { w, alpha, sum, one };
     }
-    for (const alpha of [1, 0.85]) {
+    // (a copy drawn alone, secAll false: each leaf of the truth mode's walk covers by its share, the walk of every copy's cover
+    // times the leaf's share there, so that another sector's leaf is no layer of the copy; every copy, at opacity 1)
+    if (shareAll && !fault.alone) for (const c of copies) {
+      const o = { K: Inverse.Kraw(1), B: Inverse.Bof(1), all: true, alpha: 1, full: M };
+      const wA = Inverse.enumerate(c.plan, c.P, w, pix, Object.assign({ secAll: true }, o)), wB = Inverse.enumerate(c.plan, c.P, w, pix, o);
+      const off = wB.leaves.findIndex((q, i) => !(Math.abs(q.cv - wA.leaves[i].cv * wA.leaves[i].own) <= 1e-12));
+      if (off >= 0 || wB.leaves.length !== wA.leaves.length) {
+        const a = wA.leaves[off], b = wB.leaves[off];
+        fault.alone = { w, copy: copies.indexOf(c), leaf: off, all: a && [a.cv, a.own], alone: b && b.cv };
+      }
+    }
+    // (a copy drawn alone: its stop's K front entries are truth mode's, at opacity 1 and 0.85, every copy)
+    if (shareAll && !fault.aloneStop) for (const c of copies) for (const alpha of [1, 0.85]) {
       const K = Inverse.Kraw(alpha), o = { K, B: Inverse.Bof(alpha), all: true, alpha, leaves: false };
+      const got = Inverse.enumerate(c.plan, c.P, w, pix, o), tru = Inverse.enumerate(c.plan, c.P, w, pix, Object.assign({ full: M }, o));
+      aloneMax = Math.max(aloneMax, got.visited);
+      if (!fault.aloneStop && !sameFront(got, tru, K)) fault.aloneStop = { w, copy: copies.indexOf(c), alpha };
+    }
+    for (const alpha of [1, 0.85]) {
+      const K = Inverse.Kraw(alpha), o = { K, B: Inverse.Bof(alpha), all: true, alpha, leaves: false, secAll: true };
       const got = Inverse.enumerate(plan, P, w, pix, o), tru = Inverse.enumerate(plan, P, w, pix, Object.assign({ full: M }, o));
       if (inDisc) {
         discPx++;
@@ -198,12 +220,14 @@ for (const cs of CASES) for (const t of [0.05, 0.5, 1]) for (const [cx, cy, sc] 
   if (shareAll) check(`${tag}: ${shares}`, !fault.range, fault.range);
   if (shareAll && sc === 60) check(`${tag}: within 1 px of the apex image, ${shares}`, !fault.apex, fault.apex);
   if (shareAll && sc === 60) check(`${tag}: within 1 px of the apex image, every copy's entries have the same points`, !fault.same, fault.same);
+  if (shareAll) check(`${tag}: a copy drawn alone covers by its share (another sector's leaf no layer of it)`, !fault.alone, fault.alone);
+  if (shareAll) check(`${tag}: a copy drawn alone: the stop's K front entries are truth mode's`, !fault.aloneStop, fault.aloneStop);
   check(`${tag}: the stop's K front entries are truth mode's at opacity 1 and 0.85`, !fault.stop, fault.stop);
   check(`${tag}: no walk truncated outside the log pole's disc`, !fault.trunc, fault.trunc);
   check(`${tag}: every walk within its count bound`, !fault.count, fault.count);
   check(`${tag}: inside the disc, a pixel with a truth entry has one`, !fault.paper, fault.paper);
 }
 check(`the count bound at most LEAF_CAP (${Inverse.LEAF_CAP}) over every pane: ${maxB.toFixed(1)}`, maxB <= Inverse.LEAF_CAP);
-const sum = `largest walk / bound ${worst.toFixed(2)}, largest bound ${maxB.toFixed(1)}, ${discPx} disc pixel reads`;
+const sum = `largest walk / bound ${worst.toFixed(2)}, largest bound ${maxB.toFixed(1)}, ${discPx} disc pixel reads, a copy alone at most ${aloneMax} leaves`;
 console.log(`t_root_sector: ${n - bad} passed, ${bad} failed (${sum})`);
 process.exit(bad ? 1 : 0);

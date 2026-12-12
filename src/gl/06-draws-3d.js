@@ -255,8 +255,9 @@
   const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
-  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
+  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP); part: the passes run, 1 the heights', 2 the normals' (a copy's piece
+  // the cull leaves out has its heights alone, 06-carry-cull.js), 3 both
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump, part = 3) {
     const c = st.carry, b = st.box, sb = c.src || b;
     const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
@@ -265,14 +266,16 @@
     }
     const out = o || landC;
     if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
-    use(P1, c.map);
-    u1i(P1, 'uN', N);
-    u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
-    heightUniforms(P1, mode, mu, H);
-    const h1 = c.hT == null ? c.T : c.hT;
-    u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    carryGridPass(P1, out.tex1, N);
+    if (part & 1) {
+      use(P1, c.map);
+      u1i(P1, 'uN', N);
+      u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+      heightUniforms(P1, mode, mu, H);
+      u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', c.hT == null ? c.T : c.hT);
+      carryGridPass(P1, out.tex1, N);
+    }
+    if (!(part & 2)) return out;
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -900,12 +903,12 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd);
-    // copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for the fading copies drawn in full at every alpha
-    // (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0 for their full grid over COPY_FAINT_ALPHA;
-    // copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing the channels of id k % 7 + 1 (bit 0 red,
-    // 1 green, 2 blue) where it is the nearest copy, so that a frame shows which copy covers each pixel and none of their
-    // colour (steps_land_copy_coarse_cmd) }
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); cull: the
+    // copies' cull, 'read' or 'off' in place of 'flag' (06-carry-cull.js); copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for
+    // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0
+    // for their full grid over COPY_FAINT_ALPHA; copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing
+    // the channels of id k % 7 + 1 (bit 0 red, 1 green, 2 blue) where it is the nearest copy, so that a frame shows which
+    // copy covers each pixel and none of their colour (steps_land_copy_coarse_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1043,6 +1046,9 @@
     const cpBox = st.carry && hs ? carryPlaces(st, hs.N, null, 0, { sp, tileC: hs.tileC }) : CP_NONE, carried = cpBox !== CP_NONE;
     // (the copies' heights, once a frame: the relief's layers draw the copies once each)
     const copyH = [];
+    // (the copies' pieces past the block, culled once a frame before the first copy draws: cullFrame)
+    let copyCull = false;
+    landCull.mode = dbg.cull || 'flag';
     // the whole relief (the carried surface and its copies, or the sheets or the principal surface, their patches and
     // the refinement), drawn once, or once per pass of landLayers at opacity below 1: one function, so that every pass
     // draws the same surface
@@ -1080,7 +1086,7 @@
       if (st.carry && !hs) {
         const Pc = program('landCarry', st.carry.map), sb = st.carry.src || box;
         // (the carried surface's draws with program P: landCarry, or the fading copies' depth pass's landCarryZ, which
-        // takes the same uniforms but those of the colour)
+        // takes the same uniforms but those of the colour; the copies' cull flags (uCullAt) are set on P, so both read them)
         const kitOf = (P) => {
           // (the program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed
           // patches' discs left to them)
@@ -1094,13 +1100,15 @@
             // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
             u1i(P, 'uPeelOn', lay.on); u1i(P, 'uPeelD', LAND_PEEL_UNIT);
             discUniforms(P, discs ? st.carry.polar : null);
-            u1i(P, 'uRef', 0); u1i(P, 'uRefOn', 0);
+            u1i(P, 'uRef', 0); u1i(P, 'uRefOn', 0); u1i(P, 'uCullAt', 0);
           };
           // (a grid's refined cells, drawn with its base cells: carryRefDraw)
           const { refOn, drawRefined } = carryRefDraw(P);
           // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells
           // alone, unrefined)
           const drawPatch = (p, base = false) => {
+            if (p.o.culled) return;
+            u1i(P, 'uCullAt', p.o.cullAt || 0);
             polarUniforms(P, p.polar, true); wallUniforms(P, p.polar, p.N); u1i(P, 'uN', p.N); u4f(P, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(P, 'uGap', gapOf(p.polar, p.N));
             gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
             gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
@@ -1142,24 +1150,31 @@
         info.copies = 0; info.copyFaint = false; info.copyCoarse = false; info.copyN = null; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
         const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
-        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: its box's grid at half its points a side,
-        // under COPY_COARSE_ALPHA. A copy's heights and its patches' are made once a frame, copyH, by the first pass
-        // that draws it: its depth pass and its colour pass are both given coarse, or the colour pass would draw the
-        // depth pass's grid, and a pass given another grid would test its depth against a different surface;
-        // info.copyN: the grid each fading pass drew, for the tests)
-        const drawCopy = (cp, i, pass, K = kit, coarse = false) => cp.draw(() => {
-          if (!carryReady(st.carry.map)) return;
+        // (copy i's band and grids, with its combo's chain the GPU holds; part: the passes its first making runs, copyHeights;
+        // coarse: its box's grid at half its points a side, under COPY_COARSE_ALPHA)
+        const copyGrids = (cp, i, part = 3, coarse = false) => {
+          if (!carryReady(st.carry.map)) return null;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
-          if (cp.band != null && !band) return;
+          if (cp.band != null && !band) return null;
           const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
+          return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
+        };
+        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: as copyGrids'. A copy's heights and its
+        // patches' are made once a frame, copyH, by the cull or the first pass that draws it, on the grid the copy is drawn
+        // on: its depth pass and its colour pass are both given coarse, or the colour pass would draw the depth pass's
+        // grid, and a pass given another grid would test its depth against a different surface; info.copyN: the grid
+        // each fading pass drew, for the tests)
+        const drawCopy = (cp, i, pass, K = kit, coarse = false) => cp.draw(() => {
+          const g = copyGrids(cp, i, 3, coarse);
+          if (!g) return;
+          const { band, n, h } = g;
           K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(K.P, 'uN', h.o.N);
           if (info.copyN && pass !== 'opaque') info.copyN[pass].push(h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
-          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
+          const cells = () => { if (!h.o.culled) { u1i(K.P, 'uCullAt', h.o.cullAt || 0); gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1)); } };
           const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
@@ -1176,6 +1191,14 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
+        // (the fading copies, at copyAlphaMin or more and under 1; faint: every one under COPY_FAINT_ALPHA, drawn without
+        // the depth pass and on the coarser grid; coarse: every one under COPY_COARSE_ALPHA, or faint, both its passes on
+        // the coarser grid)
+        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
+        const under = (a, d) => fading.length > 0 && fading.every(([cp]) => alphaOf(cp) < (d != null ? d : a));
+        const faint = under(COPY_FAINT_ALPHA, dbg.copyFaintAlpha), coarse = faint || under(COPY_COARSE_ALPHA, dbg.copyCoarseAlpha);
+        // (the cull tests the copies drawn: those at copyAlphaMin or more, on the grids they are drawn on)
+        if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, (cp) => (alphaOf(cp) >= aMin ? alphaOf(cp) : 0), (cp, i, part) => copyGrids(cp, i, part, coarse && alphaOf(cp) < 1), [box.x0, box.y0, BW, BH], aspect); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
@@ -1185,15 +1208,10 @@
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
         // with, or 'none', info.copyFaint and info.copyCoarse, for the tests)
-        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
         info.copyDepth = null;
         if (fading.length) {
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
-          // (faint: every fading copy under COPY_FAINT_ALPHA, drawn without the depth pass and on the coarser grid;
-          // coarse: every one under COPY_COARSE_ALPHA, or faint, both its passes on the coarser grid)
-          const under = (a, d) => fading.every(([cp]) => alphaOf(cp) < (d != null ? d : a));
-          const faint = under(COPY_FAINT_ALPHA, dbg.copyFaintAlpha), coarse = faint || under(COPY_COARSE_ALPHA, dbg.copyCoarseAlpha);
           info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
           info.copyFaint = faint; info.copyCoarse = coarse; info.copyN = { depth: [], colour: [] };
           fadeCopies = () => {

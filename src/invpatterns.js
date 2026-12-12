@@ -396,8 +396,25 @@ const InvPatterns = (() => {
     return alongStep(d, e);
   }
 
+  // The key the early stops compare their lower bounds with (Inverse.enumerate's DK, the GPU's ixDK): the front's, the key
+  // of the first entry of ent (the compositing buffer front to back, {D, cv}), the K-th or past it, at which the
+  // transmittance of the entries up to it, prod (1 - a cv) at the drawn alpha a, falls below SAT_T, half a level (a member
+  // behind shows less than that); while the front lets more through, none (Infinity): a front that covers its pixel
+  // partly, at a region's anti-aliased edge, leaves the rest of the pixel to the members behind it (#3496). dimB: a
+  // dimmed draw's buffer size when its K passes it (0 otherwise): the B-th key once the buffer holds B
+  const SAT_T = 1 / 510;
+  function satKey(ent, K, alpha, dimB) {
+    const a = alpha >= 0.999 ? 1 : alpha;
+    let T = 1;
+    for (let i = 0; i < ent.length; i++) {
+      T *= 1 - a * ent[i].cv;
+      if (T < SAT_T && i >= K - 1) return ent[i].D;
+    }
+    return dimB && ent.length >= dimB ? ent[dimB - 1].D : Infinity;
+  }
+
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
