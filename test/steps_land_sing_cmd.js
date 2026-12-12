@@ -16,7 +16,10 @@
 //   outside the column BAND_COL px either side of the floor point of w = 0, 0.1i's image, over which the patch fills
 //   its hole. (Drawn over the box's finer cells, its coarse outer cells carried the shading bands' edges in straight
 //   segments)
-// - at rest, no point of the block is bare.
+// - near plane w₂ (x = 2 - 1e-3), a glide's frame, the same rows as at the other held u;
+// - at rest on plane w₂ (the hook's park at x = 2), the plane's own frame is a glide's arrival's: the same carry (u = 1,
+//   from plane z, the same patches), the same points bare (the wedge past the branch cut, which no sheet of the principal
+//   root reaches), and the pixels of its Landscape canvas at most BAND_PX over 16/255 apart.
 // Held at those u and at every u = 0.04 to 0.96 in steps of 0.04 (p read from the map at 0.05i, on the cut):
 // - no point of the wedge |arg w| > p pi + EDGE is covered (no carried triangle straddles the cut and bridges it), at
 //   least MIN_N points read;
@@ -63,14 +66,27 @@ const branchRows = (tag, b) => {
   ok(`${tag}: no point of the branch's sector (|arg w| < ${b.p.toFixed(3)} pi, |w| at least ${NEAR_W}) is bare`, !!b.sector && b.sector.n >= MIN_N && b.sector.bare === 0, { p: b.p, sector: b.sector });
 };
 const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); await ev(rAF2); };
-for (const [tag, x, rest] of [['held at u = 0.1', 1.1, false], ['held at u = 0.5', 1.5, false], ['held at u = 0.998', 1.998, false], ['at rest on plane w₂', 2, true]]) {
+// (a glide's arrival at plane w₂: the carry and the Landscape's pixels the park at x = 2 has to equal)
+await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
+await ev('__cmwSteps({ go: 2 }); 1'); await settled({ max: 120000 }); await ev(rAF2);
+const arrived = { carried: await carried(), covered: await cover() };
+await keep('arrived');
+await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
+for (const [tag, x, rest] of [['held at u = 0.1', 1.1, false], ['held at u = 0.5', 1.5, false], ['held at u = 0.998', 1.998, false], ['near plane w₂ (x = 2 - 1e-3)', 1.999, false], ['at rest on plane w₂', 2, true]]) {
   await hold(x);
   const c = info[tag] = { carried: await carried(), covered: await cover(), grid: await cover(false) };
   const near = (c.carried.polar || []).some((p) => Math.hypot(p[0] - SING[0], p[1] - SING[1]) < 1e-6);
   ok(`${tag}: a carried frame from plane z`, c.carried.s === 0, c.carried);
   ok(`${tag}: a patch about the singular point -0.1i`, near, c.carried);
   ok(`${tag}: the box grid alone leaves points bare, and the patch covers some of them`, !!c.grid && !!c.covered && c.grid.bare > 0 && c.covered.bare < c.grid.bare, { covered: c.covered, grid: c.grid });
-  if (rest) { ok(`${tag}: the carried frame covers its block`, !!c.covered && c.covered.bare === 0, c.covered); continue; }
+  if (rest) {
+    ok(`${tag}: the plane's own frame is a glide's arrival's: the same carry (u, plane, patches) and the same bare points`, !!c.covered && !!arrived.covered && c.carried.u === arrived.carried.u && c.carried.s === arrived.carried.s && c.carried.patches === arrived.carried.patches && c.covered.n === arrived.covered.n && c.covered.bare === arrived.covered.bare, { parked: { carried: c.carried, covered: c.covered }, arrived });
+    await keep('parked');
+    const px = info.restPx = await apart('arrived', 'parked');
+    ok(`${tag}: the plane's own frame has the pixels of a glide's arrival (at most ${BAND_PX} over 16/255 apart)`, px <= BAND_PX, px);
+    branchRows(tag, c.branch = await branch());
+    continue;
+  }
   // (the frame without the branch point's patch, then with it again)
   await keep('with');
   await ev('__cmwSteps({ landBranches: 0 }); 1'); await hold(x);
