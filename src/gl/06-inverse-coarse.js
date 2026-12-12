@@ -26,8 +26,8 @@
   // (the caller's colour write mask and blending, an alpha-only mask pass's among them, are not the coarse draw's: all four channels, as drawn)
   let coarseState = null;
   function coarseBind(hw, hh, P) {
-    coarseState = { mask: gl.getParameter(gl.COLOR_WRITEMASK), blend: gl.isEnabled(gl.BLEND) };
-    gl.colorMask(true, true, true, true);
+    coarseState = { mask: cmNow, blend: gl.isEnabled(gl.BLEND) };
+    colorMask(true, true, true, true);
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(hw, hh));
     gl.viewport(0, 0, hw, hh);
@@ -37,11 +37,11 @@
   }
   // the frame's target, viewport and scissor back after a coarse draw
   function coarseDone(w, h, hw, hh, scOn, prevSc) {
-    gl.colorMask(...coarseState.mask);
+    colorMask(...coarseState.mask);
     if (coarseState.blend) gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(vpX, vpY, w, h);
-    if (scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...prevSc); }
+    if (scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...prevSc); }
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
   }
@@ -92,14 +92,14 @@
   function distPass(P, st, rec, fw, fh, vp) {
     const sig = distSig(st, rec, fw, fh);
     if (st.dist.keep) {
-      const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT), mask = gl.getParameter(gl.COLOR_WRITEMASK), blend = gl.isEnabled(gl.BLEND);
+      const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT), mask = cmNow, blend = gl.isEnabled(gl.BLEND);
       const target = distTarget(fw, fh);
       if (!target) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); distOf = null; return false; }
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.viewport(0, 0, fw, fh); gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
+      gl.viewport(0, 0, fw, fh); colorMask(true, true, true, true); gl.disable(gl.BLEND);
       u4f(P, 'uVp', 0, 0, fw, fh); u1i(P, 'uEdgeOnly', 2);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(...view); gl.colorMask(...mask); if (blend) gl.enable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(...view); colorMask(...mask); if (blend) gl.enable(gl.BLEND);
       u4f(P, 'uVp', ...vp); u1i(P, 'uEdgeOnly', 1);
       distOf = sig; distKeeps++;
     } else if (!distOf || sig.some((x, i) => x !== distOf[i])) return false;

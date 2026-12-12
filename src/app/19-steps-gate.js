@@ -7,7 +7,7 @@
   // the button again or Cancel cancels; nothing starts afterwards. The carried colour's scratch is kept while the wait lasts (the
   // wait is not a rest: GLR.carryHold), its keep time counting from the moment the wait ends
   const SV_GATE_POLL_MS = 100, SV_GATE_HANG_MS = 10000, SV_GATE_SHOW_MS = 300;
-  // the ring's fill while the gauge has no total yet
+  // the length, as a share of the ring, of the segment that turns round it while the gauge has no total yet (its unknown mode)
   const SV_GATE_UNKNOWN_FILL = 0.25;
   // the ring's share for what svReady counts but the frames drawn ahead, while a wait has them to make too: a half, as
   // neither part's time is known before it starts (the programs' links and the frames' cost vary by machine and chain),
@@ -18,10 +18,34 @@
   const SV_WAIT_SAY_STEP = 0.1;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
-  // layer: nothing to prepare. G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
+  // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
-    return !svGateOff && !!(GLR.ok && GLR.progStatus) && !svReady(M, false, G).ready;
+    if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
+    const r = svReady(M, false, G);
+    return !r.ready && !r.failed;
   }
+  // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
+  // nothing can draw, so a press jumps (a plane a step, as under reduced motion) instead of gliding
+  // (svNoGlideNow: the last answer, which the lines said after a jump read: the jump's own, as the call sites ask svNoGlide first)
+  let svNoGlideNow = false;
+  function svNoGlide() {
+    svNoGlideNow = !svGateOff && !!(GLR.ok && GLR.progStatus) && svReady(null, true).failed && !!(GLR.frameStatus && GLR.frameStatus().error);
+    return svNoGlideNow;
+  }
+  // the live region says so once: on the first press after the chain failed to compile, and again only once the chain has changed
+  let svNoGlideFor = null;
+  function svNoGlideOnce(words) {
+    const sig = chainSig[nSteps()], live = SV.els && SV.els.live;
+    if (svNoGlideFor === sig || !live) return false;
+    svNoGlideFor = sig;
+    live.textContent = words();
+    return true;
+  }
+  // after a jump to a plane (now: a test hook's, which says nothing): the line with the place the thread is at, the words of every arrival
+  const svNoGlideSay = (now) => !now && svNoGlideNow && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {where}', { where: svLabel() }));
+  // when a play starts: the line with the play's own words
+  const svNoGlideSayPlay = (end) => svNoGlideNow && svNoGlideOnce(() => $t('No glide: the drawing programs of this chain could not be compiled. {play}', { play: svPlayWords(end) }));
   // the test hook's switch for suites that watch what follows the wait (the link-hold) without it
   let svGateOff = false;
   const svGateOffSet = (off) => { svGateOff = !!off; };
@@ -66,7 +90,7 @@
     const g = SV.gate;
     if (!g) return;
     clearTimeout(g.timer);
-    if (!keep) svAheadDrop();
+    if (!keep) { svAheadDrop(); svGlidePicksDrop(); }
     // (the keyboard user who acted in the message goes back to the control the wait is on, not to the page)
     if (g.toast && g.toast.contains(document.activeElement)) g.btn.focus();
     if (g.toast) { const x = g.toast.querySelector('.toast-x'); if (x) x.click(); else g.toast.remove(); }
@@ -102,6 +126,8 @@
     for (const k in r.parts) {
       const p = r.parts[k];
       if (p.whole) { whole += p.total; wholeDone += p.done; } else if (k !== 'ahead' && k !== 'inverse') { counted += p.total; countedDone += p.done; }
+      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown)
+      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask; countedDone += p.done; }
     }
     if (wholeDone < whole && countedDone === counted) return null;
     if (!a) return r.done / r.total;
@@ -114,9 +140,10 @@
   // icon a cross in a ring that fills by its gauge (w.gauge, else the gate's), named Cancel and described "Preparing
   // the glide… 40 %", the largest share measured (w.said) in whole steps of SV_WAIT_SAY_STEP: the ring's progress for
   // a screen reader, read when the control has the focus or is asked for (a description, so a change of it is not
-  // announced; the live region says "Preparing the glide…" once). While the gauge is unknown (null) the ring keeps the
-  // arc it had (SV_GATE_UNKNOWN_FILL before any), shows the rest of it as unknown (data-wait "unknown": a segment
-  // sweeping round it, desk.css) and the control is described "Preparing the glide…" alone. w: {btn, keep, fill, said,
+  // announced; the live region says "Preparing the glide…" once). While the gauge is unknown (null) the ring is in its
+  // unknown mode (data-wait "unknown": a segment of SV_GATE_UNKNOWN_FILL of the ring turns round its track, the filled arc
+  // fades out, desk.css), whatever w.fill holds, which is the largest share measured and drives the busy look only, and the
+  // control is described "Preparing the glide…" alone. w: {btn, keep, fill, said,
   // gauge?, hung?} and, for the gate's, M and aheadFrom (svGateFill); kept so svWaitRestore gives the control back as
   // it was
   function svWaitLook(w) {
@@ -129,9 +156,9 @@
     B.toggleAttribute('aria-busy', true);
     const v = w.gauge ? w.gauge() : svGateFill(w);
     B.dataset.wait = w.hung ? 'hung' : v == null ? 'unknown' : 'busy';
-    w.fill = Math.max(w.fill || 0, v == null ? SV_GATE_UNKNOWN_FILL : v);
-    if (v != null) w.said = Math.max(w.said || 0, v);
-    B.style.setProperty('--wait', String(w.fill));
+    if (v != null) { w.fill = Math.max(w.fill || 0, v); w.said = Math.max(w.said || 0, v); }
+    B.style.setProperty('--wait', String(w.fill || 0));
+    B.style.setProperty('--sv-unknown', String(SV_GATE_UNKNOWN_FILL));
     B.removeAttribute('aria-pressed');
     B.setAttribute('aria-label', $t('Cancel'));
     const p = Math.round(100 * SV_WAIT_SAY_STEP * Math.floor((w.said || 0) / SV_WAIT_SAY_STEP + 1e-9));
@@ -147,6 +174,7 @@
     B.toggleAttribute('aria-busy', false);
     delete B.dataset.wait;
     B.style.removeProperty('--wait');
+    B.style.removeProperty('--sv-unknown');
     if (B === (SV.els && SV.els.play)) { delete B.dataset.on; svPlaySync(); }
   }
   // whether button B shows the wait look: the Play gate's (once shown) or a hold's

@@ -11,12 +11,19 @@
   // (landCarryTF, landCarry). A stand-in starts once the plot's program has had nothing to draw
   // for SM_LINKING_MS, so a quick link never computes one, and it runs in idle slices, none while anything moves: each
   // ends before an evaluation as long as the last would pass STANDIN_SLICE ms (the clock read after each), short of the
-  // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends at most
-  // STANDIN_BUDGET ms: from the second slice on (the first one's evaluations wait on the JIT, many times as long as later
-  // ones), at the end of each slice and before each level, the work left is costed at the time per evaluation measured
-  // so far, and a stand-in whose work would not fit stops there, its finest level done still drawn. A chain whose first
-  // level does not fit gets none: the pane waits as it would without it.
-  const STANDIN_CELLS = [64, 32, 16, 8, 4];
+  // idle drivers' 6 ms by the collector's pause that the evaluations' garbage can bring into a slice. It spends
+  // at most STANDIN_BUDGET ms, a budget that applies once the first level (the finest within STANDIN_FIRST_NODES,
+  // below) is done (a slow or loaded machine still gets that level) and from the second slice on (the first one's
+  // evaluations wait on the JIT, many times as long as later ones): at the end of each slice and before each level,
+  // the work left is costed at the time per evaluation measured so far, and a stand-in whose work would not fit
+  // stops there, its finest level done still drawn.
+  // the plane's levels: the cell of each in CSS px, coarse to fine. The job starts at the finest whose nodes over the pane
+  // number at most STANDIN_FIRST_NODES (standInFirst), so the first colour costs about that many evaluations on any pane
+  // and a small pane starts finer: a coarse first level shows tile steps and wobbling band edges (against the finished
+  // frame on the desk's 848 x 620: 5.4 % of the pixels over 24 levels off at cell 64, 1.6 % at 32, 0.37 % at 16)
+  const STANDIN_CELLS = [128, 64, 32, 16, 8, 4], STANDIN_FIRST_NODES = 700;
+  // (test hook: the level after which a job stops, __cmwStandInStopAfter)
+  let standInStopAfter = Infinity;
   // the phase globe's levels: the nodes across (longitude, the seam's node twice) and up (latitude, pole to pole)
   const GLOBE_STANDIN_NODES = [[33, 17], [65, 33], [129, 65], [257, 129]];
   // the Landscape's levels: the nodes across and up the block's box
@@ -77,7 +84,8 @@
       standInStop();
       j = standInJob = Object.assign({ key, F: cpuMap(o.map), H: o.hmap ? cpuMap(o.hmap) : null, next: null, grid: null, prev, ms: 0, n: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
         check: () => (standInKey(o) !== key ? 'dead' : !(GLR.bareMs(o.map, o.names || [o.name]) > 0) ? 'linked' : null), slice: (t0) => standInSlice(j, t0) }, o);
-      standInLevel(j, 0);
+      standInLevel(j, standInFirst(j));
+      j.first = { cell: j.next.cell, nodes: j.next.nx * j.next.ny };
       standInRun(j);
     }
     return j.grid || j.prev;
@@ -106,7 +114,7 @@
   // level li of job j, to evaluate: its nodes over the pane (one past each edge), with those it shares with the level
   // before, every other node across and up, taken from it
   function standInLevel(j, li) {
-    const cell = j.globe || j.land ? 0 : STANDIN_CELLS[li], [nx, ny] = standInNodes(j)[li] || [Math.ceil(j.w / cell) + 1, Math.ceil(j.h / cell) + 1];
+    const cell = j.globe || j.land ? 0 : STANDIN_CELLS[li], [nx, ny] = standInDims(j, li);
     const w = new Float32Array(2 * nx * ny), q = j.H ? new Float32Array(2 * nx * ny) : null, g = j.grid;
     if (g) {
       for (let b = 0; b < g.ny && 2 * b < ny; b++) {
@@ -117,10 +125,21 @@
         }
       }
     }
-    j.next = j.globe || j.land ? { nx, ny, w, q, li, cell, k: 0 } : { x0: j.x0, y0: j.y0, h: cell / j.s, nx, ny, w, li, cell, k: 0 };
+    j.next = j.globe || j.land ? { nx, ny, w, q, li, cell, reuse: !!g, k: 0 } : { x0: j.x0, y0: j.y0, h: cell / j.s, nx, ny, w, li, cell, reuse: !!g, k: 0 };
   }
   // job j's levels' nodes ([across, up] each; none for the plane's, whose levels are cells of STANDIN_CELLS)
   const standInNodes = (j) => (j.globe ? GLOBE_STANDIN_NODES : j.land ? LAND_STANDIN_NODES : STANDIN_CELLS.map(() => null));
+  // the nodes across and up of level li of job j: its list's, or its cells over the pane, one past each edge
+  const standInDims = (j, li) => standInNodes(j)[li]
+    || [Math.ceil(j.w / STANDIN_CELLS[li]) + 1, Math.ceil(j.h / STANDIN_CELLS[li]) + 1];
+  // the level a job starts at: the plane's, the finest whose nodes over the pane (standInDims) are at most
+  // STANDIN_FIRST_NODES, the coarsest if none is; the globe's and the Landscape's, the first of their own lists
+  function standInFirst(j) {
+    if (j.globe || j.land) return 0;
+    let li = 0;
+    STANDIN_CELLS.forEach((cell, i) => { const [nx, ny] = standInDims(j, i); if (nx * ny <= STANDIN_FIRST_NODES) li = i; });
+    return li;
+  }
   // the point of the plane that grid node (a, b) of level L is: on the pane, its pixel; on the Landscape, the box's point a / (nx - 1)
   // across and b / (ny - 1) up; on the globe, the point of longitude -pi + 2 pi a / (nx - 1) and latitude
   // -pi / 2 + pi b / (ny - 1), projected from the north pole as the globe's shader does (a node at the pole is far out on the plane)
@@ -133,7 +152,8 @@
     return C(c * Math.cos(lon) / d, -c * Math.sin(lon) / d);
   }
   // the nodes of level L still to evaluate from node k on: all of them on the first level, three in four on the others
-  const standInLeft = (L, k) => (L.nx * L.ny - k) * (L.li ? 0.75 : 1);
+  // (those that take every other node from the level before, L.reuse)
+  const standInLeft = (L, k) => (L.nx * L.ny - k) * (L.reuse ? 0.75 : 1);
   // a stand-in job's idle driver: a slice at a time (j.slice(t0) -> why the job stops, null to go on, or 'rest' to go on
   // after j.rest ms), waiting out any motion between them; j.check() -> why it stops before its next slice ('linked', or
   // 'dead': what it was for is gone, the job then dead with no end), or null
@@ -167,27 +187,31 @@
   // as j.need)
   const standInNeed = (j, spent, left) => (j.need = spent + left * spent / j.n);
   // one slice of job j, begun at t0: the next level's nodes until standInDue ends it; -> why the job stops, or null to go
-  // on. A level done is drawn from the next frame on
+  // on. A level done is drawn from the next frame on. The budget (STANDIN_BUDGET) applies once the first level is done
+  // (j.grid): the time per evaluation is measured in wall-clock time, so on a slow or loaded machine the first
+  // evaluations project the whole work over the budget, which would end the job before its first level and leave the
+  // pane with no stand-in at all, though that level costs at most about STANDIN_FIRST_NODES evaluations
   function standInSlice(j, t0) {
     let te = t0;
     for (;;) {
       const L = j.next, n = L.nx * L.ny;
       while (L.k < n) {
         const k = L.k++, a = k % L.nx, b = (k - a) / L.nx;
-        if (L.li && a % 2 === 0 && b % 2 === 0) continue;
+        if (L.reuse && a % 2 === 0 && b % 2 === 0) continue;
         const p = standInPoint(j, L, a, b);
         // (a carried frame's: the node's value in the height plane in w, its place in q)
         const z = j.H ? j.H(p) : j.F(p);
         L.w[2 * k] = z.re; L.w[2 * k + 1] = z.im;
         if (j.H) { const m = j.F(p); L.q[2 * k] = m.re; L.q[2 * k + 1] = m.im; }
         j.n++;
-        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k));
+        const t = performance.now(), due = standInDue(j, t0, t - te, t, standInLeft(L, L.k), j.grid ? STANDIN_BUDGET : Infinity);
         te = t;
         if (due !== undefined) return due;
       }
       j.grid = L; j.prev = null;
       requestRender('L');
       if (L.li === standInNodes(j).length - 1) return 'done';
+      if (L.li >= standInStopAfter) return 'stopped';
       const spent = j.ms + performance.now() - t0;
       standInLevel(j, L.li + 1);
       if (j.slices && standInNeed(j, spent, standInLeft(j.next, 0)) > STANDIN_BUDGET) return 'budget';
@@ -206,15 +230,18 @@
   // per vertex, interpolated across each triangle in a form that stands for it there (carriedForm): its polar
   // coordinates, or about a zero or a pole of G, G itself or 1/G. A cut of G that the plane does not share is blurred
   // across its triangles
-  let carriedJob = null;
+  // (carriedLost: the jobs that stopped unfinished because their mesh's entry went, test/link_standin_cmd.js's count)
+  let carriedJob = null, carriedLost = 0;
   const PRE_ARG = 16 / TAU;   // (the meshes' polar coordinates: (ln |z|, arg z) * PRE_ARG, PAT_PRE's)
   // (a rest lasts until the work fits, at least CARRIED_REST[0] ms and at most CARRIED_REST[1], then a slice costs it again)
   const CARRIED_SHARE = 0.25, CARRIED_MAX = 4000, CARRIED_REST = [100, 2000];
+  // (?glpace=ms, tests: the job rests that long after each slice, so a finer mesh is published while its job runs)
+  const carriedPace = (() => { try { return Math.max(0, +new URLSearchParams(location.search).get('glpace') || 0); } catch (err) { return 0; } })();
   // whether SphereMesh entry e's mesh carries its points of plane T on the GPU; when not, its job starts (if none runs)
-  // or goes on (e.carryW: {key, w}, set when the job starts, w the points once it is done, null while it runs and for
-  // good when it stopped first: past CARRIED_MAX, an error, the program linked). preZ: the mesh keeps the source point
-  // itself, not its polar coordinates (graph paper's mesh); map: the plane's map, whose carried colour's program the job
-  // ends at
+  // or goes on (e.carryW: {key, w, T, preZ, map, job}, set when the job starts with this call's arguments and job, w
+  // the points once it is done, null while it runs and for good when it stopped first: past CARRIED_MAX, an error, the
+  // program linked). preZ: the mesh keeps the source point itself, not its polar coordinates (graph paper's mesh); map:
+  // the plane's map, whose carried colour's program the job ends at
   function carriedW(e, T, preZ, map) {
     const toT = { mode: 0, a: 0, b: T }, key = `${e.key}|${mapKeyOf(toT)}|${preZ ? 1 : 0}`;
     if (!e.res) return false;
@@ -223,12 +250,27 @@
     const j = carriedJob;
     if (j && !j.end && !j.dead && sm.entries.get(j.e.key) === j.e) return false;
     const n3 = 3 * e.data.n, mapKey = mapKeyOf(toT);
-    e.carryW = { key, w: null };
+    e.carryW = { key, w: null, T, preZ, map };
     const nj = carriedJob = { key, e, preZ, F: cpuMap(toT), w: new Float32Array(3 * n3), seen: new Map(), tri: [null, null, null], k: 0, n: 0, ms: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
       t0: performance.now(), rests: 0, rest: 0, need: 0,
-      check: () => (sm.entries.get(e.key) !== e || mapKeyOf(toT) !== mapKey ? 'dead' : GLR.linked(['regionPK'], map) ? 'linked' : null), slice: (t0) => carriedSlice(nj, t0) };
+      check: () => {
+        if (sm.entries.get(e.key) !== e) { carriedLost++; return 'dead'; }
+        return mapKeyOf(toT) !== mapKey ? 'dead' : GLR.linked(['regionPK'], map) ? 'linked' : null;
+      },
+      slice: (t0) => carriedSlice(nj, t0) };
+    e.carryW.job = nj;
     standInRun(nj);
     return false;
+  }
+  // whether linking SphereMesh entry fine, the finer mesh of coarse's slot (smFor), can take coarse's place: coarse
+  // carries no points of a plane past z (none asked for, or its job stopped with none), or fine has its own, whose job
+  // this starts (carriedW) once coarse's are done; while coarse's job runs, coarse stays. So the stand-in goes from the
+  // coarse mesh to the finer one with no frame drawn without either, and coarse's points are not given up half made
+  function carriedFineReady(fine, coarse) {
+    const c = coarse.carryW;
+    if (!c) return true;
+    if (!c.w) return !!(c.job.end || c.job.dead);
+    return !!smRes(fine) && carriedW(fine, c.T, c.preZ, c.map);
   }
   // the steps view's stand-in for the carried colour of a still frame while its programs link (lay: the frame's meshes, each {res,
   // pre, e}, sts: their draws' states, T: the colour plane, carry: svCarryStyle's, map: the plane's, ties: the count of sheet ties
@@ -300,8 +342,8 @@
   // moving: whether the frame is moving; ties: carryStandIn's): the linking SphereMeshes of the end of the glide it is nearer to (the other end when
   // that one is the identity), asked for while the frame's own programs link (smFor's linkOf), their source points mapped by
   // the frame's map (carriedPos) and coloured as a plane at rest is (carriedW: the points of the colour plane, z itself at
-  // T = 0), with the program that carries no chain; false unless every shape has its mesh. The polar ring has no
-  // SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program.
+  // T = 0), with the program that carries no chain; false unless every shape but a preimage grid has its mesh and its points: a
+  // grid not ready is left out and joins once it is. The polar ring has no SphereMesh: the pane's far corners stay bare. None in the Cauchy style, whose carried colour has no chain-free program.
   // Under Inside regions the draws write the frame's alpha too (the colour is kept where alpha is: the regions' mask is drawn by
   // programs that link as the colour's do, and the meshes are the regions' own images)
   function carryGlideStandIn(shapes, map, still, T, carry, key, pane, moving, ties) {
@@ -313,14 +355,23 @@
     for (const x of shapes) {
       if (x.polar) continue;
       const r = svCarryGPU(x), smd = r ? smFor(x, r, 'SV', 'flat', end, pane, 0, true, map) : null, res = smd && smd.e ? smRes(smd.e) : null;
-      if (!res) return false;
-      pre.push({ e: smd.e, res });
+      // (a preimage grid whose SphereMesh is not built yet is left out: the whole plane's mesh draws the frame as it did before the
+      // grid was made, and the grid joins it once its mesh and points are there)
+      if (!res) { if (x.pre) continue; return false; }
+      pre.push({ x, e: smd.e, res });
     }
-    const m = pre.length;
-    if (!(m > 0 && pre.every((d) => carriedW(d.e, T, preZ, map)) && pre.every((d) => carriedPos(d.e, map, preZ, lim, moving)))) return false;
+    // (the points of each mesh, one job at a time, and its positions: the required shapes' first, so that a preimage grid's job does not
+    // hold theirs back; a grid not done yet is left out like its mesh. The meshes are drawn in the shapes' order)
+    const ready = new Set();
+    for (const d of [...pre.filter((q) => !q.x.pre), ...pre.filter((q) => q.x.pre)]) {
+      if (carriedW(d.e, T, preZ, map) && carriedPos(d.e, map, preZ, lim, moving)) ready.add(d);
+      else if (!d.x.pre) return false;
+    }
+    const drawn = pre.filter((d) => ready.has(d)), m = drawn.length;
+    if (!m) return false;
     const was = svMaskOn() ? GLR.writeMask(true, true) : null;
     try {
-      return carryResolved(() => pre.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
+      return carryResolved(() => drawn.every((d, i) => GLR.drawPreMapped(d.res, { map, view: pane.view, dpr: pane.dpr, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: Object.assign({}, carry, { w: true }), key, depth: m === 1 ? 'only' : i === 0 ? 'first' : i === m - 1 ? 'last' : 'mid', preZ, posed: true })), ties);
     } finally { if (was) GLR.writeMask(was[0], was[1]); }
   }
   // job j's G at source point z, an evaluation: [ln |G| * PRE_ARG, arg G * PRE_ARG, G's real and imaginary parts]; on a
@@ -349,6 +400,7 @@
         due = standInDue(j, t0, tn - te, tn, (n3 - j.k) * j.n / j.k, Math.max(STANDIN_BUDGET, CARRIED_SHARE * (tn - j.t0)));
         te = tn;
         if (due === 'budget' && (j.need <= CARRIED_MAX || 8 * j.k < n3)) { j.rest = Math.min(CARRIED_REST[1], Math.max(CARRIED_REST[0], j.need / CARRIED_SHARE - (tn - j.t0))); due = 'rest'; }
+        if (due === null && carriedPace) { j.rest = carriedPace; due = 'rest'; }
       }
       const a0 = c ? j.w[3 * (k - c) + 1] : g[1];
       j.w[3 * k] = g[0]; j.w[3 * k + 1] = g[1] + turn * Math.round((a0 - g[1]) / turn); j.w[3 * k + 2] = 0;

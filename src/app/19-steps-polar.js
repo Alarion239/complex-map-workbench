@@ -28,3 +28,25 @@
     const key = [w.x0, w.x1, w.y0, w.y1].join('|');
     return svPolarKept && svPolarKept.key === key ? svPolarKept : w;
   }
+  // the layers' share of the whole plane's mesh and the polar ring (keyUniforms' own, less its side): below full
+  // opacity the two meshes both draw the points of the band where their shares meet (svPolarSkip, svPolarOwnSkip),
+  // and each such point drawn twice is a layer twice over, the sheets behind it dimmed. The whole plane's mesh covers
+  // out to the box it keeps, b, and the ring in to b shrunk by 2h; beside the ring's centre the whole plane's from
+  // rho + sqrt(2) h (a cell's diagonal past rho), the ring's out to rho + 2h. The whole plane's share is b shrunk by
+  // h, less the disc of radius rho + (1 + 1/sqrt(2)) h about the ring's centre (none without rho), the point i of
+  // k's singular points within KEY_SAME (1 + |c|) of it (null, no share, where none is): each edge in the middle of
+  // its band. ownIn insets the key k's window symmetrically about its centre: on each axis by the mean of b's two
+  // gaps, + h, so each edge lies within half their difference of b - h; null (no share) where that difference is
+  // more than h. (The key's window is clipWin moved by at most KEY_SNAP R, keySnapPoint's; b is clipWin's grid lines)
+  function svPolarOwn(ring, k) {
+    const w = k.win, a = svCarryGPU(SV_ALL), { h, rho } = svPolarShare(ring);
+    const b = a && a.mesh ? svPolarKeptOf(a, clipWin) : svPolarKeptBox(clipWin);
+    const gx = [w.x1 - b.x1, b.x0 - w.x0], gy = [w.y1 - b.y1, b.y0 - w.y0];
+    if (Math.abs(gx[0] - gx[1]) > h || Math.abs(gy[0] - gy[1]) > h) return null;
+    const [cx, cy] = ring.c, i = rho ? (k.sing || []).findIndex((p) => Math.hypot(p.re - cx, p.im - cy) <= Inverse.KEY_SAME * (1 + Math.hypot(cx, cy))) : -1;
+    if (rho && i < 0) return null;
+    return { r: 1e30, inset: [(gx[0] + gx[1]) / 2 + h, (gy[0] + gy[1]) / 2 + h], disc: rho ? { i, r: rho + (1 + Math.SQRT1_2) * h } : null };
+  }
+  // the layers' share of the whole plane's mesh and the frame's ring (svCarryRegions'; keyUniforms' own, less its
+  // side): a polar ring's, svPolarOwn's (none without the key k); a plain ring's, past its outer radius less two cells
+  const svLayerShare = (ring, k) => (!ring ? null : ring.polar ? k && svPolarOwn(ring, k) : { r: ring.r2 * (1 - 4 / SV_RING_BASE) });

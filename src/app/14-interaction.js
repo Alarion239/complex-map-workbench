@@ -86,7 +86,7 @@
     Params.set(bn, { re: zn.re, im: zn.im }, { live: true });
     return true;
   }
-  // Space held turns a globe in every tool, Alt suspends snapping on it (P3b, panels.md 9.5); a field being typed in
+  // Space held turns a globe in every tool, Alt suspends snapping on it (panels.md 9.5); a field being typed in
   // keeps its Space
   const typing = (t) => !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   // While a globe is editable, Space is the turn key only: a button (or a row) that kept the focus after a mouse click
@@ -564,7 +564,7 @@
     if (selected) { selected = null; buildShapeList(); requestRender('L', 'R'); }
     return false;
   }
-  // ---------------- drawing on the globes (panels.md 9, phase P3b) ----------------
+  // ---------------- drawing on the globes (panels.md 9) ----------------
   // X Sphere at stage 0 takes shapes, with the same tools as the planes. Everything works from
   // the picked point P of the sphere first (Region.Globe) and needs z only to store planar parameters. Circle and Disc
   // build caps (stored as disc, complement of a disc or half-plane; circle or line); Annulus, Sector and Polar grid
@@ -1329,7 +1329,7 @@
     // (a finger found the hold-and-slide, on whichever plane: the scale chip stops teaching it)
     if (ptrTouch && !probeLearned()) { try { localStorage.setItem('cmw-probe-learned', '1'); } catch (e) { /* */ } probeLearnedV = true; }
     // (the steps view's own probe, for the tour and an example's Try line: the shown plane, the value of the map into the colour
-    // plane at the point (undefined past it, where the plane carries shapes and no colour of its own), #442)
+    // plane at the point (undefined past it, where the plane carries shapes and no colour of its own))
     if (tourL.probe) {
       const wp = lPhase() ? focusF()(z) : null;
       tourEmit('probe', { pane: 'L', stage: leftStage(), past: svStage() > svT(), z: [z.re, z.im], w: wp && CX.isFin(wp) ? [wp.re, wp.im] : null, mod: wp ? (CX.isFin(wp) ? CX.abs(wp) : Infinity) : undefined });
@@ -1368,15 +1368,8 @@
         const z2 = [() => rk(vin, fmtCxHtml(z, 4, zTol)) + rk(`|${vin}|`, fmtR(CX.abs(zr))) + rk('arg', degs(Math.atan2(zr.im, zr.re))), () => rk(vin, fmtCxHtml(z, 4, zTol)), () => rk(vin, fmtCxHtml(z, 3, zTol))];
         const m2 = [() => fv(4, true), () => fv(4), () => fv(2)];
         const fits2 = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
-        for (let i = 0; i < z2.length; i++) {
-          const m = m2[i]();
-          lr.innerHTML = `<span class="rln">${z2[i]()}</span>${m ? `<span class="rln">${m}</span>` : ''}`;
-          if (i === z2.length - 1 || [...lr.children].every(fits2)) break;
-        }
-      } else for (let i = 0; i < forms.length; i++) {
-        lr.innerHTML = forms[i]();
-        if (i === forms.length - 1 || lr.scrollWidth <= lr.clientWidth + 1) break;
-      }
+        putFitted(lr, z2.map((f, i) => { const m = m2[i](); return `<span class="rln">${f()}</span>${m ? `<span class="rln">${m}</span>` : ''}`; }), () => [...lr.children].every(fits2));
+      } else putFitted(lr, forms.map((f) => f()), () => lr.scrollWidth <= lr.clientWidth + 1);
       legendNeedle = ok ? Math.atan2(wl.im, wl.re) : null; legendMod = CX.abs(wl); requestRender('G'); // needle on the next frame
     } else {
       // one readout: "z" (with |z| and arg when they fit) on the first line; past the colour plane, on a second line, where the
@@ -1393,11 +1386,27 @@
       // (a line fits when its text, measured to the fraction of a pixel, does: scrollWidth rounds, so a line 0.4 px too
       // long would pass that test and be cut with an ellipsis)
       const fits = (c) => { const rg = document.createRange(); rg.selectNodeContents(c); return rg.getBoundingClientRect().width <= c.getBoundingClientRect().width + 0.01; };
-      for (let i = 0; i < forms.length; i++) {
-        lr.innerHTML = forms[i]();
-        if (i === forms.length - 1 || [...lr.children].every(fits)) break;
-      }
+      putFitted(lr, forms.map((f) => f()), () => [...lr.children].every(fits));
     }
+  }
+  // the readout's first form, of htmls (the longest first), that fit() says fits, the last one if none does. Each try is a
+  // write and a layout read, so the choice is kept with what it depends on: the forms' words, the pane's size, the page's
+  // classes (the phone's layouts among them), the language and the key beside the readout (shown, folded, its place).
+  // The same key again takes the same form with no layout read, and writes nothing when the readout already shows it
+  const readFit = { key: '', i: 0, out: '' };
+  function putFitted(lr, htmls, fit) {
+    const plot = lr.parentElement, leg = $('leftLegend');
+    const key = [htmls.join('\u0001'), paneL.w, paneL.h, document.documentElement.className, I18N.lang, leg ? (leg.hidden ? 0 : 1) + leg.className : '', plot ? plot.dataset.keys || '' : ''].join('|');
+    if (key === readFit.key) {
+      if (lr.innerHTML !== readFit.out) { lr.innerHTML = htmls[readFit.i]; readFit.out = lr.innerHTML; }
+      return;
+    }
+    let i = 0;
+    for (; i < htmls.length; i++) {
+      lr.innerHTML = htmls[i];
+      if (i === htmls.length - 1 || fit()) break;
+    }
+    readFit.key = key; readFit.i = i; readFit.out = lr.innerHTML;
   }
   // the phase colour of w as a CSS colour (the legend wheel's, arg 0 = red at 1)
   function phaseCss(w) {

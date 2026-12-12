@@ -913,7 +913,7 @@
   const solo = () => 'L';
   // X paints F (the portrait, the landscape or the phase globe): it follows the homotopy while the transport is open
   const lPaintsF = () => lPhase() || lLand();
-  // the landscape's material: Phase off is plaster; on, it paints Plain or Tiles (the styles the relief can paint, P10)
+  // the landscape's material: Phase off is plaster; on, it paints Plain or Tiles (the styles the relief can paint)
   const landMaterial = () => (!lPhase() ? 'plaster' : S.dc === 'phase' || S.landPlain ? 'phase' : 'tiles');
   // the function whose domain the left pane shows
   const focusF = () => svF();
@@ -923,7 +923,7 @@
   const cauchyStage = () => 0;
   // its name: F, fₖ, or wₖ (a d/dz step's stage, a function of z)
   const fnText = () => (S.focus === 0 ? 'F' : focusDeriv() ? `w${sub(S.focus)}` : `f${sub(S.focus)}`);
-  // Y's variable (P13): w at focus 0, w_k at focus k (the plane the map in focus lands in)
+  // Y's variable: w at focus 0, w_k at focus k (the plane the map in focus lands in)
   const yHtml = () => (yAtF() ? '<i>w</i>' : `<i>w</i>${sub(rightStage())}`);
   const fnHtml = () => (S.focus === 0 ? '<i>F</i>' : focusDeriv() ? `<i>w</i>${sub(S.focus)}` : `<i>f</i>${sub(S.focus)}`);
 

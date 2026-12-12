@@ -3,7 +3,13 @@
   // chain as it is and each of its copies, ends at its lip's chord, and the lip's image is curved, so no fragment falls
   // there and the plots under the meshes show through, a line a pixel wide or, where the meshes' cells are large, wedges
   // of several pixels. A strip of quads about that image, STRIP_HALF_PX device px to each side, draws there (wider than
-  // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel). Its vertices are
+  // the wedges: a fragment is kept only over its sheet's own point, so the width adds no other pixel).
+  // A joint of the polyline is set off by one normal for the two quads that meet there: the bisector of the two segments'
+  // normals scaled by 1 / cos(theta / 2), theta the turn (a miter: the quads share their edge to the bit and leave no
+  // hairline or wedge on the outside of the turn), up to STRIP_MITER_MAX; a joint turning by more than
+  // 2 acos(1 / STRIP_MITER_MAX), 151 degrees, keeps each quad's own normal (a wedge there). On the inside of a turn two
+  // quads fold over one another where a segment is shorter than 32 tan(theta / 2) device px, and a pixel there is drawn by
+  // both: a strip that blends its cover (aa) blends it twice. Its vertices are
   // points of the lip: the ray from 0 at uStripTh, STRIP_OFF radians to the uStripSide side, |z| log-spaced over uStripR
   // in uStripN segments, each placed by mapPoint; a segment with a place that is not finite, or longer than uStripLim
   // device px, is collapsed. vP is the lip point, interpolated along the segment.
@@ -19,11 +25,11 @@
   // not along an axis, so a lip's points there are on the other lip's sheet. Its floor: the points within STRIP_OFF |z| of
   // the ray are out of the strips' reach, an image |f'| STRIP_OFF |z| wide: past half a pixel in a view zoomed about 500
   // times, for |z| and |f'| near 1, a seam that wide comes back)
-  const STRIP_HALF_PX = 16, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
+  const STRIP_HALF_PX = 16, STRIP_MITER_MAX = 4, STRIP_ITERS = 8, STRIP_OFF = 1e-5;
   const CARRY_STRIP_VS = () => glsl`
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx;
 uniform float uStripTh; uniform float uStripSide; uniform vec2 uStripR; uniform int uStripN; uniform float uStripLim;
-const float STRIP_OFF = ${STRIP_OFF.toExponential()};
+const float STRIP_OFF = ${STRIP_OFF.toExponential()}, STRIP_MITER_MAX = ${STRIP_MITER_MAX.toFixed(1)};
 out vec2 vP;
 flat out float vKErr; flat out float vKDz;
 vec2 lipAt(int i) {
@@ -34,16 +40,29 @@ vec2 lipAt(int i) {
 vec2 devPx(vec2 p) { return ((p - uCenter) - uCenterLo) * uScale * 0.5 * uPx; }
 void main() {
   vKErr = -1.0; vKDz = 0.0;
-  // (corners of segment i, two triangles: (i, -), (i + 1, -), (i + 1, +); (i, -), (i + 1, +), (i, +))
+  // (corners of segment i, two triangles: (i, -), (i + 1, -), (i + 1, +); (i, -), (i + 1, +), (i, +). A corner is a joint j, i
+  // or i + 1, of the lip's polyline, set off by the joint's own normal, the same for the two quads that meet there)
   int seg = gl_VertexID / 6, c = gl_VertexID - 6 * seg;
   bool atEnd = c == 1 || c == 2 || c == 4;
   float sd = c == 2 || c == 4 || c == 5 ? 1.0 : -1.0;
-  vec2 z0 = lipAt(seg), z1 = lipAt(seg + 1), p0 = mapPoint(z0), p1 = mapPoint(z1);
-  vec2 q0 = devPx(p0), q1 = devPx(p1), d = q1 - q0;
-  float L = length(d);
-  vP = atEnd ? z1 : z0;
-  if (!(cfin(p0) && cfin(p1) && L > 0.0 && L <= uStripLim)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vec2 q = (atEnd ? q1 : q0) + sd * ${STRIP_HALF_PX.toFixed(2)} * vec2(-d.y, d.x) / L;
+  int j = atEnd ? seg + 1 : seg;
+  vec2 zj = lipAt(j), pj = mapPoint(zj), pa = mapPoint(lipAt(j - 1)), pb = mapPoint(lipAt(j + 1));
+  vec2 qj = devPx(pj), da = qj - devPx(pa), db = devPx(pb) - qj;
+  float La = length(da), Lb = length(db);
+  vP = zj;
+  // (the segments on either side of the joint, kept when their places are finite and not longer than uStripLim: the quad's
+  // own is one of them)
+  bool okA = j > 0 && cfin(pa) && cfin(pj) && La > 0.0 && La <= uStripLim, okB = j < uStripN && cfin(pj) && cfin(pb) && Lb > 0.0 && Lb <= uStripLim;
+  if (!(atEnd ? okA : okB)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 ua = okA ? da / La : vec2(0.0), ub = okB ? db / Lb : vec2(0.0), u = atEnd ? ua : ub, n = vec2(-u.y, u.x);
+  float miter = 1.0;
+  if (okA && okB) {
+    vec2 t = ua + ub;
+    float lt = length(t);
+    // (|ua + ub| = 2 cos(theta / 2): the joint's own values, the same bits in the two quads)
+    if (lt >= 2.0 / STRIP_MITER_MAX) { n = vec2(-t.y, t.x) / lt; miter = 2.0 / lt; }
+  }
+  vec2 q = qj + sd * ${STRIP_HALF_PX.toFixed(2)} * miter * n;
   gl_Position = vec4(q / (0.5 * uPx), 0.0, 1.0);
 }
 `;
@@ -94,14 +113,16 @@ void main() {
     return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_AT('sa'), '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
   };
   // ---------------- the carried meshes' yield to their strips (#2916; CARRY_FS's hook) ----------------
-  // Where a sheet's strips blend its seam by cover (|uStripSide| 2: its sign the lip, its size 2 the cover), the sheet's meshes leave the strips the pixels within
-  // uLipYield.w device px of a lip's image they are drawn on: a mesh's fragment there would be the strip's next peel layer,
-  // behind it, and fill the part of the pixel the strip leaves to the other side. uLipYield: the cut's ray from 0 (its
-  // cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0: none) and the width; the distance in px is z's
-  // from the ray over z's own step a pixel (the map conformal). LIP_YIELD_AT(p): the distance and the step read at the
-  // point p of the pixel's centre, where the strips read their cover (vPk in CARRY_FS's centroid programs, whose sa is
-  // the covered samples' centroid; sa in the others); the lip the fragment's own, its side of the ray at sa, which lies
-  // in its triangle (a pixel across the lip has its centre on the other side)
+  // Where a sheet's strips draw a lip (svStripLip), the sheet's meshes leave the strips the pixels within uLipYield.w device
+  // px of the lip's image they are drawn on: a mesh's fragment there reads its source point past the lip's chord, and would
+  // be the strip's peel layer or the one in front of it (a wrong colour), and where the strips blend the seam by cover
+  // (|uStripSide| 2: its sign the lip, its size 2 the cover) it would fill the part of the pixel the strip leaves to the
+  // other side. uLipYield: the cut's ray from 0 (its cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0:
+  // none) and the width; the distance in px is z's from the ray over z's own step a pixel (the map conformal).
+  // LIP_YIELD_AT(p): the distance and the step read at the point p of the pixel's centre, where the strips read their
+  // cover (vPk in CARRY_FS's centroid programs, whose sa is the covered samples' centroid; sa in the others); the lip the
+  // fragment's own, its side of the ray at sa, which lies in its triangle (a pixel across the lip has its centre on the
+  // other side)
   const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
   const LIP_YIELD_AT = (p) => `
   { vec2 lzx = dFdx(${p}), lzy = dFdy(${p}); float lpz = max(length(lzx), length(lzy));

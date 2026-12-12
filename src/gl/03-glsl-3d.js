@@ -1102,6 +1102,18 @@ vec3 fogged(vec3 lin, vec3 pos) { return mix(lin, toLin(uFogCol), 0.15 * smooths
 float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoord.xy), 1), 0).a > 0.5 ? uFrontA : 1.0; }
 `;
   const LAND_PEEL = '  float ldep = uPlain > 0 ? gl_FragCoord.z : fdep;\n  if (uPeelOn == 1 && ldep <= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r + 1e-7 + uPeelS * (fwidth(ldep) + 5e-7)) discard;\n  if (uPeelOn == 2 && gl_FragCoord.z >= texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r - 1e-7) discard;\n';
+  // the carried surface's depth and its discards (LAND_FS's carry forms, and the depth-only program LAND_CARRY_DEPTH_FS,
+  // which the fading copies' depth pass draws): the key's depth (fdep), the peel's (ldep, LAND_PEEL), the block's sides
+  // and, with drawn, a far ring's second pass (vDrawn: the carried relief's, not its stand-in's). One function in the
+  // carried relief's program and the depth-only one, so that both write the same depth to the ulp: a colour fragment a
+  // ulp behind its depth pass's would fail LEQUAL and leave a speck
+  const carryDepthGlsl = (drawn) => `float carryDepth() {
+  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;
+  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;
+${LAND_PEEL}  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${drawn ? ' || vDrawn > 0.0' : ''}) discard;
+  return ldep;
+}
+`;
   // sheet: the covering surface (All sheets): F on the triangle's own sheet, with the cuts of its cell (chainSheet).
   // The mesh follows the true surface to a quarter of a pixel where it is refined (REFINE), so F at the fragment's own
   // z is the surface's value at its height there; where it is not (a wall coarser than its pixels while something
@@ -1118,7 +1130,7 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // share of one key step, which no depth buffer resolves; so the tie order also moves the depth back by uKeyTie of the
   // distance, apart from the key's share: the point the 2D picture shows (the smaller tie order) is in front there too.
   // Folded points whose keys differ by under uKeyTie / uKeyEps of the key's range are then ordered by their tie order. carry 'stand': the carried
-  // stand-in's (LAND_CARRY_VS stand): the carried surface's clip and rim with the colour from vW, as plain. A far ring's
+  // stand-in's (LAND_CARRY_VS stand): the carried surface's clip, rim and sheet key with the colour from vW, as plain. A far ring's
   // second pass (uAlone 1, drawFarRings) discards the fragments whose point of plane s the box or a pole patch draws
   // (vDrawn over 0, CARRY_DRAWN's drawnD), with carry true and with the carried sheets (uCarry 1). Their colour (carry
   // true, sheet): G at vZ is read at the pixel's centre, which in a pixel a surface's edge covers in part may lie past
@@ -1133,7 +1145,7 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   const LAND_FS = (sheet, plain, lite, carry = /** @type {boolean | 'stand'} */ (false)) => glsl`
 in vec2 vZ; in vec2 vW; in vec3 vPos; in vec3 vNor; in float vAO; in vec3 vBary;
 flat in vec3 vEdge; flat in vec3 vBoxE;
-uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry === true ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn; centroid in vec2 vZq;' : ''}
+uniform vec3 uCut; uniform vec4 uBox;${lite ? '' : ' uniform int uVW;'}${carry ? ` uniform float uKeyEps; uniform float uKeyTie; uniform float uFade;\n${PRE_KEY_DECL}` : `\n${PEEL_DECL}`}${LAND_PEEL_DECL}${sheet ? ' uniform int uCarry; uniform vec2 uClipA; uniform int uCarryCol;' : ''}${carry === true || sheet ? ' in float vDrawn; centroid in vec2 vZq;' : ''}
 out vec4 o;
 ${carry === true ? 'uniform int uGs; uniform int uGt; uniform vec2 uClipA; uniform vec4 uSrc;\nvec2 landW(vec2 z) { return chainRange(z, uGs, uGt); }' : plain ? `${carry ? 'uniform vec2 uClipA;\n' : ''}vec2 landW(vec2 z) { return vW; }` : sheet ? glsl`flat in vec2 vZc; flat in int vCombo; uniform float uCue; uniform int uCueK;${SHEET_MAP}
 vec2 landW(vec2 z) { return mapSheet(vZc, z, vCombo); }
@@ -1195,8 +1207,8 @@ vec2 facetW(vec2 w) {
   float lr = uHMode == 1 ? log(max(mu * tan(0.25 * PI * (hc + 1.0)), 1e-37)) : 1.4 * tan(0.5 * PI * hc);
   return w * exp(clamp(lr, -85.0, 85.0) - log(r));
 }`}
-void main() {
-${carry === true ? '  float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;\n  float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;\n' : '  float fdep = gl_FragCoord.z;\n'}${LAND_PEEL}${carry ? `  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${carry === true ? ' || vDrawn > 0.0' : ''}) discard;\n` : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
+${carry ? carryDepthGlsl(carry === true) : ''}void main() {
+${carry ? '  float ldep = carryDepth();\n' : `  float fdep = gl_FragCoord.z;\n${LAND_PEEL}`}${carry ? '' : sheet ? '  if (uCarry == 1 && (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y || vDrawn > 0.0)) discard;\n' : ''}  // colour from F at the interpolated z: contours stay crisp. (Sub-cells under about a pixel: F at their corners,
   // interpolated, which at that size is the same picture without the chain in every fragment of every tiny triangle)
 ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = w0;
   const float la = 1.0;` : `  vec2 w0 = uVW == 1${sheet ? ' && uCarryCol == 0' : ''} ? vW : ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w = ${sheet ? 'uCarryCol == 1 ? w0 : ' : ''}facetW(w0);
@@ -1215,7 +1227,8 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   bool plaster = uMaterial == 2;
   vec3 a = toLin(albedo(w));
   vec3 ml = toLin(uModLine);
-  a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * iso(xm, fm, 0.9) * dfade(fm));              // ln|F| = k 2pi/n
+  float kf = modWeight(lr);  // the modulus line's weight (modWeight, as dcolorAt's kf)
+  a = mix(a, ml, la * (plaster ? 0.65 : 0.40) * kf * iso(xm, fm, 0.9) * dfade(fm));         // ln|F| = k 2pi/n
   a = mix(a, plaster ? ml : toLin(uArgLine), la * (plaster ? 0.25 : 0.30) * iso(xp, fp, 0.7) * dfade(fp));  // arg F = k 2pi/n
   float ds = abs(lr) / max(flr, 1e-6);                                                  // sea level |F| = 1
   a = mix(a, toLin(vec3(0.0431, 0.0667, 0.0784)), la * uSea * 0.35 * (1.0 - smoothstep(1.0, 2.0, ds)));
@@ -1275,7 +1288,22 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
   // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit, in o's colour as it is
   // premultiplied: by a copy's fade, not by the front surface's alpha)
   o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry === true ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
-${carry === true ? '  gl_FragDepth = ldep;\n' : ''}}
+${carry ? '  gl_FragDepth = ldep;\n' : ''}}
+`;
+  // the carried surface's depth alone (the program landCarryZ, with LAND_CARRY_VS): what the fading copies' depth pass
+  // draws. The carried form of LAND_FS writes the same depth (carryDepth) and leaves out the same fragments, the region
+  // mask's cut too, without the colour: read no varying the depth does not, so that the link drops the others, whose
+  // setup is most of a pass's cost
+  const LAND_CARRY_DEPTH_FS = glsl`
+in vec2 vZ; in vec3 vPos; in float vDrawn;
+uniform float uKeyEps; uniform float uKeyTie; uniform vec2 uClipA;
+${PRE_KEY_DECL}${LAND_PEEL_DECL}out vec4 o;
+${carryDepthGlsl(true)}void main() {
+  float ldep = carryDepth();
+  if (uMaskCut > 0.5 && inRegions(vZ) < 0.5) discard;
+  o = vec4(0.0);
+  gl_FragDepth = ldep;
+}
 `;
   const FLOOR_VS = `
 uniform mat4 uMVP; uniform vec2 uExt; uniform float uFloorZ;
@@ -1405,9 +1433,9 @@ invariant gl_Position;
 out vec3 vP;
 void main() { vP = aPos3; gl_Position = uMVP * vec4(aPos3, 1.0); }
 `;
-  // uNet (panels.md 9.5, P3b): the graticule is the snap net of the active tool. 0: the polar net (meridians every
+  // uNet (panels.md 9.5): the graticule is the snap net of the active tool. 0: the polar net (meridians every
   // 15 deg, parallels |z| = 1/8 ... 8), for Select and the round kinds; 1: the lifted Cartesian lattice in the plane's
-  // own graph-paper tiers, for the Cartesian kinds; 2: the P3 graticule (meridians every 30 deg, |z| = 1/4 ... 4) of a
+  // own graph-paper tiers, for the Cartesian kinds; 2: a graticule (meridians every 30 deg, |z| = 1/4 ... 4) of a
   // globe that takes no drawing (Morph open, solo, a focused stage), which panels.md 9.5 keeps. The real
   // great circle and |z| = 1 are drawn in all three.
   // The graticule's coverages at the sphere point n (unit): net (the tier of uNet), re (the real great circle) and eq

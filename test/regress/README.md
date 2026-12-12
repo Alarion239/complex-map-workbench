@@ -97,7 +97,7 @@ python3 test/regress/compare_perf.py --all      # every metric of the last run a
 Files: `run.sh` (the one command), `run.js` (runner: the units and the run), its modules `options.js` (options),
 `ctx.js` (the runner's state as its modules read it), `report.js` (statistics, results), `page.js` (opening a scene,
 settling, the drags and wheel gestures measured), `meta.js` (the build's hashes, the dist/ server, the rAF check),
-`units_pointer.js` and `units_phone.js` (the pointer and phone units), `cdp.js` (Chrome launcher + CDP client), `inject.js`
+`units_pointer.js` and `units_phone.js` (the pointer and phone units), `scripts.js` (the list of the runner's node scripts, which the unit tests read), `cdp.js` (Chrome launcher + CDP client), `inject.js`
 (in-page instrumentation), `scenes.js` (saved states of the scenes), `selftest.js` (tests of the runner's own
 measuring code: settle with a pending compile, compile stats, the scrub scene's pole, view_moved at rest; ~30 s),
 `merge_runs.py` (median-merges result files),

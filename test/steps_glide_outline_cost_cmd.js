@@ -4,7 +4,7 @@
 // - zoomed in 20 times about 0.4 + 0.4i (s 1800), at u = OFF_U, where the disc's outline is carried off the pane: no
 //   outline is drawn (no GLR.drawLines call in the frame);
 // - zoomed in 10 times about 0.5i (s 900), at u = ON_U, where it crosses the pane: it is drawn, every call's M at most
-//   ON_M_MAX (8 before #2901, at every zoom), and the frame is the one drawn with M forced to 8, but for at most
+//   ON_M_MAX (at every zoom), and the frame is the one drawn with M forced to 8, but for at most
 //   ON_DIFF_MAX of its pixels differing by more than ON_DIFF_LEVEL (anti-aliasing): no corner where the curve bends.
 // The frame drawn with M forced to 8 is compared with the frames drawn with the frame's own M just before and just
 // after it, the nearer of the two: a point's path the page chooses again meanwhile is in one of them only.
