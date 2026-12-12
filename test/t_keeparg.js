@@ -101,6 +101,13 @@ const L = GLChain.LIB, at = L.indexOf(F);
 ok(at >= 0 && L.indexOf(F, at + 1) < 0 && at < L.indexOf('vec2 cexp(') && L.indexOf('vec2 cexp(') === at + F.length, 'GLChain.LIB holds KEEP_FNS once, right ahead of cexp');
 ok(/if \(z\.x < CX_EXP_LOW && !cx_isnan\(z\.y\)\) return CX_EXP_UNDER;/.test(L), 'cexp returns CX_EXP_UNDER below CX_EXP_LOW');
 ok(/return cx_keeparg\(vec2\(m \* cx_cos\(t\), m \* cx_sin\(t\)\), z, s, t\);/.test(L), 'cpowr keeps its argument with its own s and t');
+// cx_sc is the stand-in's one sine-and-cosine call: the accurate-trig renderer (SwiftShader) takes the one on cx_sincos, every other
+// renderer the built-in one (GLSLRoots.KEEP_SC_ACCURATE takes KEEP_SC's place in LIB_ACCURATE)
+const { KEEP_SC, KEEP_SC_ACCURATE } = GLSLRoots;
+GLChain.useRenderer('SwiftShader');
+ok(GLChain.LIB.includes(KEEP_SC_ACCURATE) && !GLChain.LIB.includes(KEEP_SC), 'the accurate-trig renderer\'s library has the accurate cx_sc');
+GLChain.useRenderer('llvmpipe');
+ok(GLChain.LIB.includes(KEEP_SC) && !GLChain.LIB.includes(KEEP_SC_ACCURATE), 'any other renderer\'s library has the built-in cx_sc');
 
 console.log(`${fails ? 'FAIL' : 'ok'} t_keeparg: ${n - fails}/${n}`);
 process.exit(fails ? 1 : 0);
