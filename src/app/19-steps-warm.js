@@ -323,7 +323,14 @@
     const key = svInvWarmKey;
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
-      if (key !== svInvKey() || svReady(null, true).failed) { svInvJobs = []; requestRender('L'); return; }
+      // (a chain that failed to compile: the jobs end, and the pane is drawn, which shows the error. Jobs of a key that is no
+      // longer svInvKey's (a stop across a plane's middle, another colour plane, chain or scope): dropped, and svReady
+      // queues the new key's (svPrestartInv) with no frame drawn, as a frame here could be a still Landscape frame's again
+      // inside the wait before its refinement (CARRY_STILL_MS). The queue's next step is an idle callback of its own
+      // (svIdle), never this one, so the new key is looked at in a later idle moment)
+      const failed = svReady(null, true).failed;
+      if (failed) { svInvJobs = []; requestRender('L'); return; }
+      if (key !== svInvKey()) { svInvJobs = []; svReady(null); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
