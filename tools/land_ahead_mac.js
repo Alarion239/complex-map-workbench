@@ -1,8 +1,9 @@
 // wall-clock Play 0 -> 2 on the land scene, alternately with the guard as it is (GLR.landAhead counted, not timed) and
 // with GLR.landAhead a no-op: the glide frames' intervals (p50, p95, max; a frame whose interval holds a pass named
-// and left out of the guarded ones), the arrival frame's, and the verdict after each guarded play; then the row: every guarded arrival
-// warm (no surface build in it) unless the verdict stopped, and the guarded frames' pooled p95 and max within 2 ms of
-// the control's. From the repository root at the PR's head, after python3 build.py: node tools/land_ahead_mac.js [PAIRS=8]
+// and left out of the guarded ones), the arrival frame's, and the verdict after each guarded play; then the row: every
+// guarded arrival after the first warm (no surface build in it) unless the guard stopped, and the guarded frames'
+// pooled p95 and max within 2 ms of the control's. From the repository root at the PR's head, after python3 build.py:
+// node tools/land_ahead_mac.js [PAIRS=8]
 const R = process.cwd();
 const fs = require('fs'), path = require('path');
 const P = require(R + '/tools/glide_perf.js');
@@ -40,11 +41,14 @@ const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s.length
       if (on) res.verdicts.push(ms);
     }
     const V = res.verdicts[res.verdicts.length - 1] || {}, fo = res.frames.on, ff = res.frames.off, p95 = (a) => q(a, 0.95), M = (a) => Math.max(...a);
-    // (a warm arrival: its frame draws the record taken, under 3/4 of a cold arrival's vertices)
-    const cold = q(res.off.map((r) => r.arrival[1]), 0.5), warm = res.on.filter((r) => r.arrival && r.arrival[1] < 0.75 * cold).length;
+    // (a warm arrival: its frame draws the record taken, under 3/4 of a cold arrival's vertices; the first guarded play
+    // holds the probes, so the arrivals after it are the ones held warm. Stopped: the verdict's, or both probes made
+    // with no cost learnt, after which the guard makes no pass)
+    const cold = q(res.off.map((r) => r.arrival[1]), 0.5), isWarm = (r) => !!r.arrival && r.arrival[1] < 0.75 * cold;
+    const later = res.on.slice(1), warm = later.filter(isWarm).length, stopped = !!V.stopped || (V.cost == null && V.probes >= 2);
     const probes = res.on.reduce((a, r) => a + r.probes.length, 0);
-    res.row = { verdict: V, warm: `${warm} of ${res.on.length}`, probes, p95: [p95(fo), p95(ff)], max: [M(fo), M(ff)], arrivalMs: [q(res.on.map((r) => r.arrival[2]), 0.5), q(res.off.map((r) => r.arrival[2]), 0.5)] };
-    res.row.pass = probes <= 2 && (V.stopped || warm === res.on.length) && p95(fo) - p95(ff) <= 2 && M(fo) - M(ff) <= 2;
+    res.row = { verdict: V, stopped, warmFirst: isWarm(res.on[0]), warm: `${warm} of ${later.length}`, probes, p95: [p95(fo), p95(ff)], max: [M(fo), M(ff)], arrivalMs: [q(res.on.map((r) => r.arrival[2]), 0.5), q(res.off.map((r) => r.arrival[2]), 0.5)] };
+    res.row.pass = probes <= 2 && (stopped || warm === later.length) && p95(fo) - p95(ff) <= 2 && M(fo) - M(ff) <= 2;
     delete res.frames;
     console.log(JSON.stringify(res, (k, v) => (typeof v === 'number' ? +v.toFixed(1) : v)));
   } finally { await B.close(); close(); }
