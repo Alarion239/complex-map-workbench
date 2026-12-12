@@ -1,20 +1,21 @@
 {
- "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, and each GLR pass's calls and draws per frame); it only goes down",
+ "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, and each GLR pass's calls and draws per frame); it only goes down",
  "renderers": {
   "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)": {
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "b3afa00b5bec4a98b50366013de0b75b9778a5d9",
+   "made": "69c0898eafaf52d1be71afb4437fe0a4ccdde627",
    "scenes": {
     "poly": {
      "frames": 144,
-     "draws": 11,
+     "draws": 9.4028,
      "draws50": 5,
-     "verts": 1088154.4444,
-     "mpx": 5.5718,
-     "full": 8.6667,
-     "uni": 33.7361,
+     "verts": 549145.2778,
+     "mpx": 4.5966,
+     "full": 7.0694,
+     "uni": 27.5556,
+     "gp": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -32,7 +33,7 @@
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 5.1944,
+      "carryLayers": 3.5972,
       "carryPrep": 1.3889,
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.4722,
@@ -48,6 +49,7 @@
      "mpx": 2.364,
      "full": 3.8611,
      "uni": 16.3056,
+     "gp": 0,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -75,6 +77,7 @@
      "mpx": 3.6983,
      "full": 5.8889,
      "uni": 30,
+     "gp": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -104,6 +107,7 @@
      "mpx": 3.1047,
      "full": 4.9167,
      "uni": 29.6111,
+     "gp": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -136,7 +140,8 @@
      "verts": 62862.2778,
      "mpx": 6.0987,
      "full": 9.8472,
-     "uni": 144.75,
+     "uni": 142.6389,
+     "gp": 0,
      "pass": {
       "bandWalkHas": 0.9722,
       "begin": 0.9722,
@@ -161,12 +166,13 @@
     },
     "land": {
      "frames": 144,
-     "draws": 27.0903,
-     "draws50": 20,
-     "verts": 1072786.2639,
-     "mpx": 7.8198,
-     "full": 11.7292,
-     "uni": 56.5278,
+     "draws": 26.9375,
+     "draws50": 19,
+     "verts": 1106016.7222,
+     "mpx": 7.7054,
+     "full": 11.5486,
+     "uni": 55.7292,
+     "gp": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -174,58 +180,58 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5417,
-      "prestartLand": 0.0139,
-      "prestartModes": 0.0278,
+      "onReady": 0.5,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.5417
+      "warmBarStep": 0.4861
      },
      "passDraws": {
-      "drawLandscape": 27.0903
+      "drawLandscape": 26.9375
      }
     },
     "gamma": {
      "frames": 72,
-     "draws": 10.2222,
-     "draws50": 10,
-     "verts": 1674185.9167,
-     "mpx": 5.196,
-     "full": 7.8611,
-     "uni": 33.6389,
+     "draws": 8.0278,
+     "draws50": 8,
+     "verts": 803178,
+     "mpx": 3.8978,
+     "full": 5.7778,
+     "uni": 23.3611,
+     "gp": 0,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
       "carryLayers": 0.9444,
-      "carryPrep": 2.9444,
+      "carryPrep": 2.8333,
       "drawColorPlot": 0.1111,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
       "packShapes": 2.7222,
       "reptPendingTake": 0.9444,
       "scissored": 0.9444,
-      "setSkip": 0.1111
+      "setSkip": 0.0556
      },
      "passDraws": {
-      "carryLayers": 6.8333,
-      "carryPrep": 2.3611,
+      "carryLayers": 4.75,
+      "carryPrep": 2.25,
       "drawColorPlot": 0.1111,
       "layerDraw": 0.9167
      }
     },
     "zeta": {
      "frames": 144,
-     "draws": 5.1111,
+     "draws": 4.2083,
      "draws50": 2,
-     "verts": 445457.7639,
-     "mpx": 2.7241,
-     "full": 4.2917,
-     "uni": 23.2083,
+     "verts": 214851.1667,
+     "mpx": 2.1993,
+     "full": 3.4444,
+     "uni": 17.8472,
+     "gp": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
       "blit": 0.9722,
       "carryLayers": 0.3889,
-      "carryPrep": 1.1111,
+      "carryPrep": 1.0278,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
       "layerDraw": 0.875,
@@ -236,8 +242,8 @@
       "scissored": 0.9722
      },
      "passDraws": {
-      "carryLayers": 2.6111,
-      "carryPrep": 0.8194,
+      "carryLayers": 1.7639,
+      "carryPrep": 0.7639,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
       "layerDraw": 0.875
@@ -391,6 +397,31 @@
      ],
      "why": "#3055 (rat): its glide's middle frame, at the end of the first part, now draws with that part's warmed-up ROOTPOW program instead of linking the unwarmed IPOW program, which set fewer uniforms (24 more calls over rat's 72 frames). #2994 (def, defin): the AFF stop bound's periodic singular terms (uIxStopPer, #2987) change with the glide's preparation: 64 and 66 uniform calls over def's and defin's 144 frames; they let def's colour pass stop early (9.9 -> 6.2 ms on Metal)",
      "made": "bb1f928524019dc7e09477372f84b6467337e0c4"
+    },
+    {
+     "keys": [
+      "gamma uni",
+      "zeta uni"
+     ],
+     "why": "#3236 (#3219): below full opacity the polar ring and the whole plane's mesh each draw their own share of the layers (svPolarOwn), which keyUniforms sets per draw (uKBandOwn's side, uKR.zw's inset, uKSingT.zw's disc). In each peeled layer of a polar-ring frame, the program that draws both meshes and the preimage grids switches uKBandOwn at every draw, and uKR and uKSingT between the meshes and the grids (2 to 4 uniform calls a layer).",
+     "made": "aa73b2910100fd00144a1200fcb21fb277d5c268"
+    },
+    {
+     "keys": [
+      "land draws",
+      "land verts",
+      "land mpx",
+      "land passDraws.drawLandscape"
+     ],
+     "why": "#3285 (#3268): svWarmLand draws the Landscape's glide frame once at rest after each landing on a plane, the carried programs' first use, so the first glide from that plane no longer skips the draws whose programs were still pending on the base (the floor's outlines, lineFC, and the normals pass): 4 more draws over the land scene's 144 frames (draws and passDraws.drawLandscape +0.0278 a frame), +879.6 verts and +0.001 Mpx a frame; uni -0.0556 a frame. The warm frame itself falls outside the window (drawLandscape's pass count is unchanged). On the same commit, with svWarmLand off or with its draw skipped, the scene reads the entry exactly (27.0903 draws, 1072786.2639 verts, 7.8198 Mpx, 56.5278 uni).",
+     "made": "68b69ce5c062caa8588f12ff9bedfabb6b6c6213"
+    },
+    {
+     "keys": [
+      "land verts"
+     ],
+     "why": "land verts: the 4 at-plane frames (x = 1) of the glide through plane 1 are plane 1 at rest (#3340), drawn cold under holdJobs (6 surface-build passes, 2.59 M verts against 1.36 M warm)",
+     "made": "69c0898eafaf52d1be71afb4437fe0a4ccdde627"
     }
    ],
    "setup": [

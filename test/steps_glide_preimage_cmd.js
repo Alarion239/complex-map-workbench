@@ -16,12 +16,14 @@
 // the log, its grids about copies kπ of the singular points modulo the period; and z^2, Joukowski and √ at x700, its
 // grids about √'s branch points pulled back to the source plane, and at x2800, where the view's points lie in discs about
 // them too small for the preimage search's samples about clipWin's centre (#3144), as the log's at x80 about -1 do; and Γ,
-// whose frame's log-polar grids are bounded together.
+// whose frame's log-polar grids are bounded together; and z^2, Joukowski and √ at x44, where the polar ring about J(z^2)'s
+// pole at 0 and the whole plane's mesh both draw a band of points.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const { MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const MAX_OVER = 0.005, ZOOM = 100, S0 = 60;
 await view(1200, 800, false, false);
 // the one step's scene, Everywhere, the colour plane at plane 1, at rest on plane z
@@ -37,7 +39,7 @@ const scene = async (step) => {
 const grab = () => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, out = [];
   for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = 4 * (y * W + x); out.push(d[i], d[i + 1], d[i + 2]); }
   return out; })()`);
-const parked = async (u, path, x = u) => {
+const parked = async (u, path, x = u, fix = true) => {
   need(await ev(`(__cmwSteps({ park: ${x} }), 1)`), 'the park');
   // (parked mid-glide the thread counts as moving: the frame's record and the settled window instead)
   await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !__cmwClipWin().pending && !!g && g.path === ${JSON.stringify(path)} && Math.abs(g.u - ${u}) < 1e-6; })()` });
@@ -45,7 +47,7 @@ const parked = async (u, path, x = u) => {
   // asks for its meshes' fix-up as it draws them, so until the frame after a grid is built the fix-up asked for is the
   // one without it)
   for (let i = 0; i < 2; i++) {
-    await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
+    await settled({ max: 120000, until: fix ? '__cmwSteps().ready.ready && __cmwSvFixed()' : '__cmwSteps().ready.ready' });
     await settled({ max: 30000 });
   }
   return need(await ev('__cmwSteps().glide.path'), 'the path');
@@ -62,10 +64,14 @@ const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
   const exactPath = await parked(u, 'inverse', x), exact = await grab();
   need(await ev("(__cmwForceForward(['__svGlide']), 1)"), 'the carried meshes');
   const meshPath = await parked(u, 'mesh', x), mesh = await grab(), lp = await ev('__cmwSteps().pre.lp');
-  need(await ev('(__cmwForceForward([]), 1)'), 'the exact pass back');
+  // (the same frame as a glide in motion draws it: no tiling fix-up)
+  need(await ev(`(__cmwSteps({ fix: ${MOTION_FIX} }), 1)`), 'the frame in motion');
+  const motionPath = await parked(u, 'mesh', x, MOTION_FIX), motion = await grab();
+  need(await ev('(__cmwSteps({ fix: true }), __cmwForceForward([]), 1)'), 'the exact pass back');
   const far = (p, q, i) => Math.max(Math.abs(p[i] - q[i]), Math.abs(p[i + 1] - q[i + 1]), Math.abs(p[i + 2] - q[i + 2])) > 6;
   let over = 0, clear = null;
-  for (let i = 0; i < exact.length; i += 3) if (far(exact, mesh, i)) over++;
+  let overM = 0;
+  for (let i = 0; i < exact.length; i += 3) { if (far(exact, mesh, i)) over++; if (far(exact, motion, i)) overM++; }
   if (o.clear) {
     need(await ev("(__cmwSet('alpha', 0), 1)"), 'opacity 0');
     await parked(u, 'inverse', x);
@@ -74,11 +80,13 @@ const pair = async (name, u, w, zoom, alpha, graded = true, o = {}) => {
     clear = 0;
     for (let i = 0; i < exact.length; i += 3) if (far(exact, blank, i) && !far(mesh, blank, i)) clear++;
   }
-  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, over, clear, n, share: +(over / n).toFixed(5), lp, clip: await ev('__cmwClipWin().win') };
+  const n = exact.length / 3, r = info[name] = { w, exactPath, meshPath, motionPath, over, overM, shareM: +(overM / n).toFixed(5), clear, n, share: +(over / n).toFixed(5), lp, clip: await ev('__cmwClipWin().win') };
   ok(`${name}: the exact frame, then the carried meshes' frame`, exactPath === 'inverse' && meshPath === 'mesh', r);
   if (o.lp) ok(`${name}: the carried meshes' frame draws a log-polar grid`, !!lp && lp.grids >= 1, r);
   if (o.clear) ok(`${name}: the carried meshes' frame leaves clear, where the exact one inks, at most ${MAX_OVER} of the pane's pixels read`, clear <= MAX_OVER * n, r);
   if (graded) ok(`${name}: the carried meshes' frame within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, over <= MAX_OVER * n, r);
+  ok(`${name}: the same frame in motion drawn by the carried meshes`, motionPath === 'mesh', r);
+  if (graded) ok(`${name}: in motion, within 6 levels of the exact one but for at most ${MAX_OVER} of its pixels`, overM <= MAX_OVER * n, r);
 };
 await scene({ type: 'root', params: { n: 2, cut: 60 } });
 for (const alpha of [1, 0.85]) {
@@ -204,7 +212,7 @@ await scene({ type: 'gamma', params: {} });
 // grade, one below the uniform grids'; and the frame recorded)
 {
   const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-  const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+  const { grab, UNHELD, asInMotion } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
   const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
   const TIP = { x0: 390, x1: 510, y0: 275, y1: 360 }, TIP_MAX = { 2.7: 950, 2.5: 1420 }, DEEP_MAX = 6000, ARC_MAX = 6000;
   const CUT = { x0: 500, x1: 595, y0: 352, y1: 367 }, CUT_MAX = 50, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
@@ -247,11 +255,15 @@ await scene({ type: 'gamma', params: {} });
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e2800');
   await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m2800');
-  const deep = info['z^2, Joukowski, sqrt, x2800, u 2.7'] = await ev(`(() => { const E = window.__heldPx.e2800, M = window.__heldPx.m2800; let over = 0;
+  // (the same frame as a glide in motion draws it (asInMotion), read the same way: tags 'm2800 held' and 'm2800 moving')
+  await asInMotion((t) => grab(t), { tag: 'm2800', wait: '__cmwSteps().ready.ready' });
+  const deepOf = (m) => ev(`(() => { const E = window.__heldPx.e2800, M = window.__heldPx[${JSON.stringify(m)}]; let over = 0;
     for (let i = 0; i < E.length; i += 4) if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 6) over++;
     return { over, n: E.length / 4, path: __cmwSteps().glide.path, lp: __cmwSteps().pre.lp }; })()`);
+  const deep = info['z^2, Joukowski, sqrt, x2800, u 2.7'] = await deepOf('m2800'), deepM = info['z^2, Joukowski, sqrt, x2800, u 2.7, in motion'] = await deepOf('m2800 moving');
   ok('z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes\' frame draws a log-polar grid about each of z^4 = -1', deep.path === 'mesh' && !!deep.lp && deep.lp.grids === 4, deep);
   ok(`z^2, Joukowski, sqrt, x2800, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${DEEP_MAX} of its pixels`, deep.over <= DEEP_MAX, deep);
+  ok(`z^2, Joukowski, sqrt, x2800, u 2.7: in motion, the carried meshes' frame within 6 levels of the exact one but for at most ${DEEP_MAX} of its pixels`, deepM.path === 'mesh' && deepM.over <= DEEP_MAX, deepM);
   // (x175, at u 2.7: beside J(z^2)'s double pole at 0 the exact frame shows the copy the sheet key puts in front, the near
   // one, out to an arc about the cut's tip; the pole tracks find that pole as copies 2e-7 to 5e-7 apart, and a key that
   // held each would count its term that many times over and put the far copy in front past the arc: the key's singular
@@ -263,13 +275,79 @@ await scene({ type: 'gamma', params: {} });
   await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e175');
   await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m175');
   const KEY_SAME = await ev('Inverse.KEY_SAME');
-  const arc = info['z^2, Joukowski, sqrt, x175, u 2.7'] = await ev(`(() => { const E = window.__heldPx.e175, M = window.__heldPx.m175; let over = 0;
+  await asInMotion((t) => grab(t), { tag: 'm175', wait: '__cmwSteps().ready.ready' });
+  const arcOf = (m) => ev(`(() => { const E = window.__heldPx.e175, M = window.__heldPx[${JSON.stringify(m)}]; let over = 0;
     for (let i = 0; i < E.length; i += 4) if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 6) over++;
     const k = __cmwSvKey(3, 0.7).sing, near = [];
     for (let i = 0; i < k.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(k[i][0] - k[j][0], k[i][1] - k[j][1]) <= Inverse.KEY_SAME * (1 + Math.hypot(k[i][0], k[i][1]))) near.push([i, j]);
     return { over, n: E.length / 4, path: __cmwSteps().glide.path, sing: k, near }; })()`);
+  const arc = info['z^2, Joukowski, sqrt, x175, u 2.7'] = await arcOf('m175'), arcM = info['z^2, Joukowski, sqrt, x175, u 2.7, in motion'] = await arcOf('m175 moving');
   ok(`z^2, Joukowski, sqrt, x175, u 2.7: the frame's sheet key holds no two singular points within ${KEY_SAME} (1 + |p|) of each other`, arc.near.length === 0, arc);
   ok(`z^2, Joukowski, sqrt, x175, u 2.7: the carried meshes' frame within 6 levels of the exact one but for at most ${ARC_MAX} of its pixels`, arc.path === 'mesh' && arc.over <= ARC_MAX, arc);
+  ok(`z^2, Joukowski, sqrt, x175, u 2.7: in motion, the carried meshes' frame within 6 levels of the exact one but for at most ${ARC_MAX} of its pixels`, arcM.path === 'mesh' && arcM.over <= ARC_MAX, arcM);
+  await ev('__cmwForceForward([]); 1');
+}
+// (z^2, Joukowski and the square root, its cut at 180 degrees, x44 about 0, opacity 0.85, parked at 2.7: the frame's
+// ring is the polar ring about J(z^2)'s double pole at 0, and it and the whole plane's mesh both draw the points of the
+// band where their shares meet, about clipWin's edge and about the disc the ring keeps beside the pole. Below full
+// opacity the carried meshes draw each sheet once a layer: a point drawn by both is no second layer of its sheet, which
+// would dim the sheets behind it. The carried meshes' frame against the exact one: in the block right of x 720, where
+// the band about clipWin's edge lands, at most BLOCK_MAX of its pixels more than 24 levels apart (measured: 0), and in
+// the annulus 50 to 120 px about the cut's tip, where the band about the disc lands, at most RING_MAX more than 6 apart
+// (measured: 165, 40 of them lighter and 125 darker, recorded); the whole frame and the tip's 30 px recorded. Then
+// panned to 0.3 (PAN), clipWin off the map's centre: along clipWin's edge the shares still meet inside the band both
+// meshes draw (svPolarOwn), so no strip along it is left to neither mesh: at most PAPER_MAX of the carried meshes'
+// frame's pixels paper where the exact one's are not (measured: 37, along the wedge's edges by the tip; a strip along a
+// box edge would be its height, 720), and at most PAN_MAX more than 24 levels apart (measured: 798 to 802))
+{
+  const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+  const { grab, UNHELD, asInMotion } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+  const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+  const BLOCK = 720, BLOCK_MAX = 200, RING = [50, 120], RING_MAX = 600, PAN = 0.3, PAPER_MAX = 200, PAN_MAX = 2000, ready = '__cmwSvFixed() && __cmwSteps().ready.ready';
+  await view(1440, 900, false, false);
+  await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: 0, cy: 0, s: 44 } });
+  await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
+  const park = async (u) => {
+    await ev(`__cmwSteps({ park: ${u} }); 1`);
+    await settled({ max: 90000, until: `GLR.pendingLinks === 0 && Math.abs(__cmwSvX() - ${u}) < 1e-9 && ${UNHELD} && !!__cmwSteps().glide && Math.abs(__cmwSteps().glide.u - ${u - 2}) < 1e-6 && ${ready}` });
+    await settled({ max: 60000, until: ready });
+  };
+  await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e44');
+  await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m44');
+  await asInMotion((t) => grab(t), { tag: 'm44', wait: '__cmwSteps().ready.ready' });
+  const ringOf = (m) => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, E = window.__heldPx.e44, M = window.__heldPx[${JSON.stringify(m)}];
+    let block = 0, ring = 0, ringLight = 0, tip = 0, over = 0;
+    for (let i = 0; i < E.length; i += 4) {
+      const d = Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])), p = i / 4, x = p % W, y = (p - x) / W, rr = Math.hypot(x - W / 2, y - H / 2);
+      if (d > 24 && x >= ${BLOCK}) block++;
+      if (d <= 6) continue;
+      over++;
+      if (rr >= ${RING[0]} && rr < ${RING[1]}) { ring++; if (M[i] + M[i + 1] + M[i + 2] > E[i] + E[i + 1] + E[i + 2]) ringLight++; }
+      if (rr < 30) tip++;
+    }
+    return { block, ring, ringLight, ringDark: ring - ringLight, tip, over, n: E.length / 4, path: __cmwSteps().glide.path, polar: __cmwSvRing() }; })()`);
+  const r = info['z^2, Joukowski, sqrt, x44, u 2.7'] = await ringOf('m44'), rM = info['z^2, Joukowski, sqrt, x44, u 2.7, in motion'] = await ringOf('m44 moving');
+  ok('z^2, Joukowski, sqrt, x44, u 2.7: the carried meshes\' frame draws the polar ring about 0', r.path === 'mesh' && !!r.polar && !!r.polar.c && Math.hypot(r.polar.c[0], r.polar.c[1]) < 1e-9, r);
+  ok(`z^2, Joukowski, sqrt, x44, u 2.7: right of x ${BLOCK}, at most ${BLOCK_MAX} of the carried meshes' frame's pixels more than 24 levels from the exact one's`, r.path === 'mesh' && r.block <= BLOCK_MAX, r);
+  ok(`z^2, Joukowski, sqrt, x44, u 2.7: ${RING[0]} to ${RING[1]} px about the cut's tip, at most ${RING_MAX} of the carried meshes' frame's pixels more than 6 levels from the exact one's`, r.path === 'mesh' && r.ring <= RING_MAX, r);
+  ok(`z^2, Joukowski, sqrt, x44, u 2.7: in motion, right of x ${BLOCK}, at most ${BLOCK_MAX} of the carried meshes' frame's pixels more than 24 levels from the exact one's`, rM.path === 'mesh' && rM.block <= BLOCK_MAX, rM);
+  ok(`z^2, Joukowski, sqrt, x44, u 2.7: in motion, ${RING[0]} to ${RING[1]} px about the cut's tip, at most ${RING_MAX} of the carried meshes' frame's pixels more than 6 levels from the exact one's`, rM.path === 'mesh' && rM.ring <= RING_MAX, rM);
+  await openSteps(PORT, [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'joukowski', params: {}, on: true }, { type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }], { shapes: [], srcView: { cx: PAN, cy: 0, s: 44 } });
+  await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', T: 0, bare: true }); __cmwSet('alpha', 0.85); 1");
+  await ev('__cmwForceForward([]); 1'); await park(2.7); await grab('e44p');
+  await ev("__cmwForceForward(['__svGlide']); 1"); await park(2.7); await grab('m44p');
+  await asInMotion((t) => grab(t), { tag: 'm44p', wait: '__cmwSteps().ready.ready' });
+  const panOf = (m) => ev(`(() => { const E = window.__heldPx.e44p, M = window.__heldPx[${JSON.stringify(m)}]; let paper = 0, over = 0;
+    for (let i = 0; i < E.length; i += 4) {
+      if (Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2])) > 24) over++;
+      if (Math.min(M[i], M[i + 1], M[i + 2]) > 245 && Math.min(E[i], E[i + 1], E[i + 2]) < 230) paper++;
+    }
+    return { paper, over, n: E.length / 4, path: __cmwSteps().glide.path, polar: __cmwSvRing(), clip: __cmwClipWin().win }; })()`);
+  const q = info[`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7`] = await panOf('m44p'), qM = info[`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7, in motion`] = await panOf('m44p moving');
+  ok(`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7: at most ${PAPER_MAX} of the carried meshes' frame's pixels paper where the exact one's are not`, q.path === 'mesh' && !!q.polar && !!q.polar.c && q.paper <= PAPER_MAX, q);
+  ok(`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7: at most ${PAN_MAX} of the carried meshes' frame's pixels more than 24 levels from the exact one's`, q.path === 'mesh' && q.over <= PAN_MAX, q);
+  ok(`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7: in motion, at most ${PAPER_MAX} of the carried meshes' frame's pixels paper where the exact one's are not`, qM.path === 'mesh' && !!qM.polar && !!qM.polar.c && qM.paper <= PAPER_MAX, qM);
+  ok(`z^2, Joukowski, sqrt, x44 about ${PAN}, u 2.7: in motion, at most ${PAN_MAX} of the carried meshes' frame's pixels more than 24 levels from the exact one's`, qM.path === 'mesh' && qM.over <= PAN_MAX, qM);
   await ev('__cmwForceForward([]); 1');
 }
 return { pass: fails.length === 0, fails, info };
