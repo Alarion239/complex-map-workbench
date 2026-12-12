@@ -92,6 +92,9 @@ void ixTieOrder() {
   // is put together, not when this part loads
   const INV_SEC = () => glsl`#define IX_SEC 1
 uniform int uIxSecOp;
+// uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
+// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
+uniform int uIxSecAlone;
 float ixOwn = 1.0;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);
@@ -1098,6 +1101,11 @@ float invLeaf(Lf L, out bool cov) {
   vec2 lgi = cut ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
   float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+#ifdef IX_SEC
+  // (a copy drawn alone, uIxSecAlone: the layer's coverage is its share of it, which the admission, the stop's front key
+  // (ixDK), the composite and the tail rule all read; its colour then takes no share again)
+  if (sec && uIxSecAlone == 1) { cv *= ixOwn; ixOwn = 1.0; }
+#endif
 #ifdef IX_REPT
   // a REPT leaf (ixRepDel >= 0: its chain error, z within it of a true member; Inverse.enumerate's leaf): within
   // ixRepDel and half a pixel of the region's edge its coverage is known only when ixRepDel is at most REPT_AA_TOL px;

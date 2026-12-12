@@ -32,6 +32,16 @@
     GLR.scissored(h.scissor ? [h.scissor] : null, () => { all = (back ? h.list.slice().reverse() : h.list).every(draw); });
     return all;
   }
+  // svCopySheets(on, a, b) -> the copies a glide frame from plane a to plane b draws (svGlideSheets', or none when not on),
+  // and svSecAll, whether they hold every sheet of each root they copy (0 … n − 1 with the chain's own): then a root's
+  // sector copies (InvPatterns.sectorSpec) that the frame's whole-plane colour draws add up to the one walk over all its
+  // sectors; else each copy is drawn alone and covers by its own share (svInvArg's secAll)
+  let svSecAll = false;
+  function svCopySheets(on, a, b) {
+    const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
+    svSecAll = list.length > 0 && R.every((d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n);
+    return list;
+  }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
   // svSheetWins(b, win) -> W(e, st): the sheets on each side of the principal one that svGlideSheets reads for an
   // infinitely sheeted piece e (Funcs.sheetSteps') of step st, the Landscape's "sheets ±" (sheetWOf(S.sheetW)); and

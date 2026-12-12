@@ -1564,13 +1564,15 @@ const Inverse = (() => {
       }
       const sv = sh.s, lv = Lf.lvl;
       let cv = prep.secRoot >= 0 ? sv + 0.5 : facing ? Math.min(sv, 0.5) + Math.min(lv, 0.5) : Math.min(sv, lv) + 0.5;
-      cv = cv > 1 ? 1 : cv > 0 ? cv : 0;
+      // (a root's sector, prep.secRoot, in a copy drawn alone, opts.secAll false: the layer covers by its share, Lf.own, and
+      // its colour takes no share again, the GLSL's uIxSecAlone)
+      cv = (cv > 1 ? 1 : cv > 0 ? cv : 0) * (prep.secRoot >= 0 && !opts.secAll ? Lf.own : 1);
       // a REPT leaf (Lf.rdel: its chain error, z within it of a true member): within rdel and half a pixel of the
       // region's edge its coverage is known only when rdel is at most REPT_AA_TOL px (the ramp's own error); otherwise
       // the leaf is unresolved and covers nothing (the GLSL invLeaf's rule)
       let unres = false;
       if (Lf.rdel != null && reptLeafUnres(sv, Lf.rdel / (Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])) * pix))) { unres = true; cv = 0; rst.unres++; }
-      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: prep.secRoot >= 0 ? Lf.own : 1, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
+      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: prep.secRoot >= 0 && opts.secAll ? Lf.own : 1, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
       if (unres) lf.unres = true;
       if (cv >= 1) nFull++;
       lf.D = sheetKey(prep, z, lam);
