@@ -11,7 +11,8 @@
 //             ci/browser_shards.js (a suite the base's shard lists never named ran in the catch-all shard, so it has no
 //             shard line to drop), or from ci/browser_suites.js (EXCLUDED). A unit test (test/t_*.js) runs because it
 //             exists, so its ledger line alone retires it. A ledger entry the diff adds for a file it does not delete is a
-//             finding
+//             finding, unless the file is at neither end (absent at the base and not in the diff: a suite added and
+//             retired inside the range, as a wave's diff holds them)
 // Only comments on added lines of src/, ci/, test/ and tools/ are read, and not the generated files. An added line
 // opts out with `standards-ok: <reason>` in its own comment; a test file opts out of the assertion count with the
 // same marker on any line it adds. A marker with no reason is itself a finding.
@@ -148,7 +149,7 @@ function retiredBy(files, baseOf = () => undefined) {
     const file = 'test/' + m[1], b = m[1];
     if (!deleted.has(file)) {
       // (a suite added and retired inside the diff's range, as a wave's diff holds them: absent at its base and not in the
-      // diff, so at neither end; nothing ran it or runs it, so its ledger line is no finding and retires nothing)
+      // diff, so at neither end; neither the base nor the head runs it, so its ledger line is no finding and retires nothing)
       if (baseOf(file) === null && !files.some((f) => f.file === file)) continue;
       found.push({ file: LEDGER, line: a.n, rule: 'retired', text: a.text.trim(), why: `names ${file}, which this change does not delete` });
       continue;
