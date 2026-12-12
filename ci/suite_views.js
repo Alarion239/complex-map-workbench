@@ -98,6 +98,7 @@ const VIEWS = {
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
@@ -125,6 +126,7 @@ const VIEWS = {
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_handover_cmd.js': steps(),
   'steps_land_arrive_cmd.js': steps(),
   'steps_glide_first_cmd.js': steps({ pin: true }),
@@ -140,6 +142,11 @@ const VIEWS = {
   'steps_land_copy_coarse_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_restore_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_copy_cull_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_cull_warm_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_pow_flat_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_keep_band_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_dcolor_top_cmd.js': steps({ pin: true }),   // (its page, openSteps, asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -309,6 +316,8 @@ const VIEWS = {
   'steps_glide_bands_walk_cmd.js': steps(),
   'steps_glide_one_walk_cmd.js': steps(),
   'steps_glide_root_stop_cmd.js': steps(),
+  'steps_glide_stop_seam_cmd.js': steps(),
+  'steps_glide_sector_alone_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)

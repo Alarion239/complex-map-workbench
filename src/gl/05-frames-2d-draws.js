@@ -51,6 +51,8 @@
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
         rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = null;
         ok = true; lost = false;
+        // (the copies' cull holds textures of the lost context too: cullLost forgets them)
+        cullLost();
         prestart(PRESTART_2D);
         if (api.onRestore) api.onRestore();
       });

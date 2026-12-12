@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "e032de64d924eed35ca2625da50cbe542cc0883e",
+   "made": "40249514dd64eaba9ecaf915ed3755fcc825c2cf",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -194,7 +194,7 @@
       "landGeom": 0.9722,
       "onReady": 0.0417,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.2778
+      "warmBarStep": 0.2917
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -204,8 +204,8 @@
      "frames": 72,
      "draws": 8.0278,
      "draws50": 8,
-     "verts": 803178,
-     "mpx": 3.8978,
+     "verts": 804362,
+     "mpx": 3.898,
      "full": 5.7778,
      "uni": 23.3611,
      "gp": 0,
@@ -451,6 +451,14 @@
      ],
      "why": "#3304 (#3472): a glide frame draws its own refined polylines (more vertices in rat, one extra lines draw now and then)",
      "made": "e032de64d924eed35ca2625da50cbe542cc0883e"
+    },
+    {
+     "keys": [
+      "gamma verts",
+      "gamma mpx"
+     ],
+     "why": "#3504 (#3378): on a glide the outer ring starts SV_RING_IN = 2 whole-plane cells inside clipWin's inscribed circle, so its cells overlap the whole plane's mesh all round and its edge cells' bent chords leave no crack; the polar ring keeps its cells from the inscribed circle outward and adds whole cells inward, so no far cell moves. gamma: +1,184 verts a frame (the ring's added inner cells), +0.0002 Mpx (their coverage); both gone with SV_RING_IN = 0. Bisected to #3504 alone on llvmpipe, deterministic x3; rvC agreed.",
+     "made": "40249514dd64eaba9ecaf915ed3755fcc825c2cf"
     }
    ],
    "setup": [

@@ -403,7 +403,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let reptNodes = 1 << 30;
   // the power prefix's stop (Inverse.prepare's stopPow) on (tests: setPowStop(false), the full walk), and the pass data built with it set
   // (powStops: passData's builds, each a pass's uniforms for a plan, view and prep, not its draws)
-  let powStopOn = true, powStops = 0;
+  // (stopsOff, a test's setStopsOff(true), false on the published page: every early stop off, each draw as with K past B
+  // at its own alpha: ixDK none)
+  let powStopOn = true, powStops = 0, stopsOff = false;
+  // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
+  let secAllForce = null;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -957,6 +961,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!isRept) u1i(P, 'uIxRepPass', 0);
     u1i(P, 'uIxStopOp', d.stopOp);
     u1i(P, 'uIxSecOp', d.secOp);
+    // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
+    u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
     if (P.loc.uIxStopT) {
@@ -1019,8 +1025,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // K of the drawn alpha; a draw at the shape's own alpha counts every covering candidate (exact opacity past B),
     // a hover-dimmed one stops at the B-th key (its transient look may approximate the far sheets)
     const aDraw = look.alpha ?? 1, aOwn = look.alphaOwn ?? aDraw;
-    u1i(P, 'uKsat', Math.max(1, Math.min(64, invK(aDraw))));
-    u1i(P, 'uKall', Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
+    u1i(P, 'uKsat', stopsOff ? 64 : Math.max(1, Math.min(64, invK(aDraw))));
+    u1i(P, 'uKall', stopsOff || Math.abs(aDraw - aOwn) < 1e-6 ? 1 : 0);
     u1i(P, 'uLastOpaque', look.lastOpaque ? 1 : 0);
     if (!globe) u1i(P, 'uStraight', sat ? 1 : 0);
     u1i(P, 'uCutIn', sat ? 1 : 0);
@@ -1871,6 +1877,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
+    landCull: lwCull, landCullProbe: lwCullProbe,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
@@ -1881,6 +1889,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (kind) d.vs = () => UTIL_V + HEIGHT + LAND_TF_VS(kind);
       try { return sources(name, cur, mode || 0); } finally { d.vs = save; }
     },
+    // (steps_glide_stop_seam_cmd.js) every early stop off: the full walk to draw the stops' frames against (stopsOff)
+    setStopsOff: (off) => { stopsOff = !!off; },
+    // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
+    setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
+    colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

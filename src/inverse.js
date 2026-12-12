@@ -564,10 +564,10 @@ const Inverse = (() => {
   // The walk's buffer order: keys in the same step of ln(1 + D) / ORDER_D (the tie band is one step wide, in that
   // variable) are ordered by the tie rule, so the order is a total one and a buffer cut to its first entries keeps the
   // first of that order whatever order the walk meets its members in (a band is not transitive). The entries kept are then put front to back by Inverse.order.
-  // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^14 a unit of ln(1 + D)) orders sheets in steps
-  // of ln(1 + D) / TIE_D: Inverse.frontByStep(a, b) is it for a pair.
-  const dStep = (D, d = ORDER_D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / d));
-  const byStep = (a, b, d = ORDER_D) => (dStep(a.D, d) !== dStep(b.D, d) ? a.D < b.D : tieBefore(a, b));
+  // The pre-mapped meshes' depth (PRE_KEY's rounding step, KEY_STEPS = 2^17 a unit of ln(1 + D)) orders sheets the same
+  // way, in steps of ln(1 + D) / ORDER_D: Inverse.frontByStep(a, b) is it for a pair.
+  const dStep = (D) => (D === Infinity ? Infinity : Math.round(Math.log(1 + D) / ORDER_D));
+  const byStep = (a, b) => (dStep(a.D) !== dStep(b.D) ? a.D < b.D : tieBefore(a, b));
 
   // =====================================================================================================
   // 6. Singular points and pull-backs (SPEC 3.7)
@@ -1515,7 +1515,9 @@ const Inverse = (() => {
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
     const admitLimit = Math.min(B, K + 2);
-    const DK = () => (noStop ? Infinity : ent.length >= K ? ent[K - 1].D : Infinity);
+    // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
+    // stops at the B-th key)
+    const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
     const rest = (cv) => { restT *= 1 - alphaR * Math.min(1, cv / Math.max(U, 1e-6)); };
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
@@ -1562,13 +1564,15 @@ const Inverse = (() => {
       }
       const sv = sh.s, lv = Lf.lvl;
       let cv = prep.secRoot >= 0 ? sv + 0.5 : facing ? Math.min(sv, 0.5) + Math.min(lv, 0.5) : Math.min(sv, lv) + 0.5;
-      cv = cv > 1 ? 1 : cv > 0 ? cv : 0;
+      // (a root's sector, prep.secRoot, in a copy drawn alone, opts.secAll false: the layer covers by its share, Lf.own, and
+      // its colour takes no share again, the GLSL's uIxSecAlone)
+      cv = (cv > 1 ? 1 : cv > 0 ? cv : 0) * (prep.secRoot >= 0 && !opts.secAll ? Lf.own : 1);
       // a REPT leaf (Lf.rdel: its chain error, z within it of a true member): within rdel and half a pixel of the
       // region's edge its coverage is known only when rdel is at most REPT_AA_TOL px (the ramp's own error); otherwise
       // the leaf is unresolved and covers nothing (the GLSL invLeaf's rule)
       let unres = false;
       if (Lf.rdel != null && reptLeafUnres(sv, Lf.rdel / (Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])) * pix))) { unres = true; cv = 0; rst.unres++; }
-      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: prep.secRoot >= 0 ? Lf.own : 1, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
+      const lf = { z, J, JL: Lf.JL || null, lvl: lv, lg: lgi, lam, dX, dY, dLX, dLY, s: sv, cv, cov: cv > 0, D: 0, own: prep.secRoot >= 0 && opts.secAll ? Lf.own : 1, fp: crit ? 0 : Math.hypot(dX.re, dX.im) + Math.hypot(dY.re, dY.im), crit, anc: an, path: Lf.path || '' };
       if (unres) lf.unres = true;
       if (cv >= 1) nFull++;
       lf.D = sheetKey(prep, z, lam);
@@ -2263,7 +2267,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: (a, b) => byStep(a, b, TIE_D), order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
