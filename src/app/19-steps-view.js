@@ -1861,7 +1861,7 @@
     // (the seams: every surface drawn, the chain as it is first, with its cuts turned, made when first asked for)
     let seams = null;
     const seamList = () => seams || (seams = [radix.map(() => 0), ...list.map((v) => v.offs)].map((offs, n) => { const v = variant(offs, `seam${n}`, true); if (GLR.ok) v.gl = GLChain.build(v.steps, v.built); return v; }));
-    svSheetMemo = { key, list, W: W.max, seamList, own, radix };
+    svSheetMemo = { key, list, W: W.max, seamList, own, radix, full: list.length === combos.length };
     return list;
   }
   // The seams of a Landscape glide's copies (svGlideSheets(a, b, from, win)): the carried grid leaves out a cell its map

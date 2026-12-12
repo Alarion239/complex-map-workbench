@@ -33,13 +33,16 @@
     return all;
   }
   // svCopySheets(on, a, b) -> the copies a glide frame from plane a to plane b draws (svGlideSheets', or none when not on),
-  // and svSecAll, whether they hold every sheet of each root they copy (0 … n − 1 with the chain's own): then a root's
-  // sector copies (InvPatterns.sectorSpec) that the frame's whole-plane colour draws add up to the one walk over all its
-  // sectors; else each copy is drawn alone and covers by its own share (svInvArg's secAll)
+  // and svSecAll, whether they are every combo of the sheets (none left out by the cap or as another's duplicate,
+  // svSheetMemo.full) and hold every sheet of each root (0 … n − 1 with the chain's own): then every copy of a root's
+  // sector (InvPatterns.sectorSpec) that the frame's whole-plane colour draws has each of its partners, and the copies
+  // add up to the one walk over all its sectors; else each copy is drawn alone and covers by its own share (svInvArg's
+  // secAll)
   let svSecAll = false;
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
-    svSecAll = list.length > 0 && R.every((d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n);
+    const every = (d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n;
+    svSecAll = list.length > 0 && svSheetMemo.full && R.every(every);
     return list;
   }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
