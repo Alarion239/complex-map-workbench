@@ -386,6 +386,10 @@
     if (P.polished || (P.k > SV_POLE_K && (kind === 'frame' || !P.gen))) return;
     if (!P.gen) P.gen = svPoleGen(P);
     svPoleRun(P.gen, P.E, ms, kind, P);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedHold: a frame's own slice that leaves plane b's tracks with n steps or more opens its seed search)
+    if (svSeedHold && kind === 'frame' && P.b === svSeedHold.b && !P.src && P.k >= svSeedHold.n) svSeedHold.open = true;
+    // TEST-HOOK
     if (P.k > SV_POLE_K && !P.src && !P.span) svPoleLast.set(P.b, P);
     // (whole in a frame's slice with points left to refine: the idle job takes them, svPolesLeft)
     if (kind === 'frame' && P.k > SV_POLE_K && !P.polished) svPolesWatch();
@@ -423,6 +427,9 @@
   // (a test's) [re, im, r]: a frame's seed search leaves out the poles within r of re + i im, and the tracks keep them;
   // or null
   let svSeedDrop = null;
+  // (a test's) { b, n, open }: plane b's glide's seed search waits until a frame's own slice has made n of its tracks'
+  // steps (open); or null
+  let svSeedHold = null;
   // TEST-HOOK
   // the tracks' seed step nearest t (a step of SV_POLE_K a glide, a multiple of SV_POLE_SEED)
   const svSeedStep = (t) => Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
@@ -440,7 +447,13 @@
       P.seek = { j, gen: (function* () { try { return yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { return []; } })() };
       if (ps) ps.poleSync = (ps.poleSync || 0) + 1;
     }
-    const r = svPoleRun(P.seek.gen, P.E, SV.poleFrameMs || SV_POLE_BUDGET, 'frame', null);
+    let ms = SV.poleFrameMs || SV_POLE_BUDGET, kind = 'frame';
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedHold, __cmwSteps({ seedHold: [b, n] }): plane b's glide's search waits until a frame's own slice has made
+    // n of its tracks' steps (svPoleMake; the idle job's steps open nothing), then ends in the first call after)
+    if (svSeedHold && P.b === svSeedHold.b && !P.src) { if (!svSeedHold.open) return P.found ? P.found.poles : []; ms = Infinity; kind = 'idle'; }
+    // TEST-HOOK
+    const r = svPoleRun(P.seek.gen, P.E, ms, kind, null);
     if (r.done) { P.found = { j, poles: r.value }; P.seek = null; }
     if (ps) ps.poleSyncMs = (ps.poleSyncMs || 0) + performance.now() - t0;
     return P.found ? P.found.poles : [];
