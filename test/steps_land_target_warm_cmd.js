@@ -93,9 +93,12 @@ await settled({ max: READY_MAX_MS, until: READY });
 await ev(`(__cmwSteps({ clock: ${CLOCK}, play: true }), 1)`);
 await settled({ max: PLAY_MAX_MS, panes: false, until: '(() => { const s = __cmwSteps(), a = GLR.landAheadState && GLR.landAheadState(); return !!a || (!s.play && !s.moving); })()' });
 const mid = await ev('(() => { const a = GLR.landAheadState ? GLR.landAheadState() : null; __cmwSteps({ play: false }); return a; })()');
-await settled({ max: 20000, until: READY });
+// (stopped between planes the thread is parked there, which READY does not wait out: the play gone, and the frames at
+// rest it draws there)
+const PAUSED = '!__cmwSteps().play';
+await settled({ max: READY_MAX_MS, panes: false, until: PAUSED });
 await ev('__cmwSteps({ bare: false }), 1');
-await settled({ max: 20000, until: READY });
+await settled({ max: READY_MAX_MS, panes: false, until: PAUSED });
 info.stopped = { mid, after: await ev('GLR.landAheadState ? GLR.landAheadState() : null'), x: await ev('__cmwSteps().x') };
 ok('a play stopped half way drops the record once a frame at rest is drawn', !!mid && info.stopped.after === null && info.stopped.x < 2, info.stopped);
 // (a play too fast for the record: the arrival frame builds its own, the control's picture)
