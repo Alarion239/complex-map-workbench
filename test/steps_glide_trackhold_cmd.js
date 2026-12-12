@@ -5,8 +5,9 @@
 // __cmwSteps({ seedDrop }), so the key misses it whatever the search finds), and the frame at X keyed so is another
 // picture, most of the pane apart from the right one: svDrawPlane draws plane 2's frame instead, as it does for a glide
 // or a play that waits. At x1 the key has both points, and the scrub follows the thread on the tracks made so far, each
-// step of them drawn (the idle job asks for a frame of the held scrub at each step it makes). The left pane is read after every frame from the jump on, until the hold has ended
-// and AFTER frames more are read; the whole key's points: those of the last frame read.
+// step of them drawn (the idle job asks for a frame of the held scrub at each step it makes). The left pane is read
+// after every frame from the jump on, until the hold has ended and AFTER frames more are read; the whole key's points:
+// those of the last frame read.
 // Per scale (srcView s 22.5, x1/4, and s 90, x1):
 // - the scrub waits for the tracks: some frame is read with hold 3;
 // - every frame read while the scrub waits whose key lacks a point of the whole key is plane 2's frame at rest (at most
@@ -51,7 +52,8 @@ const POLE_MS = 0.5;
 const SWITCH = ['sphere', 'land', 'stack'];
 // the thread's place, the frames read after the hold, the longest wait (ms), the held frames kept, and the glide's ms a frame
 const X = 2.741, AFTER = 6, WAIT_MS = 20000, KEEP = 120, CLOCK = 1000 / 60;
-// (short: the frame's seed search leaves out the pole at 0.414i, drop: where and how far, as __cmwSteps({ seedDrop }) takes it)
+// (short: the frame's seed search leaves out the pole at 0.414i; drop: where and how far, as __cmwSteps({ seedDrop })
+// takes it)
 const SCALES = [{ tag: 'x1/4', s: 22.5, short: true, drop: [0, 0.414, 0.05] }, { tag: 'x1', s: 90, short: false, drop: null }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const HELD = `__cmwSteps().ready.ready && !__cmwSteps().hold && Math.abs(__cmwSteps().x - ${X}) < 1e-9`;
@@ -63,7 +65,8 @@ const reader = (goExpr) => `(() => {
   const raf = window.__rafOrig || requestAnimationFrame.bind(window), c = document.getElementById('canvasL');
   const R = window.__th = { fr: [], held: [], post: [], prev: null, seen: false, done: false, t0: performance.now() };
   const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) n++; return n; };
-  // (read after the frame's callbacks, the app's draw among them, so the pixels and the tracks read are the same frame's)
+  // (read after the frame's callbacks, the app's draw among them, so the pixels and the tracks read are the same
+  // frame's)
   const tick = () => { if (R.done) return; raf(tick); setTimeout(read, 0); };
   const read = () => {
     if (R.done) return;
