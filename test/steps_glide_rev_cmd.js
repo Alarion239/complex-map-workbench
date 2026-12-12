@@ -472,7 +472,12 @@ await view(1440, 900, false, false);
         await at(u);
         await at(u + 1e-7);
         const g = await at(u), f = await settled({ max: 60000, until: `!__cmwGlideRev().fading && ${DRAWN}` });
-        got[`${tag} u ${u} ${prune ? 'pruned' : 'unpruned'}`] = { ok: t.ok && f.ok, hash: await hash(), ops: g && (g.ops || []).join(','), refs: (await ev('__cmwGlideRev().cur')).refs };
+        // (what a failing row shows: the frame again two frames on, and the signals that could still be moving at the first read)
+        const snap = () => ev(`(() => { const r = __cmwGlideRev(), s = __cmwSteps(); return { fading: r.fading, layerFading: s.layerFading, fixed: __cmwSvFixed(), key: r.key, busy: r.busy, pending: GLR.frameStatus().pending, invWarm: s.invWarm, half: GLR.inverseHalfDraws, coarse: GLR.inverseCoarseDraws, pane: __cmwPaneStatus('L') }; })()`);
+        const hash1 = await hash(), state1 = await snap();
+        await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+        const hash2 = await hash(), state2 = await snap();
+        got[`${tag} u ${u} ${prune ? 'pruned' : 'unpruned'}`] = { ok: t.ok && f.ok, hash: hash1, later: hash2 === hash1 ? 'same' : hash2, state1, state2, ops: g && (g.ops || []).join(','), refs: (await ev('__cmwGlideRev().cur')).refs };
       }
     }
   }
