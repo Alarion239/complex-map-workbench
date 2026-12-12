@@ -4,9 +4,9 @@
 // - x 0: layer 1 covers the pixel, layer 2 at cover 0.5 (a strip across a cut's image), layer 3 covers it;
 // - x 1: all three cover it;
 // - x 2: layer 1 at cover 0.5, layers 2 and 3 cover it.
-// At uSettle 0 the three-layer composite is the two-layer one (the moving frame's: uN = uM = 2), colour and alpha, so the
-// first frame at rest is the moving frame's picture; at uSettle 1 it is the three layers' composite with no fade (uM = uN = 3);
-// and at uSettle 0.5 it lies between the two. Read back as 8-bit RGBA, within a level.
+// At uSettle 0 the three-layer composite is the two-layer one (the moving frame's: uN = uM = 2), colour and alpha, so
+// the first frame at rest is the moving frame's picture; at uSettle 1 it is the three layers' composite with no fade
+// (uM = uN = 3); and at uSettle 0.5 it lies between the two. Read back as 8-bit RGBA, within a level.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
