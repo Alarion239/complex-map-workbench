@@ -14,6 +14,12 @@
 //   returns (the timers they set, less those they cleared) are all due at or after the wait's end, CARRY_STILL_MS from
 //   the moving draw: none would draw the still frame unrefined again. (On lavapipe the still frame itself takes longer
 //   than the wait, so a sooner redraw left pending fires only once the wait is over, and the rows below cannot tell.)
+// - WARM_TRIES times, a stop across a plane's middle (from u 0.45 to 0.5) with the warm-up's jobs queued for the place
+//   it leaves: the colour's plane set to 1 and back to 0 just before it, whose inverse programs the warm-up then queues
+//   (svPrestartInv). The stop changes svInvKey, and the warm-up's next idle step, inside the wait, drops those jobs
+//   without drawing a frame: the case a loaded machine can meet in the holds above.
+//   Besides the rows below: control, the warm-up's jobs are queued at least at one stop of the WARM_TRIES
+//   (__cmwSteps().invWarm false; a loaded machine can finish them first, which info keeps per stop);
 // each:
 // - control: a call makes the carry's levels passes within WAIT_MS of the stop;
 // - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
@@ -25,7 +31,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (CARRY_STILL_MS: the page's private constant of that name in src/gl/06-carry-refine.js, which carryStill waits; the two
 // change together)
-const HOLDS = [0.5, 0.3], SCRUB_U = 0.6, SCRUB_MOVES = 12, PAIR_U = 0.4, WAIT_MS = 8000, CARRY_STILL_MS = 350;
+const HOLDS = [0.5, 0.3], SCRUB_U = 0.6, SCRUB_MOVES = 12, PAIR_U = 0.4, WAIT_MS = 8000, CARRY_STILL_MS = 350, WARM_TRIES = 3;
 await view(1200, 800, false, false);
 const ns = 'landstill' + Date.now();
 await loadView('steps', ns, { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
@@ -110,5 +116,25 @@ for (const u of HOLDS) {
   info[tag].pending = r.pending;
   ok(`${tag}: the redraws the two draws leave pending are due at or after the wait's end (${CARRY_STILL_MS} ms on)`, !!r.pending && r.pending.length > 0 && r.pending[0] >= CARRY_STILL_MS, r.pending);
 }
+// ---- a stop across a plane's middle with the warm-up's jobs queued
+const frames2 = () => ev('new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(1))))');
+let queuedStops = 0;
+for (let i = 1; i <= WARM_TRIES; i++) {
+  const tag = `a stop from u 0.45 to 0.5 with the warm-up queued (${i} of ${WARM_TRIES})`;
+  await ev('__cmwSteps({ x: 0.45 }); 1');
+  await settled({ max: 30000, panes: false, until: '!GLR.carryRfStats.pending' });
+  await ev('__cmwSteps({ T: 1 }); 1');
+  await frames2();
+  await ev('__cmwSteps({ T: 0 }); 1');
+  await frames2();
+  const queued = await ev('__cmwSteps().invWarm === false');
+  await ev('(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: 0.5 }), 1)');
+  await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
+  const r = await ev('(__lsr.on = false, { calls: __lsr.calls, asks: __lsr.asks })');
+  if (queued) queuedStops++;
+  stopped(tag, r.calls, r.asks, 0);
+  info[tag].queued = queued;
+}
+ok(`the stops from u 0.45 to 0.5: the warm-up's jobs are queued at least at one of them (control)`, queuedStops > 0, queuedStops);
 await ev('__cmwSteps({ go: 0, now: true }); 1');
 return { pass: fails.length === 0, fails, info };
