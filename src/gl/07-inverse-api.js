@@ -184,7 +184,8 @@
   // plane uGs is shaded with the colour plane's colour of it, dcolor(G(z)), G the stages (uGs, uGt] (the forward
   // chain's chainRange, compiled in beside the walker), its footprints from the walk's dz across and down a pixel
   // (dcolorD: the screen's derivatives mean nothing inside the walk). G at z and z + dX; with uGan (G analytic) the
-  // footprint down is G'(z) dY from the one across, else G at z + dY too (ixChain3, one chain call site). One dcolorD
+  // footprint down is the one across times dY / dX (G'(z) dY, with no G' that float32 could overflow), else G at z + dY too
+  // (ixChain3, one chain call site). One dcolorD
   // call site: z and its footprints themselves when G is the identity (uGs >= uGt)
   const INV_CARRY = { carry: true, pre: '', main: '' };
   // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
@@ -228,7 +229,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   if (ixRepOwn && uGs <= uIxA && uGt >= uIxB) {
     if (uIxB >= uGt) return dcolorD(ixRepW, ixDwX, ixDwY);
     vec2 v = chainRange(ixRepW, uIxB, uGt), vx = chainRange(ixRepW + ixDwX, uIxB, uGt) - v;
-    return dcolorD(v, vx, uGan ? cmul(cdiv(vx, ixDwX), ixDwY) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
+    return dcolorD(v, vx, uGan ? cmul(vx, cdiv(ixDwY, ixDwX)) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
   }
 #endif
   if (!zf) return vec3(0.96078);   // a point at infinity: dcolor's +-infinity
@@ -237,7 +238,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     bool an = uGan && dot(dX, dX) > 0.0;
     vec2 wbx, wby;
     ixChain3(z, dX, dY, uGs, uGt, an, 2, w, wx, wy, wbx, wby);
-    if (an) wy = cmul(cdiv(wx, dX), dY);
+    if (an) wy = cmul(wx, cdiv(dY, dX));
   }
   return dcolorD(w, wx, wy);
 }
@@ -257,9 +258,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!cauchyShown(wn) || !cauchyVal(z, zr, wn, w, c0)) return cauchyGrey();
     if (!cauchyVal(z + dX, zr + dX, wn, w + wx, c1)) c1 = c0;
     vec2 cx = c1 - c0;
-    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cdiv(cx, dX), dY) : vec2(0.0));
+    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cx, cdiv(dY, dX)) : vec2(0.0));
   }
-  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(cdiv(wx, dX), dY) : chainRange(z + dY, uGs, uGt) - w);
+  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(wx, cdiv(dY, dX)) : chainRange(z + dY, uGs, uGt) - w);
 }
 `;
   }
@@ -286,7 +287,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function invSources(info, B, globe, forms, extra) {
     const vs = globe ? SPHERE_VS : QUAD_VS;
     const L = GLChain.LIB;
-    let main = extra && extra.main ? extra.main : INV_MAIN(globe), pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + (extra && extra.pre || '');
+    const keep = extra && extra.carry ? '#define CX_KEEP\n#define CX_KEEP_DYN\n' : '';
+    let main = extra && extra.main ? extra.main : INV_MAIN(globe);
+    let pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + keep + (extra && extra.pre || '');
     if (coldNonce && !extra) {
       const tag = `uIxNonce${coldNonce++}_${Math.floor(Math.random() * 1e9)}`;
       pre += `uniform float ${tag};\n`;

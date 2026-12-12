@@ -430,6 +430,10 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   //   where every term (k / 2)^-σ ln k is at most ln k and the sum about ln 2, and takes it back by cexp(-σ ln 2)
   //   (CX_LN2): one exponential, which a colour program keeps, so that ζ′'s argument holds past where ln 2 2^-s
   //   flushes in float32, σ about 125 (#3403)
+  // - CX_KEEP_DYN (defined with CX_KEEP, by the inverse program's carried-colour variants): the kept functions act
+  //   only while cxKeepOn is set, which ixCarryColKept sets around the colour stage's chain evaluation (ixCarryCol),
+  //   and nowhere else. The walk evaluates the chain through the same cexp and powers with it off: its Newton steps,
+  //   preimages and stops keep 0 and infinity
   // KEEP_LN: ln of the floor, of the band, of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
   // kf and Landscape's modulus line take FLOOR and FADE from here) and of the stand-in's ceiling, 2.9e38, as GLSL
   // literals
@@ -445,6 +449,7 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
 #define CX_KEEP_LN_TOP ${KEEP_LN.TOP}
 #define CX_EXP_LOW ${KEEP_LN.BAND}
 #define CX_EXP_UNDER cx_keepexp(z)
+#define CX_KEEP_IF
 bool cx_keepout(vec2 w, vec2 z) {
   return !(z.x == 0.0 && z.y == 0.0) && abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38
     && (max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38));
@@ -468,6 +473,15 @@ float cx_keepth(vec2 z) {
 #define CX_EXP_UNDER vec2(0.0)
 #endif
 const float CX_LN2 = 0.6931471805599453;
+#ifdef CX_KEEP_DYN
+bool cxKeepOn = false;
+#undef CX_EXP_LOW
+#undef CX_EXP_UNDER
+#undef CX_KEEP_IF
+#define CX_EXP_LOW (cxKeepOn ? ${KEEP_LN.BAND} : -104.0)
+#define CX_EXP_UNDER (cxKeepOn ? cx_keepexp(z) : vec2(0.0))
+#define CX_KEEP_IF cxKeepOn &&
+#endif
 vec2 cx_exp0(vec2 z) {
   if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
   float e = exp(z.x);
@@ -476,13 +490,13 @@ vec2 cx_exp0(vec2 z) {
 }
 vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, s * cx_keepln(z), t);
+  if (CX_KEEP_IF cx_keepout(w, z)) return cx_keepat(w, s * cx_keepln(z), t);
 #endif
   return w;
 }
 vec2 cx_keepargn(vec2 w, vec2 z, float n) {
 #ifdef CX_KEEP
-  if (cx_keepout(w, z)) return cx_keepat(w, n * cx_keepln(z), n * cx_keepth(z));
+  if (CX_KEEP_IF cx_keepout(w, z)) return cx_keepat(w, n * cx_keepln(z), n * cx_keepth(z));
 #endif
   return w;
 }
