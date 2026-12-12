@@ -54,9 +54,8 @@ const desc = list.filter((l) => /\b(pan|zoom) (L\/R|R)\b|deformation/.test(l));
 ok('no perf unit describes a right pane or a deformation', !desc.length, desc);
 const shards = fs.readFileSync(path.join(ROOT, 'ci', 'perf_shards.js'), 'utf8');
 for (const word of ['cards', 'morph']) ok(`ci/perf_shards.js names no ${word} unit`, !new RegExp(`\\b${word}\\b`).test(shards.replace(/\/\/.*$/gm, '')));
-// (the runner is run.js and the modules beside it: every node script there but inject.js, the page code, and the
-// *_cmd.js command files a CDP daemon runs)
-for (const f of fs.readdirSync(path.join(DIR, 'perf')).filter((x) => x.endsWith('.js') && x !== 'inject.js' && !x.endsWith('_cmd.js'))) {
+// (the runner is run.js and the modules beside it: its node scripts, test/regress/perf/scripts.js)
+for (const f of require('./regress/perf/scripts').runnerScripts()) {
   const run = fs.readFileSync(path.join(DIR, 'perf', f), 'utf8');
   ok(`${f} reads no right pane (overlayR, pane R)`, !/overlayR|(panSide|zoomSide|dragLeg|paneRect|paneShot|shotAtRest)\([^)]*'R'/.test(run));
 }
