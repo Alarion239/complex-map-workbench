@@ -1,10 +1,11 @@
 // A scrub held while its glide's pole tracks are made shows the plane before the thread while the frame's key would
 // miss a point (#3428). On a page just opened, the thread jumps to plane 2 and is held at X on the next frame, before
 // plane 3's pole tracks are made: the frame waits for them (svLinkHold, __cmwSteps().hold 3). At x1/4 the key the frame
-// would draw with lacks the pole at 0.414i, which the tracks made so far have (the seed search at X misses it), and the
-// frame at X keyed so is another picture, 99 % of the pane apart from the right one: svDrawPlane draws plane 2's frame
-// instead, as it does for a glide or a play that waits. At x1 the key has both points, and the scrub follows the
-// thread on the tracks made so far. The left pane is read after every frame from the jump on, until the hold has ended
+// would draw with lacks the pole at 0.414i, which the tracks made so far have (the frame's seed search leaves it out:
+// __cmwSteps({ seedDrop }), so the key misses it whatever the search finds), and the frame at X keyed so is another
+// picture, most of the pane apart from the right one: svDrawPlane draws plane 2's frame instead, as it does for a glide
+// or a play that waits. At x1 the key has both points, and the scrub follows the thread on the tracks made so far, each
+// step of them drawn (the idle job asks for a frame of the held scrub at each step it makes). The left pane is read after every frame from the jump on, until the hold has ended
 // and AFTER frames more are read; the whole key's points: those of the last frame read.
 // Per scale (srcView s 22.5, x1/4, and s 90, x1):
 // - the scrub waits for the tracks: some frame is read with hold 3;
@@ -50,7 +51,8 @@ const POLE_MS = 0.5;
 const SWITCH = ['sphere', 'land', 'stack'];
 // the thread's place, the frames read after the hold, the longest wait (ms), the held frames kept, and the glide's ms a frame
 const X = 2.741, AFTER = 6, WAIT_MS = 20000, KEEP = 120, CLOCK = 1000 / 60;
-const SCALES = [{ tag: 'x1/4', s: 22.5, short: true }, { tag: 'x1', s: 90, short: false }];
+// (short: the frame's seed search leaves out the pole at 0.414i, drop: where and how far, as __cmwSteps({ seedDrop }) takes it)
+const SCALES = [{ tag: 'x1/4', s: 22.5, short: true, drop: [0, 0.414, 0.05] }, { tag: 'x1', s: 90, short: false, drop: null }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const HELD = `__cmwSteps().ready.ready && !__cmwSteps().hold && Math.abs(__cmwSteps().x - ${X}) < 1e-9`;
 // (the page's reader, window.__th: after each frame the pane's pixels, how many are apart from the frame before, and the
@@ -61,7 +63,9 @@ const reader = (goExpr) => `(() => {
   const raf = window.__rafOrig || requestAnimationFrame.bind(window), c = document.getElementById('canvasL');
   const R = window.__th = { fr: [], held: [], post: [], prev: null, seen: false, done: false, t0: performance.now() };
   const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) n++; return n; };
-  const tick = () => {
+  // (read after the frame's callbacks, the app's draw among them, so the pixels and the tracks read are the same frame's)
+  const tick = () => { if (R.done) return; raf(tick); setTimeout(read, 0); };
+  const read = () => {
     if (R.done) return;
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
     const k = __cmwSvKey(3, at);
@@ -72,8 +76,7 @@ const reader = (goExpr) => `(() => {
     else if (R.seen) R.post.push({ i: R.fr.length - 1, d });
     R.prev = d;
     if (R.fr.length === 2) ${goExpr};
-    if (R.post.length > ${AFTER} || performance.now() - R.t0 > ${WAIT_MS}) { R.done = true; return; }
-    raf(tick);
+    if (R.post.length > ${AFTER} || performance.now() - R.t0 > ${WAIT_MS}) R.done = true;
   };
   window.__thApart = apart;
   raf(tick);
@@ -87,6 +90,7 @@ const open = async (s) => {
 };
 for (const sc of SCALES) {
   await open(sc.s);
+  await ev(`__cmwSteps({ seedDrop: ${JSON.stringify(sc.drop)} }); 1`);
   await ev(reader(`__cmwSteps({ x: ${X} })`));
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   await settled({ max: WAIT_MS + 30000, panes: false, until: 'window.__th.done' });
