@@ -737,13 +737,15 @@
   // The idle job: every glide's pole tracks for the current windows, then the outer ring's sizes of the glides beside
   // the plane and of the chain's other glides, nearest first, with their meshes, as far as the caches take them
   // (svRingAhead, svRingNext), and the outlines' glide polylines of the glides into and out of the plane
-  // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm), so a
-  // glide finds them made. One job at a time (svPoleJob, its token: a new one ends the one before); it reads its inputs
-  // (the chain, clipWin, the camera) afresh each slice, and svPolesWatch starts it again once they change after it ended
+  // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm),
+  // so a glide finds them made. One job at a time (svPoleJob, its token: a new one ends the one before); it reads
+  // its inputs (the chain, clipWin, the camera) afresh each slice, and svPolesWatch starts it again once they
+  // change after it ended
   let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false;
-  // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag or held
-  // key for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth of the time;
-  // where nothing is drawn that is paid for with the first glide's wait for its tracks, which the Play gate holds for
+  // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag
+  // or held key for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth
+  // of the time; where nothing is drawn that is paid for with the first glide's wait for its tracks, which the
+  // Play gate holds for
   const svPoleCalm = () => (!svMoving() || svGateWaiting()) && performance.now() - motionInT > 300;
   function svPolesAhead() {
     const tok = ++svPoleJob;

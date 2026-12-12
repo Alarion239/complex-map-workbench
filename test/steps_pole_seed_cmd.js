@@ -40,11 +40,19 @@ for (const sc of SCALES) {
     __cmwSteps({ x: 2.741 });
     await wait();
     let min = Infinity, frames = 0, k = key();
-    while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) { if (k.tracks.k > 0) { frames++; min = Math.min(min, k.sing.length); } await wait(); k = key(); }
-    return { frames, min: frames ? min : null, whole: k.sing.length, ms: Math.round(performance.now() - t0) };
+    // (a frame held at the plane before the thread, svKeyShort's reason, draws no key of its own: before a step is made it gives
+    // 'none', each such frame must; one with a step made and its seed step not yet searched gives 'seed', and is counted apart)
+    const k0 = { none: 0, other: [] };
+    let held = 0;
+    while (k.tracks.k <= k.tracks.of - 1 && performance.now() - t0 < 90000) {
+      const w = __cmwSteps().keyShort;
+      if (k.tracks.k > 0) { if (w && w.why) held++; else { frames++; min = Math.min(min, k.sing.length); } } else if (w && w.why === 'none') k0.none++; else k0.other.push(w ? w.why : null);
+      await wait(); k = key();
+    }
+    return { frames, held, min: frames ? min : null, whole: k.sing.length, k0none: k0.none, k0other: k0.other, ms: Math.round(performance.now() - t0) };
   })()`, 120000);
   info['scrub ' + sc.tag] = w;
-  ok(`${sc.tag}: a scrub to 2.741 keys every frame of its wait for plane 3's tracks with a point for each pole of the finished tracks`, w.frames > 0 && w.whole === 2 && w.min >= w.whole, w);
+  ok(`${sc.tag}: a scrub to 2.741 keys each frame it draws in its wait for plane 3's tracks with a point for each pole of the finished tracks`, w.frames > 0 && w.whole === 2 && w.min >= w.whole && !w.k0other.length, w);
 }
 // The idle job's slices: SV_POLE_CALM (8 ms) with nothing moving, SV_POLE_BUDGET (2 ms) while the view is moving (a thread parked
 // between planes is moving), so a glide in motion is never made to wait for a longer slice, and the first glide's wait for its
