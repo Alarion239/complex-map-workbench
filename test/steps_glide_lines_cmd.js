@@ -5,12 +5,13 @@
 // (__cmwRept({ outlineM })), at ×¼ and ×1, on the desk and the phone; so do the Airfoil example's last glide's frames
 // off its twentieths (u 0.325 and 0.975). The glide's polylines only add splits to the rest lines: with the glide's
 // budget held so low that they end capped, every twentieth's frame strays no more than the same frame drawn with the
-// rest lines. Chosen once a glide: a glide that starts before its polylines are made draws the rest lines throughout
-// (no frame of it is drawn by glide polylines), and the next one, once they are made, draws them. After a lost and
-// restored context, the polylines kept from before it are forgotten and made again; and those that wait for rest lines
-// refined to the same polylines after the idle job ended are made. With more outlined shapes than it keeps, it makes
-// the plane's first SV_GLIDE_LINES_MAX and ends. Info: the glide polylines' points against the rest lines', their
-// buffers' bytes and their splits' tallies.
+// rest lines. A glide waiting at the gate draws the glide polylines made while it waits. A wait cancelled by another
+// control leaves no choice to the next glide. Chosen once a glide: a glide that starts before its polylines are made
+// draws the rest lines throughout (no frame of it is drawn by glide polylines), and the next one, once they are made,
+// draws them. After a lost and restored context, the polylines kept from before it are forgotten and made again; and
+// those that wait for rest lines refined to the same polylines after the idle job ended are made. With more outlined
+// shapes than it keeps, it makes the plane's first SV_GLIDE_LINES_MAX and ends. Info: the glide polylines' points
+// against the rest lines', their buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -107,6 +108,54 @@ const second = (await ev('__cmwGlideLines()')).drawn - d1;
 info['glide frames drawn by glide polylines: one started before they were made, the next'] = { first, second };
 ok('a glide that starts before its polylines are made draws the rest lines throughout; the next glide draws them',
   first === 0 && second > 0, { first, second });
+// (a glide waiting at the gate: the glide polylines made while it waits, the idle job held from the drop until the
+// gate waits, are the ones its frames choose: it draws them)
+await open(CAYLEY_GAMMA(22.5), 1);
+await ev("__cmwGlideLines({ drop: true, hold: true }), __cmwSteps({ holdJobs: true }), 1");
+const dg = (await ev('__cmwGlideLines()')).drawn;
+await ev('__cmwSteps({ go: 2 }), 1');
+await settled({ max: 30000, until: '__cmwSteps().gating' });
+await ev('__cmwGlideLines({ hold: false }), __cmwSvIdle({ watch: true }), 1');
+await settled({ max: 30000, until: '!__cmwSvIdle().busy' });
+const atGate = await ev('({ kept: __cmwGlideLines().kept.length, gating: __cmwSteps().gating })');
+await ev('__cmwSteps({ holdJobs: false }), 1');
+await settled({ max: 60000, until: `__cmwSteps().x === 2 && !__cmwSteps().anim && ${DRAWN}` });
+const gated = { atGate, drawn: (await ev('__cmwGlideLines()')).drawn - dg };
+info['a glide waiting at the gate: glide polylines kept while it waits, frames drawn by them'] = gated;
+ok('a glide waiting at the gate: the glide polylines made while it waits are drawn by its frames',
+  atGate.gating && atGate.kept > 0 && gated.drawn > 0, gated);
+// (a wait cancelled by another control: on z⁻² with a disc about 0, Everywhere, its frames drawn ahead (the
+// chain's cost known from a first glide), ▶ waits on plane 0 with its frames drawn ahead before the glide polylines
+// are made, so they choose none; the polylines are made while it waits (the gate held by its redraw part); → for the
+// same glide cancels ▶'s wait, and its glide, its frames drawn ahead again, chooses them, not the cancelled choice)
+await loadView('steps', 'glines' + Date.now(), { shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 0.5 }],
+  steps: [{ type: 'pown', params: { n: -2 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } });
+await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: 60000 } }), 1");
+await ev('__cmwSteps({ go: 1 }), 1');
+await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && ${DRAWN}` });
+await ev('__cmwSteps({ go: 0, now: true }), 1');
+const AT0 = `__cmwSteps().x === 0 && !__cmwSteps().moving && ${REFINED} && ${DRAWN} && ${MADE}`;
+await settled({ max: 120000, until: AT0 });
+await settled({ max: 60000, until: '!!__cmwSteps().aheadProbe && __cmwSteps().aheadProbe.state === "done"' });
+await ev("__cmwGlideLines({ drop: true, hold: true }), __cmwSteps({ play: true }), 1");
+await settled({ max: 30000, until: '__cmwSteps().gating && !!__cmwSteps().ahead && __cmwSteps().ahead.n > 0' });
+await ev("__cmwSteps({ holdJobs: ['redraw'] }), 1");
+const played = await ev('({ gating: __cmwSteps().gating, x: __cmwSteps().x, kept: __cmwGlideLines().kept.length })');
+await ev('__cmwGlideLines({ hold: false }), 1');
+await settled({ max: 60000, until: `__cmwGlideLines().kept.length > 0 && ${MADE}` });
+const madeAt = await ev('__cmwGlideLines().kept.map((e) => e.bytes)');
+// (the glide's clock held still while its choice is read, then let go)
+await ev("__cmwSteps({ clock: 1e-6 }), __cmwSteps({ go: 1 }), __cmwSteps({ holdJobs: false }), 1");
+await settled({ max: 60000, until: '!!__cmwSteps().anim' });
+const picks = await ev('__cmwGlideLines().picks.map((p) => p.glide)');
+await ev('__cmwSteps({ clock: 0 }), 1');
+await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && ${DRAWN}` });
+const switched = { played, madeAt, picks };
+info['a wait cancelled by another control: ▶ waiting, then → for the same glide'] = switched;
+ok('a wait cancelled by another control: the next glide chooses the polylines made meanwhile, not the cancelled choice',
+  played.gating && played.x === 0 && played.kept === 0 && madeAt.length > 0 && picks.length > 0 && picks.every(Boolean),
+  switched);
 // (a lost and restored context: the polylines kept from before it are forgotten, those kept after it have their buffers
 // in the restored context, and a glide draws them)
 await open(CAYLEY_GAMMA(22.5), 1);

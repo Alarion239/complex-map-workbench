@@ -90,7 +90,7 @@
     const g = SV.gate;
     if (!g) return;
     clearTimeout(g.timer);
-    if (!keep) svAheadDrop();
+    if (!keep) { svAheadDrop(); svGlidePicksDrop(); }
     // (the keyboard user who acted in the message goes back to the control the wait is on, not to the page)
     if (g.toast && g.toast.contains(document.activeElement)) g.btn.focus();
     if (g.toast) { const x = g.toast.querySelector('.toast-x'); if (x) x.click(); else g.toast.remove(); }
