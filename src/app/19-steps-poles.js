@@ -628,23 +628,25 @@
   //   grid can miss a pole a track has followed (at a quarter of the scale its cells are four times as wide).
   // A frame keyed so is another picture
   function svKeyShort(P, x) {
-    if (!P || P.k <= 0) return svKeyWhy('none');
+    if (!P || P.k <= 0) return svKeyWhy('none', P, null);
     // (the seed's state as the frame's paths found it: they take the key before this test, svHolds, so a search this
     // test's own key would end leaves them keyed without it)
-    const t = x - P.b + 1, j = svSeedStep(t);
-    if ((P.k - 1) / SV_POLE_K < t && !(P.found && P.found.j === j) && !(P.foundAt && P.foundAt.has(j))) return svKeyWhy('seed');
+    const t = x - P.b + 1, j = svSeedStep(t), seeded = !!(P.found && P.found.j === j) || !!(P.foundAt && P.foundAt.has(j));
+    if ((P.k - 1) / SV_POLE_K < t && !seeded) return svKeyWhy('seed', P, seeded);
     const key = svSheetKeyAt(P.b, t), pick = svSheetKeyAt(P.b, t, 0, svPolesOn(P, null, Math.min(t, (P.k - 1) / SV_POLE_K), invPlan(0, P.b)));
-    return svKeyWhy(pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4)) && 'point');
+    return svKeyWhy(pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4)) && 'point', P, seeded);
   }
-  // (svKeyShort's reason, kept for a test, svKeyShortWhy) -> it
-  function svKeyWhy(why) {
+  // (svKeyShort's reason, kept for a test with the tracks' steps made and the seed's state it read, svKeyShortWhy) -> it
+  function svKeyWhy(why, P, seeded) {
     // TEST-HOOK (dropped from the published page by build.py)
-    svKeyShortWhy = why;
+    svKeyShortWhy = { why, k: P ? P.k : 0, seeded };
     // TEST-HOOK
     return why;
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  // the reason svKeyShort gave last (__cmwSteps().keyShort): 'none', 'seed', 'point' or false; null before any
+  // what svKeyShort gave last (__cmwSteps().keyShort): { why: 'none' | 'seed' | 'point' | false, k: the tracks' steps
+  // made, seeded: whether t's seed step's search was done as the frame's paths found it (null: no step made) }; null
+  // before any
   let svKeyShortWhy = null;
   // TEST-HOOK
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its

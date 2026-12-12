@@ -15,10 +15,11 @@
 //   HELD_SHARE of the pixels more than TOL levels apart in a channel); at x1/4 there are such frames;
 // - the first frame drawn at the thread's place (its glide record at plane 3's u) has every point of the whole key;
 // - x1: the scrub follows the thread: no frame read while it waits keyed at X with a step of the tracks made is plane
-//   2's frame at rest. One with no step made knows no pole yet, one past the tracks made whose seed step's search at X
-//   is not done would be keyed with the tracks' last poles, not X's, and one whose key misses a point of the tracks'
-//   would be another picture (svKeyShort's 'none', 'seed' and 'point', __cmwSteps().keyShort): each of those waits,
-//   plane 2's frame. Every frame with a step made has its reason (none is left out of both). From the first frame at the thread's place on, no frame
+//   2's frame at rest, and none misses a point of the tracks' ('point'). One with no step made knows no pole yet, and
+//   one past the tracks made whose seed step's search at X was not done as its paths found it would be keyed with the
+//   tracks' last poles, not X's (svKeyShort's 'none' and 'seed', __cmwSteps().keyShort, whose record of each 'seed'
+//   frame is checked: its tracks behind X, the seed not done): each of those waits, plane 2's frame. Every frame with a
+//   step made is one of the two. From the first frame at the thread's place on, no frame
 //   steps more than STEP_MAX pixels from the one before (the tracks' own steps);
 // - x1: so does it while the tracks made lag the thread (their next step not past X's): there are such frames keyed at
 //   X, and none of them is plane 2's frame at rest;
@@ -82,7 +83,7 @@ const reader = (goExpr) => `(() => {
     if (R.done) return;
     const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
     const k = __cmwSvKey(3, at);
-    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, why: s.keyShort, led: (document.getElementById('leftLed') || {}).className || null, tip: document.getElementById('leftLed') ? document.getElementById('leftLed').getAttribute('data-tip') : null, hair: !document.getElementById('hairL').hidden, busy: document.getElementById('plotL').getAttribute('aria-busy') === 'true', n: R.prev ? apart(d, R.prev) : null };
+    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, why: s.keyShort ? s.keyShort.why : null, kk: s.keyShort ? s.keyShort.k : null, seeded: s.keyShort ? s.keyShort.seeded : null, led: (document.getElementById('leftLed') || {}).className || null, tip: document.getElementById('leftLed') ? document.getElementById('leftLed').getAttribute('data-tip') : null, hair: !document.getElementById('hairL').hidden, busy: document.getElementById('plotL').getAttribute('aria-busy') === 'true', n: R.prev ? apart(d, R.prev) : null };
     R.fr.push(f);
     if (f.hold && R.held.length < ${KEEP}) R.held.push({ i: R.fr.length - 1, d });
     if (f.hold) R.seen = true;
@@ -131,14 +132,16 @@ for (const sc of SCALES) {
   ok(`${sc.tag}: the first frame drawn at the thread's place has every point of the whole key`, there >= 0 && fr[there].sing === whole, info[sc.tag]);
   if (!sc.short) {
     // (a frame with no step of the tracks made knows no pole yet, and waits; so does one past the tracks made whose seed
-    // step's search at X is not done, and one whose key misses a point of the tracks': svKeyShort's 'none', 'seed' and
-    // 'point', __cmwSteps().keyShort at its draw. The others with a step made are keyed at X)
-    const made = cmp.held.filter((h) => fr[h.i].tracks > 0), keyed = made.filter((h) => fr[h.i].why === false), seedWait = made.filter((h) => ['none', 'seed', 'point'].includes(fr[h.i].why));
+    // step's search at X was not done as its paths found it: svKeyShort's 'none' and 'seed', __cmwSteps().keyShort at its
+    // draw. The others with a step made are keyed at X: none at x1 misses a point, 'point', so none is left out of both)
+    const made = cmp.held.filter((h) => fr[h.i].tracks > 0), keyed = made.filter((h) => fr[h.i].why === false), seedWait = made.filter((h) => ['none', 'seed'].includes(fr[h.i].why));
+    // (each 'seed' frame's own record: its tracks' steps made behind X, (k - 1) / 64 < X - 2, and X's seed step not done)
+    const seedOff = made.filter((h) => fr[h.i].why === 'seed' && !(fr[h.i].kk >= 1 && (fr[h.i].kk - 1) / 64 < X - 2 && fr[h.i].seeded === false));
     const lag = keyed.filter((h) => fr[h.i].tracks <= (X - 2) * 64);
-    info[sc.tag].why = made.map((h) => [h.i, fr[h.i].tracks, fr[h.i].why, h.apart]);
+    info[sc.tag].why = made.map((h) => [h.i, fr[h.i].tracks, fr[h.i].why, h.apart, fr[h.i].kk, fr[h.i].seeded]);
     ok(`${sc.tag}: the scrub follows the thread while the tracks made lag it: there are such frames (keyed at X), none of them plane 2's frame at rest`, lag.length > 0 && lag.every((h) => h.apart > most), { lag: lag.map((h) => [h.i, fr[h.i].tracks, h.apart]) });
-    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits keyed at X with a step of the tracks made is plane 2's frame at rest, each held for X's seed step or a missed point is, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
-      keyed.length > 0 && keyed.length + seedWait.length === made.length && keyed.every((h) => h.apart > most) && seedWait.every((h) => h.apart <= most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
+    ok(`${sc.tag}: the scrub follows the thread while the tracks are made: no frame read while it waits keyed at X with a step of the tracks made is plane 2's frame at rest, none misses a point, each held for X's seed step is (its tracks behind X and the seed not done as its paths found it), and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
+      keyed.length > 0 && keyed.length + seedWait.length === made.length && seedOff.length === 0 && keyed.every((h) => h.apart > most) && seedWait.every((h) => h.apart <= most) && there >= 0 && steps.every((n) => n <= STEP_MAX * cmp.N), info[sc.tag]);
     if (sc.hold) {
       const seeded = made.filter((h) => fr[h.i].why === 'seed');
       ok(`${sc.tag}: the frame that makes the tracks' first step while X's seed search is held waits for it ('seed'), plane 2's frame, and from the first frame at the thread's place on none steps more than ${STEP_MAX * 100} % of the pixels`,
