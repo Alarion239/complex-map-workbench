@@ -452,6 +452,10 @@ await view(1440, 900, false, false);
   ok('a table whose checked error is at its tolerance (maxErr 1) serves 4 times its scale: zoomed in 10 times while the view\'s table is built, the frame waits on the kept layer, and the view\'s table lands', set === 4 && w.ok && kw.awaiting && landed.ok, info['checked error at the tolerance']);
 }
 // ---- the table's index pruned (#2901): the frames are the unpruned index's, byte for byte ----
+// (the frame to hash: DRAWN reads the programs and the frame's status, not the paths figure, whose selection for the view is chosen
+// after the frame and drawn by the next one (the paths hook's ready), nor a frame still queued; a hash read before them is of the
+// frame before)
+const IDLE = '(() => { const p = __cmwSteps().paths, q = __cmwRenderQueued(); return (!p.on || p.ready) && !q.raf && !q.dirtyL; })()';
 // (each index leaf lists only the cells that can hold its values' preimages, Reversion's prune: every value finds the same
 // preimages in the same order, so a frame drawn by the pruned table is the one the unpruned table draws. Held at the scene's
 // view and zoomed out 4 times, early in the zoom (u = 0.1, where every pixel's value crowds about Γ(2)) and late (u = 0.9))
@@ -471,7 +475,7 @@ await view(1440, 900, false, false);
         // (the frame at u once nothing is fading in and it is drawn again where it is: a nudge of the thread and back)
         await at(u);
         await at(u + 1e-7);
-        const g = await at(u), f = await settled({ max: 60000, until: `!__cmwGlideRev().fading && ${DRAWN}` });
+        const g = await at(u), f = await settled({ max: 60000, until: `!__cmwGlideRev().fading && ${DRAWN} && ${IDLE}` });
         got[`${tag} u ${u} ${prune ? 'pruned' : 'unpruned'}`] = { ok: t.ok && f.ok, hash: await hash(), ops: g && (g.ops || []).join(','), refs: (await ev('__cmwGlideRev().cur')).refs };
       }
     }
