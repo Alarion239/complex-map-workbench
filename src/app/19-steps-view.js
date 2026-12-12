@@ -438,7 +438,8 @@
       SV.g.set(A.from + (A.to - A.from) * e);
       dirty.L = true;
       svSync();
-      if (v >= 1) { SV.anim = null; svArrive(); return false; }
+      // (e, not only v: the ease can round to 1 a frame before v reaches it; that frame is at the plane, so it arrives)
+      if (v >= 1 || e >= 1) { SV.anim = null; svArrive(); return false; }
       return true;
     }
     if (!SV.g.moving()) return false;

@@ -104,6 +104,7 @@ const VIEWS = {
   'steps_idle_forced_cmd.js': steps(),
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
+  'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),
