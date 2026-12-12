@@ -489,30 +489,34 @@ const RegionLines = (host) => {
     // chord, in device px of the pane the map is drawn on (caps.bend.views[i]: {px, dpr, x0, x1, y0, y1, cost, per}: px
     // per unit, the pane's device pixel ratio and window grown by a margin, the cost of one evaluation of the map and
     // of each pass of a formula's loops it runs; null for a map not judged), over the pieces with a finite point in the
-    // window; the segment's stray is the largest over the maps. Where such a piece has a point of no finite image it
-    // is infinite, and where the GPU drops the piece as a jump (GPU_JUMP) it is the gap that leaves on the pane, the
-    // piece's chord within the window: there the drawn curve stops on the pane. Judged in
-    // stages: a segment whose image cannot reach the window (its ends and midpoint grown by caps.bend.bent and
+    // window; the segment's stray is the largest over the maps. Where such a piece has a point of no finite image it is
+    // infinite, and where the GPU drops the piece as a jump (GPU_JUMP) it is the gap that leaves on the pane, the
+    // piece's chord within the window: there the drawn curve stops on the pane. The first pass looks at each segment in
+    // stages: one whose image cannot reach the window (its ends and midpoint grown by caps.bend.bent and
     // caps.bend.segK, as outlineM grows them) is not walked, nor one whose image at its own 1/4, 1/2 and 3/4 points is
     // within FLAT_PX of its chord, nor one bent as a parabola is (its midpoint within BEND_PX x M^2 / 4 of the chord,
     // and with caps.bend.guard both quarter points on the same side and within a factor of 2 of 3/4 of it, so an
     // inflection or a lopsided bend is walked). A loop wholly between two quarter points of a segment that passes these
-    // is not seen: aliasing at the segment's own scale. bendSplit splits the segment of largest stray of all of a
-    // curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
-    // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). It stops, and the curve
-    // counts in tally.capped, once it has spent caps.bend.maxCost (the evaluations' costs summed, the loops' passes
-    // counted by caps.bend.work), its shape caps.bend.maxTotal (its tally, caps.tally, holds what the shape's curves
-    // before it spent) or caps.maxInsert new samples, or once its worst stray has not halved over the last quarter of
-    // maxCost (a stall: more work buys little). A curve met with the shape's total spent is left as sampled; so is one
-    // whose first pass cannot fit maxCost (its segments' least evaluations), at no cost, counted in tally.skipped. All
-    // of it is counted in evaluations, so the same work on every machine. chains: the curve's polylines, [{nodes: [{s,
-    // z}], at}], at(a, b, f) the curve's point at fraction f from node a to node b, and its parameter, {s, z}. Returns
-    // the polylines' points, in order, as Float64Arrays.
+    // is not seen: aliasing at the segment's own scale. The rest are queued, ranked by their quarter points' largest
+    // offset as a parabola's stray, and walked as they come up. bendSplit splits the segment of largest stray of all of
+    // a curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
+    // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). The curve's budget is
+    // caps.bend.maxCost; near a singular point (bySing: the sampler found one by it) twice its first pass where that is
+    // more, at most caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass
+    // within it stays as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the
+    // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape's pool, caps.bend.maxTotal, or
+    // near a singular point caps.bend.maxSing, a pool apart (its tally, caps.tally, holds what the shape's curves
+    // before it spent, tally.singCost of it near one) or caps.maxInsert new samples, or once its worst stray has not
+    // halved over the last quarter of the budget (a stall: more work buys little). A curve met with the shape's total
+    // spent is left as sampled; so is one whose first pass cannot fit its cap (its segments' least evaluations), at no
+    // cost, counted in tally.skipped. All of it is counted in evaluations, so the same work on every machine. chains:
+    // the curve's polylines, [{nodes: [{s, z}], at}], at(a, b, f) the curve's point at fraction f from node a to node
+    // b, and its parameter, {s, z}. Returns the polylines' points, in order, as Float64Arrays.
     const BEND_PX = 0.5, FLAT_PX = BEND_PX / 4, BEND_Q = [0.25, 0.5, 0.75], LEAST = 1e-7;
     // (GLR.drawLines' jump test, LINE_VS: a piece is not drawn where its midpoint's image is off its chord's by more
     // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
     const GPU_JUMP = 0.3, GPU_JUMP_PX = 0.75;
-    function* bendSplit(chains, Fs, caps, tally) {
+    function* bendSplit(chains, Fs, caps, tally, bySing) {
       const bd = caps.bend, M = bd.M, P = BEND_Q.length + 1, K = P * M, pc = caps.pc || NOPACE, QUAD_PX = BEND_PX * M * M / 4;
       const inView = (v, w) => w.re >= v.x0 && w.re <= v.x1 && w.im >= v.y0 && w.im <= v.y1;
       // (the length of the chord a b within view v's window: Liang-Barsky)
@@ -554,22 +558,16 @@ const RegionLines = (host) => {
       };
       // (a quarter point's deviation x consistent with a parabola's, given the midpoint's dm)
       const quad = (x, dm) => x * dm > 0 && Math.abs(x) >= 0.375 * Math.abs(dm) && Math.abs(x) <= 1.5 * Math.abs(dm);
-      const stray = (a, b) => {
-        let worst = 0, zq = null, zs = null;
-        for (let i = 0; i < Fs.length; i++) {
-          const v = bd.views[i];
-          if (!v) continue;
-          if (!zq) zq = BEND_Q.map((f) => a.at(a, b, f).z);
-          const wa = img(a, i), wb = img(b, i), k0 = bd.work(), wq = zq.map((z) => Fs[i](z));
-          count(i, BEND_Q.length, k0);
-          if (!near(wa, wb, wq[1], v)) continue;
-          if (fin(wa) && fin(wb) && wq.every(fin)) {
-            const d = wq.map((w) => side(w, wa, wb) * v.px);
-            if (Math.max(...d.map(Math.abs)) <= FLAT_PX) continue;
-            if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
-          }
-          if (!zs) { zs = [a.z]; for (let j = 1; j < K; j++) zs.push(j % M ? a.at(a, b, j / K).z : zq[j / M - 1]); zs.push(b.z); }
-          const k1 = bd.work(), ws = zs.map((z, j) => (j === 0 ? wa : j === K ? wb : j % M ? Fs[i](z) : wq[j / M - 1]));
+      // (a queued segment walked, a.fail's maps: the stray of its M pieces, the quarter points' images a.wq's)
+      const stray = (a) => {
+        const b = a.next, zs = [];
+        let worst = 0;
+        for (const i of a.fail) {
+          const v = bd.views[i], wq = a.wq[i], wa = img(a, i), wb = img(b, i);
+          if (!zs.length) for (let j = 1; j < K; j++) zs[j] = j % M ? a.at(a, b, j / K).z : null;
+          const k1 = bd.work(), ws = [wa];
+          for (let j = 1; j < K; j++) ws.push(j % M ? Fs[i](zs[j]) : wq[j / M - 1]);
+          ws.push(wb);
           count(i, K - 1 - BEND_Q.length, k1);
           for (let j = 0; j < K; j += P) {
             const p = ws.slice(j, j + P + 1);
@@ -608,46 +606,119 @@ const RegionLines = (host) => {
         }
         return top;
       };
-      const judge = (a) => { const w = stray(a, a.next); if (w > BEND_PX && !least(a, a.next)) push({ a, w }); };
+      // (the staged look at segment a, the first pass's: under each judged map its image at the segment's 1/4, 1/2 and
+      // 3/4 points (mid: the midpoint's images, where the split that made the segment knows them), kept on a as a.wq,
+      // and the maps whose stages it fails, a.fail; queued unwalked where one does, ranked by the largest midpoint's
+      // offset from the chord over them, d px, as d / M^2, the stray of M pieces of a parabola so bent (infinite where
+      // an image is not finite))
+      const glance = (a, mid) => {
+        const b = a.next, zq = BEND_Q.map((f) => a.at(a, b, f).z);
+        let w = -1;
+        a.wq = []; a.fail = [];
+        for (let i = 0; i < Fs.length; i++) {
+          const v = bd.views[i];
+          if (!v) continue;
+          const wa = img(a, i), wb = img(b, i), k0 = bd.work(), m = mid && mid[i];
+          const wq = (a.wq[i] = zq.map((z, j) => (j === 1 && m ? m : Fs[i](z))));
+          count(i, BEND_Q.length - (m ? 1 : 0), k0);
+          if (!near(wa, wb, wq[1], v)) continue;
+          let r = Infinity;
+          if (fin(wa) && fin(wb) && wq.every(fin)) {
+            const d = wq.map((x) => side(x, wa, wb) * v.px), dmax = Math.max(...d.map(Math.abs));
+            if (dmax <= FLAT_PX) continue;
+            if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
+            r = dmax / (M * M);
+          }
+          a.fail.push(i); w = Math.max(w, r);
+        }
+        if (w >= 0 && !least(a, b)) push({ a, w, judged: false });
+      };
+      // (a queued segment walked: back on the heap by its stray, to be split, when that is over BEND_PX)
+      const judge = (a) => { const w = stray(a); if (w > BEND_PX) push({ a, w, judged: true }); };
       chains.forEach((ch, c) => ch.nodes.forEach((e, i) => { e.at = ch.at; e.c = c; e.next = ch.nodes[i + 1]; }));
       // (the polylines that took a split)
       const took = new Set();
-      const c0 = tally.cost, spent = () => tally.cost - c0 >= bd.maxCost || tally.cost >= bd.maxTotal;
-      // (a first pass that cannot fit the budget, its segments' least evaluations, one end and the quarter points each,
-      // under every judged map: the curve is left as sampled at no cost, tally.skipped)
+      // (the curve's budget: bd.maxCost, or, near a singular point (counted in tally.sing), twice its first pass's least
+      // cost (an end and the three quarter points of each segment, under every judged map) where that is more, at most
+      // bd.maxCap; a first pass that cannot fit the curve's cap leaves it as sampled at no cost, tally.skipped)
       const segs = chains.reduce((t, ch) => t + ch.nodes.length - 1, 0);
-      if (segs * (1 + BEND_Q.length) * bd.views.reduce((t, v) => t + (v ? v.cost : 0), 0) > bd.maxCost) {
+      const cost = bd.views.reduce((t, v) => t + (v ? v.cost : 0), 0);
+      if (bySing) tally.sing++;
+      const pass = segs * (1 + BEND_Q.length) * cost, cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
+      if (pass > cap) {
         tally.skipped++;
-        return chains.map(({ nodes }) => new Float64Array(nodes.flatMap((e) => [e.z.re, e.z.im])));
+        return emit(chains);
       }
+      const maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
+      // (the shape's pools: its curves near a singular point spend tally.singCost of bd.maxSing, the others the rest of
+      // tally.cost, of bd.maxTotal)
+      const c0 = tally.cost, s0 = tally.singCost || 0;
+      const sing = bd.maxSing ?? bd.maxTotal;
+      const pool = () => (bySing ? s0 + tally.cost - c0 >= sing : tally.cost - s0 >= bd.maxTotal);
+      const spent = () => tally.cost - c0 >= maxCost || pool();
       let added = 0, capped = spent();
       for (const { nodes } of chains) {
         for (let i = 0; i + 1 < nodes.length && !capped; i++) {
-          judge(nodes[i]);
+          glance(nodes[i]);
           capped = spent();
           if (pc.due()) yield;
         }
       }
-      // (the stall check: the worst stray at the last mark, and the cost at the next; an infinite one never halves)
-      let mark = heap.length ? heap[0].w : 0, next = tally.cost + bd.maxCost / 4;
+      // (the stall check, over walked segments: last, the stray of the latest split, the worst walked one left; mark,
+      // last at the last check, or the first split's; and the cost at the next; an infinite one never halves)
+      let mark = -1, last = -1, next = tally.cost + maxCost / 4;
       while (heap.length && !capped) {
         if (spent() || added >= caps.maxInsert) { capped = true; break; }
         if (tally.cost >= next) {
-          if (!(heap[0].w < mark / 2)) { capped = true; break; }
-          mark = heap[0].w; next = tally.cost + bd.maxCost / 4;
+          if (last >= 0 && !(last < mark / 2)) { capped = true; break; }
+          mark = last; next = tally.cost + maxCost / 4;
         }
-        const { a } = pop(), b = a.next, m = a.at(a, b, 0.5);
+        const { a, w: aw, judged } = pop();
+        if (!judged) { judge(a); if (pc.due()) yield; continue; }
+        last = aw; if (mark < 0) mark = aw;
+        // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
+        const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
         m.at = a.at; m.c = a.c; m.next = b; a.next = m; added++; took.add(a.c);
-        judge(a); judge(m);
+        m.w = wq.map((q) => q[1]);
+        glance(a, wq.map((q) => q[0])); glance(m, wq.map((q) => q[2]));
         if (pc.due()) yield;
       }
       if (capped) tally.capped++;
+      if (bySing) tally.singCost = s0 + tally.cost - c0;
       tally.added += added; tally.spread += took.size;
-      return chains.map(({ nodes }) => {
-        const out = [];
-        for (let e = nodes[0]; e; e = e.next) out.push(e.z.re, e.z.im);
-        return new Float64Array(out);
+      return emit(chains);
+    }
+    // (a chain's polyline, its nodes in order, with their parameters (.ss) and the chain's at (.at): what bendPolys
+    // splits further; its nodes linked by bendSplit (.next), else in their array's order)
+    const emit = (chains) => chains.map(({ nodes, at }) => {
+      let list = nodes;
+      if (nodes.length > 1 && nodes[0].next) { list = []; for (let e = nodes[0]; e; e = e.next) list.push(e); }
+      const p = /** @type {any} */ (new Float64Array(2 * list.length));
+      list.forEach((e, i) => { p[2 * i] = e.z.re; p[2 * i + 1] = e.z.im; });
+      p.ss = list.map((e) => e.s); p.at = at;
+      return p;
+    });
+    // (a point at fraction f along the chord from node a to node b: a polyline's own split, with no curve)
+    const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });
+    // The stretch-adaptive splits alone, under Fs, of polylines Lines.refine made: each split along its own curve
+    // where it kept one (.ss and .at, as emit gives them), else along its chords; caps {bend, tally, R, maxInsert,
+    // pc} as refineGen's. Only splits are added, so every polyline returned holds all of the given one's points
+    function* bendPolysGen(polys, F, caps = {}) {
+      const Fs = (Array.isArray(F) ? F : F ? [F] : []).filter((f) => typeof f === 'function');
+      const tally = caps.tally
+        || { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
+      const chains = polys.map((p) => {
+        const nodes = [];
+        for (let i = 0; i + 1 < p.length; i += 2) nodes.push({ s: p.ss ? p.ss[i / 2] : 0, z: C(p[i], p[i + 1]) });
+        return { nodes, at: p.at || lerp };
       });
+      const bp = { R: caps.R, maxInsert: caps.maxInsert ?? 8192, pc: caps.pc || NOPACE };
+      const c0 = tally.cost;
+      const out = /** @type {any} */ (chains.length && caps.bend
+        ? yield* bendSplit(chains, Fs, Object.assign(bp, { bend: caps.bend }), tally, false) : emit(chains));
+      tally.curve = Math.max(tally.curve, tally.cost - c0);
+      out.bend = tally;
+      return out;
     }
     // caps.pc: a pacer (refineGen yields where pc.due()); refine runs it through
     const refine = (curves, F, sing, caps = {}) => drain(refineGen(curves, F, sing, caps));
@@ -662,12 +733,12 @@ const RegionLines = (host) => {
       // (caps.bend: the stretch-adaptive splits, bendSplit, under Fs; their tally, out.bend: caps.tally, the shape's,
       // which its curves refined before these added to, else a new one)
       const bend = caps.bend && caps.bend.views.some(Boolean) ? caps.bend : null;
-      const tally = caps.tally || { capped: 0, skipped: 0, cost: 0, added: 0, curve: 0, spread: 0 }, bp = Object.assign({}, cp, { bend });
+      const tally = caps.tally
+        || { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
+      const bp = Object.assign({}, cp, { bend });
       // (a curve's polylines, split together; a polyline of points along its chords, a parametric one (.ss) along the
       // curve c, when given)
-      const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });
-      const split = function* (qs, c) {
-        if (!bend) return qs.map((q) => (q instanceof Float64Array ? q : new Float64Array(q)));
+      const split = function* (qs, c, bySing = false) {
         const at = (a, b, f) => {
           let s = a.s + ((c.closed && b.s < a.s ? b.s + 1 : b.s) - a.s) * f;
           if (s > 1) s -= 1;
@@ -678,7 +749,7 @@ const RegionLines = (host) => {
           for (let i = 0; i < q.length; i += 2) nodes.push({ s: c && q.ss ? q.ss[i / 2] : 0, z: C(q[i], q[i + 1]) });
           return { nodes, at: c && q.ss ? at : lerp };
         };
-        return yield* bendSplit(qs.map(chain), Fs, bp, tally);
+        return bend ? yield* bendSplit(qs.map(chain), Fs, bp, tally, bySing) : emit(qs.map(chain));
       };
       for (const c of curves) {
         if (!c) continue;
@@ -692,15 +763,21 @@ const RegionLines = (host) => {
         // (a curve sampled uniformly in its parameter, sampleCurve's, is split along the curve)
         const param = !straight && !c.gsamp && typeof c.f === 'function';
         const c0 = tally.cost;
-        if (!sps.length && !(bend && param)) out.push(...(yield* split([pts])));
-        else if (straight) out.push(...(yield* split(yield* insertStraight(pts, sps, cp))));
-        else out.push(...(yield* split(yield* insertParam(c, n, sps, cp), c)));
+        // (a parametric curve's uniform samples, sampleCurve's i / n, keep their parameters)
+        if (param && !pts.ss) /** @type {any} */ (pts).ss = Array.from({ length: n + 1 }, (_, i) => i / n);
+        const ps = !sps.length && !(bend && param) ? yield* split([pts], param ? c : null)
+          : straight ? yield* split(yield* insertStraight(pts, sps, cp), null, sps.length > 0)
+            : yield* split(yield* insertParam(c, n, sps, cp), c, sps.length > 0);
+        // (each polyline names its curve, .cv: bendPolys's callers split a curve's polylines under one budget)
+        for (const p of ps) { /** @type {any} */ (p).cv = c; out.push(p); }
         tally.curve = Math.max(tally.curve, tally.cost - c0);
       }
       out.bend = tally;
       return out;
     }
-    return { refine, refineGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP, GPU_JUMP_PX };
+    const bendPolys = (polys, F, caps) => drain(bendPolysGen(polys, F, caps));
+    return { refine, refineGen, bendPolys, bendPolysGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP,
+      GPU_JUMP_PX };
   })();
 
   function defaultsFor(kind, z0, z1) {

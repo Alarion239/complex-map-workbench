@@ -1,21 +1,23 @@
 {
- "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, and each GLR pass's calls and draws per frame); it only goes down",
+ "about": "ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, getError and checkFramebufferStatus calls, and each GLR pass's calls and draws per frame); it only goes down",
  "renderers": {
   "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)": {
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "69c0898eafaf52d1be71afb4437fe0a4ccdde627",
+   "made": "e032de64d924eed35ca2625da50cbe542cc0883e",
    "scenes": {
     "poly": {
      "frames": 144,
      "draws": 9.4028,
      "draws50": 5,
-     "verts": 549145.2778,
-     "mpx": 4.5966,
+     "verts": 548674.5833,
+     "mpx": 4.5964,
      "full": 7.0694,
-     "uni": 27.5556,
+     "uni": 27.8333,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -43,13 +45,15 @@
     },
     "rat": {
      "frames": 72,
-     "draws": 4.7222,
+     "draws": 4.75,
      "draws50": 5,
-     "verts": 32244.25,
-     "mpx": 2.364,
+     "verts": 33230.8056,
+     "mpx": 2.3642,
      "full": 3.8611,
-     "uni": 16.3056,
+     "uni": 16.5556,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -65,7 +69,7 @@
      "passDraws": {
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
-      "drawLines": 2.75,
+      "drawLines": 2.7778,
       "layerDraw": 0.9167
      }
     },
@@ -78,6 +82,8 @@
      "full": 5.8889,
      "uni": 30,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -108,6 +114,8 @@
      "full": 4.9167,
      "uni": 29.6111,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -137,11 +145,13 @@
      "frames": 144,
      "draws": 13.6111,
      "draws50": 14,
-     "verts": 62862.2778,
+     "verts": 62595.6111,
      "mpx": 6.0987,
      "full": 9.8472,
-     "uni": 142.6389,
+     "uni": 142.8611,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bandWalkHas": 0.9722,
       "begin": 0.9722,
@@ -173,6 +183,8 @@
      "full": 11.5486,
      "uni": 55.7292,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -180,9 +192,9 @@
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
       "landGeom": 0.9722,
-      "onReady": 0.5,
+      "onReady": 0.0417,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.4861
+      "warmBarStep": 0.2778
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -197,6 +209,8 @@
      "full": 5.7778,
      "uni": 23.3611,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "begin": 0.9444,
       "blit": 0.9444,
@@ -226,6 +240,8 @@
      "full": 3.4444,
      "uni": 17.8472,
      "gp": 0,
+     "err": 0,
+     "fbs": 0,
      "pass": {
       "bareMs": 0.0278,
       "begin": 0.9722,
@@ -422,6 +438,19 @@
      ],
      "why": "land verts: the 4 at-plane frames (x = 1) of the glide through plane 1 are plane 1 at rest (#3340), drawn cold under holdJobs (6 surface-build passes, 2.59 M verts against 1.36 M warm)",
      "made": "69c0898eafaf52d1be71afb4437fe0a4ccdde627"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "rat draws",
+      "rat verts",
+      "rat mpx",
+      "rat uni",
+      "rat passDraws.drawLines",
+      "pull uni"
+     ],
+     "why": "#3304 (#3472): a glide frame draws its own refined polylines (more vertices in rat, one extra lines draw now and then)",
+     "made": "e032de64d924eed35ca2625da50cbe542cc0883e"
     }
    ],
    "setup": [

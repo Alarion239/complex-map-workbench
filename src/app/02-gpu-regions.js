@@ -1169,7 +1169,7 @@
   // stays drawn through later motion (its samples are fixed in the source plane like the unrefined ones). A new line key (the
   // shape or clipWin changed) is refined at once in shapeGPU when it fits the frame (refineNow); only a
   // shape whose refinement does not fit draws the unrefined samples until this job swaps the refined ones in.
-  const lineJob = { token: 0, timer: 0, running: 0 };
+  const lineJob = { token: 0, timer: 0, running: 0, refined: () => {} };     // (refined: called as a run ends)
   const LINE_QUIET = 150, LINE_SLICE = 5;
   function scheduleLines() {
     clearTimeout(lineJob.timer);
@@ -1345,7 +1345,7 @@
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }
     } finally {
-      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); }
+      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); lineJob.refined(); }
     }
   }
 

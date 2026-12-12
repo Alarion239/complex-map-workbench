@@ -41,6 +41,9 @@
         scratchBytes = 0;
         reptAccs.clear(); ctxGen++;
         lands.clear(); lastLand = landS = null;
+        // (the Landscape's carried grids, the box's, the pole and far patches' and the copies': their textures are the
+        // lost context's, so the next carried frame makes them again)
+        landC = null; landPP.length = 0; landCopies.length = 0;
         // (the refinement's programs are warmed again one per frame, and its read-back buffer is gone)
         rfWarmAll = false; rfWarmT = -1e9; rfWarmTex = null; rdBuf = null;
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;

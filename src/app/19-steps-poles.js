@@ -415,6 +415,10 @@
     if (P.polished || (P.k > SV_POLE_K && (kind === 'frame' || !P.gen))) return;
     if (!P.gen) P.gen = svPoleGen(P);
     svPoleRun(P.gen, P.E, ms, kind, P);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedHold: a frame's own slice that leaves plane b's tracks with n steps or more opens its seed search)
+    if (svSeedHold && kind === 'frame' && P.b === svSeedHold.b && !P.src && P.k >= svSeedHold.n) svSeedHold.open = true;
+    // TEST-HOOK
     if (P.k > SV_POLE_K && !P.src && !P.span) svPoleLast.set(P.b, P);
     // (whole in a frame's slice with points left to refine: the idle job takes them, svPolesLeft)
     if (kind === 'frame' && P.k > SV_POLE_K && !P.polished) svPolesWatch();
@@ -439,12 +443,31 @@
     fr.partial = true;
     return poles;
   }
+  // the poles svPolesSeed gives a frame (under a test's seedDrop, those within its r of its point left out)
+  function svPolesNow(P, t) {
+    let out = svPolesSeed(P, t);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedDrop, __cmwSteps({ seedDrop }): the poles within r of re + i im left out; the tracks keep them)
+    if (svSeedDrop) out = out.filter((p) => CX.abs(CX.sub(p, C(svSeedDrop[0], svSeedDrop[1]))) > svSeedDrop[2]);
+    // TEST-HOOK
+    return out;
+  }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (a test's) [re, im, r]: a frame's seed search leaves out the poles within r of re + i im, and the tracks keep them;
+  // or null
+  let svSeedDrop = null;
+  // (a test's) { b, n, open }: plane b's glide's seed search waits until a frame's own slice has made n of its tracks'
+  // steps (open); or null
+  let svSeedHold = null;
+  // TEST-HOOK
+  // the tracks' seed step nearest t (a step of SV_POLE_K a glide, a multiple of SV_POLE_SEED)
+  const svSeedStep = (t) => Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t
   // (at most SV_POLE_K / SV_POLE_SEED + 1 searches a glide, those the whole tracks make anyway), SV_POLE_BUDGET ms of it
   // a frame, kept while t stays nearest it; until it is done, the last one done (none at first). Its frames' time is
   // counted in __svPathStats.poleSyncMs, its searches in poleSync, where a measurement sets that object
-  function svPolesNow(P, t) {
-    const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+  function svPolesSeed(P, t) {
+    const j = svSeedStep(t);
     if (P.found && P.found.j === j) return P.found.poles;
     // (the seed steps svPolesSrc made, each kept: a glide's ring sizes make them a twentieth after another)
     if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
@@ -453,14 +476,21 @@
       P.seek = { j, gen: (function* () { try { return yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { return []; } })() };
       if (ps) ps.poleSync = (ps.poleSync || 0) + 1;
     }
-    const r = svPoleRun(P.seek.gen, P.E, SV.poleFrameMs || SV_POLE_BUDGET, 'frame', null);
+    let ms = SV.poleFrameMs || SV_POLE_BUDGET, kind = 'frame';
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (svSeedHold, __cmwSteps({ seedHold: [b, n] }): plane b's glide's search waits until a frame's own slice has made
+    // n of its tracks' steps (svPoleMake; the idle job's steps open nothing), then ends in the first call after)
+    if (svSeedHold && P.b === svSeedHold.b && !P.src) { if (!svSeedHold.open) return P.found ? P.found.poles : []; ms = Infinity; kind = 'idle'; }
+    // TEST-HOOK
+    const r = svPoleRun(P.seek.gen, P.E, ms, kind, null);
     if (r.done) { P.found = { j, poles: r.value }; P.seek = null; }
     if (ps) ps.poleSyncMs = (ps.poleSyncMs || 0) + performance.now() - t0;
     return P.found ? P.found.poles : [];
   }
   // svHoldB: plane b when the left pane's last frame held the glide into b for its missing tracks (svLinkHold), else 0: each
-  // frame starts it at 0 (svDrawPlane), so a frame at rest, on the globe or of the classic core leaves no hold behind, and
-  // the idle job (svPolesAhead) sets it to 0, and asks for a frame, once plane b's tracks are whole
+  // frame starts it at 0 (svDrawPlane), so a frame at rest, on the globe or of the classic core leaves no hold behind;
+  // the idle job (svPolesAhead) asks for a frame at each step of plane b's tracks it makes, and sets it to 0 once they
+  // are whole
   let svHoldB = 0;
   // the tracks the held glide waits for (svHolds sets it with svHoldB; read only while svHoldB is its plane)
   let svHoldP = null;
@@ -617,6 +647,38 @@
   // span's key at u (svSheetKeySpanAt): the path the Plane's frame records, svStagedCurves pulls through, and the
   // Landscape's span key reads (svLandSpanKeyed)
   const svSpanWhole = (span, b, u) => invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h));
+  // Whether the key of the glide frame at place x on P's glide (into plane P.b), drawn while P's tracks are not whole
+  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would not be t's own -> the reason, or false:
+  // - 'none': no step of the tracks is made (no pole known);
+  // - 'seed': t is past the tracks made and the seed search of t's seed step was not done when the frame's paths took
+  //   their key. That key holds the tracks' last poles, made before t (the first step's at t 0), not t's, and the
+  //   tracks' choice below would agree with it;
+  // - 'point': the key's own choice of points (svSheetKeyAt with the tracks' poles at t, or at their last step made
+  //   before t) has one farther than a quarter of the key's rs from each point of the frame's key. The seed search's
+  //   grid can miss a pole a track has followed (at a quarter of the scale its cells are four times as wide).
+  // A frame keyed so is another picture
+  function svKeyShort(P, x) {
+    if (!P || P.k <= 0) return svKeyWhy('none', P, null);
+    // (the seed's state as the frame's paths found it: they take the key before this test, svHolds, so a search this
+    // test's own key would end leaves them keyed without it)
+    const t = x - P.b + 1, j = svSeedStep(t), seeded = !!(P.found && P.found.j === j) || !!(P.foundAt && P.foundAt.has(j));
+    if ((P.k - 1) / SV_POLE_K < t && !seeded) return svKeyWhy('seed', P, seeded);
+    const key = svSheetKeyAt(P.b, t), pick = svSheetKeyAt(P.b, t, 0, svPolesOn(P, null, Math.min(t, (P.k - 1) / SV_POLE_K), invPlan(0, P.b)));
+    return svKeyWhy(pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4)) && 'point', P, seeded);
+  }
+  // (svKeyShort's reason, kept for a test with the tracks' steps made and the seed's state it read, svKeyShortWhy) -> it
+  function svKeyWhy(why, P, seeded) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    svKeyShortWhy = { why, k: P ? P.k : 0, seeded };
+    // TEST-HOOK
+    return why;
+  }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // what svKeyShort gave last (__cmwSteps().keyShort): { why: 'none' | 'seed' | 'point' | false, k: the tracks' steps
+  // made, seeded: whether t's seed step's search was done as the frame's paths found it (null: no step made) }; null
+  // before any
+  let svKeyShortWhy = null;
+  // TEST-HOOK
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its
   // inverse paths h have a Newton member (the poles it needs are plane b's tracks') and neither these tracks nor plane b's
   // last whole ones (svSheetKeyAt) exist. A glide through entire maps alone has none to wait for (svGlideEntire). span:
@@ -633,10 +695,11 @@
     return P.k <= SV_POLE_K && !(L && L.sig === chainSig[b]) ? P : null;
   }
   // The idle job: every glide's pole tracks for the current windows, then the outer ring's sizes of the glides beside
-  // the plane and of the chain's other glides, nearest first, with their meshes, as far as the caches take them (svRingAhead, svRingNext),
-  // SV_POLE_BUDGET ms an idle moment at most, so a glide finds them made. One job at a time (svPoleJob, its token: a
-  // new one ends the one before); it reads its inputs (the chain, clipWin, the camera) afresh each slice, and
-  // svPolesWatch starts it again once they change after it ended
+  // the plane and of the chain's other glides, nearest first, with their meshes, as far as the caches take them
+  // (svRingAhead, svRingNext), and the outlines' glide polylines of the glides into and out of the plane
+  // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most, so a glide finds them made. One job at a time
+  // (svPoleJob, its token: a new one ends the one before); it reads its inputs (the chain, clipWin, the camera) afresh
+  // each slice, and svPolesWatch starts it again once they change after it ended
   let svPoleJob = 0, svPoleBusy = false;
   function svPolesAhead() {
     const tok = ++svPoleJob;
@@ -650,17 +713,19 @@
       try {
         while (left() > 0) {
           const P = svPolesLeft();
-          if (P) { svPoleMake(P, left(), 'idle'); if (P.k > SV_POLE_K && svHoldB === P.b) { svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left())) break;
+          // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
+          // far)
+          if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
+          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft()) { idle(next); return; }
+        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
     idle(next);
   }
-  // whether the idle job has work left: pole tracks, ring sizes, meshes or preimage grids still to make
-  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft());
+  // whether the idle job has work left: pole tracks, ring sizes, meshes, preimage grids or glide polylines to make
+  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
     if (!svPoleBusy && svIdleLeft()) svPolesAhead();

@@ -1,13 +1,15 @@
 'use strict';
 // The page-side counters of the glide tools (#2737, #2785), as scripts to install in the page:
 //   COUNT  GL call counters (window.__glc: draws, uniforms, uploads, readPixels, framebuffer binds, programs, ...; getParameter
-//          counts the reads that go to the GPU process, getParameterAll every read: see PAGE_SIDE_PARAMS), installed
+//          counts the reads that go to the GPU process, getParameterAll every read: see PAGE_SIDE_PARAMS; isEnabled,
+//          getProgramParameter and getShaderParameter are counted, not gated), installed
 //          before the perf suite's inject.js (whose sync readPixels they count too), and a sampler of the glide's place each
 //          frame on the page's own requestAnimationFrame (window.__sampStart, __sampStop). tools/glide_perf.js uses it.
 //   WORK   the work of each frame, counted, not timed (window.__gw): per frame, the WebGL draws, the vertices they draw
 //          (count x instances), the pixels their viewports cover (an upper bound on the fragments shaded), the draws that
 //          cover the whole drawing buffer, the uniform calls, the getParameter reads that go to the GPU process (gp: the
-//          names PAGE_SIDE_PARAMS lacks, but for GPU_DISJOINT_EXT); and per GPU-layer pass (each GLR.* entry point, drawInverse
+//          names PAGE_SIDE_PARAMS lacks, but for GPU_DISJOINT_EXT), the getError calls (err) and the checkFramebufferStatus
+//          calls (fbs), both synchronous calls to the GPU process; and per GPU-layer pass (each GLR.* entry point, drawInverse
 //          split as tools/glide_attrib.js splits it: .colour, .edge, .fill) its calls and the draws made inside it. A frame
 //          is the work between two of the page's animation frames; __gw.start(f) begins recording the frames for which f()
 //          is true (the glide is moving), __gw.stop() ends it and returns them; the frame in which f() turns false and
@@ -34,6 +36,10 @@ const PASS = `const passSkip = /^(ok|palette|hexRGB)$|Status$|State$|Frames$|Ord
 // blend, depth and cull state, TRANSFORM_FEEDBACK_ACTIVE, ...) is a synchronous call to the GPU process: 120-220 µs idle,
 // and up to 2.4 ms when it waits behind the frame's queued draws. COUNT's getParameter counts only those, except
 // GPU_DISJOINT_EXT; getParameterAll counts every read, so a storm of page-side reads still shows.
+// isEnabled is answered in the page as well, for every cap (BLEND, SCISSOR_TEST, DEPTH_TEST, CULL_FACE, STENCIL_TEST,
+// RASTERIZER_DISCARD, POLYGON_OFFSET_FILL, SAMPLE_COVERAGE, DITHER: 0-3 µs a call, idle or behind flushed draws, on
+// Chrome 153), so COUNT counts it and nothing gates it. getError and checkFramebufferStatus go to the GPU process
+// (70-150 µs and 23-163 µs), and WORK counts them per frame (err, fbs).
 const PAGE_SIDE_PARAMS = [
   'ARRAY_BUFFER_BINDING', 'ELEMENT_ARRAY_BUFFER_BINDING', 'COPY_READ_BUFFER_BINDING', 'COPY_WRITE_BUFFER_BINDING',
   'PIXEL_PACK_BUFFER_BINDING', 'PIXEL_UNPACK_BUFFER_BINDING', 'UNIFORM_BUFFER_BINDING', 'TRANSFORM_FEEDBACK_BUFFER_BINDING',
@@ -53,12 +59,12 @@ const COUNT = `(() => {
   const tick = (ts) => { const S = window.__samp; if (!S.on) return; try { S.list.push([ts, S.f ? S.f() : 0]); } catch (e) {} window.__rafOrig(tick); };
   window.__sampStart = (f) => { const S = window.__samp; S.f = f; S.list = []; if (!S.on) { S.on = true; window.__rafOrig(tick); } };
   window.__sampStop = () => { window.__samp.on = false; return window.__samp.list; };
-  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, getParameterAll: 0, disjointReads: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
+  const C = window.__glc = { readPixels: 0, getError: 0, getParameter: 0, getParameterAll: 0, disjointReads: 0, bufferData: 0, bufferSubData: 0, bufBytes: 0, texImage: 0, texSub: 0, texBytes: 0, uniform: 0, useProgram: 0, bindFramebuffer: 0, checkFramebufferStatus: 0, isEnabled: 0, getProgramParameter: 0, getShaderParameter: 0, draw: 0, clear: 0, fenceSync: 0, clientWait: 0, getQuery: 0, blit: 0, flush: 0, finish: 0 };
   const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype; if (!G) return;
   const w = (n, f) => { const o = G[n]; if (!o) return; G[n] = function () { try { f(arguments); } catch (e) {} return o.apply(this, arguments); }; };
   const pageSide = new Set(${JSON.stringify(PAGE_SIDE_PARAMS)}.map((n) => G[n]).filter((v) => v != null));
   w('getParameter', (a) => { C.getParameterAll++; if (a[0] === ${GPU_DISJOINT_EXT}) C.disjointReads++; else if (!pageSide.has(a[0])) C.getParameter++; });
-  for (const n of ['readPixels', 'getError', 'useProgram', 'bindFramebuffer', 'checkFramebufferStatus', 'clear', 'fenceSync', 'flush', 'finish']) w(n, () => C[n]++);
+  for (const n of ['readPixels', 'getError', 'useProgram', 'bindFramebuffer', 'checkFramebufferStatus', 'isEnabled', 'getProgramParameter', 'getShaderParameter', 'clear', 'fenceSync', 'flush', 'finish']) w(n, () => C[n]++);
   w('clientWaitSync', () => C.clientWait++); w('getQueryParameter', () => C.getQuery++); w('blitFramebuffer', () => C.blit++);
   w('bufferData', (a) => { C.bufferData++; C.bufBytes += a[1] && a[1].byteLength ? a[1].byteLength : (typeof a[1] === 'number' ? a[1] : 0); });
   w('bufferSubData', (a) => { C.bufferSubData++; C.bufBytes += a[2] && a[2].byteLength ? a[2].byteLength : 0; });
@@ -74,7 +80,7 @@ const WORK = `(() => {
   const G = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
   if (!G) return;
   const W = window.__gw = { on: false, f: null, frames: [], pass: null, why: false };
-  const blank = () => Object.assign({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, gp: 0, pass: {}, passDraws: {} }, W.why ? { why: [] } : {});
+  const blank = () => Object.assign({ draws: 0, verts: 0, px: 0, full: 0, uni: 0, gp: 0, err: 0, fbs: 0, pass: {}, passDraws: {} }, W.why ? { why: [] } : {});
   W.cur = blank();
   // (WHY: a mesh's or a box's number, the same object the same number for the page's life; a call's entry)
   const ids = new WeakMap();
@@ -105,6 +111,10 @@ const WORK = `(() => {
   const pageSide = new Set(${JSON.stringify(PAGE_SIDE_PARAMS)}.map((n) => G[n]).filter((v) => v != null));
   const gp = G.getParameter;
   G.getParameter = function (p) { if (W.on && p !== ${GPU_DISJOINT_EXT} && !pageSide.has(p)) W.cur.gp++; return gp.apply(this, arguments); };
+  for (const [n, k] of [['getError', 'err'], ['checkFramebufferStatus', 'fbs']]) {
+    const o = G[n]; if (!o) continue;
+    G[n] = function () { if (W.on) W.cur[k]++; return o.apply(this, arguments); };
+  }
   for (const n of Object.getOwnPropertyNames(G)) {
     if (!/^uniform/.test(n) || typeof G[n] !== 'function' || /Location|BlockBinding|Indices/.test(n)) continue;
     const o = G[n]; G[n] = function () { if (W.on) W.cur.uni++; return o.apply(this, arguments); };

@@ -18,6 +18,8 @@
 //   gp             getParameter reads per frame that go to the GPU process (a synchronous wait each; the names Chrome
 //                  answers in the page, tools/glide_kit.js's PAGE_SIDE_PARAMS, and the timer poll's GPU_DISJOINT_EXT,
 //                  read as often as timing results arrive, are not counted); an entry without it is 0
+//   err, fbs       getError and checkFramebufferStatus calls per frame (a synchronous call to the GPU process each); an
+//                  entry without them is 0
 //   pass.<name>    per GPU-layer pass (GLR.<name>, drawInverse split .colour .edge .fill): its calls per frame, and the
 //                  draws made inside it per frame (passDraws.<name>); a pass that makes no draw (a CPU step of the GL
 //                  layer, such as the warm bar's) is reported, not gated
@@ -55,9 +57,9 @@ const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
-// a steps-view scene's gated metrics besides uni, gp and the passes
+// a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
-const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, and each GLR pass\'s calls and draws per frame); it only goes down';
+const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, getError and checkFramebufferStatus calls, and each GLR pass\'s calls and draws per frame); it only goes down';
 
 // the means' rounding: PLACES decimals, so one count more in a scene of up to 10,000 frames still shows (1/144 per frame
 // is 0.0069); an entry made before places were recorded has 2
@@ -72,7 +74,7 @@ const knownRenderer = (r) => typeof r === 'string' && r.trim() !== '' && r.trim(
 function summarize(frames) {
   const n = frames.length, mean = (f) => (n ? round(frames.reduce((s, x) => s + f(x), 0) / n) : 0);
   const names = (k) => [...new Set(frames.flatMap((x) => Object.keys(x[k])))].sort();
-  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), gp: mean((x) => x.gp || 0), pass: {}, passDraws: {} };
+  const m = { frames: n, draws: mean((x) => x.draws), draws50: median(frames.map((x) => x.draws)), verts: mean((x) => x.verts), mpx: mean((x) => x.px / 1e6), full: mean((x) => x.full), uni: mean((x) => x.uni), gp: mean((x) => x.gp || 0), err: mean((x) => x.err || 0), fbs: mean((x) => x.fbs || 0), pass: {}, passDraws: {} };
   for (const k of names('pass')) m.pass[k] = mean((x) => x.pass[k] || 0);
   for (const k of names('passDraws')) m.passDraws[k] = mean((x) => x.passDraws[k] || 0);
   return m;
@@ -117,7 +119,7 @@ function prepLog(frames) {
 
 // a scene's gated metrics (a pass: when it makes a draw)
 function keysOf(m) {
-  return [...METRICS, 'uni', 'gp', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
+  return [...METRICS, 'uni', 'gp', 'err', 'fbs', ...Object.keys(m.pass).filter((k) => m.passDraws[k] > 0).map((k) => `pass.${k}`), ...Object.keys(m.passDraws).map((k) => `passDraws.${k}`)];
 }
 const valueOf = (m, key) => { if (!m) return undefined; const [a, b] = key.split(/\.(.*)/s); return b !== undefined ? (m[a] || {})[b] : m[a]; };
 const setValue = (m, key, v) => { const [a, b] = key.split(/\.(.*)/s); if (b === undefined) m[a] = v; else { m[a] = m[a] || {}; if (v) m[a][b] = v; else delete m[a][b]; } };
@@ -258,7 +260,7 @@ async function measure(o) {
         res.scenes[key] = summarize(frames);
         if (o.prepLog) o.prepLog[key] = prepLog(frames);
         const m = res.scenes[key];
-        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}, GPU-process reads ${m.gp}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+        console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}, GPU-process reads ${m.gp}, getError ${m.err}, checkFramebufferStatus ${m.fbs}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {
         res.scenes[key] = { error: String(e).slice(0, 300) };
         console.log(`${key}: ERROR ${String(e).slice(0, 300)}`);

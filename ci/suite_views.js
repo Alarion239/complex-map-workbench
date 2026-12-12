@@ -89,6 +89,7 @@ const VIEWS = {
   'steps_gate_all_cmd.js': steps(),
   'steps_land_warm_cmd.js': steps(),
   'steps_judge_rational_cmd.js': steps(),
+  'steps_judge_later_cmd.js': steps({ pin: true }),
   'steps_glide_closed_cmd.js': steps(),
   'steps_ahead_cmd.js': steps(),
   'steps_stack_ahead_cmd.js': steps(),
@@ -104,12 +105,14 @@ const VIEWS = {
   'steps_idle_forced_cmd.js': steps(),
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
+  'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
   'steps_negpow_complex_cmd.js': steps({ pin: true }),
   'steps_land_glide_sheets_cmd.js': steps(),
   'steps_land_glide_warm_cmd.js': steps(),
   'steps_land_glide_warm_rest_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
+  'steps_land_still_redraw_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
@@ -135,6 +138,7 @@ const VIEWS = {
   'steps_land_reach_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_sheet_win_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_copy_coarse_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_land_restore_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_land_glide_span_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
@@ -175,6 +179,7 @@ const VIEWS = {
   'sum_runout_cmd.js': steps(),
   'sum_terms_cmd.js': steps(),
   'steps_glide_linkhold_cmd.js': steps(),
+  'steps_glide_trackhold_cmd.js': steps(),
   'steps_linkhold_chain_cmd.js': steps(),
   'steps_sm_standin_cmd.js': steps(),
   'steps_pullback_speck_cmd.js': steps({ pin: true }),
@@ -190,6 +195,7 @@ const VIEWS = {
   'steps_glide_hatch_cmd.js': steps({ pin: true }),
   'steps_glide_rest_paint_cmd.js': steps({ pin: true }),
   'steps_glide_outline_cmd.js': steps({ pin: true }),
+  'steps_glide_lines_cmd.js': steps({ pin: true }),
   'steps_glide_open_dash_cmd.js': steps({ pin: true }),
   'steps_glide_blend_cmd.js': steps({ pin: true }),
   'steps_glide_speck_cmd.js': steps({ pin: true }),
@@ -304,6 +310,7 @@ const VIEWS = {
   'steps_glide_one_walk_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)

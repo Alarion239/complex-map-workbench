@@ -145,8 +145,10 @@
   // let go within 1/8 of a plane snaps onto it, svLetGo)
   const svHandTo = () => (SV.anim ? SV.anim.to : SV.play ? SV.play.to : Math.round(SV.g.target));
   // the left pane's frame drawn by draw() (renderLeft's svDrawPlane), with the carried picture faded over it when the frame
-  // is on the plane a carried glide frame was going to
+  // is on the plane a carried glide frame was going to. A frame drawn off the screen (an export, renderOff; a visit,
+  // SV.offscreen) is drawn alone: the fade and its state are the screen's
   function svHandOver(pane, draw) {
+    if (offRender || SV.offscreen) { draw(); return; }
     const now = performance.now(), onPlane = Math.abs(SV.g.x - Math.round(SV.g.x)) <= SV_REST_U;
     if (svHandOff !== null && onPlane && Math.round(SV.g.x) === svHandOff) {
       svHandCv = svCanvas(svHandCv, pane);
