@@ -905,7 +905,10 @@
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
     // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); cull: the
     // copies' cull, 'read' or 'off' in place of 'flag' (06-carry-cull.js); copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for
-    // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd) }
+    // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0
+    // for their full grid over COPY_FAINT_ALPHA; copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing
+    // the channels of id k % 7 + 1 (bit 0 red, 1 green, 2 blue) where it is the nearest copy, so that a frame shows which
+    // copy covers each pixel and none of their colour (steps_land_copy_coarse_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1144,28 +1147,32 @@
         // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
         // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
         // opaque, a layer like the others, which the layers already let show through
-        info.copies = 0; info.copyFaint = false; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
+        info.copies = 0; info.copyFaint = false; info.copyCoarse = false; info.copyN = null; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
         const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
         const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
         // (copy i's band and grids, with its combo's chain the GPU holds; part: the passes its first making runs, copyHeights;
-        // faint: its box's grid at half its points a side, COPY_FAINT_ALPHA)
-        const copyGrids = (cp, i, part = 3, faint = false) => {
+        // coarse: its box's grid at half its points a side, under COPY_COARSE_ALPHA)
+        const copyGrids = (cp, i, part = 3, coarse = false) => {
           if (!carryReady(st.carry.map)) return null;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return null;
-          const n = band ? SEAM_N : faint ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
           return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
         };
-        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; faint: as copyGrids'; a copy's heights and its
-        // patches' are made once a frame, copyH)
-        const drawCopy = (cp, i, pass, K = kit, faint = false) => cp.draw(() => {
-          const g = copyGrids(cp, i, 3, faint);
+        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: as copyGrids'. A copy's heights and its
+        // patches' are made once a frame, copyH, by the cull or the first pass that draws it, on the grid the copy is drawn
+        // on: its depth pass and its colour pass are both given coarse, or the colour pass would draw the depth pass's
+        // grid, and a pass given another grid would test its depth against a different surface; info.copyN: the grid
+        // each fading pass drew, for the tests)
+        const drawCopy = (cp, i, pass, K = kit, coarse = false) => cp.draw(() => {
+          const g = copyGrids(cp, i, 3, coarse);
           if (!g) return;
           const { band, n, h } = g;
           K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(K.P, 'uN', h.o.N);
+          if (info.copyN && pass !== 'opaque') info.copyN[pass].push(h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
           const cells = () => { if (!h.o.culled) { u1i(K.P, 'uCullAt', h.o.cullAt || 0); gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1)); } };
           const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
@@ -1185,11 +1192,13 @@
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
         // (the fading copies, at copyAlphaMin or more and under 1; faint: every one under COPY_FAINT_ALPHA, drawn without
-        // the depth pass and on the coarser grid)
+        // the depth pass and on the coarser grid; coarse: every one under COPY_COARSE_ALPHA, or faint, both its passes on
+        // the coarser grid)
         const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
-        const faint = fading.length > 0 && fading.every(([cp]) => alphaOf(cp) < (dbg.copyFaintAlpha != null ? dbg.copyFaintAlpha : COPY_FAINT_ALPHA));
+        const under = (a, d) => fading.length > 0 && fading.every(([cp]) => alphaOf(cp) < (d != null ? d : a));
+        const faint = under(COPY_FAINT_ALPHA, dbg.copyFaintAlpha), coarse = faint || under(COPY_COARSE_ALPHA, dbg.copyCoarseAlpha);
         // (the cull tests the copies drawn: those at copyAlphaMin or more, on the grids they are drawn on)
-        if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, (cp) => (alphaOf(cp) >= aMin ? alphaOf(cp) : 0), (cp, i, part) => copyGrids(cp, i, part, faint && alphaOf(cp) < 1), [box.x0, box.y0, BW, BH], aspect); }
+        if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, (cp) => (alphaOf(cp) >= aMin ? alphaOf(cp) : 0), (cp, i, part) => copyGrids(cp, i, part, coarse && alphaOf(cp) < 1), [box.x0, box.y0, BW, BH], aspect); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
@@ -1198,19 +1207,23 @@
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
-        // with, or 'none', and info.copyFaint, for the tests)
+        // with, or 'none', info.copyFaint and info.copyCoarse, for the tests)
         info.copyDepth = null;
         if (fading.length) {
           const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
           info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
-          info.copyFaint = faint;
+          info.copyFaint = faint; info.copyCoarse = coarse; info.copyN = { depth: [], colour: [] };
           fadeCopies = () => {
-            if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz);
+            if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz, coarse);
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
             gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            for (const [cp, i] of fading) drawCopy(cp, i, 'colour', kit, faint);
+            fading.forEach(([cp, i], k) => {
+              if (dbg.copyFlat) { const id = (k % 7) + 1; gl.blendFunc(gl.ZERO, gl.ZERO); colorMask(id & 1, id & 2, id & 4, false); }
+              drawCopy(cp, i, 'colour', kit, coarse);
+            });
+            if (dbg.copyFlat) colorMask(...lay.cm);
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
           };
         }
