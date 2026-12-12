@@ -5,8 +5,9 @@
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
 // renderer to the other renderers' entries the same way, and with --why makes an entry over another clock, reps or
-// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp) are,
-// an entry without them at 0; prepLog lists the frames whose carried-colour layers change, and how.
+// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp), and
+// the getError (err) and checkFramebufferStatus (fbs) calls are, an entry without them at 0; prepLog lists the frames
+// whose carried-colour layers change, and how.
 // (standards-ok: no classic-scene rows: the ratchet's
 // scenes are the steps view's, with no draws-only gating, #999)
 // Run: node test/t_glide_ratchet.js
@@ -60,6 +61,12 @@ ok('summarize: the GPU-process reads per frame (gp), 0 in a frame that records n
 const noGp = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ gp, ...m }) => m)(pull()), poly } } } };
 ok('an entry without gp: a result with no GPU-process read passes, one read in 100 frames fails', !G.compare(noGp, res({ pull: pull(), poly })).rises.length && G.compare(noGp, res({ pull: pull({ gp: 0.01 }), poly })).rises.some((x) => x.key === 'gp' && x.was === 0));
 ok('update stores gp in an entry that had none', G.apply(noGp, res({ pull: pull(), poly })).next.renderers[R].scenes.pull.gp === 0);
+ok('summarize: getError (err) and checkFramebufferStatus (fbs) calls per frame, 0 in a frame that records none', (({ err, fbs }) => err === 0.5 && fbs === 1)(G.summarize([fr(1, { err: 1, fbs: 2 }), fr(1)])));
+// (the checked-in entries have no err or fbs either: they read as 0)
+const noSync = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ err, fbs, ...m }) => m)(pull()), poly } } } };
+ok('an entry without err and fbs: a result with neither passes, one call of either in 100 frames fails on its own key', !G.compare(noSync, res({ pull: pull(), poly })).rises.length
+  && ['err', 'fbs'].every((k) => G.compare(noSync, res({ pull: pull({ [k]: 0.01 }), poly })).rises.map((x) => x.key).join() === k));
+ok('update stores err and fbs in an entry that had none', (({ err, fbs }) => err === 0 && fbs === 0)(G.apply(noSync, res({ pull: pull(), poly })).next.renderers[R].scenes.pull));
 ok('another frame count fails (the fixed clock did not hold), up or down', C(res({ pull: pull({ frames: 3 }), poly })).rises.some((x) => x.key === 'frames') && C(res({ pull: pull({ frames: 1 }), poly })).rises.some((x) => x.key === 'frames'));
 const cl = C(res({ pull: pull({ draws: 9, pass: {} , passDraws: {} }), poly }));
 ok('less work passes and is reported to lower, a pass gone included', !cl.rises.length && cl.lowered.some((x) => x.key === 'draws') && cl.lowered.some((x) => x.key === 'pass.drawLines'), cl);

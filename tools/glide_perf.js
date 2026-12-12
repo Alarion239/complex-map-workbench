@@ -58,8 +58,9 @@
 //                            counts in cpu, so read their sum as the frame's cost and gpu as what was left at its end
 //   gl/frame                 draws, uniform calls, buffer and texture uploads (KB), readPixels (the sync's included), getError,
 //                            getParameter (the reads that go to the GPU process / every read: tools/glide_kit.js's
-//                            PAGE_SIDE_PARAMS; dj: the timer poll's GPU_DISJOINT_EXT reads), framebuffer binds, programs
-//                            used, fence waits, per frame
+//                            PAGE_SIDE_PARAMS; dj: the timer poll's GPU_DISJOINT_EXT reads), checkFramebufferStatus,
+//                            isEnabled (answered in the page), getProgramParameter and getShaderParameter, framebuffer
+//                            binds, programs used, fence waits, per frame
 // Scenes (each a saved page, opened in the steps view):
 //   poly   z², then z + 0.2·z̄ (no inverse plan: carried meshes), a disc         rat    (z² − 1)/(z² + 1), a disc
 //   def    the default example (strip -> exp -> Möbius), Everywhere            defin  the same, Inside regions
@@ -259,7 +260,7 @@ async function main() {
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
-        console.log(`${LABEL} ${key}${scale === 1 ? '' : ` x${scale}`}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
+        console.log(`${LABEL} ${key}${scale === 1 ? '' : ` x${scale}`}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} isEn ${glPer.isEnabled} pp ${glPer.getProgramParameter} sp ${glPer.getShaderParameter} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
       } catch (e) {
         out[key] = { error: String(e).slice(0, 300) };
         console.log(`${LABEL} ${key}: ERROR ${String(e).slice(0, 300)}`);
