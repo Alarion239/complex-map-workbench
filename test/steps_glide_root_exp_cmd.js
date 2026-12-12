@@ -6,8 +6,9 @@
 // - held at each x of HELD_X on the exp glide (u = x - 1; 0.05 is a small t, where the family's step 2π/t is long): the
 //   frame is the inverse pass's, and held_frames' judge passes against plane z's parked frame, WIDE times wider (the
 //   colour of each pixel's front point by Newton's method on H_u, the front one by the glide's own sheet key);
-// - the refusals kept: √z then sin (sin's family runs along the reals, across the half-plane's boundary) and ∛z then exp
-//   (a wedge holds no far member) still draw the carried meshes, with inverse.js's reason.
+// - the refusal kept: ∛z then sin (two of ∛'s sectors have a side along sin's family step, the reals: neither
+//   halfCover's half-plane nor InvPatterns.sectorSpec's sectors) still draws the carried meshes, with inverse.js's
+//   reason. √z then sin and ∛z then exp take sectorSpec's walk (steps_glide_root_sector_cmd.js).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -58,7 +59,7 @@ for (const x of HELD_X) {
 }
 
 // ---- the refusals kept ----
-for (const [name, steps] of [['√z then sin', [ROOT(2), S('sin')]], ['∛z then exp', [ROOT(3), S('exp')]]]) {
+for (const [name, steps] of [['∛z then sin', [ROOT(3), S('sin')]]]) {
   await open(steps, 'rref');
   { const h = await hold(1.5); ok(`${name}: the thread is held`, h.ok, h); }
   const g = info[name] = await ev(rec);

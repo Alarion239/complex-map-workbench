@@ -667,7 +667,7 @@ float net(vec2 g, vec2 gw) { return max(iso(g.x, gw.x, 1.0), iso(g.y, gw.y, 1.0)
   vec3 col = c0;
 `,
   };
-  // pre-mapped triangles (SphereMesh, SPEC 8.7, P5): the pattern coordinates arrive interpolated from the CPU mesh:
+  // pre-mapped triangles (SphereMesh, SPEC 8.7): the pattern coordinates arrive interpolated from the CPU mesh:
   // vG = (z - Q_t) / cell (reduced per triangle by multiples of 10 cells), vP = (ln |z|, arg z) * 16 / tau (arg
   // unwrapped per triangle; the mesh keeps both within 0.5 px of the true ones) or, for graph paper (4) and for the
   // triangles about z = 0 whose polar coordinates cannot stand for z (vCart, SphereMesh's cart), the source point
@@ -758,9 +758,9 @@ vec2 preInv(vec2 u) { float q = dot(u, u); return q > 1e-30 ? vec2(u.x, -u.y) / 
   // untouched): (1) the polar checker's near-origin fade to c0 is skipped where Lambda = log z is exact (lamP): there
   // the log-polar cells are resolved for any |z| and the moire fade averages what is below a pixel, so the sheets of
   // z^i near 0 keep their cells (with the fade, the second sheet in D order swapped between a faded near-0 sheet and a
-  // far one: seams along rays and light cells pulled toward c0 at every alpha < 1, P2 review); (2) the checker filter is
+  // far one: seams along rays and light cells pulled toward c0 at every alpha < 1); (2) the checker filter is
   // ixChecker: clamped to [0, 1] with its width floored at the float32 resolution of the cell coordinates (deep zooms:
-  // differences of fract() at rounding level overshot past c0 / c1, then collapsed to the average, P2 review).
+  // differences of fract() at rounding level overshot past c0 / c1, then collapsed to the average).
   const PAT_POLAR_FADE = '    col = mix(c0, col, clamp(0.5 + (rc - 1.0) / max(fgr * 12.0, 1e-9), 0.0, 1.0));\n';
   // (3) the spherical checker reads (ln rho, theta) from the walk's own block (sl8, slw8), not from the anchored gp
   const PATTERN_SRC = (mode) => PAT_PRE[mode] + (mode === 'analytic'
@@ -793,7 +793,7 @@ ${sphere ? glsl`
   o = vec4(col * a, a);
 }
 `;
-  // ---- pre-mapped triangles (SPEC 8.7, P5): SphereMesh's leaves, mapped on the CPU, drawn far to near ----
+  // ---- pre-mapped triangles (SPEC 8.7): SphereMesh's leaves, mapped on the CPU, drawn far to near ----
   // aPos = w - w0 (flat; uRel = view centre - w0, a float64 difference) or the conjugate lift of w (globe); aAttr the
   // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern); aCart 1 where the
   // triangle's vP is its source point itself, not its polar coordinates (SphereMesh's cart: about z = 0), 2 where it is
@@ -1158,8 +1158,8 @@ ${variant === 'S' ? `
   // dot drawn by the segment's first piece (where a map compresses a curve into a point, thousands of them would stack
   // on a few pixels). Sub-pixel pieces of any other segment are drawn and meet in mitred joins: a compressed run is
   // continuous and covers each pixel once. Culling every sub-pixel piece after a segment's first left only each
-  // segment's first piece where a whole segment spans a few pixels in sub-pixel pieces: a string of separate dots
-  // (P3 review); thinning the run to one capped piece per quarter-pixel cell closed it, but its capsules overlapped
+  // segment's first piece where a whole segment spans a few pixels in sub-pixel pieces: a string of separate dots;
+  // thinning the run to one capped piece per quarter-pixel cell closed it, but its capsules overlapped
   // (each pixel under several: the stroke's anti-aliased edge saturated, a 1.5 px stroke drew 2 px solid)
 ${variant === 'F' ? `  if (len < 0.25 * uDpr && aTpl.x > 0.0) {
     good = false;
@@ -1490,7 +1490,7 @@ bool cauchyVal(vec2 z, vec2 zr, int wn, vec2 sw, out vec2 w) {
   w = vec2(0.0);
   bool inside = wn != 0;
   vec2 pp = vec2(0.0);
-  for (int k = 0; k < max(16, uNoUnroll); k++) {   // (a bound no compiler can know: FXC links a loop, not 16 copies, #72)
+  for (int k = 0; k < max(16, uNoUnroll); k++) {   // (a bound no compiler can know: FXC links a loop, not 16 copies)
     if (k >= uPoleN) break;
     vec4 P = uPole[k];
     vec2 d = zr - P.xy;

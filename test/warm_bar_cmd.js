@@ -35,6 +35,9 @@ const SHIM = `(() => {
 const SAMPLER = `(() => {
   window.__ws = [];
   const t0 = performance.now();
+  // (the page's long tasks, [start, duration] ms on the samples' clock: what a gap between samples is excused by)
+  window.__lt = [];
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lt.push([Math.round(e.startTime - t0), Math.round(e.duration)]); }).observe({ entryTypes: ['longtask'] }); } catch (e) { /* no long tasks */ }
   setInterval(() => {
     const el = document.getElementById('warmBar');
     let w = null;
@@ -81,6 +84,13 @@ const doneA = await waitFinished(280000);
 // sample, or the hiding is missing from the record and A's 'gone within a second' reads tGone null)
 for (let i = 0; doneA && i < 40 && (await ev('(() => { const s = window.__ws[window.__ws.length - 1]; return !!s && s.vis; })()')); i++) await sleep(50);
 const secs = Math.round((Date.now() - tA) / 100) / 10;
+// (the bar is gone at 100 %, but the warm-up goes on for a moment with programs outside its lists, each counted in
+// total and pending (21 of 22) until it links, in bursts under the bar's 300 ms delay: the count ends at phase 'done',
+// where the last sample is read. info.A.bursts of the info.A.late samples after the bar went show a program pending
+// (about a third), so a read taken when the bar hid fails then)
+let ended = false;
+for (let i = 0; doneA && i < 600 && !ended; i++) { const q = await ev('(window.__cmwWarm && __cmwWarm()) || null'); ended = !!q && q.phase === 'done' && q.pending === 0; if (!ended) await sleep(100); }
+for (let i = 0; ended && i < 40 && (await ev('(() => { const s = window.__ws[window.__ws.length - 1]; return !!s && !!s.w && s.w.phase !== "done"; })()')); i++) await sleep(50);
 const SA = await ev('window.__ws');
 const wsw = SA.filter((x) => x.w);
 // (within a round: from the bar showing to its hiding; a later piece of work starts a new one)
@@ -91,24 +101,57 @@ const mono = (a) => a.every((v, i) => !i || v >= a[i - 1] - 1e-9);
 const nowv = [].concat(...rounds.map((r) => r.map((x) => +x.now)));
 const totals = wsw.map((x) => x.w.total), maxTotal = Math.max(...totals);
 const lastS = wsw[wsw.length - 1].w;
-info.A = { secs, samples: SA.length, firstVisible: (SA.find((x) => x.vis) || {}).t, maxTotal, last: lastS, bar: during };
+// (the samples after the bar first went, and how many of them show a program pending)
+const gone = SA.findIndex((x, i) => i > 0 && !x.vis && SA[i - 1].vis), late = gone < 0 ? [] : SA.slice(gone).filter((x) => x.w);
+info.A = { secs, ended, late: late.length, bursts: late.filter((x) => x.w.pending > 0).length, samples: SA.length, firstVisible: (SA.find((x) => x.vis) || {}).t, maxTotal, last: lastS, bar: during };
 ok('A the warm-up finishes: every counted program is linked and the bar is gone', doneA, info.A);
+ok("A the warm-up ends: its phase reads done with nothing pending, within 60 s of the bar going", ended, info.A);
 ok('A the fill never goes back (the count may grow, the bar holds)', rounds.every((r) => mono(r.map((x) => x.w.frac)) && mono(r.map((x) => +x.now))), { rounds: rounds.length, lens: rounds.map((r) => r.length) });
 ok('A done never exceeds total, the fill never exceeds 100', wsw.every((x) => x.w.done <= x.w.total) && fr.every((v) => v >= 0 && v <= 1) && nowv.every((v) => v >= 0 && v <= 100), null);
 ok('A the count ends full: the groups add up to the total and every one is linked', lastS.done === lastS.total && lastS.pending === 0 && Object.values(lastS.groups).every((g) => g.done === g.total) && Object.values(lastS.groups).reduce((a, g) => a + g.total, 0) === lastS.total, lastS);
 // (the 2D list: the six static programs of the 2D views' first frame and the colour plot's stand-in, colorStandIn, which a
 // first chain's coloured plane draws while that chain's programs link)
-ok('A the groups: the 2D list is 7, the globes 5 more (mark is shared; the phase globe\'s stand-in is one), the Landscape its five static ones (landS and floorS, the Landscape\'s stand-in, and landCarryNrm and landCarryS, the carried surface\'s normals and its stand-in, are four) and two chain programs', lastS.groups['2d'].total === 7 && lastS.groups.globe.total === 5 && lastS.groups.land.total === 7, lastS.groups);
+ok('A the groups: the 2D list is 7, the globes 5 more (mark is shared; the phase globe\'s stand-in is one), the Landscape its six static ones (landS and floorS, the Landscape\'s stand-in, and landCarryNrm, landCarryS and landCarryZ, the carried surface\'s normals, its stand-in and its depth alone, are five) and two chain programs', lastS.groups['2d'].total === 7 && lastS.groups.globe.total === 5 && lastS.groups.land.total === 8, lastS.groups);
 // the bar's box: 3 px across the top, fixed, no input, the first row of the top bar where it is without it
 ok('A the bar is 3 px, fixed at the top, as wide as the window, takes no input', !!during && during.top === 0 && during.h === 3 && during.w === during.iw && during.pos === 'fixed' && during.pe === 'none' && !during.hit, during);
 ok('A it is a progressbar with a range', !!during && during.role === 'progressbar' && during.min === '0' && during.max === '100', during);
 const after = await boxes();
 ok('A the top bar does not move while the bar shows', JSON.stringify(during.top1) === JSON.stringify(after.top1), { during: during.top1, after: after.top1 });
 // the bar went within a second of the last program landing
-let tFull = null, tGone = null;
-for (const x of SA) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
-info.A_hide = { tFull, tGone };
-ok('A the bar is gone 400 ms after the work is done (within a second)', tFull != null && tGone != null && tGone - tFull < 1400, info.A_hide);
+// the bar goes 400 ms (the rule's hold, a timer) after the work is done: work is a sample whose count is short or has
+// a program pending, which the warm-up still brings after the count first reads full, in bursts. The lag is counted
+// from the last such sample to the sample that shows the bar gone, less the time of the page's long tasks (the
+// PerformanceObserver's) that fall in a gap between two samples over STALL_MS: the page's thread held, in which no
+// timer fires, so the bar's hold cannot end. The rest of such a gap is unexplained and goes into info; where the long
+// tasks excused add up to more than STALL_MAX the row is inconclusive and fails, so a page that stalls for seconds
+// does not pass
+const HIDE_MAX = 1400, STALL_MS = 200, STALL_MAX = 2 * HIDE_MAX;
+const hideLag = (S, LT) => {
+  let tFull = null, tGone = null;
+  for (const x of S) { if (!x.w) continue; if (tFull == null && x.w.total > 0 && x.w.done >= x.w.total && x.w.pending === 0 && x.vis) tFull = x.t; if (tFull != null && tGone == null && !x.vis) tGone = x.t; }
+  if (tFull == null || tGone == null) return { tFull, tGone, lag: null };
+  const W = S.filter((x) => x.w && x.t >= tFull && x.t <= tGone);
+  let tWork = tFull;
+  for (const x of W) if (x.w.pending > 0 || x.w.done < x.w.total) tWork = x.t;
+  const covered = (a, b) => LT.reduce((n, [t, d]) => n + Math.max(0, Math.min(b, t + d) - Math.max(a, t)), 0);
+  let stall = 0, unexplained = 0;
+  for (let i = 1; i < W.length; i++) {
+    if (W[i].t < tWork || W[i].t - W[i - 1].t <= STALL_MS) continue;
+    const a = Math.max(W[i - 1].t, tWork), b = W[i].t, c = Math.min(b - a, covered(a, b));
+    stall += c; unexplained += b - a - c;
+  }
+  return { tFull, tGone, tWork, stall, unexplained, inconclusive: stall > STALL_MAX, lag: tGone - tWork - stall };
+};
+const LT = await ev('window.__lt || []');
+info.A_hide = hideLag(SA, LT);
+ok('A the bar is gone 400 ms after the work is done (within a second)', info.A_hide.lag != null && info.A_hide.lag < HIDE_MAX && !info.A_hide.inconclusive, info.A_hide);
+// (the row's measure on samples made up, so it is seen to tell a bar that hides late from a page held by a long task:
+// samples every 40 ms, work at 120 ms, full from 160 ms, a gap of 900 ms in them from 1000 ms)
+const made = (goneAt, gapAt, gapMs) => { const S = []; let t = 0; while (t <= goneAt + 40) { S.push({ t, vis: t < goneAt, w: t === 120 ? { total: 21, done: 20, pending: 1 } : { total: 21, done: 21, pending: 0 } }); t += t === gapAt ? gapMs : 40; } return S; };
+const lateBar = hideLag(made(2000, -1, 0), []), heldByTask = hideLag(made(2000, 1000, 900), [[1000, 900]]);
+const gapOnly = hideLag(made(2000, 1000, 900), []), manyTasks = hideLag(made(4000, 1000, 2900), [[1000, 2900]]);
+ok('A the bar hiding 1.8 s after the work is told from the page held by a long task (the row\'s measure on samples made up)', lateBar.lag >= HIDE_MAX && heldByTask.lag < HIDE_MAX && !heldByTask.inconclusive, { lateBar, heldByTask });
+ok('A a gap in the samples no long task covers is not excused, and a page held for seconds is inconclusive (samples made up)', gapOnly.lag >= HIDE_MAX && gapOnly.unexplained > 0 && manyTasks.inconclusive, { gapOnly, manyTasks });
 ok('A its label and value are words, in English', SA.some((x) => x.vis && x.label === 'Preparing the page' && /^Preparing \d+ of \d+ shaders, first time only$/.test(x.text || '')), SA.find((x) => x.vis));
 ok('A its sweep (unknown total) is shown only while the chain is not yet listed', SA.filter((x) => x.vis && x.indet).every((x) => x.w && x.w.phase === 'first'), null);
 let ea = errs(await logs());

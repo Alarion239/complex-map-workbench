@@ -8,6 +8,11 @@
 // The meshes of a sheet's copy draw a pixel along the lip it shares with the chain as it is with a wrong colour (its source
 // point is read past the lip's chord) in front of the strip's right one, which the layers composite at the opacity; the copy's
 // meshes leave those pixels to the strip, as the chain's own do (svStripLip).
+// The strips' quads (src/gl/03-carry-strip.js) meet along edges set off by one miter normal a joint, which leaves no
+// hairline or wedge between them for turns of the lip's image up to TURN_MAX degrees (151° for the limit 4). The tested
+// scenes' lips are straight rays (turn 0): the largest turn between consecutive segments, by the strips' own segments, on
+// every sheet and both lips, is read and held to TURN_MAX so that a scene whose lips turn faster has the miter limit
+// reconsidered.
 // Controls: the same count without the strips (__cmwSteps({ strip: 0 })) is over CONTROL_MIN on the logarithm at the desk's
 // zoom, so the count sees what the strips leave to the meshes.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -21,10 +26,22 @@ const names = exampleNames();
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 // (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
-// (SPECK_MAX_PHONE: the one pixel the logarithm's phone view keeps at ×1, (106, 319): the copy's strip puts no fragment there
-// and the copy's meshes yield it, so it shows a farther sheet. The allowance is for that view alone, until #3266 sets it to 0;
-// the other views allow none)
-const SPECK_MAX = 0, SPECK_MAX_PHONE = 1;
+// (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
+// radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
+// half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
+// src/app/19-steps-strip.js. TURN_MAX is the turn the miter's limit reaches: 2 acos(1 / STRIP_MITER_MAX) degrees)
+const read = (file, re, what) => {
+  const m = re.exec(fs.readFileSync(path.join(DIR, '..', '..', 'src', file), 'utf8'));
+  if (!m) throw new Error(`${what} is not in src/${file}`);
+  return JSON.parse(m[1]);
+};
+const STRIP_MITER_MAX = read('gl/03-carry-strip.js', /STRIP_MITER_MAX = ([\d.]+),/, 'STRIP_MITER_MAX');
+const STRIP_OFF = read('gl/03-carry-strip.js', /STRIP_OFF = ([\d.e-]+);/, 'STRIP_OFF');
+const STRIP_N = read('app/19-steps-strip.js', /SV_STRIP_N = (\d+)/, 'SV_STRIP_N');
+const STRIP_R = read('app/19-steps-strip.js', /SV_STRIP_R = (\[[^\]]+\])/, 'SV_STRIP_R');
+const STRIP_LIM = read('app/19-steps-strip.js', /SV_STRIP_LIM = ([\d.]+)/, 'SV_STRIP_LIM');
+const TURN_MAX = 2 * Math.acos(1 / STRIP_MITER_MAX) * 180 / Math.PI;
+const SPECK_MAX = 0;
 const SCENES = [
   { name: 'Logarithm of an annulus', example: 'Logarithm of an annulus', cut: 180, phone: true },
   { name: 'Square root and its sheets', example: 'Square root and its sheets', cut: 180, phone: false },
@@ -81,6 +98,35 @@ const SPECKS = `(() => {
   }
   return { n, at };
 })()`;
+// the largest turn between two consecutive segments of a lip's image, in degrees, over the sheets the frame draws and both lips,
+// the segments the strips draw (finite and over a pixel's length 0, up to STRIP_LIM of the pane's larger side)
+const TURNS = (c) => `(() => {
+  const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, win = __cmwSteps().win;
+  const th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b, lim = ${STRIP_LIM} * Math.max(cv.width, cv.height);
+  const R = Math.hypot(rc.width, rc.height) / 2 / win[2], r0 = ${STRIP_R[0]} * R, r1 = ${STRIP_R[1]} * R;
+  const dev = (w) => { const p = __cmwW2S('L', w[0], w[1]); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k]; };
+  let max = 0, at = null, n = 0;
+  for (let sh = 0; sh < 8; sh++) {
+    const spec = Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {});
+    for (const e of [${STRIP_OFF}, -${STRIP_OFF}]) {
+      const pts = [];
+      for (let i = 0; i <= ${STRIP_N}; i++) { const r = r0 * Math.pow(r1 / r0, i / ${STRIP_N}); pts.push([r * Math.cos(th + e), r * Math.sin(th + e)]); }
+      const ws = __cmwEval('cpuMap', spec, pts);
+      if (!ws) break;
+      const P = ws.map((w) => (w && isFinite(w[0]) && isFinite(w[1]) ? dev(w) : null));
+      for (let i = 1; i < ${STRIP_N}; i++) {
+        const a = P[i - 1], b = P[i], d = P[i + 1];
+        if (!a || !b || !d) continue;
+        const u = [b[0] - a[0], b[1] - a[1]], v = [d[0] - b[0], d[1] - b[1]], lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+        if (!(lu > 0 && lv > 0 && lu <= lim && lv <= lim)) continue;
+        n++;
+        const t = Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))) * 180 / Math.PI;
+        if (t > max) { max = t; at = [sh, e > 0 ? '+' : '-', i, +lu.toFixed(2), +lv.toFixed(2)]; }
+      }
+    }
+  }
+  return { max: +max.toFixed(1), at, n };
+})()`;
 // the specks of scene c in view vp at zoom z (1 or ZOOM about the image of the cut's upper lip), strip: __cmwSteps's
 const count = async (c, tag, z, strip) => {
   await open(c, 'specks');
@@ -98,8 +144,8 @@ const count = async (c, tag, z, strip) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U}, strip: ${strip} }); 1`);
   await keep(`${tag}: the mesh frame is drawn`, 'mesh');
   const path = await ev('__cmwSteps().glide.path');
-  const r = await evJson(`JSON.stringify(${SPECKS})`);
-  return Object.assign({ path }, r);
+  const r = await evJson(`JSON.stringify(${SPECKS})`), turn = await evJson(`JSON.stringify(${TURNS(c)})`);
+  return Object.assign({ path, turn }, r);
 };
 for (const [vp, vw, vh, touch] of VIEWS) {
   await view(vw, vh, false, touch);
@@ -109,8 +155,8 @@ for (const [vp, vw, vh, touch] of VIEWS) {
       const tag = `${c.name} ×${z} (${vp})`, r = await count(c, tag, z, 1);
       if (!r) continue;
       info[tag] = r;
-      const max = vp === 'phone' && z === 1 ? SPECK_MAX_PHONE : SPECK_MAX;
-      ok(`${tag}: the carried meshes' frame has at most ${max} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= max, r);
+      ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+      if (r.turn) ok(`${tag}: the lips' images turn by at most ${TURN_MAX} degrees between consecutive strip segments (the quads' miter joins them up to that)`, r.turn.n > 0 && r.turn.max <= TURN_MAX, r.turn);
     }
   }
 }
