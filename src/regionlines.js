@@ -647,7 +647,7 @@ const RegionLines = (host) => {
       const pass = segs * (1 + BEND_Q.length) * cost, cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
       if (pass > cap) {
         tally.skipped++;
-        return chains.map(({ nodes }) => new Float64Array(nodes.flatMap((e) => [e.z.re, e.z.im])));
+        return emit(chains);
       }
       const maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
       // (the shape's pools: its curves near a singular point spend tally.singCost of bd.maxSing, the others the rest of
@@ -686,11 +686,39 @@ const RegionLines = (host) => {
       if (capped) tally.capped++;
       if (bySing) tally.singCost = s0 + tally.cost - c0;
       tally.added += added; tally.spread += took.size;
-      return chains.map(({ nodes }) => {
-        const out = [];
-        for (let e = nodes[0]; e; e = e.next) out.push(e.z.re, e.z.im);
-        return new Float64Array(out);
+      return emit(chains);
+    }
+    // (a chain's polyline, its nodes in order, with their parameters (.ss) and the chain's at (.at): what bendPolys
+    // splits further; its nodes linked by bendSplit (.next), else in their array's order)
+    const emit = (chains) => chains.map(({ nodes, at }) => {
+      let list = nodes;
+      if (nodes.length > 1 && nodes[0].next) { list = []; for (let e = nodes[0]; e; e = e.next) list.push(e); }
+      const p = /** @type {any} */ (new Float64Array(2 * list.length));
+      list.forEach((e, i) => { p[2 * i] = e.z.re; p[2 * i + 1] = e.z.im; });
+      p.ss = list.map((e) => e.s); p.at = at;
+      return p;
+    });
+    // (a point at fraction f along the chord from node a to node b: a polyline's own split, with no curve)
+    const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });
+    // The stretch-adaptive splits alone, under Fs, of polylines Lines.refine made: each split along its own curve
+    // where it kept one (.ss and .at, as emit gives them), else along its chords; caps {bend, tally, R, maxInsert,
+    // pc} as refineGen's. Only splits are added, so every polyline returned holds all of the given one's points
+    function* bendPolysGen(polys, F, caps = {}) {
+      const Fs = (Array.isArray(F) ? F : F ? [F] : []).filter((f) => typeof f === 'function');
+      const tally = caps.tally
+        || { capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 };
+      const chains = polys.map((p) => {
+        const nodes = [];
+        for (let i = 0; i + 1 < p.length; i += 2) nodes.push({ s: p.ss ? p.ss[i / 2] : 0, z: C(p[i], p[i + 1]) });
+        return { nodes, at: p.at || lerp };
       });
+      const bp = { R: caps.R, maxInsert: caps.maxInsert ?? 8192, pc: caps.pc || NOPACE };
+      const c0 = tally.cost;
+      const out = /** @type {any} */ (chains.length && caps.bend
+        ? yield* bendSplit(chains, Fs, Object.assign(bp, { bend: caps.bend }), tally, false) : emit(chains));
+      tally.curve = Math.max(tally.curve, tally.cost - c0);
+      out.bend = tally;
+      return out;
     }
     // caps.pc: a pacer (refineGen yields where pc.due()); refine runs it through
     const refine = (curves, F, sing, caps = {}) => drain(refineGen(curves, F, sing, caps));
@@ -710,9 +738,7 @@ const RegionLines = (host) => {
       const bp = Object.assign({}, cp, { bend });
       // (a curve's polylines, split together; a polyline of points along its chords, a parametric one (.ss) along the
       // curve c, when given)
-      const lerp = (a, b, f) => ({ z: C(a.z.re + (b.z.re - a.z.re) * f, a.z.im + (b.z.im - a.z.im) * f) });
       const split = function* (qs, c, bySing = false) {
-        if (!bend) return qs.map((q) => (q instanceof Float64Array ? q : new Float64Array(q)));
         const at = (a, b, f) => {
           let s = a.s + ((c.closed && b.s < a.s ? b.s + 1 : b.s) - a.s) * f;
           if (s > 1) s -= 1;
@@ -723,7 +749,7 @@ const RegionLines = (host) => {
           for (let i = 0; i < q.length; i += 2) nodes.push({ s: c && q.ss ? q.ss[i / 2] : 0, z: C(q[i], q[i + 1]) });
           return { nodes, at: c && q.ss ? at : lerp };
         };
-        return yield* bendSplit(qs.map(chain), Fs, bp, tally, bySing);
+        return bend ? yield* bendSplit(qs.map(chain), Fs, bp, tally, bySing) : emit(qs.map(chain));
       };
       for (const c of curves) {
         if (!c) continue;
@@ -737,15 +763,21 @@ const RegionLines = (host) => {
         // (a curve sampled uniformly in its parameter, sampleCurve's, is split along the curve)
         const param = !straight && !c.gsamp && typeof c.f === 'function';
         const c0 = tally.cost;
-        if (!sps.length && !(bend && param)) out.push(...(yield* split([pts])));
-        else if (straight) out.push(...(yield* split(yield* insertStraight(pts, sps, cp), null, sps.length > 0)));
-        else out.push(...(yield* split(yield* insertParam(c, n, sps, cp), c, sps.length > 0)));
+        // (a parametric curve's uniform samples, sampleCurve's i / n, keep their parameters)
+        if (param && !pts.ss) /** @type {any} */ (pts).ss = Array.from({ length: n + 1 }, (_, i) => i / n);
+        const ps = !sps.length && !(bend && param) ? yield* split([pts], param ? c : null)
+          : straight ? yield* split(yield* insertStraight(pts, sps, cp), null, sps.length > 0)
+            : yield* split(yield* insertParam(c, n, sps, cp), c, sps.length > 0);
+        // (each polyline names its curve, .cv: bendPolys's callers split a curve's polylines under one budget)
+        for (const p of ps) { /** @type {any} */ (p).cv = c; out.push(p); }
         tally.curve = Math.max(tally.curve, tally.cost - c0);
       }
       out.bend = tally;
       return out;
     }
-    return { refine, refineGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP, GPU_JUMP_PX };
+    const bendPolys = (polys, F, caps) => drain(bendPolysGen(polys, F, caps));
+    return { refine, refineGen, bendPolys, bendPolysGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP,
+      GPU_JUMP_PX };
   })();
 
   function defaultsFor(kind, z0, z1) {

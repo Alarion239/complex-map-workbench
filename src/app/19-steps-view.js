@@ -2314,11 +2314,11 @@
     GLR.writeMask(true, true);
     return onPage;
   }
-  // the shapes' outlines in S.shapes order: under map, open sets dashed (spec 6.5), along the curve under map; the plane
-  // a glide reaches, in every frame of the glide, by the inverse pass per pixel (svReached) at opacity u (svStrokeAt);
-  // col: as the colour plot draws them (renderColor: with Outlines off, the selected shape's alone). Each one's segments
-  // in the fewest pieces its image needs (outlineM), and none drawn whose image misses the pane. Into the open GL
-  // frame frame, if given (the caller copies it), else a frame of their own
+  // the shapes' outlines in S.shapes order: under map, open sets dashed (spec 6.5), along the curve under map; the
+  // plane a glide reaches, in every frame of the glide, by the inverse pass per pixel (svReached) at opacity u
+  // (svStrokeAt); col: as the colour plot draws them (renderColor: with Outlines off, the selected one alone). Each
+  // one's segments in the fewest pieces it needs (outlineM), and none drawn whose image misses the pane (a glide's
+  // lines: svGlideOutline). Into the open GL frame frame, if given (the caller copies it), else one of their own
   function svOutlines(pane, map0, frame, col) {
     if (!frame) GLR.begin(pane.pw, pane.ph);
     const reached = hideStrokes ? null : svReached(map0);
@@ -2327,7 +2327,7 @@
       const p = reached && reached.get(s);
       // (an open region's outline dashed as at rest, OPEN_DASH along its arc at rest: GLR.drawInverse's st.edge.dash)
       if (p) { svDrawInverse(pane, [s], [p.path], svT(), { open: true }, null, null, (x) => Object.assign(svStrokeAt(shapeStroke(x, pane.dpr, { plane: shapeStage(x) }), p.k), kindType(x) === 'area' && Region.isOpen(x) ? { dash: OPEN_DASH } : svOneWalk() ? { walk: 'use' } : {}), undefined, undefined, svCoarseOn()); continue; }
-      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && outlineRes(map, r, pane), M = o ? outlineM(map, o.rec, pane) : 0;
+      const map = svShapeMap(s, map0), r = map && shapeGPU(s), o = r && svGlideOutline(s, r, map, map0, pane), M = o ? outlineM(map, o.rec, pane) : 0;
       if (!M) continue;
       const dash = openDash(o.rec, map);
       GLR.drawLines(o.res, Object.assign({ map, view: pane.view, dpr: pane.dpr, M, cpu: () => cpuMap(map) }, shapeStroke(s, pane.dpr, { domain: svStage() === 0, plane: svStage() }), dash));

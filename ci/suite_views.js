@@ -195,6 +195,7 @@ const VIEWS = {
   'steps_glide_hatch_cmd.js': steps({ pin: true }),
   'steps_glide_rest_paint_cmd.js': steps({ pin: true }),
   'steps_glide_outline_cmd.js': steps({ pin: true }),
+  'steps_glide_lines_cmd.js': steps({ pin: true }),
   'steps_glide_open_dash_cmd.js': steps({ pin: true }),
   'steps_glide_blend_cmd.js': steps({ pin: true }),
   'steps_glide_speck_cmd.js': steps({ pin: true }),

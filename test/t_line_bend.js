@@ -6,10 +6,10 @@
 // 0.2i sin(1 / (z - 0.3)^2): an essential singularity on it) stops well before its budget (the stall); the same input
 // gives the same polylines; a curve whose first pass (4 evaluations a segment) cannot fit its cap is left as sampled at
 // no cost, counted as skipped, not capped; a curve's budget is twice its first pass where that is more than the page's,
-// at most its cap; a flat curve costs its first pass alone; the GPU's jump test (LINE_VS) is the one the splits judge.
-// And the formula evaluator
-// counts the passes of its loops (Expr.SUM_STAT.work): a sum takes more terms where it converges slowly, and pays for
-// them.
+// at most its cap; a flat curve costs its first pass alone; the GPU's jump test (LINE_VS) is the one the splits judge;
+// a glide's polylines (Lines.bendPolys) only add splits to the rest lines, never stray more than they do under any of
+// the glide's maps, and split a circle along the circle. And the formula evaluator counts the passes of its loops
+// (Expr.SUM_STAT.work): a sum takes more terms where it converges slowly, and pays for them.
 // Run: node test/t_line_bend.js
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -99,7 +99,7 @@ const pageSrc = require('fs').readFileSync(pagePath, 'utf8');
 const pm = pageSrc.match(/BEND_BUDGET = 1 << (\d+), BEND_CAP = 1 << (\d+), BEND_TOTAL = (\d+);/);
 const BUDGET = pm ? 1 << +pm[1] : NaN, CAP = pm ? 1 << +pm[2] : NaN, TOTAL = pm ? +pm[3] * BUDGET : NaN;
 check('the page\'s budget, cap and pools are read from 03-exact-images.js (maxSing BEND_CAP on its own budget)',
-  !!pm && /const maxSing = own \? BEND_CAP : maxTotal;/.test(pageSrc), pm && pm.slice(1));
+  !!pm && / maxSing = own \? BEND_CAP : maxTotal;/.test(pageSrc), pm && pm.slice(1));
 // (at the page's cap: a cost an evaluation that puts the first pass just past it skips the curve, one just under
 // does not)
 const edge = Math.floor(CAP / pass);
@@ -169,6 +169,42 @@ check('two curves under a total of 4000: the second stops at it', two.bend.cost 
 const E = (z) => { const d = CX.sub(z, C(0.3, 0)); return CX.add(z, CX.mul(C(0, 0.2), CX.sin(CX.div(C(1, 0), CX.mul(d, d))))); };
 const stall = Region.Lines.refine(curve(), E, [], { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: Object.assign(bend(1 << 16), { views: [Object.assign({}, bend(1).views[0], { px: 1000 })] }) });
 check('an essential singularity: capped by the stall, before half the budget', stall.bend.capped === 1 && stall.bend.cost < (1 << 15), stall.bend);
+
+// (a glide's polylines, Lines.bendPolys: the rest lines under F split further under a family of 21 maps, F's loops
+// moved along the axis, with a budget that caps them; every point of the rest lines kept, and under each map they
+// stray no more than the rest lines; a circle's split along the circle itself, under a family of zooms, its new
+// points on it)
+const family = Array.from({ length: 21 }, (_, q) => (z) => F(CX.add(z, C(0.02 * q / 20, 0))));
+const FAR = { x0: -3000, x1: 3000, y0: -3000, y1: 3000 };
+const views21 = (px, far) => family.map(() => Object.assign({}, bend(1).views[0], { px }, far ? FAR : {}));
+const restLines = run(bend(1 << 16));
+const glideCaps = (b, px = PX, far = false) => ({ R: 2.5, maxInsert: 8192,
+  bend: Object.assign(bend(b, 8 * b), { views: views21(px, far) }) });
+const glideFull = Region.Lines.bendPolys(restLines, family, glideCaps(1 << 20));
+const glideCapped = Region.Lines.bendPolys(restLines, family, glideCaps(glideFull.bend.cost - 2000));
+// (every point of each base polyline is among the polyline's points)
+const holds = (ps, base) => base.every((b, i) => {
+  const set = new Set();
+  for (let k = 0; k < ps[i].length; k += 2) set.add(ps[i][k] + ',' + ps[i][k + 1]);
+  for (let k = 0; k < b.length; k += 2) if (!set.has(b[k] + ',' + b[k + 1])) return false;
+  return true;
+});
+const worse = family.map((f) => [stray(glideCapped, f), stray(restLines, f)]).filter(([g, r]) => g > r + 1e-9);
+check('bendPolys capped under 21 maps: the rest lines\' points kept, no map\'s stray above theirs',
+  glideCapped.bend.capped === 1 && glideCapped.bend.added > 0 && holds(glideCapped, restLines) && worse.length === 0,
+  [glideCapped.bend, worse.slice(0, 3)]);
+const circle = Region.curvesOf({ id: 'c', visible: true, kind: 'circle', c: [0.3, 0.2], r: 0.6 }, win,
+  { reach: 'sphere' });
+const ring = Region.Lines.refine(circle, F, [],
+  { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16) });
+const zoom21 = Array.from({ length: 21 }, (_, q) => (z) => CX.mul(z, C(2000 * (1 + q / 20), 0)));
+const ringGlide = Region.Lines.bendPolys(ring, zoom21, glideCaps(1 << 20, 100 * PX, true));
+let off = 0;
+for (const p of ringGlide) {
+  for (let k = 0; k < p.length; k += 2) off = Math.max(off, Math.abs(Math.hypot(p[k] - 0.3, p[k + 1] - 0.2) - 0.6));
+}
+check('bendPolys on a circle splits along the circle: every point on it', ringGlide.bend.added > 0 && off < 1e-12,
+  [ringGlide.bend, off]);
 
 // (the evaluator's loop passes: Σ z^n takes more terms near |z| = 1 than near 0, and each counts)
 const sum = Expr.compile(Expr.parse('\\sum_{n=0}^{\\infty} z^n')), passes = (z) => { const w0 = Expr.SUM_STAT.work; sum(z); return Expr.SUM_STAT.work - w0; };
