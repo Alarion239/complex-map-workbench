@@ -1,9 +1,9 @@
-// The test hook's park at a plane: __cmwSteps({ x: n }), n a whole number, puts the view on plane n as the view at rest on it draws
-// it, wherever it was before (#3426: the park set the thread's place but not the plane the frame is drawn from, so from plane 0 a
-// park at x = 1 drew plane 0). The default example (strip, exp, Möbius), on the Plane Everywhere, on the Plane Inside regions and
+// The test hook's park at a plane: __cmwSteps({ x: n }), n a whole number, puts the view on plane n as the view at rest on it
+// draws it, wherever it was before: the thread's place and the plane the frame is drawn from agree (from plane 0, a park at
+// x = 1 draws plane 1). The default example (strip, exp, Möbius), on the Plane Everywhere, on the Plane Inside regions and
 // on the Landscape, at rest on plane 0 and then parked at x = 1, against the frame at rest on plane 1:
-// - control: the frames at rest on planes 0 and 1 differ at CTRL_MIN of the pane's pixels or more (more than DIFF_TOL apart in a
-//   channel), so the park's frame can tell the two planes apart;
+// - control: the frames at rest on planes 0 and 1 differ at CTRL_MIN of the pane's pixels or more (more than DIFF_TOL apart in
+//   a channel), so the park's frame can tell the two planes apart;
 // - the frame parked at x = 1 from plane 0 differs from the frame at rest on plane 1 at SAME_MAX of its pixels or fewer.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};

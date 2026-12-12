@@ -18,9 +18,10 @@
 //   segments)
 // - near plane w₂ (x = 2 - 1e-3), a glide's frame, the same rows as at the other held u;
 // - at rest on plane w₂ (the hook's park at x = 2), the plane's own frame is a glide's arrival's: the same carry (u = 1,
-//   from plane z, the same patches), the same points bare (the wedge past the branch cut: the scene's sheets are off, so the
-//   surface drawn is the principal root's, and the wedge is the other sheet's), and the pixels of its Landscape canvas at most BAND_PX over 16/255 apart; the coloured share of the block's
-//   screen area is that of the half the root's surface stands over (FILL_MIN to FILL_MAX), the wedge past the cut paper.
+//   from plane z, the same patches), the same points bare (the wedge past the branch cut: the scene's sheets are off, so
+//   the surface drawn is the principal root's, and the wedge is the other sheet's), and the pixels of its Landscape canvas
+//   at most BAND_PX over 16/255 apart; the coloured share of the block's screen area is that of the half the root's surface
+//   stands over (FILL_MIN to FILL_MAX), the wedge past the cut paper.
 // Held at those u and at every u = 0.04 to 0.96 in steps of 0.04 (p read from the map at 0.05i, on the cut):
 // - no point of the wedge |arg w| > p pi + EDGE is covered (no carried triangle straddles the cut and bridges it), at
 //   least MIN_N points read;
