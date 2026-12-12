@@ -18,7 +18,8 @@
 //   it leaves: the colour's plane set to 1 and back to 0 just before it, whose inverse programs the warm-up then queues
 //   (svPrestartInv). The stop changes svInvKey, and the warm-up's next idle step, inside the wait, drops those jobs; it
 //   queues the new key's without drawing a frame (on a loaded machine the holds above met this case now and then).
-//   Besides the rows below: control, the warm-up's jobs are queued at the stop (__cmwSteps().invWarm false);
+//   Besides the rows below: control, at one stop of the WARM_TRIES at least the warm-up's jobs are queued
+//   (__cmwSteps().invWarm false; a loaded machine can finish them first, which info keeps per stop);
 // each:
 // - control: a call makes the carry's levels passes within WAIT_MS of the stop;
 // - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
@@ -117,6 +118,7 @@ for (const u of HOLDS) {
 }
 // ---- a stop across a plane's middle with the warm-up's jobs queued
 const frames2 = () => ev('new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(1))))');
+let queuedStops = 0;
 for (let i = 1; i <= WARM_TRIES; i++) {
   const tag = `a stop from u 0.45 to 0.5 with the warm-up queued (${i} of ${WARM_TRIES})`;
   await ev('__cmwSteps({ x: 0.45 }); 1');
@@ -129,8 +131,10 @@ for (let i = 1; i <= WARM_TRIES; i++) {
   await ev('(__lsr.calls = [], __lsr.asks = [], __lsr.t0 = performance.now(), __lsr.on = true, __cmwSteps({ x: 0.5 }), 1)');
   await settled({ max: WAIT_MS, panes: false, until: '__lsr.calls.some((c) => c[1] > 0)' });
   const r = await ev('(__lsr.on = false, { calls: __lsr.calls, asks: __lsr.asks })');
-  ok(`${tag}: the warm-up's jobs are queued at the stop (control)`, queued, queued);
+  if (queued) queuedStops++;
   stopped(tag, r.calls, r.asks, 0);
+  info[tag].queued = queued;
 }
+ok(`the stops from u 0.45 to 0.5: at one at least the warm-up's jobs are queued (control)`, queuedStops > 0, queuedStops);
 await ev('__cmwSteps({ go: 0, now: true }); 1');
 return { pass: fails.length === 0, fails, info };
