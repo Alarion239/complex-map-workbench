@@ -153,6 +153,9 @@
     svGlideDrawn++;
     return { res: e.res, rec: e.rec };
   }
+  // (the motions' choices dropped: a wait the gate gave up (svGateEnd), whose frames drawn ahead chose them, leaves
+  // none to the next motion)
+  const svGlidePicksDrop = () => svGlidePicks.clear();
   // every glide polyline kept, chosen or being made forgotten, their buffers left alone (a restored context, whose
   // shapes' keys match the lost one's, has none of them)
   function svGlideLinesForget() {
