@@ -22,12 +22,14 @@ const LINK_MS = 1500, GO_MS = 20000;
 // (the mode-3 programs not linked yet: those not started and those linking)
 const NOT_LINKED = '(s => s.total - s.done)(GLR.progStatus([3]))';
 // (from the press: when the thread first left plane z, and when the gate's message first offered Retry, with what the
-// gate's parts had done then)
-const WATCH = `(() => { const W = window.__gw3 = { t0: performance.now(), moved: null, retry: null, parts: null }; const iv = setInterval(() => {
+// gate's own parts had done then, as the gate counts them for its motion and glides, __cmwGateParts, and the part the
+// message names)
+const WATCH = `(() => { const W = window.__gw3 = { t0: performance.now(), moved: null, retry: null, parts: null, missing: null }; const iv = setInterval(() => {
   const t = Math.round(performance.now() - W.t0);
   if (W.moved === null && __cmwSteps().x > 1e-6) W.moved = t;
   if (W.retry === null && Array.from(document.querySelectorAll('#toastHost .toast button')).some((b) => b.textContent === 'Retry')) {
-    W.retry = t; W.parts = Object.fromEntries(Object.entries(__cmwSteps().ready.parts).map(([k, p]) => [k, p.done + '/' + p.total + (p.pending ? ' (' + p.pending + ' linking)' : '')]));
+    W.retry = t; W.missing = __cmwGateMissing();
+    W.parts = Object.fromEntries(Object.entries(__cmwGateParts() || {}).map(([k, p]) => [k, p.done + '/' + p.total + (p.pending ? ' (' + p.pending + ' linking)' : '')]));
   }
   if (W.moved !== null || t > ${GO_MS}) clearInterval(iv); }, 50); return 1; })()`;
 await view(1200, 800, false, false);
@@ -40,7 +42,7 @@ const press = async (tag, quick) => {
   await ev(WATCH);
   await ev('__cmwSteps({ play: true }); 1');
   await settled({ max: GO_MS + 1000, panes: false, until: `window.__gw3.moved !== null || performance.now() - window.__gw3.t0 > ${GO_MS}` });
-  const w = info[tag] = Object.assign(await ev('({ moved: __gw3.moved, retry: __gw3.retry, parts: __gw3.parts, gating: __cmwSteps().gating })'), { notLinked });
+  const w = info[tag] = Object.assign(await ev('({ moved: __gw3.moved, retry: __gw3.retry, parts: __gw3.parts, missing: __gw3.missing, gating: __cmwSteps().gating })'), { notLinked });
   ok(`${tag}: the glide leaves plane z within ${GO_MS} ms of the press`, w.moved !== null, w);
   if (quick) ok(`${tag}: the gate's 10 s message never shows`, w.retry === null, w);
   await ev('__cmwSteps({ play: false }); 1');
