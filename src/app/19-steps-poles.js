@@ -424,12 +424,14 @@
   // or null
   let svSeedDrop = null;
   // TEST-HOOK
+  // the tracks' seed step nearest t (a step of SV_POLE_K a glide, a multiple of SV_POLE_SEED)
+  const svSeedStep = (t) => Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
   // the poles near t of P's map while its tracks are not whole: a seed step's search at the tracks' seed step nearest t
   // (at most SV_POLE_K / SV_POLE_SEED + 1 searches a glide, those the whole tracks make anyway), SV_POLE_BUDGET ms of it
   // a frame, kept while t stays nearest it; until it is done, the last one done (none at first). Its frames' time is
   // counted in __svPathStats.poleSyncMs, its searches in poleSync, where a measurement sets that object
   function svPolesSeed(P, t) {
-    const j = Math.min(SV_POLE_K, Math.round(t * SV_POLE_K / SV_POLE_SEED) * SV_POLE_SEED);
+    const j = svSeedStep(t);
     if (P.found && P.found.j === j) return P.found.poles;
     // (the seed steps svPolesSrc made, each kept: a glide's ring sizes make them a twentieth after another)
     if (P.foundAt && P.foundAt.has(j)) return P.foundAt.get(j);
@@ -603,16 +605,32 @@
   // Landscape's span key reads (svLandSpanKeyed)
   const svSpanWhole = (span, b, u) => invSpanPath(SV_ALL, 0, span.a, b, u, span.stepT, (h) => svSheetKeySpanAt(span, b, u, h));
   // Whether the key of the glide frame at place x on P's glide (into plane P.b), drawn while P's tracks are not whole
-  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would miss a point the tracks made so far give: the
-  // key's own choice of points (svSheetKeyAt with the tracks' poles at t, or at their last step made before t) has one
-  // farther than a quarter of the key's rs from each point of the frame's key. The seed search's grid can miss a pole a
-  // track has followed (#3437: at a quarter of the scale its cells are four times as wide), and a frame keyed without it
-  // is another picture. True as well while no step is made (no pole known)
+  // (svSheetKeyAt: plane b's points and the seed search's poles at t), would not be t's own -> the reason, or false:
+  // - 'none': no step of the tracks is made (no pole known);
+  // - 'seed': t is past the tracks made and the seed search of t's seed step is not done. The key then holds the tracks'
+  //   last poles, made before t (the first step's at t 0), not t's, and the tracks' choice below would agree with it;
+  // - 'point': the key's own choice of points (svSheetKeyAt with the tracks' poles at t, or at their last step made
+  //   before t) has one farther than a quarter of the key's rs from each point of the frame's key. The seed search's
+  //   grid can miss a pole a track has followed (at a quarter of the scale its cells are four times as wide).
+  // A frame keyed so is another picture
   function svKeyShort(P, x) {
-    if (!P || P.k <= 0) return true;
-    const t = x - P.b + 1, key = svSheetKeyAt(P.b, t), pick = svSheetKeyAt(P.b, t, 0, svPolesOn(P, null, Math.min(t, (P.k - 1) / SV_POLE_K), invPlan(0, P.b)));
-    return pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4));
+    if (!P || P.k <= 0) return svKeyWhy('none');
+    const t = x - P.b + 1, key = svSheetKeyAt(P.b, t), j = svSeedStep(t);
+    if ((P.k - 1) / SV_POLE_K < t && !(P.found && P.found.j === j) && !(P.foundAt && P.foundAt.has(j))) return svKeyWhy('seed');
+    const pick = svSheetKeyAt(P.b, t, 0, svPolesOn(P, null, Math.min(t, (P.k - 1) / SV_POLE_K), invPlan(0, P.b)));
+    return svKeyWhy(pick.sing.some((p) => !key.sing.some((q) => CX.abs(CX.sub(p, q)) <= key.rs / 4)) && 'point');
   }
+  // (svKeyShort's reason, kept for a test, svKeyShortWhy) -> it
+  function svKeyWhy(why) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    svKeyShortWhy = why;
+    // TEST-HOOK
+    return why;
+  }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the reason svKeyShort gave last (__cmwSteps().keyShort): 'none', 'seed', 'point' or false; null before any
+  let svKeyShortWhy = null;
+  // TEST-HOOK
   // The pole tracks the frames of the glide into plane b are drawn from, while they are not made (null otherwise): its
   // inverse paths h have a Newton member (the poles it needs are plane b's tracks') and neither these tracks nor plane b's
   // last whole ones (svSheetKeyAt) exist. A glide through entire maps alone has none to wait for (svGlideEntire). span:
