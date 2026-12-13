@@ -1,5 +1,4 @@
 'use strict';
-const { SOFTWARE_GL } = require('./software_gl');
 // How fast the GPU is at this moment, and what the page's main thread waits on, for a suite that times one press (#2884).
 // A CommonJS module, as test/lib/late_links_kit.js is: a suite loads it with
 // `const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'))`
@@ -15,6 +14,7 @@ const { SOFTWARE_GL } = require('./software_gl');
 //   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start(), the call's
 //   start], the longest first; the start is in performance.now()'s time, so it compares with a long task's startTime. A press's
 //   long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
+const { SOFTWARE_GL } = require('./software_gl');
 const ITER = 120;
 const W = 1200, H = 800;
 const BLOCK_MS = 25;

@@ -39,12 +39,35 @@ const page = (renderer, vendor) => {
 };
 for (const [renderer, vendor, software] of TABLE) ok(`page: ${renderer}`, page(renderer, vendor).software === software, page(renderer, vendor));
 
-// no other list of software renderers in the three users
+// the users take the list from software_gl.js
 const ROOT = path.join(__dirname, '..');
-for (const f of ['ci/browser.js', 'ci/gpu_probe.js', 'test/lib/gpu_probe.js']) {
-  const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
-  ok(`${f} keeps no list of its own`, !new RegExp(`(?:${SOFTWARE_GL.source})\\|(?:${SOFTWARE_GL.source})`, 'i').test(src) && /require\('[./a-z]*software_gl'\)/.test(src));
-}
+const USERS = ['ci/browser.js', 'ci/gpu_probe.js', 'test/lib/gpu_probe.js', 'test/regress/perf/run.js', 'tools/glide_scoreboard.js'];
+for (const f of USERS) ok(`${f} requires software_gl`, /require\('[./a-z]*software_gl'\)/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+
+// no other list of software renderers in src, ci, test or tools: a code line (comments left out) that names two of the names
+// as a list, in any of the forms one is written: a regular expression's alternatives (a|b), an array of strings ('a', 'b'),
+// or a test of each joined by || (/a/.test(r) || /b/.test(r), r.includes('a') || r.includes('b'))
+const ALT = SOFTWARE_GL_NAMES.map((n) => n.replace(/ /g, '\\s')).join('|');
+const LIST_FORMS = [
+  new RegExp(`\\b(?:${ALT})\\s*\\|\\s*(?:${ALT})\\b`, 'i'),
+  new RegExp(`['"\`](?:${ALT})['"\`]\\s*,\\s*['"\`](?:${ALT})['"\`]`, 'i'),
+  new RegExp(`[/'"\`](?:${ALT})[/'"\`].*\\|\\|.*[/'"\`](?:${ALT})[/'"\`]`, 'i'),
+];
+// a line -> whether it holds a list of the names (its comment left out)
+const listsNames = (line) => { const code = line.replace(/^\s*(\/\/|#|\*).*$/, '').replace(/\s\/\/\s.*$/, ''); return LIST_FORMS.some((f) => f.test(code)); };
+ok('the scan sees each form', ['/swiftshader|llvmpipe/i', "['llvmpipe', 'lavapipe']", "/llvmpipe/i.test(r) || /SwiftShader/i.test(r)", "r.includes('softpipe') || r.includes('warp')", '/basic render|warp/'].every(listsNames));
+ok('the scan passes one name, prose and comments', !['/llvmpipe/i.test(r)', "log('no WebGL2 through lavapipe; the suites run with SwiftShader')", '// llvmpipe|swiftshader', 'WARP_RE.test(r) || software'].some(listsNames));
+const found = [];
+const walk = (dir) => {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = path.posix.join(dir, e.name);
+    if (e.isDirectory()) { if (!/^(node_modules|dist|\.git)$/.test(e.name)) walk(rel); continue; }
+    if (!/\.(?:[cm]?js|py|sh|html)$/.test(e.name) || rel === 'test/lib/software_gl.js' || rel === 'test/t_software_gl.js') continue;
+    fs.readFileSync(path.join(ROOT, rel), 'utf8').split('\n').forEach((l, i) => { if (listsNames(l)) found.push(`${rel}:${i + 1}`); });
+  }
+};
+for (const d of ['src', 'ci', 'test', 'tools']) if (fs.existsSync(path.join(ROOT, d))) walk(d);
+ok('no list of software renderers outside test/lib/software_gl.js', found.length === 0, found);
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
