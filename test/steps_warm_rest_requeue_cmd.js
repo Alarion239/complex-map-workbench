@@ -5,7 +5,10 @@
 //   prestart queues the warm-up under the parked place's key (plane 1's, svInvKey's Math.round), and those jobs run to
 //   their end (__cmwSteps().invWarm) within 120 s;
 // - then the thread set on plane 0: its frames at rest queue the warm-up under plane 0's key (svInvRequeue, from
-//   glideRevRest), and those jobs run to their end within 60 s. info keeps the jobs seen queued there.
+//   glideRevRest), and those jobs run to their end within 60 s. info keeps the jobs seen queued there;
+// - then, at rest there, the warm-up queued twice on one key in one task (svPrestartInv, as a frame's requeue and a
+//   prestart can): control, its steps run; every one of its steps is the second queue's (svInvGen: the first one's chain
+//   ends at its next step), so two queues of one key never both go on.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
@@ -43,4 +46,11 @@ const back = await settled({ max: 60000, panes: false, until: '__cmwSteps().invW
 info.plane0 = Object.assign({ ok: back.ok, ms: Date.now() - t0, queued: await ev('window.__wrq') }, await state());
 ok('set on plane 0: the warm-up is queued under plane 0\'s key and runs to its end within 60 s', back.ok && info.plane0.x === 0, info.plane0);
 ok('set on plane 0: the queue goes from empty to some jobs there, at x 0', info.plane0.queued.some((q) => q.x === 0), info.plane0.queued);
+const g0 = await ev('(__cmwSteps().invGens || { gen: 0 }).gen');
+await ev('__cmwSteps({ prestartInv: 2 }); 1');
+const twice = await settled({ max: 60000, panes: false, until: '__cmwSteps().invWarm' });
+const gens = (await ev('(__cmwSteps().invGens || { steps: [] }).steps')).filter((x) => x > g0);
+info.twice = { ok: twice.ok, g0, gens };
+ok('queued twice on one key: its steps run (control)', twice.ok && gens.length > 0, info.twice);
+ok('queued twice on one key: every step is the second queue\'s', gens.length > 0 && gens.every((x) => x === g0 + 2), info.twice);
 return { pass: fails.length === 0, fails, info };
