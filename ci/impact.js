@@ -57,7 +57,8 @@ const AREAS = {
 // row matches is T3. Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
 // glsl/quality/perf (that job; glsl: 'all' for every page, otherwise the pages whose inputs the path is),
 // suite (the shards of test/<suite>_cmd.js), named (these browser suites by name, x_cmd.js, run beside the shards with
-// ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses it), hooks (the test hooks: the shards
+// ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses
+// it), hooks (the test hooks: the shards
 // of the suites that call a hook the diff changes; T3 when the diff's hooks cannot be named, no suite calls them, or a
 // hook is called outside the browser suites and unit tests), lines (the areas of the changed lines that match a pattern:
 // [[RegExp, ...areas]]; without a diff, every one of them), runs (a JSON file of runs, ci/layout_baseline.json: the
@@ -123,8 +124,8 @@ const MAP = [
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
-  ['src/app/{03-glide-rev,03-glide-revwait}.js', { core: true, named: ['steps_glide_rev_cmd.js'] }],   // glides by series reversion, and their suite
-  ['src/app/{02-gpu-regions,03-exact-images,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
+  ['src/app/{03-glide-rev,03-glide-revwait}.js', { core: true, named: ['steps_glide_rev_cmd.js'] }],   // glides by series reversion and their tables' wait, and their suite
+  ['src/app/{02-gpu-regions,03-exact-images,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation

@@ -115,9 +115,9 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 - **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
   large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
   and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
-  glides, about 7 minutes on lavapipe (#3577). The inverse pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`)
-  also name `steps_glide_inverse`, and the series reversion's (`src/{reversion,revworker,glslrev}.js` and
-  `src/app/03-glide-rev*.js`) `steps_glide_rev`.
+  glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
+  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
   records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
@@ -584,10 +584,7 @@ node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards,
 
 ## Locally
 
-The same scripts run on a developer machine (Chrome, Node 22, Python 3). An agent in a cloud session starts a long
-run (the unit tests, a shard, the gate) with its Bash tool's `run_in_background` and a long timeout: the harness
-tracks it and wakes the session when it ends. A run left detached (`setsid nohup … &`) is not tracked, and dies
-with the container if the session goes idle.
+The same scripts run on a developer machine (Chrome, Node 22, Python 3):
 
 ```sh
 node ci/gate.js                                    # the whole gate here, every step below that it needs (above)
