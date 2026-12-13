@@ -343,7 +343,7 @@
       at.set(k, p);
       own.push(p);
     }
-    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => svSamePole(p, q)) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => svPoleOne(F, q, p, P.E)) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
