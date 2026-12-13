@@ -33,11 +33,14 @@
 //   DIFF_TOL, so two blank canvases are not the same picture); null when either is missing or their sizes differ;
 // - GI_REF: a page script that defines the exact picture of a glide frame at its own u (steps_glide_inverse_cmd.js
 //   uses it too): __giRef(P, F, tol = 6, step = 10) samples the frame F every step px; at each pixel w it solves H_u(z) = w by
-//   Newton's method from seeds over P's window, an 8 x 6 grid or window.__giSeeds ([columns, rows]), and with
+//   Newton's method from seeds over P's window, an 8 x 6 grid or window.__giSeeds ([columns, rows]) (only roots those
+//   seeds reach are found: a suite judging late frames of an expanding map gives P a window wide enough), and with
 //   window.__giRecip from each seed on 1/H_u(z) = 1/w as well (for a map with a pole in the window) (H_u, the frame's
 //   camera, the sheet key and the opacity alpha from the glide's record: F.g, or __cmwSteps().glide), keeps
 //   the roots in the regions (where P is not the paper: a map many-to-one onto
-//   w under Inside regions; every root when none is, or with window.__giAllRoots), and colours w as the inverse pass
+//   w under Inside regions; every root when none is, or with window.__giAllRoots; a root off P's canvas by the regions'
+//   own levels, each read at z's image on its region's plane: out of every region it is paper, in one it is unknown),
+//   and colours w as the inverse pass
 //   composites them: front to back (Inverse.order: the front is the largest Im z, then the largest Re z, among the keys
 //   within the tie band of the smallest, then the front of the rest, and so on), each at alpha and the farthest opaque,
 //   until less than 1/255 shows through, each coloured as P, plane z's
@@ -51,7 +54,8 @@
 // - refOf(base, tag, tol, step = 10): __giRef of two kept frames (base: plane z's parked frame, in the camera grab kept for
 //   it, which may be wider than tag's) sampled every step px, by the glide's record grab kept for tag, or null when that
 //   record has no sheet key (a frame the carried mesh draws); timeout (ms) bounds the page call; as: the kept frame whose
-//   record grades tag (tag's own by default; for a frame made in the page, such as fade's);
+//   record grades tag (tag's own by default; for a frame made in the page, such as fade's); noKey: a record with no
+//   sheet key is graded with every key 0 (for a frame whose points over a pixel are one, which any key orders alike);
 // - fade(a, b, t, tag): the kept frames a and b cross-faded, (1 - t) a + t b per channel, kept as __heldPx[tag] (what a
 //   frame that blends the two planes' pictures instead of carrying the colour would show); true when both exist;
 // - judge(base, tag, o): the carried colour of the kept frame tag, held between plane z's parked frame base and a later
@@ -98,12 +102,23 @@
   // (the parked frame's paper, where Inside regions leaves a pixel outside the regions; null: none known)
   const sh = (__cmwShapes().shapes || [])[0], ph = sh && !window.__giAllRoots ? __cmwLook(sh.id, 'L').plane : null;
   const paper = ph && /^#[0-9a-f]{6}$/i.test(ph) ? [1, 3, 5].map((i) => parseInt(ph.slice(i, i + 2), 16)) : null;
-  // (true / false: z in the regions or on the paper; null: z off P's canvas, where P cannot show its colour, and, Inside
-  // regions, in a region by the regions' own levels (Region.levelOf))
-  const levels = paper && __cmwSteps().scope === 'in' ? (__cmwShapes().shapes || []).filter((q) => q.visible !== false && Region.KINDS[q.kind] && Region.KINDS[q.kind].type === 'area').map((q) => Region.levelOf(q)) : [];
+  // (true / false: z in the regions or on the paper; off P's canvas, where P cannot show its colour, Inside regions: false
+  // in no region, each region's level (Region.levelOf) read at z's image on the region's own plane (the chain's stage
+  // functions), and null (unknown) in one, or where an image has no value)
+  const isArea = (q) => q.visible !== false && Region.KINDS[q.kind] && Region.KINDS[q.kind].type === 'area';
+  const areas = paper && __cmwSteps().scope === 'in' ? (__cmwShapes().shapes || []).filter(isArea) : [];
+  const steps = areas.some((q) => (q.stage || 0) > 0) ? __cmwP().steps : null;
+  const G = steps ? Funcs.stageFunctions(steps, steps.map((st) => Funcs.build(st))) : null;
+  const levels = areas.map((q) => {
+    const L = Region.levelOf(q), at = (q.stage || 0) > 0 ? G[Math.min(q.stage, G.length - 1)] : null;
+    return at ? (z) => { const w = at(z); return w && Number.isFinite(w.re) && Number.isFinite(w.im) ? L(w) : NaN; } : L;
+  });
   const covers = (z) => {
     const x = Math.round(((z.re - pv.cx) * pv.s + g.w / 2) * dpr - 0.5), y = Math.round((g.h / 2 - (z.im - pv.cy) * pv.s) * dpr - 0.5);
-    if (x < 0 || y < 0 || x >= W || y >= Ht) return levels.length && !levels.some((L) => L(z) > 0) ? false : null;
+    if (x < 0 || y < 0 || x >= W || y >= Ht) {
+      const ls = levels.map((L) => L(z));
+      return ls.length && ls.every((l) => Number.isFinite(l) && l <= 0) ? false : null;
+    }
     if (!paper) return true;
     const i = 4 * (y * W + x);
     return Math.max(Math.abs(P.d[i] - paper[0]), Math.abs(P.d[i + 1] - paper[1]), Math.abs(P.d[i + 2] - paper[2])) > 12;
@@ -262,10 +277,11 @@
   })()`);
   const GI_REF = `${RANGE}
 ${REF}`;
-  const refOf = (base, tag, tol, step = 10, timeout = 20000, as = tag) => ev(`(() => {
+  const refOf = (base, tag, tol, step = 10, timeout = 20000, as = tag, noKey = false) => ev(`(() => {
     ${GI_REF}
     const c = document.getElementById('canvasL'), K = window.__heldPx, A = window.__heldAt || {}, at = A[${JSON.stringify(as)}];
-    const g = (at && at.g) || __cmwSteps().glide, f = (t, own) => Object.assign({ W: c.width, H: c.height, d: K[t] }, own);
+    const g0 = (at && at.g) || __cmwSteps().glide, f = (t, own) => Object.assign({ W: c.width, H: c.height, d: K[t] }, own);
+    const g = g0 && ${noKey} && !g0.key ? Object.assign({}, g0, { key: () => 0 }) : g0;
     if (!g || !g.key || !K[${JSON.stringify(base)}] || !K[${JSON.stringify(tag)}]) return { path: g && g.path, u: g && g.u, ref: null };
     const b = A[${JSON.stringify(base)}];
     return { path: g.path, u: g.u, ref: __giRef(f(${JSON.stringify(base)}, b && { v: b.v }), f(${JSON.stringify(tag)}, { g }), ${tol}, ${step}) };

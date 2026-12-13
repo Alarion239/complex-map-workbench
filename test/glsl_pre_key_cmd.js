@@ -6,7 +6,12 @@
 //   window: within REL of the CPU's s (relative to 1 + s);
 // - a point of weight 0 adds exactly nothing: each key with a point at w = 0 gives, bit for bit, the s of the same key
 //   without that point, so a faded pole drops out of the key as t -> 1 with no step;
-// - control: the weights read as 1 (the third component left at 1) is not the CPU's key where a weight is under 1.
+// - control: the weights read as 1 (the third component left at 1) is not the CPU's key where a weight is under 1;
+// - the pass's KEY_STEPS is 1 / Inverse.ORDER_D (the CPU's key above is that many steps a unit of ln(1 + D));
+// - the stepped depth (preKeyDepth(z, true), with no singular point) puts in front the nearer of two keys 2^-16 of
+//   ln(1 + D) apart, in one step of 2^-14 but two of ORDER_D, whose farther one the tie rule (larger Im z) favours
+//   (PAIRS: D from 0.06 to 6), as Inverse.order does past its band; and of two equal keys (z and its conjugate) the
+//   one with the larger Im z, as the tie rule does.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, results}.
 const fails = [], R = {};
@@ -38,13 +43,21 @@ R.out = await ev(`(() => {
     const a = (k + 0.3) * Math.PI / 3; zs.push(C(f32(p.re + r * rs * Math.cos(a)), f32(p.im + r * rs * Math.sin(a))));
   }
   for (let i = 0; i < 16; i++) for (let j = 0; j < 12; j++) zs.push(C(f32(-3 + 6 * (i + 0.5) / 16), f32(-2.2 + 4.4 * (j + 0.5) / 12)));
+  // (the pairs: in the step k of 2^-14 of ln(1 + D), keys at k + 0.2 and k + 0.45 of it, the nearer below the axis and the
+  // farther above it; then z and its conjugate at the step's middle. |z| = R (2^D - 1), the key's centre the window's)
+  const pairs = [], at = (lnD, a) => { const r = R0 * (Math.pow(2, Math.exp(lnD) - 1) - 1); return C(f32(r * Math.cos(a)), f32(r * Math.sin(a))); };
+  for (const k of [1000, 4000, 12000, 30000]) {
+    const i = zs.length;
+    zs.push(at((k + 0.2) / 16384, -0.7), at((k + 0.45) / 16384, 0.7), at((k + 0.5) / 16384, 0.9), at((k + 0.5) / 16384, -0.9));
+    pairs.push({ k, near: i, far: i + 1, up: i + 2, down: i + 3 });
+  }
   const W = zs.length, H = keys.length;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const gl = cv.getContext('webgl2', { antialias: false });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { error: 'no float targets' };
   const vs = '#version 300 es\\nvoid main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }';
   const fs = '#version 300 es\\nprecision highp float; precision highp int; precision highp sampler2D;\\n' + GLR._src.PRE_KEY_DECL
-    + 'uniform highp sampler2D uZ; out vec4 o;\\nvoid main() { vec2 z = texelFetch(uZ, ivec2(gl_FragCoord.xy), 0).xy; float tie; o = vec4(preKeyS(z, tie), tie, 0.0, 1.0); }';
+    + 'uniform highp sampler2D uZ; out vec4 o;\\nvoid main() { vec2 z = texelFetch(uZ, ivec2(gl_FragCoord.xy), 0).xy; float tie; o = vec4(preKeyS(z, tie), tie, preKeyDepth(z, true), 1.0); }';
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
   if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return { error: gl.getProgramInfoLog(pr) };
@@ -68,22 +81,26 @@ R.out = await ev(`(() => {
     gl.uniform3fv(L('uKSing'), sv); gl.uniform1i(L('uKSingN'), sing.length); gl.uniform4f(L('uKSingT'), per ? per.re : 0, per ? per.im : 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Float32Array(4 * W); gl.readPixels(0, 0, W, 1, gl.RGBA, gl.FLOAT, px);
-    return Array.from({ length: W }, (_, i) => px[4 * i]);
+    return Array.from({ length: W }, (_, i) => [px[4 * i], px[4 * i + 2]]);
   };
-  const KEY_STEPS = 16384, KEY_DMAX = 63;
+  const KEY_STEPS = 1 / Inverse.ORDER_D, KEY_DMAX = 63;
   const cpu = (sing, per) => zs.map((z) => KEY_STEPS * Math.log(1 + Math.min(Inverse.sheetKey({ win, R: R0, rs, sing, per }, z), KEY_DMAX)));
   const out = { n: W, keys: {} }, gpu = {};
   for (const [name, sing, per] of keys) {
-    const g = gpu[name] = run(sing, per, false), c = cpu(sing, per);
+    const g = gpu[name] = run(sing, per, false).map((v) => v[0]), c = cpu(sing, per);
     let worst = 0, at = -1;
     g.forEach((s, i) => { const d = Math.abs(s - c[i]) / (1 + c[i]); if (d > worst) { worst = d; at = i; } });
     const anyW = sing.some((p) => Inverse.keyW(p) < 1);
-    const ctl = anyW ? run(sing, per, true) : null;
+    const ctl = anyW ? run(sing, per, true).map((v) => v[0]) : null;
     out.keys[name] = { worst, at: at >= 0 ? [zs[at].re, zs[at].im, g[at], c[at]] : null, control: ctl ? Math.max(...ctl.map((s, i) => Math.abs(s - c[i]))) : null };
   }
   const exact = (a, b) => gpu[a].every((s, i) => Object.is(s, gpu[b][i]));
   out.zero = { two: exact('two, w 0', 'two, w 0, without it'), periodic: exact('periodic, w 0', 'periodic, without the w 0') };
   out.zeroFour = exact('four, w 1 0.3 0 1', 'four, without the w 0');
+  // (the pairs' stepped depths, under a key of no singular point; the pass's KEY_STEPS read from its text)
+  const dep = run([], null, false).map((v) => v[1]), m = /KEY_STEPS = ([0-9.]+)/.exec(GLR._src.PRE_KEY_DECL);
+  out.keySteps = { pass: m ? +m[1] : null, inverse: KEY_STEPS };
+  out.pairs = pairs.map((q) => ({ k: q.k, near: dep[q.near], far: dep[q.far], up: dep[q.up], down: dep[q.down], nearFront: dep[q.near] < dep[q.far], upFront: dep[q.up] < dep[q.down] }));
   return out;
 })()`);
 const o = R.out;
@@ -96,5 +113,8 @@ if (o && !o.error) {
   ok('a point of weight 0 adds nothing, bit for bit: two points', o.zero.two === true, o.zero);
   ok('a point of weight 0 adds nothing, bit for bit: four points (with one of 0.3)', o.zeroFour === true, o.zeroFour);
   ok('a point of weight 0 adds nothing, bit for bit: with a period', o.zero.periodic === true, o.zero);
+  ok('the pass\'s KEY_STEPS is 1 / Inverse.ORDER_D', o.keySteps.pass === o.keySteps.inverse, o.keySteps);
+  ok('the stepped depth puts the nearer of two keys 2^-16 of ln(1 + D) apart in front, though the tie rule favours the farther (one step of 2^-14, two of ORDER_D)', o.pairs.every((q) => q.nearFront), o.pairs);
+  ok('of two equal keys (z and its conjugate) the stepped depth puts the larger Im z in front (the tie rule)', o.pairs.every((q) => q.upFront), o.pairs);
 }
 return { pass: fails.length === 0, fails, results: R };

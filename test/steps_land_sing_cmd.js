@@ -16,7 +16,12 @@
 //   outside the column BAND_COL px either side of the floor point of w = 0, 0.1i's image, over which the patch fills
 //   its hole. (Drawn over the box's finer cells, its coarse outer cells carried the shading bands' edges in straight
 //   segments)
-// - at rest, no point of the block is bare.
+// - near plane w₂ (x = 2 - 1e-3), a glide's frame, the same rows as at the other held u;
+// - at rest on plane w₂ (the hook's park at x = 2), the plane's own frame is a glide's arrival's: the same carry (u = 1,
+//   from plane z, the same patches), the same points bare (the wedge past the branch cut: the scene's sheets are off, so
+//   the surface drawn is the principal root's, and the wedge is the other sheet's), and the pixels of its Landscape canvas
+//   at most BAND_PX over 16/255 apart; the coloured share of the block's screen area is that of the half the root's surface
+//   stands over (FILL_MIN to FILL_MAX), the wedge past the cut paper.
 // Held at those u and at every u = 0.04 to 0.96 in steps of 0.04 (p read from the map at 0.05i, on the cut):
 // - no point of the wedge |arg w| > p pi + EDGE is covered (no carried triangle straddles the cut and bridges it), at
 //   least MIN_N points read;
@@ -45,6 +50,9 @@ await settled({ max: 60000 });
 const carried = async () => await evJson('JSON.stringify((({ u, s, patches, polar }) => ({ u, s, patches, polar: (polar || []).slice(0, patches || 0).map((p) => [p[0], p[1]]) }))(__cmwLandCarry() || {}))');
 const cover = async (patches = true) => await evJson(`JSON.stringify(__cmwLandCover(480, 400, ${patches}))`);
 // (SEAM_TOL: the patch's centre is the refined point, a few 1e-12 off -0.1i, an angle of about 1e-6 on its innermost ring)
+// (the coloured share of the block's screen area, a pixel counting as coloured from CHROMA in max - min of its channels: 0.99 on a plane
+// whose surface covers the block, 0.55 with the principal root's half)
+const CHROMA = 40, FILL_MIN = 0.5, FILL_MAX = 0.62;
 const EDGE = 0.02, NEAR_W = 0.3, MIN_N = 200, SEAM_TOL = 1e-5, BAND_PX = 15, BAND_COL = 16;
 // (the Landscape canvas kept as tag; the pixels of two kept frames over 16/255 apart in a channel, outside the column
 // BAND_COL px either side of w = 0's floor point, where the patch stands over the hole it fills: in CSS px, the
@@ -63,14 +71,32 @@ const branchRows = (tag, b) => {
   ok(`${tag}: no point of the branch's sector (|arg w| < ${b.p.toFixed(3)} pi, |w| at least ${NEAR_W}) is bare`, !!b.sector && b.sector.n >= MIN_N && b.sector.bare === 0, { p: b.p, sector: b.sector });
 };
 const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000 }); await ev(rAF2); };
-for (const [tag, x, rest] of [['held at u = 0.1', 1.1, false], ['held at u = 0.5', 1.5, false], ['held at u = 0.998', 1.998, false], ['at rest on plane w₂', 2, true]]) {
+// (a glide's arrival at plane w₂: the carry and the Landscape's pixels the park at x = 2 has to equal)
+await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
+await ev('__cmwSteps({ go: 2 }); 1'); await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSteps().ready.ready' }); await ev(rAF2);
+const arrived = { carried: await carried(), covered: await cover() };
+await keep('arrived');
+await ev('__cmwSteps({ go: 0, now: true }); 1'); await settled({ max: 60000 });
+for (const [tag, x, rest] of [['held at u = 0.1', 1.1, false], ['held at u = 0.5', 1.5, false], ['held at u = 0.998', 1.998, false], ['near plane w₂ (x = 2 - 1e-3)', 1.999, false], ['at rest on plane w₂', 2, true]]) {
   await hold(x);
   const c = info[tag] = { carried: await carried(), covered: await cover(), grid: await cover(false) };
   const near = (c.carried.polar || []).some((p) => Math.hypot(p[0] - SING[0], p[1] - SING[1]) < 1e-6);
   ok(`${tag}: a carried frame from plane z`, c.carried.s === 0, c.carried);
   ok(`${tag}: a patch about the singular point -0.1i`, near, c.carried);
   ok(`${tag}: the box grid alone leaves points bare, and the patch covers some of them`, !!c.grid && !!c.covered && c.grid.bare > 0 && c.covered.bare < c.grid.bare, { covered: c.covered, grid: c.grid });
-  if (rest) { ok(`${tag}: the carried frame covers its block`, !!c.covered && c.covered.bare === 0, c.covered); continue; }
+  if (rest) {
+    ok(`${tag}: the plane's own frame is a glide's arrival's: the same carry (u, plane, patches) and the same bare points`, !!c.covered && !!arrived.covered && c.carried.u === arrived.carried.u && c.carried.s === arrived.carried.s && c.carried.patches === arrived.carried.patches && c.covered.n === arrived.covered.n && c.covered.bare === arrived.covered.bare, { parked: { carried: c.carried, covered: c.covered }, arrived });
+    await keep('parked');
+    const px = info.restPx = await apart('arrived', 'parked');
+    ok(`${tag}: the plane's own frame has the pixels of a glide's arrival (at most ${BAND_PX} over 16/255 apart)`, px <= BAND_PX, px);
+    // (the scene has its sheets off, so the surface drawn is the principal root's, which stands over the half of the block with
+    // |arg w| < pi/2 only; the wedge past it is the other sheet's, not drawn. The coloured pixels, in CSS px, are about half
+    // of the block's screen area)
+    const fill = info.restFill = await ev(`(() => { const b = __cmwLandCarry().box, cv = document.getElementById('canvasL'), k = cv.width / cv.getBoundingClientRect().width, d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, P = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map((q) => __cmwLandFloorPx(q[0], q[1])); let A = 0, n = 0; for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; A += p[0] * q[1] - q[0] * p[1]; } A = Math.abs(A) / 2; for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) >= ${CHROMA}) n++; return { block: Math.round(A), coloured: Math.round(n / (k * k)), share: n / (k * k) / A }; })()`);
+    ok(`${tag}: the plane's own frame colours the sector's half of the block's screen area and leaves the wedge paper (${FILL_MIN} to ${FILL_MAX} of it coloured)`, fill.share >= FILL_MIN && fill.share <= FILL_MAX, fill);
+    branchRows(tag, c.branch = await branch());
+    continue;
+  }
   // (the frame without the branch point's patch, then with it again)
   await keep('with');
   await ev('__cmwSteps({ landBranches: 0 }); 1'); await hold(x);

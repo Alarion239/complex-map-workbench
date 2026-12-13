@@ -1,10 +1,10 @@
 'use strict';
 // The 3D camera's momentum (src/app/08-thumbnails-render.js spinStep, #2704), taken from the app's text: vyaw and vpitch are the camera's
 // turn in a step of 1/60 s, each step 0.9 of the last, until both are under SPIN_END. A frame covers the steps of its time:
-//  * a frame of one step (16.67 ms) is the old frame's turn, bit for bit: yaw += vyaw, pitch kept in [pitchMin, 88°], both shrunk by 0.9;
+//  * a frame of one step (16.67 ms) is one fixed step's turn, bit for bit: yaw += vyaw, pitch kept in [pitchMin, 88°], both shrunk by 0.9;
 //  * the turn is the same over a time however it is cut into frames: one frame of k steps and its parts (2, 3, 0.5, 0.25 ...) agree;
 //  * the spin ends within its 51 steps' time (0.85 s) and one frame at any frame length from 120 fps to 1.7 fps, and turns the camera
-//    by the angle of the 60 fps spin, within the 1e-3 rad its end leaves; control: a frame taken as one step (the old rule) takes 51 frames, 30 s at 600 ms;
+//    by the angle of the 60 fps spin, within the 1e-3 rad its end leaves; control: a frame taken as one step (a step a frame, whatever its length) takes 51 frames, 30 s at 600 ms;
 //  * a frame of many steps (a hidden tab's) ends the spin at once, the whole turn done (10 steps' worth of the speed), and no NaN;
 //  * the pitch keeps its limits at any frame length;
 //  * the release speed's scale (spinMoveScale): a move's time over a step, clamped to 4 to 250 ms, so a finger's speed gives one spin.
@@ -25,10 +25,10 @@ const { spinStep, spinMoveScale } = sb, { SPIN_DECAY, SPIN_STEP_MS, SPIN_END, SP
 check('the step is 1/60 s, the decay 0.9, the end 1e-4', Math.abs(SPIN_STEP_MS - 1000 / 60) < 1e-12 && SPIN_DECAY === 0.9 && SPIN_END === 1e-4, [SPIN_DECAY, SPIN_STEP_MS, SPIN_END]);
 const cam = (o) => Object.assign({ yaw: 0.3, pitch: 0.2, vyaw: 0, vpitch: 0 }, o);
 const spins = (c) => Math.abs(c.vyaw) > SPIN_END || Math.abs(c.vpitch) > SPIN_END;
-// the old frame, one per frame whatever its length
+// a fixed step, one per frame whatever its length
 const oldStep = (c) => { c.yaw += c.vyaw; c.pitch = Math.max(PMIN, Math.min(88 * DEG, c.pitch + c.vpitch)); c.vyaw *= 0.9; c.vpitch *= 0.9; };
 
-// 1. one step is the old frame, bit for bit, through a whole spin
+// 1. spinStep of one step turns as the fixed step does, bit for bit, through a whole spin
 for (const [vy, vp] of [[0.022, 0], [-0.0366, 0.004], [0.3, -0.2], [0.0005, 0.02], [-0.05, 1.2], [0.01, -1.2]]) {
   const a = cam({ vyaw: vy, vpitch: vp }), b = cam({ vyaw: vy, vpitch: vp });
   let same = true, frames = 0;
@@ -64,7 +64,7 @@ for (const [vy, vp] of [[0.022, 0.004], [-0.0366, 0], [0.12, -0.03]]) {
     check(`${dt.toFixed(1)} ms frames: the spin ends within ${(limit / 1000).toFixed(2)} s (vyaw ${vy})`, r.t <= limit && r.frames < steps * 2 + 2, { ref: ref.t, r });
     check(`${dt.toFixed(1)} ms frames: the camera turns by the 60 fps spin's angle (vyaw ${vy})`, Math.abs(r.turn - ref.turn) <= TAIL && Math.abs(r.lift - ref.lift) <= TAIL, { ref, r });
   }
-  // control: a frame taken as one step, whatever its length (the old rule), takes steps frames: 600 ms ones, 30 s
+  // control: a frame taken as one step, whatever its length (a step a frame), takes steps frames: 600 ms ones, 30 s
   const old = run(vy, vp, 600, oldStep);
   check(`control: at 600 ms frames the old rule takes ${(old.t / 1000).toFixed(0)} s, over 10 s (vyaw ${vy})`, old.t > 10000, old);
 }

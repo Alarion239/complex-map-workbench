@@ -4,19 +4,25 @@
 // svReady's warm part, one unit with nothing counted inside it, the last part on a REPT chain, whose machine code takes
 // seconds) until the ring has been set UNKNOWN_SETS times in that state, then let go: so the state is reached on any
 // renderer. Every time ▶'s ring is set, the page records it with ▶'s description, data-wait, the animations on its ring's
-// ::before, the angle its glint starts at, and svReady's parts then. In three passes, each on a fresh page: with motion,
+// ::before, the angle its segment starts at, and svReady's parts then. In three passes, each on a fresh page: with motion,
 // with prefers-reduced-motion: reduce, and with motion where the warm draw is held past the message the wait shows after
 // SV_GATE_HANG_MS (10 s), whose Retry is pressed (the warm draw held UNKNOWN_SETS sets more). In each:
 // - seen: the ring is set while every counted part (the programs, the pole tracks, the ring, the meshes) is done and the warm draw is not (the
 //   scene reaches the state; a control);
 // - says: then ▶ is described "Preparing the glide…" alone: no share (17/18 said as a share would be "90 %");
 // - unknown: then the ring's state is unknown (data-wait "unknown"), not busy with a share it does not measure;
-// - kept: the ring never goes back, and while unknown it keeps the arc it had measured (--wait at least the last busy one);
-// - sweep: with motion, a glint sweeps round the whole ring whatever arc is kept (an animation runs on its ::before, and
-//   the angles its glint starts at, over the records, cover at least SWEEP_MIN_DEG of the ring); with reduced motion,
-//   none runs;
+// - kept: the ring's fill never goes back, and while unknown it is still the largest share measured (--wait at least the
+//   last busy one), which drives the busy arc only;
+// - mode: while unknown the ring is a mode, not a fill: its layers read the same at --wait 0.1 and 0.9 (no static arc, a
+//   segment of fixed length), read on clones of ▶ in that state;
+// - arc: the busy arc is a second colour on the track, and the unknown state keeps its length: the arc fades into the track, it does not shorten;
+// - crossfade: with motion, the filled arc fades out and the segment fades in over 150 ms (the transitions of the two layers);
+// - segment: with motion, that segment is SV_GATE_UNKNOWN_FILL of the ring (90°); with reduced motion the track is dashed
+//   all the way round (dashed);
+// - sweep: with motion, the segment turns round the whole ring (an animation runs on its ::before, and the angles it starts
+//   at, over the records, cover at least SWEEP_MIN_DEG of the ring); with reduced motion, none runs;
 // - after: the wait ends: ▶ is not busy and has no share in its description;
-// - retry (its pass): after Retry the ring keeps the arc it had and stays unknown, described "Preparing the glide…"
+// - retry (its pass): after Retry the ring keeps the fill it had and stays unknown, described "Preparing the glide…"
 //   (the wait Retry starts again carries what the ring showed: svGateRetry).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -63,6 +69,24 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   try {
     const held = await settled({ only: true, max: WAIT_MS, until: `__ring.filter((r) => r.s === 'unknown').length >= ${UNKNOWN_SETS}` });
     info[`${tag} held`] = held.ok;
+    // the unknown ring read at two values of --wait (the measured fill, which drives the busy arc only): the ring's own layers,
+    // its track and arc (::after) and its segment (::before, its sweep angle aside), must read the same at both
+    info[`${tag} probe`] = await ev(`(() => {
+      // (on clones of ▶ in the unknown state, so the ring the page records is not touched: one for each --wait)
+      const b = document.querySelector('.sv-play'), norm = (t) => t.replace(/from [-0-9.]+deg/, 'from Ndeg');
+      const read = (w, state = 'unknown') => {
+        const c = b.cloneNode(false);
+        c.dataset.wait = state; c.setAttribute('aria-busy', 'true'); c.style.setProperty('--wait', String(w));
+        c.style.setProperty('--sv-unknown', b.style.getPropertyValue('--sv-unknown'));
+        b.parentNode.appendChild(c);
+        const after = getComputedStyle(c, '::after').backgroundImage;
+        const r = { after: after.replace(/[-0-9.]+deg/g, 'Ndeg'), degs: after.match(/[-0-9.]+deg/g), colours: [...new Set(after.match(/color\([^)]*\)/g))], before: norm(getComputedStyle(c, '::before').backgroundImage), fade: [getComputedStyle(c, '::after').transitionDuration, getComputedStyle(c, '::before').transitionDuration] };
+        c.remove();
+        return r;
+      };
+      const lo = read(0.1), hi = read(0.9), busy = read(0.9, 'busy');
+      return { state: b.dataset.wait, lo, hi, busy };
+    })()`);
     if (retry) {
       // (the message SV_GATE_HANG_MS into the wait, still unknown: its Retry pressed, and the ring set UNKNOWN_SETS times more)
       const msg = await settled({ only: true, max: HANG_WAIT_MS, until: '!!document.querySelector("#toastHost .toast:not(.toast-out) .toast-act")' });
@@ -77,8 +101,8 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   const warmOnly = ring.filter((r) => counted(r.parts) && r.parts.warm && r.parts.warm.done < r.parts.warm.total && !r.parts.ahead);
   const firstU = ring.findIndex((r) => warmOnly.includes(r)), lastBusy = ring.slice(0, Math.max(0, firstU)).filter((r) => r.s === 'busy').pop();
   info[tag] = { ring: ring.map((r) => `${r.w.toFixed(3)} ${r.s} anim=${r.anim} at=${r.at} ${r.d} ${JSON.stringify(r.parts)}`), lastBusy: lastBusy && lastBusy.w };
-  // (the arc of the ring the glint's start was seen on: 360° less the widest gap between the angles recorded, round the
-  // circle; a glint confined to a small rest covers no more than that rest)
+  // (the arc of the ring the segment's start was seen on: 360° less the widest gap between the angles recorded, round the
+  // circle; a segment confined to a small rest covers no more than that rest)
   // (past SV_GATE_HANG_MS the wait is hung, data-wait "hung", in the retry pass until Retry: the unknown look is read before)
   const unk = warmOnly.filter((r) => r.s !== 'hung');
   const ats = unk.map((r) => r.at).filter((a) => a != null).map((a) => ((a % 360) + 360) % 360).sort((a, b) => a - b);
@@ -88,13 +112,19 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   ok(`${tag} seen: the ring is set while every counted part is done and the warm draw is not`, warmOnly.length > 0, info[tag]);
   ok(`${tag} says: then ▶ is described "${SAY}" alone, with no share`, warmOnly.length > 0 && warmOnly.every((r) => r.d === SAY), warmOnly.map((r) => r.d));
   ok(`${tag} unknown: then the ring's state is unknown (data-wait "unknown")`, unk.length > 0 && unk.every((r) => r.s === 'unknown'), warmOnly.map((r) => r.s));
-  ok(`${tag} kept: the ring never goes back, and while unknown keeps the arc last measured`, ring.every((r, i) => i === 0 || r.w >= ring[i - 1].w) && warmOnly.every((r) => !lastBusy || r.w >= lastBusy.w), info[tag]);
+  ok(`${tag} kept: the ring's fill never goes back, and while unknown it is still the largest share measured`, ring.every((r, i) => i === 0 || r.w >= ring[i - 1].w) && warmOnly.every((r) => !lastBusy || r.w >= lastBusy.w), info[tag]);
   if (reduced) ok(`${tag} sweep: no animation runs on the ring while unknown`, unk.length > 0 && unk.every((r) => r.anim === 0), unk.map((r) => r.anim));
-  else ok(`${tag} sweep: a glint sweeps round the whole ring while unknown, its start seen over at least ${SWEEP_MIN_DEG}° of the ring`, unk.length > 0 && unk.every((r) => r.anim > 0) && travel >= SWEEP_MIN_DEG, { anim: unk.map((r) => r.anim), ats, travel, kept: unk.length && unk[0].w });
+  else ok(`${tag} sweep: the segment turns round the whole ring while unknown, its start seen over at least ${SWEEP_MIN_DEG}° of the ring`, unk.length > 0 && unk.every((r) => r.anim > 0) && travel >= SWEEP_MIN_DEG, { anim: unk.map((r) => r.anim), ats, travel, kept: unk.length && unk[0].w });
+  const pr = info[`${tag} probe`];
+  ok(`${tag} mode: while unknown the ring's layers read the same at --wait 0.1 and 0.9 (the arc is the track's own colour, a segment of fixed length)`, pr && pr.state === 'unknown' && pr.lo.after === pr.hi.after && pr.lo.before === pr.hi.before && pr.lo.colours.length === 1 && pr.hi.colours.length === 1, pr);
+  ok(`${tag} arc: the busy arc is a second colour on the track, and the switch to unknown keeps its length (it fades, it does not shorten)`, pr && pr.busy.colours.length === 2 && JSON.stringify(pr.busy.degs) === JSON.stringify(pr.hi.degs), pr && { busy: pr.busy, hi: pr.hi });
+  if (!reduced) ok(`${tag} crossfade: the filled arc and the segment cross-fade over 150 ms`, pr && pr.lo.fade.every((d) => d === '0.15s'), pr && pr.lo.fade);
+  if (reduced) ok(`${tag} dashed: with reduced motion the unknown ring is dashed all the way round`, pr && /repeating-conic-gradient/.test(pr.lo.before), pr && pr.lo.before);
+  else ok(`${tag} segment: the unknown segment is SV_GATE_UNKNOWN_FILL of the ring, 90°, on the track`, pr && /\b90deg\b/.test(pr.lo.before), pr && pr.lo.before);
   ok(`${tag} after: the wait ends and ▶ is not busy, with no share in its description`, end.ok && !after.busy && !String(after.desc).includes('%'), { end, after });
   if (retry) {
     const before = ring[at - 1], next = ring.slice(at, at + UNKNOWN_SETS);
-    ok('retry: Retry in the message during an unknown wait keeps the ring\'s arc and its unknown state', at > 0 && next.length > 0 && next.every((r) => r.w >= before.w && r.s === 'unknown' && r.d === SAY), { at, before: before && `${before.w} ${before.s}`, next: next.map((r) => `${r.w.toFixed(3)} ${r.s} ${r.d}`) });
+    ok('retry: Retry in the message during an unknown wait keeps the ring\'s fill and its unknown state', at > 0 && next.length > 0 && next.every((r) => r.w >= before.w && r.s === 'unknown' && r.d === SAY), { at, before: before && `${before.w} ${before.s}`, next: next.map((r) => `${r.w.toFixed(3)} ${r.s} ${r.d}`) });
   }
   await ev('__cmwSteps({ play: false }), 1');
 }

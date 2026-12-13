@@ -225,16 +225,30 @@
   }
   // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
   // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
-  // taken in once nothing does; Inside regions, at rest with the glides made ready under another key, as after a view
-  // that leaves or enters a table's cover, they are made ready again, and their plans ask for a table)
+  // taken in once nothing does; then glideRevRequeue)
   function glideRevRest(pane) {
     if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
+    glideRevRequeue();
+  }
+  // Inside regions, at rest with the glides made ready under another key, as after a view that leaves or enters a table's
+  // cover or a table that lands: they are made ready again, and their plans ask for a table. Each frame looks
+  // (glideRevRest), and so does the steps view's warm-up when it drops the jobs of a key that is no longer svInvKey's,
+  // with no frame drawn (svInvWarmNext)
+  function glideRevRequeue() {
     if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     svPrestartInv();
   }
+  // whether built step b's glide is one REV draws: a step REV_STEPS names whose homotopy is a zoom (with REV off, the
+  // hook's, Newton's method draws it instead, as REV's reference)
+  const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
+  // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
+  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans
+  // ask glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
+  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1
+    && revStep((skel || invHomSkeleton(a, k) || [])[0]);
   function glideRevOf(b) {
-    if (revOff || !b || !b.def || !REV_STEPS.has(b.def.id) || !b.nat || b.nat.kind !== 'gzoom' || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
+    if (revOff || !revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
     const q = revAsk(b);
     if (!q) return null;
     if (!revCovers(revCur, q) && !revCovers(revWarm, q) && !revFailed.has(q.key)) {
