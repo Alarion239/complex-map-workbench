@@ -1060,19 +1060,18 @@ float invLeaf(Lf L, out bool cov) {
 #endif
   // (a copy drawn alone where its share is none, ixOwn 0, in the colour pass: its coverage, the shape's times ixOwn,
   // is 0 whatever the shape answers, so the shape and its chain are not evaluated, s the out answer. Its key and its
-  // record (ixSheetKey, ixLast*) are the leaf's as before. The edge passes read the shape's level, and a REPT leaf
-  // (ixRepDel >= 0) the shape's distance to its edge for its unresolved mark, so those evaluate it)
+  // record (ixSheetKey, ixLast*) are the leaf's as before. The edge passes read the shape's level, the coarse draw's
+  // ixNearAll among them, and a REPT leaf (ixRepDel >= 0) the shape's distance to its edge for its unresolved mark, so
+  // those evaluate it)
+  bool noShare = false;
 #ifdef IX_SEC
+  noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0;
 #ifdef IX_STAGED
-  bool noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0 && uEdgeOnly == 0;
-#else
-  bool noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0;
+  noShare = noShare && uEdgeOnly == 0;
 #endif
 #ifdef IX_REPT
   noShare = noShare && ixRepDel < 0.0;
 #endif
-#else
-  bool noShare = false;
 #endif
   if (noShare) { s = -1e38; n = vec2(0.0); }
   else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
