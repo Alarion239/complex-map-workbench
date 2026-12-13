@@ -1486,6 +1486,98 @@ const Inverse = (() => {
   function f32up(x) { return -f32dn(-x); }
 
   // =====================================================================================================
+  // secRange(plan, prep, grid) -> {op, lo, hi} | null: a draw's member range of a root's sector family (Inverse.prepare's
+  // inner op of kind 'sector') for a copy drawn alone (GLR.drawInverse's st.secAll false), the members u_m = base + m p
+  // outside which none has a share of any pixel of the draw: GLR.drawInverse's uIxKOp and uIxK, Inverse.enumerate's
+  // kRange. grid {cx, cy, sx, sy, nx, ny}: the draw's pixel centres w = (cx, cy) + ((i + 1/2 - nx/2) sx, (j + 1/2 -
+  // ny/2) sy). A member's share is positive only where its point y_m = al u_m + be (sectorSpec) lies within the copy's
+  // window of arg y widened by the share's ramp (InvPatterns.sectorShare: 1/2 px each side, an arc of half the pixel's
+  // footprint in y), so within c of the copy's cone, c the footprint. The members lie on a line in y, along al p: a cone
+  // that holds either end of it holds infinitely many members (their walk ends at the stop, not the range), so it gets
+  // none. Else the family's input v over the pixel centres (the affine ops after the family undone) bounds each base's
+  // box in u (SEC_BASE: its place along p within one period, half a period more each side, and across p from v's
+  // distances to the family's critical and asymptotic values, slice by slice where the footprint grows) and the
+  // footprint, |dy/dw| times the pixel; the members whose box comes within that slice's c (twice the ramp's arc, for
+  // float32's rounding) of the cone's two sides are an interval of m, and the range is their union, one more each
+  // side. None (null) as well: an op after the family not affine, a family SEC_BASE does not hold, a pixel centre on a
+  // critical or an asymptotic value of the family (within float32's rounding), or a range wider than SEC_K_MAX members
+  const SEC_K_MAX = 4 * LEAF_CAP, SEC_F32 = 2 ** -20;
+  // kind: [the points whose distances from v bound |du/dv| (1 / d, or 1 / sqrt(d_1 d_2)), boxes(R, d, D): each base's box
+  // as [Re u interval, Im u interval, d] (its principal branch; d the least distance in that slice), from v's largest
+  // modulus R and its least and largest distances d, D from the first point; exp's in slices of |v - point| doubling
+  // from d, the footprint's growth near its asymptotic value]
+  const logSlices = (d, D) => {
+    const out = [];
+    for (let r = d; r < D && out.length < 64; r *= 2) out.push([[Math.log(r), Math.log(Math.min(2 * r, D))], [-PI, PI], r]);
+    if (!out.length) out.push([[Math.log(d), Math.log(D)], [-PI, PI], d]);
+    return out;
+  };
+  const SEC_BASE = {
+    EXP: [[ZERO], (R, d, D) => logSlices(d, D)],
+    EXPM1: [[C(-1, 0)], (R, d, D) => logSlices(d, D)],
+    SIN: [[ONE, C(-1, 0)], (R) => { const y = Math.asinh(R); return [[[-PI / 2, PI / 2], [-y, y]], [[PI / 2, 3 * PI / 2], [-y, y]]]; }],
+    COS: [[ONE, C(-1, 0)], (R) => { const y = Math.asinh(R); return [[[0, PI], [-y, y]], [[-PI, 0], [-y, y]]]; }],
+    SINH: [[C(0, 1), C(0, -1)], (R) => { const x = Math.asinh(R); return [[[-x, x], [-PI / 2, PI / 2]], [[-x, x], [PI / 2, 3 * PI / 2]]]; }],
+  };
+  // (whether the angle a lies in the closed arc from t1 to t2, t1 < t2 < t1 + 2 pi)
+  const inArc = (a, t1, t2) => { const x = a - t1 - TAU * Math.floor((a - t1) / TAU); return x <= t2 - t1 + 1e-12 || x >= TAU - 1e-12; };
+  function secRange(plan, prep, grid) {
+    const j = prep.inner, sp = prep.rspec && prep.rspec[j], ops = plan.ops;
+    if (!sp || sp.kind !== 'sector' || !ops[j] || !ops[j].fam || ops[j].fam.type !== 'add') return null;
+    const tab = SEC_BASE[ops[j].kind];
+    if (!tab) return null;
+    const p = ops[j].fam.p, al = sp.al, be = sp.be, dy = mul(al, p);
+    // the copy's cone: arg y within the root's window (lo, hi) of its input's argument, times its power s; one that holds
+    // the member line's direction either way holds infinitely many members
+    const rp = ops[sp.root].p, s = rp.s.re, t1 = Math.min(rp.lo, rp.hi) * s, t2 = Math.max(rp.lo, rp.hi) * s;
+    const ad = Math.atan2(dy.im, dy.re);
+    if (!(t2 - t1 < TAU) || inArc(ad, t1, t2) || inArc(ad + PI, t1, t2)) return null;
+    // v = alv w + bev: the affine ops after the family undone, outermost first
+    let alv = ONE, bev = ZERO;
+    for (let i = ops.length - 1; i > j; i--) {
+      if (ops[i].kind !== 'AFF') return null;
+      const ia = CX.inv(ops[i].p.a);
+      alv = mul(ia, alv); bev = mul(ia, sub(bev, ops[i].p.b));
+    }
+    // the pixel centres: their corners in w and v, and the least distance from a point of v to a centre's v
+    const { cx, cy, sx, sy, nx, ny } = grid, pix = Math.max(Math.abs(sx), Math.abs(sy));
+    const ex = ((nx - 1) / 2) * sx, ey = ((ny - 1) / 2) * sy;
+    const V = [[cx - ex, cy - ey], [cx + ex, cy - ey], [cx + ex, cy + ey], [cx - ex, cy + ey]].map(([x, y]) => add(mul(alv, C(x, y)), bev));
+    if (!V.every(isFin)) return null;
+    const near = (q) => {
+      const wq = div(sub(q, bev), alv);
+      const i = Math.min(nx - 1, Math.max(0, Math.round((wq.re - cx) / sx + nx / 2 - 0.5)));
+      const k = Math.min(ny - 1, Math.max(0, Math.round((wq.im - cy) / sy + ny / 2 - 0.5)));
+      const wc = C(cx + (i + 0.5 - nx / 2) * sx, cy + (k + 0.5 - ny / 2) * sy);
+      return abs(mul(alv, sub(wc, wq))) - SEC_F32 * (1 + abs(q));
+    };
+    const ds = tab[0].map(near);
+    if (!ds.every((d) => d > 0)) return null;
+    const R = Math.max(...V.map(abs)), D = tab[0].length === 1 ? Math.max(...V.map((v) => abs(sub(v, tab[0][0])))) : 0;
+    const dudv = ds.length === 1 ? null : 1 / Math.sqrt(ds[0] * ds[1]);
+    // the cone as two half-planes n1 . y >= 0, n2 . y >= 0 (its angle under pi: one of pi or more holds the line's
+    // direction one way or the other), each moved out by c: they hold the cone widened by c. A box translated by m d meets
+    // both only if each holds a corner, and n1 . d, n2 . d have opposite signs (the cone holds neither d nor -d), so m
+    // lies between the two bounds they give
+    const n1 = C(-Math.sin(t1), Math.cos(t1)), n2 = C(Math.sin(t2), -Math.cos(t2)), dot = (a, b) => a.re * b.re + a.im * b.im;
+    const k1 = dot(n1, dy), k2 = dot(n2, dy), hx = Math.abs(p.re) / 2, hy = Math.abs(p.im) / 2;
+    let lo = Infinity, hi = -Infinity;
+    for (const [ix, iy, dl] of tab[1](R, ds[0], Math.max(D, ds[0]))) {
+      // the slice's box in u, half a period more each side along p (p along an axis in every SEC_BASE family), and c,
+      // twice the ramp's arc at the slice's largest footprint (for float32's rounding)
+      const box = [C(ix[0] - hx, iy[0] - hy), C(ix[1] + hx, iy[0] - hy), C(ix[1] + hx, iy[1] + hy), C(ix[0] - hx, iy[1] + hy)];
+      const c = abs(al) * (dudv ?? 1 / dl) * abs(alv) * pix;
+      if (!box.every(isFin) || !(c < Infinity)) return null;
+      const Y = box.map((u) => add(mul(al, u), be)), M1 = Math.max(...Y.map((y) => dot(n1, y))), M2 = Math.max(...Y.map((y) => dot(n2, y)));
+      const b1 = (-c - M1) / k1, b2 = (-c - M2) / k2;
+      const l = Math.ceil(Math.max(k1 > 0 ? b1 : -Infinity, k2 > 0 ? b2 : -Infinity));
+      const h = Math.floor(Math.min(k1 < 0 ? b1 : Infinity, k2 < 0 ? b2 : Infinity));
+      if (!(l > -Infinity && h < Infinity)) return null;
+      if (l <= h) { lo = Math.min(lo, l); hi = Math.max(hi, h); }
+    }
+    if (hi - lo > SEC_K_MAX) return null;
+    return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
+  }
   // 9. enumerate: the CPU twin of the GPU walk (SPEC 3.5, 3.6, 4.1) with the compositor's admission rules (4.2)
   // =====================================================================================================
   // Inverse.enumerate(plan, prep, w, pix, opts) -> {leaves, visited, truncated, tailInf, entries, nCov, U, rept (a REPT
@@ -2277,7 +2369,7 @@ const Inverse = (() => {
   return {
     LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox

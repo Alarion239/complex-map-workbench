@@ -963,11 +963,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxSecOp', d.secOp);
     // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
     u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
-    // (st.kRange {op, lo, hi}: the draw's member range of a sector's family, outside which no member covers a pixel of the
-    // pane; the colour pass reads it, an edge pass and a coarse draw walk every member)
-    const kr = st.kRange && !(rec.stage > 0 && st.edge) && st.coarse !== 'make' ? st.kRange : null;
-    u1i(P, 'uIxKOp', kr ? kr.op : -1);
-    if (kr) u2f(P, 'uIxK', kr.lo, kr.hi);
+    // (the draw's member range of a sector's family, uIxKOp and uIxK: none here, the plane's colour pass of a copy drawn
+    // alone sets it below once its pixels are known)
+    u1i(P, 'uIxKOp', -1);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
     if (P.loc.uIxStopT) {
@@ -1097,6 +1095,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u2f(P, 'uCenter', hi32(v.cx), hi32(v.cy));
     u2f(P, 'uCenterLo', v.cx - hi32(v.cx), v.cy - hi32(v.cy));
     u2f(P, 'uInvScale', inv1, inv2);
+    // the colour pass of a copy drawn alone: the members outside which none has a share of a pixel of this draw
+    // (Inverse.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass, a coarse
+    // draw and every other draw walk every member
+    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(rec.stage > 0 && st.edge) && !cmake) {
+      const kr = Inverse.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
+      if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
+    }
     // scissor: device px of the pane, intersected with the pane's own scissor (viewport())
     const sc = st.scissor;
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
