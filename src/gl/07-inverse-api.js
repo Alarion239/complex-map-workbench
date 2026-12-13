@@ -1728,8 +1728,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // read, reset by it)
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
-    // the Sphere's hole mask for a glide's sheet copies (drawSphere's sphereHoles, #3501): off until a GPU's row shows it pays
+    // the Sphere's hole mask for a glide's sheet copies (drawSphere's sphereHoles, #3501): off until a GPU's row shows it
+    // pays; globeHolesWhy: why the last globe frame's regions were not masked (null: they were)
     globeHoles: false,
+    get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)

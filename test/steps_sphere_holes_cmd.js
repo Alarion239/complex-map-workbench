@@ -1,4 +1,4 @@
-// The Sphere's hole mask for a glide's sheet copies (#3501, GLR.globeHoles, __cmwSteps({ globeHoles })): with the
+// The Sphere's hole mask for a glide's sheet copies (#3501, the switch GLR.globeHoles): with the
 // switch on, the copies of a glide drawn by the inverse pass are shaded only where the principal sheet is not opaque,
 // and the frame is the frame of painter's order (the switch off), not a pixel more than SAME_TOL levels apart in a
 // channel. Everywhere, lines, paths and strokes hidden, held frames (test/lib/held_frames.js) at u = 1/2 and ARRIVE_EPS
@@ -33,7 +33,8 @@ const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: SRC })
 // (the left pane's pixels as shown, kept under k; differ: pixels more than SAME_TOL apart in a channel, and the most)
 const keep = (k) => ev(`(() => { const c = document.getElementById('canvasL'), s = document.createElement('canvas'); s.width = c.width; s.height = c.height; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0); (window.__pk = window.__pk || {})['${k}'] = g.getImageData(0, 0, s.width, s.height).data; return s.width * s.height; })()`);
 const differ = (a, b) => ev(`(() => { const A = window.__pk['${a}'], B = window.__pk['${b}']; if (!A || !B || A.length !== B.length) return null; let n = 0, mx = 0; for (let i = 0; i < A.length; i += 4) { let d = 0; for (let c = 0; c < 4; c++) d = Math.max(d, Math.abs(A[i + c] - B[i + c])); if (d > ${SAME_TOL}) n++; mx = Math.max(mx, d); } return { n, max: mx }; })()`);
-const rec = () => ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets, holes: g.holes, why: g.holesWhy }; })()');
+// (the frame's path and sheets, and whether its copies were masked: GLR.globeHolesWhy, null when they were)
+const rec = () => ev('(() => { const g = __cmwSvGlobe(0, 0), why = GLR.globeHolesWhy; return { path: g.path, sheets: g.sheets, holes: why === null, why }; })()');
 const SQRT = { id: '√', ex: 'Square root and its sheets', go: 0 };
 const LOG = { id: 'log', state: { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: [{ type: 'log', params: { cut: 180, k: 0 }, on: true }] }, go: 0 };
 // (the fragment stages each page linked, gathered before the next page replaces them)
@@ -61,12 +62,12 @@ const held = async (sc, u, o = {}) => {
 };
 // (the frame with the switch off, then on: { off, on, diff, counters }; o.all: the control's mask)
 const pair = async (sc, u, o = {}) => {
-  await ev('__cmwSteps({ globeHoles: false }); GLR._holes = { drawn: 0, lost: 0 }; 1'); await held(sc, u, o);
+  await ev('GLR.globeHoles = false; GLR._holes = { drawn: 0, lost: 0 }; 1'); await held(sc, u, o);
   const off = await rec(); await keep('off');
-  await ev(`__cmwSteps({ globeHoles: true }); GLR._holes = { drawn: 0, lost: 0, all: ${!!o.all} }; 1`); await held(sc, u, o);
+  await ev(`GLR.globeHoles = true; GLR._holes = { drawn: 0, lost: 0, all: ${!!o.all} }; 1`); await held(sc, u, o);
   const on = await rec(); await keep('on');
   const r = { off, on, diff: await differ('off', 'on'), counters: await ev('Object.assign({}, GLR._holes)') };
-  await ev('__cmwSteps({ globeHoles: false }); GLR._holes = null; 1');
+  await ev('GLR.globeHoles = false; GLR._holes = null; 1');
   return r;
 };
 const same = (tag, r, why) => {

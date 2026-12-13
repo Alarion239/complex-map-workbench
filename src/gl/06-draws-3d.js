@@ -1613,7 +1613,7 @@
     // lifted regions and their edges: tested against the globe, never against each other (a casing written to
     // depth would otherwise hide parts of its own stroke)
     gl.depthMask(false);
-    const holes = sphereRegions(st.regions || [], sph, MVP, eye);
+    sphereRegions(st.regions || [], sph, MVP, eye);
     for (const l of st.lines || []) drawLines(l.res, Object.assign({}, l.st, { sphere: sph }));
     // st.post: drawPreimage passes over everything drawn so far (the targets on the w-globe and a draft, each
     // exact per pixel through the identity map)
@@ -1668,14 +1668,14 @@
       if (masked) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     resetState();
-    return { MVP, eye, key: sph.key, carried, holes, holesWhy: holes ? null : holesWhy };
+    return { MVP, eye, key: sph.key, carried };
   }
   // lifted regions on the globe (drawSphere's st.regions, or its mask's): an exact image's inverse pass over the globe's
   // triangles, or its forward meshes while that pass cannot draw; tested against the globe's depth, never written. A
   // region with around(draw) is drawn inside it (the steps view's sheet copies: the chain on that copy's sheets while
-  // its pass draws, svOnSheets); a later region is drawn over an earlier one. Returns whether the hole mask drew it
+  // its pass draws, svOnSheets); a later region is drawn over an earlier one
   function sphereRegions(list, sph, MVP, eye) {
-    if (sphereHoles(list, sph, MVP, eye)) return true;
+    if (sphereHoles(list, sph, MVP, eye)) return;
     for (const r of list) {
       if (r.around) { r.around(() => sphereRegions([Object.assign({}, r, { around: null })], sph, MVP, eye)); continue; }
       if (r.inv) {
@@ -1689,7 +1689,6 @@
       if (r.pre) { drawPreMapped(r.pre, Object.assign({}, r.st, { sphere: sph })); continue; }
       drawRegion(r.res, Object.assign({}, r.st, { sphere: sph }));
     }
-    return false;
   }
   // a region record's inverse pass over the globe (drawInverse's result; 'error' when it threw, told to r.onError)
   function sphereInv(r, sph, MVP, eye) {
