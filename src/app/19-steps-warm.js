@@ -136,6 +136,14 @@
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
+  // the warm-up's jobs queued again (svPrestartInv) at rest on a plane when they were made ready under another key: a
+  // table that lands or is taken in, a view that leaves or enters a table's cover, the thread set on a plane after a queue
+  // made while it was parked between two. Each frame looks (glideRevRest), and so does the warm-up's idle step when it
+  // drops the jobs of a key that is no longer svInvKey's, with no frame drawn
+  function svInvRequeue() {
+    if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
+    svPrestartInv();
+  }
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
     // first, so its jobs wait for the rest's own work and the last input alone)
@@ -326,14 +334,13 @@
       // (a chain that failed to compile: the jobs end, and the pane is drawn, which shows the error. Jobs of a key that is no
       // longer svInvKey's (a stop across a plane's middle, another colour plane, chain or scope): dropped with no frame
       // drawn, as a frame here could be a still Landscape frame's again inside the wait before its refinement
-      // (CARRY_STILL_MS). The new key's are queued (svPrestartInv) as a frame's svReady and glideRevRest would queue them:
-      // by svReady when the thread rests on a plane, its inverse glides are not all ready and nothing is flushing, and
-      // Inside regions at rest by glideRevRequeue; a thread parked between planes is looked at again by its first frame at
-      // rest on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is looked at in
-      // a later idle moment)
+      // (CARRY_STILL_MS). The new key's are queued (svPrestartInv) as a frame's svReady and glideRevRest would queue them,
+      // with the thread at rest on a plane (svInvRequeue); a thread parked between planes is looked at again by its first
+      // frame at rest on a plane. The queue's next step is an idle callback (svIdle), never this one, so the new key is
+      // looked at in a later idle moment)
       const failed = svReady(null, true).failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
-      if (key !== svInvKey()) { svInvJobs = []; svReady(null); glideRevRequeue(); return; }
+      if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(svInvWarmNext, SV_INV_WARM_AGAIN_MS); return; }
