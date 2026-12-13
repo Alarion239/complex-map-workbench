@@ -406,6 +406,9 @@ const InvPatterns = (() => {
   const SET_C = 2e-2, SET_COS = 0.9995;
   const sameSet = (c1, g1, c2, g2) => c1 < 1 && c2 < 1 && g1 !== 100 && g2 !== 100 && (g1 < 50) === (g2 < 50) && Math.abs(c1 - c2) <= SET_C
     && Math.cos(g1 - g2) > SET_COS;
+  // an entry's direction g (invLeaf's ga) from its cover cv, its point z, its range gradient in the pixel's axes lgi (a cut
+  // leaf's, else null) and the region's edge normal sh.nx, sh.ny
+  const setDir = (cv, z, lgi, sh) => (!CX.isFin(z) || !(cv < 1) ? 100 : lgi ? Math.atan2(lgi[1], lgi[0]) : 200 + Math.atan2(sh.ny, sh.nx));
   // ent[i]'s alpha in a composite front to back at alpha a (af the alpha of the entries in front), c its cover there
   function layerA(ent, i, a, c, af = a) {
     const e = ent[i];
@@ -451,7 +454,7 @@ const InvPatterns = (() => {
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T, layerA, restAcc };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

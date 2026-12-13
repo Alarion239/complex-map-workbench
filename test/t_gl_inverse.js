@@ -184,9 +184,12 @@ for (const t of TYPES) {
   {
     const arrs = [...head.match(/^float bD\[IX_B\];.*$/m)[0].matchAll(/(\w+)\[IX_B\]/g)].map((m) => m[1]);
     const sw = head.match(/void ixSwap\(int i, int j\) \{[^]*?\n\}/)[0], loops = sw.split('for (int k = 0; k < IX_B; k++)').slice(1);
-    const miss = arrs.filter((a) => !(loops.length === 3 && loops.every((l, n) => new RegExp(n === 0 ? `= ${a}\\[k\\]` : `${a}\\[k\\] = `).test(l))));
+    const miss = arrs.filter((a) => !(loops.length === 3 && loops.every((l, li) => new RegExp(li === 0 ? `= ${a}\\[k\\]` : `${a}\\[k\\] = `).test(l))));
     check('INV_HEAD: ixSwap moves every per-entry array of the buffer', arrs.length >= 6 && arrs.includes('bG') && !miss.length, { arrs, miss });
   }
+  check('INV_HEAD: the early stop\'s front (ixDK) takes stacked members of one set as their union, as InvPatterns.satKey',
+    /T \*= 1\.0 - ixLayerA\(i, a, bC\[i\], a\); if \(T < IX_SAT_T && i >= ixK\(\) - 1\) dk = bD\[i\];/.test(head)
+    && /T \*= 1 - layerA\(ent, i, a, ent\[i\]\.cv\);/.test(String(ctx.InvPatterns.satKey)));
   check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
   check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1', /farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;/.test(main) && /ixRestFold\(\);\n {2}float T = 1\.0;[^]*ixLayerA\(i, farthest \? 1\.0 : uAlpha, bC\[i\] \/ U, uAlpha\)/.test(main));

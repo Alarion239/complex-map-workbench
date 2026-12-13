@@ -1583,7 +1583,7 @@ const Inverse = (() => {
       if (lf.cov) {
         nCov++;
         if (cv > U) U = cv;
-        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp, g: isFin(z) && cv < 1 ? (lgi ? Math.atan2(lgi[1], lgi[0]) : 200 + Math.atan2(sh.ny, sh.nx)) : 100 });
+        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp, g: InvPatterns.setDir(cv, z, lgi, sh) });
       }
       for (const lp of loops) { if (lp.up) lp.cU = lf.cov ? lp.cU + 1 : 0; else lp.cD = lf.cov ? lp.cD + 1 : 0; }
       return lf;
