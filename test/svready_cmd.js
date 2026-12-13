@@ -83,9 +83,10 @@ await ev('(window.__svrLose = GLR.gl.getExtension("WEBGL_lose_context"), __svrLo
 await settled({ max: 10000, only: true, until: '!GLR.ok' });
 await ev('(__svrLose.restoreContext(), 1)');
 await settled({ max: READY_MS, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
-const pc = info.restoredParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus() })');
+const pc = info.restoredParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus(), statics: GLR.staticWanted() })');
 ok('a restore onto a context with parallel compile: control: the restored context has it', pc.parallelCompile === true, pc);
-ok('a restore onto a context with parallel compile: a static program asked for only before the loss is not counted (ready within the bound)', pc.ready && pc.ready.ready === true, pc);
+ok('a restore onto a context with parallel compile: a static program asked for only before the loss is not counted', !pc.statics.includes('landLv'), pc.statics);
+ok('a restore onto a context with parallel compile: ready within the bound', pc.ready && pc.ready.ready === true, pc);
 // (the stand-in taken out, the browser's own functions back, and the context lost and restored: the restored context has no
 // parallel compile, so prestart starts nothing on it, and the programs the lost context's prestarts asked for are not counted)
 await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
@@ -93,8 +94,9 @@ await ev('(Object.assign(WebGL2RenderingContext.prototype, window.__svrOwn), __s
 await settled({ max: 10000, only: true, until: '!GLR.ok' });
 await ev('(__svrLose.restoreContext(), 1)');
 await settled({ max: READY_MS, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
-const noPc = info.restoredNoParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus() })');
+const noPc = info.restoredNoParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus(), statics: GLR.staticWanted() })');
 ok('a restore onto a context without parallel compile: control: the restored context has none', noPc.parallelCompile === false, noPc);
+ok('a restore onto a context without parallel compile: no static program is counted (prestart starts none on it)', noPc.statics.length === 0, noPc.statics);
 ok('a restore onto a context without parallel compile: ready within the bound', noPc.ready && noPc.ready.ready === true, noPc);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
