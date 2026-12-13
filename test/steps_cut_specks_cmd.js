@@ -26,9 +26,15 @@ const names = exampleNames();
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 // (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
-// (the logarithm at the desk's zoom at these u too: a strip's fragment loses the sheet key's tie with its sheet's meshes at a
-// pixel of a lip at some u and not at others (STRIP_KEY_BIAS), one in about twenty of this scene's u at the desk's pane)
+// (the logarithm at the desk's zoom at these u too: at some u a copy's mesh fragment past its sheet's chord, whose source point is
+// across the cut's ray, lies in front of the strip's pixel unless the yield takes its lip from the triangle's side, not from that
+// point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U is the one the scene's own u does not)
 const TIE_U = [0.37];
+// (z^(1/4) at the desk's zoom: its copies' unstripped lips border other copies, where the meshes keep their pixels, and the specks
+// its frame has are not the strips' (#3555's): about 330 at u 0.7 and 410 at u 0.8 on lavapipe, bounded by 1.1 times that so that
+// another renderer's count does not fail it, and lowered to 0 when #3555 lands. A yield that took the unstripped lip too raises
+// them to about 560 and 730)
+const ROOT4 = { name: 'z^(1/4)', state: { steps: [{ type: 'root', params: { n: 4, cut: 180 }, on: true }] }, cut: 180 }, ROOT4_MAX = { 0.7: 365, 0.8: 451 };
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
 // half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
@@ -168,6 +174,12 @@ for (const u of TIE_U) {
   const c = SCENES[0], tag = `${c.name} ×1 (desk), u = ${u}`, r = await count(c, tag, 1, 1, u);
   info[tag] = r;
   ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+}
+for (const [u, max] of Object.entries(ROOT4_MAX)) {
+  await view(1440, 900, false, false);
+  const tag = `${ROOT4.name} ×1 (desk), u = ${u}`, r = await count(ROOT4, tag, 1, 1, +u);
+  info[tag] = { n: r.n, path: r.path, at: r.at.slice(0, 3) };
+  ok(`${tag}: the carried meshes' frame has at most ${max} specks (the base's, #3555's, which the meshes at the unstripped lips between copies leave; lower to 0 when it lands)`, r.path === 'mesh' && r.n <= max, r);
 }
 {
   await view(1440, 900, false, false);

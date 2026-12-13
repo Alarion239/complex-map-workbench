@@ -120,12 +120,14 @@ void main() {
   // other side. uLipYield: the cut's ray from 0 (its cosine and sine), the lips (1: uStripSide 1's, 2: -1's, as bits; 0:
   // none) and the width; the distance in px is z's from the ray over z's own step a pixel (the map conformal).
   // LIP_YIELD_AT(p): the distance and the step read at the point p of the pixel's centre, where the strips read their
-  // cover (vPk in CARRY_FS's centroid programs, whose sa is the covered samples' centroid; sa in the others); on either lip:
-  // a fragment past its sheet's chord reads its source point off the lip, on the far side of the ray, where its side is not
-  // the lip it is a pixel of, so a test by the side of sa leaves the wrong colour in front of the strip's
-  const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
-  const LIP_YIELD_AT = (p) => `
+  // cover (vPk in CARRY_FS's centroid programs, whose sa is the covered samples' centroid; sa in the others); the lip the
+  // fragment's own, the side of the ray of its triangle: the triangle's, vLipS, that the vertex stage sets (REGION_VS's
+  // carry option: the side of the corners' mean source point), and of sa, which lies in its triangle, where the program has no
+  // such stage (a pixel across the lip has its centre on the other side, and a fragment past its sheet's chord reads sa
+  // on the far side of the ray, whose lip is the other one)
+  const LIP_YIELD_DECL = ' uniform vec4 uLipYield;', LIP_SIDE_DECL = ' flat in float vLipS;';
+  const LIP_YIELD_AT = (p, side = 'uLipYield.x * sa.y - uLipYield.y * sa.x') => `
   { vec2 lzx = dFdx(${p}), lzy = dFdy(${p}); float lpz = max(length(lzx), length(lzy));
     int lm = int(uLipYield.z + 0.5);
-    if (lm != 0) { float lal = dot(${p}, uLipYield.xy), lac = uLipYield.x * ${p}.y - uLipYield.y * ${p}.x;
-      if (lal > 0.0 && abs(lac) < uLipYield.w * lpz) discard; } }`;
+    if (lm != 0) { float lal = dot(${p}, uLipYield.xy), lac = uLipYield.x * ${p}.y - uLipYield.y * ${p}.x, lsd = ${side};
+      if (lal > 0.0 && (lm & (lsd > 0.0 ? 1 : 2)) != 0 && abs(lac) < uLipYield.w * lpz) discard; } }`;
