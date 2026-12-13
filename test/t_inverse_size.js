@@ -49,8 +49,10 @@ function glideProgram(steps, k, t, globe, whole) {
 const MARGIN = 0.01;
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
 // (the Mountain King and the ten-term sum: the kept colour stage of the carried variants, the stand-ins of
-// cx_keeparg and cx_keepargn at each kept power site, about 4.3 to 4.6 KB per program: the Mountain King's rise is
-// 3.8 %; the sum, 65 KB, is under 80 % of the largest's size, and its rise, 4.3 KB, is under 6 KB)
+// cx_keeparg and cx_keepargn at each kept power site. Their rows' rises, plane / globe, 118.86 to 124.29 KB and 120.90
+// to 126.29 KB for the Mountain King: +5.43 / +5.39 KB, +4.6 / +4.5 %, near the 5 % line; 60.90 to 65.32 KB and
+// 62.94 to 67.31 KB for the sum: +4.42 / +4.37 KB, +7.3 / +6.9 %, which at 65 KB is under 80 % of the largest's size
+// and a rise under 6 KB)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '5d44876513e0', globe: 'a88dcdf84fa5' }, kb: { plane: 52.76, globe: 55.93 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '5d44876513e0', globe: 'a88dcdf84fa5' }, kb: { plane: 47.72, globe: 50.89 } },
