@@ -398,9 +398,44 @@ const InvPatterns = (() => {
     return alongStep(d, e);
   }
 
+  // Stacked members that cover the same part of a pixel (the GLSL's ixSameSet, ixLayerA, ixRest and ixRestFold): an
+  // entry's direction g is a cut leaf's range gradient (under 50), or a partial region edge's normal as 200 plus its
+  // angle; 100 for a full cover or none. Two partial entries whose covers differ by up to SET_C and whose directions by
+  // up to acos(SET_COS) cover one half-plane of the pixel, so n of them composite as their union: the entry behind n
+  // others of its set at alpha a and cover c draws c a t / (1 - c + c t), t = (1 - af)^n
+  const SET_C = 2e-2, SET_COS = 0.9995;
+  const sameSet = (c1, g1, c2, g2) => c1 < 1 && c2 < 1 && g1 !== 100 && g2 !== 100 && (g1 < 50) === (g2 < 50) && Math.abs(c1 - c2) <= SET_C
+    && Math.cos(g1 - g2) > SET_COS;
+  // ent[i]'s alpha in a composite front to back at alpha a (af the alpha of the entries in front), c its cover there
+  function layerA(ent, i, a, c, af = a) {
+    const e = ent[i];
+    let n = 0;
+    if (e.cv < 1 && e.g !== 100) for (let j = 0; j < i; j++) if (sameSet(ent[j].cv, ent[j].g, e.cv, e.g)) n++;
+    if (!n) return a * c;
+    const t = Math.pow(Math.max(1 - af, 0), n);
+    return c * a * t / Math.max(1 - c + c * t, 1e-6);
+  }
+  // the covering candidates the buffer does not keep, at alpha: add(cv, g, U) takes one, with the running union U; T(ent,
+  // U) their transmittance behind the buffer ent. A run of them in one set (the first partial one's) enters as the
+  // union of that set with the buffer's entries in it; every other one as an independent layer, 1 - alpha cv / U
+  function restAcc(alpha) {
+    let T = 1, c = 1, g = 99, n = 0;
+    return {
+      add(cv, ga, U) {
+        if (cv < 1 && ga !== 100 && (n === 0 || sameSet(c, g, cv, ga))) { if (!n) { c = cv; g = ga; } n++; return; }
+        T *= 1 - alpha * Math.min(1, cv / Math.max(U, 1e-6));
+      },
+      T(ent, U) {
+        if (!n) return T;
+        const n0 = ent.filter((e) => sameSet(e.cv, e.g, c, g)).length, cc = Math.min(1, c / Math.max(U, 1e-6)), q = Math.max(1 - alpha, 0), t0 = Math.pow(q, n0);
+        return T * (1 - cc + cc * t0 * Math.pow(q, n)) / Math.max(1 - cc + cc * t0, 1e-6);
+      },
+    };
+  }
+
   // The key the early stops compare their lower bounds with (Inverse.enumerate's DK, the GPU's ixDK): the front's, the key
   // of the first entry of ent (the compositing buffer front to back, {D, cv}), the K-th or past it, at which the
-  // transmittance of the entries up to it, prod (1 - a cv) at the drawn alpha a, falls below SAT_T, half a level (a member
+  // transmittance of the entries up to it, prod (1 - layerA) at the drawn alpha a, falls below SAT_T, half a level (a member
   // behind shows less than that); while the front lets more through, none (Infinity): a front that covers its pixel
   // partly, at a region's anti-aliased edge, leaves the rest of the pixel to the members behind it (#3496). dimB: a
   // dimmed draw's buffer size when its K passes it (0 otherwise): the B-th key once the buffer holds B
@@ -409,14 +444,14 @@ const InvPatterns = (() => {
     const a = alpha >= 0.999 ? 1 : alpha;
     let T = 1;
     for (let i = 0; i < ent.length; i++) {
-      T *= 1 - a * ent[i].cv;
+      T *= 1 - layerA(ent, i, a, ent[i].cv);
       if (T < SAT_T && i >= K - 1) return ent[i].D;
     }
     return dimB && ent.length >= dimB ? ent[dimB - 1].D : Infinity;
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T, layerA, restAcc };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
