@@ -1,4 +1,4 @@
-// Shapes list rows (issue #38, UX43): two lines (the name, then the set in rendered maths), a half-plane without a unit
+// Shapes list rows (issue #38): two lines (the name, then the set in rendered maths), a half-plane without a unit
 // normal said in words, tooltips in the spoken text (never raw LaTeX), and Rename: the row's ⋯ menu and a second click on
 // the name (a laptop) make the name a field; Enter keeps it, Esc leaves it, an empty name restores the automatic one;
 // a name lives in the shape (saved and undone with it). A drawn area's row writes it as the closed set it is (≤, ≥), a typed

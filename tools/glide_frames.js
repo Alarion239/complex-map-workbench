@@ -121,19 +121,20 @@ const line = (g) => `${g.verdict}: pops ${g.pops.length ? g.pops.slice(0, 3).map
   + (g.err ? ` | ERROR ${g.err}` : '');
 
 // the check for scene `key` at each srcView scale of scales (factors of the scene's own s; about centre [x, y], else the
-// scene's centre), on browser B (glide_perf.js's launch); P: glide_perf.js's openRun, settle, stateOf, RUNS. o.setup: a page
-// expression evaluated before each scale's glides; o.half: ms, the half-resolution governor's reading pinned at it (else the
-// governor is off under the fixed clock); o.shots: a folder for the frames about each flagged one (PNG, half size).
+// scene's centre), on browser B (glide_perf.js's launch); P: glide_perf.js's openRun, settle, stateOf, zoomRun, READY, RUNS.
+// o.setup: a page expression evaluated before each scale's glides; o.half: ms, the half-resolution governor's reading pinned
+// at it (else the governor is off under the fixed clock); o.shots: a folder for the frames about each flagged one (PNG, half
+// size).
 // -> { [scale]: { last, 0: analyse()'s, with its frames } }
 async function check(B, base, key, scales, P, o = {}) {
   const [, surf, scope] = P.RUNS[key];
   await P.openRun(B, base, key);
   await B.ev(`(window.__perf && (__perf.sync = false), __cmwSteps({ surf: '${surf}', scope: '${scope}', go: 0, now: true }), 1)`);
-  const v0 = P.stateOf(key).srcView, res = {};
+  const res = {};
   for (const f of surf === 'land' ? [1] : scales) {
-    const v = { cx: o.centre ? o.centre[0] : v0.cx, cy: o.centre ? o.centre[1] : v0.cy, s: v0.s * f };
-    await B.ev(`(__cmwSteps({ go: 0, now: true }), ${surf === 'land' ? '1' : `__cmwSet('srcView', ${JSON.stringify(v)})`}, 1)`);
-    const ready = await B.until('(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()', 180000, 250).then(() => true, () => false);
+    await B.ev('(__cmwSteps({ go: 0, now: true }), 1)');
+    await P.zoomRun(B, key, f, o.centre);
+    const ready = await B.until(P.READY, 180000, 250).then(() => true, () => false);
     if (o.half) await B.ev(`(__cmwSteps({ halfMs: ${+o.half} }), 1)`);
     if (o.setup) await B.ev(o.setup);
     await P.settle(B, 20000);

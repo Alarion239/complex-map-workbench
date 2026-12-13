@@ -10,13 +10,14 @@
 // The same build: when the change touches the app (src/, build.py, tools/src_parts.py) and the reference's dist/ files are byte for byte
 // the same as this checkout's (a comment, a move, a refactor), the rows of those paths select nothing.
 //   node ci/impact.js [--base REF | --ref SHA] [--head REF] [--files a,b,...] [--full REASON] [--no-build]
-//                     [--print | --json | --github | --run]
+//                     [--print | --json | --github | --run | --suites]
 // --base: diff from the merge base with REF (default origin/main; what a pull request would show); --ref: from SHA
 // itself (the plan job: its checkout is the merge with the base). --files: these paths instead of a diff (a
 // hypothetical change; no same-build check). --print: what would run; --json: the plan as JSON; --github: the plan
-// job's outputs ($GITHUB_OUTPUT) and its summary; --run: the unit tests and the selected browser shards here (set
-// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally). ci/gate.js runs every job of a plan
-// here, GLSL, quality and perf included.
+// job's outputs ($GITHUB_OUTPUT) and its summary; --suites: the browser suites of the plan's shards, one a line (a
+// train's floor: every suite its diff reaches, a floor beneath the suites picked for it); --run: the unit tests and the
+// selected browser shards here (set CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally).
+// ci/gate.js runs every job of a plan here, GLSL, quality and perf included.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
@@ -34,8 +35,10 @@ const AREAS = {
   deform: ['deform', 'images', 'phone-swap-1'],
   constructions: ['perp', 'constructions', 'ux165-1'],
   i18n: ['i18n', 'i18n-desktop', 'i18n-phone', 'raw-tex'],   // (raw-tex: #465, a string's TeX never on screen)
-  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas'],
-  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
+  // (views: the steps view's suites, the page's one view; misc-1 and misc-2 hold more of them, and new every suite no shard
+  // lists yet, so a change to the view reaches them as it reaches views-1 to -3)
+  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new'],
+  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
@@ -88,6 +91,7 @@ const MAP = [
   ['src/app/19-steps-pre.js', ui('views', 'desktop', 'phone', 'layout')],                           // the preimage grids of the frames between planes, past clipWin, a part of the steps view
   ['src/app/19-steps-prelp.js', ui('views', 'desktop', 'phone', 'layout')],                         // the preimage grids beside a singular point of the frame's map, log-polar about it
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
+  ['src/app/19-steps-glidelines.js', ui('views', 'desktop', 'phone', 'layout')],                    // a glide's frames' outlines, refined for the glide's maps, a part of the steps view
   ['src/app/19-steps-view.js', ui('views', 'desktop', 'phone', 'layout')],                         // the steps view (#366 prototype)
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
@@ -131,7 +135,7 @@ const MAP = [
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
   ['src/gl/{01-colorplot,01-state-glsl-2d,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
-  ['src/gl/{03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies, the carried sheets' far ring (and its test hooks)
+  ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
   ['tools/src_parts.py', full('how build.py joins the split files')],
@@ -171,7 +175,14 @@ const MAP = [
   ['tools/js_blank_comments.js', ui('i18n')],                                 // (the Russian table generator's comment blanker)
   ['tools/melodies/**', ui('sound')],
   ['tools/join_src.js', T0],
+  // the tools: the published page's strippers (build.py runs them on every build); the glide measurement the glide
+  // ratchet runs (ci/glide_ratchet.js: the harness's smoke, as the ratchet's own row) and the tests that name it; the
+  // by-hand tools no job runs; and any other tool, by the suites and unit tests that name it (none: T3)
+  ['tools/{strip_js,strip_css,hook_marker}.js', full('how build.py strips the published page and drops its test hooks')],
+  ['tools/{glide_perf,glide_kit,glide_frames}.js', { uses: true, harness: true }],
+  ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
+  ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
   // the docs (a README beside the tests or the CI scripts too)
@@ -188,6 +199,7 @@ const MAP = [
   ['test/regress/compare.py', { quality: true, perf: true }],
   ['test/cdp_kit/**', HARNESS],                                               // the daemon every browser suite runs in
   ['test/**', { uses: true }],                                                // a helper or fixture: what uses it
+  ['tools/**', { uses: true }],                                               // a tool: the suites and unit tests that name it
   // CI itself
   // (#611) the layout ratchet's baseline: the shard of each run whose rows changed (en: layout-1; ru, it: layout-2)
   ['ci/layout_baseline.json', { runs: { en: ['layout-en'], ru: ['layout-i18n'], it: ['layout-i18n'] } }],
@@ -412,7 +424,7 @@ function select(files, opts = {}) {
       const suites = users.filter((t) => /_cmd\.js$/.test(t) && !EXCLUDED[t]);
       for (const t of suites) for (const id of shardsOfSuite(t)) browser.add(id);
       if (suites.length) wantSmoke = true;
-      if (!users.length && !glslPagesOf(f).length) { unknown = true; fullWhy.push(`${f}: no test names it`); say(f, row.glob, 'T3: a test file no suite or unit test names'); continue; }
+      if (!users.length && !glslPagesOf(f).length) { unknown = true; fullWhy.push(`${f}: no test names it`); say(f, row.glob, 'T3: a file no suite or unit test names'); continue; }
       got.push(`what uses it: ${users.join(', ') || 'GLSL'}`);
     }
     if (e.hooks) {
@@ -491,6 +503,12 @@ function format(plan, md) {
   return L.join('\n') + '\n';
 }
 
+// the browser suites of a plan's shards (ci/browser_shards.js's runs, file[#label]), sorted, each once
+const suitesOfPlan = (plan) => [...new Set(plan.browser.flatMap((id) => suitesOf(id)))].sort();
+// the plan of the diff from commit from to head, read from git (its files, and its hooks, lines, runs and suites' entries);
+// o: select's options besides those (full, glslDeep, sameBuild)
+const planOf = (from, head, o = {}) => select(changedFiles(from, head), Object.assign({ hooksOf: (f) => hooksOfDiff(from, head, f), linesOf: (f) => linesOfDiff(from, head, f), runsOf: (f) => runsOfDiff(from, head, f), suitesOf: (f) => suitesOfDiff(from, head, f) }, o));
+
 if (require.main === module) {
   const argv = process.argv.slice(2);
   const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -511,8 +529,10 @@ if (require.main === module) {
     if (r.status === 0 || r.status === 10) same = r.status === 0;
     else { console.error('the same-build check failed: the build counts as changed'); same = false; }
   }
-  const plan = select(files, { full: opt('--full'), glslDeep: opt('--glsl-deep'), sameBuild: same, hooksOf: from ? (f) => hooksOfDiff(from, head, f) : null, linesOf: from ? (f) => linesOfDiff(from, head, f) : null, runsOf: from ? (f) => runsOfDiff(from, head, f) : null, suitesOf: from ? (f) => suitesOfDiff(from, head, f) : null });
-  if (argv.includes('--json')) console.log(JSON.stringify(plan, null, 1));
+  const o = { full: opt('--full'), glslDeep: opt('--glsl-deep'), sameBuild: same };
+  const plan = from ? planOf(from, head, o) : select(files, Object.assign({ hooksOf: null, linesOf: null, runsOf: null, suitesOf: null }, o));
+  if (argv.includes('--suites')) console.log(suitesOfPlan(plan).join('\n'));
+  else if (argv.includes('--json')) console.log(JSON.stringify(plan, null, 1));
   else if (argv.includes('--github')) {
     // (why: one line, for whoever reads the plan's outputs: the reason of the whole gate, or what each path selected)
     const why = plan.full ? plan.why.join('; ') : plan.reasons.map((r) => `${r.path}: ${r.effect}`).join('; ');
@@ -532,4 +552,4 @@ if (require.main === module) {
     process.exit(rc);
   }
 }
-module.exports = { MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
+module.exports = { MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff, suitesOfPlan, planOf };

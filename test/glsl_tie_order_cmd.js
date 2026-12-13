@@ -1,9 +1,9 @@
 // The inverse pass's buffer order on the GPU is the CPU's: ixTieOrder (GLR._src.IX_TIE_ORDER, compiled alone in a small
 // shader) puts a buffer of up to 8 entries front to back, and Inverse.order does the same for the same keys and tie
-// points. One buffer a row, read back as the entries' places: pairs of equal keys on either side of a step of TIE_D
-// (the pair a rounded key orders by noise; a step is the band's width, 2^-14 of 1 + D), a chain of three keys spaced 0.7 TIE_D, and random sets whose keys cluster
-// at multiples of 0.3 TIE_D. Keys and tie points are float32 values, so both sides order the same numbers. The band is
-// the pass's own (GLR._src.IX_TIE_BAND): every buffer is ordered with no keep band (TIE_D's) and with those of a glide's
+// points. One buffer a row, read back as the entries' places: pairs of equal keys on either side of a step of ORDER_D
+// (the pair a rounded key orders by noise; a step is the band's width, 2^-17 of 1 + D), a chain of three keys spaced 0.7 ORDER_D, and random sets whose keys cluster
+// at multiples of 0.3 of the band. Keys and tie points are float32 values, so both sides order the same numbers. The bands are
+// the pass's own (GLR._src.IX_TIE_BAND, its IX_ORDER_D and IX_TIE_D Inverse's ORDER_D and TIE_D): every buffer is ordered with no keep band (TIE_D's) and with those of a glide's
 // frames toward a plane whose map has a rotation the glide's lacks (the steps view's svGlideTie: keep band 0.05 s(u),
 // order 6 about 0, tolerance min(0.1 s(u), 0.5 sqrt(1 - u)), at u = 0.9, 0.99 and 0.999, #2883), against
 // Inverse.order(list, w, rot). Those buffers add the pairs such a glide ties: the keys (log2(1 + |z| / R), R = 5) of z
@@ -18,7 +18,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=tieorder${Date.now()}`);
 await settled({ max: 60000, until: `typeof Inverse === 'object' && !!window.GLR && !!GLR._src && !!GLR._src.IX_TIE_ORDER` });
 R.out = await ev(`(() => {
-  const N = 8, TIE = Inverse.TIE_D, f32 = Math.fround;
+  const N = 8, TIE = Inverse.ORDER_D, f32 = Math.fround;
   const trials = [];   // each: a buffer, entries {D, z: [re, im]}
   for (const k of [0, 1, 17, 1000]) for (const s of [1, -1]) {
     const edge = Math.exp((k + 0.5) * TIE) - 1;
@@ -106,6 +106,8 @@ R.out = await ev(`(() => {
   return { H, byW };
 })()`);
 ok('the tie-order shader compiles and runs', R.out && !R.out.error, R.out);
+R.bands = await ev(`(() => { const t = GLR._src.IX_TIE_BAND, num = (n) => { const m = new RegExp(n + ' = ([0-9.]+)').exec(t); return m ? +m[1] : null; }; return { order: num('IX_ORDER_D'), keep: num('IX_TIE_D'), ORDER_D: Inverse.ORDER_D, TIE_D: Inverse.TIE_D }; })()`);
+ok('the pass\'s bands are Inverse\'s: IX_ORDER_D is ORDER_D, IX_TIE_D is TIE_D', R.bands.order === R.bands.ORDER_D && R.bands.keep === R.bands.TIE_D, R.bands);
 for (const r of (R.out && R.out.byW) || []) ok(`all ${R.out.H} buffers are ordered as Inverse.order orders them, with the keep band ${r.w.toPrecision(3)}`, r.bad === 0, r.first);
 ok('the buffers are ordered with no keep band and with the glide\'s at u = 0.9, 0.99 and 0.999 (four orders)', !!R.out && !!R.out.byW && R.out.byW.length === 4, R.out);
 const BW = (R.out && R.out.byW) || [];

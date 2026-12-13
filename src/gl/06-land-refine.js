@@ -16,7 +16,7 @@
   // count, since the base passes take the frame's GPU time as the mesh grows (at Max they take nearly all of it: the
   // refinement then made the GPU fall behind, and each read of the levels waited for it)
   const rfMove = (N) => RF_MOVE * Math.min(1, (256 / Math.max(N - 1, 1)) * (256 / Math.max(N - 1, 1)));
-  let rfTimer = 0;
+  let rfTimer = 0, rfDue = 0;
   // a mesh entry's refinement objects (textures, read-back buffer and fence), freed with it (a dropped
   // mesh would leave them to the garbage collector, ~100 MB at Max)
   function rfFree(o) {
@@ -27,10 +27,17 @@
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
-  function rfLater() {
+  // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
+  // that time, the one asked for before dropped (a still carried frame's wait, carryStill: while the frame stands still
+  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over)
+  function rfLater(ms = 180, exact = false) {
     frameRefining = true;
-    if (rfTimer || typeof setTimeout !== 'function') return;
-    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, 180);
+    if (typeof setTimeout !== 'function') return;
+    const due = performance.now() + ms;
+    if (rfTimer && rfDue <= due && !exact) return;
+    if (rfTimer) clearTimeout(rfTimer);
+    rfDue = due;
+    rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
@@ -311,7 +318,7 @@
     for (const g of groups) { g.E = e; g.y0 = y; at[g.v] = e; e += g.n; y += rowsOf(g.L[0], g.L[1], g.n); }
     const rows = Math.max(1, Math.ceil(e / 1024));
     const list = new Float32Array(rows * 1024);
-    // (the cells in row-major order, as before: k = 4 j Mq + i; then the ones filled in, dil)
+    // (the cells in row-major order: k = 4 j Mq + i; then the ones filled in, dil)
     for (let q = 0; q < nn; q++) {
       const w = fin[nzV[q]];
       if (!w) continue;
