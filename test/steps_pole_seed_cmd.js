@@ -5,8 +5,10 @@
 // #3492) and at each seed step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end, has
 // a point within rs / 4 of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428), no point that is not within
 // rs / 4 of a pole of the tracks, and no point within rho (svPoleOne's merge distance) of another; where rs / 4 is under the poles'
-// distance (x1/4 to x1/8) as many points as the tracks have poles, and wider (x1/16, x1/32: one point near a pole is within rs / 4 of
-// both) no more points than poles, so there the rows ask only for a point near each pole; made twice at a step it gives the same points.
+// distance (x1/4 to x1/8) as many points as the tracks have poles. At x1/16 and x1/32 the pair, 2.83 apart, is within rs / 4 (2.9 and
+// 5.8) and inside one cell of the inner grid, so the key does not tell the two apart and one point near both is the search's answer
+// (rvC, #3583): there the rows ask for a point near each pole and no more points than poles, not for two points; made twice at a step
+// it gives the same points.
 // A pole missed is the key of a frame lacking it until the tracks are made.
 // (and a cold scrub's wait, which keys by that search alone until the tracks are whole)
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.

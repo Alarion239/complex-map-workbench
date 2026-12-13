@@ -317,7 +317,7 @@
   // the key's window's centre. Its grids start searches at the dips of log |F| too, and read a point where F is not
   // finite again beside it: a pole next to a stronger one (a glide's pole of the step's degree, 1 / z^5 about infinity
   // for z^5 - 2z + 1) is no maximum of |F|, and one next to a point where F fails (0 under a Joukowski step) is the
-  // maximum of no start. A cell of the base grid is about rs across (its 24 cells over the camera's window, rs the key's tolerance,
+  // maximum of no start. A cell of the base grid is at most about rs across (its 24 cells over the camera's window, rs the key's tolerance,
   // a share of the key window's half diagonal: both follow the view's scale; E.rhoMax, the merge distance, is rs / 32) and the key
   // tells two points apart at rs / 4, so two poles in one cell share one maximum and one start, and the key would have told them
   // apart: the grid is read again over the window shrunk to 1 / SV_POLE_INNER about the key window's centre, a cell of
