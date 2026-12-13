@@ -115,7 +115,7 @@ const fsegs = flat.reduce((t, p) => t + p.length / 2 - 1, 0);
 check('a flat curve: its first pass only, an end and three quarter points a segment, nothing walked',
   flat.bend.added === 0 && flat.bend.cost === 4 * fsegs + flat.length, [flat.bend, fsegs]);
 
-// (the cap 2^22 is for a curve near a singular point the sampler found: the same flat curve with no such point, its
+// (the cap 2^23 is for a curve near a singular point the sampler found: the same flat curve with no such point, its
 // first pass past the page's budget 2^16, keeps that cap and is skipped; with the pole at 0 by it, it is judged)
 const dear = Math.floor(BUDGET / (4 * fsegs)) + 1, wideBend = () => Object.assign(bend(BUDGET, TOTAL),
   { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost: dear })] });
@@ -129,7 +129,7 @@ check(`a flat curve whose first pass (cost ${dear}) is past ${BUDGET}: skipped w
   [lone.bend, bySing.bend]);
 
 // (the page's pools, 03-exact-images.js's lineBend: a shape's curves with no singular point by them share 8 x 2^16,
-// those near one a pool of their own, 2^22: 16 copies of a wave with none by it, each wanting more than a sixteenth of
+// those near one a pool of their own, 2^23: 16 copies of a wave with none by it, each wanting more than a sixteenth of
 // the first, stop at it; the looped segment, the pole at 0 by it, refined after them on the same tally, goes past it)
 const WAVE = (z) => CX.add(z, CX.mul(C(0, 0.15), CX.mul(CX.sin(CX.mul(z, C(420, 0))),
   CX.exp(CX.neg(CX.mul(CX.mul(z, C(15, 0)), CX.mul(z, C(15, 0))))))));
@@ -214,6 +214,23 @@ check('the same evaluation counts the same', passes(C(0.9, 0)) === p9, p9);
 const it = Expr.compile(Expr.parse('\\operatorname{iter}(u^2+z, u, 0, 40)'));
 const w0 = Expr.SUM_STAT.work; it(C(0.1, 0));
 check('a recurrence counts its steps', Expr.SUM_STAT.work - w0 === 40, Expr.SUM_STAT.work - w0);
+
+// (a curve is near a singular point where a segment of it is shorter than a third of its polylines' median
+// (Lines.hasShort): one evenly sampled is not, one with a segment a quarter of the others is, one with a half is not)
+const chainOf = (hs) => {
+  const nodes = [{ z: C(0, 0) }];
+  for (const h of hs) nodes.push({ z: C(nodes[nodes.length - 1].z.re + h, 0) });
+  return { nodes };
+};
+const even = Array(20).fill(0.1), quarter = even.map((h, i) => (i === 7 ? h / 4 : h));
+const half = even.map((h, i) => (i === 7 ? h / 2 : h));
+check('a curve evenly sampled has no short segment; a quarter-length one is short; a half-length one is not',
+  typeof Region.Lines.hasShort === 'function' && !Region.Lines.hasShort([chainOf(even)])
+    && Region.Lines.hasShort([chainOf(quarter)]) && !Region.Lines.hasShort([chainOf(half)]),
+  typeof Region.Lines.hasShort);
+check('the median is over all of a curve\'s polylines: a short one beside an even one counts',
+  typeof Region.Lines.hasShort === 'function' && Region.Lines.hasShort([chainOf(even), chainOf([0.1, 0.02, 0.1])]),
+  null);
 
 // (the GPU's jump test, LINE_VS, and the splits' copy of it are one rule)
 const vs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
