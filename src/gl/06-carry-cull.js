@@ -46,12 +46,13 @@
   // mode o.culled for the pieces found past the block; every piece, the last call's and these, starts untested, so a piece
   // a frame reuses keeps no flag of an earlier one when the passes do not run. The passes' programs are taken once linked
   // (getProg), never through program(), whose pending program would hold the frame as a stand-in: a frame whose cull
-  // still links draws its copies whole. Returns how many were tested
+  // still links draws its copies whole. Both are asked for at each call, so their links run side by side. Returns how many
+  // were tested
   function cullCopies(pieces, ub, aspect) {
     cullDrop();
     for (const o of pieces) { o.cullAt = 0; o.culled = false; }
     Object.assign(landCull, { pieces, ub, aspect });
-    const PT = landCull.mode === 'off' ? null : getProg('landCullTiles', cur, true), PF = PT && getProg('landCullFlags', cur, true);
+    const on = landCull.mode !== 'off', PT = on && getProg('landCullTiles', cur, true), PF = on && getProg('landCullFlags', cur, true);
     const sides = pieces.map((o) => Math.ceil(o.N / CULL_TILE));
     if (!PT || !PF || !pieces.length || pieces.length > CULL_PIECES || sides.some((s) => s > CULL_SIDE)) return 0;
     const tw = sides.reduce((a, s) => a + s, 0), th = Math.max(...sides);
