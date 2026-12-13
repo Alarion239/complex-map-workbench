@@ -4,11 +4,12 @@
 // left pane's canvas (#canvasL, its RGBA bytes) at rest and at a frozen glide frame (x 0.5), for six scenes at a desk window (1440 x 900,
 // dpr 1) and a phone one (390 x 844, dpr 2), in a fresh profile each:
 //   default   the page's own start (the steps view, no example)
-//   sqrt      the example "Square root and its sheets" (7), Everywhere
-//   log       "Sheets of the logarithm" (8), Everywhere
-//   jouk      "Joukowski airfoil" (3)
-//   rept      "The Mandelbrot set" (23): a Repeat chain, drawn by the REPT path
-//   masked    "Strip to disc" (2), Inside regions
+//   sqrt      the example "Square root and its sheets", Everywhere
+//   log       "Sheets of the logarithm", Everywhere
+//   jouk      "Joukowski airfoil"
+//   rept      "The Mandelbrot set": a Repeat chain, drawn by the REPT path
+//   masked    "Strip to disc", Inside regions
+// (tools/fv_scenes.js: each scene by its example's title, the index looked up in the example list)
 // Each frame is read until --equal (10) reads in a row, --every (200) ms apart, agree; a frame that never settles is recorded unsettled.
 //
 //   node tools/frame_hashes.js [--dist DIR] [--scenes a,b] [--sizes desk,phone] [--strip] [--stub NAMES] [--png DIR] [--equal N] [--every MS] [--out FILE]     the hashes, as JSON (default .ci/frame_hashes.json)
@@ -21,14 +22,7 @@ const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
 
-const SCENES = {
-  default: { example: 0, scope: null },
-  sqrt: { example: 7, scope: 'all' },
-  log: { example: 8, scope: 'all' },
-  jouk: { example: 3, scope: null },
-  rept: { example: 23, scope: null },
-  masked: { example: 2, scope: 'in' }
-};
+const SCENES = require('./fv_scenes.js').scenes();
 const SIZES = { desk: { w: 1440, h: 900, dpr: 1 }, phone: { w: 390, h: 844, dpr: 2 } };
 const READY_MS = 180000, STILL_TRIES = 120;
 const PNG = opt('png', '');
@@ -81,7 +75,7 @@ const sizes = (opt('sizes', 'desk,phone')).split(',');
         await B.nav(`${base}test.html?view=steps&ns=fh${scene}${size}${Date.now()}`);
         await B.until('typeof __cmwSteps === "function" && !!window.GLR', READY_MS, 100);
         if (!renderer) renderer = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })()`);
-        if (S.example) { await B.ev(`__cmwExample(${S.example}), 1`); await B.until('__cmwSteps().adopted', READY_MS, 100); }
+        if (S.example != null) { await B.ev(`__cmwExample(${S.example}), 1`); await B.until('__cmwSteps().adopted', READY_MS, 100); }
         if (S.scope) await B.ev(`__cmwSteps({ scope: ${JSON.stringify(S.scope)} }), 1`);
         const ready = async (until, ms = READY_MS) => { try { await B.until(until, ms, 100); return true; } catch (e) { return false; } };
         r.ready = await ready(`!__cmwSteps().moving && ${RDY}`); r.readyRest = r.ready;

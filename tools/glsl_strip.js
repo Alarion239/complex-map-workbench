@@ -11,7 +11,8 @@
 //   strip(src, { stub })       the same on a string (node); stub: { function name: replacement body }
 //   STUBS                      name -> { function name: body }
 // The stubs assume the program's source as the inverse pass writes it (src/gl/02-glsl-inverse.js, src/glslroots.js); a function that is not
-// there, or whose body holds a #else or #elif (its braces cannot be matched), is left as it is and counted in window.__stripped.missed.
+// there, or whose body holds a #else or #elif (its braces cannot be matched), is left as it is and counted in window.__stripped.missed, as is a cut
+// that found no block; window.__stripped also holds n (programs), before and after (characters) and cut (blocks cut).
 const STUBS = {
   // the shape level's dispatch (ixKindLevel), taken down to the return a formula shape (uShape.x == 7) reaches: it has no branch of its own
   // in the function, so this is exact for kind 7 and wrong for every other kind
@@ -21,8 +22,8 @@ const STUBS = {
     ixRangeAdd: 'lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF; vec2 ref = uIxRef[j]; ' +
       'ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0; if (!(abs(ms) < 1e30)) ms = 0.0;'
   },
-  // the box and branch range kinds of ixRangeAdd and ixRangeLog: their `else if (rk == 2 | 3)` blocks cut (a plan whose range kinds are {clip} never takes them)
-  rk23: { _cut: ['rk == 2', 'rk == 3'] },
+  // the box range kind of ixRangeAdd and ixRangeLog: their `else if (rk == 2)` blocks cut (a plan whose range kinds are {none, clip} never takes them)
+  boxkind: { _cut: ['rk == 2'] },
   // the tie order of the buckets (data-dependent: dead only where no two buckets can tie)
   tieorder: { ixTieOrder: '' }
 };
@@ -32,11 +33,14 @@ function strip(src, opt) {
   if (o.cut) {
     for (const cond of o.cut) {
       const re = new RegExp('\\} else if \\(' + cond.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\) \\{', 'g');
+      let n = 0;
       for (let m; (m = re.exec(src));) {
         let i = m.index + m[0].length, d = 1;
         while (d && i < src.length) { const c = src[i++]; if (c === '{') d++; else if (c === '}') d--; }
-        src = src.slice(0, m.index) + '}' + src.slice(i); re.lastIndex = m.index;
+        src = src.slice(0, m.index) + '}' + src.slice(i); re.lastIndex = m.index; n++;
       }
+      strip.cut = (strip.cut || 0) + n;
+      if (!n) strip.missed = (strip.missed || []).concat('cut ' + cond);
     }
   }
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));
@@ -107,11 +111,11 @@ function inject(opt) {
   const so = options(o.stub);
   return `(() => {
     const strip = ${strip.toString()};
-    window.__stripped = { n: 0, before: 0, after: 0, missed: 0 };
+    window.__stripped = { n: 0, before: 0, after: 0, missed: 0, cut: 0 };
     for (const P of [WebGL2RenderingContext.prototype, WebGLRenderingContext.prototype]) {
       const o = P.shaderSource;
       P.shaderSource = function (sh, src) {
-        if (src && src.length >= ${o.minKB * 1000}) { strip.missed = []; const s = strip(src, ${JSON.stringify(so)}); window.__stripped.n++; window.__stripped.missed += strip.missed.length; window.__stripped.before += src.length; window.__stripped.after += s.length; src = s; }
+        if (src && src.length >= ${o.minKB * 1000}) { strip.missed = []; strip.cut = 0; const s = strip(src, ${JSON.stringify(so)}); window.__stripped.n++; window.__stripped.cut += strip.cut; window.__stripped.missed += strip.missed.length; window.__stripped.before += src.length; window.__stripped.after += s.length; src = s; }
         return o.call(this, sh, src);
       };
     }

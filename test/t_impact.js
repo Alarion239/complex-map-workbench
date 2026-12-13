@@ -238,7 +238,7 @@ ok('T3: a new src/ file no row knows', select(['src/new.js']).tier === 'T3' && s
   ok('GL_UNIFORM: not a word that only contains uniform (uniforms, uniformly) or a call that only ends like a setter (menu1i()', !['the uniforms', 'uniformly spaced', 'menu1i(P, 1)'].some((l) => GL_UNIFORM && GL_UNIFORM.test(l)));
   ok('tools/join_src.js (tsc only) -> T0', select(['tools/join_src.js']).tier === 'T0');
   ok('tools/inspect.js and its page script (the visual inspection, by hand: #470) -> T0', ['tools/inspect.js', 'test/lib/inspect_page.js'].every((f) => select([f]).tier === 'T0'));
-  ok('the first-visit tools (#3065) -> T0', ['first_visit_prof', 'frame_hashes', 'glsl_strip', 'inv_inventory'].every((tool) => select([`tools/${tool}.js`]).tier === 'T0'));
+  ok('the first-visit tools (#3065) -> T0', ['first_visit_prof', 'frame_hashes', 'fv_scenes', 'glsl_strip', 'inv_inventory'].every((tool) => select([`tools/${tool}.js`]).tier === 'T0'));
   ok('tools/example_link_time.js (the link time of an example\'s programs, by hand) -> T0', select(['tools/example_link_time.js']).tier === 'T0');
   ok('the layout library and its matrix (#470) -> the layout shards', ['test/lib/layout.js', 'test/lib/layout_matrix.js'].every((f) => { const p = select([f]); return p.tier === 'T1' && p.browser.includes('layout-1') && p.browser.includes('layout-2'); }));
   // (the start-up file in its parts: the params and links, init() and the start stay T3; the constructions'

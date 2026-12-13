@@ -18,7 +18,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
@@ -46,17 +45,16 @@ let STRIP = argv.includes('--strip') || STUB.length > 0;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const START_MS = 180000, GLIDE_MS = 600000;
 
-// Chrome's Metal caches (macOS), as ci/glprof.js finds and empties them
-const ls = (d) => { try { return fs.readdirSync(d); } catch (e) { return []; } };
-function clearMetal() {
-  let C = '';
-  try { C = execFileSync('getconf', ['DARWIN_USER_CACHE_DIR'], { encoding: 'utf8' }).trim(); } catch (e) { C = ''; }
-  if (!C) return;
-  const dirs = [];
-  for (const x of ls(path.join(C, 'com.apple.metal'))) if (/chrom/i.test(x)) dirs.push(path.join(C, 'com.apple.metal', x));
-  for (const x of ls(C)) if (/chrom/i.test(x)) for (const y of ls(path.join(C, x))) if (/^com\.apple\.metal/.test(y)) dirs.push(path.join(C, x, y));
-  for (const d of dirs) { fs.rmSync(d, { recursive: true, force: true }); console.log(`[first_visit] removed Chrome's Metal cache ${d}`); }
-}
+// Chrome's Metal caches (macOS): ci/lib.js's clearMetal empties them and says what it removed, or that it found none
+const clearMetal = () => require(path.join(ROOT, 'ci', 'lib.js')).clearMetal('first_visit');
+// what the strip hook did in a pass (window.__stripped: programs, characters before and after, blocks cut, stubs or cuts missed); a pass whose hook
+// saw no program, or missed a stub, is not a pass of the variant it is labelled as
+const strippedLine = (r) => {
+  const z = r.start && r.start.stripped;
+  if (!z) return '  stripped: no hook in this pass';
+  return `  stripped: ${z.n} programs, ${z.before} to ${z.after} characters, ${z.cut || 0} blocks cut, ${z.missed || 0} missed${!z.n || z.missed ? '  <-- WARNING: the hook did not apply what the label says' : ''}`;
+};
+const hookBad = (r) => { const z = r.start && r.start.stripped; return !z || !z.n || z.missed > 0; };
 
 // the page's side, from its first script on: every WebGL2 method and the 2D drawImage timed, long tasks, and a 50 ms
 // poll of the left pane, the frame's status, the links pending, the gauge's parts and the glide
@@ -127,6 +125,7 @@ async function pass(base, profile, label) {
     r.start = {
       dcl: await B.ev("Math.round((performance.getEntriesByType('navigation')[0] || {}).domContentLoadedEventEnd || 0)"),
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
+      stripped: await B.ev('window.__stripped || null'),
       gl: glSum(await B.ev('__fvGl()')), long: longSum(await B.ev('__fv.lt.slice()')), longList: await B.ev('__fv.lt.slice()'), nav: await B.ev("(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { rs: Math.round(n.responseStart || 0), re: Math.round(n.responseEnd || 0), di: Math.round(n.domInteractive || 0), dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0) }; })()"), metrics: Object.fromEntries(((await B.send('Performance.getMetrics')).metrics || []).filter((m) => /Duration|Count|Layout|Script/.test(m.name)).map((m) => [m.name, +(+m.value).toFixed(3)])), cpu: await prof(false), links: await B.ev(LINKS), tl: await B.ev('__fv.tl.slice()'), ctx: await B.ev('__fv.ctx'), worker: await B.ev('__fv.worker'),
     };
     // Play from the first plane, at rest: the press to motion, to the first glide frame and to the first exact one
@@ -160,7 +159,7 @@ async function pass(base, profile, label) {
   try {
     if (PAIRED) {
       if (!STUB.length) throw new Error('--paired needs --stub NAMES');
-      const diffs = [];
+      const diffs = [], arms = { base: [], stub: [] }, hookFail = [];
       for (let i = 0; i < PAIRED; i++) {
         const got = {};
         for (const v of (i % 2 ? ['stub', 'base'] : ['base', 'stub'])) {
@@ -173,14 +172,20 @@ async function pass(base, profile, label) {
           got[v] = r.start.marks.gauge;
           if (i === 0 && v === (i % 2 ? 'stub' : 'base')) console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
           console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge}${r.startTimedOut ? ' (timed out)' : ''}`);
+          console.log(strippedLine(r));
+          if (v === 'stub' && hookBad(r)) hookFail.push(i + 1);
         }
-        if (got.base != null && got.stub != null) diffs.push(got.base - got.stub);
+        if (got.base != null && got.stub != null) { diffs.push(got.base - got.stub); arms.base.push(got.base); arms.stub.push(got.stub); }
         else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
       }
       const sorted = diffs.slice().sort((x, y) => x - y), n = sorted.length;
       const median = n ? (n % 2 ? sorted[n >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2) : null, wins = diffs.filter((d) => d > 0).length, need = Math.ceil(0.75 * PAIRED);
       console.log(`[first_visit] paired differences (strip-only minus stub), ms: ${diffs.join(' ')}`);
-      console.log(`[first_visit] stubs ${STUB.join(',')}: median paired difference ${median} ms, the stub wins ${wins} of ${n} pairs (the gate: at least 500 ms and ${need} of ${PAIRED}): ${median != null && median >= 500 && wins >= need ? 'PASS' : 'FAIL'}`);
+      const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
+      const mb = med(arms.base), ms = med(arms.stub);
+      console.log(`[first_visit] Play ready medians over ${n} pairs: strip-only ${mb} ms, stubs ${ms} ms${mb ? ` (${((mb - ms) / mb * 100).toFixed(1)} % of strip-only)` : ''}`);
+      if (hookFail.length) console.log(`[first_visit] the stub was NOT applied in pair(s) ${hookFail.join(', ')} (see the "stripped:" lines): FAIL`);
+      console.log(`[first_visit] stubs ${STUB.join(',')}: median paired difference ${median} ms, the stub wins ${wins} of ${n} pairs (the gate: at least 500 ms and ${need} of ${PAIRED}): ${median != null && median >= 500 && wins >= need && !hookFail.length ? 'PASS' : 'FAIL'}`);
     }
     for (let i = 0; i < (PAIRED ? 0 : ROUNDS); i++) {
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
@@ -197,11 +202,16 @@ async function pass(base, profile, label) {
         const s = r.start, g = r.glide, mk = s.marks;
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
         console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
+        if (STRIP) console.log(strippedLine(r));
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
         console.log(`  Play: motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }
     }
-  } finally { server.close(); }
+  } finally {
+    // (what was collected is written even when a pass threw, as the passes before it took long)
+    try { fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify(res, null, 1)); } catch (e) { console.error(`[first_visit] could not write ${OUT}: ${e.message}`); }
+    server.close();
+  }
   if (PAIR) {
     const med = (a) => { a = a.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
     for (const side of ['cold', 'warm']) {
@@ -209,7 +219,5 @@ async function pass(base, profile, label) {
       console.log(`[first_visit] ${side} medians, ms: ${line.join(' | ')}`);
     }
   }
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, JSON.stringify(res, null, 1));
   console.log(`[first_visit] wrote ${OUT}`);
 })().catch((e) => { console.error(e); process.exit(2); });

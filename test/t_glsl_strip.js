@@ -53,6 +53,9 @@ void main() { gl_FragColor = vec4(used(1.0), gated(1.0), 0.0, 1.0); }
   const out = strip(src, { cut: ['rk == 2', 'rk == 3'] });
   ok('cut: the else-if blocks named by their condition go, the others stay, and the braces still match',
     !/x \* 2\.0|x \* 3\.0/.test(out) && /rk == 1\) \{ s = x; \} else \{ s = 0\.0; \}/.test(out) && (out.match(/\{/g) || []).length === (out.match(/\}/g) || []).length, out);
+  strip.missed = []; strip.cut = 0;
+  strip(src, { cut: ['rk == 2', 'rk == 9'] });
+  ok('cut: the blocks cut are counted, and a condition that found none is named as missed', strip.cut === 1 && strip.missed.join() === 'cut rk == 9', { cut: strip.cut, missed: strip.missed });
 }
 {
   // (a function that only a macro's body calls: the use of the macro reaches it, as the compiler's preprocessor would)
@@ -104,7 +107,7 @@ for (const name of Object.keys(STUBS)) {
   all.push(name);
   const r = stripped(P, options([name])), size = inline(r.out).size;
   ok(`stub ${name}: every function it names is in the program, and its body goes`, r.missed.length === 0, r.missed);
-  ok(`stub ${name}: the program the compiler sees is smaller by at least ${name === 'rk23' ? 0.3 : 1} kB`, base - size >= (name === 'rk23' ? 300 : 1000), { base, size });
+  ok(`stub ${name}: the program the compiler sees is smaller by at least ${name === 'boxkind' ? 0.3 : 1} kB`, base - size >= (name === 'boxkind' ? 300 : 1000), { base, size });
 }
 {
   const r = stripped(P, options(all)), size = inline(r.out).size;

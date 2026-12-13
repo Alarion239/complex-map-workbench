@@ -182,7 +182,7 @@ const MAP = [
   ['tools/{glide_perf,glide_kit,glide_frames}.js', { uses: true, harness: true }],
   ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
-  ['tools/{first_visit_prof,frame_hashes,glsl_strip,inv_inventory}.js', T0],       // the first visit's profile and its parity tools (#3065): by hand, no CI job runs them
+  ['tools/{first_visit_prof,frame_hashes,fv_scenes,glsl_strip,inv_inventory}.js', T0],       // the first visit's profile and its parity tools (#3065): by hand, no CI job runs them
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)

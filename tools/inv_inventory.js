@@ -14,14 +14,7 @@ const { launch } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'))
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const SCENES = {
-  default: { example: 0, scope: null },
-  sqrt: { example: 7, scope: 'all' },
-  log: { example: 8, scope: 'all' },
-  jouk: { example: 3, scope: null },
-  rept: { example: 23, scope: null },
-  masked: { example: 2, scope: 'in' }
-};
+const SCENES = require('./fv_scenes.js').scenes();
 const MIN = +opt('min', '40') * 1000;
 const READY_MS = 240000;
 const INJECT = `(() => {
@@ -93,7 +86,7 @@ function analyse(src) {
       try {
         await B.nav(`${base}test.html?view=steps&ns=inv${scene}${Date.now()}`);
         await B.until('typeof __cmwSteps === "function" && !!window.GLR', READY_MS, 100);
-        if (S.example) { await B.ev(`__cmwExample(${S.example}), 1`); await B.until('__cmwSteps().adopted', READY_MS, 100); }
+        if (S.example != null) { await B.ev(`__cmwExample(${S.example}), 1`); await B.until('__cmwSteps().adopted', READY_MS, 100); }
         if (S.scope) await B.ev(`__cmwSteps({ scope: ${JSON.stringify(S.scope)} }), 1`);
         try { await B.until('!__cmwSteps().moving && __cmwSvFixed() && __cmwSteps().ready.ready && GLR.pendingLinks === 0', READY_MS, 200); } catch (e) { res.scenes[scene] = { notReady: true }; }
         const srcs = JSON.parse(await B.ev('JSON.stringify(window.__big)'));
