@@ -434,11 +434,32 @@ H.fs = fs; H.path = path; H.DIR = DIR; H.http = require('http');
 // (ci/steps_scenes.js, with its unescape of a quote)
 H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js')).exampleNames(path.join(DIR, '..', '..'));
 
+// CMW_COVERAGE_OUT: a file where the functions that ran are written after each command file (the probe's left out):
+// { scripts: [{ url, length, ran: [[start, end], ...] }] }, a script by its URL and length (its top-level function's
+// end), each function once, by its character offsets in the script
+const COVERAGE = process.env.CMW_COVERAGE_OUT || null, RAN = new Map();
+async function coverageTaken(keep) {
+  const r = await send('Profiler.takePreciseCoverage', {}, S);
+  if (!keep) return;
+  for (const sc of r.result) {
+    const top = sc.functions.find((fn) => fn.ranges[0].startOffset === 0);
+    if (!top || !sc.url) continue;
+    const key = `${sc.url} ${top.ranges[0].endOffset}`;
+    const ran = RAN.get(key) || RAN.set(key, { url: sc.url, length: top.ranges[0].endOffset, ran: new Set() }).get(key);
+    for (const fn of sc.functions) if (fn.ranges[0].count > 0) ran.ran.add(`${fn.ranges[0].startOffset},${fn.ranges[0].endOffset}`);
+  }
+  const scripts = [...RAN.values()].map((s) => ({ url: s.url, length: s.length, ran: [...s.ran].map((x) => x.split(',').map(Number)).sort((a, b) => a[0] - b[0] || a[1] - b[1]) }));
+  writeWhole(COVERAGE, JSON.stringify({ scripts }));
+}
+
 (async () => {
   const t = await send('Target.createTarget', { url: 'about:blank' });
   const a = await send('Target.attachToTarget', { targetId: t.targetId, flatten: true });
   S = a.sessionId;
   await send('Runtime.enable', {}, S); await send('Page.enable', {}, S); await send('Log.enable', {}, S); await send('Inspector.enable', {}, S);
+  // (CMW_COVERAGE_OUT: the functions the command files ran, for ci/suite_reach.js; V8's precise binary coverage, which keeps a
+  // script's counts across the page's navigations)
+  if (COVERAGE) { await send('Profiler.enable', {}, S); await send('Profiler.startPreciseCoverage', { callCount: false, detailed: false }, S); }
   if (VENDOR) { await send('Fetch.enable', { patterns: VENDOR.PATTERNS.map((urlPattern) => ({ urlPattern })) }, S); LOG.push({ t: 'info', m: 'CMW_VENDOR=1: the CDN files from vendor/' }); }
   await H.view(1440, 900, false);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(path.join(DIR, 'qa_inject.js'), 'utf8') }, S);
@@ -481,6 +502,7 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
         if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
       await added.end();
+      if (COVERAGE) await coverageTaken(f !== '0.js');
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
       writeWhole(path.join(Q, f.replace('.js', '.out')), JSON.stringify(out, null, 1));

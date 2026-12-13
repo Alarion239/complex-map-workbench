@@ -118,6 +118,14 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   glides, about 7 minutes on lavapipe (#3577). The inverse pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`)
   also name `steps_glide_inverse`, and the series reversion's (`src/{reversion,revworker,glslrev}.js` and
   `src/app/03-glide-rev*.js`) `steps_glide_rev`.
+- **The suite map:** `ci/suite_reach.json` lists, for each part of the app and the GL (`src/app/NN-*.js`,
+  `src/gl/NN-*.js`), the views suites that reach it: a function of that file ran in the suite, under V8's precise
+  coverage. A module's body, a split file's closure and a function spanning two files don't count. `ci/impact.js`
+  runs those suites by name for a change to the file. A file more than 60 suites reach, which includes every file the
+  page runs as it loads, is `broad` and gets its row's areas only, as does a file with no entry. `--print` says which.
+  `node ci/suite_reach.js build` remakes the map (about 3 h on lavapipe; a failed suite writes no map), or in steps:
+  `prep`, `run --only <expr>` per part, `derive`. `node ci/suite_reach.js check` checks its files, suites and head.
+  It is rebuilt once a wave, as a pull request.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
   records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
@@ -692,6 +700,7 @@ Settings (environment variables):
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
 | `ci/impact.js` | the tier and the jobs a change can affect (CI tiers), and a train's floor of suites (`--suites`); `test/t_impact.js` tests it |
 | `ci/reach_report.js` | before a wave's gate: the suites no train ran after a change in their reach, from the trains' records (CI tiers, #3557); `test/t_reach_report.js` tests it |
+| `ci/suite_reach.js` | the suite map, `ci/suite_reach.json`: the views suites that reach each part of the app and the GL, from coverage (`build`, `prep`, `run`, `derive`, `check`); `test/t_suite_reach.js` tests it |
 | `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |

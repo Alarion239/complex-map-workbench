@@ -117,6 +117,8 @@ async function runOne(file, run, port) {
     // ci/suite_views.js, which stay on the classic views until the steps view has what they test
     CMW_VIEW: VIEWS[file] && VIEWS[file].view !== 'steps' ? 'classic' : (process.env.CMW_VIEW || ''),
   }, run.env || {});
+  // (CMW_COVERAGE: a directory where each run's daemon writes the functions it ran, <file>[#label].json: ci/suite_reach.js)
+  if (process.env.CMW_COVERAGE) env.CMW_COVERAGE_OUT = path.join(path.resolve(process.env.CMW_COVERAGE), file.replace(/\.js$/, '') + (run.label ? '#' + run.label.replace(/[^\w.-]+/g, '_') : '') + '.json');
   const t0 = Date.now();
   const child = spawn(process.execPath, [daemon], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   if (HELD) HELD.daemon(child.pid, daemon);

@@ -339,6 +339,8 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   const both = Object.assign({ suites: [] }, select(['src/reversion.js', 'test/steps_glide_rev_cmd.js']));
   ok('a named suite that a selected shard runs is left to the shard', both.browser.includes('views-2') && !both.suites.includes('steps_glide_rev_cmd.js'), both.suites);
   ok('a core row with named suites stays T2, its suites beside its shards', P('src/app/03-glide-rev.js').tier === 'T2' && P('src/cx.js').tier === 'T2');
+  // (gate.yml runs every plan with --full: each named suite is then in a selected shard, so its suites output is [])
+  ok('a full plan names no suites: every shard runs, the named suites with them', select(['src/cx.js'], { full: 'a run by hand' }).suites.length === 0 && select(['src/inverse.js'], { full: 'x' }).suites.length === 0);
   ok('every named suite exists and runs in the browser jobs', MAP.flatMap(([, e]) => e.named || []).every((s) => require('fs').existsSync(require('path').join(__dirname, s)) && !require('../ci/browser_suites').EXCLUDED[s]));
 }
 

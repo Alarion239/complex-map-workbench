@@ -23,6 +23,7 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY, run, summary, reEscape } = require('./lib');
 const { SHARDS, suitesOf, onlyOf } = require('./browser_shards');
+const { COVERED, CAP, entryOf, load: loadReach } = require('./suite_reach');
 const { EXCLUDED } = require('./browser_suites');
 const GLSL = require('./glsl');
 
@@ -54,7 +55,9 @@ const AREAS = {
 };
 
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
-// row matches is T3. Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
+// row matches is T3. A part of the app or the GL (src/app/NN-*.js, src/gl/NN-*.js) also runs, by name, the suites that
+// ci/suite_reach.json says reach it (a map of coverage; a broad file, one only the page's load runs, or one with no entry,
+// only its row's). Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
 // glsl/quality/perf (that job; glsl: 'all' for every page, otherwise the pages whose inputs the path is),
 // suite (the shards of test/<suite>_cmd.js), named (these browser suites by name, x_cmd.js, run beside the shards with
 // ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses it), hooks (the test hooks: the shards
@@ -375,6 +378,8 @@ function select(files, opts = {}) {
   const fullWhy = [];
   if (opts.full) fullWhy.push(opts.full);
   const say = (p, rule, effect) => reasons.push({ path: p, rule, effect });
+  // (the suite map: opts.reach, a map object or null for none; ci/suite_reach.json when not given)
+  const reach = opts.reach !== undefined ? opts.reach : loadReach();
   for (const f of files) {
     const row = rowOf(f);
     if (isApp(f) && opts.sameBuild === true) { say(f, row ? row.glob : '(none)', 'nothing: the build is the same as the reference\'s'); continue; }
@@ -412,6 +417,13 @@ function select(files, opts = {}) {
       for (const t of diff || Object.keys(require('./suite_views').VIEWS)) if (!EXCLUDED[t]) for (const id of shardsOfSuite(t)) ids.add(id);
       for (const id of ids) browser.add(id);
       wantSmoke = true; got.push(`the shards of the suites ${diff ? 'whose entry changed' : 'listed (no diff, or unreadable)'}: ${[...ids].join(', ') || 'none'}`);
+    }
+    if (COVERED.test(f) && reach !== null) {
+      // (a part of the app or the GL: the suites ci/suite_reach.json says reach it, by name; a broad file or one with no
+      // entry has its row's areas only)
+      const v = entryOf(reach, f);
+      if (Array.isArray(v)) { for (const s of v) named.add(s); wantSmoke = true; got.push(`ci/suite_reach.json: ${v.length} suites`); }
+      else got.push(v === 'broad' ? `ci/suite_reach.json: broad (more than ${reach.cap || CAP} suites): its row's areas` : v === 'load' ? 'ci/suite_reach.json: load (only what every page runs as it loads): its row\'s areas' : 'no entry in ci/suite_reach.json: its row\'s areas');
     }
     if (e.named) { for (const s of e.named) named.add(s); wantSmoke = true; got.push(`the suites ${e.named.map((s) => s.replace(/_cmd\.js$/, '')).join(', ')}`); }
     if (e.harness) { wantSmoke = true; got.push('the smoke shard'); }
