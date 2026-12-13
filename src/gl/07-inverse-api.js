@@ -210,7 +210,7 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + (extra.lean ? 'lean' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
   // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info) {
@@ -854,7 +854,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const globe = st.viewKind === 'globe', look = st.look || {};
     // (a glide's frame with a keep band, st.tieW, keeps INV_B_MAX entries whatever its opacity: the rotation's partners, an
     // orbit of up to 8 points (the steps view's svTies), all reach ixTieOrder)
-    return { B: st.tieW > 0 ? INV_B_MAX : invB(look.alphaOwn ?? look.alpha ?? 1), globe, extra: st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra };
+    const extra = st.carry ? carryExtra(st, !globe && stagedOf(st, rec), wholeOf(st, rec)) : st.extra, B = st.tieW > 0 ? INV_B_MAX : invB(look.alphaOwn ?? look.alpha ?? 1);
+    return { B, globe, extra: leanExtra(st, rec, extra, B, globe) };
   }
   // the state of the program drawInverse(st) would draw with (st.staged: for a shape of a later plane; st.offView: invProgram's offView), nothing drawn: 'ready' (it or a ready B class of it
   // draws), 'pending' (still linking: drawInverse answers 'pending'), 'error' or 'none' (drawInverse cannot draw st);
@@ -894,6 +895,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (st.carry: {s, T, style, sectors, grid, plane, ink, dark}: the carried colour's variant, on the plane and the
     // globe; st.offView: a draw no pane shows (a warm-up's), which asks for its program as invProgram's offView does)
     const args = invArgs(st, rec), { globe, extra } = args, look = st.look || {};
+    leanDrawn(st, rec, extra);
     let B = args.B;
     let pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv, !!st.offView));
     // A program that is still compiling, or ready but never drawn (cold: its first draw builds the Metal pipeline, a
@@ -1041,7 +1043,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // traced curve whose vertices carry their arc at rest, dashed along that arc in device px at the view's scale, as
     // GLR.drawLines dashes it at rest; the casing stays whole, as drawLines' does. An edge with a fill under it (st.edge.tint)
     // keeps the region's own level, which the fill needs: a curve's level holds no point)
-    const ed = rec.stage > 0 && st.edge && st.edge.dash && !(st.edge.tint && st.edge.tint[3] > 0) && rec.edge ? rec.edge : null;
+    const ed = shapeEdge(st, rec);
     if (ed) gl.uniform4i(L_(P, 'uShape'), 16, 0, ed.nPts, ed.ptsOff);
     else gl.uniform4i(L_(P, 'uShape'), rec.kind, rec.complement ? 1 : 0, rec.nPts, rec.ptsOff);
     if (P.loc.uEdgeDash) {
@@ -1732,7 +1734,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
@@ -1898,6 +1900,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
+    // (t_lean_inverse, the six scenes' parity rows) the draws made with the lean and the full variant of the inverse program, and why the full one;
+    // the predicate, the choice and the program key, as they are
+    leanStats: leanStatsOf,
+    leanProbe: { refusal: leanRefusal, extra: leanExtra, key: extraKey },
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

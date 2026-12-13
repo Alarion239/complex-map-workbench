@@ -319,7 +319,7 @@
   // svInvList counts for any G
   const svInvPutOff = (job) => !!SV.gate && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   function svInvWarmNext() {
-    if (!svInvJobs.length) { glideRevWarmed(); return; }
+    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey;
     svIdle(() => {
       if (key !== svInvWarmKey || !svInvJobs.length) return;
@@ -419,6 +419,24 @@
       }
       if (next) setTimeout(svInvWarmNext, next); else svInvWarmNext();
     });
+  }
+  // The full variants of the carried inverse programs (#3065): the lean variant draws for the plans it admits (GLR.leanExtra), and a plan that
+  // leaves it (a box range kind, a shape other than a formula) would find the full program missing and draw the stand-in until it has linked.
+  // Once the queue above has nothing left and the gauge is full, an idle moment at a time asks GLR.warmFullVariants for the next full twin (one
+  // link in flight, none while the thread moves, a glide runs, input is coming or a formula is typed); a linked one is handed to the cold-program
+  // warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it.
+  let svFullWarmOn = false;
+  function svFullWarm() {
+    if (svFullWarmOn || !GLR.warmFullVariants) return;
+    svFullWarmOn = true;
+    const step = () => svIdle(() => {
+      if (svInvJobs.length) { svFullWarmOn = false; return; }
+      if (interacting() || svMoving() || svGliding() || typingHold() > 0 || !svReady(null, true).ready) { setTimeout(step, SV_INV_WARM_AGAIN_MS); return; }
+      const left = GLR.warmFullVariants();
+      if (GLR.inverseColdWaiting) scheduleWarm(0);
+      if (left > 0) setTimeout(step, SV_INV_WARM_AGAIN_MS); else svFullWarmOn = false;
+    });
+    step();
   }
   // the steps a glide from place x0 to x1 goes through: the stage b of each plane it reaches past its first one, so the
   // glide from the plane before it into b (svBetween's), one step at a time
