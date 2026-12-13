@@ -1,0 +1,178 @@
+{
+ "dh": {
+  "rested": true,
+  "keysAtRest": 25,
+  "arrived": true,
+  "draws": 22,
+  "fresh": [
+   {
+    "k": "c1|p4:10gazu5:34021|fb[default]|m4|caps|cm1111|db36064,36065",
+    "t": 15457,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531dh1797173125567&view=steps:98672:33"
+   },
+   {
+    "k": "c1|p4:10gazu5:34021|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065",
+    "t": 15458,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531dh1797173125567&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p17:11e8ogq:711|fb[default]|m4|caps|cm1111|db36064,36065",
+    "t": 16015,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svPlotsUnder < at svPlotsUnderFaded"
+   },
+   {
+    "k": "c1|p12:d47b8j:23352|fb[c0=33328]|m0|caps|cm1111|db36064,36065",
+    "t": 16422,
+    "by": "intoTex",
+    "stack": "at intoTex < at runRT < at tfEntry < at cached"
+   }
+  ]
+ },
+ "pull": {
+  "rested": true,
+  "keysAtRest": 51,
+  "arrived": true,
+  "draws": 29,
+  "fresh": [
+   {
+    "k": "c1|p5:1a03pbj:33788|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd",
+    "t": 67081,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531pull1797173142256&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p16:h703fl:23119|fb[c0=33328]|m0|caps|cm1111|dbd",
+    "t": 71979,
+    "by": "intoTex",
+    "stack": "at intoTex < at runRT < at tfEntry < at cached"
+   }
+  ]
+ },
+ "def": {
+  "rested": true,
+  "keysAtRest": 28,
+  "arrived": true,
+  "draws": 38,
+  "fresh": [
+   {
+    "k": "c1|p4:1xmfqtk:32298|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd",
+    "t": 17305,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531def1797173214650&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p17:11e8ogq:711|fb[default]|m4|caps|cm1111|dbd",
+    "t": 17978,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svPlotsUnder < at svPlotsUnderFaded"
+   },
+   {
+    "k": "c1|p12:3xpwp2:21629|fb[c0=33328]|m0|caps|cm1111|dbd",
+    "t": 18245,
+    "by": "intoTex",
+    "stack": "at intoTex < at runRT < at tfEntry < at cached"
+   }
+  ]
+ },
+ "defin": {
+  "rested": true,
+  "keysAtRest": 29,
+  "arrived": true,
+  "draws": 103,
+  "fresh": [
+   {
+    "k": "c1|p17:11e8ogq:711|fb[default]|m4|caps|cm1111|dbd",
+    "t": 17001,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svHalfColour < at svRenderMoving"
+   },
+   {
+    "k": "c1|p18:aid9zw:105569|fb[default]|m4|capsB|bl1,771/d|cm0001|dbd",
+    "t": 17635,
+    "by": "drawScene",
+    "stack": "at drawScene < at http://localhost:8793/test.html?ns=s3531defin1797173233141&view=steps:103461:32 < at withSolidRegions < at svMask"
+   },
+   {
+    "k": "c1|p12:3xpwp2:21629|fb[c0=33328]|m0|caps|cm1111|dbd",
+    "t": 18650,
+    "by": "intoTex",
+    "stack": "at intoTex < at runRT < at tfEntry < at cached"
+   }
+  ]
+ },
+ "gamma": {
+  "rested": true,
+  "keysAtRest": 13,
+  "arrived": true,
+  "draws": 33,
+  "fresh": [
+   {
+    "k": "c1|p2:pxmtew:35265|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd",
+    "t": 7560,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531gamma1797173251945&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p17:11e8ogq:711|fb[default]|m4|caps|cm1111|dbd",
+    "t": 8165,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svPlotsUnder < at svPlotsUnderFaded"
+   },
+   {
+    "k": "c1|p14:ibfxfi:71130|fb[c0=32856;36096=36012]|m4|capsDO|cm1111|dm1df515|dbd",
+    "t": 8177,
+    "by": "scissored",
+    "stack": "at scissored < at http://localhost:8793/test.html?ns=s3531gamma1797173251945&view=steps:31121:49 < at carryDraw < at drawRegionCarry"
+   }
+  ]
+ },
+ "rat": {
+  "rested": true,
+  "keysAtRest": 27,
+  "arrived": true,
+  "draws": 93,
+  "fresh": [
+   {
+    "k": "c1|p4:8tbofa:32950|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd",
+    "t": 18508,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531rat1797173260553&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p17:11e8ogq:711|fb[default]|m4|caps|cm1111|dbd",
+    "t": 18916,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svPlotsUnder < at svPlotsUnderFaded"
+   },
+   {
+    "k": "c1|p12:y595pk:22281|fb[c0=33328]|m0|caps|cm1111|dbd",
+    "t": 19422,
+    "by": "intoTex",
+    "stack": "at intoTex < at runRT < at tfEntry < at cached"
+   }
+  ]
+ },
+ "zeta": {
+  "rested": true,
+  "keysAtRest": 13,
+  "arrived": true,
+  "draws": 14,
+  "fresh": [
+   {
+    "k": "c1|p2:oq8zbn:40071|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd",
+    "t": 12341,
+    "by": "plot",
+    "stack": "at Object.drawColorPlot < at api.<computed> [as drawColorPlot] < at plot < at http://localhost:8793/test.html?ns=s3531zeta1797173280196&view=steps:98675:9"
+   },
+   {
+    "k": "c1|p16:11e8ogq:711|fb[default]|m4|caps|cm1111|dbd",
+    "t": 13520,
+    "by": "draw",
+    "stack": "at draw < at Object.layerDraw < at svPlotsUnder < at svPlotsUnderFaded"
+   }
+  ]
+ }
+}
