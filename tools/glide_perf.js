@@ -95,6 +95,8 @@ const SC = {
   // (#2320's span scenes: z³ − 3z then √, and √ then log, coloured by their last plane; their glide All at once is one
   // span, --setup "__cmwSteps({ order: 'all' })")
   span: { shapes: [], steps: [{ type: 'custom', params: { expr: 'z^3-3z', cut: 180 }, on: true }, { type: 'root', params: { n: 2, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 300 } },
+  // (#3514's scene, steps_glide_sector_alone's first: ∛z then exp, a disc of plane 2, its glides Inside regions as cbexpin)
+  cbexp: { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } },
   spanlog: { shapes: [], steps: [{ type: 'root', params: { n: 2, cut: 180 }, on: true }, { type: 'log', params: { cut: 180, k: 0 }, on: true }], srcView: { cx: 0, cy: 0, s: 75 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
@@ -103,7 +105,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
-  spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
+  cbexpin: ['cbexp', 'plane', 'in'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
 
