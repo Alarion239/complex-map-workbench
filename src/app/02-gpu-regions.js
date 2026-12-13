@@ -549,9 +549,9 @@
       // (a piece of a mesh edge is split only when every cell on that edge is refined: a cell left whole draws it straight)
       const E = p[4] >= 0 && onE(q, p[4]) ? p[4] : q[4] >= 0 && onE(p, q[4]) ? q[4] : -1;
       let m = null;
-      if ((lim > 0 || klim > 0) && tolBudget > 0 && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
+      if (((lim > 0 && tolBudget > 0) || (klim > 0 && keyEvals > 0)) && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
         const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
-        tolBudget--;
+        if (klim > 0 && keyEvals > 0) keyEvals--; else tolBudget--;
         if (ok(w.re, w.im) && ((lim > 0 && strays(w, p, q) > tol) || (klim > 0 && kp.edge(p, q, mx, my, w) > kp.err))) m = [mx, my, w, nid++, E];
       }
       mids.set(key, m);
@@ -584,7 +584,10 @@
     };
     // (the frame's sheet key, tolV.key: fixKey's errors, and the cells it refines with their depths, keyLim; the cells in
     // view the midpoint test passes, with their centroids' images, for fixKeyPlan)
+    // (keyEvals: the evaluations of the map the key's cuts may spend, apart from the view's tolerance's, which the cells
+    // it refines are cut with first, worst tie first)
     const kp = tolV && tolV.key ? fixKey(tolV.key, motion, tol) : null, keyLim = new Uint8Array(kp ? nt : 0), seenT = [], seenWm = [];
+    let keyEvals = kp ? fixKeyPieces : 0;
     // (refined cell P, Q, R's pieces into extra)
     const tstack = [];
     function* tolCell(P, Q, R, kl = 0) {
@@ -604,8 +607,8 @@
         if (n === 0) {
           const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
           let w = w0, far = false;
-          if ((lim > 0 || klim > 0) && tolBudget > 0) {
-            if (!w) { w = F(C(cx, cy)); tolBudget--; }
+          if ((lim > 0 && tolBudget > 0) || (klim > 0 && keyEvals > 0)) {
+            if (!w) { w = F(C(cx, cy)); if (klim > 0 && keyEvals > 0) keyEvals--; else tolBudget--; }
             far = ok(w.re, w.im) && ((lim > 0 && strays(w, p, q, r) > tol) || (klim > 0 && kp.cent(p, q, r, cx, cy, w) > kp.err));
           }
           if (!far) { extra.push(p[0], p[1], q[0], q[1], r[0], r[1]); continue; }
@@ -651,9 +654,13 @@
       }
       if (due()) { yield; t0 = performance.now(); }
     }
-    if (kp && seenT.length) for (const [t, kl] of yield* fixKeyPlan(kp, seenT, seenWm, pt, T, edge0, vb, slice.ms)) {
-      if (!inR[t]) { inR[t] = 1; refined.push(t); }
-      keyLim[t] = kl;
+    if (kp && seenT.length) {
+      const keyed = [];
+      for (const [t, kl] of yield* fixKeyPlan(kp, seenT, seenWm, pt, T, edge0, vb, slice.ms)) { inR[t] = 1; keyLim[t] = kl; keyed.push(t); }
+      const rest = refined.filter((t) => !keyLim[t]);
+      refined.length = 0;
+      for (const t of keyed) refined.push(t);
+      for (const t of rest) refined.push(t);
     }
     if (refined.length) {
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }

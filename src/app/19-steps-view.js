@@ -1296,10 +1296,12 @@
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
   // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units, about a step of the sheet key (2^-24 a unit):
-  // where the ring and the whole plane's mesh overlap along their shares' edge, the whole plane's finer cells are in
-  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge)
-  const SV_POLAR_BEHIND = 16384;
+  // (SV_POLAR_BEHIND: the ring's depth offset, one step of the sheet key (uKBehind): where the ring and the whole
+  // plane's mesh overlap along their shares' edge, the whole plane's finer cells are in front, not whichever mesh's
+  // placement lands nearer, which would speckle a colour band's edge; and a sheet a step or more in front of the whole
+  // plane's, which the ring alone draws there, still shows. The pre-mapped grids are sent half as far behind)
+  const SV_POLAR_BEHIND = 1;
+  let svPolarBehind = SV_POLAR_BEHIND;   // (a test hook's to change: __cmwSteps({ polarBehind }))
   const SV_POLAR_NT = 48, SV_POLAR_EPS = 1e-6, SV_POLAR_KOUT = 40, SV_POLAR_KQ = 4, SV_POLAR_KEEP = 12;
   const svPolarRes = new Map();
   let svPolarBuilds = 0;
@@ -1621,7 +1623,7 @@
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
-      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
+      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: svPolarBehind, own }); continue; }
       const smd = still ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
