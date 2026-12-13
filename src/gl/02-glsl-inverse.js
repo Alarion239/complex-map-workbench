@@ -93,9 +93,13 @@ void ixTieOrder() {
   const INV_SEC = () => glsl`#define IX_SEC 1
 uniform int uIxSecOp;
 // uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
-// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
+// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it; the edge
+// passes draw its band where that share is more than half (invLeaf's sh). ixOwnHi: the member lies in the upper half of
+// its copy's window (a past W / 2), so that of the two copies that each hold half of a member on their common side, the
+// one below it takes its band
 uniform int uIxSecAlone;
 float ixOwn = 1.0;
+bool ixOwnHi = false;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);
 float ixSecShare(float a, float W, float sa, float k) {
@@ -112,9 +116,12 @@ float ixSecShare(float a, float W, float sa, float k) {
 }
 void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout float lo, out vec2 u) {
   u = cexp(u0);
+  ixOwnHi = false;
   if (!(ixFin(J.xy) && ixFin(J.zw))) { ixOwn = lo > 0.0 ? 1.0 : 0.0; lo = 1e38; return; }
   float k = sa * cx_abs(w) / ixFoot(J, g);
   ixOwn = ixSecShare(a, W, sa, k);
+  float nW = floor(1.0 / sa + 0.5) * W, c = a - 0.5 * W;
+  ixOwnHi = c - nW * floor(c / nW + 0.5) > 0.0;
   lo = max(lo, -0.5 * sa * cx_abs(w) / k);
 }
 #define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
@@ -1058,23 +1065,24 @@ float invLeaf(Lf L, out bool cov) {
     }
   }
 #endif
-  // (a copy drawn alone where its share is none, ixOwn 0, in the colour pass: its coverage, the shape's times ixOwn,
-  // is 0 whatever the shape answers, so the shape and its chain are not evaluated, s the out answer. Its key and its
-  // record (ixSheetKey, ixLast*) are the leaf's as before. The edge passes read the shape's level, the coarse draw's
-  // ixNearAll among them, and a REPT leaf (ixRepDel >= 0) the shape's distance to its edge for its unresolved mark, so
-  // those evaluate it)
+  // (a copy drawn alone where its share is none, ixOwn 0: its coverage, the shape's times ixOwn, is 0 whatever the shape
+  // answers, and the edge passes leave it out (sh 0), so the shape and its chain are not evaluated, s the out answer and
+  // ixShapePx's flags (ixNonLin, ixRough, ixWide) false; nor does it mark the coarse draw's ixNearAll. Its key and its
+  // record (ixSheetKey, ixLast*) are the leaf's as before. A REPT leaf (ixRepDel >= 0) reads the shape's distance to its
+  // edge for its unresolved mark, so it evaluates it)
   bool noShare = false;
 #ifdef IX_SEC
   noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0;
-#ifdef IX_STAGED
-  noShare = noShare && uEdgeOnly == 0;
-#endif
 #ifdef IX_REPT
   noShare = noShare && ixRepDel < 0.0;
 #endif
 #endif
-  if (noShare) { s = -1e38; n = vec2(0.0); }
-  else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
+  if (noShare) {
+    s = -1e38; n = vec2(0.0);
+#ifdef IX_STAGED
+    ixNonLin = false; ixRough = false; ixWide = false;
+#endif
+  } else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
 #ifdef IX_STAGED
   // (|s| >= 1e37 is the in / out answer ixFromGrad gives at +-1e38: those stay as they are, only a finite level is grown)
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
@@ -1083,24 +1091,38 @@ float invLeaf(Lf L, out bool cov) {
   // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
   float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
-  if (uEdgeOnly >= 1 && s == s) {
-    ixDMax = max(ixDMax, s);
+  // (sh: the candidate's share of its layer, ixOwn in a copy drawn alone, else 1; a candidate with none is left out. Its
+  // band and casing are whole where sh is more than half, or half on the upper side of its window (ixOwnHi), and none
+  // elsewhere, so that the copies, whose shares of a member add up to 1, draw each band pixel once and as the walk over
+  // every copy does, in either pass; the coarse draw (uCoarse 1) keeps any share, so that it reaches every pixel a band
+  // may be drawn at. Its fill is min(f, sh), the level sf, which a distance pass (uEdgeOnly 2) keeps as its deepest)
+  float sh = 1.0;
+  bool shHi = true;
+#ifdef IX_SEC
+  if (uIxSecOp >= 0 && uIxSecAlone == 1) { sh = ixOwn; shHi = ixOwnHi; }
+#endif
+  bool bandIn = uCoarse == 1 ? sh > 0.0 : sh > 0.5 || (sh == 0.5 && shHi);
+  float sf = sh >= 1.0 ? s : min(s, sh - 0.5);
+  if (uEdgeOnly >= 1 && s == s && sh > 0.0) {
+    ixDMax = max(ixDMax, sf);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
       on = clamp(max(min(du, uEdgeDash.x - du), du - dP) + 0.5, 0.0, 1.0);
     }
-    float e = on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = clamp(s + 0.5, 0.0, 1.0);
+    float bw = bandIn ? 1.0 : 0.0;
+    float e = bw * on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = bw * clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = clamp(sf + 0.5, 0.0, 1.0);
     // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
     // and the band's reach)
     if (!done && ixRough) {
       ixRoughAny = true;
-      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
+      if (!ixWide && bandIn) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
-      if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
+      if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = max(ixFill, min(1.0, sh));
     } else {
       ixSmooth = true;
-      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f); ixDMin = min(ixDMin, abs(s));
+      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f);
+      if (bandIn) ixDMin = min(ixDMin, abs(s));
     }
   }
 #endif
