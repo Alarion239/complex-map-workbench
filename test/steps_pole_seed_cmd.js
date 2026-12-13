@@ -2,13 +2,13 @@
 // (the Cayley step's poles at 0.414i and -2.414i; the glide into plane 3 keeps them, of order 5 at every t but 0), colour from z,
 // Everywhere, the Plane, at a desk's 1200 x 800, plane 3's tracks made whole. At each scale of the source view (s 22.5, x1/4; 45,
 // x1/2; 90, x1; and, where the poles 2.83 apart are under a cell of the search's grid, 11.25, x1/8; 5.625, x1/16; 2.8125, x1/32,
-// #3492) and at each seed step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end, has
-// a point within rs / 4 of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428), no point that is not within
-// rs / 4 of a pole of the tracks, and no point within rho (svPoleOne's merge distance) of another; where rs / 4 is under the poles'
-// distance (x1/4 to x1/8) as many points as the tracks have poles. At x1/16 and x1/32 the pair, 2.83 apart, is within rs / 4 (2.9 and
-// 5.8) and inside one cell of the inner grid, so the key does not tell the two apart and one point near both is the search's answer
-// (rvC, #3583): there the rows ask for a point near each pole and no more points than poles, not for two points; made twice at a step
-// it gives the same points.
+// #3492) and at each seed step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end,
+// has a point within rs / 4 of each pole of the tracks at that step (rs the key's radius, R / 8; rs / 4 is rvC's tolerance on
+// #3428), no point that is not within rs / 4 of a pole of the tracks, and no point within rho (svPoleOne's merge distance) of
+// another; where rs / 4 is under the poles' distance (x1/4 to x1/8) as many points as the tracks have poles. At x1/16 and x1/32
+// the pair, 2.83 apart, is within rs / 4 (2.9 and 5.8) of each other, so one point near both is within the key's tolerance of
+// each pole (rvC, #3583); at x1/32 they also share one cell of the inner grid. There the rows ask for a point near each pole and
+// no more points than poles, not for two points. Made twice at a step the search gives the same points.
 // A pole missed is the key of a frame lacking it until the tracks are made.
 // (and a cold scrub's wait, which keys by that search alone until the tracks are whole)
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -19,6 +19,7 @@ const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js')
 const STEPS = [{ type: 'joukowski', params: {}, on: true }, K.MOB, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
 const SCALES = [{ tag: 'x1/4', s: 22.5 }, { tag: 'x1/2', s: 45 }, { tag: 'x1', s: 90 }];
 const SEEDS = [0, 8, 16, 24, 32, 40, 48, 56, 64];
+const EXACT_FROM = 11.25;   // (x1/8, the widest view where rs / 4 is under the poles' distance: from there in the count is exact)
 const SEED_SCALES = SCALES.concat([{ tag: 'x1/8', s: 11.25 }, { tag: 'x1/16', s: 5.625 }, { tag: 'x1/32', s: 2.8125 }]);   // (the scrub below keeps SCALES)
 for (const sc of SEED_SCALES) {
   await K.openChain({ ns: 'seed' + Date.now(), steps: STEPS, shapes: [], srcView: { cx: 0, cy: 0, s: sc.s }, w: 1200, h: 800, mobile: false, max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on" });
@@ -42,6 +43,7 @@ for (const sc of SEED_SCALES) {
   // within rs / 4 of both, and the rows above only ask for a point near each pole)
   const apart = rows.filter((r) => r.tol < r.gap);
   ok(`${sc.tag}: where rs / 4 is under the poles' distance, the search at each seed step has as many points as the tracks have poles`, apart.every((r) => r.seed === r.tracks), apart.map((r) => [r.j, r.seed, r.tracks]));
+  if (sc.s >= EXACT_FROM) ok(`${sc.tag}: rs / 4 is under the poles' distance at every seed step, so the exact count row has all its steps`, apart.length === rows.length, rows.map((r) => [r.j, +r.tol.toFixed(3), +r.gap.toFixed(3)]));
   ok(`${sc.tag}: the search at each seed step has no more points than the tracks have poles`, rows.every((r) => r.seed <= r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
   info[sc.tag].rho = rows[0].rho;
   ok(`${sc.tag}: every point of the search at each seed step is within rs / 4 of a pole of the tracks`, rows.every((r) => !r.spurious.length), rows.filter((r) => r.spurious.length).map((r) => [r.j, r.spurious]));
