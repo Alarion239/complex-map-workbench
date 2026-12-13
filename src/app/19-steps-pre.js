@@ -272,12 +272,7 @@
       }
     }
     // (the fix-ups at a glide's twentieths, svFixQNext's: after the grids, which a glide whose grids cost too much to make ahead has too)
-    for (const { j } of svGlidesNear()) {
-      const g = svBetween(j + 0.5, null);
-      if (svHomPaths(g.b, 0.5, null).h) continue;
-      const src = g.all ? 0 : svGlideSrc(g);
-      for (let q = 0; q <= SV_RING_Q; q++) { const n = svFixQNext(g, q, src); if (n) return n; }
-    }
+    for (const g of svFixQGlides()) for (let q = 0; q <= SV_RING_Q; q++) { const n = svFixQNext(g, q, 0); if (n) return n; }
     return null;
   }
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when

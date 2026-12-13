@@ -94,7 +94,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: 180000, until: 'window.__tie.done', only: true });
   await sleep(300); await settled({ max: 180000, until: drawn });
-  const rec = await ev('(() => { const g = __cmwSteps().glide, k = __cmwSvFixQ().key; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b, fixKey: k && k.q[Math.round(__cmwSteps().x / 2 * 20)], keyPieces: window.__keyPieces || null }; })()');
+  const rec = await ev('(() => { const g = __cmwSteps().glide, k = __cmwSvFixQ().key; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b, fixKey: k && k.q["S0-2#" + Math.round(__cmwSteps().x / 2 * 20)], keyPieces: window.__keyPieces || null }; })()');
   // (on the x1 page: a critical value of the frame's map in view, nearest the pane's centre, for the fold's page:
   // F'(z) = 0 by Newton's method from a SEED x SEED grid, F' and F'' by central differences)
   if (bites.findFold) {

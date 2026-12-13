@@ -11,12 +11,15 @@
   // (the map of twentieth q of the glide whose frame's map is m: a step's (mode 1, plane hi) or an All at once span's
   // (mode 3, planes a to b), at u = q / SV_RING_Q)
   const svFixQSpec = (m, q) => (m.mode === 3 ? { mode: 3, a: m.a, b: m.b, t: svPreT(q), stepT: m.stepT || null } : { mode: 1, hi: m.hi, t: svPreT(q) });
+  // (the glide's own name, which its twentieths' roles carry: 'Q' + it + '#' + q)
+  const svFixQGlide = (m) => (m.mode === 3 ? 'S' + m.a + '-' + m.b : 'G' + m.hi);
+  const svFixQRole = (m, q) => 'Q' + svFixQGlide(m) + '#' + q;
   // (its sheet key: a step's at u, a span's plane b's, as svCarryRegions keys their frames)
   const svFixQKey = (spec) => (spec.mode === 3 ? svSheetKey(spec.b) : svSheetKeyAt(spec.hi, spec.t));
   const svFixQTolKey = () => (svFixKept ? svFixKept.t + '|' + Object.values(svFixKept.box).join(',') : 0);
   // the whole plane's fix-up at twentieth q of the glide of map m for the view kept now, or null
   function carryFixQ(m, q) {
-    const r = gpu.get(SV_ALL.id), f = r && r.fix['Q' + q];
+    const r = gpu.get(SV_ALL.id), f = r && r.fix[svFixQRole(m, q)];
     return f && f.meshKey === r.meshKey && f.mapKey === mapKeyOf(svFixQSpec(m, q)) && f.tolKey === svFixQTolKey() ? f : null;
   }
   // x's fix-up for a frame in motion under map (svCarryRegions'), or null; what it asked of is kept for svFixQHeld
@@ -33,6 +36,19 @@
   // (a test hook's) what the key's part found in each twentieth's fix-up (fixKeyPlan: cells, ties, taken, pieces), by
   // twentieth, and in the fix-up at rest
   const svFixQKeyStats = () => { const r = gpu.get(SV_ALL.id); if (!r) return null; const q = {}; for (const k of Object.keys(r.fix)) if (k[0] === 'Q' && r.fix[k].res) q[k.slice(1)] = r.fix[k].res.key; return { q, rest: r.fix.SV && r.fix.SV.res ? r.fix.SV.res.key : null }; };
+  // the All at once glides whose twentieths the idle job makes, as svBetween gives them: the one under way (SV.span), else
+  // those a press from the plane at rest would start (svGo's svSpanOf), to the first plane and to the last
+  function svFixQSpans() {
+    if (SV.span) return [svBetween((SV.span.x0 + SV.span.x1) / 2, SV.span)];
+    const n = svPlanes().length, x = Math.round(SV.g.x), out = [];
+    for (const to of [0, n - 1]) { const span = svSpanOf(x, to); if (span) out.push(svBetween((span.x0 + span.x1) / 2, span)); }
+    return out.filter((g) => g.all);
+  }
+  // the glides whose twentieths are made (svPreNext's, and kept, svFixQLand's): the spans first, then the steps nearest the
+  // thread, those the whole plane's mesh reads on plane z with no homography, at most SV_FIXQ_GLIDES (each glide's
+  // twentieths are as many meshes of pieces)
+  const SV_FIXQ_GLIDES = 2;
+  const svFixQGlides = () => svFixQSpans().concat(svGlidesNear().map(({ j }) => svBetween(j + 0.5, null))).filter((g) => !svHomPaths(g.b, 0.5, null).h && !(g.all ? 0 : svGlideSrc(g))).slice(0, SV_FIXQ_GLIDES);
   // the next twentieth of glide g that the whole plane's mesh lacks the fix-up of, or null (the idle job's, svPreNext)
   function svFixQNext(g, q, src) {
     if (src || !SV.fix || !(svFixPx > 0) || !paneL) return null;
@@ -44,12 +60,12 @@
   // the job for n.fixq (svPreAhead's): a generator of the cut, and what it was made for, to check at its end
   function svFixQJob(n) {
     const r = gpu.get(SV_ALL.id), spec = svFixQSpec(n.m, n.q), tolV = n.tolV && Object.assign({}, n.tolV, { key: svFixQKey(spec) });
-    return { key: null, fixq: { q: n.q, spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, tolV, true) };
+    return { key: null, fixq: { q: n.q, role: svFixQRole(n.m, n.q), spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, tolV, true) };
   }
   // a finished job's fix-up res installed, if the mesh and the view are still those it was made for: the role's skip flags
   // (one buffer a role, as long as the mesh stands) and its pieces' mesh
   function svFixQLand(f, res) {
-    const r = gpu.get(SV_ALL.id), role = 'Q' + f.q;
+    const r = gpu.get(SV_ALL.id), role = f.role;
     if (!r || !r.meshRes || r.meshKey !== f.meshKey || svFixQTolKey() !== f.tolKey) return;
     const old = r.fix[role], fx = old && old.meshKey === r.meshKey && old.skip ? old : { meshKey: r.meshKey, skip: GLR.createSkip(r.meshRes, res.flags) };
     if (fx === old) GLR.setSkip(fx.skip, res.flags);
@@ -57,6 +73,10 @@
     fx.extraRes = res.extra.length ? GLR.createMesh(res.extra) : null;
     fx.mapKey = mapKeyOf(f.spec); fx.res = res; fx.tolKey = f.tolKey;
     r.fix[role] = fx;
+    // (the twentieths of glides the idle job no longer makes them for: their pieces' meshes dropped; a role's skip flags
+    // stay with the mesh, as every role's do)
+    const keep = new Set(svFixQGlides().map((g) => svFixQGlide(g.all ? g.map : { mode: 1, hi: g.b })));
+    for (const k of Object.keys(r.fix)) if (k[0] === 'Q' && !keep.has(k.slice(1, k.indexOf('#')))) { if (r.fix[k].extraRes) GLR.destroy(r.fix[k].extraRes); delete r.fix[k]; }
     // (a frame shows a twentieth's fix-up only while a glide moves)
     if (svMoving()) requestRender('L');
   }
