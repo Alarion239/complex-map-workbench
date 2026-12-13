@@ -14,6 +14,10 @@
 // Rows, each frame: the inverse pass drew it; no band pixel away from the fill (at most STRAY_MAX). Control: ∛z then sin
 // Inside at x 1.5 with GLR.setSecAll(true) (each copy as one of all, whose band takes no share) has at least FAR_MIN of
 // them, so the rows see the defect.
+// Everywhere onto plane 2 coloured by its own variable (T 2), each scene at x 1.5: the frame draws every copy of the
+// colour (svSecAll), and so its bands are every copy's, the frame with every draw's st.secAll true (GLR.setSecAll(true))
+// to the byte (a band drawn by the principal copy alone, by its share, would leave out the other sectors' members, whose
+// regions the colour draws: red that way, ∛z then sin and ∛z then exp up to 150 and 144 apart).
 // Red before the fix: ∛z then sin at x 1.5 and 1.75 (the two other sectors' circles drawn whole, with no fill: 596 and 513
 // px at 1.5 and 1.75) and ∛z then exp (254 px); √z then sin draws none either way (lavapipe).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -23,7 +27,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const REACH = 4, BAND = [93, 127], BAND_D = 40, BAND_B = 50, FILL_SPAN = 70, STRAY_MAX = 0, FAR_MIN = 200, WAIT = 60000;
 const S = (type, params = {}) => ({ type, params, on: true });
 // [name, n, f, the disc on plane 2, the places held Inside]
@@ -37,10 +41,10 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
-const open = async (sc) => {
+const open = async (sc, scope = 'in', T = 0) => {
   const [, n, f, disc] = sc, shapes = [{ id: 's2', kind: 'disc', c: disc.c, r: disc.r, stage: 2 }];
   await openSteps(PORT, [S('root', { n, cut: 180, k: 0 }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
-  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'in', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: ${T} }); 1`);
 };
 // (the kept frame tag: the band pixels with no fill within REACH px, and up to three of them)
 const grade = (tag) => ev(`(() => {
@@ -95,4 +99,13 @@ try {
   const g = info['control: ∛z then sin, Inside, x 1.5, st.secAll true'] = await grade('inAll');
   ok('control: ∛z then sin Inside with every copy as one of all draws other sectors\' bands away from the fill', g.far >= FAR_MIN, g);
 } finally { await ev('GLR.setSecAll(null), 1'); }
+// Everywhere onto a coloured plane: every copy's bands, as with every draw's st.secAll true
+for (const sc of SCENES) {
+  await open(sc, 'all', 2);
+  await hold(1.5); await grab('every');
+  await ev('GLR.setSecAll(true), 1');
+  try { await hold(1.75); await hold(1.5); await grab('everyAll'); } finally { await ev('GLR.setSecAll(null), 1'); }
+  const name = `${sc[0]}, Everywhere, T 2, x 1.5: its own frame against st.secAll true`, same = info[name] = await compare('every', 'everyAll');
+  ok(`${name}: the same to the byte`, same && same.max === 0, same);
+}
 return { pass: fails.length === 0, fails, info };
