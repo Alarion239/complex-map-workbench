@@ -26,8 +26,10 @@ const state = () => ev('(() => { const s = __cmwSteps(), r = s.ready; return { x
 // (the jobs queued, as svPrestartInv builds them, each time the queue goes from empty to some)
 await ev(`(() => { window.__wrq = []; let was = 0; const look = () => { const j = __cmwSteps().invJobs; if (j.length && !was) window.__wrq.push({ x: __cmwSteps().x, jobs: j.map((q) => [q.b, q.u, q.land ? 'land' : q.mask ? 'mask' : q.scope ? 'scope' : '']) }); was = j.length; requestAnimationFrame(look); }; requestAnimationFrame(look); return 1; })()`);
 await ev('__cmwSteps({ x: 0.5 }); 1');
-await settled({ max: 30000, panes: false, until: '__cmwSteps().x === 0.5' });
-await ev('__cmwSteps({ T: 1 }); 1');
+// (parked with nothing queued, so the record starts empty and its next entry is the colour's plane's prestart)
+const atHalf = await settled({ max: 60000, panes: false, until: '__cmwSteps().x === 0.5 && !__cmwSteps().invJobs.length' });
+ok('parked at u 0.5 with no warm-up job queued (control)', atHalf.ok, await state());
+await ev('(window.__wrq.length = 0, __cmwSteps({ T: 1 }), 1)');
 const t1 = await settled({ max: 30000, panes: false, until: 'window.__wrq.length > 0' });
 info.t1 = { ok: t1.ok, queued: await ev('window.__wrq') };
 ok('the colour\'s plane set to 1: the warm-up is queued (control)', t1.ok, info.t1);
@@ -40,5 +42,5 @@ const t0 = Date.now();
 const back = await settled({ max: 60000, panes: false, until: '__cmwSteps().invWarm' });
 info.plane0 = Object.assign({ ok: back.ok, ms: Date.now() - t0, queued: await ev('window.__wrq') }, await state());
 ok('set on plane 0: the warm-up is queued under plane 0\'s key and runs to its end within 60 s', back.ok && info.plane0.x === 0, info.plane0);
-ok('set on plane 0: the queue goes from empty to some jobs there', info.plane0.queued.length > 0, info.plane0.queued);
+ok('set on plane 0: the queue goes from empty to some jobs there, at x 0', info.plane0.queued.some((q) => q.x === 0), info.plane0.queued);
 return { pass: fails.length === 0, fails, info };
