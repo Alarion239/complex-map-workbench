@@ -20,11 +20,12 @@ const APP = appText();
 const at = APP.indexOf('  function* svPoleGrowDirs('), last = APP.indexOf('  function* svPoleGrows(');
 if (at < 0 || last < at) throw new Error('src/app: no svPoleGrowDirs or svPoleGrows');
 const open = APP.indexOf(') {', last) + 2, end = open + braced(APP, open, 'svPoleGrows').length;
-const { svPoleGrowDirs, svPoleGrows } = new Function('CX', 'C', `const svPoleTick = function* () {};\n${APP.slice(at, end)}\nreturn { svPoleGrowDirs, svPoleGrows };`)(CX, C);
+const { svPoleGrowDirs, svPoleGrows, SV_GROW_D } = new Function('CX', 'C', `const svPoleTick = function* () {};\n${APP.slice(at, end)}\nreturn { svPoleGrowDirs, svPoleGrows, SV_GROW_D };`)(CX, C);
 
 const run = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };
 const grows = (F, p) => run(svPoleGrows(F, p, { n: 0, at: 0 }));
-const dirs = (F, p) => run(svPoleGrowDirs(F, p, { n: 0, at: 0 }));
+// (the most directions any step of SV_GROW_D gives)
+const dirs = (F, p) => Math.max(...SV_GROW_D.map((k) => run(svPoleGrowDirs(F, p, { n: 0, at: 0 }, k * (1 + CX.abs(p))))));
 const cube = (z) => CX.mul(z, CX.mul(z, z));
 const cosCube = (z) => { const w = cube(z); return C(Math.cos(w.re) * Math.cosh(w.im), -Math.sin(w.re) * Math.sinh(w.im)); };
 const pow5 = (z) => CX.inv(CX.mul(CX.mul(z, z), CX.mul(CX.mul(z, z), z)));
@@ -46,6 +47,19 @@ for (const p of [C(-6.1833, -4.5213), C(3.0917, -9.0425), C(3.0343, 1.5123), C(2
   check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i is a stop of the search (|F| past 1e8)`, CX.abs(cosCube(p)) > 1e8, CX.abs(cosCube(p)));
   check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i does not grow towards it: it is no pole`, !grows(cosCube, p));
   check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i grows towards it from at most 2 directions`, dirs(cosCube, p) <= 2, dirs(cosCube, p));
+}
+// (a pole beside another feature: F = (z - delta) / z has its pole at 0 and a zero at delta, so |F| is about 1 a few steps off
+// the pole, and a step of d = 1e-4 or more reaches that background. Poles kept from a point 1e-9 off the pole)
+for (const delta of [1e-4, 2e-4, 5e-4]) {
+  const F = (z) => CX.div(CX.sub(z, C(delta, 0)), z);
+  check(`the pole of (z - delta) / z with the zero delta = ${delta} off it is kept`, grows(F, C(1e-9, 5e-10)), dirs(F, C(1e-9, 5e-10)));
+}
+// (dense poles: tan(z^3) has poles at z^3 = pi / 2 + n pi, about pi / (3 |z|^2) apart on the real axis, 0.01 at |z| 10: the next
+// pole is 10 d off at |z| 10)
+const tanCube = (z) => { const w = cube(z), den = Math.cos(2 * w.re) + Math.cosh(2 * w.im); return C(Math.sin(2 * w.re) / den, Math.sinh(2 * w.im) / den); };
+for (const m of [318, 500, 1000, 3000]) {
+  const z = Math.cbrt(Math.PI / 2 + m * Math.PI), p = C(z + 1e-9, 5e-10);
+  check(`the pole of tan(z^3) at |z| ${z.toFixed(2)} is kept`, grows(tanCube, p), dirs(tanCube, p));
 }
 check('exp(-z) at -30 + i, huge and smooth, does not grow towards it', !grows((z) => C(Math.exp(-z.re) * Math.cos(-z.im), Math.exp(-z.re) * Math.sin(-z.im)), C(-30, 1)));
 
