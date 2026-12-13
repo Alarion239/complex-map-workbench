@@ -45,9 +45,15 @@ const c = await ev(`({ s: ${STATS}, key: GLR.chainKey })`);
 info.afterEdit = c;
 ok('an edit after Undo: the undone chain is freed', !c.s.keys.includes(kB), { c, kB });
 
-// Undo / Redo cycles do not grow what the chains own
+// Undo / Redo cycles do not grow what the chains own. The base is read after one cycle: an undo restores the view
+// its entry saved (svLoad), here Inside regions where the edit showed Everywhere, and the last plane's glides then
+// draw with the carried meshes, whose programs the warm-up links once for the chain. Each count is read at rest with
+// the shown chain's warm-ups done (invWarm; the reversion table not building or waiting)
+const rested = async () => { await calm(); await settled({ max: 90000, only: true, until: '__cmwSteps().invWarm && (() => { const k = __cmwGlideRev(); return !k.busy && !k.warm && !k.awaiting; })()' }); };
+const cycle = async () => { await press('undoBtn'); await rested(); await press('redoBtn'); await rested(); };
+await cycle();
 const base = await ev(STATS);
-for (let i = 0; i < 4; i++) { await press('undoBtn'); await calm(); await press('redoBtn'); await calm(); }
+for (let i = 0; i < 4; i++) await cycle();
 const after = await ev(STATS);
 info.cycles = { base, after };
 ok('Undo / Redo cycles keep the programs, versions and prestart lists within the caps', after.programs <= base.programs + 0 && after.hist <= 3 && after.wanted <= 5 && after.keys.length <= 5, { base, after });
