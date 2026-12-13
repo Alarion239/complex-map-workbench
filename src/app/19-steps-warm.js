@@ -472,15 +472,16 @@
   // drawn once in the states a glide draws them in and the plane at rest does not (GLR.warmColorPlot: into one pixel of the
   // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
   // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
-  // (#3531). Not while the view moves. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look
-  // and pane (svWarmPlotsSig)
+  // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
+  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
+  // (svWarmPlotsSig)
   let svWarmPlotsSig = null;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
     paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
   function svWarmPlots(n, t0) {
     if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
     svWarmWhenIdle(svWarmPlots, n, t0, () => {
-      if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving()) return false;
+      if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
       const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
       if (ks.length) {

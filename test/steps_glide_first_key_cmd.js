@@ -14,8 +14,12 @@
 // The first glide's other new keys (any program's) and each press's copy wait (test/lib/gpu_probe.js's blocking calls)
 // are recorded, not judged: the general first-seen warm is #3558's.
 // GLR.warmColorPlot, at rest on Douady–Hubbard's plane z, with state of the test's own set (a program, a vertex array,
-// blending off with other functions and equations, textures on units 0 and 3, a read framebuffer, the alpha write off,
-// a scissor): it draws (control), and every piece of that state reads the same after it, with no GL error.
+// blending off with the frames' function, ONE, ONE_MINUS_SRC_ALPHA, and other equations, textures on units 0 and 3, a
+// read framebuffer, the alpha write off, a scissor): it draws (control), and every piece of that state reads the same
+// after it, with no GL error.
+// Douady–Hubbard on a page whose links land LATE_MS late (test/lib/late_links.js, as a GPU's parallel compile), at rest
+// on plane z: some link is pending at rest (control), the colour plots' warm draw is made (control), and no
+// GLR.warmColorPlot call is made while a link is pending: ready's links go first (#3065's one idle queue).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -24,7 +28,11 @@ const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'li
 const { blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
 const GP = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_perf.js'));
-const CONTROLS = 2;
+const CONTROLS = 2, LATE_MS = 4000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+const DH = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
+  shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
+  steps: [{ on: true, type: 'dh', params: { N: 64 } }] };
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 const keys = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 // (the page opened on a saved state, at rest on plane z of the scope and surface asked for until its jobs are done and the
@@ -51,10 +59,7 @@ try {
   await view(1200, 800, false, false);
   // ---- Douady–Hubbard: the first press, held at u = 1/2, and the controls
   {
-    const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
-      shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
-      steps: [{ on: true, type: 'dh', params: { N: 64 } }] };
-    await open(state, 'fkdh', 'all');
+    await open(DH, 'fkdh', 'all');
     await ev("__cmwSet('paths', false), __cmwSet('sheets', false), __cmwSteps({ bare: true, T: 0 }), 1");
     await ev('__cmwSteps({ go: 0, now: true }), 1');
     const r = await rested();
@@ -98,7 +103,7 @@ try {
       const nm = (o) => (own.has(o) ? own.get(o) : 'other');
       gl.useProgram(p); gl.bindVertexArray(vao);
       gl.disable(gl.BLEND);
-      gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.SRC_ALPHA, gl.DST_ALPHA);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.blendEquationSeparate(gl.FUNC_ADD, gl.FUNC_SUBTRACT);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t0);
       gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t3);
@@ -143,6 +148,41 @@ try {
     ok(`${run}: plane z rests with its jobs done and the colour plots' warm draw made (control)`, r.ok, k);
     ok(`${run}: the glide arrives on plane w1 (control)`, g.ok, k);
     ok(`${run}: the first glide draws the colour plot in no key the load and the rest did not`, k.keys.plot.length === 0, k);
+  }
+  // ---- Douady–Hubbard with links landing late: no warm draw while a link is pending
+  {
+    // (each GLR.warmColorPlot call with the links pending then, and the most links pending at any 50 ms of the rest)
+    const WARMS = `(() => {
+      window.__warms = []; window.__pendMax = 0;
+      let glr;
+      const wrap = (G) => {
+        if (!G || G.__warmsWrap || !G.warmColorPlot) return G;
+        const w = G.warmColorPlot;
+        G.warmColorPlot = function () {
+          window.__warms.push(G.pendingLinks);
+          return w.apply(this, arguments);
+        };
+        G.__warmsWrap = true;
+        setInterval(() => { window.__pendMax = Math.max(window.__pendMax, G.pendingLinks); }, 50);
+        return G;
+      };
+      const set = (v) => { glr = wrap(v); };
+      Object.defineProperty(globalThis, 'GLR', { configurable: true, enumerable: true, get: () => glr, set });
+    })()`;
+    const late = await installLateLinks(send, LATE_MS);
+    const warms = await send('Page.addScriptToEvaluateOnNewDocument', { source: WARMS });
+    try {
+      await open(DH, 'fklate', 'all');
+      const r = await settled({ max: 120000, until: REST + ' && __cmwSvWarmPlots().done' });
+      const k = info['links landing late'] = { rested: r.ok, warms: await ev('window.__warms') };
+      k.pendMax = await ev('window.__pendMax');
+      ok('links landing late: some link is pending at rest (control)', k.pendMax > 0, k);
+      ok('links landing late: the colour plots\' warm draw is made (control)', r.ok && k.warms.length > 0, k);
+      ok('links landing late: no warm draw is made while a link is pending', k.warms.every((n) => n === 0), k);
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: warms.identifier });
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier });
+    }
   }
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keys.identifier }); }
 
