@@ -23,7 +23,9 @@
 // strip's left edge, Re z = 0, far up (|Im z| ≈ 168 to 1,728: that curve's splits are skipped, its first pass over
 // the cap), and those pieces draw nothing: GLR.drawLines' jump test drops them. Without the points above |Im z| =
 // ZETA_CUT (__cmwRept({ cutIm })) the rest stray at most STRAY_PX, and the frame, its chrome hidden, is the same
-// pixel for pixel; controls: the whole outline strays more, and the frame without it differs.
+// pixel for pixel; controls: the whole outline strays more, and the frame without it differs. That pixel row holds
+// while the curve is left undrawn there: #3559 is to draw it, refined, and its coverage rows (against a
+// double-precision reference) then replace the pixel row, whose red is by design.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -215,7 +217,7 @@ for (const d of DEVICES) {
   ok(`control: the ζ example, ${d.name}, at rest: its strip's outline strays more than ${STRAY_PX} px`, worst(zr) > STRAY_PX, zr);
   ok(`the ζ example, ${d.name}, at rest: its strip's outline without its points above |Im z| ${ZETA_CUT} strays at most ${STRAY_PX} px`,
     cut > 0 && zc.length > 0 && worst(zc) <= STRAY_PX, { stray: zr, strayCut: zc, cut });
-  ok(`the ζ example, ${d.name}, at rest: the pieces above |Im z| ${ZETA_CUT} draw nothing (the frame is the same without them)`,
+  ok(`the ζ example, ${d.name}, at rest: the pieces above |Im z| ${ZETA_CUT} draw nothing (the frame is the same without them; #3559's coverage rows replace this row)`,
     cut > 0 && lessCut.n === 0 && back.n === 0, { lessCut, back });
   ok(`control: the ζ example, ${d.name}, without its whole outline: the frame differs`, lessAll.n > 0, lessAll);
   await open(DEFAULT(52), 2);
