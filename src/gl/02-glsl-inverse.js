@@ -1255,13 +1255,15 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     if (i >= nShade) break;
     cS[i] = ixUnpack(ixPack(ixCarryCol(bS[i].z, bS[i].f, bS[i].dx, bS[i].dy)));
   }
+// (IX_READ and IX_TAIL are used inside if's own parentheses and add none: the eager composite expands to the text of
+// one written without them)
 #define IX_COL(i) cS[i]
-#define IX_READ(i) (i >= nComp)
+#define IX_READ(i) i >= nComp
 #define IX_TAIL tail
 #else
 #define IX_COL(i) ixUnpack(bCol[i])
-#define IX_READ(i) (i >= nb || T < 1.0 / 255.0)
-#define IX_TAIL (nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf))
+#define IX_READ(i) i >= nb || T < 1.0 / 255.0
+#define IX_TAIL nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf)
 #endif
   for (int i = 0; i < IX_B; i++) {
     if (IX_READ(i)) break;
