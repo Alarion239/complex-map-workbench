@@ -18,7 +18,13 @@
 //   with the cull before the loss: the cull's passes run again (the restore handler forgets their textures, cullLost):
 //   a piece built for the test answers (GLR.landCullProbe; none answers while the cull holds the lost context's textures),
 //   the boundary rows above run after the restore, and the glide held again has the frame with the cull the frame without
-//   it, pixel for pixel. (Its pieces' flags against their places need the carried grids made again too: steps_land_restore's.)
+//   it, pixel for pixel, and every piece's flag the one-side test recomputed from its places (the restore handler makes the
+//   carried grids again too, so the places are this context's);
+// - 'read' mode across the restore: while the cull's two programs still link after it (a parallel compile whose
+//   completion reads false for them alone, held: KHR_parallel_shader_compile handed to the restore, as test/lib/late_links.js
+//   hands it at load), the frame is drawn, not held for them: in 'read' mode its copies are drawn with no piece tested or
+//   culled (its cull record, cullFrame's) and it is the frame without the cull, pixel for pixel; once they link, it culls
+//   again: the pieces drawn are those that reach the block, at least CULLED_MIN of them culled.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -95,7 +101,29 @@ for (const s of SCALES) {
   r.before = await drawn('flag', 'before');
   await ev('(window.__ccLose = GLR.gl.getExtension("WEBGL_lose_context"), __ccLose.loseContext(), 1)');
   await settled({ max: 10000, only: true, until: '!GLR.ok' });
+  // (the restore reads KHR_parallel_shader_compile again: one whose completion reads false for the cull's two programs,
+  // known by their fragment stage's output oCull, while window.__ccHold is set, and true for every other)
+  await ev(`(() => { const P = WebGL2RenderingContext.prototype, C = 0x91B1, ge = P.getExtension, gp = P.getProgramParameter;
+    const ext = { COMPLETION_STATUS_KHR: C, maxShaderCompilerThreadsKHR() {} };
+    window.__ccHold = true;
+    P.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? ext : ge.call(this, n); };
+    P.getProgramParameter = function (p, k) {
+      if (k !== C) return gp.call(this, p, k);
+      return !window.__ccHold || !(this.getAttachedShaders(p) || []).some((sh) => (this.getShaderSource(sh) || '').includes('out vec4 oCull;'));
+    };
+    return 1; })()`);
   await ev('(__ccLose.restoreContext(), 1)');
+  await settled({ max: 20000, only: true, until: 'GLR.ok' });
+  await ev(`__cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
+  await settled({ max: 60000 });
+  r.heldLinks = await ev(`GLR.landProgs ? GLR.landProgs().filter((e) => /^landCull/.test(e)) : null`);
+  r.heldOff = await drawn('off', 'hOff');
+  r.heldRead = await drawn('read', 'hRead');
+  r.heldSame = await differ('hOff', 'hRead');
+  ok(`${at}, 'read' mode while the cull's programs link: control: they are not linked yet`, !!r.heldLinks && r.heldLinks.length === 2 && r.heldLinks.every((e) => / pending$/.test(e)), r.heldLinks);
+  ok(`${at}, 'read' mode while the cull's programs link: the copies are drawn and no piece is tested or culled (the frame's cull record)`, r.heldRead.copies > 0 && !!r.heldRead.cull && r.heldRead.cull.pieces === 0 && r.heldRead.cull.culled === 0, r.heldRead);
+  ok(`${at}, 'read' mode while the cull's programs link: the frame is the frame without the cull, pixel for pixel`, r.heldSame === 0, r.heldSame);
+  await ev('(window.__ccHold = false, 1)');
   await settled({ max: 120000, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
   await ev(`__cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
   await settled({ max: 120000 });
@@ -104,8 +132,13 @@ for (const s of SCALES) {
   ok(`${at}: the cull's passes run again (a piece built for the test inside the block answers, not culled)`, r.probe === false, r.probe);
   r.off = await drawn('off', 'rOff');
   r.flag = await drawn('flag', 'rFlag');
+  const pf = r.flagPieces = await culls();
   r.same = await differ('rOff', 'rFlag');
   ok(`${at}: with the cull the frame is the frame without it, pixel for pixel`, r.same === 0, r.same);
+  ok(`${at}: every piece's flag is the one-side test recomputed from its places`, !!pf && pf.length > 0 && pf.every((p) => p.past === p.cpu), pf && { pieces: pf.length, wrong: pf.filter((p) => p.past !== p.cpu).length });
+  r.read = await drawn('read', 'rRead');
+  const pr = r.readPieces = await culls();
+  ok(`${at}, 'read' mode once the cull's programs link: the pieces drawn are those that reach the block, at least ${CULLED_MIN} culled`, !!pr && pr.length > 0 && pr.every((p) => p.culled === p.cpu) && pr.filter((p) => p.culled).length >= CULLED_MIN, pr && { pieces: pr.length, culled: pr.filter((p) => p.culled).length, wrong: pr.filter((p) => p.culled !== p.cpu).length });
   await ev('delete window.__cullPx; GLR._lw = {}; 1');
 }
 // ---- the boundary: a place on the block's +x side is inside ----
