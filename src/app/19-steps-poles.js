@@ -448,6 +448,7 @@
       if (P) ps[K + 'Steps'] = (ps[K + 'Steps'] || 0) + P.k - k0;
       ps.poleChunk = Math.max(ps.poleChunk || 0, most);
     }
+    svPoleVer++;
     return r;
   }
   // the poles at t of the tracks tr (SV_POLE_K + 1 steps of t each): each track's point at t, between its two steps
@@ -472,7 +473,42 @@
     return out;
   }
   // every glide's pole tracks forgotten, as right after load (a test hook's)
-  function svDropTracks() { svPoleMemo.clear(); svPoleLast.clear(); svPolesWatch(); }
+  function svDropTracks() { svPoleMemo.clear(); svPoleLast.clear(); svPoleVer++; svPolesWatch(); }
+  // One glide key per frame (#3451). svSheetKeyAt is read about five times a frame (svInvPaths' singAt, once for each shape
+  // and form), and each read that finds the pole tracks not whole ran a slice of their search of its own (about 2 ms), so a
+  // frame ran up to six slices and its reads could differ. Inside a frame (svKeyOpen, before svFrame; the memo lasts until
+  // the frame's task ends) the first read of (b, t, src) runs as it did, and a later read of it gives that key while nothing the
+  // key reads has changed since the first read ended: the pole state (svPoleVer: each slice and each drop of the tracks), plane
+  // b's chain signature, the view and the key window a glide took (svSrcKeyWin). So a frame runs one slice and keys all its
+  // passes alike. A frame's first read also runs the seed step's search to its end (svSeedAll), as the repeat reads did between
+  // them, so the one key every pass reads has the poles the search finds (not the points the slice reached). A read given poles
+  // (svKeyShort's) or outside a frame (the idle job, the hooks) is not memoised
+  let svPoleVer = 0, svKeyLive = false, svKeyFirst = false, svSeedAll = false;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (a test's, __cmwSteps({ keyMemo }): false reads every key as before the memo, for the identity of the frames)
+  let svKeyMemoOn = true;
+  // TEST-HOOK
+  const svKeyMemo = new Map();
+  function svKeyOpen() {
+    svKeyMemo.clear();
+    if (!svKeyLive) queueMicrotask(() => { svKeyLive = false; svKeyMemo.clear(); });
+    svKeyLive = true;
+    svKeyFirst = true;
+  }
+  const svKeyStamp = (b) => [chainSig[b], S.srcView.cx, S.srcView.cy, S.srcView.s, clipWin.x0, clipWin.x1, clipWin.y0, clipWin.y1, paneL.w, paneL.h].join();
+  function svSheetKeyAt(b, t, src = 0, given = null) {
+    if (given || !svKeyLive) return svSheetKeyRun(b, t, src, given);
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (!svKeyMemoOn) return svSheetKeyRun(b, t, src, null);
+    // TEST-HOOK
+    const id = b + '|' + t + '|' + src, m = svKeyMemo.get(id);
+    if (m && m.ver === svPoleVer && m.stamp === svKeyStamp(b) && m.win === svSrcKeyWin) return m.key;
+    svSeedAll = svKeyFirst; svKeyFirst = false;
+    let key;
+    try { key = svSheetKeyRun(b, t, src, null); } finally { svSeedAll = false; }
+    svKeyMemo.set(id, { ver: svPoleVer, stamp: svKeyStamp(b), win: svSrcKeyWin, key });
+    return key;
+  }
   // P's tracks made for at most ms; once whole, they are plane b's last whole tracks (svPoleLast)
   function svPoleMake(P, ms, kind) {
     if (P.polished || (P.k > SV_POLE_K && (kind === 'frame' || !P.gen))) return;
@@ -539,7 +575,7 @@
       P.seek = { j, gen: (function* () { try { return yield* svPolesNear(P.Ft(j / SV_POLE_K), P); } catch (e) { return []; } })() };
       if (ps) ps.poleSync = (ps.poleSync || 0) + 1;
     }
-    let ms = SV.poleFrameMs || SV_POLE_BUDGET, kind = 'frame';
+    let ms = SV.poleFrameMs || (svSeedAll ? Infinity : SV_POLE_BUDGET), kind = 'frame';
     // TEST-HOOK (dropped from the published page by build.py)
     // (svSeedHold, __cmwSteps({ seedHold: [b, n] }): plane b's glide's search waits until a frame's own slice has made
     // n of its tracks' steps (svPoleMake; the idle job's steps open nothing), then ends in the first call after)
