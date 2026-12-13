@@ -292,13 +292,20 @@
     }
     return out;
   }
-  // whether |F| grows towards p as a pole's does, at least 3 times from 10 d to d off it (a simple pole's 10 times): where
-  // |F| is huge and smooth (zeta's towards Re z -> -infinity), 1 / F is under Newton's tolerance with no pole there
-  function* svPoleGrows(F, p, E) {
+  // how many of the four directions along the axes |F| grows towards p from as a pole's does: at least 3 times from 10 d to
+  // d off it (a simple pole's 10 times)
+  function* svPoleGrowDirs(F, p, E) {
     yield* svPoleTick(E);
-    const d = 1e-4 * (1 + CX.abs(p)), at = (r) => { try { const w = F(CX.add(p, C(r, 0))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
-    const a = at(d), b = at(10 * d);
-    return a === Infinity || a > 3 * b;
+    const d = 1e-4 * (1 + CX.abs(p)), at = (r, u) => { try { const w = F(CX.add(p, CX.mul(C(r, 0), u))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
+    return [C(1, 0), C(-1, 0), C(0, 1), C(0, -1)].filter((u) => { const a = at(d, u), b = at(10 * d, u); return a === Infinity || a > 3 * b; }).length;
+  }
+  // whether |F| grows towards p as a pole's does, from at least three of the four directions. A pole's |F| falls away on
+  // every side, but a step of d may cross a branch cut beside it (the pole of 1 / (sqrt z - w0) 2e-5 off the negative axis),
+  // onto a branch with no pole there, so one direction may fail. Where |F| is huge and smooth (zeta's towards Re z ->
+  // -infinity, cos(z^3) past |F| = 1e8 away from the axes), log |F| is near linear, so |F| grows towards p from one side of
+  // each axis at most, and 2 directions pass at most: 1 / F is under Newton's tolerance there with no pole
+  function* svPoleGrows(F, p, E) {
+    return (yield* svPoleGrowDirs(F, p, E)) >= 3;
   }
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
   // the key's window's centre. Its grids start searches at the dips of log |F| too, and read a point where F is not
