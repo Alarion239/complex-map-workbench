@@ -442,6 +442,52 @@
       scheduleLines(); requestRender('L');
       return { budget: bendBudget, guard: bendGuard };
     }
+    // o.cutIm y: every shape's outline drawn without its source points of |Im z| over y and the pieces beside them, its
+    // own polylines kept aside; the pieces left keep their dash phase on the left plane's map (their own arcs, arcOf's
+    // over the whole outline). null puts the outline back (unless a refinement has replaced the cut one since). Returns
+    // the points left out
+    if (o && 'cutIm' in o) {
+      const map0 = stageMap(leftStage());
+      let cut = 0;
+      for (const s of S.shapes) {
+        const r = gpu.get(s.id), had = r && r.cutAway;
+        if (had && r.lpolys !== had.cut) { GLR.destroy(had.lineRes); r.cutAway = null; continue; }
+        if (o.cutIm == null) {
+          if (!had) continue;
+          GLR.destroy(r.lineRes);
+          r.lineRes = had.lineRes; r.lpolys = had.lpolys; r.arcs = null; r.cutAway = null;
+          continue;
+        }
+        if (!r || !r.lpolys) continue;
+        const keep = had || { lpolys: r.lpolys, lineRes: r.lineRes }, ps = [], segs = [];
+        let n = 0;
+        for (const p of keep.lpolys) {
+          let run = [];
+          for (let i = 0; i + 1 < p.length; i += 2) {
+            if (i > 0) n++;
+            if (Math.abs(p[i + 1]) > o.cutIm) {
+              cut++;
+              if (run.length >= 4) ps.push(Float64Array.from(run));
+              run = [];
+              continue;
+            }
+            if (run.length) segs.push(n - 1);
+            run.push(p[i], p[i + 1]);
+          }
+          if (run.length >= 4) ps.push(Float64Array.from(run));
+        }
+        const map = outlineShown(s, true) ? shapeMap(s, map0) : null, key = map && mapKeyOf(map);
+        r.lpolys = keep.lpolys; r.arcs = null;
+        const whole = map && r.open ? arcOf(r, cpuMap(map), key).data : null, arc = new Float32Array(2 * segs.length);
+        if (whole) segs.forEach((j, k) => { arc[2 * k] = whole[2 * j]; arc[2 * k + 1] = whole[2 * j + 1]; });
+        if (had) GLR.destroy(r.lineRes);
+        r.lineRes = ps.length ? GLR.createLines(ps, r.lorigin) : null; r.lpolys = ps;
+        r.arcs = whole ? new Map([[key, { key: `${r.lineKey}|${key}`, data: arc }]]) : null;
+        r.cutAway = Object.assign(keep, { cut: ps });
+      }
+      requestRender('L', 'R');
+      return cut;
+    }
     // o.outlineM: outlineM's calls since the last read, each against a dense pass on the same CPU twin (every piece
     // walked at 16 points): the M it gave, the farthest the image strays from the pieces drawn at that M and at OUTLINE_M
     // (device px), and, for an outline it left out (M 0), whether a point of its image is on the pane. With
