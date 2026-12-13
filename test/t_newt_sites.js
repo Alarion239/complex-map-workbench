@@ -6,8 +6,8 @@
 // program's member function (_one_b) and from the NEWT roots pass's main, every call site counted with its callee's
 // count. H is the chain's homotopy (chainHom, chainHomD, a recognised sub-step's cxs<step>r<j>_h) or a polynomial op's
 // own polynomial (_poly). The bounds are named below. The Newton step and the stepper each have one call site: _step in
-// _run, _run in _roots and in the roots pass's main (a polynomial op's pass runs _roots). Controls: a second _run call
-// site in either raises the count past its bound.
+// _run, _run in _roots and in the roots pass's main (a polynomial op's in _find, which its _roots and its pass run).
+// Controls: a second _run call site in either raises the count past its bound.
 // Run: node test/t_newt_sites.js
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -19,14 +19,14 @@ const GLChain = require('../src/glsl.js');
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
 
-// H evaluations per member function of a NEWT op with a forward-difference step: _run's _step 2 (H and the forward
-// difference _fd) + _run's _hit 1 + the members' derivative _d 2 (a central difference); its roots pass: _step 2 + _hit 1
-const NEWT_H_SITES = 5, NEWT_H_SITES_PASS = 3;
-// a dual op (the step writes H' with H): _step 1 + _hit 1 + _d 1; its roots pass: _step 1 + _hit 1
-const NEWT_H_SITES_DUAL = 3, NEWT_H_SITES_DUAL_PASS = 2;
-// a polynomial op: _run 3 + _d 2 + the stored roots' _hit 1; its roots pass: _run 3 + the stored roots' _hit 1 (the count
+// H evaluations per member function of a NEWT op: _run's one (its loop evaluates H once a pass, for the Newton step with
+// its forward difference, the hit test and the members' derivative alike, and _roots reaches the derivative through it);
+// its roots pass: the same one. A dual op (the step writes H' with H) the same
+const NEWT_H_SITES = 1, NEWT_H_SITES_PASS = 1;
+const NEWT_H_SITES_DUAL = 1, NEWT_H_SITES_DUAL_PASS = 1;
+// a polynomial op: _run 1 + _d 2 + the stored roots' _hit 1; its roots pass: _run 1 + the stored roots' _hit 1 (the count
 // reads the text, which holds the stored roots' check under #if, compiled only in the inverse program)
-const NEWT_H_SITES_POLY = 6, NEWT_H_SITES_POLY_PASS = 4;
+const NEWT_H_SITES_POLY = 4, NEWT_H_SITES_POLY_PASS = 2;
 const TS = [0.3, 0.7];
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // [name, step, kind of its NEWT op, bound, roots pass's bound]
@@ -95,7 +95,7 @@ for (const [name, step, kind, bound, boundPass] of CASES) {
     check(`${tag}: the Newton step has one call site, in _run`, where('step') === `${P}_run 1`, where('step'));
     // (a polynomial op's roots pass runs _roots, Aberth's, the others' their own main)
     const poly = kind === 'polynomial';
-    check(`${tag}: the stepper has one call site in _roots${poly ? '' : ' and one in the roots pass\'s main'}`, where('run') === `${P}_roots 1${poly ? '' : ', main 1'}`, where('run'));
+    check(`${tag}: the stepper has one call site in ${poly ? '_find' : '_roots and one in the roots pass\'s main'}`, where('run') === (poly ? `${P}_find 1` : `${P}_roots 1, main 1`), where('run'));
     // controls: a second _run call site shows in the count, past the bound
     const dup = (s) => s.replace(new RegExp(`^(?!bool )(.*\\b${P}_run\\(.*)$`, 'm'), '$1\n$1');
     const lib2 = dup(L.lib), more = reach(lib2, P, `${P}_one_b`);

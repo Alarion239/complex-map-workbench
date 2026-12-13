@@ -48,7 +48,7 @@
   //  between (stackLevelStages; the floor and the glass alone when there are none), at z, z₀'s image on level a, where
   //  the step's map f from a to b has f′(z) = d a negative real number, at the height s, where it passes the plane point p
   function tubeData(s) {
-    const k = leftStage(), T = shapeStage(s), key = JSON.stringify([k, T, chainSig[nSteps()], s.c, s.r, !!S.homAll]);
+    const k = leftStage(), T = shapeStage(s), key = JSON.stringify([k, T, chainSig[nSteps()], s.c, s.r, homAll()]);
     if (tubeCache.has(key)) return tubeCache.get(key);
     const pc = readoutData(s).pc;
     let d = null;

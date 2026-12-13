@@ -12,12 +12,16 @@
 //   land) linked and only the carried ones held, the order a cold load really has, it still draws; its normals pass runs with uGap -1; from the release to the GPU
 //   picture no frame shows the plate alone; and the stand-in is the GPU picture's: the unlike and colour shares of the pane are near
 //   its, and at most DIFF_FRAC of its 16 px blocks' mean colours differ by more than 40 levels (test/lib/standin_kit.js);
-// - with the heights Re F and Im F, where the carried step rule reads the chain's cuts, it draws with no page exception.
+// - with the heights Re F and Im F, where the carried step rule reads the chain's cuts, it draws with no page exception;
+// - where the carry's places fold (z² then z + 1, w₂ carried from z: z and -z land on one place at one height, with colours
+//   a half turn apart), the sheet key orders the two sheets as the GPU picture's does: of the pixels both frames colour (a
+//   channel spread over 40), at most FLECK_FRAC differ by more than FLECK_LEVELS levels (the three channels' sum), where the
+//   two sheets fighting for each triangle left flecks of the far sheet's colour across the relief.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const TOL = 1e-4, MIN_NODES = 33 * 33, PLATE_UNLIKE = 0.3, NEAR = 0.1, DIFF_FRAC = 0.05;
+const TOL = 1e-4, MIN_NODES = 33 * 33, PLATE_UNLIKE = 0.3, NEAR = 0.1, DIFF_FRAC = 0.05, FLECK_FRAC = 0.002, FLECK_LEVELS = 120;
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_kit.js'), 'utf8'));
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR";
 const run = async (at, tag, extra = {}) => {
@@ -56,7 +60,9 @@ ok('plane w₂ past T: the stand-in\'s normals pass runs with uGap -1 (no copies
 // carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
 await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
 const linked = await settled({ only: true, max: 20000, panes: false, until: 'GLR.frameStatus().pending === false' });
+// (a wait that ran out says what was still pending: the frame's status and the programs not yet linked)
 info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()') };
+if (!linked.ok) info.w2.own.left = { status: await evJson('JSON.stringify(GLR.frameStatus())'), pending: await evJson("JSON.stringify(GLR.landProgs().filter((x) => /pending/.test(x)))") };
 ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true, info.w2.own);
 const rel = await K.release();
 info.w2.release = { wait: rel.wait, frames: rel.frames, worstUnlike: rel.worstUnlike === null ? null : +rel.worstUnlike.toFixed(3) };
@@ -74,6 +80,31 @@ for (const h of ['re', 'im']) {
   const bad = (await logs()).filter((l) => /TypeError|Uncaught|exception/i.test(JSON.stringify(l)));
   info['w2' + h] = { drew, bad: bad.slice(0, 3) };
   ok(`plane w₂ past T, height ${h.toUpperCase()} F: the carried stand-in draws, with no page exception`, drew.ok && bad.length === 0, info['w2' + h]);
+}
+// the folded places: the held frame's pixels against the GPU picture's, where both colour the pixel
+{
+  await view(1200, 800, false, false);
+  const nsf = 'lcsf' + Date.now();
+  await seed(nsf, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], shapes: [], sv: { at: 2, T: 0, scope: 'all', surf: 'land' } });
+  if (!(await go(`http://localhost:${PORT}/test.html?ns=${nsf}&glhold&view=steps`))) throw new Error('no load event');
+  await settled({ max: 30000, panes: false, until: loaded });
+  await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+  await settled({ only: true, max: 20000, panes: false, until: '__cmwLandCarryStand()' });
+  await settled({ panes: false });
+  const pane = () => ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
+  const h = await img(await pane()), keyed = await ev('!!__cmwSteps() && GLR.frameStatus().pending');
+  await ev('GLR.holdLinks(false), 1');
+  const fin = await settled({ max: 30000 });
+  const l = await img(await pane());
+  const hue = (d, i) => Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) > 40;
+  let both = 0, flecks = 0;
+  if (h.data.length === l.data.length) for (let i = 0; i < h.data.length; i += 4 * h.ch) {
+    if (!hue(h.data, i) || !hue(l.data, i)) continue;
+    both++;
+    if (Math.abs(h.data[i] - l.data[i]) + Math.abs(h.data[i + 1] - l.data[i + 1]) + Math.abs(h.data[i + 2] - l.data[i + 2]) > FLECK_LEVELS) flecks++;
+  }
+  info.fold = { held: keyed, linked: fin.ok, both, flecks, share: both ? +(flecks / both).toFixed(4) : null };
+  ok(`folded places (z² then z + 1, w₂ carried from z): the stand-in's relief has no flecks of the far sheet (at most ${FLECK_FRAC * 100} % of the pixels both frames colour more than ${FLECK_LEVELS} levels apart)`, keyed && fin.ok && both > 5000 && flecks <= FLECK_FRAC * both, info.fold);
 }
 await run(1, 'w1');
 await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().land && __cmwStandIn().end !== null' });

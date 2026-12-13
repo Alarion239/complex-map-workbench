@@ -8,6 +8,7 @@ import { Expr } from './parse.js';
 import { Funcs } from './funcs.js';
 import { HomRange } from './homrange.js';
 import { Inverse } from './inverse.js';
+import { Reversion } from './reversion.js';
 import { Critical } from './critical.js';
 import { Pieces } from './pieces.js';
 import { Calc } from './calc.js';

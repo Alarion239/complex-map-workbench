@@ -25,7 +25,7 @@ await seed(NS, ST);
 await go(`http://localhost:${PORT}/test.html?ns=${NS}&view=steps`);
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvGlobe === "function" && !!window.GLR && GLR.pendingLinks === 0' });
 ok('the page shows the steps view', await isSteps(), null);
-await ev(`__cmwSet('morphPaths', false), 1`);
+await ev(`__cmwSet('paths', false), 1`);
 // the kept frames (grab) and the moving globe against the exact picture (globeJudge): test/lib/held_frames.js
 const { grab, globeJudge } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { SCRIPT: PIXEL_DIFF } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
@@ -66,7 +66,7 @@ const C1 = ST2.shapes[2];
 await seed(NS + 'b', ST2);
 await go(`http://localhost:${PORT}/test.html?ns=${NS}b&view=steps`);
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvGlobe === "function" && !!window.GLR && GLR.pendingLinks === 0' });
-await ev(`__cmwSet('morphPaths', false), 1`);
+await ev(`__cmwSet('paths', false), 1`);
 await ev(`__cmwSteps({ go: 1, now: true, surf: 'sphere', scope: 'all', T: 2 }); 1`);
 await settled({ max: 60000, until: '!__cmwSteps().moving && GLR.pendingLinks === 0' });
 // (the frame as it is and with the strokes hidden)

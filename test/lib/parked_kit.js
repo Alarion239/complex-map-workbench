@@ -1,5 +1,5 @@
 // What the parked Repeat plane's suites share (the REPT renderer: steps_parked_repeat, steps_late_links, steps_rept_busy):
-// the condition that the parked plane is drawn, and the gallery's repeated Newton step parked on plane 1, Inside regions.
+// the condition that the parked plane is drawn, and the gallery's repeated Newton step (set to 20 passes) parked on plane 1, Inside regions.
 // An expression for eval in a suite, which has the CDP kit's ev, settled and exampleNames:
 // `const { PARKED_DRAWN, GALLERY, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });`
 // - PARKED_DRAWN: a page condition, the parked plane drawn: the chain ready (__cmwSteps().ready, false while a pane's
@@ -18,6 +18,8 @@
     const i = exampleNames().indexOf(GALLERY);
     if (i < 0) throw new Error(`parked_kit: no example named ${GALLERY}`);
     await ev(`__cmwExample(${i}); 1`); await settled({ max, panes: false });
+    // (the example opens at N = 3 with its target's preimages; these suites are about the step repeated twenty times, with no target)
+    await ev('__cmwDropTargets(); __cmwRepeat(1, 20); 1'); await settled({ max, panes: false });
   };
   const parkInside = async (max, plane = 1) => {
     await ev("__cmwSteps({ scope: 'in' }); 1"); await settled({ max, panes: false });

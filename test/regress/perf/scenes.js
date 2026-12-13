@@ -272,4 +272,4 @@ const MESH_SHAPES = [
   { name: 'formula_halfstrip', s: { kind: 'formula', expr: '|\\Re z|<\\frac{\\pi}{2}, \\Im z>0' }, unbounded: true },
 ];
 
-module.exports = { SCENES, sceneState, wState, MESH_SHAPES, mobiusHalfplanePole, MOBIUS_HALFPLANE_A };
+module.exports = { BASE, SCENES, sceneState, wState, MESH_SHAPES, mobiusHalfplanePole, MOBIUS_HALFPLANE_A };

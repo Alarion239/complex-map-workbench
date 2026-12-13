@@ -25,7 +25,7 @@ await go(`http://localhost:${PORT}/gl-helpers.html`);
 await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && typeof __cmwSphere === "function" && typeof __cmwSet === "function" && !!window.GLR' });
-await ev("__cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwForceForward([" + JSON.stringify(H.id) + "]), 1");
+await ev("__cmwSet('paths', false), __cmwHideStrokes(true), __cmwForceForward([" + JSON.stringify(H.id) + "]), 1");
 await ev(`__cmwSteps(${JSON.stringify({ scope: 'in', surf: 'plane', T: 0, go: 1, now: true })}); 1`);
 await meshed(1);
 const st0 = await ev('__cmwSphere()');

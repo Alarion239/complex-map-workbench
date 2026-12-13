@@ -1,8 +1,8 @@
 // The first-run line and the tour's practice note on a laptop (UX21, #250, UX90): the first visit's one-line invitation in
 // the docked slot, above the planes and clear of the Inspector, with its Start and dismiss buttons and its words whole;
 // Start runs the tour from Basics; no Details sheet at 1366 x 768 or 1440 x 900, no Next key hint and no timer button
-// (Move on by itself is a switch in the Chapters menu), and the welcome lead says what the practice clears. The same in
-// the steps view and the classic view; the phone and landscape legs stay in ux165_learn_cmd.js. A command file for a
+// (Move on by itself is a switch in the Chapters menu), and the welcome lead says what the practice clears. In the steps
+// view; the phone and landscape legs stay in ux165_learn_cmd.js. A command file for a
 // CDP daemon (test/cdp_kit README): python3 build.py && test/<you>_cdp/q.sh test/ux165_learn_first_run_cmd.js
 // Prints { pass, of, fails: [[name, false, detail]], exc }.
 const { R, check, settle, exc, grab, UA0, laptop, fresh, ready, firstVisit } = await eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ux165_kit.js'), 'utf8'));

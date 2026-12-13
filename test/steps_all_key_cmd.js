@@ -1,4 +1,4 @@
-// The steps view's All-at-once glide (S.homAll, map mode 3) keys its carried meshes' sheets by the span's last plane, so
+// The steps view's All-at-once glide (S.sv.all, map mode 3) keys its carried meshes' sheets by the span's last plane, so
 // its frames put in front the sheet the inverse pass shows where the glide lands (#1771). On [1.2 z, Joukowski], colour
 // from z, Everywhere: Joukowski's two sheets over a point w are z and 1/z, and the key's pole at z = 0 (plane w₂'s) puts the
 // outer one in front. Keyed by the span's first plane, which has no pole, the inner sheet, nearer the window's centre, is
@@ -56,7 +56,7 @@ const open = async (steps = STEPS) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
 };

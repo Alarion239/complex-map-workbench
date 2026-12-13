@@ -28,7 +28,7 @@ const open = async (state) => {
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   const up = await settled({ only: true, max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwAhead === "function" && typeof __cmwTime === "function" && !!window.GLR' });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'stack', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'stack', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
 };
 await view(900, 600, false, false);
 await open(STATE);

@@ -69,7 +69,7 @@
   // the plan of a video: the steps view's glide along its thread (glidePlan); there is none to record without a step
   async function videoPlan(opts) {
     const o = Object.assign(defaults(), opts || {}), v = Object.assign(vdefaults(), o.video || {});
-    const gl = !o.view && A.svOn && A.svOn() && A.svGlide ? A.svGlide() : null;
+    const gl = !o.view && A.svGlide ? A.svGlide() : null;
     if (!gl) throw new Error('There is no glide to record');
     return await glidePlan(o, v, gl);
   }

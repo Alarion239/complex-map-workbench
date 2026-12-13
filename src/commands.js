@@ -12,8 +12,8 @@ const Commands = (() => {
     defOf, derivativeAction, enOf, exOk, exThumbs, fUni, focusBack, focusKey, fsub, intLabel, integrateSelected,
     integrateShape, inverseAction, isDerivStep, kindType, latexDocument, leftStage, loadExample,
     nSteps, newShape, openGallery, openGuide, pickLang, pickScene, recentTypes, renumberPoints, renumberZp,
-    replaceSteps, robustBox, saveScene, lsk, selOf, setFocus, setHomAll, setMorphPaths, setPalette, setPanels, setTheme,
-    setTool, svSetSurface, svSurface, svSurfaceLabel, shapeGPU, shapeInk, shapeKey, shapeNames, sndExportDone, soundHear, soundMode, soundStop, soundToggle,
+    replaceSteps, robustBox, saveScene, lsk, selOf, setFocus, homAll, pathsOn, setHomAll, setMorphPaths, setPalette, setPanels, setTheme,
+    setTool, svSetSurface, svSurfaceLabel, shapeGPU, shapeInk, shapeKey, shapeNames, sndExportDone, soundHear, soundMode, soundStop, soundToggle,
     stageF, sub, toast, toggleAlone, tourEmit, viewBox;
   const FN_INFO = {
     mul: [$t('Rotation and scaling; conformal on ℂ'), $t('scale rotate rotation multiply dilation')],
@@ -21,7 +21,7 @@ const Commands = (() => {
     affine: [$t('Rotate, scale and shift; conformal on ℂ'), $t('linear affine')],
     recip: [$t('A rotation of the Riemann sphere; circles to circles'), $t('inverse reciprocal inversion 1/z')],
     mobius: [$t('Circles to circles; ad − bc ≠ 0'), $t('mobius möbius fractional linear cayley bilinear')],
-    blaschke: [$t('Automorphism of the unit disk'), $t('disk automorphism blaschke')],
+    blaschke: [$t('Automorphism of the unit disc'), $t('disc automorphism disk blaschke')],
     pown: [$t('n-fold cover of ℂ ∖ {0}; angles multiply by n'), $t('power square cube z^2 z^3')],
     root: [$t('Branch of the n-th root with a movable cut'), $t('sqrt root square root cube root nth root')],
     powa: [$t('z^α on a chosen branch'), $t('complex power exponent')],
@@ -38,8 +38,8 @@ const Commands = (() => {
     zeta: [$t('Meromorphic; a pole at 1; its nontrivial zeros lie on the critical strip'), $t('zeta ζ riemann critical strip primes special function')],
     series: [$t('A power, Laurent or Dirichlet series from its coefficients aₙ; drawn where it converges'), $t('series sum power series taylor laurent dirichlet coefficients sigma Σ')],
     recurrence: [$t('z ↦ u_N, from u₀ by the rule u ↦ g(u, z) N times: Mandelbrot and Julia iterations, Newton’s method'), $t('recurrence iterate iteration orbit mandelbrot julia newton fixed point sequence u_n')],
-    dh: [$t('The conformal map of the outside of the Mandelbrot set onto the outside of the unit disk; its external rays and equipotentials'), $t('douady hubbard mandelbrot riemann map external ray equipotential bottcher Φ phi')],
-    bottcher: [$t('φ_c: the conformal map of the basin of ∞ of z² + c onto the outside of a disk; external rays of the Julia set'), $t('bottcher böttcher julia basin external ray equipotential filled julia set φ phi')],
+    dh: [$t('The conformal map of the outside of the Mandelbrot set onto the outside of the unit disc; its external rays and equipotentials'), $t('douady hubbard mandelbrot riemann map external ray equipotential bottcher Φ phi')],
+    bottcher: [$t('φ_c: the conformal map of the basin of ∞ of z² + c onto the outside of a disc; external rays of the Julia set'), $t('bottcher böttcher julia basin external ray equipotential filled julia set φ phi')],
     conj: [$t('Reflection in the real axis; not analytic'), $t('conjugate reflection bar conj')],
     poly: [$t('Coefficients from the highest degree down'), 'polynomial'],
     rational: [$t('Quotient of two polynomials'), $t('rational p/q')],
@@ -210,21 +210,19 @@ const Commands = (() => {
       };
       const aliasScore = (alias) => Math.max(0, ...alias.split(',').map((p) => score(p.trim())));
       const view = [
-        ...(svSurface() ? ['plane', 'sphere', 'land', 'stack'].map((v) => [svSurfaceLabel(v), () => svSetSurface(v), '', SURFACE_ALIAS[v]]) : []),
-        // (the deformation's paths, order and range: the steps view's glide; the classic view has no deformation)
-        ...(svSurface() ? [
-          [A.S.morphPaths !== false ? $t('Deformation: hide the paths t ↦ Hₜ(z)') : $t('Deformation: show the paths t ↦ Hₜ(z)'), () => setMorphPaths(!(A.S.morphPaths !== false)), '', $t('paths trajectories arrows homotopy deformation lines')],
-          [A.S.homAll ? $t('Deformation: the steps one after another') : $t('Deformation: all steps at once'), () => setHomAll(!A.S.homAll), '', $t('deformation order steps simultaneous together sequence homotopy at once')],
-          // (the bracket for the selected step, else the last; SPEC 6.5)
-          ...(activeSteps().length >= 2 ? (() => {
-            const k = Number.isInteger(A.S.sel) && A.S.sel >= 1 && A.S.sel <= nSteps() ? A.S.sel : nSteps(), n = nSteps();
-            const al = $t('part range bracket pullback pull-back precompose push-forward inside under outer inner') + ', ' + 'part range bracket pullback pull-back precompose push-forward inside under outer inner';
-            return [[$t('Deformation: only {f}, inside F', { f: fUni(k) }), () => chooseRange(HR.normal(k, k)), '', al],
-              [$t('Deformation: steps {f1}–{f2}', { f1: fUni(k), f2: fUni(n) }), () => chooseRange(HR.normal(k, n)), '', al],
-              [$t('Deformation: steps {f1}–{f2}', { f1: fUni(1), f2: fUni(k) }), () => chooseRange(HR.normal(1, k)), '', al],
-              [$t('Deformation: every step'), () => chooseRange(null), '', al]];
-          })() : []),
-        ] : []),
+        ...['plane', 'sphere', 'land', 'stack'].map((v) => [svSurfaceLabel(v), () => svSetSurface(v), '', SURFACE_ALIAS[v]]),
+        // (the deformation's paths, order and range: the steps view's glide)
+        [pathsOn() ? $t('Deformation: hide the paths t ↦ Hₜ(z)') : $t('Deformation: show the paths t ↦ Hₜ(z)'), () => setMorphPaths(!pathsOn()), '', $t('paths trajectories arrows homotopy deformation lines')],
+        [homAll() ? $t('Deformation: the steps one after another') : $t('Deformation: all steps at once'), () => setHomAll(!homAll()), '', $t('deformation order steps simultaneous together sequence homotopy at once')],
+        // (the bracket for the selected step, else the last; SPEC 6.5)
+        ...(activeSteps().length >= 2 ? (() => {
+          const k = Number.isInteger(A.S.sel) && A.S.sel >= 1 && A.S.sel <= nSteps() ? A.S.sel : nSteps(), n = nSteps();
+          const al = $t('part range bracket pullback pull-back precompose push-forward inside under outer inner') + ', ' + 'part range bracket pullback pull-back precompose push-forward inside under outer inner';
+          return [[$t('Deformation: only {f}, inside F', { f: fUni(k) }), () => chooseRange(HR.normal(k, k)), '', al],
+            [$t('Deformation: steps {f1}–{f2}', { f1: fUni(k), f2: fUni(n) }), () => chooseRange(HR.normal(k, n)), '', al],
+            [$t('Deformation: steps {f1}–{f2}', { f1: fUni(1), f2: fUni(k) }), () => chooseRange(HR.normal(1, k)), '', al],
+            [$t('Deformation: every step'), () => chooseRange(null), '', al]];
+        })() : []),
         ...integrateRows(),
         [$t('Show the roots: a target at 0'), () => { if (A.S.targets.some((t) => t.visible !== false && t.kind === 'point' && t.p[0] === 0 && t.p[1] === 0)) return; addShape(newShape('point', { p: [0, 0] }, true), true); }, '', $t('roots zeros poles solve solutions equation preimages target')],
         ...(Funcs.DEFS.deriv ? [[$t('Derivative of the chain: add d/dz'), () => addStep('deriv', null, A.S.focus > 0 ? A.S.focus : A.S.steps.length), '', $t('derivative prime differentiate d/dz')]] : []),
@@ -303,8 +301,7 @@ const Commands = (() => {
     [$t('Shapes'), $t('region, regions, shape, shapes, draw, set')], [$t('Planes and surfaces'), $t('view, views, phase, landscape, sphere, plane')], [$t('Function chain'), $t('chain, step, steps, card, cards, add function, insert, move, reorder, alone')],
     [$t('Numbers'), $t('number, numbers, parameter, parameters, slider, letter')], [$t('Branch cuts'), $t('cut, cuts, branch, sheet, sheets, seam')],
     [$t('The planes\' menu'), $t('right-click, menu, long-press, zero, zeros, pole, poles, add zero')],
-    // (the Deformation section is the steps view's only: the classic view's guide has none)
-    ...(svSurface() ? [[$t('Deformation'), $t('deformation, homotopy, morph, animate, play')]] : []), [$t('Preimages and roots'), $t('preimage, preimages, root, roots, solve, target')],
+    [$t('Deformation'), $t('deformation, homotopy, morph, animate, play')], [$t('Preimages and roots'), $t('preimage, preimages, root, roots, solve, target')],
     [$t('Inverses and derivatives'), $t('inverse, derivative, replace')], [$t('Integrals'), $t('integral, integrate, residue, contour, winding')],
     [$t('Sound'), $t('sound, audio, listen, hear, music')], [$t('Guarantees'), $t('guarantee, guarantees, property, conformal, injective, analytic')],
     [$t('Keys'), $t('keys, shortcuts, keyboard, hotkeys, help')],
@@ -717,7 +714,7 @@ const Commands = (() => {
   function closed() { if (palState) { clearTimeout(palState.pvTimer); palState = null; } }
   function init(api) {
     A = api;
-    ({ C, EX, FT_WORD, HR, ICONS, PAL_NAMES, REGION_EXAMPLES, SUB, TOOLS, TeX, activeSteps, addCurveShapes, addShape, addStep, addSteps, armOutside, chooseRange, circleDeriv, clearChain, closePalette, copyFigureLink, copyText, curvePlan, defOf, derivativeAction, enOf, exOk, exThumbs, fUni, focusBack, focusKey, fsub, intLabel, integrateSelected, integrateShape, inverseAction, isDerivStep, kindType, latexDocument, leftStage, loadExample, nSteps, newShape, openGallery, openGuide, pickLang, pickScene, recentTypes, renumberPoints, renumberZp, replaceSteps, robustBox, saveScene, lsk, selOf, setFocus, setHomAll, setMorphPaths, setPalette, setPanels, setTheme, setTool, svSetSurface, svSurface, svSurfaceLabel, shapeGPU, shapeInk, shapeKey, shapeNames, sndExportDone, soundHear, soundMode, soundStop, soundToggle, stageF, sub, toast, toggleAlone, tourEmit, viewBox } = api);
+    ({ C, EX, FT_WORD, HR, ICONS, PAL_NAMES, REGION_EXAMPLES, SUB, TOOLS, TeX, activeSteps, addCurveShapes, addShape, addStep, addSteps, armOutside, chooseRange, circleDeriv, clearChain, closePalette, copyFigureLink, copyText, curvePlan, defOf, derivativeAction, enOf, exOk, exThumbs, fUni, focusBack, focusKey, fsub, intLabel, integrateSelected, integrateShape, inverseAction, isDerivStep, kindType, latexDocument, leftStage, loadExample, nSteps, newShape, openGallery, openGuide, pickLang, pickScene, recentTypes, renumberPoints, renumberZp, replaceSteps, robustBox, saveScene, lsk, selOf, setFocus, homAll, pathsOn, setHomAll, setMorphPaths, setPalette, setPanels, setTheme, setTool, svSetSurface, svSurfaceLabel, shapeGPU, shapeInk, shapeKey, shapeNames, sndExportDone, soundHear, soundMode, soundStop, soundToggle, stageF, sub, toast, toggleAlone, tourEmit, viewBox } = api);
   }
   return { init, openPalette, opener, closed };
 })();

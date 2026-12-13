@@ -215,16 +215,16 @@ ok('curve menu: "Listen along …" plays; a pointer move does not end it (v16.5 
 await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(150);
 await key('v'); await settle(200); await made(true);
 
-// 9. the keyboard probe on a keyboard-focused X plane: arrows, Z, O, D, Enter (a loop), L, Esc
+// 9. the keyboard probe on a keyboard-focused X plane: Alt + arrows (the plain arrows step the planes), Z, O, D, Enter (a loop), L, Esc
 await ev(`document.activeElement && document.activeElement.blur(); document.getElementById('overlayL').focus(); 1`); await settle(200);
-await key('ArrowRight'); await settle(200);
+await key('ArrowRight', 1); await settle(200);
 R.kb = { start: await live() };
 await key('z'); await settle(200); R.kb.z = await live();
 await key('o'); await settle(200); R.kb.o = await live();
 await key('d'); await settle(200); R.kb.d = await live();
 await made(true);
 await key('Enter'); await settle(100); R.kb.enter = await live();
-for (const k of ['ArrowUp', 'ArrowLeft', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight']) { await key(k); await sleep(60); }
+for (const k of ['ArrowUp', 'ArrowLeft', 'ArrowLeft', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight']) { await key(k, 1); await sleep(60); }
 await key('Enter'); await settle(300); R.kb.loop = await live();
 await key('l'); await sleep(300); R.kb.playing = (await snd()).play;
 await key('Escape'); await sleep(150); R.kb.after = (await snd()).play;

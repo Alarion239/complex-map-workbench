@@ -31,7 +31,7 @@ const openParked = async (cut, k) => {
     shapes: [{ id: 'a', kind: 'disc', c: [0, 0], r: 2, ci: 0, visible: true }],
   });
   await settled({ max: 40000, until: `typeof __cmwSteps === 'function' && typeof __cmwCutHandles === 'function' && !!document.querySelector('#svStrip .sv-step')` });
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ park: ${MID_U} }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ park: ${MID_U} }), 1`);
   await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${MID_U}) < 1e-9 && !__cmwSteps().anim && GLR.pendingLinks === 0 && __cmwCutHandles().length > 0` });
 };
 // the left canvas's picture in blocks of BLOCK px: each block's mean r, g, b

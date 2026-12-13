@@ -9,8 +9,31 @@
   // in the points texture (unit 4) at uShOff holds the clip primitive (header, 2 texels per piece) and the polygon's
   // vertices, or the polylines' group boxes and vertices.
   // IX_RECORD(L, D, cov) is a hook for the parity test (test/glsl_inverse_test.js), empty here.
-  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_D, ixTieBand, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
-  // test (test/glsl_tie_order_cmd.js) declares them and includes this text.
+  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
+  // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
+  // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
+  // the order's band (Inverse.tieBand), IX_ORDER_D (Inverse.ORDER_D, 2^-17 = 0.00000762939453125 octave, the key's float
+  // error ten times over and more) and the same part of D. ixKeepBand's floor, IX_TIE_D (Inverse.TIE_D, 2^-14 =
+  // 0.00006103515625), is the admission's and the early stops' margin. On a frame of a glide toward a plane whose map has a rotation the glide's map lacks (the steps
+  // view's svGlideTie): ixKeepBand, the band uIxTieW wide (Inverse.keepBand; TIE_D's elsewhere), keeps the walk going and
+  // admits the rotation's partners, and ixOrbit tells partners apart: z2 about the rotation's centre uIxRot.xy at an angle
+  // from z1 within uIxRot.w of a multiple of 2 pi / uIxRot.z (the rotation's order; below 2 none; a point at the centre
+  // is no other's partner) and at a distance from it within the factor e^uIxRot.w of z1's, as a rotation keeps it (the
+  // next layer's preimages, at the same angles further out, are no partners; Inverse.orbit). In the order, ixTied: two entries tie when their keys do or, on such a frame,
+  // when they are the rotation's partners within the keep band (Inverse.order's); of equal smallest keys the tie rule's
+  // winner is the one whose partners count.
+  const IX_TIE_BAND = `const float IX_TIE_D = 0.00006103515625, IX_ORDER_D = 0.00000762939453125;
+uniform float uIxTieW; uniform vec4 uIxRot;
+float ixTieBand(float D) { return IX_ORDER_D * (1.0 + D); }
+float ixKeepBand(float D) { return max(IX_TIE_D, uIxTieW) * (1.0 + D); }
+bool ixOrbit(vec2 z1, vec2 z2) {
+  if (uIxRot.z < 2.0) return false;
+  vec2 a = z1 - uIxRot.xy, b = z2 - uIxRot.xy;
+  if (a == vec2(0.0) || b == vec2(0.0)) return false;
+  float f = atan(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y) * uIxRot.z / 6.283185307179586;
+  return abs(f - floor(f + 0.5)) * 6.283185307179586 / uIxRot.z <= uIxRot.w && abs(log(length(b) / length(a))) <= uIxRot.w;
+}
+`;
   const IX_TIE_ORDER = `
 // the tie rule: a before b when its tie point has the larger Im z, then the larger Re z
 bool ixTieWins(vec2 t1, vec2 t2) {
@@ -19,6 +42,7 @@ bool ixTieWins(vec2 t1, vec2 t2) {
 }
 // two keys tie when equal or within the tie band of each other (Inverse.dTie)
 bool ixKeyTie(float D1, float D2) { return D1 == D2 || abs(D1 - D2) <= ixTieBand(min(D1, D2)); }
+bool ixTied(float D1, vec2 z1, float D2, vec2 z2) { return ixKeyTie(D1, D2) || (uIxTieW > IX_TIE_D && abs(D1 - D2) <= ixKeepBand(min(D1, D2)) && ixOrbit(z1, z2)); }
 // buffer entries i and j swap
 void ixSwap(int i, int j) {
   float d = 0.0; vec2 z = vec2(0.0); float c = 0.0; highp uint col = 0u;
@@ -33,20 +57,20 @@ void ixSwap(int i, int j) {
 void ixTieOrder() {
   bool tie = false;
   for (int i = 0; i < IX_B - 1; i++) if (i + 1 < nb && bD[i + 1] - bD[i] <= ixTieBand(bD[i])) tie = true;
-  if (!tie) return;
+  if (!tie && !(uIxTieW > IX_TIE_D)) return;
   for (int r = 0; r < IX_B - 1; r++) {
     if (r + 1 >= nb) break;
     float dmin = bD[r];
     int best = r;
     for (int j = 1; j < IX_B; j++) {
       if (j <= r || j >= nb) continue;
-      if (bD[j] < dmin) { dmin = bD[j]; best = j; }
+      if (bD[j] < dmin || (bD[j] == dmin && ixTieWins(bZ[j], bZ[best]))) { dmin = bD[j]; best = j; }
     }
-    vec2 bz = bZ[best];
+    vec2 bz = bZ[best], zmin = bz;
     float bd = bD[best];
     for (int j = 0; j < IX_B; j++) {
       if (j < r || j >= nb || j == best) continue;
-      if (ixKeyTie(dmin, bD[j]) && (ixTieWins(bZ[j], bz) || (bz == bZ[j] && bD[j] < bd))) { bz = bZ[j]; bd = bD[j]; best = j; }
+      if (ixTied(dmin, zmin, bD[j], bZ[j]) && (ixTieWins(bZ[j], bz) || (bz == bZ[j] && bD[j] < bd))) { bz = bZ[j]; bd = bD[j]; best = j; }
     }
     if (best != r) ixSwap(r, best);
   }
@@ -56,18 +80,55 @@ void ixTieOrder() {
   // curve, an external ray, an equipotential): at most INV_CURVE_MAX vertices in all, in groups of CURVE_GROUP
   // segments with each group's box first, so the pass skips a group farther than the nearest point found so far
   const INV_CURVE_MAX = 1024, CURVE_GROUP = 16;
+  // A copy of a root's sector (InvPatterns.sectorSpec; Inverse.prepare's secRoot, uIxSecOp its op): invSources joins INV_SEC
+  // between the library and the chain's code of a program whose ops can hold one (Inverse.opFeatures' sec), else
+  // INV_SEC_NONE. The root's member (glsl.js's ROOTPOW) calls IX_SEC_AT, which for that op is InvPatterns.sectorMember:
+  // its point u = exp(u0), u0 = beta Log w the branch's member 0 (every copy rounds it alike, so that every copy's walk
+  // has the same points; not w^n by products, which puts a point exactly on a cut, as (a + ai)^2 = 2a^2 i), its share of
+  // its layer, ixOwn (ixSecShare, InvPatterns.sectorShare's twin: a its place in the branch's window of width W, k px per
+  // unit of a; past a critical value by the sign of its level lo), and its level lo kept at -1/2 px at least, so that
+  // ixApply keeps a member of every sector (its share 0 below -1/2 px; the leaf reads no more of its level). ixFin and
+  // ixFoot are the chain's library's (INV_LIB), declared here before it. A function: SEC_N_MAX is read when a program
+  // is put together, not when this part loads
+  const INV_SEC = () => glsl`#define IX_SEC 1
+uniform int uIxSecOp;
+// uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
+// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
+uniform int uIxSecAlone;
+float ixOwn = 1.0;
+bool ixFin(vec2 u);
+float ixFoot(vec4 J, vec2 lg);
+float ixSecShare(float a, float W, float sa, float k) {
+  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0;
+  for (int d = 0; d < ${GLChain.SEC_N_MAX}; d++) {
+    if (float(d) >= n) break;
+    float c = a - 0.5 * W - float(d) * W;
+    c -= n * W * floor(c / (n * W) + 0.5);
+    float cv = clamp((0.5 * W - abs(c)) * k + 0.5, 0.0, 1.0);
+    if (d == 0) own = cv;
+    sum += cv;
+  }
+  return own / sum;
+}
+void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout float lo, out vec2 u) {
+  u = cexp(u0);
+  if (!(ixFin(J.xy) && ixFin(J.zw))) { ixOwn = lo > 0.0 ? 1.0 : 0.0; lo = 1e38; return; }
+  float k = sa * cx_abs(w) / ixFoot(J, g);
+  ixOwn = ixSecShare(a, W, sa, k);
+  lo = max(lo, -0.5 * sa * cx_abs(w) / k);
+}
+#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
+`;
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
 #endif
 const float IX_LN2 = 0.6931471805599453;
 const float IX_BIG = 1e9;
-// (the sheet key's tie band, Inverse.front's TIE_D: 2^-14 octave and the same part of D; 2^-14 = 0.00006103515625)
-const float IX_TIE_D = 0.00006103515625;
-float ixTieBand(float D) { return IX_TIE_D * (1.0 + D); }
-// (the early stops' margin: the tie band and 2^-8 octave more for the error of the lower bounds: Inverse's stopBand)
+${IX_TIE_BAND}// (the early stops' margin: the keep band and 2^-8 octave for the lower bounds' error: Inverse's stopBand)
 const float IX_STOP_D = 0.00390625;
-float ixStopBand(float D) { return IX_STOP_D + ixTieBand(D); }
+float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #if IX_LAM
 #define IX_HASLAM(L) (L).hasLam
 #else
@@ -82,42 +143,81 @@ uniform int uKsat; uniform int uKall;
 // uLastOpaque = 1: the farthest layer of the composite is opaque (alpha 1) and only the layers in front of it show
 // through, so a point covered once keeps its colour at any uAlpha
 uniform int uLastOpaque;
-// uCutIn = 1 (a flat pass blended by saturate, drawInverse's): a bound leaf within a pixel of its cut (L.lvl < 1) takes
-// its colour a pixel inside the cut (invLeaf), not at the pixel's centre. A centre past the cut reads a colour that
-// is not its branch's picture there, where the pass across the cut covers the rest of the pixel; every leaf within the
-// pixel reads on that one line, so the colour has no step where the coverage turns partial. Its coverage is unchanged,
-// and the twin merge (ixAdmit) compares the leaf's own point, not the shifted one
+// uCutIn = 1 (a flat pass blended by saturate, drawInverse's): a bound leaf within a pixel of its cut (L.lvl < 1), or a
+// leaf of a copy of a root's sector with a share of its layer (L.lvl over -0.5), takes its colour a pixel inside the
+// cut (invLeaf), not at the pixel's centre. A centre past the cut reads a colour that is not its branch's picture
+// there, where the pass across the cut covers the rest of the pixel; every leaf within the pixel reads on that one
+// line, so the colour has no step where the coverage turns partial. Its coverage is unchanged, and the twin merge
+// (ixAdmit) compares the leaf's own point, not the shifted one
 uniform int uCutIn;
 // uIxTail = 1: the shape's coverage is monotone along the stop op's member lines (Inverse.prepare's tail flag): with
-// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure
+// uKall and K > IX_B, a side whose members provably all cover and all lie behind the buffer ends in the tail closure.
+// Not in a staged program: the shapes it draws, of later planes, never have the flag (drawInverse)
+#ifndef IX_STAGED
 uniform int uIxTail;
+#endif
 uniform highp sampler2D uPts; uniform int uShOff; uniform ivec4 uShape; uniform vec4 uShA; uniform vec4 uShB; uniform vec4 uShC;
-uniform int uFormSlot;
 #ifdef IX_STAGED
-// uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the points z whose F_{0->uShStage}(z) it holds
+// uShStage > 0 (programs with IX_STAGED: the carried one for the shapes of later planes): the shape lies on plane uShStage and holds the walk's points z of plane uGs (the carry's s: 0, or a glide's first plane for its bands, svDrawInverse) whose F_{uGs->uShStage}(z) it holds
 uniform int uShStage;
 // uEdgeOnly = 1: the pass draws the shape's boundary alone, not its fill: a line of colour uEdgeC at alpha uEdgeA within
 // uEdgeW device px of the boundary of any candidate, over a casing of colour uEdgeCC at alpha uEdgeCA within uEdgeCW (none
 // at 0). With the colours zero it is a band of alpha alone, for a mask. uTint: under them the shape's fill in colour
-// uTint.rgb at alpha uTint.a (none at 0), the steps view's layer of a later plane's region over the colour
+// uTint.rgb at alpha uTint.a (none at 0), the steps view's layer of a later plane's region over the colour.
+// uEdgeOnly = 2: the same walk, its colour left for later: the pixel's nearest boundary (the least |s| of its
+// candidates) and its deepest fill (the largest s), (ixDMin, ixDMax, 0, 0), into a float target that a pass with uCoarse
+// 3 composites in any band's look (with no dash: each of the band's terms is a candidate's s through a monotone
+// function, so its largest over the candidates is the same function of that least or largest s). A pixel with a rough
+// candidate (ixShapePx's ixRough: its band and fill go to their own bucket, and a fill past its reach depends on the
+// band's width) holds this pass's own look instead, marked negative: (-d, fill), d of 0 as IX_D0, d the least |s| of the
+// bucket its band is drawn from (the smooth one where it has a candidate, else the rough candidates' not widened), fill
+// its fill
 uniform int uEdgeOnly; uniform float uEdgeW; uniform float uEdgeA; uniform vec3 uEdgeC; uniform float uEdgeCW; uniform float uEdgeCA; uniform vec3 uEdgeCC;
 // uEdgeDash (on, off, px): an open region's dashed boundary, stroked as a kind-16 curve whose vertices carry their arc at
 // rest (.w): the line is on along [0, on) of each period of the arc at the nearest point (ixArcQ) times px, in device px,
 // anti-aliased over 1 px at both ends as GLR.drawLines' dash is; the casing stays whole. on = 0: solid
 uniform vec3 uEdgeDash;
+// uCoarse = 1 (an edge-only pass into a smaller target, with the band widened and the colours red and green): its red is the
+// band's reach, a pixel with a non-linear candidate included, its green the fill. uCoarse = 2: the pass reads that draw and walks only
+// the pixels it reaches; the others, where the draw's fill is flat (the 4 x 4 texels about it all inside or all outside), are the fill alone, from the draw
+// uCoarse = 3, 4: no walk where uCoarseM, an earlier uEdgeOnly 2 pass of this shape, has this pixel's nearest boundary
+// and deepest fill, which this pass draws in its band's look. A pixel that pass marked (a rough candidate) holds its own
+// look: 3 (that pass's own band) draws it, 4 (another look of the same walk) walks the pixel
+uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
+bool ixNearAll;   // (a candidate whose band is left out as non-linear, ixNonLin: a coarse draw marks its pixel as reached)
 float ixArcQ;
 uniform vec4 uTint;
 // uStageGrow: device px a later plane's shape is grown by where it is drawn (its colour reaches as far as its band does)
 uniform float uStageGrow;
-float ixEdge, ixEdgeC, ixFill;
+float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
+const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)
+bool ixRoughAny;   // (a rough candidate at this pixel, ixShapePx's: a uEdgeOnly 2 pass writes its own look there, marked)
 // (ixShapePx: the band pass's candidate is where the chain to the shape's plane is not linear over the footprints, its
 // forward and backward differences more than IX_BEND of the larger apart)
 bool ixNonLin;
-const float IX_BEND = 0.25;
+const float IX_BEND = ${MAP_BEND.toExponential()};
+// (ixShapePx: a rough candidate of the band pass is one whose own float32 rounding, ixErrPx, is over IX_ROUGH_PX and over
+// IX_ROUGH_K times the frame's own, ixWErr (two ulps of the pixel's point w, in px). ixErrPx is the larger of the rounding
+// of its point at the walk's plane and of its image at the shape's plane, each two ulps in px of the footprint there; a
+// step between the two that rounds more than either is not bounded by it. Such are the far members of an exp step's
+// zoom path, v + 2 pi i k / t at a small t, whose points at plane 0 are some 1 / t away and whose chain to the shape's
+// plane places their boundary tens of px off where the front member's does. A rough candidate whose point at the walk's
+// plane rounds by IX_WIDEN_PX or more (its footprint two ulps or less, over which its differences are 0 or one ulp's
+// step), ixWide, takes them over its footprint widened to IX_DIFF_REL of its point, for its fill's level alone: it draws
+// no band, as with differences of 0 it drew none, since a footprint so widened bends with the chain (a band some px
+// wide, with ticks beside it). Below IX_WIDEN_PX they are over the footprint itself. Its band and
+// fill go to their own bucket (ixEdgeR, ixEdgeCR, ixFillR), drawn only at a pixel where no smooth candidate is found
+// (ixSmooth): a deep zoom at a point whose candidates are all rough draws as without the rule. Where a smooth candidate
+// is found, the boundary is the one it draws, as the front member's for an exp step's far members, and the rough
+// candidate adds its fill alone, farther than its rounding and the band's reach from its boundary. The magnitudes are
+// cx_abs's: length() overflows past 1.8e19 and loses a footprint under 1e-18)
+bool ixRough, ixWide, ixSmooth;
+float ixErrPx, ixWErr, ixEdgeR, ixEdgeCR, ixFillR;
+const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5, IX_WIDEN_PX = 1.0;
 #endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
-${PAT_FNS}${forms || 'float formulaLevel(int f, vec2 z) { return -1.0; }\n'}
+${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
 vec2 ixDwX, ixDwY;
 const int IX_B = ${B};
 float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
@@ -301,11 +401,21 @@ vec3 ixKindLevel(vec2 z) {
   }
   return vec3(-1.0, 0.0, 0.0);
 }
+// IX_FORMS (a program whose formula bundle is not empty: programs are built per bundle, and a formula shape, kind 7,
+// is drawn only by one whose bundle holds its level): the formula shapes' path, ixFormLevel and ixCentral
+#ifdef IX_FORMS
+uniform int uFormSlot;
 // a formula shape's level with its complement (formulas only: their gradient is taken by central differences)
 float ixFormLevel(vec2 z) { float L = formulaLevel(uFormSlot, z); return uShape.y == 1 ? -L : L; }
+#endif
 #ifdef IX_STAGED
 // (the shape's level at w on its plane, whose sign is the side of the boundary; a curve's is minus its distance)
-float ixLevelAt(vec2 w) { return uShape.x == 7 ? ixFormLevel(w) : ixKindLevel(w).x; }
+float ixLevelAt(vec2 w) {
+#ifdef IX_FORMS
+  if (uShape.x == 7) return ixFormLevel(w);
+#endif
+  return ixKindLevel(w).x;
+}
 #endif
 void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   vec2 g = vec2(gx, gy);
@@ -315,6 +425,7 @@ void ixFromGrad(float L, float gx, float gy, out float s, out vec2 n) {
   float gl = length(g / m) * m;
   s = L / gl; n = g / gl;
 }
+#ifdef IX_FORMS
 // formulas: central differences of the full level along the footprints. The level at z, z + dX, z - dX, z + dY and
 // z - dY comes from one ixFormLevel call site, in a loop whose trip count is a uniform: a shader compiler inlines
 // every call, so five calls would hold five copies of every formula's level
@@ -331,6 +442,7 @@ void ixCentral(vec2 z, vec2 dX, vec2 dY, out float s, out vec2 n) {
   if (!ixFin(dl)) { s = L0 > 0.0 ? 1e38 : -1e38; return; }
   ixFromGrad(L0, dl.x, dl.y, s, n);
 }
+#endif
 // direction tests in log space (the Lambda rule): level e^{Re L} cross(d, e^{i th}), gradient in (Re L, th)
 void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out vec2 n) {
   vec2 e = vec2(cos(th), sin(th));
@@ -339,46 +451,65 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 }
 #ifdef IX_CARRY
 // the chain's stages (a, b], G = chainRange(., a, b), at z, z + dX and, unless an, z + dY: g0 = G(z), gx = G(z + dX) - g0,
-// gy = G(z + dY) - g0 (0 with an); with bk also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
-// and gby = g0 - G(z - dY) (gx and gy without: no bend). One chainRange call site, in a loop whose trip count is a
-// uniform: a shader compiler inlines every call, so five calls would hold five copies of the chain (the carried
-// colour's and a later plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources):
-// three calls, as SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there
-// bk is not taken (no backward differences: two more copies of the chain would add their link time)
-void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, bool bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
+// gy = G(z + dY) - g0 (0 with an); with bk 1 also at z - dX and z - dY, the backward differences gbx = g0 - G(z - dX)
+// and gby = g0 - G(z - dY) (gx and gy with bk 0: no bend); with bk 2 a backward difference only where the forward one
+// is not finite, and taken for it (gx, gy and gbx, gby alike): a pixel whose footprint ends where the chain has no value,
+// a point by the edge of a set with none (the Douady-Hubbard map's Mandelbrot set), keeps a footprint from its other
+// side, at no cost to the other pixels. One chainRange call site, in a loop whose trip count is a uniform: a shader
+// compiler inlines every call, so five calls would hold five copies of the chain (the carried colour's and a later
+// plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
+// SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
+// difference is taken (two more copies of the chain would add their link time)
+void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS
   g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
   gbx = gx; gby = gy;
 #else
   g0 = vec2(0.0); gx = g0; gy = g0; gbx = g0; gby = g0;
   for (int k = 0; k < 5 * uIxOne; k++) {
-    if ((k == 2 && an) || (k >= 3 && !bk)) continue;
+    if ((k == 2 && an) || (k >= 3 && (bk == 0 || (bk == 2 && (k == 3 ? ixFin(gx) : an || ixFin(gy)))))) continue;
     vec2 g = chainRange(k == 0 ? z : k == 1 ? z + dX : k == 2 ? z + dY : k == 3 ? z - dX : z - dY, a, b);
     if (k == 0) g0 = g; else if (k == 1) gx = g - g0; else if (k == 2) gy = g - g0; else if (k == 3) gbx = g0 - g; else gby = g0 - g;
   }
-  if (!bk) { gbx = gx; gby = gy; }
+  if (bk == 2) { if (!ixFin(gx)) gx = gbx; if (!an && !ixFin(gy)) gy = gby; }
+  if (bk != 1) { gbx = gx; gby = gy; }
 #endif
 }
 #endif
 // signed distance (image px, positive inside) of a candidate to the region boundary and its unit image-space normal
-// (SPEC 4.3), with the Lambda rule for |Re Lambda| > 60
+// (SPEC 4.3), with the Lambda rule for |Re Lambda| > 60. IX_WHOLE (the carried program of the whole plane, the steps
+// view's Everywhere): every point is inside, IX_BIG px from any boundary, but a point at infinity or past 1e30, which
+// is outside as for any shape; a point the Lambda rule takes (|Re Lambda| > 60) is inside
 void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out float s, out vec2 n) {
+#ifdef IX_WHOLE
+  n = vec2(0.0);
+  s = (IX_HASLAM(L) && abs(L.lam.x) > 60.0) || (zf && abs(z.x) <= 1e30 && abs(z.y) <= 1e30) ? IX_BIG : -1e38;
+#else
   int kind = uShape.x;
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-  ixNonLin = false;
+  ixNonLin = false; ixRough = false; ixWide = false;
   if (uShStage > 0) {
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
-    bool bk = uEdgeOnly == 1;
-    ixChain3(z, dX, dY, 0, uShStage, false, bk, g0, gx, gy, gbx, gby);
+    bool bk = uEdgeOnly >= 1;
+    float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
+    float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
+    ixErrPx = IX_ULP2 * cx_abs(z) / fp;
+    ixRough = bk && ixErrPx > rt;
+    ixWide = ixRough && ixErrPx >= IX_WIDEN_PX;
+    float m = ixWide ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
+    ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
+    gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
+    ixErrPx = max(ixErrPx, IX_ULP2 * cx_abs(g0) / max(max(cx_abs(gx), cx_abs(gy)), 1e-37));
+    ixRough = bk && ixErrPx > rt;
     // (the band's distance is linear in the footprints' images: where a footprint's forward and backward images differ
     // by more than IX_BEND of the larger, as about a critical value of the frame's map, whose inverse's footprint
     // grows without bound, that distance is not the pixel's: the region's sign alone, and no band, invLeaf)
-    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || length(gx - gbx) > IX_BEND * max(length(gx), length(gbx)) || length(gy - gby) > IX_BEND * max(length(gy), length(gby)));
+    ixNonLin = bk && (!ixFin(gbx) || !ixFin(gby) || cx_abs(gx - gbx) > IX_BEND * max(cx_abs(gx), cx_abs(gbx)) || cx_abs(gy - gby) > IX_BEND * max(cx_abs(gy), cx_abs(gby)));
     if (ixNonLin) {
       // (unless a boundary crosses the footprint, as where a region's preimages meet at the critical value: its band
       // stays. The level at the footprint's five images changes sign among them, or for a curve one of them is within
@@ -393,17 +524,17 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
         lo = min(lo, l); hi = max(hi, l);
       }
       ixArcQ = aq;
-      float reach = max(max(length(gx), length(gbx)), max(length(gy), length(gby)));
+      float reach = max(max(cx_abs(gx), cx_abs(gbx)), max(cx_abs(gy), cx_abs(gby)));
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
       if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) ixNonLin = false;
     }
+    if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
-  bool ixOwn = uShStage == 0;
-#else
-  const bool ixOwn = true;
-#endif
-  if (ixOwn && IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
+#elif IX_LAM
+  // (the Lambda rule, at the shape's own plane: a staged program draws only the shapes of later planes, and without
+  // IX_LAM no leaf has a Lambda, IX_HASLAM is false)
+  if (IX_HASLAM(L) && abs(L.lam.x) > 60.0) {
     bool big = L.lam.x > 0.0, at0 = uShC.x > 0.5;
     float th = L.lam.y;
     if (kind == 4) { if (big || uShC.y > 0.5) ixDirHalf(uShA.zw, th, dLX, dLY, cs, s, n); else s = at0 ? IX_BIG : -IX_BIG; return; }
@@ -420,20 +551,27 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       return;
     }
     if (kind != 7) { s = big ? (cs < 0.0 ? IX_BIG : -IX_BIG) : (at0 ? IX_BIG : -IX_BIG); return; }      // bounded kinds
+#ifdef IX_FORMS
     // formulas: evaluated at e^{+-60 + i Im Lambda} (below, with the plain ones)
     z = cexp(vec2(big ? 60.0 : -60.0, th)); dX = cmul(z, dLX); dY = cmul(z, dLY); zf = true;
-  } else if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
+#endif
+  } else
+#endif
+  if (!zf || abs(z.x) > 1e30 || abs(z.y) > 1e30) return;
   if (uShBox.x <= uShBox.z) {
     // polygons and bounded formulas lie in the box uShBox: a point outside it by more than 2 footprints is outside
     // the shape by more than 2 px (|grad L| = 1 for polygons; formulas: their level is a distance in z units, too)
     float db = ixBoxDistTo(z, uShBox), fpx = cx_abs(dX) + cx_abs(dY);
     if (db > 2.0 * fpx) { s = uShape.y == 1 ? IX_BIG : -max(db / max(fpx, 1e-30), 2.0); return; }
   }
+#ifdef IX_FORMS
   if (kind == 7) { ixCentral(z, dX, dY, s, n); return; }
+#endif
   vec3 r = ixKindLevel(z);
   if (cx_isnan(r.x)) return;
   vec2 g = cs * r.yz;
   ixFromGrad(cs * r.x, dot(g, dX), dot(g, dY), s, n);
+#endif
 }
 // ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p max(0, log2(rs / |z - p|_T)), c W's centre;
 // uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
@@ -522,7 +660,7 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0;
   if (!(abs(ms) < 1e30)) ms = 0.0;
 #if IX_MOB
-  if (j == uIxStopOp && uIxStopMobOn) ms = ixMobCentre(base, p, ref, ms);
+  if (j == uIxStopOp && uIxStopMobOn && uIxPAccInP >= 0.0) ms = ixMobCentre(base, p, ref, ms);
 #endif
   int rk = uIxRK[j];
   if (rk == 1) {
@@ -543,6 +681,15 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
     if (bx.z > -IX_INF) lo = max(lo, ceil((bx.z - t0) / pa) - 1.0);
     if (bx.w < IX_INF) hi = min(hi, floor((bx.w - t0) / pa) + 1.0);
   }
+#if IX_POW
+  else if (rk == 4) {
+    // a root's sector (InvPatterns.sectorRange; compiled with the power prefix's stop, IX_POW, whose ops hold every
+    // prefix sectorSpec grants): the whole member line, from the member nearest the apex y = 0 of y = al u + be (uIxAB[j])
+    vec2 y0 = cmul(uIxAB[j].xy, base) + uIxAB[j].zw, dy = cmul(uIxAB[j].xy, p);
+    float ma = floor(-dot(y0, dy) / dot(dy, dy) + 0.5);
+    if (abs(ma) < 1e30) ms = ma;
+  }
+#endif
   ixRangeFinish(lo, hi, hlo, hhi, ms);
 }
 // log family (ROOTPOW): L_m = L0 + m S; P = (beta, branch lo, hi), Q = (|s|, mode 0 int / 1 finite / 2 inf, S)
@@ -594,11 +741,20 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
 // the buffer is indexed by loop counters only (unrolled: entries stay in registers, no thread-memory spill)
 int ixK() { return min(uKsat, IX_B); }
+// The key the early stops compare their lower bounds with (InvPatterns.satKey, Inverse.enumerate's DK): the front's,
+// the key of the first entry, the K-th or past it, at which the transmittance of the buffer's layers up to it,
+// prod (1 - a cv) at the drawn alpha a, falls below IX_SAT_T, half a level (a member behind it shows less than that);
+// none (1e38) while the front lets more through: a front that covers its pixel partly, at a region's anti-aliased edge,
+// leaves the rest of the pixel to the members behind it (#3496). A hover-dimmed draw (uKall 0) whose K passes the buffer
+// stops at the buffer's last key once full
+const float IX_SAT_T = 1.0 / 510.0;   // (InvPatterns.SAT_T)
 float ixDK() {
   if (uKall > 0 && uKsat > IX_B) return 1e38;      // the K-th key is not kept: no early stop
-  int k = ixK();
-  float dk = 1e38;
-  for (int i = 0; i < IX_B; i++) if (i == k - 1 && i < nb) dk = bD[i];
+  float T = 1.0, a = uAlpha >= 0.999 ? 1.0 : uAlpha, dk = 1e38;
+  for (int i = 0; i < IX_B; i++) {
+    if (dk == 1e38 && i < nb) { T *= 1.0 - a * bC[i]; if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
+  }
+  if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
   return dk;
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
@@ -610,16 +766,19 @@ float ixDK() {
 // buffer's last key (the stop's lower bound against bD[IX_B - 1]): the full walk would admit none of them, would keep
 // the side running to the end of its budget and would close the tail. The composite is the same; the members it
 // skipped would only have scaled ixTr. (An unbounded side of a monotone family: exp(H), z^i(H) at alpha <= 0.5 walk
-// B + 2 members instead of the whole window.)
+// B + 2 members instead of the whole window.) Not in a staged program (uIxTail), nor its check in the walker
+#ifndef IX_STAGED
 float ixDKTail() {
   if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
   return bD[IX_B - 1];
 }
+#endif
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
 // drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
 void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
-${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_TIE_D rounded; bQ holds each buffer entry's, one log per key as it enters
-float ixStep(float D) { return floor(log(1.0 + D) / IX_TIE_D + 0.5); }
+${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_ORDER_D rounded (below 2^24 for every finite float D, so a whole
+// float); bQ holds each buffer entry's, one log per key as it enters
+float ixStep(float D) { return floor(log(1.0 + D) / IX_ORDER_D + 0.5); }
 bool ixFront(float q1, vec2 t1, float q2, vec2 t2) {
   // (the walk's buffer order, Inverse's byStep: keys in the same step are ordered by the tie rule, so a buffer cut to its first entries keeps those of that total order; ixTieOrder then puts the entries front to back)
   if (q1 != q2) return q1 < q2;
@@ -646,9 +805,41 @@ float ixRayBoxDist(vec2 a, vec2 v, float smax) {
   }
   return d;
 }
+// The AFF rule's bound (its twin InvPatterns.addStopLB, which Inverse's affStopLB calls, has the argument): the keys of the members
+// after zm on the side of step v are at least log2(1 + (the ray zm + v + s v's distance to W's centre, less e) / R), plus,
+// where the step is a whole multiple of the key's period, the singular terms of zm with each distance |zm - P|_T grown by
+// the drift and the rounding. uIxStopPer (Inverse's prep.stopPer): .x the drift d (-1: no singular terms, as with
+// GLR.setPerStop(false); -2: no prep.stopPer, so no stop by this rule, the full walk), .y the members n, .z |B / A| + |W's
+// centre|, .w PER_EPS
+uniform vec4 uIxStopPer;
+float ixAddStopLB(vec2 zm, vec2 v) {
+  float vl = cx_abs(v), e = uIxStopPer.w * (cx_abs(zm) + uIxStopPer.y * vl + uIxStopPer.z);
+  vec2 u = v / vl, ac = zm + v - 0.5 * (uWin.xy + uWin.zw);
+  float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
+  for (int i = 0; i < 4; i++) {
+    if (i >= uSingN || uIxStopPer.x < 0.0) break;
+    lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e)));
+  }
+  return lb;
+}
 // additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
 // lower bound of the keys still to come on the ray z_m + s dir q)
 bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
+#if IX_POW
+  // (a prefix's stop, uIxPAccInP < 0, InvPatterns.prefixStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / q (q the
+  // IPOW's n or the ROOTPOW's s), F and the kind (uIxStopT[1]: 0, a power prefix, r = |y|^(1/q) / |A1'|; any other, no
+  // stop); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not in a
+  // boundary pass: a band is every candidate's, not the K front ones')
+  if (uIxStopMobOn && uIxPAccInP < 0.0) {
+#ifdef IX_STAGED
+    if (uEdgeOnly >= 1) return false;
+#endif
+    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
+    if (dot(y, ap) < 0.0 || uIxStopT[1].w != 0.0) return false;
+    float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
+    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
+  }
+#endif
 #if IX_MOB
   if (uIxStopMobOn) {
     if (!ixLastFin) return false;
@@ -659,10 +850,13 @@ bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
     return LB > dk + ixStopBand(dk);
   }
 #endif
-  if (!(dk < 1e37) || uIxRK[j] != 1) return false;
+  if (!(dk < 1e37) || uIxRK[j] != 1 || uIxStopPer.x < -1.5) return false;
   float lb = ixLastD;
   // (the members still to come start at the next one, z_m + q: a member past the front need not be walked to stop)
-  if (ixLastFin) { vec2 q = cdiv(p, uIxAB[j].xy), qd = goUp ? q : -q; lb = log2(1.0 + ixRayBoxDist(ixLastZ + qd, qd, IX_INF) / uWinR); }
+  if (ixLastFin) {
+    vec2 q = cdiv(p, uIxAB[j].xy);
+    lb = ixAddStopLB(ixLastZ, goUp ? q : -q);
+  }
   return lb > dk + ixStopBand(dk);
 }
 bool ixStopLog(int j, vec2 S, bool goUp, float dk) {
@@ -689,7 +883,7 @@ vec2 ixDivL(vec2 a, vec2 b) { return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x
 // UTIL's checker for the analytic footprints. For a filter narrower than a cell (w < 1) the box-filtered square wave is
 // the ramp clamp(2 q / w, -1, 1) around the nearest cell edge n (q = p - n, exact in float32), signed (-1)^n: the same
 // value as UTIL's difference of two fract() terms, without its cancellation (at deep zooms that difference was rounding
-// noise: colours past c0 / c1, then the average, P2 review). Interiors are exactly +-1; the ramp is at least 2 ulps of
+// noise: colours past c0 / c1, then the average). Interiors are exactly +-1; the ramp is at least 2 ulps of
 // p wide. Wider filters (w >= 1, moire-faded anyway) keep UTIL's form.
 float ixSq(float p, float w) {
   if (w >= 1.0) return clamp(2.0 * (abs(fract((p - 0.5 * w) * 0.5) - 0.5) - abs(fract((p + 0.5 * w) * 0.5) - 0.5)) / w, -1.0, 1.0);
@@ -798,10 +992,13 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
       for (int j = 0; j < IX_B; j++) if (j < nb && bD[j] < bD[i]) below++;
       if (below < min(ixK(), nb)) dK = dK == 1e38 ? bD[i] : max(dK, bD[i]);
     }
-    if (pos >= IX_B || !(D - dK <= ixTieBand(dK))) { ixRest(cv); return; }
+    if (pos >= IX_B || !(D - dK <= ixKeepBand(dK))) { ixRest(cv); return; }
   }
 ${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1]);
   highp uint col = ixShadeAdm(z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, dLX, dLY);
+#ifdef IX_SEC
+  col |= uint(ixOwn * 255.0 + 0.5) << 24u;   // (the copy's share, ixOwn, in the colour's free byte)
+#endif
 ${B >= 8 ? `  if (fast) {
     int p = min(nb, IX_B - 1);
     bool done = false;
@@ -867,20 +1064,48 @@ float invLeaf(Lf L, out bool cov) {
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
   // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
   // its own)
+  // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
+  float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
-  if (uEdgeOnly == 1 && s == s) {
+  if (uEdgeOnly >= 1 && s == s) {
+    ixDMax = max(ixDMax, s);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
       on = clamp(max(min(du, uEdgeDash.x - du), du - dP) + 0.5, 0.0, 1.0);
     }
-    ixEdge = max(ixEdge, on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0)); ixEdgeC = max(ixEdgeC, clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0)); ixFill = max(ixFill, clamp(s + 0.5, 0.0, 1.0));
+    float e = on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = clamp(s + 0.5, 0.0, 1.0);
+    // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
+    // and the band's reach)
+    if (!done && ixRough) {
+      ixRoughAny = true;
+      if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
+      ixFillR = max(ixFillR, f);
+      if (sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
+    } else {
+      ixSmooth = true;
+      ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f); ixDMin = min(ixDMin, abs(s));
+    }
   }
 #endif
-  bool bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
-  vec2 lgi = bound ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
+#ifdef IX_SEC
+  // (a copy of a root's sector: the layer covers by the shape alone, the copy's share of it ixOwn, set by the root's
+  // member)
+  // (cut: a leaf whose colour the cut-in reads inside its cut, uCutIn; a copy's leaf with a share of its layer)
+  bool sec = uIxSecOp >= 0, bound = !sec && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+  bool cut = bound || (sec && L.lvl > -0.5 && L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0));
+#else
+  bool sec = false, bound = L.lvl < 1e30 && (L.lg.x != 0.0 || L.lg.y != 0.0);
+  bool cut = bound;
+#endif
+  vec2 lgi = cut ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
-  float cv = clamp(facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+  float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+#ifdef IX_SEC
+  // (a copy drawn alone, uIxSecAlone: the layer's coverage is its share of it, which the admission, the stop's front key
+  // (ixDK), the composite and the tail rule all read; its colour then takes no share again)
+  if (sec && uIxSecAlone == 1) { cv *= ixOwn; ixOwn = 1.0; }
+#endif
 #ifdef IX_REPT
   // a REPT leaf (ixRepDel >= 0: its chain error, z within it of a true member; Inverse.enumerate's leaf): within
   // ixRepDel and half a pixel of the region's edge its coverage is known only when ixRepDel is at most REPT_AA_TOL px;
@@ -900,12 +1125,12 @@ float invLeaf(Lf L, out bool cov) {
     vec2 tz = zf ? z : (IX_HASLAM(L) ? 1e30 * vec2(cos(L.lam.y), sin(L.lam.y)) : vec2(0.0));
     // carg, not atan(y, x): ANGLE's Metal translation returns +pi/2 for atan(-1, -0.0), and a range gradient along the
     // pixel y axis has x = -0.0, so the two sides of a healed cut through pixel centres never merged (a half-covered
-    // line; P2 app review)
+    // line)
     // (only a partial candidate can merge with a twin, and only with a partial entry: a full one keeps no angle)
     float ga = bound && zf && cv < 1.0 ? carg(lgi) : 100.0;
     // (uCutIn: the colour read a pixel inside the cut, along the level's gradient in the pixel's axes, lgi; tz keeps the
     // leaf's own point)
-    if (uCutIn == 1 && bound && zf && L.lvl < 1.0) {
+    if (uCutIn == 1 && cut && zf && L.lvl < 1.0) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
@@ -918,14 +1143,11 @@ float invLeaf(Lf L, out bool cov) {
   // a globe program's pixel is anisotropic: the walk's range levels are converted to pixels along the footprint vectors
   // (GLChain's ixFoot under IX_ANISO; set by INV_MAIN(globe))
   const INV_GLOBE_PRE = '#define IX_ANISO 1\nvec2 ixAwX, ixAwY;\n';
-  // B: compile-time buffer size; globe: Sphere view geometry (P3). A globe program's uOpaqueOnly = 1 discards a pixel the
-  // composite does not cover opaquely, so the pass draws (and marks the stencil) only where it hides everything behind it
-  // (sphereRegions' sheet copies under the principal sheet). Opaque: an alpha that rounds to 255 in the 8-bit target
-  // (a >= 1 - 0.5/255), so what a pass under it would add, at most 1 - a of full scale, is under half a level. A flat
-  // program's uStraight = 1 outputs straight colour (the composite's colour over its alpha, and its alpha), for a draw
-  // blended by SRC_ALPHA_SATURATE (drawInverse's saturate); 0, premultiplied
+  // B: compile-time buffer size; globe: Sphere view geometry. A flat program's uStraight = 1 outputs straight colour
+  // (the composite's colour over its alpha, and its alpha), for a draw blended by SRC_ALPHA_SATURATE (drawInverse's
+  // saturate); 0, premultiplied
   const INV_MAIN = (globe) => glsl`
-${globe ? 'in vec3 vP; uniform vec3 uEye; uniform int uOpaqueOnly;' : 'uniform int uStraight;'}
+${globe ? 'in vec3 vP; uniform vec3 uEye;' : 'uniform int uStraight;'}
 void main() {
 ${globe ? glsl`  vec3 P = normalize(vP);
   // S = 0, N = infinity, the conjugate lift's inverse w = (P.x - i P.y) / (1 - P.z); near the north pole w = 1 / u
@@ -942,14 +1164,15 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
-  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0;
+  ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
+  ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false;
 #endif
 #ifdef IX_REPT
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
-  invWalk(w);
-${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * uEdgeCA, l = ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
+${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = uEdgeOnly == 2 ? vec4(1e38, gmin >= 1.0 ? 1e38 : -1e38, 0.0, 0.0) : vec4(uTint.rgb * f, f); return; }\n  }\n  vec4 dd = uCoarse >= 3 ? texelFetch(uCoarseM, ivec2(gl_FragCoord.xy - uVp.xy), 0) : vec4(0.0);\n  bool mk = dd.x < 0.0;\n  if (uCoarse >= 3 && (!mk || uCoarse == 3)) { ixSmooth = true; float d = !mk ? dd.x : dd.x == IX_D0 ? 0.0 : -dd.x; ixEdge = clamp(uEdgeW - d + 0.5, 0.0, 1.0); ixEdgeC = clamp(uEdgeCW - d + 0.5, 0.0, 1.0); ixFill = mk ? dd.y : clamp(dd.y + 0.5, 0.0, 1.0); }\n  else\n#endif\n'}  invWalk(w);
+${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (!ixSmooth) ixFill = max(ixFill, ixFillR); float d = ixSmooth ? ixDMin : ixDMinR; o = vec4(d > 0.0 ? -d : IX_D0, ixFill, 0.0, 0.0); } else o = vec4(ixDMin, ixDMax, 0.0, 0.0); return; }\n  if (uEdgeOnly == 1) { if (!ixSmooth) { ixEdge = ixEdgeR; ixEdgeC = ixEdgeCR; ixFill = max(ixFill, ixFillR); } float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the
   // pane's own pixel phase (uIxRepFc: this target's origin in the pane's framebuffer); in a region mask's pass
@@ -968,11 +1191,23 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * u
   ixTieOrder();
   float T = 1.0;
   vec3 C = vec3(0.0);
+#ifdef IX_SEC
+  // (a copy of a root's sector: each layer by its share, the colour's high byte, and that share's alpha A; the copies'
+  // A sum to the composite's, so the saturate blend adds them up exactly, InvPatterns.sectorShare)
+  float A = 0.0, mo = 0.0;
+  for (int i = 0; i < IX_B; i++) { if (i >= nb) break; mo += float(bCol[i] >> 24u) / 255.0; }
+  mo /= max(1.0, float(nb));
+#endif
   for (int i = 0; i < IX_B; i++) {
     if (i >= nb || T < 1.0 / 255.0) break;
     bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1.0 && !ixTailInf;
     float a = (farthest ? 1.0 : uAlpha) * bC[i] / U;
+#ifdef IX_SEC
+    float own = float(bCol[i] >> 24u) / 255.0;
+    C += T * a * own * ixUnpack(bCol[i]); A += T * a * own;
+#else
     C += T * a * ixUnpack(bCol[i]);
+#endif
     T *= 1.0 - a;
   }
   // behind the buffer: the covering candidates it did not keep (their exact transmittance ixTr, coloured with the
@@ -981,42 +1216,65 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 1) { float cc = ixEdgeC * u
     vec3 mc = vec3(0.0);
     for (int i = 0; i < IX_B; i++) { if (i >= nb) break; mc += ixUnpack(bCol[i]); }
     mc /= float(nb);
+#ifdef IX_SEC
+    mc *= mo; A += T * (1.0 - ixTr) * mo;
+    if (ixTailInf || uLastOpaque == 1) A += T * ixTr * mo;
+#endif
     C += T * (1.0 - ixTr) * mc; T *= ixTr;
     if (ixTailInf || uLastOpaque == 1) { C += T * mc; T = 0.0; }
   }
-${globe ? `  float a = U * (1.0 - T);
-  if (uOpaqueOnly == 1 && a < 1.0 - 0.5 / 255.0) discard;
+#ifdef IX_SEC
+  float cover = uIxSecOp >= 0 ? A : 1.0 - T;
+#else
+  float cover = 1.0 - T;
+#endif
+${globe ? `  float a = U * cover;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
-  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * (1.0 - T);
-  o = uStraight == 1 ? (a > 0.0 ? vec4(C / (1.0 - T), a) : vec4(0.0)) : vec4(U * C, a);`}
+  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * cover;
+  o = uStraight == 1 ? (a > 0.0 ? vec4(C / cover, a) : vec4(0.0)) : vec4(U * C, a);`}
 }
 `;
-  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha 1 where a layer covers the pixel,
-  // composited as the exact pass does: each layer at uA, the farthest opaque
+  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
+  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
+  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
+  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
+  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
   const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN; uniform float uA;
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
 out vec4 o;
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
+vec4 comp(ivec2 p, int n) {
   vec3 C = vec3(0.0);
   float T = 1.0;
   vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
   for (int j = 0; j < 8; j++) {
-    if (j >= uN || cur.a < 0.5) break;
-    vec4 nxt = j + 1 < uN ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
-    float a = nxt.a < 0.5 ? 1.0 : uA;
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
     C += T * a * cur.rgb;
     T *= 1.0 - a;
     cur = nxt;
   }
-  o = vec4(C, 1.0 - T);
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
+  vec4 b = comp(p, uM);
+  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;
-  // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane
+  // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
+  // kept layer drawn back, with uMixW > 0 mixed texel for texel with a second layer (uMix): 1 - uMixW of one, uMixW of the other
   const INV_UP_FS = `
-uniform sampler2D uHalf; uniform vec4 uVp; uniform vec2 uHalfSz;
+uniform sampler2D uHalf, uMix; uniform vec4 uVp; uniform vec2 uHalfSz; uniform float uMixW;
 out vec4 o;
-void main() { o = textureLod(uHalf, (gl_FragCoord.xy - uVp.xy) / uVp.zw * uHalfSz, 0.0); }
+void main() {
+  vec2 p = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uHalfSz;
+  o = textureLod(uHalf, p, 0.0);
+  if (uMixW > 0.0) o = mix(o, textureLod(uMix, p, 0.0), uMixW);
+}
 `;
 

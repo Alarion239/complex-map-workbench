@@ -14,7 +14,18 @@
 //         member's range level lies within 0.02 px of the -1 px ramp.
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
+//  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
+//         z^(1/n) branch k into exp's or sin's glide family, the members' range (the whole line) and start member for the
+//         bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart where
+//         float32 cannot place the apex member's half on its side of a whole number
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
+//  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs after a
+//         BLEND; a plan of other ops fails) at u = 0.5, 0.75 and 0.999, and at u = 5e-4, below Γ's zoom's t0, where the
+//         BLEND mixes the table's preimage at t0 with the pixel (#2901; the table's blend box its S), over a rectangle
+//         that covers the table's box: the recording
+//         program's leaves against Inverse.enumerate's at random points of the window, as the walk compares them (z
+//         and |dz/dw| (ixScale's √|det J|) within 2e-3 (1 + |·|), the same visited count; a point whose CPU leaf paths
+//         change within 2e-4 (1 + |w|) skipped)
 //  flip   12.1 (l): poly 1,0,0,0,-1,0 <-> 1,0,0,0,0,5, rational q 1,0 <-> 0,1, a Mobius map through degeneracy, at a constant
 //         forward key: the inverse key changes, the program drawn is the one of the current inverse key (its source
 //         is the current info's lib + walker), the forward uChain layout is unchanged, every frame draws (inverse when
@@ -237,7 +248,7 @@ void main() {
   vec2 f = gl_FragCoord.xy - uVp.xy - 0.5 * uVp.zw;
   vec2 w = uCenter + (f * uInvScale + uCenterLo);
   ixPixW = w; ixNrTexel = ivec2(gl_FragCoord.xy - uVp.xy);
-  ix0_roots(w, uInv[0].x);
+  ix0_roots(w, uInv[0].x, -1);
   vec2 q[${NB + (NB & 1)}];
   for (int m = 0; m < ${NB + (NB & 1)}; m++) q[m] = m < ${NB} && ix0_k[m < ${NB} ? m : 0] ? ix0_r[m < ${NB} ? m : 0] : vec2(3.0e38);
   o = vec4(q[0], q[1]);
@@ -246,7 +257,19 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
 #endif`).join('\n')}
 }
 `;
-  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP };
+  // the range of the op whose range kind is 4 (a root's sector) for each point's base (xy) and member step (zw): lo, hi
+  // and the start member, as ixRangeAdd answers them (its Lf is not read for kind 4)
+  const MAIN_SECTOR = `
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec4 t = texelFetch(uW, ivec2(c.x, 0), 0);
+  float lo = 1.0, hi = 0.0, hlo, hhi, ms = 0.0;
+  Lf L;
+  for (int j = 0; j < uIxRK.length(); j++) if (uIxRK[j] == 4) { ixRangeAdd(j, L, t.xy, t.zw, vec2(0.0), lo, hi, hlo, hhi, ms); break; }
+  o = vec4(lo, hi, ms, 0.0);
+}
+`;
+  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP }, EXTRA_SECTOR = { pre: PRE, main: MAIN_SECTOR };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // f() (a draw) until its program leaves 'pending', for up to WAIT_MS by the clock: Windows' software renderer
   // (WARP) can take longer for one program than 4000 tries 3 ms apart (12-16 s), which ended random cases 'gpu pending';
@@ -333,7 +356,11 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     let r;
     try { r = await untilCompiled(() => { const q = GLR.newtRoots(st); return q.state === 'drawn' ? 'drawn' : q.state === 'pending' ? 'pending' : q.state; }); } finally { gl.drawArrays = draw; }
     if (r !== 'drawn') return { error: r };
+    // (the roots pass writes every root of H_t = w: the CPU's op with the zoom's certificate off, Inverse.setCertOn, which
+    // otherwise keeps the continuing root alone where it holds; the certificate picks among the roots after the pass)
+    Inverse.setCertOn(false);
     const op = Inverse.homOps(built[0], o.hom).ops.find((q) => q.kind === 'NEWT'), Hh = built[0].hom(o.hom);
+    Inverse.setCertOn(true);
     const out = [];
     for (let j = 0; j < G; j++) {
       for (let i = 0; i < G; i++) {
@@ -357,15 +384,17 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     const data = new Float32Array(1024 * 2 * 4);
     o.pts.forEach((w, i) => { data[4 * i] = w[0]; data[4 * i + 1] = w[1]; data[4 * i + 2] = Math.fround(o.pix); });
     const st = { map: { mode: 0, a: 0, b: steps.length }, plan, prep, shape: o.shape, look: { alpha: o.alpha, alphaOwn: o.alpha }, extra: EXTRA_WALK };
-    // (the homotopy's functions, chainHom, come with the carried colour's program)
-    if (o.hom != null) { st.inv = GLChain.buildInverse(steps, planBuilt); st.extra = Object.assign({ carry: true }, EXTRA_WALK); st.view = { cx: 0, cy: 0, s: 1 }; st.dpr = 1; st.carry = { s: 0, T: 1, an: false }; }
+    // (the homotopy's functions, chainHom, come with the carried colour's program; o.closed: a glide whose ops are closed
+    // forms between affine maps (QUAD, RAT3, RAT4) needs none, and its walk is the plain one with the glide's program)
+    if (o.hom != null && o.closed) st.inv = GLChain.buildInverse(steps, planBuilt);
+    else if (o.hom != null) { st.inv = GLChain.buildInverse(steps, planBuilt); st.extra = Object.assign({ carry: true }, EXTRA_WALK); st.view = { cx: 0, cy: 0, s: 1 }; st.dpr = 1; st.carry = { s: 0, T: 1, an: false }; }
     if (o.members) return nrMembers(o, steps, built, planBuilt, plan, prep, st);
     const g = await gpuRun(st, data, NP, ROWS);
     if (g.error) return { error: g.error };
     const B = GLR.inverseB(o.alpha), K = Math.min(B, GLR.inverseK(o.alpha));
     return o.pts.map((w, i) => ({
       gpu: Array.from({ length: ROWS }, (_, r) => Array.from(g.out.subarray(4 * (r * NP + i), 4 * (r * NP + i) + 4))),
-      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
+      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, alpha: o.alpha, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
       rec: GLR.packShapes([o.shape], { debounce: false }).recs.get(o.shape.id),
     }));
   }
@@ -440,7 +469,8 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
       if (g.error) { gpuFailed(ch.name, g); continue; }
       R.programs.add(GLR.inverseInfo && GLR.inverseInfo.key);
       const px32 = Math.fround(pix);
-      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, paths: true });
+      // (at the walk's alpha: the early stops' front is the entries whose transmittance falls below half a level, #3496)
+      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, alpha, paths: true });
       for (let i = 0; i < NP; i++) {
         R.points++;
         const w = pts[i];
@@ -879,12 +909,15 @@ void main() {
     if (CL.illCond > ILL_MAX * CL.lines) { CL.failCount++; CL.fails.push({ illCond: CL.illCond, lines: CL.lines, bad: [`${CL.illCond} of ${CL.lines} lines left out as float32 cannot place them, more than ${ILL_MAX} of them`] }); }
     CL.kinds = kinds;
   }
+  // ---- a root's sector (range kind 4) against InvPatterns.sectorRange ----
+  if (opts.sector !== false) R.sector = await sectorTest();
   // ---- REGION_FS byte identity (SPEC 6.1) ----
   {
     const fx = window.__REGION_FS_FIXTURES || {};
     R.fs = { flat: GLR._src.REGION_FS(false) === fx.flat, sphere: GLR._src.REGION_FS(true) === fx.sphere };
   }
   // ---- 12.1 (l): program identity under eligibility flips ----
+  if (opts.rev !== false && GLSLTiers.keep('inverse', 'rev', 0)) R.rev = await revTest();
   if (opts.flip !== false) R.flip = await flipTest();
   // ---- the level tolerance and the gaps WARP produced on rand#172 (GitHub job 137195994579: powa alpha 0.008, cut 90, k 2) ----
   // each gap is inside the rule for its chain (cond 125), the plain rule would have rejected it (control), and a chain with no
@@ -942,6 +975,106 @@ void main() {
   R.done = true;
   return R;
 
+  // ---- Γ's glide frame by its series-reversion table (the rev section of the header) ----
+  // the sector section (the header's): for each case, a glide's plan (the chain's last step's homotopy at t) prepared on the
+  // whole plane, which gives its family the sector range; N bases per case
+  async function sectorTest() {
+    const WHOLE = { id: '__sv', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
+    const SR = { cases: 0, compared: 0, rounding: 0, failCount: 0, fails: [] };
+    const N = 1024, BIG = 1e29;
+    const inf = (x) => (Math.abs(x) >= BIG ? Math.sign(x) * Infinity : x);
+    const CASES = [[3, 0, 'exp', 0.5], [3, 1, 'exp', 0.5], [3, 2, 'exp', 0.5], [4, 1, 'exp', 1], [5, 2, 'exp', 0.25], [2, 0, 'sin', 0.5], [4, 3, 'exp', 1]];
+    for (const [n, k, fn, t] of CASES) {
+      const steps = [St('root', { n, cut: 180, k }), St(fn)], built = steps.map(Funcs.build), bh = built.slice();
+      bh[1] = Inverse.homBuilt(built[1], Inverse.homOps(built[1], t));
+      const plan = Inverse.planChain(steps, bh, 0, 2), win = { x0: -10, x1: 10, y0: -20 / 3, y1: 20 / 3 };
+      const prep = plan.ok ? Inverse.prepare(plan, { win, shape: WHOLE }) : null, j = prep ? prep.inner : -1, sp = prep && prep.rspec[j];
+      if (!sp || sp.kind !== 'sector') {
+        SR.failCount++; SR.fails.push({ chain: steps.map((x) => x.type).join('>'), n, k, t, bad: ['no sector range'] });
+        continue;
+      }
+      SR.cases++;
+      const F = plan.ops[j].fam, after = plan.ops.slice(j + 1), toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
+      // (the bases of random pixels of the pane, and of pixels by the log pole: exp's family input -1 or 0)
+      const pole = [C(-1, 0), C(0, 0)].find((v) => { const b = F.bases(v); return !b.length || !b.every(isF); });
+      const wp = pole ? after.reduce((u, o) => o.fwd(u), pole) : null, bases = [];
+      for (let i = 0; bases.length < N && i < 4 * N; i++) {
+        const near = wp && i % 8 === 0, r = Math.exp(rf(-12, -2));
+        const w = near ? C(wp.re + r * Math.cos(rf(0, 6.3)), wp.im + r * Math.sin(rf(0, 6.3))) : C(rf(win.x0, win.x1), rf(win.y0, win.y1));
+        const v = toV(w);
+        if (!isF(v)) continue;
+        for (const b of F.bases(v)) if (isF(b) && bases.length < N) bases.push(C(Math.fround(b.re), Math.fround(b.im)));
+      }
+      const p = C(Math.fround(F.p.re), Math.fround(F.p.im)), data = new Float32Array(1024 * 2 * 4);
+      bases.forEach((b, i) => data.set([b.re, b.im, p.re, p.im], 4 * i));
+      // (the chain at rest, and the glide's own inverse program, as the single case builds a glide's)
+      GLR.setChain(GLChain.build(steps, built));
+      const st = { map: { mode: 0, a: 0, b: 2 }, plan, prep, shape: WHOLE, look: { alpha: 1 }, extra: EXTRA_SECTOR };
+      if (t < 1) st.inv = GLChain.buildInverse(steps, bh);
+      GLR.packShapes([WHOLE], { debounce: false });
+      const g = await gpuRun(st, data, bases.length, 1);
+      if (g.error) { gpuFailed('sector', g, ' gpu '); break; }
+      // (the CPU's apex member's m, to tell float32's placement from a fault)
+      const y0Of = (b) => CX.add(CX.mul(sp.al, b), sp.be), dy = CX.mul(sp.al, p), dya = cabs(dy);
+      const near1 = (x) => Math.abs(x - Math.round(x)) <= 1e-4 * (1 + Math.abs(x));
+      for (let i = 0; i < bases.length; i++) {
+        const b = bases[i], c = InvPatterns.sectorRange(sp, b, p, 0), o = g.out.subarray(4 * i, 4 * i + 3);
+        const y0 = y0Of(b), ma = -(y0.re * dy.re + y0.im * dy.im) / (dya * dya), round = near1(ma + 0.5);
+        const emptyC = c.lo > c.hi, emptyG = o[0] > o[1];
+        const msC = emptyC ? null : Math.min(c.hi, Math.max(c.lo, c.ms));
+        const close = (a, x) => a === inf(x) || (round && Math.abs(a - inf(x)) <= 1);
+        const ok = emptyC === emptyG ? emptyC || (close(c.lo, o[0]) && close(c.hi, o[1]) && close(msC, o[2])) : round;
+        SR.compared++;
+        if (round) SR.rounding++;
+        if (!ok) { SR.failCount++; if (SR.fails.length < 12) SR.fails.push({ n, k, fn, t, base: [b.re, b.im], cpu: [c.lo, c.hi, msC], gpu: Array.from(o) }); }
+      }
+    }
+    return SR;
+  }
+  async function revTest() {
+    const RV = { points: 0, compared: 0, leaves: 0, skipped: 0, failCount: 0, fails: [], ops: [] };
+    const steps = [St('gamma')], built = steps.map(Funcs.build), b = built[0];
+    const S = { x0: -4, x1: 4, y0: -3, y1: 3 };
+    const tab = Reversion.build({ f: b.f, df: (z) => CX.mul(CX.gamma(z), CX.digamma(z)), fInto: CX.gammaInto, S, V: S, tol: 0.005, K: 10, poles: b.poles });
+    tab.blend = { box: S };
+    const shape = { id: 'rv', kind: 'rect', a: [-3.9, -2.9], b: [3.9, 2.9] }, win = { x0: -3, x1: 3, y0: -2, y1: 2 }, pix = 0.01, px32 = Math.fround(pix);
+    GLR.setChain(GLChain.build(steps, built));
+    GLR.packShapes([shape], { debounce: false });
+    for (const t of [0.5, 0.75, 0.999, 5e-4]) {
+      const planBuilt = [Inverse.homBuilt(b, Inverse.homOps(b, t, { revOf: (x) => (x === b ? tab : null) }))];
+      const plan = Inverse.planChain(steps, planBuilt), prep = plan.ok && Inverse.prepare(plan, { win, shape });
+      RV.ops.push(plan.ok ? plan.ops.map((o) => o.kind).join(',') : 'none: ' + plan.reason);
+      if (!prep || !prep.ok || RV.ops[RV.ops.length - 1] !== 'BLEND,AFF,REV,AFF') { RV.failCount++; RV.fails.push({ t, bad: ['no REV plan: ' + RV.ops[RV.ops.length - 1]] }); continue; }
+      const pts = Array.from({ length: NP }, () => C(Math.fround(rf(win.x0, win.x1)), Math.fround(rf(win.y0, win.y1))));
+      const data = new Float32Array(1024 * 2 * 4);
+      pts.forEach((w, i) => { data[4 * i] = w.re; data[4 * i + 1] = w.im; data[4 * i + 2] = px32; });
+      // (the glide's own program, GLChain.buildInverse with Γ's homotopy at u; a REV op needs no chainHom, so the walk's
+      // recording program draws it as it is)
+      const st = { map: { mode: 0, a: 0, b: steps.length }, plan, prep, shape, look: { alpha: 1, alphaOwn: 1 }, inv: GLChain.buildInverse(steps, planBuilt), extra: EXTRA_WALK };
+      const g = await gpuRun(st, data, NP, ROWS);
+      if (g.error) { gpuFailed(`rev u = ${t}`, g); continue; }
+      const B = GLR.inverseB(1), K = Math.min(B, GLR.inverseK(1)), cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, paths: true });
+      for (let i = 0; i < NP; i++) {
+        RV.points++;
+        const w = pts[i], cpu = cpuOf(w), d = 2e-4 * (1 + cabs(w)), sig = (r) => r.leaves.slice(0, 8).map((x) => x.path).join('|') + '#' + Math.min(r.visited, 9);
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => sig(cpuOf(C(w.re + d * dx, w.im + d * dy))) !== sig(cpu))) { RV.skipped++; continue; }
+        RV.compared++;
+        const o = g.out, at = (row) => [o[4 * (row * NP + i)], o[4 * (row * NP + i) + 1], o[4 * (row * NP + i) + 2], o[4 * (row * NP + i) + 3]];
+        const bad = [];
+        if (at(8)[0] !== cpu.visited) bad.push(`visited gpu ${at(8)[0]} cpu ${cpu.visited}`);
+        cpu.leaves.slice(0, 8).forEach((c, r) => {
+          RV.leaves++;
+          const q = at(r);
+          if (isF(c.z) && !(Math.hypot(q[0] - c.z.re, q[1] - c.z.im) <= 2e-3 * (1 + cabs(c.z)))) bad.push(`leaf ${r} z gpu ${q[0]},${q[1]} cpu ${c.z.re},${c.z.im} (${c.path})`);
+          // (its |dz/dw|, ixScale's √|det J|: a BLEND's (1 − s) I + s J below t0)
+          const sc = Math.sqrt(Math.abs(c.J[0] * c.J[3] - c.J[1] * c.J[2]));
+          if (isF(c.z) && Number.isFinite(sc) && !(Math.abs(q[3] - sc) <= 2e-3 * (1 + sc))) bad.push(`leaf ${r} |dz/dw| gpu ${q[3]} cpu ${sc} (${c.path})`);
+        });
+        if (bad.length) { RV.failCount++; if (RV.fails.length < 12) RV.fails.push({ t, w: [w.re, w.im], bad: bad.slice(0, 4) }); }
+      }
+    }
+    return RV;
+  }
   async function flipTest() {
     const out = { cases: [], ok: true };
     const disc = { id: 7, kind: 'disc', c: [0.3, 0.2], r: 0.9 };

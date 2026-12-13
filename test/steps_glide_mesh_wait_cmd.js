@@ -5,11 +5,16 @@
 // starts at once, so the frames read are those of the hold under the gate).
 // - Plane, plane z at rest (the reference): not the bare paper (its mean luminance under PAPER_LUM);
 // - plane, a scrub held at x = 0.05, 0.5 and 0.95 (__cmwSteps({ x })): the frame is plane z's at rest (at most HOLD_OFF
-//   of its pixels more than DIFF_TOL apart, held_frames' compare), its chrome is plane z's at rest (the rulers' pixels,
+//   of its pixels more than DIFF_TOL apart, held_frames' compare, with the corner notes either frame drew left out:
+//   the "Compiling…" note and the REPT cue, each its own box, notes(); a held frame's note stands clear of the glide's
+//   formula tile, which the rest frame does not show, so it lies elsewhere there, #2876), the notes left out are at most
+//   MASK_MAX of the canvas, and a frame changed outside them (a block of the held frame's middle) is not plane z's at
+//   rest (so the mask hides no picture: at x = 0.5); its chrome is plane z's at rest (the rulers' pixels,
 //   the scale in the left readout and the rulers' corner, chrome()), no colour plot is drawn at a partial opacity
 //   (GLR.drawColorPlot's alpha), and the thread stays where it was put;
 // - plane, a glide played (__cmwSteps({ go: 1 })) on the stepped clock (__cmwSteps({ clock })) for PLAY_FRAMES frames,
-//   longer than a glide: the thread is still on plane z, the frame and its chrome are plane z's at rest, and no frame
+//   longer than a glide: the thread is still on plane z, the frame (its corner notes left out, as above) and its chrome
+//   are plane z's at rest, and no frame
 //   drew a colour plot at a partial opacity;
 // - the links let go: the held glide arrives on w1, and a scrub at x = 0.5 is the carried meshes' (the glide record's
 //   path 'mesh'), with no colour plot under it;
@@ -34,8 +39,19 @@ const { grab, compare, DIFF_TOL } = eval(fs.readFileSync(path.join(DIR, '..', 'l
 // frame; PLAY_FRAMES: the frames a played glide is given, each two rAFs, so 2 PLAY_FRAMES CLOCK_MS ms of glide time, more
 // than a Normal glide's; HOLD_OFF: the share of a held frame's pixels that may be more than DIFF_TOL from the rest frame
 // (the rest frame's own redraws differ by none); PAPER_LUM: a frame's mean luminance under which it is not the bare
-// paper, about 253; NEUTRAL: the share of grey pixels, channels within 20 of each other, of a frame with no picture)
-const FRAMES = 6, CLOCK_MS = 16, PLAY_FRAMES = 120, HOLD_OFF = 0.005, PAPER_LUM = 245, NEUTRAL = 0.95;
+// paper, about 253; NEUTRAL: the share of grey pixels, channels within 20 of each other, of a frame with no picture;
+// NOTE_PAD: the CSS px a corner note's box is widened by, its pill's outline; MASK_MAX: the share of the canvas the notes
+// left out may cover; PROBE: the side of the block changed in the middle of a held frame, a share of the canvas's shorter side)
+// the corner notes canvasL's last frame drew ("Compiling…": __cmwCompileBox, when its t is that frame's; the REPT cue:
+// __cmwPaneStatus's cueBox), each its box widened by NOTE_PAD, as [x0, y0, x1, y1] in device px, for compare's skip
+const notes = () => ev(`(() => {
+  const st = __cmwPaneStatus('L'), cb = __cmwCompileBox(), cv = document.getElementById('canvasL'), k = cv.width / cv.getBoundingClientRect().width;
+  return [cb && st && cb.t === st.t ? cb : null, st && st.cueBox].filter(Boolean)
+    .map((b) => [Math.floor((b.x - ${NOTE_PAD}) * k), Math.floor((b.y - ${NOTE_PAD}) * k), Math.ceil((b.x + b.w + ${NOTE_PAD}) * k), Math.ceil((b.y + b.h + ${NOTE_PAD}) * k)]);
+})()`);
+// the share of canvasL the rectangles rs cover (their areas summed)
+const share = (rs) => ev(`(() => { const c = document.getElementById('canvasL'); return ${JSON.stringify(rs)}.reduce((a, r) => a + (r[2] - r[0]) * (r[3] - r[1]), 0) / (c.width * c.height); })()`);
+const FRAMES = 6, CLOCK_MS = 16, PLAY_FRAMES = 120, HOLD_OFF = 0.005, PAPER_LUM = 245, NEUTRAL = 0.95, NOTE_PAD = 1, MASK_MAX = 0.01, PROBE = 0.2;
 // (the cut glide's play: CUT_FRAMES frames on a CUT_CLOCK_MS clock, the same glide time in fewer frames, each a frame
 // of plane w1 at rest)
 const CUT_FRAMES = 30, CUT_CLOCK_MS = 64;
@@ -53,7 +69,8 @@ const sameChrome = (a, b) => !!a && !!b && !!a.rx && ['rx', 'ry', 'scale', 'corn
 const restOf = async (j) => {
   await ev(`__cmwSteps({ go: ${j}, now: true }); 1`);
   await frames(2);
-  return { grabbed: await grab('rest'), chrome: await chrome() };
+  const grabbed = await grab('rest');
+  return { grabbed, chrome: await chrome(), notes: grabbed ? await notes() : [] };
 };
 // the page opened on the chain with its programs held linking, the colour plots' opacities and the globes drawn
 // recorded (window.__plotAlphas, window.__spheres; not the no-value pass, drawColorPlot's noValue, which draws only the
@@ -72,14 +89,15 @@ const open = async (surf, steps, T = 0) => {
     return 1; })()`);
   // (the Play gate off: a glide pressed waits for nothing before it starts, so the frames read are those of the hold
   // under it, svLinkHold's, while the links are held)
-  await ev(`__cmwSet('morphPaths', false); __cmwSteps({ T: ${T}, scope: 'all', surf: '${surf}', gate: false }); 1`);
+  await ev(`__cmwSet('paths', false); __cmwSteps({ T: ${T}, scope: 'all', surf: '${surf}', gate: false }); 1`);
 };
 // the frames drawn with the thread at x, read: the opacities of their colour plots, the globes drawn, the thread, the
 // frame against the rest frame
 const at = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); window.__plotAlphas = []; window.__spheres = []; 1`);
   await frames(FRAMES, x);
-  const held = await grab(`held${x}`), d = held ? await compare(`held${x}`, 'rest') : null;
+  const held = await grab(`held${x}`), skip = held ? [...info['plane rest'].notes, ...await notes()] : [];
+  const d = held ? await compare(`held${x}`, 'rest', null, skip) : null;
   // (the globes drawn after each render asked ('|'): a frame that fades one globe over another draws two kinds, the
   // carried mesh's attempt and the other plane's plain globe; the renders of one frame draw one kind)
   const r = await ev(`(() => {
@@ -90,6 +108,7 @@ const at = async (x) => {
   })()`);
   // (null where no rest frame is kept on this page)
   r.vsRest = d && d.frac != null ? { off: +d.frac.toFixed(4), lum: d.lum.map((v) => +v.toFixed(1)) } : null;
+  r.notes = { skip, share: +(await share(skip)).toFixed(4) };
   r.chrome = await chrome();
   return r;
 };
@@ -110,7 +129,21 @@ info['plane rest'] = await restOf(0);
 }
 for (const x of [0.05, 0.5, 0.95]) {
   const r = info[`plane held x=${x}`] = await at(x);
-  ok(`plane, links held, a scrub at x = ${x}: the frame is plane z's at rest (at most ${100 * HOLD_OFF} % of pixels more than ${DIFF_TOL} apart)`, asRest(r), r);
+  ok(`plane, links held, a scrub at x = ${x}: the frame is plane z's at rest (at most ${100 * HOLD_OFF} % of pixels more than ${DIFF_TOL} apart, its corner notes left out)`, asRest(r), r);
+  ok(`plane, links held, a scrub at x = ${x}: the corner notes left out cover at most ${100 * MASK_MAX} % of the canvas`, r.notes.share <= MASK_MAX, r.notes);
+  if (x === 0.5) {
+    // (the held frame with a block of its middle changed, every channel turned over: outside the notes, it is not plane z's)
+    const probe = await ev(`(() => {
+      const c = document.getElementById('canvasL'), W = c.width, H = c.height, P = new Uint8ClampedArray(window.__heldPx['held0.5']), s = Math.round(${PROBE} * Math.min(W, H));
+      const b = [Math.round(W / 2 - s / 2), Math.round(H / 2 - s / 2), Math.round(W / 2 + s / 2), Math.round(H / 2 + s / 2)];
+      for (let y = b[1]; y < b[3]; y++) for (let x = b[0]; x < b[2]; x++) for (let k = 0; k < 3; k++) { const i = 4 * (y * W + x) + k; P[i] = 255 - P[i]; }
+      window.__heldPx.probe = P;
+      return { b, apart: ${JSON.stringify(r.notes.skip)}.every((r) => r[2] <= b[0] || r[0] >= b[2] || r[3] <= b[1] || r[1] >= b[3]) };
+    })()`);
+    const dp = await compare('probe', 'rest', null, r.notes.skip);
+    r.probe = Object.assign(probe, { off: dp && +dp.frac.toFixed(4) });
+    ok('plane, links held, a scrub at x = 0.5: the frame with a block of its middle changed (apart from the notes) is not plane z\'s at rest', probe.apart && !!dp && dp.frac > HOLD_OFF, r.probe);
+  }
   ok(`plane, links held, a scrub at x = ${x}: the rulers, the scale and the rulers' corner are plane z's at rest`, sameChrome(r.chrome, info['plane rest'].chrome), { held: r.chrome, rest: info['plane rest'].chrome });
   ok(`plane, links held, a scrub at x = ${x}: no colour plot at a partial opacity`, !partial(r), r);
   ok(`plane, links held, a scrub at x = ${x}: the thread stays at ${x}`, Math.abs(r.x - x) < 1e-9, r);
@@ -118,9 +151,11 @@ for (const x of [0.05, 0.5, 0.95]) {
 await ev(`__cmwSteps({ go: 0, now: true, clock: ${CLOCK_MS} }); window.__plotAlphas = []; __cmwSteps({ go: 1 }); 1`);
 await frames(PLAY_FRAMES);
 {
-  const held = await grab('played'), d = held ? await compare('played', 'rest') : null;
+  const held = await grab('played'), skip = held ? [...info['plane rest'].notes, ...await notes()] : [];
+  const d = held ? await compare('played', 'rest', null, skip) : null;
   const r = info['plane played, held'] = await ev(`(() => { const s = __cmwSteps(); return { x: s.x, anim: !!s.anim, alphas: [...new Set(window.__plotAlphas)].map((a) => +a.toFixed(3)) }; })()`);
   r.vsRest = d && { off: +d.frac.toFixed(4) };
+  r.notes = { skip, share: +(await share(skip)).toFixed(4) };
   r.chrome = await chrome();
   ok(`plane, links held, a glide played for ${PLAY_FRAMES} stepped frames: the thread is still on plane z`, r.x < 1e-6 && r.anim, r);
   ok('plane, links held, a glide played: the frame is plane z\'s at rest', asRest(r), r);

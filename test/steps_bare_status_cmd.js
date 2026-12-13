@@ -14,10 +14,11 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const names = exampleNames();
 const LINK_MS = 2500, READY_MS = 60000, WARM_MS = 120000, FRAME_MS = 120000, SECOND_SCRUB_AFTER_MS = 1200, HOLD_MS = 20000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const EX = 'Partial sums of the exponential', U1 = 0.5, U2 = 0.7;
 const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && typeof __cmwPaneStatus === "function" && !!window.GLR';
 const glideAt = (u) => `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })()`;
-const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const inj = await installLateLinks(send, LINK_MS);
 try {
   await view(1440, 900, false, false);
   logs(true);

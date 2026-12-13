@@ -65,25 +65,11 @@ check('clean junk v7', Views.clean({ main: 'land', L: 3, P: { surf: 'land' }, D:
   const o = mig({ rightMode: 'sphere', sphereMode: 'color', leftSphere: true, material: 'tiles', spherePlane: true, dc: 'grid' });
   check('legacy fields removed', Views.LEGACY.filter((k) => k in o), []);
 }
-// toLegacy -> migrate keeps the picture (the hooks' __cmwSet('rightMode', ...))
-for (const v of [V('xy'), V('xy', { L: sv('sphere') }), V('phase'), V('land', { D: false }), V('land'), V('phase', { P: sv('sphere', true) })]) for (const dc of ['enhanced', 'phase', 'grid']) {
-  const o = Object.assign(Views.toLegacy(v, dc), { dc });
-  Views.migrate(o);
-  check(`round trip ${JSON.stringify(v)} ${dc}`, { x: Views.xOf(o.view), main: o.view.main, dc: o.dc, landPlain: o.landPlain },
-    { x: Views.xOf(v), main: v.main, dc, landPlain: false });
-}
-{
-  const o = Object.assign(Views.toLegacy(V('land'), 'grid', true), { dc: 'grid' });
-  Views.migrate(o);
-  check('round trip landPlain', { view: o.view, dc: o.dc, landPlain: o.landPlain }, { view: V('land'), dc: 'grid', landPlain: true });
-}
 // xOf: X's picture in each view
 check('xOf xy', Views.xOf(V('xy', { L: sv('sphere', true) })), { surf: 'sphere', phase: false, eq: true });
 check('xOf phase', Views.xOf(V('phase', { P: sv('sphere') })), { surf: 'sphere', phase: true, eq: false });
 check('xOf land plaster', Views.xOf(V('land', { D: false })), { surf: 'land', phase: false, eq: false });
 // the merged pane: Phase and Landscape are one wide left pane; X → Y is split
 check('merged', [Views.merged(V('xy')), Views.merged(V('phase')), Views.merged(V('land'))], [null, 'L', 'L']);
-// the pane that shows the picture an old rightMode named (perf suite, layout-aware units)
-check('paneOf', ['image', 'color', '3d', 'sphere'].map((m) => Views.paneOf(m)).concat(Views.paneOf('sphere', 'color')), ['R', 'L', 'L', 'R', 'L']);
 console.log(fails ? `${fails} of ${n} FAILED` : `all ${n} passed`);
 process.exit(fails ? 1 : 0);

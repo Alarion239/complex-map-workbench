@@ -39,5 +39,18 @@ for (const [file, tool, args] of [['src/i18n_ru.js', 'tools/make_ru_table.py', [
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
+// No shipped value holds a zero-width or bidirectional-control character (U+200B..U+200F, U+2028..U+202E, U+2060..U+2064, U+FEFF): the
+// exported .tex puts a translation into the document, and pdfTeX's utf8 inputenc has no setup for them ("Unicode character (U+200B)
+// not set up for use with LaTeX"). Soft hyphen, no-break space and the thin and narrow spaces are set up, so they are allowed.
+{
+  const fs = require('fs'), vm = require('vm');
+  const NO_SETUP = /[\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]/;
+  for (const lang of ['ru', 'it']) {
+    let json = null;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, `src/i18n_${lang}.js`), 'utf8'), { I18N: { define: (l, j) => { json = j; } } });
+    const bad = Object.entries(JSON.parse(json)).filter(([k, v]) => NO_SETUP.test(typeof v === 'string' ? v : JSON.stringify(v))).map(([k]) => k);
+    ok(`${lang}: no value holds a character pdfTeX's utf8 cannot set up`, json !== null && !bad.length, bad.slice(0, 5).join(' | '));
+  }
+}
 console.log(`t_i18n_tables: ${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

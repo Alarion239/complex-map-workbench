@@ -1,5 +1,5 @@
 // The fixed waits of the browser suite test/sound_v152_cmd.js (#1214). Its waits for the page and for the audio are
-// condition-based (settled(), go()); what stays a fixed time is input pacing (the pointer's trace, a long press), a
+// condition-based (settled(), go()); what stays a fixed time is input pacing (the pointer's trace), a
 // latency the engine reports, and a window in which silence is the check. Each kept call site is listed below with its
 // count, so a new fixed sleep or setTimeout in the suite fails here until it is listed with its reason.
 //   node test/t_sound_v152_waits.js
@@ -10,7 +10,6 @@ const SUITE = path.join(__dirname, 'sound_v152_cmd.js');
 const ALLOWED = [
   { re: /sleep\(dt\)/, n: 1, why: 'the pointer glide: one step per frame of the trace' },
   { re: /sleep\(16\)/, n: 5, why: 'the pointer and touch traces: one 60 Hz step each' },
-  { re: /sleep\(650\)/, n: 1, why: 'a touch held past the phone long-press threshold' },
   { re: /confirmMs/, n: 1, why: "a slow finger's crossing sounds Sound.HT.HT.confirmMs after it (read from the engine)" },
   { re: /sleep\(300\)/, n: 2, why: 'the notes in flight after a lift or a stroke, read in 300 ms steps until none comes' },
   { re: /setTimeout\(r, 800\)/, n: 1, why: 'silence window: no note while the pointer rests' },

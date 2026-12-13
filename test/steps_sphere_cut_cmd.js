@@ -43,7 +43,7 @@ await seed(ns, {
 });
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && typeof __cmwSvGlobe === 'function'` });
-await ev(`__cmwSet('morphPaths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true, T: 1, bare: true }), 1`);
+await ev(`__cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true, T: 1, bare: true }), 1`);
 await quiet();
 R.rest = await isolated();
 ok('at rest on plane z the globe has no isolated pixels', R.rest <= MAX_ISOLATED, R.rest);

@@ -114,12 +114,6 @@
   "ru": "Обратная Жуковского",
   "note": "app.js: the card name of the inverse Joukowski step (short form of «Обратная к функции Жуковского»)."
  },
- "v15d.card_blaschke": {
-  "en": "Disk automorphism",
-  "ctx": "card",
-  "ru": "Автоморфизм круга",
-  "note": "app.js: the card name of the disk automorphism step."
- },
  "v15d.edit_selected": {
   "en": "Edit the selection",
   "ru": "Изменить выбранное",

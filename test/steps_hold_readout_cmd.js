@@ -13,10 +13,11 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const BASE = `http://localhost:${PORT}`;
 const names = exampleNames();
 // (z + 1/z)
-const POLE_EX = 'Cauchy: a regular part and a pole';
+const POLE_EX = 'Cauchy: one circle, three functions';
 // ms a link reads not complete; the motion's time (ms) each frame adds; the waits (ms) for a page and a motion; the frames
 // in a row the thread stays put that make a hold
 const SECOND_LINK_MS = 15000, PLAY_STEP_MS = 47, READY_MS = 60000, PLAY_MS = 180000, STILL_FRAMES = 3;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 // the place within which the scrubber calls the thread a plane, svReadout's (read from the app's source)
 const SV_REST_U = +(/const SV_REST_U = ([0-9.e-]+)/.exec(fs.readFileSync(path.join(DIR, '..', '..', 'src', 'app', '19-steps-view.js'), 'utf8')) || [])[1];
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
@@ -31,7 +32,7 @@ const said = (x, n) => {
 };
 await view(1280, 800, false);
 const loaded = 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR';
-const slow = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${SECOND_LINK_MS};\n` + fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8') });
+const slow = await installLateLinks(send, SECOND_LINK_MS);
 // a fresh page with z + 1/z, then z⁴ + z, Everywhere, sheets off
 const chain = async (ns) => {
   await go(`${BASE}/test.html?ns=${ns}${Date.now()}&lang=en&view=steps`);

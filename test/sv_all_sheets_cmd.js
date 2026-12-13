@@ -106,7 +106,7 @@ const lane = () => ev(`(() => { const l = document.querySelector('.tour-lane[dat
 const ix = await ev(`(() => { for (let i = 0; i < 60; i++) { try { __cmwExample(i); } catch (e) { return -1; } const l = document.querySelector('#examplesBtn .exlabel'); if (l && /Sheets of the logarithm/.test(l.textContent)) return i; } return -1; })()`);
 await ev(`__cmwExample(${ix})`); await settled({ floor: 600, until: `!!document.querySelector('.tour-lane[data-lane="example"]')` });
 const l0 = await lane();
-ok('the logarithm example: its line names Show all sheets', ix >= 0 && /Show all sheets in the Inspector/.test(l0 || ''), { ix, l0 });
+ok('the logarithm example: its line names Show all sheets', ix >= 0 && /then Show all sheets\./.test(l0 || ''), { ix, l0 });
 await ev(`document.querySelector('#svStrip .sv-fchip').click(); 1`); await quiet();
 ok('opening the Inspector leaves the line', !!(await lane()), null);
 await ev(`(() => { const b = document.querySelector('.sh-all'); if (b) b.click(); return !!b; })()`); await quiet();

@@ -71,6 +71,7 @@ const loadWait = [];
 // [#444] CMW_VENDOR=1: the page's CDN files (MathJax, the PDF library, the Google Fonts) from vendor/ (vendor.js), for a
 // machine with no route to the CDNs; a request it does not know goes on to the network. Off by default, and in CI.
 const VENDOR = process.env.CMW_VENDOR === '1' ? require(path.join(DIR, 'vendor.js')) : null;
+const { track } = require(path.join(DIR, 'added_scripts.js'));
 function vendorAnswer(p, sid) {
   // (H.holdSheet: the Google Fonts stylesheet request, vendored or not, goes on after HOLD.ms)
   if (HOLD.ms && /^https:\/\/fonts\.googleapis\.com\//.test(p.request.url)) { setTimeout(() => answerNow(p, sid), HOLD.ms); return; }
@@ -227,7 +228,8 @@ H.nav = async (url) => {
   return Object.assign(started, { loaded });
 };
 // [#504] H.settled(o): wait until the page is quiet, instead of a fixed sleep: after o.floor ms (default 0), until two
-// animation frames find the document loaded, neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement (__cmwPaneStatus; not
+// animation frames find the document loaded, neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
+// last carried frame into the plane's (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
 // o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not,
@@ -248,7 +250,7 @@ H.settled = async (o = {}) => {
       const busy = [];
       if (!only) {
       if (document.readyState !== 'complete') busy.push('loading');
-      if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : ' pending')); }
+      if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining || st.fading)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : st.fading ? ' fading' : ' pending')); }
       const an = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
       if (an.length) busy.push(an.length + ' animation(s)');
       }
@@ -291,7 +293,8 @@ H.reloaded = async (old, readyExpr = 'true', { limitMs = RELOAD_LIMIT_MS } = {})
   }
 };
 // After a chain was loaded (__cmwExample, a link, a state), the steps view adopts the chain's own view (scope, colour plane,
-// surface) at the left pane's next render: a view set before that render is overwritten. adopted() waits, with no sleep,
+// surface) at the left pane's next render; a choice made between the load and that render is held and kept (#2892, #2919), one made
+// before the load gives way. adopted() waits, with no sleep,
 // until that has happened (__cmwSteps().adopted; polled, the page renders on its own) and throws "the chain was not adopted" if it has not by `max` ms.
 H.ADOPT_MAX_MS = 60000;
 H.adopted = async (max = H.ADOPT_MAX_MS) => {
@@ -335,6 +338,14 @@ H.clickSel = async (sel) => {
   if (!r || r.__exc) return 'nosel ' + sel;
   await H.click(r[0], r[1]); return r;
 };
+// center(css, o): the centre [x, y] of the first element css matches, in viewport pixels; null where it is absent or has no client
+// rects (not laid out). o.min: also null where it is narrower or shorter than that many pixels; o.shown: the first match that is laid
+// out and has an offsetParent (a selector that matches hidden copies as well, the tour's).
+H.center = (sel, o = {}) => H.ev(`(() => { const q = ${JSON.stringify(sel)}, m = ${JSON.stringify(o.min || 0)}; const e = ${o.shown ? '[...document.querySelectorAll(q)].find((x) => x.getClientRects().length && x.offsetParent !== null)' : 'document.querySelector(q)'}; if (!e${o.shown ? '' : ' || !e.getClientRects().length'}) return null; const b = e.getBoundingClientRect(); if (m && (b.width < m || b.height < m)) return null; return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+// clickId(id): clicks the element with that id; false where there is none, true after the click.
+H.clickId = (id) => H.ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return false; b.click(); return true; })()`);
+// toggleId(id): clicks the checkbox or switch with that id; null where there is none, else its checked state after the click.
+H.toggleId = (id) => H.ev(`(() => { const b = document.getElementById(${JSON.stringify(id)}); if (!b) return null; b.click(); return b.checked; })()`);
 // choose(css, value): the steps view's choice button (Speed, Order) set the way a user sets it: its menu opened, the item for
 // value picked (a menu a touch raised is deaf to a click for a moment, so the pick is tried again until the button holds value).
 // Returns whether it does.
@@ -444,10 +455,32 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
       const body = fs.readFileSync(path.join(Q, f), 'utf8');
       let out;
       FAULTS.length = 0; FAULT.gone = 0;
+      // (the scripts this file adds to its pages are removed when it ends: added_scripts.js; HF is H with that send, the same names)
+      const added = track(H.send), HF = Object.assign({}, H, { send: added.send });
       try {
+        const argHead = (a) => { try { return JSON.stringify(a).slice(0, 110); } catch (e) { return '(not JSON)'; } };
+        let HW = HF, prof = null, t0 = 0;
+        if (process.env.CMW_PROF_FILE) {
+          // (CMW_PROF_FILE: where a suite's time goes. Each kit call is timed by name, the outermost only, so a call a call makes is not counted
+          // twice; a line of JSON per command file is appended to that file: file (the daemon's number for it in this run), the wall time, {name: [calls, ms]} and __slow, the calls over 1.5 s)
+          prof = {}; let depth = 0; t0 = Date.now(); HW = {};
+          for (const [k, v] of Object.entries(HF)) {
+            if (typeof v !== 'function') { HW[k] = v; continue; }
+            HW[k] = (...a) => {
+              const outer = depth === 0, t = Date.now(); depth++;
+              const done = () => { depth--; if (outer) { const ms = Date.now() - t, r = prof[k] || (prof[k] = [0, 0]); r[0]++; r[1] += ms; if (ms > 1500) (prof.__slow || (prof.__slow = [])).push([ms, k, argHead(a)]); } };
+              let res;
+              try { res = v(...a); } catch (e) { done(); throw e; }
+              if (res && typeof res.then === 'function') return res.then((x) => { done(); return x; }, (e) => { done(); throw e; });
+              done(); return res;
+            };
+          }
+        }
         const fn = new (Object.getPrototypeOf(async function () {}).constructor)(...Object.keys(H), body);
-        out = await fn(...Object.values(H));
+        out = await fn(...Object.values(HW));
+        if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
+      await added.end();
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
       writeWhole(path.join(Q, f.replace('.js', '.out')), JSON.stringify(out, null, 1));

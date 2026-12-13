@@ -101,14 +101,14 @@ ok('⋯ → Write by zeros and poles', await chipMenu(1, 'Write by zeros and pol
 await settled({ until: `__cmwP().steps[0].type === 'zp'` });
 ok('Write by zeros and poles keeps the repeat and F (degree 8)', (await chain()) === 'zp[3/1]' && (await fDeg()) === 8, [await chain(), await fDeg()]);
 
-// an example keeps its steps' repeats: Newton's method is its map twenty times
+// an example keeps its steps' repeats: Newton's method is its map three times
 const exAt = (name) => ev(`(() => { for (let i = 0; i < 60; i++) { try { __cmwExample(i); } catch (e) { return -1; } const l = document.querySelector('#examplesBtn .exlabel'); if (l && l.textContent.includes(${JSON.stringify(name)})) return i; } return -2; })()`);
 info.newton = await exAt('Newton');
 await settled({ max: 20000, until: `__cmwP().steps.length === 1 && !!__cmwP().steps[0].repeat` });
-ok('the Newton example: one step, repeated twenty times, ×20 on its chip', (await chain()) === 'custom[20/1]' && (await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-rep').textContent`)) === '×20', [info.newton, await chain()]);
-info.julia = await exAt('z² + i');
+ok('the Newton example: one step, repeated three times, ×3 on its chip', (await chain()) === 'custom[3/1]' && (await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-rep').textContent`)) === '×3', [info.newton, await chain()]);
+info.julia = await exAt('rabbit');
 await settled({ max: 20000, until: `__cmwP().steps.length === 2` });
-ok('the z² + i example draws its escape-time curve', (await chain()) === 'pown,add' && (await ev(`__cmwP().shapes.map((s) => s.kind).join()`)) === 'fcurve', [info.julia, await chain()]);
+ok('the rabbit example is z² then + c: two steps, a formula region of the escape-time test', (await chain()) === 'pown,add' && (await ev(`__cmwP().shapes.map((s) => s.kind).join()`)) === 'formula', [info.julia, await chain(), await ev(`__cmwP().shapes.map((s) => s.kind).join()`)]);
 
 // N bound to a shared number
 await open({ params: [{ name: 'k', value: 3, min: 1, max: 10, step: 1 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '0.2+0.1i' }, on: true, repeat: { n: 2, len: 2 } }] });

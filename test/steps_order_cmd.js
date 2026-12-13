@@ -1,5 +1,5 @@
 // The steps view's glide order: Step by step or All at once, beside Loop (behind ?view=steps):
-// - the strip holds the order select between the speed and Loop, with the two names; the state is S.homAll, kept in a saved page;
+// - the strip holds the order select between the speed and Loop, with the two names; the state is S.sv.all, kept in a saved page;
 // - with All at once, a click on a plane that is not the next, and ▶, cross the planes as one homotopy (a span of the glide),
 //   the planes between dimmed on the thread and still planes to click; a plane at a time (← →, the next plane's click) stays
 //   plane by plane, and an arrival ends the span;
@@ -126,7 +126,7 @@ ok('… and it arrives on that plane', (await S()).x === 3, await S());
 // a saved page keeps the order
 await reopen(ns);
 const kept = await ev(`({ homAll: __cmwSteps().homAll, value: document.querySelector('#svStrip .sv-order').value })`);
-ok('a saved page keeps All at once (S.homAll)', kept.homAll === true && kept.value === 'all', kept);
+ok('a saved page keeps All at once (S.sv.all)', kept.homAll === true && kept.value === 'all', kept);
 // off: one step; a d/dz
 await open(base([step('exp')]), ns + 'a');
 const one = await ev(`(() => { const e = document.querySelector('#svStrip .sv-order'); return { disabled: e.getAttribute('aria-disabled') === 'true', tip: e.dataset.tip }; })()`);

@@ -69,7 +69,7 @@ ok('the program key is unchanged (the value is a uniform)', key1 && (await glKey
 ok('step 2 follows: conj(1 - i) (z + 1 - i) at 0 is 2', near(await stage(2, 0, 0), [2, 0]), await stage(2, 0, 0));
 ok('typing the value is one undo step', s.hi === hi0 + 1, { hi: s.hi, was: hi0 });
 await settle(600);
-// (the image of the chain, which the classic view shows as Y, is the last plane of the steps view)
+// (the image of the chain is the steps view's last plane)
 const lastPlaneFrame = async () => {
   await ev(`__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true })`); await settled({ until: '!__cmwSteps().moving' });
   return ev(`__cmwRenderOff('L', 320, 240, 1)`);

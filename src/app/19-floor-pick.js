@@ -22,7 +22,7 @@
   let floorPick = null;                // the lit twins: {sig, k, T, z0, w, zs: [{z, mult}], more}
   // whether the Pick tool picks here: the steps view's flat plane or the Stack (19-stack-pick.js), with the target's plane
   // past it, or the Landscape's sheets on a plane past their source plane (19-land-pick.js)
-  const pickAvail = () => !!(SV.on && (((lFlat() || stackOn()) && svT() > leftStage()) || landPickOn()));
+  const pickAvail = () => !!(((lFlat() || stackOn()) && svT() > leftStage()) || landPickOn());
   const pickSig = () => `${leftStage()}|${svT()}|${chainSig[nSteps()]}`;
   // the preimages of w on plane k over plane T: {w, zs: [{z, mult}], more} (more: the search may have missed some); exact
   // where the steps have finitely many inverse branches, else a search of the view of at most ms; null where w is not

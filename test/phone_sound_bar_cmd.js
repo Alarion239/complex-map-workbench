@@ -1,13 +1,14 @@
-// The Sound control on a landscape phone 768 to 1023 px wide: 900 × 400 with touch (:root.ph.ph-land), in the steps view and the classic one,
+// The Sound control on a landscape phone 768 to 1023 px wide: 900 × 400 with touch (:root.ph.ph-land),
 // in English, Russian and Italian. While sound is on the bar's own button stands in for the menu's (hidden) #soundBtn:
 //  - sound on: #soundPh is in the bar, a button in Chrome's accessibility tree named «Sound» («Звук», «Suono») with pressed true, a 44 px target
 //    inside the bar and under no other element, ⋯ where it was with the sound off; a touch on it turns the sound off
 //    (aria-pressed false, the button goes), and so does Enter on it focused, which leaves the focus on ⋯;
 //  - sound off: the bar has no Sound button (control), and ⋯ opens the sheet whose Sound switch is in the tree with the same name, checked false;
 //    (then the sound is turned on with Sound.set).
-// Below 768 px (controls: 360 × 640 portrait and 740 × 360 landscape, both views): with the sound on the bar has no Sound
+// Below 768 px (controls: 360 × 640 portrait and 740 × 360 landscape): with the sound on the bar has no Sound
 // button; its control there is the ⋯ sheet's switch.
-// (The steps view is the page's default (?view=steps); ?view=classic is the other. Sound.set turns the sound over with no audio.) A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// (standards-ok: the steps view only, #998: its rows are the ones that follow. Sound.set turns the sound over with no audio.) A
+// command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
 const fails = [], info = {};
@@ -20,12 +21,12 @@ const boxOf = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stri
 const touch = async (x, y) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(TAP_MS); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
 const tapSel = async (sel) => { const b = await boxOf(sel); if (!b) return false; await touch(b.l + b.w / 2, b.t + b.h / 2); return true; };
 const snd = (on) => ev(`Sound.set({ on: ${on} }), 1`);
-for (const v of ['steps', 'classic']) for (const [lang, label] of Object.entries(NAMES)) {
-  const tag = `${lang} ${v}`;
+for (const [lang, label] of Object.entries(NAMES)) {
+  const tag = lang;
   await view(VIEW_W, VIEW_H, false, true);
-  const ns = 'psb' + v + lang + (Date.now() % 1000000);
+  const ns = 'psb' + lang + (Date.now() % 1000000);
   await load(ns, {});
-  await go(`${U}?ns=${ns}&lang=${lang}&view=${v}`);
+  await go(`${U}?ns=${ns}&lang=${lang}&view=steps`);
   await settled({ max: WAIT_MS, until: `typeof Sound === 'object' && !!window.Phone && Phone.isOn() && !!document.getElementById('soundPh')` });
   ok(`${tag}: it is a landscape phone`, await ev(`document.documentElement.classList.contains('ph-land')`), null);
   // ---- sound off: no Sound button in the bar (control); the sheet's switch is the control
@@ -66,12 +67,12 @@ for (const v of ['steps', 'classic']) for (const [lang, label] of Object.entries
   }
 }
 // ---- below 768 px (controls): the bar is ⋯ alone, with the sound on too, in portrait and in landscape
-for (const [w, h] of SMALL) for (const v of ['steps', 'classic']) {
-  const tag = `${w}×${h} ${v}`;
+for (const [w, h] of SMALL) {
+  const tag = `${w}×${h}`;
   await view(w, h, false, true);
-  const ns = 'psbs' + v + w + (Date.now() % 1000000);
+  const ns = 'psbs' + w + (Date.now() % 1000000);
   await load(ns, {});
-  await go(`${U}?ns=${ns}&lang=en&view=${v}`);
+  await go(`${U}?ns=${ns}&lang=en&view=steps`);
   await settled({ max: WAIT_MS, until: `typeof Sound === 'object' && !!window.Phone && Phone.isOn() && !!document.getElementById('soundPh')` });
   await snd(true);
   await settled({ max: SET_MS, panes: false, until: `document.getElementById('soundPh').hidden === false` });

@@ -320,24 +320,22 @@
     if (o && goodWin(o)) {
       const ow = o.x1 - o.x0, nw = nb.x1 - nb.x0;
       const shift = Math.max(Math.abs((nb.x0 + nb.x1 - o.x0 - o.x1) / 2), Math.abs((nb.y0 + nb.y1 - o.y0 - o.y1) / 2));
-      if (!(nw / ow > 1.35 || ow / nw > 1.35 || shift > 0.3 * Math.min(ow, nw))) return;
+      if (!(nw / ow > WIN_RETAKE_ZOOM || ow / nw > WIN_RETAKE_ZOOM || shift > WIN_RETAKE_SHIFT * Math.min(ow, nw))) return;
     }
     stageWins.set(k, nb);
   }
   // the focused map at t = end, on the left plane (a focused d/dz step's stage is a map of z)
   const endMap = () => (S.focus === 0 ? { mode: 0, a: 0, b: nSteps() } : focusDeriv() ? { mode: 0, a: 0, b: S.focus } : { mode: 0, a: S.focus - 1, b: S.focus });
-  // what the right plane plots over the left plane (Phase, Landscape, the phase sphere): the focused map, or, while
-  // the deformation transport is open, its homotopy at t
-  // (the steps view colours the shown plane from the colour plane: the map into it, 19)
-  const focusMap = () => (SV.on ? svMap() : endMap());
+  // the map the shown plane is coloured from: the map into the colour plane (19)
+  const focusMap = () => svMap();
   // the map the Cauchy style is drawn of: the whole chain, whichever plane the steps view's thread is parked at (cauchyF is the same map as a function)
-  const cauchyMap = () => (SV.on ? endMap() : focusMap());
+  const cauchyMap = () => endMap();
   // The deformation transport, for the renderer: null when closed. map/F: H_t as a map of the left plane (the plot
   // of Phase, Landscape and the phase sphere; map.base names that plane's stage when it is not the z-plane);
   // imageMap/imageF: H_t of the shapes' z-plane (Image, the regions sphere).
   // (the arithmetic is src/homrange.ts; these keep their names)
   const HR = HomRange.make({ n: () => S.steps.length, stepFn, isDeriv, stepActive, stageF, rangeF, built: () => built, C, sig: () => chainSig[nSteps()] + '|' + S.steps.map((st) => st.uid || '').join(',') });
-  // the bracket a…b (S.homRange) in its normal form, or null (absent, focus k, or no step outside it)
+  // the bracket a…b (S.sv.range) in its normal form, or null (absent, focus k, or no step outside it)
   const homRangeOk = () => HR.resolve(S);
   const rangeKey = () => { const r = homRangeOk(); return r ? `${r.a}-${r.b}` : ''; };
   // the bracket's pre and post: the active steps before a and after b (at focus 0 with a bracket)
@@ -353,7 +351,7 @@
   const morphOn = () => morph.open && morphRange().steps.length > 0;
   // the step glide's chain position, which the frame loop copies into morph.T while it owns T (glideStep, 09)
   const glide = HomRange.glider();
-  // All at once (S.homAll): H_t = h_{n,t} o ... o h_{1,t} with one t in [0, 1] for every step (map mode 3); offered
+  // All at once (S.sv.all): H_t = h_{n,t} o ... o h_{1,t} with one t in [0, 1] for every step (map mode 3); offered
   // for two or more steps without a d/dz (a d/dz is an operator on the chain, not a map with a homotopy of its own).
   // morphLen: the end of the transport's time, m steps one after another, or 1.
   const allAtOnce = () => { const R = morphRange(); return HR.allAtOnce(S, R); };
@@ -390,7 +388,7 @@
   // at t = 0 as for a new focus (the play state is kept); saved unless a preview (a drag's snaps); not an undo step
   function setHomRange(r, opt = {}) {
     const before = rangeKey();
-    if (r && Number.isInteger(r.a) && Number.isInteger(r.b)) { const nr = HR.normal(r.a, r.b); if (nr) HR.write(S, nr); else deleteOpt('homRange'); } else deleteOpt('homRange');
+    if (r && Number.isInteger(r.a) && Number.isInteger(r.b)) { const nr = HR.normal(r.a, r.b); if (nr) HR.write(S, nr); else setDeform('range', null); } else setDeform('range', null);
     const after = rangeKey();
     if (before !== after || opt.force) {
       morph.T = 0; morph.seg = null; morph.u = 0;
@@ -427,7 +425,7 @@
     const lk = leftStage();
     const needs = (map, role, kind) => (s) => pathOf(s, map, role, kind, { status: true }).path === 'forward';
     if (lk > 0) out.push({ role: 'L', F: stageF(lk), key: 'S' + chainSig[lk], need: needs(stageMap(lk), 'L', lGlobe() ? 'globe' : 'flat') });
-    if (svFixWant && SV.on) out.push(svFixWant);
+    if (svFixWant) out.push(svFixWant);
     return out;
   }
   const yieldNow = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -442,12 +440,12 @@
   // fix-ups never compete with motion: a homotopy, a view or camera tween, a drag, or the steps view's
   // glide, scrub or play (svGliding: the left pane's plane follows the thread, and a fix-up of the plane it passes
   // would run its slices between the scrub's frames)
-  const fixBusy = () => !!(tweens.length || camTweens.length || drag || (SV.on && svGliding()));
+  const fixBusy = () => !!(tweens.length || camTweens.length || drag || svGliding());
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
-  async function computeFix(mesh, F, token) {
-    const g = fixGen(mesh, F, { ms: FIX_SLICE });
+  async function computeFix(mesh, F, token, keepFailed, tol = null) {
+    const g = fixGen(mesh, F, { ms: FIX_SLICE }, keepFailed, tol);
     for (;;) {
       const st = g.next();
       if (st.done) return st.value;
@@ -460,9 +458,16 @@
     }
   }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
-  // last resumed, and returns {flags, extra}. Two drivers: computeFix (the idle job above) and liveFix (the shape
-  // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag).
-  function* fixGen(mesh, F, slice) {
+  // last resumed, and returns {flags, extra, trouble, keepFailed}. Two drivers: computeFix (the idle job above) and liveFix (the shape
+  // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
+  // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
+  // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
+  // each piece's edges by about that much; tolCell below)
+  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
+    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
+    // (an image within the box widened by its own size each way)
+    const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
+    const inView = (xa, ya, xb, yb, xc, yc) => !vb || (Math.max(xa, xb, xc) >= vb.x0 && Math.min(xa, xb, xc) <= vb.x1 && Math.max(ya, yb, yc) >= vb.y0 && Math.min(ya, yb, yc) <= vb.y1);
     const SRC = mesh.src, T = mesh.tri, nv = SRC.length / 2, nt = T.length / 3;
     const W = new Float64Array(nv * 2);
     let t0 = performance.now();
@@ -477,7 +482,7 @@
     const ok = (x, y) => Math.abs(x) < LIM && Math.abs(y) < LIM;
     const flags = new Float32Array(nt);
     const extra = [];
-    let budget = 200000;
+    let budget = 200000, tolBudget = SV_FIX_BUDGET;
     const maxDepth = 5;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
     // midpoint test at depth 5 (view-independent: the mesh and the map only)
@@ -499,7 +504,11 @@
             continue;
           }
         }
-        if (depth >= maxDepth || budget <= 0) { trouble = true; continue; }
+        // (a piece still failing at the last depth, or with the budget spent, is left out, the shape marked as trouble: the triangle
+        // it came from is skipped and the area stays bare, which the strips along a cut's lips cover where there are any; with
+        // keepFailed, where none are drawn, it is kept as it is, a coarse piece, as the cell was, so that the cut's image and
+        // the branch point's are covered: #3059)
+        if (depth >= maxDepth || budget <= 0) { trouble = true; if (keepFailed) extra.push(ax, ay, bx, by, cx, cy); continue; }
         const abx = (ax + bx) / 2, aby = (ay + by) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, cax = (cx + ax) / 2, cay = (cy + ay) / 2;
         const wab = F(C(abx, aby)), wbc = F(C(bcx, bcy)), wca = F(C(cax, cay));
         budget -= 3;
@@ -511,9 +520,112 @@
         if (due()) { yield; t0 = performance.now(); }
       }
     }
-    for (let t = 0; t < nt; t++) {
+    // The view's tolerance (tolV), without cracks: a cell whose edges' or centroid's images stray more than tol from
+    // their chords' is cut in four at its edges' midpoints, the points a neighbour left whole draws there too (its L 2
+    // template's, mapped on the GPU), and below that an edge is split at its midpoint while the midpoint's image strays
+    // more than tol from its chord's, decided once per edge (mids, keyed by its ends), so the two pieces that share an
+    // edge split it alike and no crack opens between them; a piece of a mesh edge is split only when every cell on it is
+    // refined (the cells refined are decided first, then cut). A piece with all three edges split is cut in four, with one or two
+    // in two or three (the split edges' midpoints joined to the opposite corner, or to each other and a corner); with
+    // none, it is fanned from its centroid in three while the centroid's image strays more than tol. A piece made at
+    // depth d splits new edges while d < SV_FIX_DEPTH (a piece must still follow an edge split before). A point is [x, y,
+    // w, id, E]: its source, its image, its number (a mesh vertex's index, then one past the last for each midpoint and
+    // centroid) and the mesh edge it was made on (ekey), -1 for a vertex or a point inside a cell
+    const mids = new Map();
+    let nid = nv;
+    const ekey = (i, j) => (i < j ? i * 67108864 + j : j * 67108864 + i);
+    // (how far image w strays from the mean of the points' images)
+    const strays = (w, ...pts) => Math.hypot(w.re - pts.reduce((a, x) => a + x[2].re, 0) / pts.length, w.im - pts.reduce((a, x) => a + x[2].im, 0) / pts.length);
+    // (the cells refined, decided before any is cut: inR; cellsOf, a mesh edge's cells, by ekey)
+    const inR = new Uint8Array(nt), cellsOf = new Map();
+    // (whether point p lies on the mesh's edge E: a midpoint made on it, or one of its ends)
+    const onE = (p, E) => p[4] === E || (p[3] < nv && (p[3] === Math.floor(E / 67108864) || p[3] === E % 67108864));
+    const midOf = (p, q, lim) => {
+      const key = ekey(p[3], q[3]);
+      if (mids.has(key)) return mids.get(key);
+      // (a piece of a mesh edge is split only when every cell on that edge is refined: a cell left whole draws it straight)
+      const E = p[4] >= 0 && onE(q, p[4]) ? p[4] : q[4] >= 0 && onE(p, q[4]) ? q[4] : -1;
+      let m = null;
+      if (lim > 0 && tolBudget > 0 && (E < 0 || cellsOf.get(E).every((t) => inR[t]))) {
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
+        tolBudget--;
+        if (ok(w.re, w.im) && strays(w, p, q) > tol) m = [mx, my, w, nid++, E];
+      }
+      mids.set(key, m);
+      return m;
+    };
+    // (a cell's own edge p q: its midpoint, null without a finite image, and whether that strays more than tol; kept in
+    // mids0, as both cells on it ask)
+    const mids0 = new Map();
+    const edge0 = (p, q) => {
+      const key = ekey(p[3], q[3]);
+      let e = mids0.get(key);
+      if (!e) {
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, w = F(C(mx, my));
+        tolBudget--;
+        const fin = ok(w.re, w.im);
+        const dev = fin ? strays(w, p, q) : Infinity;
+        e = { m: fin ? [mx, my, w, nid++, key] : null, far: dev > tol, near: fin && nearView(w) };
+        mids0.set(key, e);
+      }
+      return e;
+    };
+    const rot = (a, k) => [a[k % 3], a[(k + 1) % 3], a[(k + 2) % 3]];
+    // (whether cell P, Q, R is refined: one of its edges' midpoints, or its centroid (image wm), strays more than tol,
+    // and each edge's midpoint's image lies within the view's box widened by its own size each way: a cell bent near a
+    // pole, whose edge maps far off, is left as it is, else its pieces would reach across the view)
+    const tolNeed = (P, Q, R, wm) => {
+      const e = [edge0(P, Q), edge0(Q, R), edge0(R, P)];
+      const far = ok(wm.re, wm.im) && strays(wm, P, Q, R) > tol;
+      return (far || e.some((x) => x.far)) && e.every((x) => x.m && x.near);
+    };
+    // (refined cell P, Q, R's pieces into extra)
+    const tstack = [];
+    function* tolCell(P, Q, R) {
+      tstack.length = 0;
+      tstack.push([P, Q, R, 0, null]);
+      while (tstack.length) {
+        const [p, q, r, d, w0] = tstack.pop(), lim = SV_FIX_DEPTH - d;
+        if (d === 0) {
+          // (the cell itself: cut in four at its edges' midpoints, where a neighbour left whole has them too (its L 2
+          // template's))
+          const e = [edge0(p, q).m, edge0(q, r).m, edge0(r, p).m];
+          tstack.push([p, e[0], e[2], 1, null], [e[0], q, e[1], 1, null], [e[2], e[1], r, 1, null], [e[0], e[1], e[2], 1, null]);
+          continue;
+        }
+        let v = [p, q, r], m = [midOf(p, q, lim), midOf(q, r, lim), midOf(r, p, lim)];
+        const n = (m[0] ? 1 : 0) + (m[1] ? 1 : 0) + (m[2] ? 1 : 0);
+        if (n === 0) {
+          const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
+          let w = w0, far = false;
+          if (lim > 0 && tolBudget > 0) {
+            if (!w) { w = F(C(cx, cy)); tolBudget--; }
+            far = ok(w.re, w.im) && strays(w, p, q, r) > tol;
+          }
+          if (!far) { extra.push(p[0], p[1], q[0], q[1], r[0], r[1]); continue; }
+          const c = [cx, cy, w, nid++];
+          tstack.push([c, p, q, d + 1, null], [c, q, r, d + 1, null], [c, r, p, d + 1, null]);
+        } else if (n === 3) {
+          tstack.push([p, m[0], m[2], d + 1, null], [m[0], q, m[1], d + 1, null], [m[2], m[1], r, d + 1, null], [m[0], m[1], m[2], d + 1, null]);
+        } else {
+          // (turned so that the split edge is v0 v1, or the edge left whole is v2 v0)
+          const k = n === 1 ? m.findIndex((x) => x) : (m.findIndex((x) => !x) + 1) % 3;
+          v = rot(v, k); m = rot(m, k);
+          if (n === 1) tstack.push([v[0], m[0], v[2], d + 1, null], [m[0], v[1], v[2], d + 1, null]);
+          else tstack.push([v[0], m[0], m[1], d + 1, null], [m[0], v[1], m[1], d + 1, null], [v[0], m[1], v[2], d + 1, null]);
+        }
+        if (due()) { yield; t0 = performance.now(); }
+      }
+    }
+    const pt = (i) => [SRC[2 * i], SRC[2 * i + 1], C(W[2 * i], W[2 * i + 1]), i, -1];
+    const refined = [];
+    // with the view's box, two passes: the cells whose image meets it, then the rest, so the budgets go first to what
+    // the view shows
+    for (let pass = vb ? 0 : 1; pass < 2; pass++) for (let t = 0; t < nt; t++) {
       const a = T[3 * t], b = T[3 * t + 1], c = T[3 * t + 2];
       const ax = W[2 * a], ay = W[2 * a + 1], bx = W[2 * b], by = W[2 * b + 1], cx = W[2 * c], cy = W[2 * c + 1];
+      const seen = inView(ax, ay, bx, by, cx, cy);
+      if (vb && (pass === 0) !== seen) continue;
       const nfin = (ok(ax, ay) ? 1 : 0) + (ok(bx, by) ? 1 : 0) + (ok(cx, cy) ? 1 : 0);
       let bad = nfin < 3;
       if (nfin < 3) trouble = true;
@@ -522,6 +634,8 @@
         const e = Math.max(Math.hypot(ax - bx, ay - by), Math.hypot(bx - cx, by - cy), Math.hypot(cx - ax, cy - ay));
         const wm = F(C((SRC[2 * a] + SRC[2 * b] + SRC[2 * c]) / 3, (SRC[2 * a + 1] + SRC[2 * b + 1] + SRC[2 * c + 1]) / 3));
         bad = !(Math.hypot(wm.re - (ax + bx + cx) / 3, wm.im - (ay + by + cy) / 3) <= 0.2 * e);
+        // (a cell the midpoint test passes, in the view: the tolerance's, cut below once every such cell is decided)
+        if (!bad && tol && seen && tolBudget > 0 && tolNeed(pt(a), pt(b), pt(c), wm)) { inR[t] = 1; refined.push(t); }
       }
       if (bad) {
         flags[t] = 1;
@@ -530,7 +644,11 @@
       }
       if (due()) { yield; t0 = performance.now(); }
     }
-    return { flags, extra: new Float32Array(extra), trouble };
+    if (refined.length) {
+      for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
+      for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
+    }
+    return { flags, extra: new Float32Array(extra), trouble, keepFailed };
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -549,11 +667,30 @@
   // map (F its CPU function), refined where the map bends a cell too much (near a pole of a branch's continuation), as
   // a region's are. The tiling's job runs it (fixTargets, runFixInner) once the view settles, waiting out the steps
   // view's glides; a new map or shape list restarts it (scheduleFix)
+  // The steps view's fix-up is also held to the left pane's pixels: inside the view a quarter wider, a cell's edges and
+  // centroid are split while their images stray more than SV_FIX_PX device px from their chords', down to SV_FIX_DEPTH,
+  // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
+  // tolCell); the pixel's size at the view's scale rounded up to a power of 2, and the box kept while the view stays in
+  // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
+  // change; 0: none)
   let svFixWant = null;
-  function svWantFix(F, map, shapes) {
-    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(',');
-    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids) return;
-    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes };
+  const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
+  let svFixPx = SV_FIX_PX;
+  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
+  // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
+  // pan or zoom that keeps the view inside it keeps the fix-up
+  let svFixKept = null;
+  const svFixTol = () => {
+    if (!(svFixPx > 0) || !paneL) return null;
+    const v = paneL.view, t = svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), hw = 0.5 * paneL.w / v.s, hh = 0.5 * paneL.h / v.s, k = svFixKept;
+    if (k && k.t === t && v.cx - hw >= k.box.x0 && v.cx + hw <= k.box.x1 && v.cy - hh >= k.box.y0 && v.cy + hh <= k.box.y1) return k;
+    svFixKept = { t, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
+    return svFixKept;
+  };
+  function svWantFix(F, map, shapes, keepFailed) {
+    const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
+    if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed && svFixWant.tol === tol) return;
+    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV };
     scheduleFix();
   }
   // shape s's steps-view fix-up under map for its current mesh, or null while it has none
@@ -563,8 +700,8 @@
   }
   // whether every shape of the steps view's target has its fix-up (true with none asked)
   function svFixDone() {
-    if (!svFixWant || !SV.on) return true;
-    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key); });
+    if (!svFixWant) return true;
+    return svFixWant.shapes.every((x) => { const r = gpu.get(x.id), f = r && r.fix.SV; return !r || !r.meshRes || (f && f.meshKey === r.meshKey && f.mapKey === svFixWant.key && !!f.res.keepFailed === !!svFixWant.keepFailed && (f.res.tolKey || 0) === svFixWant.tol); });
   }
   // every role a hold was drawn for has its own fix-up of the current mesh (the steps view's role is not one a hold
   // stands in for)
@@ -587,11 +724,12 @@
         if (r.live || r.liveTail) continue;
         if (tg.need && !tg.need(s)) continue;
         const old = r.fix[tg.role];
-        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey) continue;
+        if (old && old.mapKey === tg.key && old.meshKey === r.meshKey && !!old.res.keepFailed === !!tg.keepFailed && (old.res.tolKey || 0) === (tg.tol || 0)) continue;
         // the other plane may already have refined this mesh for the same map (after adding a step, the left
         // plane shows the stage the right one just refined)
-        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey);
-        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token);
+        const twin = Object.values(r.fix).find((f) => f && f.res && f.mapKey === tg.key && f.meshKey === r.meshKey && !!f.res.keepFailed === !!tg.keepFailed && (f.res.tolKey || 0) === (tg.tol || 0));
+        const res = twin ? twin.res : await computeFix(r.mesh, tg.F, token, tg.keepFailed, tg.tolV || null);
+        if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);
@@ -656,13 +794,38 @@
   // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key. It
   // ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far side
   // among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px of
-  // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px)
-  const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16;
+  // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px. Once it is
+  // drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is meshed in the idle slices and
+  // replaces it, so the first stand-in comes as soon as the coarse mesh can: past a square root's cut at rest the
+  // coarse budget leaves far cells pending, the more the wider the pane, and on a phone at scale 90 the finer mesh
+  // leaves a quarter of the bare pixels the coarse one does)
+  const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (the finer mesh's key: the coarse one's and this)
+  const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
-  // steps view's carried colour in the left pane, its fix-ups r.fix.SV)
-  function smNeed(s, r, role, m) {
+  // steps view's carried colour in the left pane, its fix-ups r.fix.SV); linkOf: the map whose programs a 'linking'
+  // mesh stands in for, when not m's (a glide frame's, whose stand-in is m's mesh at an end of the glide)
+  // whether the live carried mesh has had nothing to draw map m with for over SM_LINKING_MS, as smNeed's area rule
+  // waits (svCarryBare, the steps view's record of its frame at rest that found nothing to draw: svCarryBareAt), and
+  // its programs, as the current carry style picks them, are still linking (GLR.carryState, which starts them and marks
+  // the frame pending: the plain ones, not the layers' that write the sheet key, which a frame drops for the plain ones
+  // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
+  // the style's now: a style changed to programs that have linked ends the wait
+  const smCarryLinking = (m) => {
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
+    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+  };
+  function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(m) > SM_LINKING_MS) return 'linking';
+    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
+    // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
+    // orders them, so the live carried mesh draws it, the mesh its glides end on, once the programs it draws with have
+    // linked (smCarryLinking): until then the stand-in, as for the area programs above; SV.restPre 1, a test hook's,
+    // pre-maps it)
+    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) {
+      return smCarryLinking(m) ? 'linking' : null;
+    }
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed
@@ -731,45 +894,113 @@
     return { view: pane.view, dpr: pane.dpr, color: GLR.hexRGB(ink.c0), color2: GLR.hexRGB(ink.alt), edge: GLR.hexRGB(ink.edge), ink: TH.inkRGB, alpha, pattern: S.pattern, cell: patternCell(), lines: S.lines, sphN: sphN(),
       stretch: { shrink: GLR.hexRGB(TH.stretchShrink), grow: GLR.hexRGB(TH.stretchGrow), mid: GLR.hexRGB(TH.stretchMid) }, key: map ? smKeyOf(map) : null };
   }
-  // SPEC 5 for a flat forward mesh (gl.js drawPreMapped): the inverse path's sheet key D (clipWin, its R and rs, the
-  // accumulation set P of the chain's plan) and its tie rule, per sample, so the front sheet is the one the exact image
-  // shows; null for a chain with no inverse plan (the mesh's own far-to-near leaf order, 8.6)
+  // The sheet key's window for the map from plane a to plane b (#2190): clipWin, or clipWin moved so that its centre is the
+  // point p the map F is rotation-symmetric about, F(p + ω (z − p)) = F(z) for ω a turn by 2π / n (n up to KEY_SNAP_N), where
+  // p lies within KEY_SNAP of R (half clipWin's diagonal) of clipWin's centre. The key orders sheets by their distance to its
+  // centre: a symmetric map's sheets are each other's turns about p, so with the centre a hair off p the hair decides which is
+  // in front, which the exact pass and the carried meshes decide apart (the meshes' error in the key is larger than it), and a
+  // pan by a hair turns the exact frame's front sheet over. With the centre at p the sheets tie exactly and both resolve the
+  // tie by the tie order. The inverse pass (invPrep, invOwnPath) and the meshes (smKeyOf, svSheetKey) all take this window.
+  // p: for each n, a point z₀ and the point z₁ with F(z₁) = F(z₀) that Newton's method reaches from z₀ turned about the
+  // centre, so p = (z₁ − ω z₀) / (1 − ω); kept when F is unchanged by the turn about p at KEY_SNAP_PTS points (to KEY_SNAP_REL)
+  // and p is not the centre itself (within 1e-12 of R: clipWin as it is). The test's floor, 1 + |F|, is svTies': zoomed in
+  // near a zero of F it is absolute, so a map symmetric to within it there (z³ + z⁴ at R = 1e-4) snaps, as svTies takes its
+  // sheets as tied. Memoized by the planes, the chain and clipWin
+  const KEY_SNAP = 1e-3, KEY_SNAP_N = 8, KEY_SNAP_PTS = 7, KEY_SNAP_REL = 1e-9, keySnapMemo = new Map();
+  function keyWinFor(a, b) {
+    const w = clipWin, key = [a, b, chainSig[b], w.x0, w.x1, w.y0, w.y1].join('|');
+    if (keySnapMemo.has(key)) return keySnapMemo.get(key);
+    const p = b > a ? keySnapPoint(rangeF(a, b), w) : null;
+    const out = p ? { x0: w.x0 + p.dx, x1: w.x1 + p.dx, y0: w.y0 + p.dy, y1: w.y1 + p.dy } : w;
+    if (keySnapMemo.size >= 32) keySnapMemo.clear();
+    keySnapMemo.set(key, out);
+    return out;
+  }
+  // (the move {dx, dy} of window w's centre to the point F is rotation-symmetric about, or null: keyWinFor)
+  function keySnapPoint(F, w) {
+    const c = C((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2), R = Math.hypot(w.x1 - w.x0, w.y1 - w.y0) / 2, h = 1e-6 * R;
+    const fin = (v) => !!v && CX.isFin(v);
+    const z0 = CX.add(c, C(0.37 * R, 0.23 * R)), w0 = F(z0);
+    if (!fin(w0)) return null;
+    for (let n = KEY_SNAP_N; n >= 2; n--) {
+      const e = C(Math.cos(2 * Math.PI / n), Math.sin(2 * Math.PI / n));
+      let z = CX.add(c, CX.mul(e, CX.sub(z0, c)));
+      for (let i = 0; i < 16 && z; i++) {
+        const v = F(z), d = CX.div(CX.sub(F(CX.add(z, C(h, 0))), F(CX.sub(z, C(h, 0)))), C(2 * h, 0));
+        if (!fin(v) || !fin(d) || CX.isZero(d)) { z = null; break; }
+        const step = CX.div(CX.sub(v, w0), d);
+        z = CX.sub(z, step);
+        if (CX.abs(step) <= 1e-15 * (R + CX.abs(z))) break;
+      }
+      if (!z) continue;
+      const p = CX.div(CX.sub(z, CX.mul(e, z0)), CX.sub(C(1, 0), e)), off = fin(p) ? CX.abs(CX.sub(p, c)) : Infinity;
+      if (!(off <= KEY_SNAP * R)) continue;
+      // (the points spread in angle by the golden angle and in radius over 0.2 .. 1 of R / 2, none on an axis, as svTies')
+      let same = true;
+      for (let i = 0; i < KEY_SNAP_PTS && same; i++) {
+        const q = 0.2 + 0.8 * (i + 0.37) / KEY_SNAP_PTS, t = 2.399963 * i + 0.3, u = CX.add(p, C(0.5 * R * q * Math.cos(t), 0.5 * R * q * Math.sin(t)));
+        const fu = F(u), fr = F(CX.add(p, CX.mul(e, CX.sub(u, p))));
+        same = fin(fu) && fin(fr) && CX.abs(CX.sub(fr, fu)) <= KEY_SNAP_REL * (1 + CX.abs(fu));
+      }
+      if (!same) continue;
+      return off <= 1e-12 * R ? null : { dx: p.re - c.re, dy: p.im - c.im };
+    }
+    return null;
+  }
+  // SPEC 5 for a flat forward mesh (gl.js drawPreMapped): the inverse path's sheet key D (the key's window, keyWinFor: clipWin
+  // or its centre snapped to the map's centre of symmetry; its R and rs, the accumulation set P of the chain's plan) and its
+  // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
+  // mesh's own far-to-near leaf order, 8.6)
   function smKeyOf(map) {
     const m = normalizeMap(map);
     if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
     const plan = invPlan(m.a || 0, m.b || 0);
     if (!plan || !plan.ok) return null;
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
-    return { win: clipWin, R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
+    return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
-  // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile).
-  function smFor(s, r, role, kind, map, pane, R, allowJob) {
+  // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile). linkOf:
+  // smNeed's.
+  function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
-    const why = smNeed(s, r, role, m);
-    if (!why) return null;
+    const why = smNeed(s, r, role, m, linkOf);
+    // (no stand-in: a finer one still meshing for this shape is not needed now)
+    if (!why) { if (!offRender) smDropFine(`${s.id}|${role}|${kind}`); return null; }
     const v = smView(kind, pane, R);
     if (!v) return null;
     const lk = why === 'linking' ? '|link' : '';
     const ck = smContent(s, role, kind, m) + lk, ck0 = smContent(s, role, kind, m, false) + lk;
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
-    let best = null, old = null;
+    // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
+    // for once the coarse one is drawn)
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
+    let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
       if (!best && e.ck === ck && smValid(e, v)) best = e;
+      if (fk && !fine && e.ck === fk && smValid(e, v)) fine = e;
       if (!old || (e.ck === ck) > (old.ck === ck) || ((e.ck === ck) === (old.ck === ck) && e.t > old.t)) old = e;
     }
     const slot = `${s.id}|${role}|${kind}`;
-    if (best) {
-      best.t = performance.now();
-      if (!offRender && sm.want.get(slot)) { const j = sm.jobs.get(sm.want.get(slot)); if (j && j.ck === ck) smCancel(j); sm.want.delete(slot); }
-      return { e: best, why };
+    if (fine || best) {
+      const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
+      e.t = performance.now(); if (e === fine && best) smDrop(best);
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
+      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
+      return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
+  }
+  // the finer stand-in mesh wanted for slot, cancelled
+  function smDropFine(slot) {
+    const w = sm.want.get(slot), j = w && sm.jobs.get(w);
+    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -778,7 +1009,8 @@
     sm.stats.cancelled++;
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  function smRequest(slot, ck, s, role, kind, m, v, why) {
+  // (fine: the finer mesh of a linking stand-in, smFor's fk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -795,10 +1027,13 @@
         left: smLeft(),
         view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
-        maxWork: why === 'linking' ? Math.min(SM_LINK_WORK, smWork()) : smWork(), devExpiry: why === 'linking' ? SM_LINK_DEV : undefined,
+        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork(),
+        devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         budgetMs: SM_MS_CAP, maxNodes: SM_NODES,
       };
-      sm.jobs.set(key, { key, ck, ck0: smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : ''), slot, role, kind, view: v, why, cfg, mesh: null, ms: 0, slices: 0, t0: performance.now() });
+      const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, cfg, mesh: null, ms: 0, slices: 0,
+        t0: performance.now() });
     }
     smPumpLater();
   }
@@ -816,8 +1051,13 @@
     sm.running = true; updateLeds();
     try {
       for (;;) {
+        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
         let job = null;
-        for (const key of sm.want.values()) { const j = sm.jobs.get(key); if (j && !j.cancelled) { job = j; break; } }
+        for (const key of sm.want.values()) {
+          const j = sm.jobs.get(key);
+          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
+          if (job && !job.fine) break;
+        }
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key) { if (!job.cancelled) smCancel(job); continue; }
@@ -853,9 +1093,9 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
-    // one mesh per slot: the slot's older meshes (another content: pattern, alpha, lines, a paused T, the map; or
-    // another view) go now; the new one is the stand-in of the slot's next rebuild
-    for (const x of [...sm.entries.values()]) if (x.slot === e.slot) smDrop(x);
+    // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
+    // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
+    for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
     sm.entries.set(e.key, e); sm.cpuBytes += bytes;
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
@@ -929,7 +1169,7 @@
   // stays drawn through later motion (its samples are fixed in the source plane like the unrefined ones). A new line key (the
   // shape or clipWin changed) is refined at once in shapeGPU when it fits the frame (refineNow); only a
   // shape whose refinement does not fit draws the unrefined samples until this job swaps the refined ones in.
-  const lineJob = { token: 0, timer: 0, running: 0 };
+  const lineJob = { token: 0, timer: 0, running: 0, refined: () => {} };     // (refined: called as a run ends)
   const LINE_QUIET = 150, LINE_SLICE = 5;
   function scheduleLines() {
     clearTimeout(lineJob.timer);
@@ -941,49 +1181,59 @@
     if (fixBusy() || interacting()) return 60;
     return Math.max(0, LINE_QUIET - (now - Math.max(motionInT, scrubT, lastChangeT)));
   };
-  // the stage maps the lines are drawn under (the right plane's, the left plane's when it shows a stage); their plan
-  // gives the singular points (a chain's later stages list every earlier op's points too)
-  function lineSpec() {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > 0 && !isIdentMap(stageMap(k))).sort((a, b) => a - b);
+  // the maps the lines of a shape of plane a, sampled in win, are drawn under: from plane a to the right plane's stage and
+  // the left plane's when it shows one later than a (a > 0 where no d/dz lies between, shapeMap); {Fs, sing, key, win}, or null
+  // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
+  // too)
+  function lineSpec(a = 0, win = clipWin) {
+    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
-    const plan = invPlan(0, top);
-    const W = Math.max(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0), q = 1e-9 * W;
+    const plan = invPlan(a, top);
+    const W = Math.max(win.x1 - win.x0, win.y1 - win.y0), q = 1e-9 * W;
     let sing = null, sk = 'scan|' + chainSig[top];
     if (plan.ok) {
-      try { sing = Inverse.singular(plan, clipWin, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
+      try { sing = Inverse.singular(plan, win, ['undef', 'branch', 'pole'], 16); } catch (e) { sing = []; }
     } else {
       // (a last step with no plan that names all of its singular points (ζ), after injective steps with
       // one: those points pulled back, so the lines need no jump scan, which evaluated the chain up to 2048 times per
       // curve on every pan or zoom; anything else still scans)
       const b = built[top - 1], st = S.steps[top - 1];
       if (b && !b.error && st && st.on !== false && typeof b.sing === 'function') {
-        try { sing = Inverse.singularAfter(invPlan(0, top - 1), clipWin, b.sing, 16); } catch (e) { sing = null; }
+        try { sing = Inverse.singularAfter(invPlan(a, top - 1), win, b.sing, 16); } catch (e) { sing = null; }
       }
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
-    const struct = ks.map((k) => k + ':' + S.steps.slice(0, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => stageF(k)), sing, key: struct + '|' + sk };
+    const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
   }
-  // lineSpec() for the current stages, chain and clipWin (Inverse.singular is not free: a shape drag rebuilds its
-  // lines every frame with the same spec)
-  let lineSpecC = { key: null, spec: null };
-  function lineSpecNow() {
-    const k = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}|${winKey()}`;
-    if (lineSpecC.key !== k) { let spec = null; try { spec = lineSpec(); } catch (e) { spec = null; } lineSpecC = { key: k, spec }; }
-    return lineSpecC.spec;
+  // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
+  // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
+  // not yet shown each have a window of their own); all dropped when the stages or the chain change, and past LINE_SPECS
+  const lineSpecC = new Map(), LINE_SPECS = 64;
+  let lineSpecCtx = '';
+  function lineSpecNow(s) {
+    const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
+    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
+    if (lineSpecC.has(k)) return lineSpecC.get(k);
+    let spec = null;
+    try { spec = lineSpec(a, win); } catch (e) { spec = null; }
+    lineSpecC.set(k, spec);
+    return spec;
   }
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
   function refinePolys(s, mesh, spec, origin, pc) {
-    const polys = [];
+    const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend }).next();
         if (!st.done) return null;
         ps = st.value;
-      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+      } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
       for (const p of ps) if (p.length >= 4) polys.push(p);
     }
     return polys;
@@ -995,7 +1245,7 @@
   const lineBudget = { t: -1e9, ms: 0 };
   function refineNow(s, r, lkey, origin, force) {
     if (!GLR.ok || !Region.Lines) return null;
-    const spec = lineSpecNow();
+    const spec = lineSpecNow(s);
     if (!spec) return null;
     const now = performance.now();
     if (now - lineBudget.t > 12) { lineBudget.t = now; lineBudget.ms = 0; }
@@ -1019,23 +1269,23 @@
     let t0 = performance.now();
     for (const s of S.shapes) {
       if (!alive()) return false;
-      const spec = lineSpecNow();
-      if (!spec) return true;
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s);
+      if (!spec) continue;
       const r = gpu.get(s.id);
       if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      const origin = r.lorigin || [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
+      const origin = r.lorigin || [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
       swapLines(r, refinePolys(s, r.mesh, spec, origin), origin);
       r.refKey = r.lineKey + '|' + spec.key;
       if (performance.now() - t0 > 8) { await new Promise((res) => setTimeout(res, 0)); t0 = performance.now(); }
     }
     return alive();
   }
-  // swap in refined polylines (nothing uploaded when they equal the drawn ones)
+  // swap in refined polylines (nothing uploaded when they equal the drawn ones, which take their splits' tally)
   function swapLines(r, polys, origin) {
     const old = r.lpolys || [];
     const same = old.length === polys.length && polys.every((p, i) => p.length === old[i].length && p.every((x, k) => x === old[i][k]));
-    if (same) return;
+    if (same) { /** @type {any} */ (old).bend = /** @type {any} */ (polys).bend; return; }
     const res = polys.length ? GLR.createLines(polys, origin) : null;
     GLR.destroy(r.lineRes);
     r.lineRes = res; r.lpolys = polys; r.lorigin = origin; r.arcs = null;
@@ -1047,14 +1297,14 @@
     const wait = lineWait();
     if (wait > 0) { lineJob.timer = setTimeout(runLines, Math.max(20, wait)); return; }
     const token = lineJob.token;
-    const spec = lineSpecNow();
-    if (!spec) return;
+    // (each shape under the maps from its own plane: a later plane's shape too, so that a refinement that missed shapeGPU's
+    // budget is made up here whatever its plane)
     const todo = [];
     for (const s of S.shapes) {
-      if (s.visible === false || kindType(s) === 'point' || shapeStage(s)) continue;
-      const r = gpu.get(s.id);
-      if (!r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
-      todo.push([s, r]);
+      if (s.visible === false || kindType(s) === 'point') continue;
+      const spec = lineSpecNow(s), r = gpu.get(s.id);
+      if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
+      todo.push([s, r, spec]);
     }
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
@@ -1071,19 +1321,19 @@
     // apart, each asking the clock); the same polylines as Lines.refine)
     const pc = { due: () => performance.now() - t0 > LINE_SLICE };
     try {
-      const origin = [(clipWin.x0 + clipWin.x1) / 2, (clipWin.y0 + clipWin.y1) / 2];
-      for (const [s, r] of todo) {
+      for (const [s, r, spec] of todo) {
+        const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
-        const polys = [];
+        const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
         // (its refinement's own time, the slices summed: refineNow's estimate of it next time)
         let work = 0;
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: clipWin, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
-          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, clipWin)]; }
+          } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
           if (performance.now() - t0 > LINE_SLICE && await rest()) return;
         }
@@ -1095,7 +1345,7 @@
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }
     } finally {
-      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); }
+      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); lineJob.refined(); }
     }
   }
 

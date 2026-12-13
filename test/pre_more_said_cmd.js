@@ -6,8 +6,7 @@
 //  - zoomed in on one of them (2000 px a unit), one is in the window: "+4 more" drawn, the description says 1 of 5
 //    (the count follows the window, as the label does);
 //  - with the camera far from them, none is in the window: no label, and the description says nothing of p;
-//  - in English, Russian and Italian, each in the words of its own table (the Russian sets the point's name in «»);
-//  - the classic view's left plane says it too (en).
+//  - in English, Russian and Italian, each in the words of its own table (the Russian sets the point's name in «»).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const LOAD_MS = 40000, READY_MS = 60000;
@@ -26,15 +25,15 @@ const MORE = { en: (n) => `+${n} more`, ru: (n) => `ещё ${n}`, it: (n) => `al
 const CAMS = [{ tag: 'default camera', s: 90, at: [0, 0], k: 4 }, { tag: 'zoomed in on one', s: 2000, at: ROOT, k: 1 }, { tag: 'far from them', s: 90, at: [40, 40], k: 0 }];
 const until = (expr, max = READY_MS) => settled({ until: expr, max });
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-const open = async (lang, cam, vw) => {
+const open = async (lang, cam) => {
   const ns = `premore-${lang}-${cam.s}-${Date.now()}`;
   const st = { v3: true, v4: true, v5: true, v6: true, shapes: [POINT], steps: STEPS, nextId: 50, focus: 0, srcView: { cx: cam.at[0], cy: cam.at[1], s: cam.s } };
   await view(1440, 900, false, false);
   await nav(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
-  await nav(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}` + (vw === 'steps' ? '&view=steps' : '&view=classic'));
-  await until(vw === 'steps' ? "typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane') && __cmwSteps().planes.length === 2" : "typeof __cmwLabelsPlaced === 'function'", LOAD_MS);
-  if (vw === 'steps') await until('__cmwSteps().ready.ready && __cmwSteps().i === 0');
+  await nav(`http://localhost:${PORT}/test.html?ns=${ns}&lang=${lang}&view=steps`);
+  await until("typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane') && __cmwSteps().planes.length === 2", LOAD_MS);
+  await until('__cmwSteps().ready.ready && __cmwSteps().i === 0');
 };
 // the plane's description, and the "+n more" the placer drew; once the preimages are solved (a label drawn, or the window
 // holding none of them)
@@ -47,7 +46,7 @@ const read = async (lang, cam) => {
 };
 for (const lang of ['en', 'ru', 'it']) for (const cam of CAMS) {
   const tag = `${lang}, ${cam.tag}`;
-  await open(lang, cam, 'steps');
+  await open(lang, cam);
   const r = await read(lang, cam);
   info[tag] = r;
   if (cam.k) {
@@ -58,13 +57,7 @@ for (const lang of ['en', 'ru', 'it']) for (const cam of CAMS) {
     ok(`${tag}: the description says nothing of p`, !/\bp\b/.test(r.said), r.said);
   }
 }
-{
-  await open('en', CAMS[0], 'classic');
-  const r = await read('en', CAMS[0]);
-  info.classic = r;
-  ok('classic view: the left plane draws "+1 more"', r.more.length === 1 && r.more[0] === MORE.en(1), r.more);
-  ok(`classic view: its description says "${SAID.en(4, 5)}"`, r.said.includes(SAID.en(4, 5)), r.said);
-}
+// (standards-ok: the steps view only, #998: its en rows at the same camera are the ones above)
 const errs = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon/.test(x.m || ''));
 ok('no errors in the console', errs.length === 0, errs.slice(0, 5));
 return { pass: fails.length === 0, fails, info };

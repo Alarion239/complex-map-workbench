@@ -72,6 +72,19 @@ for (const c of ['// a review of the user\'s settings', '// verify that the map 
 }
 ok('plan: a suite under test/ may name the review finding its rows pin', rules('test/ux165_plane_cmd.js', ['// UX52: a refused pick in the chip']).length === 0
   && rules('test/t_i18n.js', ['// verify-5: a comma between digits']).length === 0, rules('test/ux165_plane_cmd.js', ['// UX52: a refused pick in the chip']));
+// (a bare plan tag beside a reference or a review word: a phase of a plan, P3b or P13, names no code)
+for (const c of ['// drawing on the globes (panels.md 9, phase P3b)', '// (P13: w, or w_k with step k focused)', '// the snap net (P3b): redrawn',
+  '// Clear removes both groups (P15); each row', '// (SphereMesh, SPEC 8.7, P5): the pattern', '// (the styles the relief can paint, P10)',
+  '// Saturation points (P2 review): u = tanh w', '// a half-covered line; P2 app review)', '// The early stop (3.6; review P1, finding 3)',
+  '  // P3b: the shapes and targets as stored']) {
+  ok(`plan: a bare plan tag: ${c}`, rules('src/x.js', [c]).some((r) => r === 'plan:a plan label'), rules('src/x.js', [c]));
+}
+ok('plan: a suite under test/ may name the phase its rows pin', rules('test/p3_review_cmd.js', ['// P3 review checks of the globe']).length === 0);
+// (points and matrix entries named P0, P1 are names, not plan tags)
+for (const c of ['// p3 = (P0, P1), p4 = (P2, P3)', '// (Q1 = -P1, Q2 = -P2)', '// the rotation about P0 x P1', '// P0.xy, P1.xy (relative)',
+  '// (P0 is the heights\' program)', '// as the arg goes P0 → P1: [{i, dir, u}]', '// the map P1 draws: a start']) {
+  ok(`plan: a point name is not a plan tag: ${c}`, rules('src/x.js', [c]).length === 0, rules('src/x.js', [c]));
+}
 ok('plan: a single cite of a decision issue is fine', rules('src/x.js', ['// see #620 for the decision', '// the chain limit (issue #234)']).length === 0);
 
 // dropped assertions
@@ -115,6 +128,15 @@ ok('asserts: a deleted test file', (() => {
   ok('retired: a catch-all suite dropped from the views, with a ledger line: no finding', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE).length === 0, whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE));
   ok('retired: a suite a base shard line names must leave it', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], "const SHARDS = [{ id: 'a', suites: ['x_cmd.js'] }];").length === 1);
   ok('retired: with no base to read, a catch-all suite still needs a shard line dropped', why([...del('x_cmd.js'), ...ledger([REASON]), ...views]).length === 1);
+  // (a suite born and retired inside the diff's range, as in a wave's diff: absent at its base and at its head, so its ledger
+  // line is no finding and retires nothing)
+  const at = (texts) => (f) => (f in texts ? texts[f] : null);
+  const whyAt = (lines, texts) => check(parseDiff(lines.join('\n')), at(texts)).map((x) => x.rule + ':' + x.why);
+  ok('retired: a ledger line for a suite absent at the base and not added by the diff: no finding', whyAt([...ledger([REASON])], {}).length === 0, whyAt([...ledger([REASON])], {}));
+  ok('… and for a unit test', whyAt([...ledger([UNIT])], {}).length === 0, whyAt([...ledger([UNIT])], {}));
+  const add = (f) => [`diff --git a/test/${f} b/test/${f}`, 'new file mode 100644', '--- /dev/null', `+++ b/test/${f}`, '@@ -0,0 +1,1 @@', '+ok(0);'];
+  ok('retired: a ledger line for a suite the diff adds (kept at the head) is a finding', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}));
+  ok('retired: a ledger line for a suite at the base that the diff does not delete is a finding', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }));
   ok('retired: another deleted suite is still counted', why([...del('x_cmd.js'), ...del('w_cmd.js', 1), ...ledger([REASON]), ...views, ...shards]).join() === 'asserts:1 assertions removed, 0 added (file deleted)');
   // (a suite name's "+" and "(" are literal in the patterns that look for its lines)
   {
@@ -124,6 +146,13 @@ ok('asserts: a deleted test file', (() => {
     ok('retired: a name with "+" and "(" is matched literally in views and shards', why([...del(N), ...ledger([R]), ...v, ...sh]).length === 0, why([...del(N), ...ledger([R]), ...v, ...sh]));
     ok('retired: a name with "+" and "(" still in a shard list is a finding', why([...del(N), ...ledger([R]), ...v]).length === 1);
   }
+  // (a deleted suite that git pairs with a new suite as a rename, in a diff that holds both: the old name is deleted, and the new
+  // suite's lines are its own)
+  const ren = (from, to) => [`diff --git a/test/${from} b/test/${to}`, 'similarity index 50%', `rename from test/${from}`, `rename to test/${to}`,
+    `--- a/test/${from}`, `+++ b/test/${to}`, '@@ -1,2 +1,1 @@', '-ok(0);', '-ok(1);', '+ok(9);'];
+  ok('retired: a ledger line for a suite git reads as renamed into a new one, dropped from views and shards: no finding',
+    why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...ledger([REASON]), ...views, ...shards]).length === 0, why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...ledger([REASON]), ...views, ...shards]));
+  ok('retired: a suite git reads as renamed, with no ledger line, is still counted', why([...ren('x_cmd.js', 'steps_x_cmd.js'), ...views, ...shards]).join() === 'asserts:2 assertions removed, 1 added');
 }
 // the ledger names no file that is still in test/
 {

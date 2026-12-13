@@ -24,6 +24,9 @@
   const PULL_EDGE_A = 0.9, PULL_EDGE_MIN = 0.55;
   // the boundary band's width (device px): PULL_EDGE_MIN of the boundary's width, at least one css pixel
   const pullBandW = (s, dpr) => Math.max(dpr, PULL_EDGE_MIN * pullWidth(s, dpr));
+  // how far (device px) a region of a later plane drawn as a fill is grown (drawInverse's grow): half its band's width plus
+  // half a pixel, so its colour reaches as far as the band's outer edge
+  const pullGrow = (s, dpr) => 0.5 * pullBandW(s, dpr) + 0.5;
   // the width (device px) of a pulled-back region's boundary: 2 css px, 2.75 for the selected one
   const pullWidth = (s, dpr) => (s.id === selected ? 2.75 : 2) * dpr;
   // (asMask: drawn into the regions' mask, the steps view's Inside regions, where a region's fill is opaque, as the plane's
@@ -635,7 +638,7 @@
     }
     // (with more than one region counted, each count names its region as its row does, "Disc 1: +1 off view": the counts'
     // inks alone, which are the regions' swatches and not the pieces' phase colours, would be the only cue to which is
-    // which; ux on #1726, #1892)
+    // which)
     const names = found.length > 1 ? shapeNames() : null, said = [];
     for (const { s, e, vis, offs } of found) {
       const n = offs.length, name = names && names.get(s.id);
@@ -993,7 +996,7 @@
       integrateShape, kindType, lColor, lFlat, leftStage, leftView, liftC, morphOn, nSteps, openMenu, project,
       requestRender, rightStage, shapeF, shapeGPU, shapeInk, shapeKey, shapeNames, snd, sndListenAsk, sndListenOf,
       sndStopPlay, stageF, sub, toast, touchUI, tourEmit, trans, zerosPolesTimed,
-      // (the w-plane targets' fills, outlines and calculator chip: kept for the preimage view to come, #1723)
+      // (the w-plane targets' fills, outlines and calculator chip: kept for the Stack, the preimage view of #1978)
       fillTargets2D, strokeTargets, updateCalcChip,
       get S() { return S; },
       get TH() { return TH; },

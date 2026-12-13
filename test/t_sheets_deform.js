@@ -12,11 +12,13 @@ let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; if (failed < 60) console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 const same = (x, y) => x === y || (Number.isNaN(x) && Number.isNaN(y));
 const eqb = (u, v) => same(u.re, v.re) && same(u.im, v.im);
+// the state's S.sv, where the deformation's settings are (its bracket, range, and all at once, all)
+const sv = (S) => S.sv || (S.sv = {});
 const near = (u, v, tol = 1e-12) => CX.abs(CX.sub(u, v)) <= tol * (1 + CX.abs(v));
 
 function chain(stepsIn) {
   let uidN = 0;
-  const S = { focus: 0, homAll: false, steps: stepsIn.map((s) => ({ type: s.type, params: Object.assign(FN.defaults(s.type), s.params || {}), on: s.on !== false, uid: 'f' + (++uidN) })) };
+  const S = { focus: 0, steps: stepsIn.map((s) => ({ type: s.type, params: Object.assign(FN.defaults(s.type), s.params || {}), on: s.on !== false, uid: 'f' + (++uidN) })) };
   const built = S.steps.map((st) => FN.build(st)), stageFns = FN.stageFunctions(S.steps, built);
   const n = () => S.steps.length;
   const isDeriv = (k) => { const st = S.steps[k - 1], b = built[k - 1]; return !!st && st.on !== false && !!b && !b.error && (st.type === 'deriv' || b.op === 'deriv'); };
@@ -65,7 +67,7 @@ function configs(ch) {
 for (const [cname, steps] of Object.entries(CHAINS)) {
   const ch = chain(steps), S = ch.S, n = ch.n(), built = ch.built;
   for (const cf of configs(ch)) {
-    S.focus = cf.focus; S.homAll = cf.all; if (cf.hr) S.homRange = { a: cf.hr.a, b: cf.hr.b }; else delete S.homRange;
+    S.focus = cf.focus; sv(S).all = cf.all; if (cf.hr) sv(S).range = { a: cf.hr.a, b: cf.hr.b }; else delete sv(S).range;
     const nm = `${cname} ${cf.name}`;
     const R = ch.HR.range(S);
     if (!R.steps.length) continue;
@@ -136,7 +138,7 @@ check('cases ran', cases >= 60, cases);
 // ---- the user's case: chain √, sin; √ bracketed (Only f1, inside F) ----
 {
   const ch = chain(CHAINS.sinsqrt), S = ch.S, built = ch.built;
-  S.homRange = { a: 1, b: 1 };
+  sv(S).range = { a: 1, b: 1 };
   const m = (T) => ch.HR.state(S, T, true).map;
   check('user: map at t = 1/2', JSON.stringify(m(0.5)) === JSON.stringify({ mode: 1, hi: 1, t: 0.5, post: 2, b: 1 }), m(0.5));
   for (const T of [0, 0.25, 0.5, 1]) check(`user: two surfaces at t = ${T}`, FN.sheetMapCombos(S.steps, built, m(T), W, Infinity) === 2);
@@ -171,7 +173,7 @@ let endCases = 0;
 for (const [cname, steps] of Object.entries(CHAINS)) {
   const ch = chain(steps), S = ch.S, n = ch.n(), built = ch.built;
   for (const cf of configs(ch)) {
-    S.focus = cf.focus; S.homAll = cf.all; if (cf.hr) S.homRange = { a: cf.hr.a, b: cf.hr.b }; else delete S.homRange;
+    S.focus = cf.focus; sv(S).all = cf.all; if (cf.hr) sv(S).range = { a: cf.hr.a, b: cf.hr.b }; else delete sv(S).range;
     const nm = `end ${cname} ${cf.name}`, R = ch.HR.range(S);
     if (!R.steps.length) continue;
     const leftStage = S.focus === 0 ? 0 : S.focus - 1, F = endMap(S, n), end = F.b;
@@ -204,7 +206,7 @@ check('end cases ran', endCases >= 60, endCases);
 // it (T = 1) the same 24 surfaces of F's 60 (F's first 24), continuous; the end equals F's
 {
   const ch = chain([{ type: 'root', params: { n: 4 } }, { type: 'log' }, { type: 'sin' }, { type: 'root', params: { n: 3 } }]), S = ch.S, built = ch.built;
-  S.homRange = { a: 1, b: 2 };
+  sv(S).range = { a: 1, b: 2 };
   const end = 4, st = (T) => ch.HR.state(S, T, true).map;
   for (const T of [0.5, 0.999999, 1, 1.5, 2]) check(`math-5 chain: 24 surfaces at T=${T}`, FN.sheetMapCombos(S.steps, built, st(T), W, FN.SHEET_MAX, end) === 24 && FN.sheetMapCombos(S.steps, built, st(T), W, Infinity, end) === 60);
   let lost = 0;
@@ -228,7 +230,7 @@ check('end cases ran', endCases >= 60, endCases);
     let bad = 0;
     for (const z of pts) { const a = FN.sheetEval(S.steps, built, n, z, z, c0, W), b = Ff(z); if (Number.isFinite(b.re) && !near(a, b, 1e-9)) bad++; checks++; }
     check(`math-3 ${cname}: F's surface 0 is F at rest`, bad === 0, bad);
-    S.homRange = { a: 1, b: 1 };
+    sv(S).range = { a: 1, b: 1 };
     for (const T of [0.25, 0.5, 0.75]) {
       const m = ch.HR.state(S, T, true).map, H = ch.HR.cpuMap(m);
       let badT = 0;
@@ -244,7 +246,7 @@ check('end cases ran', endCases >= 60, endCases);
 // where the two formulas' singular points meet, each at |z| = 0.93 and 1.07, 0.07 either side of the circle
 {
   const ch = chain([{ type: 'joukowski' }]), S = ch.S, built = ch.built, n = ch.n();
-  S.homRange = { a: 1, b: 1 };
+  sv(S).range = { a: 1, b: 1 };
   const disk = (t) => (z) => CX.tanh(CX.sub(CX.mul(C(1 + t, 0), CX.atanh(z)), C(0, Math.PI * t / 2)));
   const ext = (t) => (z) => CX.inv(CX.tanh(CX.mul(C(1 + t, 0), CX.atanh(CX.inv(z)))));
   for (const T of [0.37, 0.75]) {

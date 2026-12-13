@@ -1,4 +1,5 @@
-// The app's modules bundled into one script (issue #20, phase 4): esbuild from src/main.js, the split files joined.
+// The app's modules bundled into one script (issue #20, phase 4): esbuild from src/main.js, the split files joined; and
+// the series-reversion worker's own bundle, as a string in it.
 //   node tools/bundle.mjs --mode test|pub --out FILE
 import { build } from 'esbuild';
 import { createRequire } from 'module';
@@ -30,6 +31,10 @@ const plugin = {
     });
   },
 };
-const r = await build({ entryPoints: [path.join(SRC, 'main.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none' });
+// the series-reversion worker (src/revworker.js, #1937), bundled on its own and minified: the page starts it from its
+// text, globalThis.CMW_REV_WORKER (GlideRev)
+const wr = await build({ entryPoints: [path.join(SRC, 'revworker.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none', minify: true });
+const r = await build({ entryPoints: [path.join(SRC, 'main.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none',
+  define: { 'globalThis.CMW_REV_WORKER': JSON.stringify(wr.outputFiles[0].text) } });
 fs.writeFileSync(out, r.outputFiles[0].text);
 console.log(`bundle ${mode}: ${r.outputFiles[0].text.length} bytes -> ${path.relative(ROOT, out)}`);

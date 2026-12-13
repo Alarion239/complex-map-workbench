@@ -165,11 +165,11 @@
   const SV_TILE_IDLE_MS = 120;
   function svTileLater() {
     if (svTile.idle) return;
-    const run = () => { svTile.idle = false; if (SV.on && SV.els && !SV.offscreen && svTile.el) svTileSync(true, true); };
+    const run = () => { svTile.idle = false; if (SV.els && !SV.offscreen && svTile.el) svTileSync(true, true); };
     svTile.idle = true;
     if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: SV_TILE_IDLE_MS }); else setTimeout(run, 0);
   }
-  const svTileRefresh = () => { if (SV.on && SV.els && !SV.offscreen && svTile.el) { if (svGliding()) svTileLater(); else svTileSync(true, true); } };
+  const svTileRefresh = () => { if (SV.els && !SV.offscreen && svTile.el) { if (svGliding()) svTileLater(); else svTileSync(true, true); } };
   const svTileVis = (e) => {
     if (!e || !e.isConnected || e === svTile.el || e.hidden) return null;
     if (e.checkVisibility && !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
@@ -229,6 +229,8 @@
     const el = svTile.el || svTileBuild();
     if (!el) return;
     svTile.now = now;
+    // (where the tile stood as this sync began, null where it was not shown: svTileLay shows it, hidden, to measure it)
+    const was = el.hidden || el.style.visibility === 'hidden' ? null : el.style.left + ',' + el.style.top;
     const bt = svBetween(), still = bt.b === bt.a || bt.u <= SV_REST_U || bt.u >= 1 - SV_REST_U;
     if (still) { if (!el.hidden) el.hidden = true; return; }
     // (the key holds the app's chain key too (chainSig: the steps, their parameters and repeats): an edit, a Repeat, an undo, a
@@ -244,7 +246,7 @@
     }
     // (synced again a frame on while the glide moves, so the tile is still once the thread comes to rest)
     const moving = svGliding();
-    if (moving && !svTile.q2) svTile.q2 = requestAnimationFrame(() => { svTile.q2 = 0; if (SV.on && SV.els && !SV.offscreen) svTileSync(); });
+    if (moving && !svTile.q2) svTile.q2 = requestAnimationFrame(() => { svTile.q2 = 0; if (SV.els && !SV.offscreen) svTileSync(); });
     // (the morph, where both formulas fit and are typeset as SVG and motion is not reduced: measured with full, as the
     // formulas are typeset again; built once for the pair)
     if (full) { svTileLay(plot, 0, true); svTile.morph = undefined; }
@@ -262,6 +264,10 @@
     if (!spot) { el.hidden = true; el.style.visibility = ''; return; }
     if (i === 2) svTileMorphAt(mo, bt.u);
     else (i === 0 ? svTile.a : svTile.b).style.opacity = String(i === 0 ? oa : ob);
+    // (the plane's corner note stands clear of the tile, cornerNote: a frame drawn before the tile came or moved has it where the tile
+    // now is, so the plane is drawn again while the note is on it (cornerNoteUp) or is about to be (compileT))
+    const moved = was !== spot.left + 'px,' + spot.top + 'px';
     el.hidden = false;
     el.style.left = spot.left + 'px'; el.style.top = spot.top + 'px'; el.style.visibility = '';
+    if (moved && (cornerNoteUp() || compileT.has(paneL))) requestRender('L');
   }

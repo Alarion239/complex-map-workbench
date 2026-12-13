@@ -44,7 +44,7 @@ for (const c of CASES) {
     await ev(`__cmwExample(${ex}); 1`);
     await adopted();
     await settled({ max: SETTLE_MAX_MS });
-    await ev(`__cmwSet('morphPaths', false), __cmwSet('alpha', 1), __cmwSteps(${JSON.stringify({ scope: 'in', surf: 'plane' })}), 1`);
+    await ev(`__cmwSet('paths', false), __cmwSet('alpha', 1), __cmwSteps(${JSON.stringify({ scope: 'in', surf: 'plane' })}), 1`);
     await rest(0);
     for (const u of c.us) {
       const held = (await hold(u)).ok, holdB = await ev('__cmwSteps().hold'), heldU = await ev('__cmwSteps().glide && __cmwSteps().glide.u'), still = await grab('H' + u);

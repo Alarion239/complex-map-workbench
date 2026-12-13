@@ -1,16 +1,16 @@
-// The steps view's All-at-once glide (S.homAll, map mode 3) drawn per pixel by the inverse pass (#1742): each step of the
+// The steps view's All-at-once glide (S.sv.all, map mode 3) drawn per pixel by the inverse pass (#1742): each step of the
 // span stands for its homotopy at its own time (invSpanPath), as a step-at-a-time glide's frame stands for its one step's
 // (invHomPath), so a frame between the planes is the inverse pass's picture of the span's map at u.
 //  - the span composes as one step does: on [f, 1 z] (the second step the identity at every t) the All-at-once frame at u
 //    is the step-at-a-time frame of [f] at the same u, pixel for pixel within DIFF_TOL on all but SAME_MAX of the pane,
 //    for f = z³, eᶻ and sin z (colour from z, Everywhere); both frames are the inverse pass's;
-//  - composed spans (Strip to disk; Cayley, then z³; 1.2 z, then Joukowski): the frames past u = 0.3 and 0.6 are the
+//  - composed spans (Strip to disc; Cayley, then z³; 1.2 z, then Joukowski): the frames past u = 0.3 and 0.6 are the
 //    inverse pass's, All at once, and the frame just short of the last plane is the plane at rest on all but ARRIVE_MAX of
 //    the pane (no pop when it lands); not for z³ last, whose homotopy z^(1 + 2t) still differs from z³ in a wedge by its
 //    cut there (3.2 % of the pane at u = 0.9945 a step at a time, as all at once). That frame is taken at NEAR_END, so
 //    close to the plane that the sheet key's period has met plane b's: the key takes the span's own period at u (eᶻ's path
 //    has 2 pi i / t, plane 2's 2 pi i), and the copies it puts in front differ from plane b's on the strip's period seams,
-//    pulled through the disk map, by an amount that shrinks to nothing at u = 1 (Strip to disk: 1.7 % at u = 0.9945, 0.07 %
+//    pulled through the disk map, by an amount that shrinks to nothing at u = 1 (Strip to disc: 1.7 % at u = 0.9945, 0.07 %
 //    at u = 0.9997; a step at a time, eᶻ's own glide is 0.57 % apart at u = 0.9945). A pop on landing is not a seam
 //    and still shows at NEAR_END; the row's message gives the share at EARLY_END too;
 //  - the same at the Opacity slider's OPACITY (< 1) for z³ with the colour plane z: a frame's opacity goes from its first
@@ -33,7 +33,7 @@ const OPACITY = 0.5;               // the Opacity slider's value of the opacity 
 const SAME_MAX = 0.002;            // the share of the pane the two frames may differ in by more than DIFF_TOL
 // composed spans
 const CHAINS = [
-  { name: 'Strip to disk (eᶻ, then (z − 1)/(z + 1))', steps: [EXP, MOB_STRIP], s: 52 },
+  { name: 'Strip to disc (eᶻ, then (z − 1)/(z + 1))', steps: [EXP, MOB_STRIP], s: 52 },
   { name: 'Cayley, then z³', steps: [CAYLEY, POW(3)], s: 90, arrive: false },
   { name: '1.2 z, then Joukowski', steps: [MUL('1.2'), { type: 'joukowski', params: {}, on: true }], s: 80 },
 ];
@@ -52,7 +52,7 @@ const open = async (steps, s, homAll, alpha = 1) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: START_WAIT, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', ${alpha}), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', ${alpha}), __cmwSet('paths', false), 1`);
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
   await ev('__cmwSteps({ T: 0 })'); await settled({});
   return ev('__cmwSteps().planes.length - 1');

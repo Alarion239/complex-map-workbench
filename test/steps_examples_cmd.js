@@ -10,7 +10,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 // (waits on the condition the next check reads: a wait that runs out is reported by the kit)
 const until = (expr, max = WAIT_MS) => settled({ until: expr, max });
 const NEW_ROW = 'New: empty canvas';
-const EXAMPLE = 'Strip to disk';
+const EXAMPLE = 'Strip to disc';
 const MIN_EXAMPLES = 10;   // the gallery holds many; the count only has to show it is a list of examples, not one row
 const MENU_GONE = `!document.querySelector('#popHost .pop.examples')`;
 const SCENE_EMPTY = `__cmwP().steps.length === 0 && __cmwP().shapes.length === 0`;

@@ -7,6 +7,8 @@
 //     comments removed; #if, #ifdef, #ifndef, #elif, #else and #endif resolved with the source's own #define and
 //     #undef, as the compiler does before it parses; the directive lines dropped. defines: name -> value (null for a
 //     function-like macro). Macro uses in the code are left as they are (the app's function-like macros call nothing).
+//   functions(text) -> Map: name -> { text (header and body), body }, the top-level function definitions of a
+//     preprocessed text
 //   inline(src, root = 'main') -> { size, own, copies, loops }
 //     size    characters of root with every call expanded: each function's own text (its header and body, in the
 //             preprocessed text) once per copy
@@ -191,4 +193,4 @@ function constantLoops(text, defines, fns, calls, sizeOf, copies) {
   return loops;
 }
 
-module.exports = { preprocess, inline };
+module.exports = { preprocess, functions, inline };

@@ -28,7 +28,7 @@ const settle = async () => {
   for (let k = 0; k < 40 && await ev('typeof GLR !== "undefined" && GLR.compiling === true'); k++) await sleep(250);
   await sleep(1500);
 };
-await ev('(__cmwExample(7), 1)');
+await ev(`(__cmwExample(${exampleNames().indexOf('Square root and its sheets')}), 1)`);
 await settle();
 const hs = await ev('__cmwCutHandles()');
 ok('B: example 7 has its cut handle', hs.length === 1, hs);
@@ -36,7 +36,7 @@ if (hs.length) {
   const clip = { x: Math.round(hs[0].x) - 10, y: Math.round(hs[0].y) - 14, width: 110, height: 28 };
   info.before = await ink(clip);
   ok('B: example 7\'s handle is drawn on X', info.before > 50, info.before);
-  await ev('(__cmwExample(8), 1)');
+  await ev(`(__cmwExample(${exampleNames().indexOf('Cayley, then cube')}), 1)`);
   await settle();
   info.after = await ink(clip);
   info.left = await ev('__cmwCutHandles().length');

@@ -87,7 +87,7 @@ for (const [w, h] of CHIP_CASES) for (const lang of ['en', 'ru', 'it']) {
   const back = info[`${w}x${h} ${lang}, tool cancelled`] = await cardChip();
   ok(`${w}x${h} ${lang}: the hint card is back when the tool is cancelled`, back.cardVisible && back.cardShown, back);
 }
-// The classic view on a landscape phone 320 px tall, a construction tool in hand: X's plane is 240 px wide, between its readout and its keys the
+// A landscape phone 320 px tall, a construction tool in hand: X's plane is 240 px wide, between its readout and its keys the
 // chip has no room for words (it was 68 px wide, its words a letter wide), and the context bar says the whole sentence in one line. The chip's
 // words are then folded away, leaving its × and ?: a chip shows its words whole or not at all, never a stub, and the bar's sentence ends in the
 // tool's name (#2086). At 568 x 320 and 600 x 320, in en, ru and it, for a tool whose chip has the tall bar (Perpendicular) and one whose keys stand
@@ -103,11 +103,11 @@ const END_SHOWN = `(e) => { if (!e || !e.getClientRects().length) return null;
   const q = r.getBoundingClientRect();
   return q.height > 0 && q.bottom <= box.bottom + 0.5 && q.right <= box.right + 0.5; }`;
 const FOLD_CASES = [[568, 320, ['perp', 'meet']], [600, 320, ['perp', 'meet']], [640, 360, ['hyper', 'meet']], [667, 375, ['perp', 'hyper', 'touch', 'meet']], [740, 360, ['perp', 'hyper', 'touch']], [780, 389, ['perp', 'hyper', 'meet']], [844, 390, ['hyper']]];
-const KEEPS_WORDS = 390;   // a landscape phone this tall or taller: the classic plane's chip has room for its words, px
+const KEEPS_WORDS = 390;   // a landscape phone this tall or taller: the plane's chip has room for its words, px
 for (const [w, h, tools] of FOLD_CASES) for (const lang of ['en', 'ru', 'it']) for (const tool of tools) {
-  const name = `${w}x${h} ${lang} classic ${tool}`;
+  const name = `${w}x${h} ${lang} ${tool}`;
   await view(w, h, false, true);
-  await go(`http://localhost:${PORT}/test.html?view=classic&lang=${lang}&ns=hw${w}${tool}${Date.now() % 100000}`);
+  await go(`http://localhost:${PORT}/test.html?lang=${lang}&ns=hw${w}${tool}${Date.now() % 100000}`);
   await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!document.documentElement.classList.contains("ph") && !!document.querySelector("#constructTools .tool[data-tool=perp]")' });
   await ev(`document.querySelector('#constructTools .tool[data-tool="${tool}"]').click(); 1`);
   await settled({ max: 20000, until: '!!document.querySelector(".ph-ctx.in") && !document.getElementById("draftChipL").hidden && !!document.querySelector("#draftChipL .cm-t")' });

@@ -168,8 +168,8 @@ await section('B', async () => {
   const n1 = (await ST()).n;
   // the snap tick (its own switch, off by default): silent by default; switched on, a detent caught ticks once
   // (the angle step follows the zoom: at 1366 × 768's default view a mouse has 30° detents, so the
-  // drags end exactly on a quarter turn (270°, then 180°), a detent at every step (15°, 30°, 45°, 90°) and on the axes;
-  // the old ends, 255° and 250°, were 15° detents only. A frame passes after each move, so no move is coalesced away
+  // drags end exactly on a quarter turn (270°, then 180°), a detent at every step (15°, 30°, 45°, 90°) and on the axes.
+  // A frame passes after each move, so no move is coalesced away
   // on a slow renderer)
   const perFrame = { sample: async () => 0 };
   await spyCues();
@@ -595,8 +595,8 @@ await section('K', async () => {
   await view(1366, 768, false, false);
   await load(NS + 'k', U0({ unit: false, shapes: [Object.assign({}, C1, { r: 0.8 }), gl('g', 0.1)], nextId: 30 }));
   await settle(900);
-  // (the globe: the classic left pane's Sphere view, or the steps view's surface switch)
-  if (await ev(`document.documentElement.classList.contains('sv')`)) await ev(`__cmwSteps({ surf: 'sphere' }), 1`); else await ev(`__cmwSetView('L', 'sphere'), 1`);
+  // (the globe: the steps view's surface switch)
+  await ev(`__cmwSteps({ surf: 'sphere' }), 1`);
   await settle(1200);
   await tool('select');
   const GS = (re, im) => ev(`(() => { const P = Region.Globe.lift(${re}, ${im}); return __cmwCI({ gs: ['L', P] }); })()`);

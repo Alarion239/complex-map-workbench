@@ -7,8 +7,6 @@
       resize: () => { onPaneResize(); requestRender('L', 'R', 'OL', 'OR'); },
       // (the planes' labels placed again, in full: they keep off the controls where these have stopped)
       relabel: () => requestRender('L', 'R'),
-      // (the phone layout runs in the steps view alone: a classic page keeps the desktop layout at any width)
-      steps: () => SV.on,
       footKids: () => foot.kids.slice(Math.max(0, foot.n)),
       regionsNote,
       // (the steps view's Display sheet is the colour panel: it names the shown plane)

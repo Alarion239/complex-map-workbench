@@ -17,15 +17,11 @@ const ok = (name, cond, got) => { checks++; if (!cond) fails.push({ name, got })
 const settle = async (ms = 300) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error' || x.t === 'warning') && !/Failed to load resource|favicon/.test(x.m || ''))); };
-// (a world point on the plane: X, the classic view's one pane; the steps view's one plane, X on its first step and Y on
-// its last)
+// (a world point on the steps view's one plane, X on its first step and Y on its last)
 const W = async (re, im, side = 'L') => {
-  if (await ev(`document.documentElement.classList.contains('sv')`)) {
-    const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
-    if ((await ev(`__cmwSteps().i`)) !== to) { await ev(`__cmwSteps({ go: ${to}, now: true })`); await sleep(900); }
-    side = 'L';
-  }
-  return ev(`__cmwW2S('${side}', ${re}, ${im})`);
+  const to = side === 'R' ? await ev(`Math.max(...__cmwSteps().planes)`) : 0;
+  if ((await ev(`__cmwSteps().i`)) !== to) { await ev(`__cmwSteps({ go: ${to}, now: true })`); await sleep(900); }
+  return ev(`__cmwW2S('L', ${re}, ${im})`);
 };
 const CI = (o) => ev(`__cmwCI(${JSON.stringify(o || null)})`);
 const ST = () => CI({ shapes: true });
@@ -123,8 +119,7 @@ await view(1440, 900, false, false);
   d = (await CI()).draft;
   ok('U5 with both tangents made, a click off C starts the next circle (it is the new P)', d && d.picks.length === 1 && d.picks[0].role === 'P' && Math.abs(d.picks[0].z[0] + 1.5) < 0.05, d);
   // U11: a click in Y's empty space keeps the draft; the steps view's Y is its last plane
-  // (standards-ok: the page has no Y pane; the classic view has no other plane to click in)
-  if (await ev(`document.documentElement.classList.contains('sv')`)) {
+  {
     const y = await W(0.2, 3.3, 'R');
     await click(y[0], y[1]); await settle(200);
     const d2 = (await CI()).draft;

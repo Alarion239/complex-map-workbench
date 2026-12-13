@@ -44,7 +44,7 @@ await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && typeof _
 R.example = await ev(`(() => { for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { return -1; } const l = document.querySelector('#examplesBtn .exlabel'); if (l && /derivative in the chain/i.test(l.textContent)) return i; } return -1; })()`);
 ok('gallery example 15, The derivative in the chain, opens', R.example >= 0, R.example);
 await quiet();
-await ev(`__cmwSet('morphPaths', false); 1`);
+await ev(`__cmwSet('paths', false); 1`);
 const planes = (await ev('__cmwSteps()')).planes;
 ok('its planes are z, w1 and the d/dz plane w2', JSON.stringify(planes) === '[0,1,2]', planes);
 

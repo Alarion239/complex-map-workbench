@@ -34,7 +34,7 @@ await view(1200, 800, false, false);
 const HELD_X = 0.5, RATIO = 2, TIMING_RATIO = 1.3;
 async function cost(n, surf) {
   await openState(STATE(n), `negpow${n}${surf}`);
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: '${surf}' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: '${surf}' }), 1`);
   await rest(0);
   await ev(`__cmwSteps({ x: ${HELD_X} }), 1`);
   await settled({ max: 60000, until: `${UNHELD} && Math.abs(__cmwSvX() - ${HELD_X}) < 1e-9` });
@@ -60,7 +60,7 @@ for (const surf of ['plane', 'sphere']) {
 // (every 7 px: at u = 0.75 a quarter of the samples have their z off the canvas, near the pole at 0 and far out)
 const JUDGE_STEP = 7;
 await openState(STATE(-2), 'negpowexact');
-await ev(`__cmwSet('morphPaths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSet('alpha', 1), __cmwSteps({ scope: 'all', surf: 'plane', bare: false }), 1`);
 await rest(1);
 ok('z^-2: plane w1 parked frame settles', await grab('R1'), null);
 await rest(0);

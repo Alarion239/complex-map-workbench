@@ -20,6 +20,7 @@
 const fails = [], R = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'curves_kit.js'), 'utf8'))({ ev, send, go, load, shot, settled, view, fs, DIR, ok, R });
+const { carriedCap } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'fig_kit.js'), 'utf8'))({ ev });
 const { BASE, PORT, settle, typeIn, addFormula, shapes } = K;
 await view(1440, 900);
 
@@ -148,27 +149,18 @@ await settle(1500);
   R.rightClick = rtxt;
   ok('a right click on the Cassini oval integrates around it', /∮ around Curve formula 1/.test(rtxt || '') && /6\.2832\s*i/.test(rtxt || ''), rtxt);
   await key('Escape'); await sleep(200);
-  // the figure: its caption names the curves by their equations
-  // (read on the classic view's X → Y figure, where X is the plain picture that names its shapes: the steps view's plane is
-  // coloured and its caption a phase portrait's. The same scene is reloaded with view=classic, and the page it was after)
-  const back = await ev('location.href'), cu = new URL(back);
-  cu.searchParams.set('view', 'classic');
-  await nav(cu.toString());
-  // (the page opens in the view the scene saved: the caption is read in X → Y on the plane, that view put back after)
-  const was = await ev('(() => { const v = __cmwState().view; return { main: v.main, surf: v.L ? v.L.surf : null }; })()');
-  await ev(`__cmwSetMain('xy'); __cmwSetView('L', 'plane'); 1`); await settle(400);
-  const cap = await ev(`await (async () => { const f = await __cmwFig.build({ for: 'article', cols: 1, view: 'xyL' }); return f ? f.captionTex : null; })()`, 60000);
-  await ev(`__cmwSetMain(${JSON.stringify(was.main)}); ${was.surf ? `__cmwSetView('L', ${JSON.stringify(was.surf)});` : ''} 1`);
-  await nav(back);
+  // the figure: its caption names the curves by their equations (read on the last plane drawn carried, whose caption
+  // names the images of the shapes)
+  const cap = await carriedCap();
   R.caption = cap;
   ok('the figure caption names the traced curves', typeof cap === 'string' && /the curve/.test(cap) && /operatorname\{Re\}/.test(cap), cap);
   // the globe and the export: no errors, strokes on the globe
-  await ev(`__cmwSetView('L', 'sphere'); 1`);
+  await ev(`__cmwSteps({ surf: 'sphere' }), 1`);
   await settle(1500);
   await shot('curves-globes');
   const lines = await ev('__cmwLines()');
   ok('both curves have strokes (globes)', lines.filter((l) => l.segs > 100).length === 2, lines);
-  await ev(`__cmwSetView('L', 'plane'); 1`);
+  await ev(`__cmwSteps({ surf: 'plane' }), 1`);
   await settle(800);
   const png = await ev(`(() => { try { return __cmwRenderOff('L', 600, 400, 1).length; } catch (e) { return 'EXC ' + e.message; } })()`);
   ok('the figure export renders the curves', typeof png === 'number' && png > 1000, png);

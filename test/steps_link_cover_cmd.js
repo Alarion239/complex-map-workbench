@@ -8,7 +8,14 @@
 //   (GLR.pendingLinks), and a mesh ended on its work budget (__cmwSphere(): partial, budgetWhy 'work');
 // - the held frame leaves at most COVER_BARE pixels bare (saturation SAT or less: the paper) where the frame once linked
 //   (GLR.holdLinks(false)) has colour (with the mesh's pending leaves drawn only within 2 px of their chord: about 1600,
-//   along an arc of the pane's lower third).
+//   along an arc of the pane's lower third). The held frame is pending, so it draws the "Compiling…" corner note
+//   (__cmwCompileBox): its box is no part of the plane and is left out, here and below.
+// - past a cut, at rest (√z, its cut at 180 degrees, then z + 0.2 conj(z), plane w₂ coloured from w₁, T = 1): the
+//   held frame's stand-in (the whole plane's mesh and the plain ring the frame parks), once its finer meshes
+//   (SM_LINK_FINE) have replaced the coarse ones, covers the cut's half-plane but for a strip of the ring's far cells
+//   along the pane's foot, about 6 % of the half-plane in colour: at most CUT_BARE pixels bare where the linked
+//   frame has colour. The coarse meshes alone (SM_LINK_WORK 20000, SM_LINK_DEV 16) leave polygonal teeth across a
+//   quarter of it (29,500 px)
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in a phone shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -19,6 +26,7 @@ const ZOOM_NOTCHES = 3;     // wheel notches out (a pixel-mode deltaY of NOTCH_D
 const NOTCH_DY = 100, NOTCH_DONE = 0.86;
 const SAT = 30;             // a pixel's saturation (max − min channel) above which it has colour; the paper is grey
 const COVER_BARE = 50;      // the held frame's bare pixels where the linked frame has colour, at most
+const CUT_BARE = 9000;      // the same past the cut, at rest (the ring's far cells along the pane's foot: about 7,500)
 const POLL = (cond, ms) => ev(`(async () => { const t = performance.now() + ${ms}; while (!(${cond}) && performance.now() < t) await new Promise((r) => setTimeout(r, 100)); return !!(${cond}); })()`);
 await view(390, 844, false, true);
 const ns = 'slcov' + Date.now() % 100000;
@@ -47,15 +55,38 @@ info.held = await ev(`({ links: GLR.pendingLinks, rest: __cmwSteps().rest, meshe
 ok('control: the held frame is drawn from the meshes, the chain\'s programs still linking', info.held.links > 0 && !!info.held.rest && info.held.rest.path === 'mesh', info.held);
 ok(`control: a linking mesh ended on its work budget`, info.held.meshes.some((m) => m.why === 'linking' && m.partial && m.budgetWhy === 'work'), info.held.meshes);
 const keep = (tag) => ev(`(() => { const c = document.getElementById('canvasL'); window.__slc = window.__slc || {}; window.__slc[${JSON.stringify(tag)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return [c.width, c.height]; })()`);
-info.size = await keep('held');
-await ev('GLR.holdLinks(false); 1');
-await POLL('!GLR.pendingLinks && !GLR.frameStatus().pending', 60000);
-await ev(`(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1; })()`);
-await keep('linked');
-// (the held frame's bare pixels where the linked frame has colour, by third of the pane's height)
-info.bare = await ev(`(() => { const A = window.__slc.held, B = window.__slc.linked, [W, H] = ${JSON.stringify(info.size)}, rows = [0, 0, 0]; let n = 0;
-  const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (sat(B, i) && !sat(A, i)) { n++; rows[Math.min(2, Math.floor(3 * y / H))]++; } }
-  return { n, rows }; })()`);
+// (the compiling note's box in the canvas's px, a little wider for its outline, or null: drawn on the pane's last
+// frame, its time that frame's)
+const noteBox = () => ev(`(() => { const b = __cmwCompileBox(), s = __cmwPaneStatus('L'), c = document.getElementById('canvasL'), k = c.width / c.getBoundingClientRect().width; return b && s && b.t === s.t ? [k * (b.x - 2), k * (b.y - 2), k * (b.x + b.w + 2), k * (b.y + b.h + 2)] : null; })()`);
+// (the held frame against the linked one: keeps the held frame and the note's box, releases the links, waits for the
+// linked frame and counts the held frame's bare pixels where the linked frame has colour, outside the note's box, by
+// third of the pane's height; lit: the linked frame's pixels in colour; note: the box)
+const heldVsLinked = async () => {
+  const size = await keep('held'), note = await noteBox();
+  await ev('GLR.holdLinks(false); 1');
+  await POLL('!GLR.pendingLinks && !GLR.frameStatus().pending', 60000);
+  await ev(`(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return 1; })()`);
+  await keep('linked');
+  return ev(`(() => { const A = window.__slc.held, B = window.__slc.linked, [W, H] = ${JSON.stringify(size)}, rows = [0, 0, 0]; let n = 0, lit = 0;
+    const sat = (P, i) => Math.max(P[i], P[i + 1], P[i + 2]) - Math.min(P[i], P[i + 1], P[i + 2]) > ${SAT};
+    const note = ${JSON.stringify(note)}, inNote = (x, y) => !!note && x >= note[0] && x <= note[2] && y >= note[1] && y <= note[3];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (sat(B, i)) lit++; if (!inNote(x, y) && sat(B, i) && !sat(A, i)) { n++; rows[Math.min(2, Math.floor(3 * y / H))]++; } }
+    return { n, rows, lit, note }; })()`);
+};
+info.bare = await heldVsLinked();
 ok(`zoomed out ${ZOOM_NOTCHES} notches while linking: the held frame leaves at most ${COVER_BARE} px bare where the linked frame has colour`, info.bare.n <= COVER_BARE, info.bare);
+// (past a cut, at rest: the held frame against the linked one)
+const nsc = 'slcut' + Date.now() % 100000;
+await seed(nsc, {
+  steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'custom', params: { expr: 'z+0.2*conj(z)', cut: 180 }, on: true }],
+  shapes: [], srcView: { cx: 0, cy: 0, s: 90 }, sv: { at: 2, T: 1, scope: 'all', surf: 'plane' },
+});
+await go(`${BASE}/test.html?ns=${nsc}&glhold&view=steps`);
+await POLL(`typeof __cmwSteps === 'function' && !!window.GLR && !!document.querySelector('.sv-rail') && document.documentElement.classList.contains('ph')`, 60000);
+await ev(`__cmwSteps({ T: 1, scope: 'all', go: 2, now: true }); 1`);
+info.cutIdle = await meshesIdle();
+info.cutHeld = await ev(`({ links: GLR.pendingLinks, rest: __cmwSteps().rest, meshes: __cmwSphere().entries.map((e) => ({ why: e.why, partial: e.partial, budgetWhy: e.budgetWhy, n: e.n, ms: e.ms && +e.ms.toFixed(1) })) })`);
+ok('past a cut, control: the held frame is drawn from the meshes, the chain\'s programs still linking', info.cutHeld.links > 0 && !!info.cutHeld.rest && info.cutHeld.rest.path === 'mesh' && info.cutHeld.meshes.some((m) => m.why === 'linking'), info.cutHeld);
+info.cutBare = await heldVsLinked();
+ok(`past a cut, at rest while linking: the held frame leaves at most ${CUT_BARE} px bare where the linked frame has colour`, info.cutBare.n <= CUT_BARE, info.cutBare);
 return { pass: fails.length === 0, fails, info };

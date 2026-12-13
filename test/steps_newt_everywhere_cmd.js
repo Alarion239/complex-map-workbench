@@ -33,7 +33,7 @@ const CASES = [
   { ex: 'Poles of the Gamma function' },
   { ex: 'Partial sums of the exponential', poly: true },
   { ex: 'A natural boundary' },
-  { ex: 'Zeta as a Dirichlet series' },
+  { ex: 'The dilogarithm from its series' },
   { ex: 'The Mandelbrot set' },
 ];
 const ready = () => settled({ max: READY_MS, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR && !!document.querySelector("#svStrip")' });

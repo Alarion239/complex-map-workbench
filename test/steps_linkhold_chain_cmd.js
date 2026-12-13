@@ -14,7 +14,7 @@ const shapes = [{ id: 's1', kind: 'disc', c: [0, 0], r: 2, ci: 0, visible: true 
 await seed(ns, { steps: [{ id: 'f1', type: 'exp', params: {} }, { id: 'f2', type: 'log', params: { cut: 180, k: 0 } }], shapes, focus: 2 });
 await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
 await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
-await ev(`__cmwSet('lines', false); __cmwSet('morphPaths', false); __cmwHideStrokes(true); __cmwSteps({ T: 0 }); 1`);
+await ev(`__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ T: 0 }); 1`);
 await settled({ max: 20000 });
 await ev('GLR.holdLinks(true), 1');
 await ev(`__cmwAddStep('mul', { c: '1' }, 0), 1`);

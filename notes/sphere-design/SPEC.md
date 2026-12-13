@@ -862,8 +862,9 @@ Im z > −1), where an implementer reading rev 1 as "bounded kinds outside" woul
   take formula slots 0–3 (`ilev0..3`, dispatcher `formulaLevel(uFormSlot, z)`). A fifth and later formula shape goes
   forward, deterministically by list order. Non-formula shapes use the bundle program too (slot unused), so a scene
   needs one inverse program per pane, view kind and B variant.
-- **Own LRU.** Inverse programs live in their own LRU of 8 entries, separate from `preNames`. It never evicts a
-  program drawn in the current or the previous frame. Target `pre` variants are unaffected.
+- **Own LRU.** Inverse programs live in their own LRU of 13 entries (`INV_KEEP`: what the steps view links at rest,
+  the scope not shown's programs included), separate from `preNames`. It never evicts a program drawn in the current
+  or the previous frame. Target `pre` variants are unaffected.
 - **Debounce.** A formula edit recompiles the bundle 300 ms after the last keystroke; meanwhile the edited shape draws
   forward (`'pending'`), with its new formula.
 - **Compile order.** An inverse compile starts only after the forward programs of the same chain have landed, so

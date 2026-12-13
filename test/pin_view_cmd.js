@@ -1,5 +1,5 @@
-// The kit's view pin (#620): the page opens in the steps view by default. A page loaded with no view in its URL opens
-// in the steps view; one that asks ?view=classic opens in the classic view; a reload keeps the pin. Its URLs never name
+// The kit's view pin (#620): the page opens in the steps view. A page loaded with no view in its URL opens in the steps
+// view, and so does one that asks ?view=classic (the page has one view, #998); a reload keeps it. Its URLs never name
 // the steps view, so it passes only through the default.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -16,5 +16,5 @@ ok('a reload keeps the steps view', info.reload === true, info.reload);
 await go(`http://localhost:${PORT}/test.html?ns=pinview${Date.now()}&view=classic`);
 await ready();
 info.classic = await ev('__cmwSteps().on');
-ok('a page that asks ?view=classic opens in the classic view', info.classic === false, info.classic);
+ok('a page that asks ?view=classic opens in the steps view too', info.classic === true, info.classic);
 return { pass: fails.length === 0, fails, info };

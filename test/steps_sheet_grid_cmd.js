@@ -2,6 +2,7 @@
 // under them, four to a row at 360 px, words wrapped to two lines at most and never cut, the chosen one marked and
 // ringed; the sheet stays under 60 % of the viewport; a dimmed toggle keeps the default cursor. The controls sit in groups,
 // each under a small-caps label (scope, colour style, its settings, opacity, overlays), 12 px apart, the rows of a group 8 px apart.
+// Each sheet's key toggles its sheet and says whether it is open (aria-expanded).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -15,6 +16,7 @@ const SLIDER_LINE = 44;   // (px: the slider's touch line)
 const CHOICE_TARGET = 48;   // (px: a colour-style choice)
 const SETTLE_FLOOR = 300;   // (ms the page stays quiet before a state is read)
 const SHEET_FLOOR = 700;   // (ms to let the sheet finish opening before it is measured)
+const SHEET_WAIT = 5000;   // (ms at most for the sheet to open or close after its key)
 const ns = 'svsg' + Date.now();
 const { axOf } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ax_kit.js'), 'utf8'))({ send });
 // the accessible name of the i-th element that selector matches (a name from a list of aria-labelledby ids, or a label, is what a voice-control user says)
@@ -191,8 +193,9 @@ const focusAfter = async (sel) => {
   await settled({ floor: SETTLE_FLOOR });
   return ev(`(() => { const a = document.activeElement; return { tag: a && a.tagName, inSheet: !!(a && a.closest('.ph-sheet')), group: a && a.closest('[role="radiogroup"]') && a.closest('[role="radiogroup"]').id, v: a && a.dataset && a.dataset.v, checked: a && a.getAttribute('aria-checked') }; })()`);
 };
-await ev(`document.querySelector('.ph-dsp').click(); 1`);
-await settled({ floor: SHEET_FLOOR });
+// (the sheet stays open across the surface change, showing the Landscape's controls)
+const landOpen = await ev(`({ open: !!document.querySelector('.ph-sheet.open'), paint: !!document.querySelector('.ph-sheet.open #landPaint') })`);
+ok('the open sheet stays open across the change to the Landscape and shows its Colouring choice', landOpen.open && landOpen.paint, landOpen);
 const plaster = await focusAfter('.ph-sheet #landPaint [data-v="plaster"]');
 ok('pressing Plaster in the Landscape colouring keeps the focus on that segmented control\'s checked choice, inside the sheet', plaster.inSheet && plaster.group === 'landPaint' && plaster.checked === 'true', plaster);
 ok('after any refill the focus is not on the page body', plaster.tag !== 'BODY', plaster);
@@ -242,4 +245,66 @@ const camSphere = await camOf();
 ok('on the Sphere Reset camera is in a group of its own, View, its name shown', !!camSphere && camSphere.group === 'View' && camSphere.shown === 'Reset camera' && !!camSphere.word && camSphere.word.display !== 'none' && camSphere.word.width > 0 && camSphere.h >= 44, camSphere);
 const sphereOverlays = await ev(`(() => { const g = [...document.querySelectorAll('.ph-sheet .ph-grp')].find((e) => e.querySelector('h3') && e.querySelector('h3').textContent === 'Overlays'); return g ? !!g.querySelector('[aria-label="Reset camera"]') : false; })()`);
 ok('on the Sphere Overlays does not hold Reset camera', sphereOverlays === false, sphereOverlays);
+// the Display key on its open sheet closes it, as every other sheet's key does, by keyboard (Enter on the focused key) and by a
+// press. (On a phone on its side the key stays on screen beside the sheet; upright, the open sheet hides the plane's button column)
+const sheetNow = () => ev(`(() => { const b = document.querySelector('.ph-dsp'), r = b.getBoundingClientRect(); return { open: !!document.querySelector('.ph-sheet.open'), shown: r.width > 0 && r.height > 0, focus: document.activeElement && (document.activeElement.className || document.activeElement.tagName) }; })()`);
+const withSheet = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').focus(); 1`);
+const SHUT = "!document.querySelector('.ph-sheet.open')", OPEN = "!!document.querySelector('.ph-sheet.open')";
+await key('Enter');
+await settled({ max: SHEET_WAIT, until: SHUT });
+const byKey = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').click(); 1`);
+await settled({ max: SHEET_WAIT, until: OPEN });
+const reopened = await sheetNow();
+await ev(`document.querySelector('.ph-dsp').click(); 1`);
+await settled({ max: SHEET_WAIT, until: SHUT });
+const byPress = await sheetNow();
+info.dspToggle = { withSheet, byKey, reopened, byPress };
+ok('on a phone on its side the Display key is on screen beside its open sheet', withSheet.open && withSheet.shown, withSheet);
+ok('Enter on the Display key closes its open sheet, the focus on the key', !byKey.open && /ph-dsp/.test(byKey.focus), byKey);
+ok('pressing the Display key opens its sheet, and pressing it again closes it', reopened.open && !byPress.open, { reopened, byPress });
+// each sheet key (Display, the tool row's More, the header's More) says whether its sheet is open, as a screen reader hears it
+// (aria-expanded, read from the accessibility tree), upright and on its side: collapsed at rest; with its sheet open, expanded, or out
+// of the tree where the sheet covers or hides it (the tool row's More: inert, or not shown); collapsed again once the sheet closes, by
+// a second press of the key where it can be reached, else by Escape, and after Escape. The tool row's More, opened from the keyboard,
+// gives the focus to its sheet, and gets it back when the sheet closes
+const SHEET_KEYS = [['display', '.ph-dsp'], ['tools', '#toolMore > summary'], ['more', '#hdrMoreBtn']];
+const axState = async (sel) => { const n = await axOf(sel); return n ? n.state : null; };
+const sheetK = () => ev(`(() => { const s = document.querySelector('.ph-sheet.open'); return s ? s.dataset.k : null; })()`);
+const press = async (sel, until) => { await ev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`); await settled({ max: SHEET_WAIT, until }); };
+const escape = async () => { await key('Escape'); await settled({ max: SHEET_WAIT, until: SHUT }); };
+const expanded = {};
+for (const [pose, w, hgt] of [['upright', PHONE, PHONE_H], ['side', LAND_PHONE_W, LAND_PHONE_H]]) {
+  await view(w, hgt, false, true);
+  await loadView('steps', ns + 'keys' + pose, st, { lang: 'en' });
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-wholemap')` });
+  for (const [k, sel] of SHEET_KEYS) {
+    const r = expanded[pose + ' ' + k] = { rest: await axState(sel) };
+    await press(sel, OPEN);
+    r.open = await axState(sel); r.sheet = await sheetK();
+    if (r.open === 'true') await press(sel, SHUT); else await escape();
+    r.closed = await axState(sel); r.closedSheet = await sheetK();
+    await press(sel, OPEN);
+    await escape();
+    r.escape = await axState(sel); r.escapeSheet = await sheetK();
+  }
+  const tk = '#toolMore > summary', focusIn = () => ev(`(() => { const a = document.activeElement; return { inSheet: !!(a && a.closest('.ph-sheet')), key: a === document.querySelector(${JSON.stringify(tk)}) }; })()`);
+  await ev(`document.querySelector(${JSON.stringify(tk)}).focus(); 1`);
+  await key('Enter');
+  await settled({ max: SHEET_WAIT, until: OPEN });
+  const kb = expanded[pose + ' tools focus'] = { opened: await focusIn() };
+  await escape();
+  kb.closed = await focusIn();
+}
+info.expanded = expanded;
+for (const pose of ['upright', 'side']) {
+  for (const [k] of SHEET_KEYS) {
+    const r = expanded[pose + ' ' + k];
+    ok(`${pose}: the ${k} sheet's key is collapsed at rest, expanded with its sheet open (or out of the tree under it), and collapsed once the sheet closes and after Escape`,
+      r.rest === 'false' && (r.open === 'true' || r.open === null) && r.sheet === k && r.closed === 'false' && r.closedSheet === null && r.escape === 'false' && r.escapeSheet === null, r);
+  }
+  const kb = expanded[pose + ' tools focus'];
+  ok(`${pose}: Enter on the tool row's More gives the focus to its sheet, and Escape gives it back to the key`, kb.opened.inSheet && kb.closed.key, kb);
+}
 return { pass: fails.length === 0, fails, info };

@@ -184,6 +184,9 @@ async function launch(opts = {}) {
     const o = {}; for (const m of r.metrics) o[m.name] = m.value; return o;
   };
   H_.logs = (clear = true) => { const l = LOG.slice(); if (clear) LOG.length = 0; return l; };
+  // every protocol message from here on (events of the page's session carry its sessionId: Tracing.dataCollected and the
+  // like) to f; returns the function that stops it
+  H_.on = (f) => { listeners.push(f); return () => { const i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); }; };
   H_.close = async () => {
     try { await sendRaw('Browser.close'); } catch (e) { /* already gone */ }
     // (a kept profile: time to write the cache and let go of the profile, which the next launch opens)

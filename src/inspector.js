@@ -243,11 +243,11 @@ const Inspector = (() => {
         h('span', { class: 'rep-name' }, $t('Repeat'), range), h('span', { class: 'rep-ctl' }, less, field, more), off);
       return { root, field, less, more, range };
     }
-    // what the row says: shown for a step in a block, in the steps view only; the field is left alone while it has the focus
+    // what the row says: shown for a step in a block; the field is left alone while it has the focus
     function fillRepeat(E, k) {
       const R = E.rep;
       if (!R || !R.root) return;
-      const r = A.stepsView && A.stepsView() ? A.repeatOf(k) : null;
+      const r = A.repeatOf(k);
       R.root.hidden = !r;
       if (!r) return;
       const lab = r.a === r.b ? $t('Repeat f{k}: times', { k: sub(r.b) }) : $t('Repeat f{a}–f{b}: times', { a: sub(r.a), b: sub(r.b) });
@@ -316,7 +316,7 @@ const Inspector = (() => {
         E.splitBtn = btn;
         syncFoldLabel(box);
       }
-      const tip = sp.blocked ? A.Funcs.splitReason(sp) : A.stepsView && A.stepsView() ? $t('Each step gets its own chip and plane; the glide plays through them.') : $t('Each step gets its own card and picture.');
+      const tip = sp.blocked ? A.Funcs.splitReason(sp) : $t('Each step gets its own chip and plane; the glide plays through them.');
       const btn = E.splitBtn;
       if (btn && btn.dataset.tip !== tip) { btn.dataset.tip = tip; btn.setAttribute('aria-description', tip); }
       if (btn && btn.disabled !== !!sp.blocked) btn.disabled = !!sp.blocked;

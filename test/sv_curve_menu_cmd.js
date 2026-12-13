@@ -2,8 +2,8 @@
 // curve, mapped from the shape's own plane) on the circle itself, nothing at the point where a point of z on that
 // circle would land. The chain z → w₁ = z² → w₂ = w₁³; the circle |w₁ − 0.8i| = 0.3 of plane w₁. On plane w₁ a
 // right-click on its top point 1.1i offers the integral, one at −1.21 (1.1i squared) offers none, and the integral's
-// curve is the circle in plane w₁ (its box). The same in the classic view with step 2 focused (its left plane is w₁).
-// And a right-click at the page's first moment opens the menu as any other does.
+// curve is the circle in plane w₁ (its box). And a right-click at the page's first moment, on plane w₁, opens the menu as any
+// other does. (standards-ok: the steps view only, #998: it has no focused step)
 // A command file for a CDP daemon.
 const fails = [];
 const ok = (name, pass, got) => { if (!pass) fails.push({ name, got }); };
@@ -36,14 +36,15 @@ const at = async (re, im) => {
 const under = (x, y) => ev(`(() => { const e = document.elementFromPoint(${x}, ${y}); return e ? e.id || String(e.className) : null; })()`);
 const CIRCLE = { id: 'c1', kind: 'circle', c: [0, 0.8], r: 0.3, ci: 0, visible: true, stage: 1 };
 await view(1440, 900, false, false);
-for (const [where, url, toPlane] of [['steps view, plane w₁', 'view=steps', `__cmwSteps({ go: 1, now: true })`], ['classic view, step 2 focused', 'view=classic', '']]) {
+{
+  const where = 'steps view, plane w₁';
   const ns = 'svcm' + Date.now();
   await go(`${BASE}/gl-helpers.html`);
-  const o = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: toPlane ? 0 : 2, shapes: [CIRCLE], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 3 }, on: true }] };
+  const o = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [CIRCLE], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 3 }, on: true }] };
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(o))}); 1`);
-  await go(`${BASE}/test.html?ns=${ns}${url ? '&' + url : ''}`);
-  await settled({ max: 15000, until: `typeof __cmwPlaneMenu === 'function'${url ? " && typeof __cmwSteps === 'function'" : ''}` });
-  if (toPlane) { await ev(`${toPlane}, 1`); await settled({ max: 15000, until: `!__cmwSteps().moving` }); }
+  await go(`${BASE}/test.html?ns=${ns}&view=steps`);
+  await settled({ max: 15000, until: `typeof __cmwPlaneMenu === 'function' && typeof __cmwSteps === 'function'` });
+  await ev(`__cmwSteps({ go: 1, now: true }), 1`); await settled({ max: 15000, until: `!__cmwSteps().moving` });
   ok(`${where}: the left plane is w₁`, (await ev(`__cmwPlaneMenu().leftStage()`)) === 1, await ev(`__cmwPlaneMenu().leftStage()`));
   await closeAll();
   const [x1, y1] = await at(0, 1.1);
@@ -68,15 +69,15 @@ for (const [where, url, toPlane] of [['steps view, plane w₁', 'view=steps', `_
   ok(`${where}: a right-click at −1.21 (the circle's top point squared) offers no integral`, !off || !off.includes('integral'), off);
   await closeAll();
 }
-// a right-click as soon as the page is up (a fast machine has it up within a second of loading): the page's clock
-// starts again at 0 just before it, and the menu opens all the same
+// a right-click as soon as the page is up on plane w₁ (its saved place; a fast machine has it up within a second of loading): the
+// page's clock starts again at 0 just before it, and the menu opens all the same
 {
   const ns = 'svcm0' + Date.now();
   await go(`${BASE}/gl-helpers.html`);
-  const o = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 2, shapes: [CIRCLE], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 3 }, on: true }] };
+  const o = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, sv: { at: 1 }, shapes: [CIRCLE], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'pown', params: { n: 3 }, on: true }] };
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(o))}); 1`);
-  await go(`${BASE}/test.html?ns=${ns}&view=classic`);
-  await settled({ max: 15000, until: `typeof __cmwPlaneMenu === 'function'` });
+  await go(`${BASE}/test.html?ns=${ns}&view=steps`);
+  await settled({ max: 15000, until: `typeof __cmwPlaneMenu === 'function' && __cmwPlaneMenu().leftStage() === 1` });
   const [x, y] = await at(0, 1.1);
   const t = await ev(`(() => { const now = performance.now.bind(performance), t0 = now(); performance.now = () => now() - t0; return Math.round(performance.now()); })()`);
   await rclick(x, y);

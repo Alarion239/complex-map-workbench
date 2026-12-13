@@ -28,7 +28,7 @@ const open = async (w, h, phone) => {
   await view(w, h, false, phone);
   await nav(`${U}/test.html?ns=lrows-${w}x${h}-${Date.now()}`);
   await ev(LIB); await ev(HELP);
-  await ev('__cmwExample(8); 1');
+  await ev(`__cmwExample(${exampleNames().indexOf('Cayley, then cube')}); 1`);
   // (the example drawn: some declared row is on the page)
   const r = await settled({ max: 30000, only: true, until: '__rows.present().length > 0' });
   ok(`${w}x${h}: a declared row is on the page`, r && r.ok !== false, r);
@@ -53,8 +53,8 @@ await open(1280, 800, false);
 await leg('1280x800', NUDGE);
 await open(390, 844, true);
 await leg('390x844', NUDGE);
-// a row that wraps onto a second line has no one gap, so it is not reported however its gaps fall (the classic phone's Display sheet wraps
-// its Phase style tiles into two lines): the first declared row on this page, made to wrap three to a line with its first member OFF px
+// a row that wraps onto a second line has no one gap, so it is not reported however its gaps fall (a row of tiles that
+// wraps onto two lines): the first declared row on this page, made to wrap three to a line with its first member OFF px
 // off, in a row SLACK px wider than the three of them
 {
   const PER_LINE = 3, OFF = 9, SLACK = 2;

@@ -108,13 +108,13 @@ for (const [lang, words] of Object.entries(LANGS)) {
 // lays out again around the LED as the style changes, and the LED's words change with it: the tip stays beside the LED in every
 // frame, not only in the first
 const LATE_MS = 2500;
-const lateLinks = fs.readFileSync(path.join(DIR, '..', 'lib', 'late_links.js'), 'utf8');
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
 const CIRCLE = { id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true };
 const step = (expr) => ({ type: 'custom', params: { expr, cut: 180 }, on: true });
 for (const lang of Object.keys(LANGS)) {
   const ns = 'tippc' + lang + Date.now();
   await seed(ns, { shapes: [CIRCLE], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, pattern: 'checker', dc: 'phase', alpha: 1, steps: [step('z'), step('z+\\frac{1}{z}')] });
-  const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__lateLinkMs = ${LATE_MS};\n` + lateLinks });
+  const inj = await installLateLinks(send, LATE_MS);
   await go(`${base}/test.html?ns=${ns}&view=steps&lang=${lang}`);
   await settled({ max: 30000, panes: false, until: loaded });
   await settled({ max: 20000, only: true, panes: false, until: "document.getElementById('leftLed').className === 'led ok' && !GLR.pendingLinks" });

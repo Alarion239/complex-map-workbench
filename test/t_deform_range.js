@@ -12,11 +12,13 @@ let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; if (failed < 60) console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 const same = (x, y) => x === y || (Number.isNaN(x) && Number.isNaN(y));
 const eqb = (u, v) => same(u.re, v.re) && same(u.im, v.im);
+// the state's S.sv, where the deformation's settings are (its bracket, range, and all at once, all)
+const sv = (S) => S.sv || (S.sv = {});
 
 // a chain as the app holds it (app.js stepFn, isDeriv, stageF, rangeF), with the module on top
 function chain(stepsIn) {
   let uidN = 0;
-  const S = { focus: 0, homAll: false, steps: stepsIn.map((s) => ({ type: s.type, params: Object.assign(FN.defaults(s.type), s.params || {}), on: s.on !== false, uid: 'f' + (++uidN) })) };
+  const S = { focus: 0, steps: stepsIn.map((s) => ({ type: s.type, params: Object.assign(FN.defaults(s.type), s.params || {}), on: s.on !== false, uid: 'f' + (++uidN) })) };
   let built = [], stageFns = [];
   const rebuild = () => { built = S.steps.map((st) => FN.build(st)); stageFns = FN.stageFunctions(S.steps, built); };
   rebuild();
@@ -38,7 +40,7 @@ function v152(ch, T, rel) {
   const leftStage = S.focus === 0 || isDeriv(S.focus) ? 0 : S.focus - 1, pb = rel ? leftStage : 0;
   const tag = (map) => { if (pb) map.base = pb; return map; };
   if (m === 0) return { map: tag({ mode: 0, a: pb, b: base }), key: `none|${pb}|${base}` };
-  if (!!S.homAll && m > 1 && !steps.some(isDeriv)) { const t = Math.max(0, Math.min(1, T)); return { map: tag({ mode: 3, a: base, b: end, t }), key: `all|${pb}|${base}|${end}|${t}` }; }
+  if (!!sv(S).all && m > 1 && !steps.some(isDeriv)) { const t = Math.max(0, Math.min(1, T)); return { map: tag({ mode: 3, a: base, b: end, t }), key: `all|${pb}|${base}|${end}|${t}` }; }
   const TT = Math.max(0, Math.min(m, T)), j = Math.min(m - 1, Math.floor(TT)), t = TT - j, k = steps[j];
   return { map: tag({ mode: 1, hi: k, t }), key: `nat|${pb}|${k}|${t}` };
 }
@@ -71,8 +73,8 @@ for (const [name, list] of Object.entries(CHAINS)) {
   for (const all of [false, true]) runs.push({ focus: 0, r: null, all });
   for (const run of runs) {
     const S = ch.S;
-    S.focus = run.focus; S.homAll = run.all;
-    if (run.r) S.homRange = { a: run.r.a, b: run.r.b }; else delete S.homRange;
+    S.focus = run.focus; sv(S).all = run.all;
+    if (run.r) sv(S).range = { a: run.r.a, b: run.r.b }; else delete sv(S).range;
     const R = ch.HR.range(S), m = R.steps.length;
     if (!m) continue;
     const all = ch.HR.allAtOnce(S, R), end = all ? 1 : m;
@@ -116,19 +118,19 @@ for (const [name, list] of Object.entries(CHAINS)) {
       check(`${tag} T ${T} rel ${rel}: v15.2 key + |lo|b|p1`, s.key === `${o.key}|${R.lo}|${R.b}|${R.p1}`, [o.key, s.key]);
     }
   }
-  ch.S.focus = 0; ch.S.homAll = false; delete ch.S.homRange;
+  ch.S.focus = 0; sv(ch.S).all = false; delete sv(ch.S).range;
 }
 check('the cases ran', cases >= 24, cases);
 
 // the user's cases
 {
   const ch = chain(CHAINS.chain3), S = ch.S;
-  S.homRange = { a: 2, b: 3 };
+  sv(S).range = { a: 2, b: 3 };
   let st = ch.HR.state(S, 0.5, false);
   check('push-forward f2–f3: mode 1, hi 2, no post', st.map.mode === 1 && st.map.hi === 2 && !('post' in st.map), st.map);
-  S.homAll = true; st = ch.HR.state(S, 0.5, false);
+  sv(S).all = true; st = ch.HR.state(S, 0.5, false);
   check('push-forward all at once: mode 3, a 1, b 3', st.map.mode === 3 && st.map.a === 1 && st.map.b === 3 && !('post' in st.map), st.map);
-  S.homAll = false; S.homRange = { a: 1, b: 2 };
+  sv(S).all = false; sv(S).range = { a: 1, b: 2 };
   st = ch.HR.state(S, 0.5, false);
   check('pullback f1–f2: post 3, b 2', st.map.mode === 1 && st.map.hi === 1 && st.map.post === 3 && st.map.b === 2, st.map);
   st = ch.HR.state(S, 1.5, false);
@@ -141,7 +143,7 @@ check('the cases ran', cases >= 24, cases);
 }
 {
   const ch = chain(CHAINS.sinsqrt), S = ch.S, sin = chain([{ type: 'sin' }]);
-  S.homRange = { a: 1, b: 1 };
+  sv(S).range = { a: 1, b: 1 };
   const s0 = ch.HR.state(S, 0, false), s1 = ch.HR.state(S, 1, false);
   let a = 0, b = 0;
   for (const z of PTS) { if (eqb(s0.F(z), sin.stageF(1)(z))) a++; if (eqb(s1.F(z), ch.stageF(2)(z))) b++; }
@@ -155,13 +157,13 @@ check('the cases ran', cases >= 24, cases);
 }
 {
   const ch = chain(CHAINS.moblog), S = ch.S;
-  S.homRange = { a: 1, b: 1 };
+  sv(S).range = { a: 1, b: 1 };
   const H = ch.HR.state(S, 0.5, false).F(C(2, 1));
   check('Möbius-log: H_1/2(2 + i) = 0', CX.abs(H) <= 1e-9, CX.abs(H));
 }
 {
   const ch = chain(CHAINS.chain3), S = ch.S;
-  S.homRange = { a: 1, b: 1 };
+  sv(S).range = { a: 1, b: 1 };
   for (const t of [0.3, 0.5]) {
     const z = C(Math.log(1 - t - t * t) / t, 0), H = ch.HR.state(S, t, false).F(z);
     check(`chain3 1…1: the pole at log(1 - t - t^2)/t, t ${t}`, !CX.isFin(H) || CX.abs(H) >= 1e12, CX.abs(H));
@@ -171,29 +173,29 @@ check('the cases ran', cases >= 24, cases);
 // normal form and resolution
 {
   const ch = chain(CHAINS.chain3), S = ch.S;
-  S.homRange = { a: 1, b: 3 }; check('every step inside: null, dropped', ch.HR.resolve(S) === null && !('homRange' in S), S.homRange);
+  sv(S).range = { a: 1, b: 3 }; check('every step inside: null, dropped', ch.HR.resolve(S) === null && !('range' in sv(S)), sv(S).range);
   const by = chain(CHAINS.bypass);
-  by.S.homRange = { a: 2, b: 2 }; check('no active step inside: null', by.HR.resolve(by.S) === null, by.S.homRange);
-  by.S.homRange = { a: 2, b: 4 }; check('bypassed f2: 2…4 holds f3, f4 and f1 outside', JSON.stringify(by.HR.resolve(by.S)) === '{"a":2,"b":4}', by.S.homRange);
-  by.S.homRange = { a: 1, b: 2 }; check('bypassed f2: 1…2 holds f1 only', JSON.stringify(by.HR.resolve(by.S)) === '{"a":1,"b":2}', by.S.homRange);
+  sv(by.S).range = { a: 2, b: 2 }; check('no active step inside: null', by.HR.resolve(by.S) === null, sv(by.S).range);
+  sv(by.S).range = { a: 2, b: 4 }; check('bypassed f2: 2…4 holds f3, f4 and f1 outside', JSON.stringify(by.HR.resolve(by.S)) === '{"a":2,"b":4}', sv(by.S).range);
+  sv(by.S).range = { a: 1, b: 2 }; check('bypassed f2: 1…2 holds f1 only', JSON.stringify(by.HR.resolve(by.S)) === '{"a":1,"b":2}', sv(by.S).range);
   const d = chain(CHAINS.deriv);
-  d.S.homRange = { a: 1, b: 1 }; const r = d.HR.resolve(d.S);
+  sv(d.S).range = { a: 1, b: 1 }; const r = d.HR.resolve(d.S);
   check('a d/dz after b moves b: 1…1 -> 1…2', r && r.a === 1 && r.b === 2, r);
-  d.S.homRange = { a: 3, b: 3 }; check('d/dz in the pre: 3…3 kept', JSON.stringify(d.HR.resolve(d.S)) === '{"a":3,"b":3}', d.S.homRange);
-  check('stops: the right end stops at the d/dz', JSON.stringify(d.HR.stops(Object.assign(d.S, { homRange: { a: 1, b: 2 } })).okB) === '[2,3]', d.HR.stops(d.S));
-  check('a > b is swapped', (() => { S.homRange = { a: 2, b: 1 }; const q = ch.HR.resolve(S); return q && q.a === 1 && q.b === 2; })(), S.homRange);
+  sv(d.S).range = { a: 3, b: 3 }; check('d/dz in the pre: 3…3 kept', JSON.stringify(d.HR.resolve(d.S)) === '{"a":3,"b":3}', sv(d.S).range);
+  check('stops: the right end stops at the d/dz', JSON.stringify(d.HR.stops(Object.assign(sv(d.S), { range: { a: 1, b: 2 } }) && d.S).okB) === '[2,3]', d.HR.stops(d.S));
+  check('a > b is swapped', (() => { sv(S).range = { a: 2, b: 1 }; const q = ch.HR.resolve(S); return q && q.a === 1 && q.b === 2; })(), sv(S).range);
   // the written form: ua null at the chain's start, ub null at its end
-  S.homRange = { a: 2, b: 3 }; ch.HR.resolve(S);
-  check('written: {a 2, b 3, ua f2, ub null}', JSON.stringify(S.homRange) === '{"a":2,"b":3,"ua":"f2","ub":null}', S.homRange);
+  sv(S).range = { a: 2, b: 3 }; ch.HR.resolve(S);
+  check('written: {a 2, b 3, ua f2, ub null}', JSON.stringify(sv(S).range) === '{"a":2,"b":3,"ua":"f2","ub":null}', sv(S).range);
   // focus k: kept, ignored
-  S.focus = 2; check('focus k: ignored, kept', ch.HR.resolve(S) === null && S.homRange && S.homRange.a === 2, S.homRange); S.focus = 0;
+  S.focus = 2; check('focus k: ignored, kept', ch.HR.resolve(S) === null && sv(S).range && sv(S).range.a === 2, sv(S).range); S.focus = 0;
 }
 // chain edits by uid
 {
   const mk = () => chain([{ type: 'exp' }, { type: 'sin' }, { type: 'cos' }, { type: 'tan' }, { type: 'sinh' }]);
   let ch = mk(), S = ch.S;
   const edit = (f) => { f(S.steps); ch.rebuild(); return ch.HR.resolve(S); };
-  const set = (a, b) => { S.homRange = { a, b }; ch.HR.resolve(S); };
+  const set = (a, b) => { sv(S).range = { a, b }; ch.HR.resolve(S); };
   set(2, 3);
   let r = edit((st) => st.splice(2, 0, { type: 'cosh', params: FN.defaults('cosh'), on: true, uid: 'f9' }));
   check('insert inside: joins', r && r.a === 2 && r.b === 4, r);
@@ -213,14 +215,14 @@ check('the cases ran', cases >= 24, cases);
   r = edit((st) => { const [x] = st.splice(1, 1); st.splice(3, 0, x); });   // f2 moved after f4: the order is f1 f3 f4 f2 f5
   check('move an end across the other: their span', r && r.a === 2 && r.b === 4, r);
   ch = mk(); S = ch.S; set(2, 4);
-  r = edit((st) => { st.splice(3, 1, { type: 'cosh', params: FN.defaults('cosh'), on: true, uid: 'f7' }, { type: 'tanh', params: FN.defaults('tanh'), on: true, uid: 'f8' }); if (S.homRange.ub === 'f4') S.homRange.ub = 'f8'; });
+  r = edit((st) => { st.splice(3, 1, { type: 'cosh', params: FN.defaults('cosh'), on: true, uid: 'f7' }, { type: 'tanh', params: FN.defaults('tanh'), on: true, uid: 'f8' }); if (sv(S).range.ub === 'f4') sv(S).range.ub = 'f8'; });
   check('split at ub (the split hook): every new step joins', r && r.a === 2 && r.b === 5, r);
-  ch = mk(); S = ch.S; S.homRange = { a: 2, b: 3 };
+  ch = mk(); S = ch.S; sv(S).range = { a: 2, b: 3 };
   r = ch.HR.resolve(S);
   check('a state without ua/ub loads by index', r && r.a === 2 && r.b === 3, r);
   ch = mk(); S = ch.S; set(2, 5);
   r = edit((st) => { st[0].on = false; });
-  check('bypass to normal form: the setting is dropped', r === null && !('homRange' in S), S.homRange);
+  check('bypass to normal form: the setting is dropped', r === null && !('range' in sv(S)), sv(S).range);
 }
 
 console.log(`t_deform_range: ${checks} checks, ${failed} failed; ${cases} cases (exact ends in ${endsOk})`);

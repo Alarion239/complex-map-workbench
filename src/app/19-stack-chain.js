@@ -21,7 +21,7 @@
   // or, where the levels are not counted, {levels: [], why: the reason, step: the step the count stops at}. Kept per
   // plane, stage, chain, disc and All at once
   function stackChain(s) {
-    const k = leftStage(), T = shapeStage(s), key = JSON.stringify([k, T, chainSig[nSteps()], s.c, s.r, !!S.homAll]);
+    const k = leftStage(), T = shapeStage(s), key = JSON.stringify([k, T, chainSig[nSteps()], s.c, s.r, homAll()]);
     if (chainCache.has(key)) return chainCache.get(key);
     const L = stackLevelStages(k, T), c = C(s.c[0], s.c[1]);
     let t;

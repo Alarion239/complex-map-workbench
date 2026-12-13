@@ -40,7 +40,7 @@ await seed(ns, {
 });
 await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && typeof __cmwGlobeSnap === 'function'` });
-await ev(`__cmwSet('morphPaths', false); 1`);
+await ev(`__cmwSet('paths', false); 1`);
 // the globe's pixels: where each is, the plane point w under it, and the point z it came from
 const run = async (scope) => {
 await ev(`__cmwSteps({ go: 1, now: true, surf: 'sphere', scope: '${scope}', T: 0 }); __cmwCam('L', { pitch: 0.35, yaw: -0.4 }); 1`); await wait();

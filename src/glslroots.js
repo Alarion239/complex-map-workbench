@@ -6,9 +6,12 @@
 // values (closedValues), and the solvers they call: ixQuad, the stable quadratic of QUAD and RAT2 (put into a program that
 // has an op of QUAD_N), and ixRoots, RAT3's and RAT4's (one that has an op of RAT_N).
 // Aberth's iteration (InvOps.newtAberth's, in float32): the sweeps that the polynomial NEWT op (GLChain's newtPolyFns) and
-// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions.
-// GLChain takes these names in its inverse section. Inverse is read only inside the functions, when GLChain builds a
-// program: a page may load this module without inverse.js.
+// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
+// polynomial NEWT op's uInv values (newtPolyValues).
+// And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
+// program's REV ops. GLChain takes these names in its inverse section, and KEEP_FNS, a power's or an exponential's
+// argument kept where float32 loses it in a colour evaluation, in GLChain.LIB (#3341, #3367). Inverse is read only inside the functions, when
+// GLChain builds a program: a page may load this module without inverse.js.
 const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
   const NEWT_STEP_TOL = '1e-5';
@@ -260,11 +263,26 @@ vec2 ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, int k) {
   return u;
 }
 `;
+  // a polynomial zoom glide's closed form (InvOps.zoomClosed: its op o.op holds zc) has two cells more after its own, from
+  // cell k: (y0, Ry, rN), (p); inside |w − y0| < Ry its _one_b keeps only the root u with |u − p| < rN (Ry −1: none)
+  const zcCells = (o) => (o.op && o.op.p && 'zc' in o.op.p ? 2 : 0);
+  const zcTest = (o, U, k) => (zcCells(o) ? `  vec4 zc = ${U(k)};
+  if (zc.z > 0.0 && length(L.u - zc.xy) < zc.z && !(length(u - ${U(k + 1)}.xy) < zc.w)) return false;
+` : '');
+  // their values (op p: an op's parameters) from cell c
+  function zcValues(p, put, c) {
+    if (!p || !('zc' in p)) return;
+    const z = p.zc;
+    if (z) { put(c, z.y0.re, z.y0.im, z.Ry, z.rN); put(c + 1, z.p.re, z.p.im, 0, 0); } else { put(c, 0, 0, -1, 0); put(c + 1, 0, 0, 0, 0); }
+  }
   // GLSL of the functions of a closed-form op o (JOUK, QUAD, RAT2, RAT3 or RAT4), prefix P: ${P}_nb(L), the number of
   // members over L.u, and ${P}_one_b(L, b), which applies member b; U(i): the GLSL of the op's i-th uInv cell; NOR:
   // ixApply's arguments after the derivative for a member with no level (GLChain's invOpFns)
   function closedFns(o, P, U, NOR) {
     switch (o.kind) {
+      // (f⁻¹ by a series-reversion table in two textures, InvOps.opRev: GLSLRev's)
+      case 'REV': return GLSLRev.fns(P, U, NOR, Inverse.REV_MEMBERS);
+      case 'BLEND': return GLSLRev.blendFns(P, U);
       case 'JOUK': return `int ${P}_nb(Lf L) { return ixFin(L.u) ? 2 : 0; }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
@@ -280,7 +298,7 @@ bool ${P}_one_b(inout Lf L, int b) {
   vec2 r0, r1;
   ixQuadratic(a, bb, cc, r0, r1);
   vec2 u = b == 0 ? r0 : r1;
-  return ixApply(L, u, cinv(2.0 * cmul(a, u) + bb), ${NOR});
+${zcTest(o, U, 2)}  return ixApply(L, u, cinv(2.0 * cmul(a, u) + bb), ${NOR});
 }
 `;
       case 'RAT2': return `int ${P}_roots(vec2 w, out vec2 r0, out vec2 r1) {
@@ -343,7 +361,7 @@ bool ${P}_one_b(inout Lf L, int b) {
       for (int c = 0; c < ${n - 1}; c++) if (c < b && cx_abs(u - ${F}(${A}, n, c)) <= r) return false;
     }
   }
-  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${NOR});
+${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${NOR});
 }
 `;
       }
@@ -357,6 +375,8 @@ bool ${P}_one_b(inout Lf L, int b) {
     const p = o.p || {};
     const z = (v) => v || CX.C(0, 0);
     switch (o.kind) {
+      case 'REV': GLSLRev.values(p.tab, put, c); break;
+      case 'BLEND': GLSLRev.blendValues(p, put, c); break;
       case 'QUAD': put(c, p.a.re, p.a.im, p.b.re, p.b.im); put(c + 1, p.c.re, p.c.im, 0, 0); break;
       case 'RAT2': {
         const [P0, P1, P2] = p.P.map(z), [Q0, Q1, Q2] = p.Q.map(z);
@@ -365,8 +385,111 @@ bool ${P}_one_b(inout Lf L, int b) {
       }
     }
   }
-  return { NEWT_STEP_TOL, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues };
+  // the series-reversion tables of an inverse program's REV ops (GLChain.buildInverse's op records), each once
+  const revTables = (ops) => [...new Set(ops.filter((o) => o.kind === 'REV').map((o) => o.op.p.tab))];
+  // the uInv values of a polynomial NEWT op (InvOps.opNewt with deg; its parameters p): (t, de) at cell c, its
+  // coefficients a_0 ... a_deg two to a cell from cell a, and its zoom certificate (p, Rw, Rz) at cell z, Rw -1 where it
+  // has none: the layout glsl.js's newtPolyFns reads (its cells: GLChain's ixSlots and newtCertCell)
+  function newtPolyValues(p, put, c, a, z) {
+    put(c, p.t, p.de, 0, 0);
+    for (let k = 0; k <= p.deg; k += 2) {
+      const u = p.a[k], v = k + 1 <= p.deg ? p.a[k + 1] : CX.C(0, 0);
+      put(a + k / 2, u.re, u.im, v.re, v.im);
+    }
+    if (p.cert) put(z, p.cert.p.re, p.cert.p.im, p.cert.Rw, p.cert.Rz);
+    else put(z, 0, 0, -1, 0);
+  }
+  // A value kept in a colour evaluation (CX_KEEP defined: the fragment stage of a program that draws dcolor of the
+  // chain, colourFs in src/gl): where a power or an exponential lies below CX_KEEP_BAND (1e-33), or has no finite
+  // value, the value of its exact log-modulus L and argument t (cx_keepat), not the float32 product. A product's
+  // argument is quantized well above where it underflows: its components flush at the least normal, 1.2e-38, so its
+  // error is about 1.2e-38 / |w|, under 3e-7 rad above 1e-33 and 0.1 at 1e-37 (#3367). The stand-in's modulus is exp(L)
+  // down to e^CX_KEEP_LN_FLOOR, 1e-35 (below it its own components would flush: there its argument is within 1.2e-38 /
+  // 1e-35 = 1.2e-3 rad), and 2.9e38 past float32's top (cx_keepat takes L between CX_KEEP_LN_FLOOR and
+  // CX_KEEP_LN_TOP, ln 2.9e38: a product that is not finite has an exact L past it), where 2.9e38 cos t never
+  // flushes. So across the band the argument and ln |w| are continuous, and dcolor draws the exact value's colour down
+  // to the floor, flat in modulus
+  // below it. Elsewhere the value itself: a place, a height or a later step's value keeps 0 or infinity, which its
+  // non-finite tests drop.
+  // - cx_keepout(w, z): w below the band or not finite, from a finite, nonzero base z (written in the subset
+  //   test/t_keeparg.js runs as JavaScript); tested on w before L and t are formed, so the common path forms neither;
+  // - cx_keeparg(w, z, s, t): w = z^s, a real power, its argument t; cx_keepargn(w, z, n): w = z^n, n an integer
+  //   (|n| <= 4096: n arg z within about 1e-3 rad of the exact argument). Their ln |z| and arg z are cx_keepln and
+  //   cx_keepth, for the finite, nonzero z that cx_keepout has passed (cx_abs and carg also take the zeros, the
+  //   infinities and the ranges it excludes, which a kept power site would carry in every copy of the chain);
+  // - cx_keepexp(z): e^z where Re z < CX_EXP_LOW, ln 1e-33 (cexp; Γ and a complex power follow), modulus e^{Re z},
+  //   argument Im z (0 at Re z = -infinity, e^z itself). cexp returns CX_EXP_UNDER there: cx_keepexp(z) under CX_KEEP;
+  //   without it 0 below -104, where e^{Re z} is under float32's resolution, so that without CX_KEEP cexp
+  //   preprocesses to the text of an exponential with no kept argument;
+  // - cx_exp0(z): e^z as cexp without CX_KEEP, for a series' terms (ζ, ζ′, a Dirichlet series): a stand-in raises a
+  //   term under the floor to 1e-35, by an unbounded factor, and a sum of stand-ins under the floor weighs them
+  //   alike, where ζ′ past Re s 110 would be about N unit vectors. A sum the formula writes (e^z + e^{2z}) keeps that
+  //   limit: its terms are cexp's (#3347). cx_exp0 repeats cexp's body rather than cexp calling it, so that cexp's
+  //   text in every program without CX_KEEP stays as it is (no call added). ζ′ (cx_zetaEMd), whose leading term is
+  //   ln 2 2^-s, sums 2^σ ζ′ at σ = Re s >= 0 only (cx_zetad takes Re s < 0 from 1 - s, by the functional equation),
+  //   where every term (k / 2)^-σ ln k is at most ln k and the sum about ln 2, and takes it back by cexp(-σ ln 2)
+  //   (CX_LN2): one exponential, which a colour program keeps, so that ζ′'s argument holds past where ln 2 2^-s
+  //   flushes in float32, σ about 125 (#3403)
+  // KEEP_LN: ln of the floor, of the band, of the top of dcolor's fade of the modulus saw toward the floor (dcolorAt's
+  // kf and Landscape's modulus line take FLOOR and FADE from here) and of the stand-in's ceiling, 2.9e38, as GLSL
+  // literals
+  const KEEP_LN = { FLOOR: '-80.590478', BAND: '-75.985308', FADE: '-71.380138', TOP: '88.562944' };
+  // cx_sc(x) -> (sin x, cos x) for the stand-in of a kept value (cx_keepat): one call, where cx_sin and cx_cos would be
+  // two, each a copy of GLChain's cx_sincos on its accurate trig in every copy of the chain. The x is finite there.
+  // KEEP_SC_ACCURATE takes its place in GLChain.LIB_ACCURATE
+  const KEEP_SC = 'vec2 cx_sc(float x) { return vec2(sin(x), cos(x)); }\n';
+  const KEEP_SC_ACCURATE = 'vec2 cx_sc(float x) { return abs(x) <= 1e5 ? cx_sincos(x) : vec2(sin(x), cos(x)); }\n';
+  const KEEP_FNS = `#ifdef CX_KEEP
+#define CX_KEEP_BAND 1e-33
+#define CX_KEEP_LN_FLOOR ${KEEP_LN.FLOOR}
+#define CX_KEEP_LN_TOP ${KEEP_LN.TOP}
+#define CX_EXP_LOW ${KEEP_LN.BAND}
+#define CX_EXP_UNDER cx_keepexp(z)
+bool cx_keepout(vec2 w, vec2 z) {
+  return !(z.x == 0.0 && z.y == 0.0) && abs(z.x) < 3.4e38 && abs(z.y) < 3.4e38
+    && (max(abs(w.x), abs(w.y)) < CX_KEEP_BAND || !(abs(w.x) < 3e38 && abs(w.y) < 3e38));
+}
+${KEEP_SC}vec2 cx_keepat(vec2 w, float L, float t) {
+  return exp(clamp(L, CX_KEEP_LN_FLOOR, CX_KEEP_LN_TOP)) * cx_sc(t).yx;
+}
+vec2 cx_keepexp(vec2 z) {
+  if (z.x > -3.4e38 && abs(z.y) < 3.4e38) return cx_keepat(vec2(0.0), z.x, z.y);
+  return vec2(0.0);
+}
+float cx_keepln(vec2 z) {
+  float a = max(max(abs(z.x), abs(z.y)), 1e-37), x = z.x / a, y = z.y / a;
+  return log(a) + 0.5 * log(x * x + y * y);
+}
+float cx_keepth(vec2 z) {
+  return z.y == 0.0 ? (z.x < 0.0 ? CX_PI : 0.0) : z.x == 0.0 ? (z.y > 0.0 ? CX_HALF_PI : -CX_HALF_PI) : atan(z.y, z.x);
+}
+#else
+#define CX_EXP_LOW -104.0
+#define CX_EXP_UNDER vec2(0.0)
+#endif
+const float CX_LN2 = 0.6931471805599453;
+vec2 cx_exp0(vec2 z) {
+  if (z.x < -104.0 && !cx_isnan(z.y)) return vec2(0.0);
+  float e = exp(z.x);
+  if (z.y == 0.0) return vec2(e, 0.0);
+  return vec2(e * cx_cos(z.y), e * cx_sin(z.y));
+}
+vec2 cx_keeparg(vec2 w, vec2 z, float s, float t) {
+#ifdef CX_KEEP
+  if (cx_keepout(w, z)) return cx_keepat(w, s * cx_keepln(z), t);
+#endif
+  return w;
+}
+vec2 cx_keepargn(vec2 w, vec2 z, float n) {
+#ifdef CX_KEEP
+  if (cx_keepout(w, z)) return cx_keepat(w, n * cx_keepln(z), n * cx_keepth(z));
+#endif
+  return w;
+}
+`;
+  return { NEWT_STEP_TOL, KEEP_LN, KEEP_FNS, KEEP_SC, KEEP_SC_ACCURATE, aberthFns, evFns, sweepFns, orderFns, ratAberthFns, RAT_N, QUAD_N, ixRoots, ixQuad, closedFns, closedValues, revTables, newtPolyValues, zcCells, zcValues };
 })();
 import { CX } from './cx.js';
 import { Inverse } from './inverse.js';
+import { GLSLRev } from './glslrev.js';
 export { GLSLRoots };

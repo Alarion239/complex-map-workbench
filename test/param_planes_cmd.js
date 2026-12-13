@@ -13,8 +13,7 @@ const settle = (max = 3000) => settled({ max });
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const errs = [];
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''))); };
-// the page with state st; focus k > 0 shows plane w_{k−1} on the left: the classic X pane of step k, or in the steps
-// view that plane itself
+// the page with state st; focus k > 0 shows plane w_{k−1} on the left, that plane itself
 async function openApp(st) {
   const ns = 'pp' + Date.now();
   await view(1440, 900, false, false);

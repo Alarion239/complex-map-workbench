@@ -33,7 +33,7 @@ check('the app\'s text has the pan button, the click\'s query and the long press
 check('a pan-button press on X is a pan marked pb (onDown)', /if \(panBtn\) \{ drag = \{ mode: 'panL',[^\n]*pb: true \}/.test(APP));
 function app() {
   const ctx = { Math, performance: { now: () => 1000 }, queried: [], moved: [], tool: 'select', hold: null, drag: null, d0: null, ring: null, holdMenuT: 0, touches: new Map([[1, [0, 0]]]),
-    pane: { id: 'paneL' }, side: 'L', x0: 120, y0: 80, cv: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, V: { right: {} }, menu: false };
+    pane: { id: 'paneL' }, side: 'L', x0: 120, y0: 80, t00: 1000, fired: null, cv: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, V: { right: {} }, menu: false };
   Object.assign(ctx, {
     evXY: (pane, e) => [e.x, e.y], sndQueryClick: (pane, side, x, y) => ctx.queried.push([pane.id, side, x, y]),
     PM: () => null, cancelDrawing: () => false, leftView: () => ({ cx: 0, cy: 0 }), requestRender() {}, camOf: () => ({}), setCursor() {},
@@ -77,6 +77,7 @@ const click = (g, down, up = down, o = {}) => { const d = Object.assign({ mode: 
   };
   const g = hold();
   check('a long press plays the point pressed (sndQueryClick at its start)', g.queried.length === 1 && g.queried[0].join() === 'paneL,L,120,80' && g.drag.mode === 'probe' && g.moved.length === 1 && g.moved[0].tag === 'held', g.queried);
+  check('a long press keeps its press time and start for the late slide that would turn it back (fired)', g.fired && g.fired.t0 === 1000 && g.fired.x === 120 && g.fired.y === 80 && g.fired.d0 === g.d0 && g.fired.id === 1, g.fired);
   check('a finger that moved before the ring was full: no query', hold({ d0: { moved: true } }).queried.length === 0);
   check('a second finger: no query', hold({ touches: [[0, 0], [9, 9]] }).queried.length === 0);
   check('a long press on a curve opens its menu, no query', hold({ menu: true }).queried.length === 0);

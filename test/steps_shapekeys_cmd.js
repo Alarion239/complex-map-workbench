@@ -1,4 +1,4 @@
-// The steps view takes the shape keys the classic page has: ⌘D duplicates the selected shape, the arrows move it
+// The steps view's shape keys: ⌘D duplicates the selected shape, the arrows move it
 // (Shift: ten steps) instead of stepping the chain, ⌘[ and ⌘] send it back and bring it forward; and a right click on a
 // step's chip or a Shapes row opens its ⋯ menu at the pointer; and the toast a run of nudges ends with, the shape and its
 // centre, holds at dpr 2, in the dark theme and at 1024 and 768 px wide. A command file for a CDP daemon (test/cdp_kit
@@ -93,6 +93,9 @@ const rowB = await box('#shapeList .shape[data-id="h1"] .shape-name');
 if (rowB) await rclick(...mid(rowB));
 let g = await ev(`(() => { const p = ${menu}; if (!p) return null; const b = p.getBoundingClientRect(); return { x: b.left, y: b.top, n: p.querySelectorAll('.mi').length }; })()`);
 check('a right click on a Shapes row opens its ⋯ menu at the pointer', rowB && g && g.n > 2 && Math.abs(g.x - (mid(rowB)[0] + 2)) < 4, { rowB, g });
+// (the menu shows the keys the shape keys have: ⌘D for Duplicate, ⌘] for Bring forward, ⌘[ for Send backward)
+g = await ev(`(() => { const p = ${menu}; if (!p) return null; return [...p.querySelectorAll('.mi')].filter((m) => /Duplicate|Bring forward|Send backward/.test(m.textContent)).map((m) => [m.textContent.replace(m.querySelector('.mi-key') ? m.querySelector('.mi-key').textContent : '', '').trim(), m.querySelector('.mi-key') ? m.querySelector('.mi-key').textContent : null]); })()`);
+check('the Shapes row\'s ⋯ menu shows the keys (⌘D, ⌘], ⌘[) on Duplicate, Bring forward and Send backward', g && g.length === 3 && g.every(([, k]) => k && /^(⌘|Ctrl)/.test(k)), g);
 await closeMenu();
 const cb = await box('.sv-step[data-k="1"] .sv-fchip');
 if (cb) await rclick(...mid(cb));

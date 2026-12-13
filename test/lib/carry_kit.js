@@ -22,9 +22,9 @@
 //   z at w along H_t, each branch's inverse over k, kept where H_t gives w back (within 1e-7), each as { z, name, out }
 //   with out set near the circle's outline (0.12) and where leave(z, w) (none by default); poleAt(t) the key's points at t, plane w1's
 //   (z = 0) and the path's pole on the disc, -i tan(pi (1 - t) / (2 (1 + t))), there from t = 1/3 on;
-// - chainPoints(steps, box): a chain's points by its steps' inverses (steps: the page's { type, params }, of exp, sin,
+// - chainPoints(steps, box): a chain's points by its steps' inverses (steps: the page's { type, params }, of exp, sin, cos,
 //   pown with n > 0 and mobius with real or imaginary parameters), as cand(w, b): the points z of box { x0, x1, y0, y1 } that the
-//   steps before plane b take to w, each as { z } (every period of exp and sin within reach, kept where the forward map
+//   steps before plane b take to w, each as { z } (every period of exp, sin and cos within reach, kept where the forward map
 //   gives w back within 1e-7);
 // - carryRead(env): measure(), the front point's colour on a plane against plane z's (below, at its definition).
 // - DRAWN: an expression for settled's until, true once the left pane's frame is drawn (none pending or compiling);
@@ -34,6 +34,9 @@
 // - rough(o): the roughness of the frame on the pane now: over an o.nx x o.ny grid (20 x 14) o.step (0.09) apart in plane
 //   units about the view's centre, shifted by o.skew ([0.003, 0.002]) off the centre and the quadrant seams, the points whose
 //   3 x 3 pixels spread over o.spread (30 of 255) in some channel: { of: the grid's points, n: those read, rough, share }.
+// - specks(): the left pane's pixels whose hue stands apart from all four neighbours' (over SPECK_HUE degrees, each of the
+//   five coloured: chroma over SPECK_CHROMA of 255), the speckle of a front sheet that flips pixel by pixel; a frame of
+//   colour carried from z changes hue slowly, so its edges and the grid's lines do not count: { specks, coloured }.
 (() => {
   // (canvasL in the left pane's camera, __cmwCards().main: a plane point x + iy at device pixel (W/2 + (x - cx) s dpr,
   // H/2 - (y - cy) s dpr). pxIn(pts): that read as a page expression, for a suite's own page condition (settled's until);
@@ -138,8 +141,8 @@
   const csqrt = (a) => { const r = Math.hypot(a[0], a[1]), x = Math.sqrt(Math.max(0, (r + a[0]) / 2)), y = Math.sqrt(Math.max(0, (r - a[0]) / 2)); return [x, a[1] < 0 ? -y : y]; };
   // asin w = -i log(i w + sqrt(1 - w^2))
   const casin = (w) => { const w2 = cmul(w, w), r = csqrt([1 - w2[0], -w2[1]]), l = clog([r[0] - w[1], r[1] + w[0]]); return [l[1], -l[0]]; };
-  // the steps of a chain as forward maps and inverses: fwd(u), inv(u, R) the points v with fwd(v) = u and |v| <= R (exp and
-  // sin, periodic, over every period within R)
+  // the steps of a chain as forward maps and inverses: fwd(u), inv(u, R) the points v with fwd(v) = u and |v| <= R (exp,
+  // sin and cos, periodic, over every period within R)
   const TAU = 2 * Math.PI;
   const stepOf = (s) => {
     if (s.type === 'exp') return {
@@ -151,6 +154,15 @@
       inv: (u, R) => {
         const a = casin(u), K = Math.ceil((R + Math.PI + Math.abs(a[0])) / TAU), out = [];
         for (let k = -K; k <= K; k++) out.push([a[0] + TAU * k, a[1]], [Math.PI - a[0] + TAU * k, -a[1]]);
+        return out;
+      },
+    };
+    // (cos v = w: v = ±acos w + 2 pi k, acos w = pi/2 - asin w)
+    if (s.type === 'cos') return {
+      fwd: (u) => [Math.cos(u[0]) * Math.cosh(u[1]), -Math.sin(u[0]) * Math.sinh(u[1])],
+      inv: (u, R) => {
+        const s0 = casin(u), a = [Math.PI / 2 - s0[0], -s0[1]], K = Math.ceil((R + Math.abs(a[0])) / TAU), out = [];
+        for (let k = -K; k <= K; k++) out.push([a[0] + TAU * k, a[1]], [-a[0] + TAU * k, -a[1]]);
         return out;
       },
     };
@@ -271,5 +283,18 @@
     const n = sp.filter((x) => x > spread).length;
     return { of: nx * ny, n: sp.length, rough: n, share: n / sp.length };
   };
-  return { lpx, pxIn, paneOf, nearest, bare, tally, bareCount, grid, shown, fronts, joukPath, chainPoints, carryRead, DRAWN, openSteps, toPlane, rough };
+  const SPECK_HUE = 45, SPECK_CHROMA = 40;
+  const specks = () => ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, b = c.getContext('2d').getImageData(0, 0, W, H).data;
+    const hue = (i) => { const r = b[i], g = b[i + 1], bl = b[i + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx - mn <= ${SPECK_CHROMA}) return null;
+      const h = mx === r ? (g - bl) / (mx - mn) : mx === g ? 2 + (bl - r) / (mx - mn) : 4 + (r - g) / (mx - mn); return (h * 60 + 360) % 360; };
+    const apart = (a, q) => { const d = Math.abs(a - q) % 360; return Math.min(d, 360 - d) > ${SPECK_HUE}; };
+    let specks = 0, coloured = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = 4 * (y * W + x), h = hue(i);
+      if (h == null) continue;
+      coloured++;
+      if ([i - 4, i + 4, i - 4 * W, i + 4 * W].every((j) => { const q = hue(j); return q != null && apart(h, q); })) specks++;
+    }
+    return { specks, coloured }; })()`);
+  return { lpx, pxIn, paneOf, nearest, bare, tally, bareCount, grid, shown, fronts, joukPath, chainPoints, carryRead, DRAWN, openSteps, toPlane, rough, specks };
 })()

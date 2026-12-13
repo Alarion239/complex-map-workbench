@@ -12,8 +12,8 @@
 //  * past the colour plane: no tone (the pointer, the click query, Listen along, a loop), one line once a plane, and the
 //    keyboard probe's D and Z say it too;
 //  * the keyboard probe's Z and D on w₁ read f₂'s one zero and one pole under f₂'s name, not z's landmarks;
-//  * Listen along a circle of plane w₁ plays it where it is drawn on w₁ (W = 0 round 0.8i), and from z (in the classic
-//    view too) it says the curve is in a later plane; a loop drawn on w₁ has f₂'s winding number;
+//  * Listen along a circle of plane w₁ plays it where it is drawn on w₁ (W = 0 round 0.8i), and from z it says the curve is
+//    in a later plane; a loop drawn on w₁ has f₂'s winding number;
 //  * ▶: the swell once and the arrival once; with Loop on, no arrival on a repeat; the strip's scrub rings its landmarks.
 // What the stream hears is read from Sound.hear's calls (seat, step, cut, pathless, gap, query), the cues made from
 // Sound.CATALOG, and __cmwSound().
@@ -33,12 +33,12 @@ const ns = 'sndsv' + Date.now();
 const ST = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 120 },
   steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: '(z-1)/(z+1)' }, on: true }],
   shapes: [{ id: 'c1', kind: 'circle', c: [0, 0.8], r: 0.3, ci: 0, visible: true, stage: 1 }] };
-const open = async (w, h, mobile, classic) => {
+const open = async (w, h, mobile) => {
   await view(w, h, false, mobile);
   await go(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(ST))}); 1`);
-  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en${classic ? '&view=classic' : '&view=steps'}`);
-  await settled({ max: 30000, until: classic ? `typeof __cmwSound === 'function'` : `typeof __cmwSteps === 'function'` });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function'` });
   // sound with Hear the function in Notes, and Mathematical events (Listen along, the play's events); the stream's calls
   // logged in __hl, the cues made in __made
   await ev(`Sound.set({ on: true, sonify: true, events: true, glide: false }); 1`); await settle();
@@ -302,14 +302,7 @@ ok('the Landscape, w₁ to w₂ under a still pointer: the tone re-seats on w₂
 await svDo({ surf: 'plane' });
 const exc1 = logs().filter((l) => l.t === 'EXC' || /Uncaught|TypeError|ReferenceError/.test(l.m || ''));
 
-// 10. the classic view: X at the whole chain is z; Listen along the circle of w₁ there says it is in a later plane too
-await open(1440, 900, false, true);
-R.classic = { steps: await ev(`typeof __cmwSteps === 'function' ? __cmwSteps().on : null`) };
-await quiet(); await ev(`__cmwSelect('c1'); 1`); await editorOpen();
-R.classic.button = await ev(`(() => { const b = document.querySelector('[data-act=listen-along]'); if (b) b.click(); return !!b; })()`);
-await said();
-Object.assign(R.classic, { live: await live(), play: (await snd()).play });
-ok('classic view, X on z: Listen along a curve of w₁ says it is in a later plane, and plays nothing', R.classic.steps !== true && R.classic.button && /This curve is in w₁, a later plane/.test(R.classic.live) && !R.classic.play, R.classic);
+// 10. (standards-ok: the steps view only, #998: Listen along from z is the row above)
 const exc2 = logs().filter((l) => l.t === 'EXC' || /Uncaught|TypeError|ReferenceError/.test(l.m || ''));
 
 // 11. a phone: a finger's hold-and-slide on w₁ hears f₂, and its lift feeds one last step

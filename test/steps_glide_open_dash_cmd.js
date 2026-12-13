@@ -74,7 +74,7 @@ await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window
 ok('the page shows the steps view', await isSteps(), null);
 for (const scope of SCOPES) {
   SCOPE_NOW = scope;
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', surf: 'plane' }), 1`);
   await ev(`__cmwSteps({ go: 1, now: true }), 1`);
   await settled({ max: 60000, until: `!__cmwSteps().moving && __cmwSteps().x === 1 && GLR.pendingLinks === 0` });
   await snap('P1'); await snap('P10', true);

@@ -20,12 +20,12 @@ const open = async (i) => {
 const chip = () => ev(`(document.querySelector('.insp-repeat .rep-n') || {}).value`);
 const typeOnly = (v) => ev(`(() => { const c = document.querySelector('.insp-repeat .rep-n'); c.value = ${JSON.stringify(v)}; c.dispatchEvent(new Event('input')); })()`);
 await open(iN);
-ok('Newton opens at N = 20', (await rep()) === 20, await rep());
+ok('Newton opens at N = 3', (await rep()) === 3, await rep());
 // typed, and the example reopens before the 400 ms are up
 await typeOnly('3');
 await open(iN);
-ok('the reopened example keeps its N = 20', (await rep()) === 20, await rep());
-ok('and its field shows 20', (await chip()) === '20', await chip());
+ok('the reopened example keeps its N = 3', (await rep()) === 3, await rep());
+ok('and its field shows 3', (await chip()) === '3', await chip());
 // the same typing, left alone, still applies
 await typeOnly('4'); await settle(900);
 ok('typing alone still applies after the pause', (await rep()) === 4, await rep());
@@ -34,5 +34,5 @@ await open(iN);
 await typeOnly('5');
 await ev(`__cmwExample(${iN === 0 ? iN + 1 : iN - 1}), 1`); await settle(1200);
 await ev(`__cmwExample(${iN}), 1`); await settle(1200);
-ok('another example in between: still N = 20 at the end', (await rep()) === 20, await rep());
+ok('another example in between: still N = 3 at the end', (await rep()) === 3, await rep());
 return { pass: fails.length === 0, fails };

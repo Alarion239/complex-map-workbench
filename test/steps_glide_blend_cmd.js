@@ -30,7 +30,7 @@ const { hold, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib',
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 60000, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
 for (const scope of SCOPES) {
   const r = info[scope] = {};
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: '${scope}', surf: 'plane' }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', surf: 'plane' }), 1`);
   await rest(0);
   for (const u of [...U_STEPS, ...CONTROL_U]) {
     ok(`${scope}: the thread is held at u = ${u}`, (await hold(u)).ok, u);

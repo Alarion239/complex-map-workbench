@@ -39,8 +39,8 @@ for (const [w, h] of [[390, 844], [360, 640]]) {
     if (v) await go(`${U}?ns=pcs${w}x-${Date.now()}${v}`);
     await waitPh();
     const tag = `${w}×${h}${v ? ' steps' : ''}`;
-    // (the sampler runs in the page every 25 ms: the chain bar's (or the strip's) top, its opacity, the plane's height, the bar's top)
-    await ev(`(() => { const chain = () => document.querySelector(document.documentElement.classList.contains('sv') ? '#svStrip' : '.pipe-wrap');
+    // (the sampler runs in the page every 25 ms: the strip's top, its opacity, the plane's height, the bar's top)
+    await ev(`(() => { const chain = () => document.getElementById('svStrip');
       window.__cs = []; const t0 = performance.now();
       window.__civ = setInterval(() => { const c = chain().getBoundingClientRect(), p = document.getElementById('paneL').getBoundingClientRect(), x = document.querySelector('.ph-ctx'), q = x && !x.hidden ? x.getBoundingClientRect() : null;
         window.__cs.push({ t: Math.round(performance.now() - t0), ct: Math.round(c.top), co: +getComputedStyle(chain()).opacity, ph: Math.round(p.height), bt: q ? Math.round(q.top) : null, bo: q ? +getComputedStyle(x).opacity : null }); }, 25); return 1; })()`);

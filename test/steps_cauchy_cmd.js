@@ -95,7 +95,7 @@ const KEY_LINES = 4;
 const READOUT_GAP = 8, NARROW_KEY = 136, READOUT_MARGIN = 28;   // READOUT_MARGIN: the readout's reserve beside the key's width
 const OLD_KEY_ROOM = 50;   // the room right of the wheel in the 136 px legend
 const FILLER_WORDS = 400;  // enough words to fill the readout's room
-const LANGS = [['en', /^Cauchy integral carried from z$/], ['ru', /^интеграл Коши, перенесён из\u00a0z$/], ['it', /^integrale di Cauchy trasportato da z$/]];
+const LANGS = [['en', /^Cauchy integral carried from z$/], ['ru', /^интеграл Коши, перенесён из\u00a0z$/], ['it', /^integrale di Cauchy trasportato da\u00a0z$/]];
 for (const [lang, re] of LANGS) {
   await open(CIRCLE, lang);
   await ev(`(__cmwSteps({ go: 1, now: true }), 1)`);

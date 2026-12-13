@@ -4,7 +4,9 @@
 // same as the first reopened one, compared both ways (a link's figure is a fixed point).
 // Covered, one case each: the steps' fields; every kind of shape and the targets' fields; the shared numbers; constructions with
 // references to a zeros-and-poles step; the view, the steps view's place (sv) and an older figure's view of Y and right pane's
-// camera, which the page drops; the display options.
+// camera, which the page drops; the display options; an older figure's deformation settings at the top level (homRange, homAll,
+// morphPaths), which the page moves into sv: the bracket rides an undo entry through an edit's Undo and Redo, and All at once
+// and the paths, which are settings, stay as set.
 // Controls: every named normalisation is used by a case; the comparison reports a changed expression and a key the page does not
 // carry; a normalised key is a real difference of the figure as set; the two-way comparison reports a key, or an array entry,
 // that only the second state has; and a clipWin that differs is no difference, while a display option that differs is.
@@ -49,6 +51,12 @@ const NORMALISED = {
   'params.1.im': [1, 'the imaginary part of a number given by a formula is the formula\'s (a = 2 + i)'],
   'steps.0.uid': ['f1', 'a step that constructions refer to is given the next free uid; the references follow it'],
   'shapes.5.def.args.1.zp': ['f1', 'the reference follows the step\'s new uid'],
+  'homRange': [undefined, 'the deformation\'s bracket at the top level moves into sv (Views.liftSv)'],
+  'homAll': [undefined, 'all at once at the top level moves into sv (Views.liftSv)'],
+  'morphPaths': [undefined, 'the paths\' switch at the top level moves into sv (Views.liftSv)'],
+  'sv.range': [{ a: 2, b: 3, ub: null }, 'the bracket in its normal form: ub null at the chain\'s end (homrange.ts)'],
+  'sv.all': [true, 'homAll: true is sv.all'],
+  'sv.paths': [false, 'morphPaths: false is sv.paths'],
 };
 // `want` with the normalised values of the paths in `used` put in
 const expected = (want, used) => {
@@ -74,6 +82,9 @@ const FIRST_TARGET_ID = 30;
 // the point of the glider g1 at t = 0.3 on the circle c1: the page derives a glider's place from its construction
 const GLIDER_AT = [1.2055935056527556, 0.4537635989651591];
 const point = (id, p) => ({ id, kind: 'point', p, ci: 1, visible: true });
+// a figure with the deformation's settings at the top level, where S.sv did not hold them: the bracket f₂…f₃, all at once, no paths
+const OLD_DEFORM = { ...CURRENT, steps: [{ type: 'pown', params: { n: 2 } }, { type: 'pown', params: { n: 3 } }, { type: 'pown', params: { n: 2 } }],
+  shapes: [], targets: [], nextId: 5, homRange: { a: 2, b: 3 }, homAll: true, morphPaths: false };
 // [case name, the figure, the NORMALISED paths it uses]
 const CASES = [
   ['steps: type, params, on, repeat', { ...CURRENT, shapes: [], targets: [], nextId: 5, steps: [
@@ -81,7 +92,7 @@ const CASES = [
   ['display options and the selection', { ...CURRENT, steps: [{ type: 'pown', params: { n: 2 } }], shapes: [], targets: [], nextId: 5,
     view: { main: 'phase', L: { surf: 'plane', eq: false }, P: { surf: 'plane', eq: false }, D: { phase: true } },
     focus: 1, sel: 1, alpha: 0.6, meshN: 120, lines: true, unit: true, snap: true, outline: true, compact: true, chev: true, unitLevel: true, dcGrid: 5,
-    patternScale: 2, figCam: { yaw: 0.4, pitch: -0.3, d: 1.5, tx: 0.1, ty: -0.2 }, sheets: true, sheetW: 3, height: 'abs', homAll: true, morphPaths: false, cauchyShow: 'in', cauchyPlus: true,
+    patternScale: 2, figCam: { yaw: 0.4, pitch: -0.3, d: 1.5, tx: 0.1, ty: -0.2 }, sheets: true, sheetW: 3, height: 'abs', sv: { all: true, paths: false }, cauchyShow: 'in', cauchyPlus: true,
     landPlain: true, wKey: true, lscale: 1.5, sectors: 16, fov: false, srcView: { cx: 1, cy: 2, s: 77 }, morphSecs: 3.2 }, ['focus']],
   ['every kind of shape, and the targets', { ...CURRENT, steps: [{ type: 'pown', params: { n: 2 } }], nextId: 60,
     shapes: KINDS.map((k, i) => ({ ...k, id: 's' + (i + 1), ci: i % 8, visible: i % 3 !== 0, label: 'L' + i, ...(i % 2 ? { complement: true } : {}), ...(i === 1 ? { color: '#aa3300', stage: 1 } : {}) })),
@@ -100,6 +111,7 @@ const CASES = [
     view: { main: 'xy', L: { surf: 'sphere', eq: true }, R: { surf: 'sphere', eq: true }, P: { surf: 'sphere', eq: true }, D: { phase: false } },
     sv: { at: 1, T: 1, scope: 'in', surf: 'sphere', speed: 'slow' }, rightView: { cx: 1, cy: 2, s: 33 } }, ['view.main', 'view.R', 'sv.T', 'rightView']],
   ['the right pane\'s camera on a plane', { ...CURRENT, steps: [{ type: 'pown', params: { n: 2 } }], shapes: [], targets: [], nextId: 5, rightView: { cx: 1, cy: 2, s: 33 } }, ['rightView']],
+  ['an older figure\'s deformation settings', OLD_DEFORM, ['homRange', 'homAll', 'morphPaths', 'sv.range', 'sv.all', 'sv.paths']],
 ];
 for (const [name, figure, used] of CASES) {
   try {
@@ -112,6 +124,37 @@ for (const [name, figure, used] of CASES) {
     ok(`${name}: a second round trip changes nothing`, moved.length === 0, moved);
     info[name] = { lost: lost.length, moved: moved.length };
   } catch (e) { ok(`${name}: the case runs to its end`, false, String(e && e.message || e).slice(0, 300)); }
+}
+// the deformation's settings ride an undo entry with the steps view's place (svCopy, 01-core.js): an older figure's, moved into sv,
+// come back from an edit's Undo as they were opened, and the edit moves the bracket's end with the chain's (ub null: the end)
+{
+  const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+  const calm = () => kit.prepared('!__cmwSteps().moving', 90000, { only: true });
+  const DEFORM = 'JSON.stringify((({ range, all, paths }) => ({ range, all, paths }))(__cmwFigureState().sv || {}))';
+  try {
+    await openLinked(OLD_DEFORM);
+    const opened = await ev(DEFORM);
+    await ev(`(__cmwAddStep('exp', {}), 1)`); await calm();
+    const edited = JSON.parse(await ev(DEFORM));
+    await ev(`document.getElementById('undoBtn').click()`); await calm();
+    const undone = await ev(DEFORM);
+    // (the bracket's ua is the uid the page gives f₂ once the bracket refers to it, so its ends and the rest are compared)
+    const o = JSON.parse(opened), r = o.range || {};
+    ok('undo: an older figure\'s deformation settings open in sv', r.a === 2 && r.b === 3 && r.ub === null && o.all === true && o.paths === false, opened);
+    ok('undo: an edit at the chain\'s end moves the bracket\'s end with it, and keeps the rest', !!edited.range && edited.range.a === 2 && edited.range.b === 4 && edited.all === true && edited.paths === false, edited);
+    ok('undo: the edit\'s Undo gives back the settings as they were opened', undone === opened, { opened, undone });
+    // All at once and the paths are settings, not history: toggled after an edit, an Undo and a Redo keep them as toggled,
+    // while the bracket goes back and forth with the chain it was set on
+    await ev(`(__cmwAddStep('exp', {}), 1)`); await calm();
+    await ev(`(__cmwSet('paths', true), __cmwSet('all', false), 1)`);
+    await ev(`document.getElementById('undoBtn').click()`); await calm();
+    const u2 = JSON.parse(await ev(DEFORM));
+    await ev(`document.getElementById('redoBtn').click()`); await calm();
+    const r2 = JSON.parse(await ev(DEFORM));
+    ok('undo: All at once and the paths toggled after an edit are kept by its Undo and its Redo', !('all' in u2) && !('paths' in u2) && !('all' in r2) && !('paths' in r2), { u2, r2 });
+    ok('undo: the bracket goes back with the Undo and comes again with the Redo', !!u2.range && u2.range.b === 3 && !!r2.range && r2.range.b === 4, { u2, r2 });
+    info.undo = { opened, edited, undone, u2, r2 };
+  } catch (e) { ok('undo: the case runs to its end', false, String(e && e.message || e).slice(0, 300)); }
 }
 // controls: every named normalisation is used by a case; the comparison tells a changed key and a missing key from the same figure
 ok('control: every normalisation is used by a case', Object.keys(NORMALISED).every((k) => CASES.some((c) => c[2].includes(k))), Object.keys(NORMALISED).filter((k) => !CASES.some((c) => c[2].includes(k))));

@@ -50,7 +50,7 @@ const rest = async (i) => {
   await ev(`__cmwSteps({ go: ${i}, now: true }), 1`);
   await settled({ only: true, max: 60000, until: `!__cmwSteps().moving && __cmwSteps().x === ${i} && __cmwSteps().ready.ready` });
 };
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
 await rest(0);
 
 // ---- the chain's first glide plays live; its frame cost is measured after it ends ----

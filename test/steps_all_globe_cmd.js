@@ -20,7 +20,7 @@ const SAME_U = [0.3, 0.7];
 const SAME_MAX = 0.002;            // the share of the pane the two frames may differ in by more than DIFF_TOL
 // composed spans
 const CHAINS = [
-  { name: 'Strip to disk (eᶻ, then (z − 1)/(z + 1))', steps: [EXP, MOB_STRIP], s: 52 },
+  { name: 'Strip to disc (eᶻ, then (z − 1)/(z + 1))', steps: [EXP, MOB_STRIP], s: 52 },
   { name: 'Cayley, then z³', steps: [CAYLEY, POW(3)], s: 90, arrive: false },
   { name: '1.2 z, then Joukowski', steps: [MUL('1.2'), { type: 'joukowski', params: {}, on: true }], s: 80 },
 ];
@@ -42,7 +42,7 @@ const open = async (steps, s, homAll, query = '') => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps${query}`);
   await settled({ max: START_WAIT, panes: !query, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('morphPaths', false), 1`);
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
   // (with the links held (query: ?glhold) the panes stay compiling: the waits are for the page's quiet without them)
   await ev(`__cmwSteps({ scope: 'all', surf: 'sphere', go: 0, now: true })`); await settled({ panes: !query });
   await ev('__cmwSteps({ T: 0 })'); await settled({ panes: !query });

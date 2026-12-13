@@ -306,7 +306,7 @@
     if (artMode) return [];
     if (chainRefused()) { carriedCuts = []; return []; }
     const handles = [];
-    if (editable && !thin && SV.on) drawCarriedCuts(pane, k, handles);
+    if (editable && !thin) drawCarriedCuts(pane, k, handles);
     const st = S.steps[k];
     const b = built[k];
     if (!st || st.on === false || !b || b.error) return handles;
@@ -499,8 +499,10 @@
   // 8 CUT_FLAT, t read off the neighbouring chords: a straight bank costs no sample beyond the base set; CUT_SHARP: the
   // turn (rad) at a thinned chord's end past which it takes the full set's samples whatever its length, as at a corner
   // of the image, where c t / 8 falls short. A chord across a right-angled corner (the strips of arcosh and arccos)
-  // turns by 90° over its two ends, so by 45° at one of them at least: 20° takes it with room to spare)
-  const CUT_FLAT = 0.75, CUT_DEPTH = 6, CUT_SAMPLES = 480, CUT_BEND = 8 * CUT_FLAT, CUT_SHARP = 0.35;
+  // turns by 90° over its two ends, so by 45° at one of them at least: 20° takes it with room to spare; CUT_LONG_DEPTH: the
+  // halvings of a long chord near the pane, 2^12 pieces, so a straight bank stays one line up to zooms where its samples
+  // are 4096 jump spans apart)
+  const CUT_FLAT = 0.75, CUT_DEPTH = 6, CUT_SAMPLES = 480, CUT_BEND = 8 * CUT_FLAT, CUT_SHARP = 0.35, CUT_LONG_DEPTH = 12;
   // the distance (px) of the point q from the segment a-b
   function segDist(q, a, b) {
     const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
@@ -517,7 +519,8 @@
   // CUT_SHARP), the full set's samples between its ends are taken too, and split as the full set splits them: where the
   // image bends, as at a corner of arcosh's half-strip, a glide frame's polyline is the full set's, its length past
   // the bend is the same, and the dashes laid along it (strokeCurves) keep their phase when the glide arrives on the
-  // plane at rest
+  // plane at rest. A visible chord longer than strokeCurves' jump (CUT_JUMP of the pane) that passes near the pane is
+  // halved until it is not, down to CUT_LONG_DEPTH halvings, a split's flat pieces as well
   function cutBank(pane, c, F, side, win, proj, step = 1) {
     const a = c.ang + side * 1e-7, Rm = 1.5 * Math.max(win.x1 - win.x0, win.y1 - win.y0) + CX.abs(c.p);
     const pts = [], ws = [];
@@ -527,10 +530,20 @@
       return { i, w, q: CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null };
     };
     const put = (p) => { pts.push(p.q); if (CX.isFin(p.w)) ws.push([p.w.re, p.w.im]); };
-    const split = (i0, p0, i1, p1, depth) => {
-      if (depth >= CUT_DEPTH || !p0.q || !p1.q) return;
+    // (a chord near the pane longer than the step strokeCurves takes for a jump is halved until it is not: a straight bank
+    // seen at a high zoom, its samples hundreds of px apart, is one line, and a real jump stays a long chord at any depth)
+    const jump = CUT_JUMP * Math.max(pane.w, pane.h);
+    const long = (i0, p0, i1, p1, depth) => {
+      if (depth >= CUT_LONG_DEPTH || !p0.q || !p1.q || Math.hypot(p1.q[0] - p0.q[0], p1.q[1] - p0.q[1]) <= jump || !nearPane(pane, p0.q, p1.q, jump)) return;
       const im = (i0 + i1) / 2, pm = at(im);
-      if (!pm.q || segDist(pm.q, p0.q, p1.q) <= CUT_FLAT) return;
+      long(i0, p0, im, pm, depth + 1); put(pm); long(im, pm, i1, p1, depth + 1);
+    };
+    // (a piece split leaves, flat or at the depth limit, is halved as a long chord is: flat pieces of a gently curved bank
+    // at a high zoom are as long)
+    const split = (i0, p0, i1, p1, depth) => {
+      if (!p0.q || !p1.q) return;
+      const im = (i0 + i1) / 2, pm = depth < CUT_DEPTH ? at(im) : null;
+      if (!pm || !pm.q || segDist(pm.q, p0.q, p1.q) <= CUT_FLAT) { long(i0, p0, i1, p1, 0); return; }
       split(i0, p0, im, pm, depth + 1); put(pm); split(im, pm, i1, p1, depth + 1);
     };
     // (the direction of the chord k -> k + 1 of the samples s; null where either end is hidden or there is no chord)
@@ -561,9 +574,20 @@
     for (let k = 0; k < base.length; k++) {
       const b = bend(base, k);
       if (b && b.len * b.t > CUT_BEND) split(base[k - 1].i, base[k - 1], base[k].i, base[k], 0);
+      else if (b && b.len > jump) long(base[k - 1].i, base[k - 1], base[k].i, base[k], 0);
       put(base[k]);
     }
     return { pts, ws };
+  }
+  // whether the segment a-b of the screen comes within pad px of the pane (its parameter range inside the padded pane, by slabs)
+  function nearPane(pane, a, b, pad) {
+    let from = 0, to = 1;
+    for (const [p0, d, size] of [[a[0], b[0] - a[0], pane.w], [a[1], b[1] - a[1], pane.h]]) {
+      if (d === 0) { if (p0 < -pad || p0 > size + pad) return false; continue; }
+      const t0 = (-pad - p0) / d, t1 = (size + pad - p0) / d;
+      from = Math.max(from, Math.min(t0, t1)); to = Math.min(to, Math.max(t0, t1));
+    }
+    return to >= from;
   }
   // The cuts' image curves with no handle, in the picture mapFor describes: mapFor(j - 1) is the map from the plane the
   // cut of step j lives in to the picture (null: that cut has no image there); proj lifts a plane point to the screen (a
@@ -599,7 +623,7 @@
             for (let k = 1; k < pts.length && !kept[k - 1] && pts[k - 1] && pts[k]; k++) lead += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
             strokeCurves(pane, [kept], [6, 4], lead);
           }
-          if (look && look.own && look.own(j - 1) && side > 0) hatchCurve(pane, pts);
+          if (look && look.own && look.own(j - 1) && side > 0) hatchCurve(pane, pts, hatchFrom(pane, c, F, proj, pts));
         });
         if (look && look.own && look.own(j - 1)) branchDot(pane, F(c.p), proj);
         if (look && look.marks && c.editable) {
@@ -627,10 +651,29 @@
   let carriedCuts = [];
   const CUT_COINCIDE_PX = 1;   // screen px: samples of a cut's two banks this close are one point
   // the hatches of a cut's closed side along the screen polyline pts (null where it breaks), as drawCuts hatches a ray: a stroke every 7 px of arc length from 8 px on,
-  // 5 px long, turned toward the clockwise side. Only the stretch of each segment inside the pane and HATCH_PAD px around it is stroked (a bank runs tens of thousands of px
-  // out), the strokes keeping their place on the arc
+  // 5 px long, turned toward the clockwise side, at the arc lengths that differ from from + 8 by a multiple of 7. Only the stretch of each segment inside the pane and HATCH_PAD
+  // px around it is stroked (a bank runs tens of thousands of px out), the strokes keeping their place on the arc
   const HATCH_PAD = 20;
-  function hatchCurve(pane, pts) {
+  // where drawCuts starts the hatches of the ray c, carried to the screen polyline pts of its solid bank under F: the arc length along pts (from its start, or from
+  // its last break) of the point nearest the image of the ray's entry into the pane's box widened 1.2 times, which drawCuts hatches from (the branch point itself
+  // when it is in that box: 0); a frame between two planes keeps the strokes where the plane at rest draws them. 0 where the ray misses the box
+  function hatchFrom(pane, c, F, proj, pts) {
+    const cl = Region.clipLine(c.p, C(Math.cos(c.ang), Math.sin(c.ang)), Region.expandBox(pane.box(), 1.2), 0), w = cl ? F(cl[0]) : null;
+    const q = CX.isFin(w) ? (proj ? proj(w) : pane.w2s(w)) : null;
+    if (!q) return 0;
+    let run = 0, best = Infinity, from = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (!a || !b) { run = 0; continue; }
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, L = Math.sqrt(l2);
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0, d = Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy);
+      if (d < best) { best = d; from = run + t * L; }
+      run += L;
+    }
+    return from;
+  }
+  function hatchCurve(pane, pts, from = 0) {
+    const h0 = 8 + (((from % 7) + 7) % 7);   // (the first stroke's arc length, 8 px or past it)
     const ctx = pane.ctx;
     ctx.save();
     ctx.strokeStyle = TH.cut; ctx.globalAlpha = 1; ctx.lineWidth = 1.25; ctx.setLineDash([]);
@@ -652,7 +695,7 @@
       if (hi >= lo) {
         const ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
         // (the first stroke at or after the visible stretch's start: the strokes are at arc lengths 8 + 7 n)
-        for (let t = 8 + 7 * Math.max(0, Math.ceil((run + lo * L - 8) / 7)); t - run < hi * L; t += 7) {
+        for (let t = h0 + 7 * Math.max(0, Math.ceil((run + lo * L - h0) / 7)); t - run < hi * L; t += 7) {
           if (t - run < 0) continue;
           const k = t - run, px = a[0] + ux * k, py = a[1] + uy * k;
           ctx.moveTo(px, py); ctx.lineTo(px + (nx - ux) * 3.54, py + (ny - uy) * 3.54);

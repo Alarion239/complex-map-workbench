@@ -87,7 +87,7 @@ const glide = async (i, clock) => {
 
 await view(900, 600, false, false);
 await openState('ahead');
-await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
 await rest(0);
 await ev(WATCH);
 info.speed = (await S()).speed;
@@ -373,7 +373,7 @@ await rest(0);
 // (a page of its own: a chain's note is said once per page; the chain's cost is measured by a first glide, as in the first section)
 {
   await openState('loop');
-  await ev(`__cmwSet('morphPaths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
   await rest(0);
   await ev('__cmwSteps({ clock: 1000 / 60, go: 1 }), 1');
   await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });

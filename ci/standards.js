@@ -11,7 +11,8 @@
 //             ci/browser_shards.js (a suite the base's shard lists never named ran in the catch-all shard, so it has no
 //             shard line to drop), or from ci/browser_suites.js (EXCLUDED). A unit test (test/t_*.js) runs because it
 //             exists, so its ledger line alone retires it. A ledger entry the diff adds for a file it does not delete is a
-//             finding
+//             finding, unless the file is at neither end (absent at the base and not in the diff: a suite added and
+//             retired inside the range, as a wave's diff holds them)
 // Only comments on added lines of src/, ci/, test/ and tools/ are read, and not the generated files. An added line
 // opts out with `standards-ok: <reason>` in its own comment; a test file opts out of the assertion count with the
 // same marker on any line it adds. A marker with no reason is itself a finding.
@@ -53,6 +54,14 @@ const PLAN = [
   [/#\d+ (?:item|step|phase|part) \d+/i, 'an issue number as a plan step'],
   [/\b(?:item|step|phase) \d+ of #\d+/i, 'an issue number as a plan step'],
   [/\[[A-Za-z]{1,3}\d+(?: [^\]]*)?\]/, 'a bracketed plan label'],
+  // (a phase of a plan, P3b or P13: alone in parentheses, after a reference, after `phase`, at a comment's start or
+  // beside a review word; points and matrix entries named P0, P1 are names: "(P0, P1)", "about P0 x P1", "P0 is";
+  // a suite under test/ may name the phase its rows pin)
+  [/\bphase P\d+[a-z]?\b/, 'a plan label', /^test\//],
+  [/\(P\d+[a-z]?(?:[:)]|, (?!P\d))/, 'a plan label', /^test\//],
+  [/(?<!\bP\d+[a-z]?), P\d+[a-z]?\)/, 'a plan label', /^test\//],
+  [/^\s*P\d+[a-z]?: /, 'a plan label', /^test\//],
+  [/\bP\d+[a-z]? (?:app )?review\b|\breview P\d+\b/, 'a plan label', /^test\//],
   // (the number of a review round's finding, bracketed or not: a review, check or verify item, a UX item, a
   // regression or speed item; a numbered review round itself, outside a path; a suite under test/ names the finding
   // its rows pin, so the rule leaves test/ alone)
@@ -97,8 +106,8 @@ function assertionsOf(line, file) {
   return (code.match(ASSERT) || []).length;
 }
 
-// unified diff (-U0) -> [{ file, deleted, added: [{ n, text }], removed: [text] }]: a renamed file under its new name, a
-// deleted file under its old one with only removed lines
+// unified diff (-U0) -> [{ file, deleted, created, renamedFrom, added: [{ n, text }], removed: [text] }]: a renamed file under its
+// new name (renamedFrom its old one), a deleted file under its old one with only removed lines
 function parseDiff(text) {
   const out = [];
   let cur = null, n = 0, from = null;
@@ -107,7 +116,7 @@ function parseDiff(text) {
     if (raw.startsWith('--- ')) { from = raw === '--- /dev/null' ? null : raw.slice(4).replace(/^a\//, ''); continue; }
     if (raw.startsWith('+++ ')) {
       const to = raw === '+++ /dev/null' ? null : raw.slice(4).replace(/^b\//, '');
-      cur = { file: to || from, deleted: !to, created: !from, added: [], removed: [] };
+      cur = { file: to || from, deleted: !to, created: !from, renamedFrom: to && from && to !== from ? from : null, added: [], removed: [] };
       out.push(cur);
       continue;
     }
@@ -122,20 +131,29 @@ function parseDiff(text) {
 
 const LEDGER = 'ci/retired_suites.js';
 // the suites a parsed diff retires (a Set of test/ paths), and the findings of ledger entries for files it does not delete.
-// baseOf(path): the text of a file at the diff's base, or null (a suite in no shard line there ran in the catch-all shard)
-function retiredBy(files, baseOf = () => null) {
+// baseOf(path): the text of a file at the diff's base, null when the base has no such file (a suite in no shard line
+// there ran in the catch-all shard), or undefined with no base to read (the default)
+function retiredBy(files, baseOf = () => undefined) {
   const byFile = (name) => files.find((f) => f.file === name) || { added: [], removed: [] };
   const entry = (b) => new RegExp(`^\\s*'${reEscape(b)}':`);
   const named = (b) => new RegExp(`'${reEscape(b)}[#']`);
   // dropped from a list: a removed line names it and no added line does
   const dropped = (name, re) => { const f = byFile(name); return f.removed.some((l) => re.test(l)) && !f.added.some((a) => re.test(a.text)); };
-  const deleted = new Set(files.filter((f) => f.deleted && TEST_FILE.test(f.file)).map((f) => f.file));
+  // (a rename takes its old name away too: a suite this change deletes may be read by git as renamed into a suite it adds)
+  const deleted = new Set([...files.filter((f) => f.deleted && TEST_FILE.test(f.file)).map((f) => f.file),
+    ...files.filter((f) => f.renamedFrom && TEST_FILE.test(f.renamedFrom)).map((f) => f.renamedFrom)]);
   const retired = new Set(), found = [];
   for (const a of byFile(LEDGER).added) {
     const m = /^\s*'([^']+_cmd\.js|t_[^']+\.js)':\s*(['`"])(.*)$/.exec(a.text);
     if (!m) continue;
     const file = 'test/' + m[1], b = m[1];
-    if (!deleted.has(file)) { found.push({ file: LEDGER, line: a.n, rule: 'retired', text: a.text.trim(), why: `names ${file}, which this change does not delete` }); continue; }
+    if (!deleted.has(file)) {
+      // (a suite added and retired inside the diff's range, as a wave's diff holds them: absent at its base and not in the
+      // diff, so at neither end; neither the base nor the head runs it, so its ledger line is no finding and retires nothing)
+      if (baseOf(file) === null && !files.some((f) => f.file === file)) continue;
+      found.push({ file: LEDGER, line: a.n, rule: 'retired', text: a.text.trim(), why: `names ${file}, which this change does not delete` });
+      continue;
+    }
     if (!m[3].replace(/['`",\s]/g, '')) continue;   // (no reason: not retired)
     if (b.startsWith('t_')) { retired.add(file); continue; }
     // (in ci/browser_suites.js only an EXCLUDED line, whose value is its reason string, counts: a SUITES or TIMING entry
@@ -169,7 +187,8 @@ function check(files, baseOf) {
         }
       }
     }
-    if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file)) {
+    // (a file git reads as renamed from a retired suite is a new file: its old lines are the retired suite's)
+    if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file) && !retired.has(f.renamedFrom)) {
       const count = (lines) => lines.reduce((s, l) => s + assertionsOf(l, f.file), 0);
       counted.push({ f, before: count(f.removed), after: count(f.added.map((a) => a.text)) });
     }
@@ -202,7 +221,8 @@ function diffAgainst(ref) {
 if (require.main === module) {
   const a = process.argv.slice(2);
   const ref = a.includes('--ref') ? a[a.indexOf('--ref') + 1] : 'HEAD~1';
-  const found = check(parseDiff(diffAgainst(ref)), (file) => { try { return execFileSync('git', ['show', `${ref}:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_BUFFER }); } catch (e) { return null; } });
+  // (the base's text of a file, null when the base has none: git's own message for that is left out of the output)
+  const found = check(parseDiff(diffAgainst(ref)), (file) => { try { return execFileSync('git', ['show', `${ref}:${file}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: GIT_BUFFER, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (e) { return null; } });
   const gh = a.includes('--github') || !!process.env.GITHUB_ACTIONS;
   if (gh) for (const x of found.slice(0, MAX_ANNOTATIONS)) console.log(`::warning file=${x.file},line=${x.line},title=standards ${x.rule}::${x.why}`);
   for (const x of found) console.log(`${x.file}:${x.line}: ${x.rule}: ${x.why}${x.text ? '  ' + x.text.slice(0, SHOWN_CHARS) : ''}`);

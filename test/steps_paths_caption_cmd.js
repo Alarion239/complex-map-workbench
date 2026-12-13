@@ -1,4 +1,4 @@
-// The steps view's paths figure caption (Export, Figure, paths), the Strip to disk example, plane 1:
+// The steps view's paths figure caption (Export, Figure, paths), the Strip to disc example, plane 1:
 // - on the Plane surface the caption names no sphere and no north pole (the picture is drawn on the plane), and the
 //   sentence naming the paths follows the caption's sentence after a space ("... arg f. Curves are the paths ...");
 // - on the Sphere surface the phase portrait caption still names the Riemann sphere.
@@ -13,7 +13,7 @@ await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window
 // (the examples menu's entries are tried by index up to this many)
 const MAX_EXAMPLES = 80;
 const names = await ev(`(() => { const out = []; for (let i = 0; i < ${MAX_EXAMPLES}; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
-await ev(`__cmwExample(${names.findIndex((n) => /^Strip to disk/.test(n))}); 1`); await settled({});
+await ev(`__cmwExample(${names.findIndex((n) => /^Strip to disc/.test(n))}); 1`); await settled({});
 await adopted();
 await ev(`__cmwSteps({ go: 1, now: true, surf: 'plane' }); 1`); await settled({ max: 30000 });
 const sentence = (await ev(`__cmwSvPaths().then((r) => r && r.sentence)`)) || '';

@@ -16,7 +16,7 @@
 // 26th step (the last A down to the next B) is u^s's own branch cut: the crack, the drum, placed 82 ms of path time
 // before the downbeat so that the fixed cut figure (crack, the held note again at +12 ms, the new one at +82 ms)
 // puts the downbeat B on the beat.
-// u(z) = ((z − a)/(1 − a·z))², a = 0.0945: a disk automorphism, squared. It maps |z| = 1 onto |u| = 1 twice, so a lap
+// u(z) = ((z − a)/(1 − a·z))², a = 0.0945: a disc automorphism, squared. It maps |z| = 1 onto |u| = 1 twice, so a lap
 // of the circle plays the theme twice, and it turns fastest near z = a, so the statement through z = 1 is faster
 // (5.35 s, then 4.20 s at 250 px/s and view.s = 380): the accelerando is the Möbius map's.
 // The typed form groups the pairs by |D|: one principal log for a group's inner points, one for its outer points,
@@ -31,7 +31,7 @@ const TAU = 2 * Math.PI, dry = process.argv.includes('--dry') || require.main !=
 // ---- the app's own parser and complex arithmetic (src/cx.js, parse.js, funcs.js in a vm, as test/t_seasong.js)
 const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
 vm.createContext(ctx);
-// (the modules are ES modules since #20's phase 4: test/src_text.js gives their text as a script, without the import lines and
+// (the modules are ES modules: test/src_text.js gives their text as a script, without the import lines and
 // export { } lines that a vm cannot run; the same files in the same order as test/t_seasong.js)
 const { source } = require('../test/src_text');
 for (const [f, nm] of [['cx', 'CX'], ['symbolic', 'Symbolic'], ['parse', 'Expr'], ['derivs', 'Derivs'], ['natpaths', 'NatPaths'], ['sheets', 'Sheets'], ['formulasteps', 'FormulaSteps'], ['funcs', 'Funcs']]) vm.runInContext(source(f + '.js', { esm: 'strip' }) + `\n;globalThis.${nm} = ${nm};`, ctx, { filename: f + '.js' });

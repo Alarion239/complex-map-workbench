@@ -17,7 +17,7 @@ for (const [w, h, phone] of [[390, 844, true], [1440, 900, false]]) {
     await ev(`document.getElementById('xfPrintBtn').click()`); await sleep(200);
     // (a message raised while the dialog is open shows over it, across the sheet's footer on a phone: a click on More
     // formats reaches the button, not the message)
-    await ev(`(__cmwToast('Saved strip-to-disk-phase.pdf. The figure is 12.7 × 12.9 cm, with labels of 8 and 9 pt.', null, { ms: 60000 }), 1)`);
+    await ev(`(__cmwToast('Saved strip-to-disc-phase.pdf. The figure is 12.7 × 12.9 cm, with labels of 8 and 9 pt.', null, { ms: 60000 }), 1)`);
     await settled({ only: true, max: 5000, until: `!!document.querySelector('#toastHost .toast:not(.toast-out)')` });
     ok(`${tag}: More formats takes a click while a message shows over the sheet`, await ev(`(() => { const b = document.getElementById('xfMore'), r = b.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!document.querySelector('#toastHost .toast') && !!e && b.contains(e); })()`), await ev(`[...document.querySelectorAll('#toastHost .toast')].map((t) => t.textContent.slice(0, 30) + '@' + Math.round(t.getBoundingClientRect().top) + '–' + Math.round(t.getBoundingClientRect().bottom))`));
     await ev(`document.getElementById('toastHost').innerHTML = '', 1`);

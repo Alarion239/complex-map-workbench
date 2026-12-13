@@ -32,7 +32,7 @@
   // whether the Pick tool picks on the Landscape's sheets: the steps view's Landscape at rest on a plane past its source
   // plane, whose last frame drew its sheets
   function landPickOn() {
-    if (!SV.on || SV.surf !== 'land' || !lLand() || svMoving()) return false;
+    if (SV.surf !== 'land' || !lLand() || svMoving()) return false;
     const pk = render3D.pick;
     return !!(pk && pk.fibre);
   }

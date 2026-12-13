@@ -1,8 +1,8 @@
 'use strict';
 // The published page (dist/complex-map-workbench.html, what pages.yml deploys) is the test page without its test hooks:
 // the build drops every block from the opening marker line to the next marker (tools/hook_marker.js), then the script's
-// comments and indentation (tools/strip_js.js, test/t_strip_js.js), and the stylesheet's comments and spare whitespace
-// (tools/strip_css.js, test/t_strip_css.js).
+// comments and spare whitespace (tools/strip_js.js, test/t_strip_js.js), and the stylesheet's comments and spare
+// whitespace (tools/strip_css.js, test/t_strip_css.js).
 // A start marker without its end marker (a block moved out of app.js with the end left behind) drops everything
 // up to the next end marker, thousands of lines, and the published script does not parse, while every other test
 // runs the test page and passes. A marker outside a block (a plain pair, or a lone marker) drops nothing and the hook
@@ -58,14 +58,23 @@ ok('the published page has its scripts', scripts.length >= 2, scripts.length);
 scripts.forEach((s, i) => { try { new vm.Script(s, { filename: `published script ${i + 1}` }); } catch (e) { ok(`the published page's script ${i + 1} parses`, false, String(e.message)); } });
 ok('no test hook left in the published page', !/__cmw/.test(scripts.join('\n')), null);
 ok('no hook marker left in the published page', !scripts.some((x) => (x.match(ANY) || []).length), scripts.map((x) => (x.match(ANY) || []).length));
-// (#2012) the app's script ships without comments or indentation (tools/strip_js.js): no comment, and no gap between two
-// tokens holds more than one line break or one space; strings, regexes and template literals (the GLSL) are tokens, kept
+// (#2012) the app's script ships without comments or spare whitespace (tools/strip_js.js): no comment, no gap between
+// two tokens but one line break or one space, and a space only where the two tokens, touching, would read otherwise
+// (strip_js's apart()); strings, regexes and template literals (the GLSL) are tokens, kept
 {
-  const app = scripts[scripts.length - 1], gaps = { comments: 0, wide: 0 };
-  let last = 0;
-  require('acorn').parse(app, { ecmaVersion: 'latest', onComment: () => { gaps.comments++; }, onToken: (t) => { if (t.type.label === 'eof') return; const g = app.slice(last, t.start); if (g && g !== ' ' && g !== '\n') gaps.wide++; last = t.end; } });
+  const { apart } = require('../tools/strip_js');
+  const app = scripts[scripts.length - 1], gaps = { comments: 0, wide: 0, spare: 0, spaces: 0 };
+  let last = null;
+  require('acorn').parse(app, { ecmaVersion: 'latest', onComment: () => { gaps.comments++; }, onToken: (t) => {
+    if (t.type.label === 'eof') return;
+    const g = last ? app.slice(last.end, t.start) : '';
+    if (g && g !== ' ' && g !== '\n') gaps.wide++;
+    if (g === ' ') { gaps.spaces++; if (!apart(app.slice(last.start, last.end), app.slice(t.start, t.end), last.type.label)) gaps.spare++; }
+    last = t;
+  } });
   ok('the published app script has no comment (tools/strip_js.js)', gaps.comments === 0, gaps.comments);
-  ok('… and no indentation: each gap between two tokens is one line break or one space', gaps.wide === 0, gaps.wide);
+  ok('… and no indentation: each gap between two tokens is one line break or one space', gaps.wide === 0, gaps);
+  ok('… and no spare space: two tokens that read the same touching touch', gaps.spare === 0, gaps);
   // (#2037) the GLSL in template strings ships without its comments: the GLSL templates are marked (glsl`…`,
   // src/glsl.js), and their strings hold no `//` but one that runs on into a value ${…} (kept: tools/strip_js.js);
   // all the template strings together hold at most TEMPLATE_COMMENT_MAX bytes of `//` to a line's end, the text and
@@ -102,7 +111,12 @@ const sheetOf = (page) => { const m = page.replace(/<script\b[^>]*>[\s\S]*?<\/sc
   ok('… and no spare whitespace: each gap between two tokens is one line break or one space', gaps.every((x) => x.text === ' ' || x.text === '\n' || x.text === '/**/'), gaps.filter((x) => x.text !== ' ' && x.text !== '\n' && x.text !== '/**/').length);
 }
 const test = fs.readFileSync(path.join(ROOT, 'dist', 'test.html'), 'utf8');
-ok('the published script is the test script less its hooks (smaller, by less than a fifth)', pub.length < test.length && pub.length > 0.8 * test.length, { pub: pub.length, test: test.length });
+// (the test page's app script through the same strip, tools/strip_js.js: what the published one lacks is its hooks)
+{
+  const appOf = (page) => { const s = [...page.matchAll(/<script>\n?([\s\S]*?)<\/script>/g)].map((x) => x[1]); return s[s.length - 1]; };
+  const p = appOf(pub).length, q = require('../tools/strip_js').strip(appOf(test)).length;
+  ok('the published script is the test script less its hooks (smaller, by less than a fifth)', p < q && p > 0.8 * q, { pub: p, test: q });
+}
 // the offline page (issue #21, option b): the published page with MathJax and the faces inline, and nothing from a CDN;
 // the published page names its size for Settings (Download offline page)
 const off = fs.readFileSync(path.join(ROOT, 'dist', 'complex-map-workbench-offline.html'), 'utf8');
@@ -110,7 +124,7 @@ const offScripts = [...off.matchAll(/<script>\n?([\s\S]*?)<\/script>/g)].map((x)
 offScripts.forEach((s, i) => { try { new vm.Script(s, { filename: `offline script ${i + 1}` }); } catch (e) { ok(`the offline page's script ${i + 1} parses`, false, String(e.message)); } });
 ok('the offline page runs the published script', offScripts.length === scripts.length + 1 && offScripts.includes(scripts[scripts.length - 1]), { offline: offScripts.length, published: scripts.length });
 ok('the offline page has MathJax and the faces inline', /id="cmw-mathjax"/.test(off) && /<style id="cmw-fonts">/.test(off) && !/id="cmw-fonts-ru"/.test(off) && /font-family:"Roboto Flex"/.test(off) && !/font-family:"(?:Archivo|B612 Mono)"/.test(off), null);
-ok('the offline page has the PDF library inline, under the ids figure.js looks for', /id="cmw-jspdf"/.test(off) && /id="cmw-svg2pdf"/.test(off) && /jspdf\.umd\.min\.js["'], ["']cmw-jspdf["']\)/.test(pub) && /svg2pdf\.umd\.min\.js["'], ["']cmw-svg2pdf["']\)/.test(pub), null);
+ok('the offline page has the PDF library inline, under the ids figure.js looks for', /id="cmw-jspdf"/.test(off) && /id="cmw-svg2pdf"/.test(off) && /jspdf\.umd\.min\.js["'], ?["']cmw-jspdf["']\)/.test(pub) && /svg2pdf\.umd\.min\.js["'], ?["']cmw-svg2pdf["']\)/.test(pub), null);
 // (its tags: the scripts keep the live page's CDN URLs as strings, used only where the inline faces are missing;
 // test/offline_cmd.js opens it with the network off and counts the requests)
 ok('the offline page has no CDN tag', !/<(?:link|script)\b[^>]*(?:fonts\.googleapis\.com|fonts\.gstatic\.com|ajax\/libs\/mathjax|npm\/mathjax@|mathjax-stix2-font)/.test(off), (off.match(/<(?:link|script)\b[^>]*(?:fonts\.g|mathjax)[^>]*>/g) || []).slice(0, 5));
@@ -121,10 +135,10 @@ ok('the published page names the offline page\'s size', named && Number(named[1]
 // the built pages' size budget (bytes), raised only on purpose: the published page is what every visit loads; the
 // offline page is it plus MathJax (MathJax 4 and its STIX2 font, every range of it, which the live page loads on demand,
 // #288: 4.1 MB of JSON, gzipped in base64 as 1.75 MB, #491), the faces (0.7 MB as base64) and the PDF library (jsPDF and
-// svg2pdf.js, 0.47 MB, #393), about 2.78 MB more. The pages as built are 4.53 and 7.30 MB: the app's script without its
-// comments and indentation and its GLSL templates without their comments (tools/strip_js.js), and the stylesheet
-// without its comments and spare whitespace (tools/strip_css.js). The budgets leave about 0.17 and 0.2 MB above them, all
-// of it for the app's own code (about 0.04 MB of it for the certified Repeat-chain coverage renderer, #1478), none of it
+// svg2pdf.js, 0.47 MB, #393), about 2.78 MB more. The pages as built are 4.28 and 7.05 MB: the app's script without its
+// comments and spare whitespace and its GLSL templates without their comments and indentation (tools/strip_js.js), and
+// the stylesheet without its comments and spare whitespace (tools/strip_css.js). The budgets leave about 0.42 and
+// 0.45 MB above them, all of it for the app's own code (about 0.04 MB of it for the certified Repeat-chain coverage renderer, #1478), none of it
 // test code or a second copy: the app code that grows the page most is the steps view (app.js) and the GL renderer
 // with its shaders and inverse pass (gl.js, glsl.js, invops.js, inverse.js). What still ships that the page does not
 // run: the language tables' repeated English keys

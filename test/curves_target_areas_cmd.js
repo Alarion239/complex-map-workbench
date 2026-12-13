@@ -1,6 +1,6 @@
-// The inverse renderer's formula areas keep their own cap of 4 (the preimage pass's 8 is for traced targets): the
-// classic view's X at a focused stage draws the first four inverse and the fifth and sixth forward, and so does the steps
-// view's last plane.
+// The inverse renderer's formula areas keep their own cap of 4 (the preimage pass's 8 is for traced targets): the steps
+// view's last plane draws the first four inverse and the fifth and sixth forward. (standards-ok: the classic view's run, X at a
+// focused stage, goes with that view, #998)
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, results}.
 const fails = [], R = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -13,11 +13,8 @@ const six = ['|z| < 1', '|z-1| < 0.5', '|z+1| < 0.5', '|z-i| < 0.5', '|z+i| < 0.
 const Z2 = { type: 'pown', params: { n: 2 }, on: true };
 await load('curves-p5b', Object.assign({}, BASE, { shapes: six, targets: [], steps: [Z2] }));
 await settle(2500);
-// (the steps view's one plane shows the images on the chain's last step; the classic view's X does at a focused stage, stage 1
-// of [z², z²], the plane w = z²)
-const sv = await ev(`document.documentElement.classList.contains('sv')`);
-if (!sv) { await load('curves-p5c', Object.assign({}, BASE, { shapes: six, targets: [], steps: [Z2, Z2], focus: 2 })); await settle(2500); }
-if (sv) await ev(`__cmwSteps({ go: Math.max(...__cmwSteps().planes), now: true })`);
+// (the steps view's one plane shows the images on the chain's last step)
+await ev(`__cmwSteps({ go: Math.max(...__cmwSteps().planes), now: true })`);
 await settled({ until: `__cmwPaths().length >= 6 && __cmwPaths().every((p) => p.path !== 'pending')`, max: 20000 });
 R.sixPaths = await ev('__cmwPaths()');
 const rp = R.sixPaths.filter((p) => p.role === 'L');
