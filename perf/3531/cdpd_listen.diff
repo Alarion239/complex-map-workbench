@@ -1,0 +1,22 @@
+--- test/cdp_kit/cdpd.js	2026-12-13 06:38:34.487880514 +0000
++++ test/g3531_cdp/cdpd.js	2026-12-13 06:39:58.497330155 +0000
+@@ -50,8 +50,10 @@
+     else if (msg.method === 'Inspector.detached') noteCause(`Inspector.detached ${(msg.params && msg.params.reason) || ''}`.trim());
+     else if (msg.method === 'Page.loadEventFired') { LOADS++; for (const w of loadWait.splice(0)) w(); }
+     else if (msg.method === 'Log.entryAdded') LOG.push({ t: 'log-' + msg.params.entry.level, m: msg.params.entry.text.slice(0, 400) });
++    else if (LISTEN) LISTEN(msg);
+   }
+ });
++let LISTEN = null;
+ const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+   const m = { id: ++id, method, params }; if (sessionId) m.sessionId = sessionId;
+   const t0 = Date.now();
+@@ -98,6 +100,8 @@
+   await send('Network.enable', {}, S); await send('Network.setCacheDisabled', { cacheDisabled: ms > 0 }, S);
+ };
+ H.send = (m, p) => send(m, p, S);
++H.sendB = (m, p) => send(m, p);
++H.listen = (f) => { LISTEN = f; };
+ // H.forgetCause(): the last navigation or crash is no longer what a failing call is explained by (for a check of the
+ // message a call gets when no event explains its failure)
+ H.forgetCause = () => { CAUSE = null; };

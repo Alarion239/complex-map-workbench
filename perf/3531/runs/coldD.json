@@ -1,0 +1,1010 @@
+{
+ "renderer": {
+  "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)",
+  "software": true
+ },
+ "rested": true,
+ "keysBefore": {
+  "n": 25,
+  "byPhase": {
+   "load": 11,
+   "rest0": 14
+  },
+  "draws": {
+   "load": 57,
+   "rest0": 33
+  }
+ },
+ "warm": null,
+ "press1": {
+  "ms": 614,
+  "held": true,
+  "glide": {
+   "u": 0.5,
+   "path": "inverse"
+  },
+  "made": [],
+  "wait": 485,
+  "blocked": [
+   [
+    "2d.drawImage",
+    485,
+    22,
+    10863
+   ]
+  ],
+  "probes": [
+   97,
+   89
+  ],
+  "mesa": [
+   38,
+   39
+  ],
+  "draws": 6,
+  "newKeys": 4,
+  "fresh": [
+   {
+    "k": "clear|c1|p21:i8rdaf:118191|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+    "t": 10850,
+    "phase": "press1",
+    "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as clear] (<anonymous>:11:69) < at Object.begin (test.html?ns=m35311797172865775&view=steps:30317:10) < at api.<computed> [as begin] (test.html?ns=m35311797172865775&view=steps:37433:18) < at svPlotsUnder (test.html?ns=m35311797172865775&view=steps:99711:11) < at svPlotsUnderFaded (test.html?ns=m35311797172865775&view=steps:98666:7)"
+   },
+   {
+    "k": "blit|c1|p21:i8rdaf:118191|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+    "t": 10859,
+    "phase": "press1",
+    "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as blitFramebuffer] (<anonymous>:11:69) < at Object.layerKeep (test.html?ns=m35311797172865775&view=steps:35631:10) < at http://localhost:8793/test.html?ns=m35311797172865775&view=steps:98673:21 < at svPlotsUnder (test.html?ns=m35311797172865775&view=steps:99717:7) < at svPlotsUnderFaded (test.html?ns=m35311797172865775&view=steps:98666:7)"
+   },
+   {
+    "k": "draw|c1|p4:10gazu5:34021|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+    "t": 10859,
+    "phase": "press1",
+    "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as drawArrays] (<anonymous>:11:69) < at colorPass (test.html?ns=m35311797172865775&view=steps:31461:10) < at Object.drawColorPlot (test.html?ns=m35311797172865775&view=steps:31447:14) < at api.<computed> [as drawColorPlot] (test.html?ns=m35311797172865775&view=steps:37433:18) < at plot (test.html?ns=m35311797172865775&view=steps:103213:13)"
+   },
+   {
+    "k": "blit|c1|p4:10gazu5:34021|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+    "t": 10859,
+    "phase": "press1",
+    "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as blitFramebuffer] (<anonymous>:11:69) < at Object.layerKeep (test.html?ns=m35311797172865775&view=steps:35631:10) < at svPlotsUnder (test.html?ns=m35311797172865775&view=steps:99719:54) < at svPlotsUnderFaded (test.html?ns=m35311797172865775&view=steps:98666:7) < at colour (test.html?ns=m35311797172865775&view=steps:103268:79)"
+   }
+  ],
+  "trace": {
+   "events": 1589,
+   "top": [
+    [
+     "Renderer/CrRendererMain gpu ImplementationBase::WaitForCmd",
+     2,
+     485,
+     483
+    ],
+    [
+     "Renderer/CrRendererMain gpu CommandBufferHelper::Finish",
+     2,
+     485,
+     483
+    ],
+    [
+     "Renderer/CrRendererMain gpu CommandBufferProxyImpl::WaitForGetOffset",
+     2,
+     485,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu,toplevel.flow Scheduler::RunTask",
+     36,
+     485,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu GpuChannel::ExecuteDeferredRequest",
+     36,
+     485,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu WebGL",
+     3,
+     484,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu,toplevel.flow CommandBuffer::Flush",
+     3,
+     484,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu CommandBufferStub::OnAsyncFlush",
+     3,
+     484,
+     482
+    ],
+    [
+     "GPU Process/CrGpuMain gpu CommandBufferService:PutChanged",
+     3,
+     484,
+     482
+    ],
+    [
+     "Renderer/CrRendererMain gpu GLES2::ReadPixels",
+     1,
+     483,
+     483
+    ],
+    [
+     "GPU Process/CrGpuMain gpu.angle FramebufferVk::readPixelsImpl",
+     1,
+     475,
+     475
+    ],
+    [
+     "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixels",
+     1,
+     475,
+     475
+    ],
+    [
+     "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl",
+     1,
+     475,
+     475
+    ],
+    [
+     "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl - CPU Readback",
+     1,
+     475,
+     475
+    ],
+    [
+     "GPU Process/CrGpuMain gpu.angle ContextVk::finishImpl",
+     1,
+     474,
+     474
+    ],
+    [
+     "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+     112,
+     12,
+     3
+    ],
+    [
+     "GPU Process/VizCompositorThread viz,input.scrolling DisplayScheduler::OnBeginFrameDeadline",
+     7,
+     11,
+     3
+    ],
+    [
+     "GPU Process/VizCompositorThread viz DisplayScheduler::DrawAndSwap",
+     6,
+     11,
+     3
+    ],
+    [
+     "GPU Process/VizCompositorThread viz Display::DrawAndSwap",
+     6,
+     11,
+     3
+    ],
+    [
+     "GPU Process/VizCompositorThread viz,benchmark DirectRenderer::DrawFrame",
+     6,
+     10,
+     3
+    ],
+    [
+     "GPU Process/VizCompositorThread viz DirectRenderer::DrawRenderPass",
+     12,
+     10,
+     2
+    ],
+    [
+     "GPU Process/VizCompositorThread viz SoftwareRenderer::DoDrawQuad",
+     41,
+     9,
+     1
+    ],
+    [
+     "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+     83,
+     3,
+     0
+    ],
+    [
+     "Renderer/CrRendererMain gpu GLES2Implementation::CheckFramebufferStatus",
+     1,
+     2,
+     2
+    ],
+    [
+     "Renderer/CrRendererMain gpu GpuChannelHost::VerifyFlush",
+     3,
+     2,
+     2
+    ],
+    [
+     "GPU Process/VizCompositorThread viz DelayBasedBeginFrameSource::OnTimerTick",
+     37,
+     1,
+     0
+    ],
+    [
+     "GPU Process/VizCompositorThread viz DelayBasedTimeSource::SetActive",
+     1,
+     0,
+     0
+    ],
+    [
+     "GPU Process/VizCompositorThread viz SendBeginFrameDecision",
+     38,
+     0,
+     0
+    ],
+    [
+     "Renderer/Compositor viz,input.scrolling ExternalBeginFrameSource::OnBeginFrame",
+     38,
+     0,
+     0
+    ],
+    [
+     "Renderer/CrRendererMain gpu WidgetBase::WillBeginMainFrame",
+     8,
+     0,
+     0
+    ]
+   ],
+   "pipe": [
+    [
+     "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+     112,
+     12,
+     3
+    ],
+    [
+     "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+     83,
+     3,
+     0
+    ]
+   ]
+  }
+ },
+ "ctl": [
+  {
+   "ms": 321,
+   "held": true,
+   "glide": {
+    "u": 0.5,
+    "path": "inverse"
+   },
+   "made": [],
+   "wait": 216,
+   "blocked": [
+    [
+     "2d.drawImage",
+     216,
+     5,
+     12073
+    ]
+   ],
+   "probes": [
+    92,
+    102
+   ],
+   "mesa": [
+    39,
+    39
+   ],
+   "draws": 6,
+   "newKeys": 2,
+   "fresh": [
+    {
+     "k": "clear|c1|p5:1dv2axi:8491|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+     "t": 12072,
+     "phase": "ctl1",
+     "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as clear] (<anonymous>:11:69) < at Object.begin (test.html?ns=m35311797172865775&view=steps:30317:10) < at api.<computed> [as begin] (test.html?ns=m35311797172865775&view=steps:37433:18) < at svPlotsUnder (test.html?ns=m35311797172865775&view=steps:99711:11) < at svPlotsUnderFaded (test.html?ns=m35311797172865775&view=steps:98666:7)"
+    },
+    {
+     "k": "blit|c1|p5:1dv2axi:8491|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+     "t": 12073,
+     "phase": "ctl1",
+     "stack": "at P.<computed> (<anonymous>:27:67) < at proto.<computed> [as blitFramebuffer] (<anonymous>:11:69) < at Object.layerKeep (test.html?ns=m35311797172865775&view=steps:35631:10) < at http://localhost:8793/test.html?ns=m35311797172865775&view=steps:98673:21 < at svPlotsUnder (test.html?ns=m35311797172865775&view=steps:99717:7) < at svPlotsUnderFaded (test.html?ns=m35311797172865775&view=steps:98666:7)"
+    }
+   ],
+   "trace": {
+    "events": 1040,
+    "top": [
+     [
+      "Renderer/CrRendererMain gpu GLES2::ReadPixels",
+      1,
+      214,
+      214
+     ],
+     [
+      "Renderer/CrRendererMain gpu ImplementationBase::WaitForCmd",
+      1,
+      213,
+      213
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferHelper::Finish",
+      1,
+      213,
+      213
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferProxyImpl::WaitForGetOffset",
+      1,
+      213,
+      213
+     ],
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow Scheduler::RunTask",
+      12,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu GpuChannel::ExecuteDeferredRequest",
+      12,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu WebGL",
+      2,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow CommandBuffer::Flush",
+      2,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferStub::OnAsyncFlush",
+      2,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferService:PutChanged",
+      2,
+      213,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle FramebufferVk::readPixelsImpl",
+      1,
+      211,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixels",
+      1,
+      211,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl",
+      1,
+      211,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl - CPU Readback",
+      1,
+      211,
+      211
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ContextVk::finishImpl",
+      1,
+      211,
+      211
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      76,
+      13,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,input.scrolling DisplayScheduler::OnBeginFrameDeadline",
+      7,
+      12,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DisplayScheduler::DrawAndSwap",
+      6,
+      12,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz Display::DrawAndSwap",
+      6,
+      12,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark DirectRenderer::DrawFrame",
+      6,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DirectRenderer::DrawRenderPass",
+      12,
+      10,
+      2
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SoftwareRenderer::DoDrawQuad",
+      35,
+      10,
+      1
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      47,
+      2,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedBeginFrameSource::OnTimerTick",
+      19,
+      1,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu GpuChannelHost::VerifyFlush",
+      3,
+      1,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedTimeSource::SetActive",
+      1,
+      0,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SendBeginFrameDecision",
+      20,
+      0,
+      0
+     ],
+     [
+      "Renderer/Compositor viz,input.scrolling ExternalBeginFrameSource::OnBeginFrame",
+      20,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu WidgetBase::WillBeginMainFrame",
+      8,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferHelper::Flush",
+      2,
+      0,
+      0
+     ]
+    ],
+    "pipe": [
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      76,
+      13,
+      3
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      47,
+      2,
+      0
+     ]
+    ]
+   },
+   "rested": true
+  },
+  {
+   "ms": 333,
+   "held": true,
+   "glide": {
+    "u": 0.5,
+    "path": "inverse"
+   },
+   "made": [],
+   "wait": 220,
+   "blocked": [
+    [
+     "2d.drawImage",
+     220,
+     6,
+     13011
+    ]
+   ],
+   "probes": [
+    94,
+    93
+   ],
+   "mesa": [
+    39,
+    39
+   ],
+   "draws": 6,
+   "newKeys": 0,
+   "fresh": [],
+   "trace": {
+    "events": 1056,
+    "top": [
+     [
+      "Renderer/CrRendererMain gpu GLES2::ReadPixels",
+      1,
+      219,
+      219
+     ],
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow Scheduler::RunTask",
+      12,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu GpuChannel::ExecuteDeferredRequest",
+      12,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu WebGL",
+      2,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow CommandBuffer::Flush",
+      2,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferStub::OnAsyncFlush",
+      2,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferService:PutChanged",
+      2,
+      218,
+      218
+     ],
+     [
+      "Renderer/CrRendererMain gpu ImplementationBase::WaitForCmd",
+      1,
+      218,
+      218
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferHelper::Finish",
+      1,
+      218,
+      218
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferProxyImpl::WaitForGetOffset",
+      1,
+      218,
+      218
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle FramebufferVk::readPixelsImpl",
+      1,
+      217,
+      217
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixels",
+      1,
+      217,
+      217
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl",
+      1,
+      217,
+      217
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl - CPU Readback",
+      1,
+      217,
+      217
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ContextVk::finishImpl",
+      1,
+      216,
+      216
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      78,
+      12,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,input.scrolling DisplayScheduler::OnBeginFrameDeadline",
+      7,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DisplayScheduler::DrawAndSwap",
+      6,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz Display::DrawAndSwap",
+      6,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark DirectRenderer::DrawFrame",
+      6,
+      10,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DirectRenderer::DrawRenderPass",
+      12,
+      10,
+      2
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SoftwareRenderer::DoDrawQuad",
+      35,
+      9,
+      2
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      49,
+      2,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedBeginFrameSource::OnTimerTick",
+      20,
+      1,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu GpuChannelHost::VerifyFlush",
+      3,
+      1,
+      0
+     ],
+     [
+      "Renderer/ThreadPoolForegroundWorker gpu ClientSharedImage::Map",
+      32,
+      1,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedTimeSource::SetActive",
+      1,
+      0,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SendBeginFrameDecision",
+      21,
+      0,
+      0
+     ],
+     [
+      "Renderer/Compositor viz,input.scrolling ExternalBeginFrameSource::OnBeginFrame",
+      21,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu WidgetBase::WillBeginMainFrame",
+      8,
+      0,
+      0
+     ]
+    ],
+    "pipe": [
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      78,
+      12,
+      3
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      49,
+      2,
+      0
+     ]
+    ]
+   },
+   "rested": true
+  },
+  {
+   "ms": 322,
+   "held": true,
+   "glide": {
+    "u": 0.5,
+    "path": "inverse"
+   },
+   "made": [],
+   "wait": 219,
+   "blocked": [
+    [
+     "2d.drawImage",
+     219,
+     5,
+     13955
+    ]
+   ],
+   "probes": [
+    97,
+    99
+   ],
+   "mesa": [
+    39,
+    39
+   ],
+   "draws": 6,
+   "newKeys": 0,
+   "fresh": [],
+   "trace": {
+    "events": 1054,
+    "top": [
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow Scheduler::RunTask",
+      12,
+      217,
+      215
+     ],
+     [
+      "Renderer/CrRendererMain gpu GLES2::ReadPixels",
+      1,
+      217,
+      217
+     ],
+     [
+      "GPU Process/CrGpuMain gpu GpuChannel::ExecuteDeferredRequest",
+      12,
+      216,
+      215
+     ],
+     [
+      "Renderer/CrRendererMain gpu ImplementationBase::WaitForCmd",
+      1,
+      216,
+      216
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferHelper::Finish",
+      1,
+      216,
+      216
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferProxyImpl::WaitForGetOffset",
+      1,
+      216,
+      216
+     ],
+     [
+      "GPU Process/CrGpuMain gpu WebGL",
+      2,
+      216,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu,toplevel.flow CommandBuffer::Flush",
+      2,
+      216,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferStub::OnAsyncFlush",
+      2,
+      216,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu CommandBufferService:PutChanged",
+      2,
+      216,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle FramebufferVk::readPixelsImpl",
+      1,
+      215,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixels",
+      1,
+      215,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl",
+      1,
+      215,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ImageHelper::readPixelsImpl - CPU Readback",
+      1,
+      215,
+      215
+     ],
+     [
+      "GPU Process/CrGpuMain gpu.angle ContextVk::finishImpl",
+      1,
+      214,
+      214
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      78,
+      13,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,input.scrolling DisplayScheduler::OnBeginFrameDeadline",
+      7,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DisplayScheduler::DrawAndSwap",
+      6,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz Display::DrawAndSwap",
+      6,
+      11,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz,benchmark DirectRenderer::DrawFrame",
+      6,
+      10,
+      3
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DirectRenderer::DrawRenderPass",
+      12,
+      10,
+      2
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SoftwareRenderer::DoDrawQuad",
+      35,
+      10,
+      1
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      49,
+      3,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedBeginFrameSource::OnTimerTick",
+      20,
+      1,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz DelayBasedTimeSource::SetActive",
+      1,
+      0,
+      0
+     ],
+     [
+      "GPU Process/VizCompositorThread viz SendBeginFrameDecision",
+      20,
+      0,
+      0
+     ],
+     [
+      "Renderer/Compositor viz,input.scrolling ExternalBeginFrameSource::OnBeginFrame",
+      21,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu WidgetBase::WillBeginMainFrame",
+      8,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferHelper::Flush",
+      2,
+      0,
+      0
+     ],
+     [
+      "Renderer/CrRendererMain gpu CommandBufferProxyImpl::Flush",
+      2,
+      0,
+      0
+     ]
+    ],
+    "pipe": [
+     [
+      "GPU Process/VizCompositorThread viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      78,
+      13,
+      3
+     ],
+     [
+      "Renderer/Compositor viz,benchmark,graphics.pipeline Graphics.Pipeline",
+      49,
+      3,
+      0
+     ]
+    ]
+   },
+   "rested": true
+  }
+ ],
+ "allKeys": [
+  "load 395 clear|c1|noprog|fb[default]|mclear16640|caps|cm1111|dbd|va[]",
+  "load 399 clear|c1|p2:xmmln0:478|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|dbd|va[]",
+  "load 436 draw|c1|p3:1t4ztki:11819|fb[default]|m4|capsB|bl1,771/d|cm0001|dbd|va[0:4.5126.0.48 1:4.5126.0.48 2:4.5126.0.24/1 3:2.5126.0.24/1 4:1.5126.0.4/1 6:4.5126.0.48]",
+  "load 436 clear|c1|p3:1t4ztki:11819|fb[default]|mclear16384|capsB|bl1,771/d|cm1110|dbd|va[]",
+  "load 465 draw|c1|p4:10gazu5:34021|fb[default]|m4|caps|cm1110|dbd|va[]",
+  "load 465 draw|c1|p2:xmmln0:478|fb[default]|m4|capsB|bl0,772,0,1/d|cm1111|dbd|va[]",
+  "load 1091 draw|c1|p5:1dv2axi:8491|fb[default]|m4|capsB|bl1,771/d|cm1111|dbd|va[0:4.5126.0.32 10:2.5126.0.40/1 11:4.5126.0.40/1 2:4.5126.0.40/1 6:4.5126.0.32]",
+  "load 1338 clear|c1|p5:1dv2axi:8491|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|dbd|va[]",
+  "load 1741 draw|c1|p4:10gazu5:34021|fb[default]|m4|caps|cm1111|dbd|va[]",
+  "load 2065 draw|c7|p6:w189ij:269|fb[default]|m4|caps|cm1111|dbd|va[0:2.5126.0.0]",
+  "load 2065 read|c7|p6:w189ij:269|fb[default]|mread6408.5121|caps|cm1111|dbd|va[0:2.5126.0.0]",
+  "rest0 2475 clear|c1|p8:ilk75c:64428|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|dbd|va[]",
+  "rest0 2482 draw|c1|p9:by0y20:24304|fb[c0=33328]|m4|caps|cm1111|dbd|va[]",
+  "rest0 2483 clear|c1|p8:ilk75c:64428|fb[default]|mclear256|capsD|cm1111|dm1df515|dbd|va[0:4.5126.0.48 1:4.5126.0.48 2:4.5126.0.24/1 3:2.5126.0.24/1 4:1.5126.0.4/1 6:4.5126.0.48]",
+  "rest0 2483 draw|c1|p8:ilk75c:64428|fb[default]|m4|capsD|cm1111|dm1df515|dbd|va[0:4.5126.0.48 1:4.5126.0.48 2:4.5126.0.24/1 3:2.5126.0.24/1 4:1.5126.0.4/1 6:4.5126.0.48]",
+  "rest0 3287 clear|c1|p18:1sfp2fc:115724|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|dbd|va[]",
+  "rest0 3530 draw|c1|p18:1sfp2fc:115724|fb[c0=34836;c1=34836]|m4|caps|cm1111|db36064,36065|va[]",
+  "rest0 3530 clear|c1|p18:1sfp2fc:115724|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest0 3531 draw|c1|p17:1n2dg3x:118210|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest0 5024 draw|c1|p19:11e8ogq:711|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest0 5024 draw|c1|p17:1n2dg3x:118210|fb[c0=32856]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest0 5024 draw|c1|p17:1n2dg3x:118210|fb[c0=32856]|m4|caps|cm1111|db36064,36065|va[]",
+  "rest0 5024 draw|c1|p18:1sfp2fc:115724|fb[c0=32856]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest0 5024 draw|c1|p18:1sfp2fc:115724|fb[c0=32856]|m4|caps|cm1111|db36064,36065|va[]",
+  "rest0 8938 draw|c1|p21:i8rdaf:118191|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "press1 10850 clear|c1|p21:i8rdaf:118191|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "press1 10859 blit|c1|p21:i8rdaf:118191|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "press1 10859 draw|c1|p4:10gazu5:34021|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "press1 10859 blit|c1|p4:10gazu5:34021|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest1 11704 clear|c1|p17:1n2dg3x:118210|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "rest1 11704 draw|c1|p4:10gazu5:34021|fb[default]|m4|caps|cm1111|db36064,36065|va[]",
+  "rest1 11704 draw|c1|p5:1dv2axi:8491|fb[default]|m4|capsB|bl1,771/d|cm1111|db36064,36065|va[0:4.5126.0.32 10:2.5126.0.40/1 11:4.5126.0.40/1 2:4.5126.0.40/1 6:4.5126.0.32]",
+  "ctl1 12072 clear|c1|p5:1dv2axi:8491|fb[default]|mclear16640|capsB|bl1,771/d|cm1111|db36064,36065|va[]",
+  "ctl1 12073 blit|c1|p5:1dv2axi:8491|fb[c0=32856]|mblit16384:9728:fromdefault|capsB|bl1,771/d|cm1111|db36064,36065|va[]"
+ ]
+}
