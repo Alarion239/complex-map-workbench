@@ -937,12 +937,27 @@ float ixLog2Det(vec4 J) {
   return log2(abs(K.x * K.w - K.y * K.z)) + 2.0 * log2(m);
 }
 // ---- one candidate (SPEC 4.2 Leaf): coverage with the facing rule, then admission (twin merge, shading on admission)
+#ifdef IX_CARRY
+// the carried colour, its chain evaluation alone keeping the arguments of powers and exponentials (cxKeepOn, CX_KEEP_DYN: the colour
+// plot's kept functions; the walk evaluates the same functions with them off). The only place the flag is set, and it is cleared on
+// the way out: ixCarryCol returns here whatever its branch
+vec3 ixCarryColKept(vec2 z, bool zf, vec2 dX, vec2 dY) {
+#ifdef CX_KEEP_DYN
+  cxKeepOn = true;
+#endif
+  vec3 c = ixCarryCol(z, zf, dX, dY);
+#ifdef CX_KEEP_DYN
+  cxKeepOn = false;
+#endif
+  return c;
+}
+#endif
 // shading on admission: the candidate's packed colour
 highp uint ixShadeAdm(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 pv, vec2 pq, vec2 pk, vec4 pg, bool phl, vec2 plam, vec2 dLX, vec2 dLY) {
 #ifdef IX_CARRY
   // the carried colour: the colour plane's colour of the sheet's point (the steps view's program variant). Every draw of
   // the variant sets uPattern 9 (drawInverse), so the variant holds no pattern code
-  return ixPack(ixCarryCol(z, zf, dX, dY));
+  return ixPack(ixCarryColKept(z, zf, dX, dY));
 #else
   // (the area-scale pattern's log2 |dw/dz| only for that pattern)
   float vJac = uPattern == 7 ? -0.5 * (IX_HASLAM(L) ? 2.0 * L.lam.x / IX_LN2 + ixLog2Det(L.JL) : ixLog2Det(L.J)) : 0.0;
