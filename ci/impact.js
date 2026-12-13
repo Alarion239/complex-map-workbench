@@ -175,6 +175,12 @@ const MAP = [
   ['tools/js_blank_comments.js', ui('i18n')],                                 // (the Russian table generator's comment blanker)
   ['tools/melodies/**', ui('sound')],
   ['tools/join_src.js', T0],
+  // the tools: the published page's strippers (build.py runs them on every build); the glide measurement the glide
+  // ratchet runs (ci/glide_ratchet.js: the harness's smoke, as the ratchet's own row) and the tests that name it; the
+  // by-hand tools no job runs; and any other tool, by the suites and unit tests that name it (none: T3)
+  ['tools/{strip_js,strip_css,hook_marker}.js', full('how build.py strips the published page and drops its test hooks')],
+  ['tools/{glide_perf,glide_kit,glide_frames}.js', { uses: true, harness: true }],
+  ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
@@ -192,6 +198,7 @@ const MAP = [
   ['test/regress/compare.py', { quality: true, perf: true }],
   ['test/cdp_kit/**', HARNESS],                                               // the daemon every browser suite runs in
   ['test/**', { uses: true }],                                                // a helper or fixture: what uses it
+  ['tools/**', { uses: true }],                                               // a tool: the suites and unit tests that name it
   // CI itself
   // (#611) the layout ratchet's baseline: the shard of each run whose rows changed (en: layout-1; ru, it: layout-2)
   ['ci/layout_baseline.json', { runs: { en: ['layout-en'], ru: ['layout-i18n'], it: ['layout-i18n'] } }],
@@ -416,7 +423,7 @@ function select(files, opts = {}) {
       const suites = users.filter((t) => /_cmd\.js$/.test(t) && !EXCLUDED[t]);
       for (const t of suites) for (const id of shardsOfSuite(t)) browser.add(id);
       if (suites.length) wantSmoke = true;
-      if (!users.length && !glslPagesOf(f).length) { unknown = true; fullWhy.push(`${f}: no test names it`); say(f, row.glob, 'T3: a test file no suite or unit test names'); continue; }
+      if (!users.length && !glslPagesOf(f).length) { unknown = true; fullWhy.push(`${f}: no test names it`); say(f, row.glob, 'T3: a file no suite or unit test names'); continue; }
       got.push(`what uses it: ${users.join(', ') || 'GLSL'}`);
     }
     if (e.hooks) {

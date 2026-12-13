@@ -320,5 +320,22 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   const orphans = ALL.filter((id) => !named.has(id) && !['smoke', 'newt-ab', 'newt-ab-2'].includes(id));
   ok('floor: every shard with suites is in an area (smoke and the NEWT A/B runs aside)', orphans.length === 0, orphans);
 }
+// the tools: each has a row of its own, and only the published page's strippers, the build's helpers and the bundler force
+// the whole gate; a tool a unit test names runs the unit tests, one the glide ratchet runs adds the smoke shard
+{
+  const fs = require('fs'), path = require('path');
+  const tools = fs.readdirSync(path.join(__dirname, '..', 'tools'), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `tools/${e.name}`);
+  const FULL = ['tools/bundle.mjs', 'tools/hook_marker.js', 'tools/src_parts.py', 'tools/strip_css.js', 'tools/strip_js.js', 'tools/ts_strip.js'];
+  const forced = tools.filter((f) => select([f]).full);
+  ok('tools: only the build\'s tools force the whole gate (a tool no test names would: T3)', JSON.stringify(forced.sort()) === JSON.stringify(FULL), forced);
+  ok('tools: each forcing one says why', FULL.every((f) => { const r = rowOf(f); return !!r && r.effect.full && !!r.effect.why; }));
+  ok('tools: glide_scoreboard, named by its unit test, is T0', select(['tools/glide_scoreboard.js']).tier === 'T0' && !select(['tools/glide_scoreboard.js']).full);
+  ok('tools: the glide ratchet\'s glide_kit adds the smoke shard', select(['tools/glide_kit.js']).browser.includes('smoke') && !select(['tools/glide_kit.js']).full);
+  ok('tools: a by-hand tool (vertex_reuse) is T0 with no browser shard', select(['tools/vertex_reuse.js']).tier === 'T0' && select(['tools/vertex_reuse.js']).browser.length === 0);
+  // (its name built here, so that no test file, this one included, names it)
+  const unnamed = `tools/${['zz', 'unnamed', 'tool'].join('_')}.js`;
+  ok('tools: a new tool no test names is T3', select([unnamed]).full && /no test names it/.test(select([unnamed]).why.join()));
+}
+
 console.log(`${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);
