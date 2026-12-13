@@ -5,8 +5,9 @@
 // (GLR._src.invSources) and sized as ci/fxc_size.js sizes the live ones (ci/glsl_inline.js: after the preprocessor, every
 // call expanded). Each program's recorded size is held within MARGIN either way: a program that grows past it fails, and
 // so does one that shrinks below it, until its row records the new size, so that a cut leaves no room for later growth
-// to use unseen. A program with no carried colour (the walk alone: every plain inverse draw's) is held byte for byte: the sha1 of its
-// preprocessed text, recorded, changes only with a change to the walk or the library it is built from.
+// to use unseen. A program with no carried colour (the walk alone: every plain inverse draw's) is held token for token: the
+// sha1 of its expanded text (ci/glsl_inline.js's expanded: preprocessed, every macro expanded, one space between tokens),
+// recorded, changes only with a change to the code the compiler is given, not with a comment, a layout or a macro's name.
 // A row's recorded size moves with the code, by this rule (#3453). The largest is the largest carried row in this
 // table at the head (the Mountain King's, about 124 KB today), so the line moves with it:
 //   - a rise of up to 5 % is recorded as it is;
@@ -17,7 +18,7 @@
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
 const crypto = require('crypto');
-const { inline, preprocess } = require('../ci/glsl_inline.js');
+const { inline, expanded } = require('../ci/glsl_inline.js');
 const { source } = require('./src_text');
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, GLR } = ctx;
@@ -54,13 +55,13 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // 62.94 to 67.31 KB for the sum: +4.42 / +4.37 KB, +7.3 / +6.9 %, which at 65 KB is under 80 % of the largest's size
 // and a rise under 6 KB)
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '2615836d6a0a', globe: 'd3d8e715caf7' }, kb: { plane: 53.29, globe: 56.41 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '2615836d6a0a', globe: 'd3d8e715caf7' }, kb: { plane: 48.25, globe: 51.37 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '73c94a05c335', globe: '302a972be6db' }, kb: { plane: 57.40, globe: 61.08 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '1526609ef8c8', globe: 'd5f0b46466a1' }, kb: { plane: 124.53, globe: 126.52 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'ce950a5806cf', globe: '3db2d244b381' }, kb: { plane: 65.55, globe: 67.54 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'ce950a5806cf', globe: '3db2d244b381' }, kb: { plane: 42.98, globe: 44.97 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'de5bf335e667', globe: '04143b8e5447' }, kb: { plane: 66.98, globe: 68.97 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: 'e6e5b8fb4f86', globe: '5f430437f963' }, kb: { plane: 53.29, globe: 56.41 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: 'e6e5b8fb4f86', globe: '5f430437f963' }, kb: { plane: 48.25, globe: 51.37 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '0929387d3911', globe: 'a3bb2fade1c4' }, kb: { plane: 57.40, globe: 61.08 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'eb52a272c501', globe: 'b5eb86548f2b' }, kb: { plane: 124.53, globe: 126.52 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '8dcd6e0bcb28', globe: '157987ea82eb' }, kb: { plane: 65.55, globe: 67.54 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: '8dcd6e0bcb28', globe: '157987ea82eb' }, kb: { plane: 42.98, globe: 44.97 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'e85195e42b15', globe: '6f713f60e68e' }, kb: { plane: 66.98, globe: 68.97 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
@@ -70,8 +71,8 @@ for (const p of PROGRAMS) {
     ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, under its recorded ${p.kb[view]} KB by more than ${MARGIN * 100} %: lower its recorded size to ${kb.toFixed(2)}`, kb >= floor, { kb: +kb.toFixed(2), set: p.kb[view] });
-    const h = crypto.createHash('sha1').update(preprocess(g.plain).text).digest('hex').slice(0, 12);
-    ok(`${p.name} (${view}): the program without a carried colour is unchanged (preprocessed text sha1 ${p.nc[view]})`, h === p.nc[view], { sha1: h });
+    const h = crypto.createHash('sha1').update(expanded(g.plain)).digest('hex').slice(0, 12);
+    ok(`${p.name} (${view}): the program without a carried colour is unchanged (expanded text sha1 ${p.nc[view]})`, h === p.nc[view], { sha1: h });
     rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB`);
   }
 }
