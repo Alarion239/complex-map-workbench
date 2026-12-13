@@ -125,7 +125,8 @@ void main() {
   // carry option: the side of the corners' mean source point), and of sa, which lies in its triangle, where the program has no
   // such stage (a pixel across the lip has its centre on the other side, and a fragment past its sheet's chord reads sa
   // on the far side of the ray, whose lip is the other one)
-  const LIP_YIELD_DECL = ' uniform vec4 uLipYield;', LIP_SIDE_DECL = ' flat in float vLipS;';
+  const LIP_YIELD_DECL = ' uniform vec4 uLipYield;';
+  const LIP_SIDE_DECL = ' flat in float vLipS;';
   const LIP_YIELD_AT = (p, side = 'uLipYield.x * sa.y - uLipYield.y * sa.x') => `
   { vec2 lzx = dFdx(${p}), lzy = dFdy(${p}); float lpz = max(length(lzx), length(lzy));
     int lm = int(uLipYield.z + 0.5);

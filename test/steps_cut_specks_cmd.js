@@ -28,13 +28,14 @@ const names = exampleNames();
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
 // (the logarithm at the desk's zoom at these u too: at some u a copy's mesh fragment past its sheet's chord, whose source point is
 // across the cut's ray, lies in front of the strip's pixel unless the yield takes its lip from the triangle's side, not from that
-// point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U is the one the scene's own u does not)
+// point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U holds the one GLIDE_U does not cover)
 const TIE_U = [0.37];
 // (z^(1/4) at the desk's zoom: its copies' unstripped lips border other copies, where the meshes keep their pixels, and the specks
 // its frame has are not the strips' (#3555's): about 330 at u 0.7 and 410 at u 0.8 on lavapipe, bounded by 1.1 times that so that
 // another renderer's count does not fail it, and lowered to 0 when #3555 lands. A yield that took the unstripped lip too raises
 // them to about 560 and 730)
-const ROOT4 = { name: 'z^(1/4)', state: { steps: [{ type: 'root', params: { n: 4, cut: 180 }, on: true }] }, cut: 180 }, ROOT4_MAX = { 0.7: 365, 0.8: 451 };
+const ROOT4 = { name: 'z^(1/4)', state: { steps: [{ type: 'root', params: { n: 4, cut: 180 }, on: true }] }, cut: 180 };
+const ROOT4_MAX = { 0.7: 365, 0.8: 451 };
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
 // half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from

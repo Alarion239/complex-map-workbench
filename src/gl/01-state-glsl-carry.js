@@ -21,6 +21,8 @@
   // by uCT, and the curve's edges and poles are those of the plot on plane z. Without cz the program has none of it
   // (w, with pre: the colour plane's point comes with the mesh, vW in the form vWm gives (PRE_VS's w option), mapped on
   // the CPU: a stage without the chain, the stand-in while its programs link)
+  // (tri: the lip of the meshes' yield to the strips from the triangle's side, vLipS, REGION_VS's carry option's, where it is
+  // not from sa's side: LIP_YIELD_AT, LIP_SIDE_DECL)
   const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}${tri ? LIP_SIDE_DECL : ''}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
