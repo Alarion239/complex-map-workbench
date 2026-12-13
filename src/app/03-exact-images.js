@@ -526,7 +526,8 @@
   // resolution draws meanwhile) are not urgent: they are warmed only after WARM_HALF_IDLE ms without motion (drags,
   // wheels, sliders, scrubs, a steps glide's last frame, warmGlideT; a hover does not count, or a pointer resting on a
   // pane would hold it off for good), so their stall does not meet the next gesture (a 117 ms wheel latency when one
-  // landed between two wheel gestures). The steps view's svReady waits for them (svInvCount's half).
+  // landed between two wheel gestures). The steps view's svReady waits for them (svInvCount's half), and its idle queue
+  // builds them in its turn too (svHalfJob).
   // (A pane predicted to need half resolution, predictLevel, gets its half pipelines with its first warm-up, or at the
   // next quiet moment: its motion frames are half resolution from the first gesture on.)
   const WARM_HALF_IDLE = 1000;
