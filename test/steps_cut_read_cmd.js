@@ -442,12 +442,13 @@ const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
   ok(`${c.example} at opacity 1: the carried meshes' frame draws strips blended by their cover, and after each run of them the blend is the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA)`, g.path === 'mesh' && g.aa > 0 && g.after > 0 && g.left.length === 0, g);
 }
 // The meshes' yield to the strips (LIP_YIELD_AT) is read at the pixel's centre, where the strips read their cover (#2984): in the
-// centroid programs (sa the covered samples' centroid, vPk the centre's) its distance and its step a pixel come from vPk, its lip
-// from sa; in the centre programs all from sa
+// centroid programs (sa the covered samples' centroid, vPk the centre's) its distance and its step a pixel come from vPk; in the
+// centre programs from sa. It reads no lip: a fragment past its sheet's chord has its source point across the ray, on the side
+// of the lip it is not a pixel of
 const YIELD_AT = { regionKP: 'vPk', regionKSP: 'vPk', regionKSclipP: 'vPk', regionKCP: 'vPk', regionKNP: 'sa', regionPK: 'sa' };
-const yieldAt = await evJson(`JSON.stringify(Object.fromEntries(Object.keys(${JSON.stringify(YIELD_AT)}).map((n) => { const fs = (GLR._src.programSources(n) || [])[1] || ''; const m = /vec2 lzx = dFdx\\((\\w+)\\)[^]*?float lal = dot\\((\\w+), [^]*?lac = uLipYield\\.x \\* (\\w+)\\.y[^]*?lsd = uLipYield\\.x \\* (\\w+)\\.y/.exec(fs); return [n, m ? m.slice(1).join(' ') : null]; })))`);
-info['the meshes\' yield reads (step, along, across, lip)'] = yieldAt;
-ok('the carried meshes\' yield to the strips reads its distance and its step a pixel at the pixel\'s centre, as the strips read their cover (vPk in the centroid programs, sa in the others), and its lip at sa', Object.entries(YIELD_AT).every(([n, p]) => yieldAt[n] === `${p} ${p} ${p} sa`), yieldAt);
+const yieldAt = await evJson(`JSON.stringify(Object.fromEntries(Object.keys(${JSON.stringify(YIELD_AT)}).map((n) => { const fs = (GLR._src.programSources(n) || [])[1] || ''; const m = /vec2 lzx = dFdx\\((\\w+)\\)[^]*?float lal = dot\\((\\w+), [^]*?lac = uLipYield\\.x \\* (\\w+)\\.y/.exec(fs); return [n, m ? m.slice(1).join(' ') : null]; })))`);
+info['the meshes\' yield reads (step, along, across)'] = yieldAt;
+ok('the carried meshes\' yield to the strips reads its distance and its step a pixel at the pixel\'s centre, as the strips read their cover (vPk in the centroid programs, sa in the others)', Object.entries(YIELD_AT).every(([n, p]) => yieldAt[n] === `${p} ${p} ${p}`), yieldAt);
 // The square root then 1.2 z at opacity 1, colour from plane 1 (the root's w), the thread parked at BRANCH_X on the glide into
 // plane 2, at the source scales BRANCH_SCALES (#3059): by the branch point, within BRANCH_R px of its image (w = 0), the carried
 // meshes' frame with the tiling's fix-up is no further off the exact frame than the frame without it, which is what a glide
