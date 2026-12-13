@@ -1791,9 +1791,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     pending() { const out = []; for (const e of progs.values()) if (e.state === 'pending') out.push({ id: e.id, key: e.key, offView: !!e.offView }); return out; },
     // bareMs(map, names): ms the current chain's draws of programs names (default its area draws) for map have had
     // nothing to draw (0: they draw), and the tests' hold on its links; slowLinks: whether links are slow on this renderer
-    // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides); staticWanted: the
-    // static programs' names that progStatus counts (prestart's staticWanted)
-    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks, staticWanted: () => [...staticWanted],
+    // (ANGLE's Direct3D 11), and forceSlowLinks the tests' override of that (null: the renderer decides)
+    bareMs, holdLinks, failLinks, holdInverse, colourHeld: () => plotHeld, chainProgs, colorProgName, slowLinks, forceSlowLinks,
     // the app drew a stand-in for programs still linking (a SphereMesh for bareMs): the frame stays pending, so what
     // waits for the final picture (the quality harness's settle, onReady's redraw) still waits
     markPending() { framePending = true; },
@@ -1896,6 +1895,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
+    // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)
+    staticWanted: () => [...staticWanted],
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
