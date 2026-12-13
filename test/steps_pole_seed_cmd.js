@@ -24,6 +24,7 @@ for (const sc of SEED_SCALES) {
     const r = await ev(`(() => { const t = performance.now(), r = __cmwSvSeed(3, ${j}); r.ms = performance.now() - t; return r; })()`, 300000);
     const tol = r.rs / 4, near = (p, L) => L.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol);
     rows.push({ j, ms: r.ms, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))),
+      levels: r.levels, rho: r.rho, twice: r.seed.flatMap((p, a) => r.seed.slice(a + 1).filter((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < r.rho).map((q) => [p, q])),
       spurious: r.seed.filter((p) => !near(p, r.tracks)).map((p) => p.map((v) => +v.toFixed(3))), key: JSON.stringify(r.seed) });
   }
   // (the same step's search again: its points are the same, in the same order)
@@ -32,7 +33,10 @@ for (const sc of SEED_SCALES) {
   info[sc.tag] = { rows: rows.filter((r) => r.missed.length), ms: rows.map((r) => Math.round(r.ms)) };
   ok(`${sc.tag}: the tracks have both poles at every seed step`, rows.every((r) => r.tracks === 2), rows.map((r) => r.tracks));
   ok(`${sc.tag}: the search at each seed step (j ${SEEDS.join(', ')}) has a point within rs / 4 of each pole of the tracks`, rows.every((r) => !r.missed.length), info[sc.tag].rows);
-  ok(`${sc.tag}: the search at each seed step has no pole twice: as many points as the tracks have poles`, rows.every((r) => r.seed === r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
+  ok(`${sc.tag}: no two points of the search at each seed step are within rho of each other (svPoleOne's merge distance)`, rows.every((r) => !r.twice.length), rows.filter((r) => r.twice.length).map((r) => [r.j, r.twice]));
+  ok(`${sc.tag}: the search at each seed step has no more points than the tracks have poles`, rows.every((r) => r.seed <= r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
+  info[sc.tag].rho = rows[0].rho;
+  ok(`${sc.tag}: the search reads the inner level once`, rows.every((r) => r.levels === 1), rows.map((r) => r.levels));
   ok(`${sc.tag}: every point of the search at each seed step is within rs / 4 of a pole of the tracks`, rows.every((r) => !r.spurious.length), rows.filter((r) => r.spurious.length).map((r) => [r.j, r.spurious]));
   ok(`${sc.tag}: the search at seed step 16 made twice gives the same points`, JSON.stringify(again.seed) === once.key, [once.key, JSON.stringify(again.seed)]);
 }
