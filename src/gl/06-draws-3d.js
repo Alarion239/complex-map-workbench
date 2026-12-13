@@ -1703,8 +1703,10 @@
   // order:
   //  1. the principal sheet's pass into a pane-sized target with the globe's depth, unblended, cleared to (1, 0, 0, 0),
   //     which no pass writes (a pixel left so is one the pass does not rasterise);
-  //  2. the stencil 1 where every texel within HOLE_ERODE px is opaque, by the globe's own triangles tested as the pass
-  //     is (the erosion keeps the copies under a multisampled pixel whose one texel reads opaque: two triangles shade it);
+  //  2. the stencil 1 where every texel within HOLE_ERODE px is opaque (alpha 1, at least 254.5 / 255: a translucent
+  //     pixel shows the copies through it, so a layer under full opacity marks nothing), by the globe's own triangles
+  //     tested as the pass is, one value a pixel to all its samples (alpha-to-coverage and the sample coverage off: they
+  //     would mask the stencil's writes per sample);
   //  3. the copies where the stencil is not 1. Their programs neither discard nor write depth, so a driver may run the
   //     test before the shader: a copy then costs its pixels under the principal sheet's holes alone;
   //  4. the principal sheet's own pass over them, as in the list's order (a composite of the target would miss the
@@ -1713,6 +1715,9 @@
   // draws the list in order), and holesWhy says why: 'off' (the switch), 'list' (no copies, another principal record or
   // a record without an inverse pass), 'rept' (a record with a REPT op: its walk discards), 'mask' (a write mask on),
   // 'programs' (the mask's or the depth's program not linked), 'pending' (the principal sheet's pass did not draw)
+  // (HOLE_ERODE: the canvas's samples are covered fully only one pixel inside the single-sample target's silhouette of
+  // the principal sheet: a pixel the target holds opaque at its edge, or where two of the globe's triangles shade it,
+  // can have samples the principal sheet does not cover, which must show the copies under it as painter's order does)
   const HOLE_ERODE = 1;
   let holesWhy = null;
   function sphereHoles(list, sph, MVP, eye) {
@@ -1743,10 +1748,17 @@
     gl.clearStencil(0); gl.stencilMask(0xff); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     colorMask(false, false, false, false);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.SAMPLE_COVERAGE);
     let erode = HOLE_ERODE;
     // TEST-HOOK (dropped from the published page by build.py)
-    // (api._holes.all: every pixel marked, so the copies are left out wholly: the control of the suite's 0-px row)
-    if (api._holes && api._holes.all) erode = -1;
+    // (test/steps_sphere_holes_cmd.js) api._holes: all, every pixel marked (the copies left out wholly), or erode, another
+    // erosion (0: the seam's control); count, the pixels the mask marks (marked: read back from the target, the erosion
+    // applied as the pass applies it); a2c, whether alpha-to-coverage or the sample coverage was on as the mask was marked
+    if (api._holes) {
+      if (api._holes.all) erode = -1; else if (api._holes.erode != null) erode = api._holes.erode;
+      api._holes.a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE) || gl.isEnabled(gl.SAMPLE_COVERAGE);
+      if (api._holes.count) api._holes.marked = holeMarked(T, erode);
+    }
     // TEST-HOOK
     use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', x0, y0); u1i(H, 'uHoleErode', erode);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.tex); u1i(H, 'uHole', 7);
@@ -1780,6 +1792,21 @@
     // TEST-HOOK
     return true;
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the pixels sphereHoles' mask marks in its target T at erosion e (read back: the suite's count, never a frame's)
+  function holeMarked(T, e) {
+    const px = new Uint8Array(T.w * T.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.readPixels(0, 0, T.w, T.h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const full = (x, y) => { const i = 4 * (Math.min(T.h - 1, Math.max(0, y)) * T.w + Math.min(T.w - 1, Math.max(0, x))); return !(px[i] === 255 && px[i + 3] === 0) && px[i + 3] >= 255; };
+    let n = 0;
+    for (let y = 0; y < T.h; y++) for (let x = 0; x < T.w; x++) {
+      let all = true;
+      for (let j = -e; j <= e && all; j++) for (let i = -e; i <= e && all; i++) all = full(x + i, y + j);
+      if (all) n++;
+    }
+    return n;
+  }
+  // TEST-HOOK
   // sphereHoles' target: the pane's size, RGBA8 with a depth buffer (the globe's, for the principal sheet's pass)
   let holeT = null;
   function holeTarget(w, h) {
