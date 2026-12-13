@@ -242,14 +242,15 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 100, LENS_LEVELS = 92, LENS_MI
   for (const u of [0.6, 0.65, 0.7, 0.75, 0.8]) parked.push(await rest(u));
   ok(`${c.name}: the frame at rest at each u of a run drew all the grids and the copies' strips`, parked.every((r) => r.fine && drew(r) && r.copies > 0 && r.copyLips > 0), parked);
   await rest(0.5);
-  await ev('__cmwSteps({ go: 1 }); 1');
+  await ev('__cmwSteps({ clock: 40 }); __cmwSteps({ play: true }); 1');
   const moved = [];
-  for (let n = 0; n < 60; n++) {
+  for (let n = 0; n < 30; n++) {
     await rAF();
     const r = await read();
     if (!r.moving) break;
     moved.push(r);
   }
+  await ev('__cmwSteps({ clock: 0 }); 1');
   const mc = moved.filter((r) => r.copies > 0);
   info[`${c.name} glide frames (the strips' gate)`] = { parked, moved };
   ok(`${c.name}: the frames of a glide that draw copies draw none of their strips along the lips that border copies`, mc.length >= 3 && mc.every((r) => !r.fine && r.copyLips === 0), moved);
