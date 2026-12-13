@@ -20,7 +20,7 @@ ok('records: a line with no landed sha is refused', threw);
 // (a sha shorter than 7 characters could be the prefix of more than one commit; a word that is not hex is no sha)
 const refused = (line) => { try { parseRecords(line); return null; } catch (e) { return e.message; } };
 ok('records: a landed sha of fewer than 7 hex characters is refused, naming the line', /at least 7/.test(refused('t1 abc12 s1') || '') && /t1 abc12 s1/.test(refused('t1 abc12 s1') || ''), refused('t1 abc12 s1'));
-ok('records: a landed sha that is not hex is refused', !!refused('t1 steps_glide_rev s1') && refused('t1 ABCDEF0 s1') === null);
+ok('records: a landed sha that is not hex is refused', !!refused('t1 steps_glide_rev s1'));
 
 // made-up changes: A B C D, oldest first; train t1 landed at B and ran s1; t2 landed at D and ran s3
 const C = (sha, subject) => ({ sha, subject });
@@ -31,6 +31,7 @@ const row = (s) => rows.find((r) => r.suite === s);
 ok('stale: a suite a change reached after the train that last ran it, with that train and the change', !!row('s1') && row('s1').last.train === 't1' && row('s1').changes.map((c) => c.subject).join() === 'C', row('s1'));
 ok('stale: a suite no record lists, from the base: every change that reached it', !!row('s2') && row('s2').last === null && row('s2').changes.map((c) => c.subject).join() === 'A', row('s2'));
 ok('stale: a suite run at the change that reached it is not listed', !row('s3'), rows.map((r) => r.suite));
+ok('stale: an uppercase record sha is read as git\'s lowercase one: it clears s1 as the lowercase sha does', !stale(commits, (sha) => floors[sha], parseRecords('t1 CCCC333 s1')).some((r) => r.suite === 's1') && !stale(commits, (sha) => floors[sha], parseRecords('t1 cccc333 s1')).some((r) => r.suite === 's1'));
 ok('stale: a record whose sha is not in the range counts for nothing', stale(commits, (sha) => floors[sha], parseRecords('t9 ffff000 s1')).find((r) => r.suite === 's1').last === null);
 ok('report: a row a suite, its last run and the changes', /\| s1 \| t1 \(bbbb222\) \| cccc3333 C \|/.test(report(rows, 'x')) && /not recorded since the base/.test(report(rows, 'x')), report(rows, 'x'));
 ok('report: none to list says so', /Every suite a change reached was run/.test(report([], 'x')));

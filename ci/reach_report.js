@@ -13,7 +13,8 @@ const fs = require('fs');
 const { execFileSync } = require('child_process');
 const { ROOT } = require('./lib');
 
-// the records' text -> [{ train, sha, suites: Set of base names (no _cmd.js, no #part) }], in the file's order
+// the records' text -> [{ train, sha (lowercase, as git prints it), suites: Set of base names (no _cmd.js, no #part) }],
+// in the file's order
 function parseRecords(text) {
   const out = [];
   for (const raw of text.split('\n')) {
@@ -22,7 +23,7 @@ function parseRecords(text) {
     const [train, sha, ...suites] = line.split(/\s+/);
     if (!sha) throw new Error(`a record with no landed sha: ${raw.trim()}`);
     if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`a record's landed sha must be at least 7 hex characters (a shorter one can match more than one commit): ${raw.trim()}`);
-    out.push({ train, sha, suites: new Set(suites.map(base)) });
+    out.push({ train, sha: sha.toLowerCase(), suites: new Set(suites.map(base)) });
   }
   return out;
 }
