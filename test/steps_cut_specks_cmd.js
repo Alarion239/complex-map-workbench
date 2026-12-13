@@ -220,35 +220,65 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 100, LENS_LEVELS = 92, LENS_MI
   ok(`${tag}: the window at the lens's right end has pixels off the exact frame (the window is where the lens is)`, r.path === 'mesh' && r.off.n >= LENS_MIN, r.off);
   ok(`${tag}: the pixels in that window more than ${SPECK_LEVELS} levels off the exact frame are at most ${LENS_MAX}, none more than ${LENS_LEVELS} levels off`, r.off.n <= LENS_MAX && r.off.max <= LENS_LEVELS, r.off);
 }
-// The glide: z^(1/4) parked at a run of u, each read at the first frame after the move and again once the frame is not coarse: in every
-// frame its strips are drawn (copyLips) exactly when the frame drew all the preimage grids it asked for with the fix-up in (drew:
-// read off the draws, not off the gate the strips test), so the lips change only in the frame that refines anyway, and the run
-// has both kinds of frame. Info: the frame's wait to settle with the strips and without (ms: llvmpipe's, a share
-// of it the meshes')
+// The glide and the drag: the strips along the copies' lips that border copies are drawn at rest only (svStripFine), so every frame of
+// a motion draws as the coarse frame does (copyLips 0) and a lip's strips change at most twice, where the motion starts and where
+// the frame after it is not coarse (drew: all the frame's preimage grids drawn with the fix-up in, read off the draws, not off the
+// gate). The drag holds a frame that would be fine at rest, the grids of u = 0.82 built before it
 {
   await view(1440, 900, false, false);
-  const c = ROOT(4), seen = [], ms = {};
-  for (const strip of [1, 0]) {
-    await open(c, 'specks');
-    await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
-    ms[strip] = 0;
-    for (const u of [0.6, 0.65, 0.7, 0.75, 0.8]) {
-      await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u}, strip: ${strip} }); 1`);
-      const t0 = Date.now();
-      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-      if (strip) seen.push(await evJson('JSON.stringify(__cmwStripFrame())'));
-      await settled({ max: 120000, until: READY });
-      ms[strip] += Date.now() - t0;
-      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-      if (strip) seen.push(await evJson('JSON.stringify(__cmwStripFrame())'));
-    }
+  const c = ROOT(4), drew = (r) => r.grids && r.fixedAtDraw;
+  const rAF = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const read = async () => Object.assign(await evJson('JSON.stringify(__cmwStripFrame())'), await evJson('JSON.stringify((() => { const s = __cmwSteps(); return { x: s.x, moving: s.moving }; })())'));
+  const rest = async (u) => {
+    await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
+    await rAF();
+    await settled({ max: 120000, until: READY });
+    await rAF();
+    return read();
+  };
+  await open(c, 'specks');
+  await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
+  const parked = [];
+  for (const u of [0.6, 0.65, 0.7, 0.75, 0.8]) parked.push(await rest(u));
+  ok(`${c.name}: the frame at rest at each u of a run drew all the grids and the copies' strips`, parked.every((r) => r.fine && drew(r) && r.copies > 0 && r.copyLips > 0), parked);
+  await rest(0.5);
+  await ev('__cmwSteps({ go: 1 }); 1');
+  const moved = [];
+  for (let n = 0; n < 60; n++) {
+    await rAF();
+    const r = await read();
+    if (!r.moving) break;
+    moved.push(r);
   }
-  info[`${c.name} glide frames (the strips' gate)`] = { seen, ms };
-  // (a frame that asked no copy's strips, its copies' programs still linking, has none to draw)
-  const withCopies = seen.filter((r) => r.copies > 0), drew = (r) => r.grids && r.fixedAtDraw;
-  ok(`${c.name}: in every frame of the glide the strips along the copies' lips that border copies are drawn exactly when the frame drew all its preimage grids with the fix-up in`, withCopies.length > 0 && withCopies.every((r) => drew(r) === (r.copyLips > 0)), seen);
-  ok(`${c.name}: the glide's frames with copies include those that drew the grids and those that did not`, withCopies.some((r) => !drew(r)) && withCopies.some(drew), seen);
-  ok(`${c.name}: the frame once it has settled at each u drew all the grids and the copies' strips`, seen.filter((_, i) => i % 2 === 1).every((r) => drew(r) && r.copies > 0 && r.copyLips > 0), seen);
+  const mc = moved.filter((r) => r.copies > 0);
+  info[`${c.name} glide frames (the strips' gate)`] = { parked, moved };
+  ok(`${c.name}: the frames of a glide that draw copies draw none of their strips along the lips that border copies`, mc.length >= 3 && mc.every((r) => !r.fine && r.copyLips === 0), moved);
+  await settled({ max: 120000, until: READY });
+  const g = await rest(0.82), tr = await evJson(`JSON.stringify((() => { const C = (e) => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }, t = document.querySelector('#svStrip .sv-thumb'), p = [...document.querySelectorAll('#svStrip .sv-plane')]; return { thumb: t ? C(t) : null, p0: p[0] ? C(p[0]) : null, p1: p[1] ? C(p[1]) : null }; })())`);
+  ok(`${c.name}: the thumb and planes w₀, w₁ are on the strip`, !!(tr.thumb && tr.p0 && tr.p1), tr);
+  ok(`${c.name}: the frame at rest at u = 0.82 has built the grids the drag passes`, g.fine && drew(g) && g.copyLips > 0, g);
+  if (tr.thumb && tr.p0 && tr.p1) {
+    const at = (u) => [tr.thumb[0] + (u - 0.82) * (tr.p1[0] - tr.p0[0]), tr.thumb[1]], drag = [];
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: tr.thumb[0], y: tr.thumb[1], button: 'none' });
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: tr.thumb[0], y: tr.thumb[1], button: 'left', buttons: 1, clickCount: 1 });
+    for (const u of [0.78, 0.8, 0.82, 0.82, 0.84, 0.86, 0.82, 0.8, 0.82]) {
+      const p = at(u);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1], button: 'left', buttons: 1 });
+      await rAF();
+      drag.push(await read());
+    }
+    const dc = drag.filter((r) => r.copies > 0);
+    info[`${c.name} drag frames (the strips' gate)`] = drag;
+    ok(`${c.name}: a drag through the u of a frame that would be fine at rest has such a frame`, dc.some(drew), drag);
+    ok(`${c.name}: no frame of the drag draws the strips along the copies' lips that border copies (0 in every one, drawn or not the grids)`, dc.length >= 3 && dc.every((r) => !r.fine && r.copyLips === 0), drag);
+    const e = at(0.82);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
+    await rAF();
+    await settled({ max: 120000, until: READY });
+    await rAF();
+    const after = await read();
+    ok(`${c.name}: once the drag is released and the frame is not coarse the strips are drawn`, after.fine && drew(after) && after.copies > 0 && after.copyLips > 0, after);
+  }
 }
 {
   await view(1440, 900, false, false);

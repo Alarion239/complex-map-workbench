@@ -15,7 +15,7 @@
   let svStripOwn = null;
   const SV_STRIP_TURN = -1;
   // the lips (1, -1: uStripSide) whose strips a sheet's meshes take: both for the chain as it is; for a copy the lips whose other
-  // side is the chain as it is, the copy's side of the principal sheet's seam, and, in a frame that is not coarse (svStripFine),
+  // side is the chain as it is, the copy's side of the principal sheet's seam, and, in a frame that is not coarse and at rest (svStripFine),
   // its other lips too, which border copies: the sliver the meshes' chords leave there shows the sheet behind. A coarse
   // frame (the principal sheet's cells too coarse past clipWin, #2907) leaves holes that a copy's strip there would fill with the
   // copy's colour in front of the sheets that belong, so it draws the seam lips only. SV.strip 2 (a test hook's): every lip of
@@ -36,8 +36,10 @@
     }
     return (svStripMemo = { steps: S.steps, built, own: svStripOwn, b, strip: SV.strip, sides, chain });
   }
-  // whether the frame being drawn is not coarse: its fix-up is in and its preimage grids are drawn (each svCarryRegions call
-  // sets it before its draws; a call that draws no preimage grids, a scope other than Everywhere, is fine)
+  // whether the frame being drawn is not coarse and nothing moves: its fix-up is in, its preimage grids are drawn, and the view
+  // is not being dragged, zoomed or glided (each svCarryRegions call sets it before its draws; a call that draws no preimage
+  // grids, a scope other than Everywhere, is fine). A frame of a motion is drawn as the coarse one, a lip's strips do not come
+  // and go with the one fine frame between two coarse ones
   let svStripFine = true;
   // TEST-HOOK (dropped from the published page by build.py)
   // the frame whose copies are counted, how many sheets' strips it asked of copies, how many of those lips, bordering copies,
@@ -52,7 +54,7 @@
     if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; svStripGrids = { calls: 0, full: true, fixed: false }; }
     // TEST-HOOK
     const pres = asked ? svPreFor(pane, src, frame) : [];
-    svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone());
+    svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone() && !interacting() && !svGliding());
     // TEST-HOOK (dropped from the published page by build.py)
     svStripGrids.fixed = svFixDone();
     // TEST-HOOK
