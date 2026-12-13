@@ -1,6 +1,6 @@
 // A glide's colour Everywhere through a power prefix walks only the members that can be in front (#2889): the pull
 // scene's exp glide (z² → +1 → exp) inverts e^u − 1, whose members on plane 2 run on without end, through z² + 1. Its
-// walk stops a side once every member still to come lies behind the K-th key (Inverse.prepare's stopPow, powStopLB:
+// walk stops a side once every member still to come lies behind the K-th key (Inverse.prepare's stopPow, prefixStopLB:
 // the members' points lie on a circle about 0 that grows along the side), so the frame is the full walk's
 // (GLR.setPowStop(false)). The pull scene's steps, no shapes, colour from z, the colour alone (bare), on the glide of exp
 // held at each x of XS, at each window of WINDOWS (×1, ×4, ×20 about 0, where the members near z = 0, z²'s critical

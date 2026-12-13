@@ -60,7 +60,7 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true, far: true }], [4, -0.45, 1.75, {}]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
 const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
-const KEYS = 21, FAR_BEHIND = 66;
+const KEYS = 21, FAR_BEHIND = 532;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
@@ -121,8 +121,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`__cmwSteps({ fix: 'motion' }), 1`); await sleep(300); await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` });
   await ev('window.__imgs = [], 1'); await ev(grab);
   await ev('__cmwSteps({ fix: false }), 1'); await sleep(300); await settled({ max: 180000, until: drawn }); await ev(grab);
-  // (far: the frame as drawn with the polar ring sent FAR_BEHIND key steps behind the whole plane's mesh, about the
-  // polygonOffset of 16384 units it was once drawn at on a 24-bit depth buffer)
+  // (far: the frame as drawn with the polar ring sent FAR_BEHIND key steps behind the whole plane's mesh, a polygonOffset
+  // of 16384 units on a 24-bit depth buffer: 16384 (KEY_SMAX + 1) / 2^24)
   if (bites.far) {
     await ev(`__cmwSteps({ fix: 'motion', polarBehind: ${FAR_BEHIND} }), 1`); await sleep(300); await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` }); await ev(grab);
     await ev('__cmwSteps({ polarBehind: null }), 1');
