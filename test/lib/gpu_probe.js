@@ -1,4 +1,5 @@
 'use strict';
+const { SOFTWARE_GL } = require('./software_gl');
 // How fast the GPU is at this moment, and what the page's main thread waits on, for a suite that times one press (#2884).
 // A CommonJS module, as test/lib/late_links_kit.js is: a suite loads it with
 // `const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'))`
@@ -38,12 +39,12 @@ const gpuProbeSource = `(() => {
   return true;
 })()`;
 
-// rendererSource: the renderer's name (WEBGL_debug_renderer_info's UNMASKED_RENDERER_WEBGL, else RENDERER) and whether it is a
-// software one (llvmpipe, lavapipe, softpipe, SwiftShader), where the GPU is CPU threads the page shares
+// rendererSource: the renderer's name and vendor (WEBGL_debug_renderer_info's unmasked ones, else RENDERER and VENDOR) and
+// whether either names a software renderer (test/lib/software_gl.js), where the GPU is CPU threads the page shares
 const rendererSource = `(() => { try {
   const g = document.createElement('canvas').getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info');
-  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER));
-  return { renderer: name, software: /llvmpipe|lavapipe|softpipe|swiftshader/i.test(name) };
+  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)), vendor = String(g.getParameter(d ? d.UNMASKED_VENDOR_WEBGL : g.VENDOR));
+  return { renderer: name, vendor, software: ${SOFTWARE_GL}.test(name + ' ' + vendor) };
 } catch (e) { return { renderer: String(e), software: false }; } })()`;
 
 const blockingSource = `(() => {
