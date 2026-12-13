@@ -25,9 +25,9 @@
 //   hands it at load), the frame is drawn, not held for them: in 'read' mode its copies are drawn with no piece tested or
 //   culled (its cull record, cullFrame's) and it is the frame without the cull, pixel for pixel; once they link, it culls
 //   again: the pieces drawn are those that reach the block, at least CULLED_MIN of them culled. That stand-in is then
-//   taken out (the browser's own getExtension and getProgramParameter put back, a control row checks they are) and the
-//   context lost and restored again, so the rows after a restore above and the boundary rows run on the browser's own
-//   extension.
+//   taken out (the browser's own getExtension and getProgramParameter put back) and the context lost and restored again,
+//   so the rows after a restore above and the boundary rows run on the browser's own extension; control rows: both
+//   functions are the browser's own, and the app's parallel compile (GLR.parallelCompile) is what it was before the loss.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -112,6 +112,7 @@ for (const s of SCALES) {
   await ev(`__cmwSteps({ span: null }); __cmwSet('srcView', { cx: 0, cy: 0, s: ${ZOOMED} }); __cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
   await settled({ max: 120000 });
   r.before = await drawn('flag', 'before');
+  r.pcBefore = await ev('GLR.parallelCompile');
   await ev('(window.__ccLose = GLR.gl.getExtension("WEBGL_lose_context"), 1)');
   try {
     // (the restore reads KHR_parallel_shader_compile again: one whose completion reads false for the cull's two programs,
@@ -152,6 +153,8 @@ for (const s of SCALES) {
   }
   r.own = await ev(OWN);
   ok(`${at}: control: the second restore runs on the browser's own getExtension and getProgramParameter`, r.own === true, r.own);
+  r.pcApp = await ev('GLR.parallelCompile');
+  ok(`${at}: control: the app reads the browser's own extension again (its parallel compile as before the loss)`, r.pcApp === r.pcBefore, { app: r.pcApp, before: r.pcBefore });
   // (no wait for the steps' gauge here: it still counts the static programs prestart was asked for while the stand-in
   // answered, which a context without parallel compile links only at their first use; the settle below waits for the
   // links the held frame starts)
