@@ -5,7 +5,7 @@
 // (ci/glsl_inline.js: every call expanded).
 //   node test/t_glsl_strip.js
 const { strip, inject, STUBS } = require('../tools/glsl_strip.js');
-const { inline } = require('../ci/glsl_inline.js');
+const { inline, preprocess } = require('../ci/glsl_inline.js');
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, GLR } = ctx;
 let fails = 0, rows = 0;
@@ -47,6 +47,25 @@ void main() { gl_FragColor = vec4(used(1.0), gated(1.0), 0.0, 1.0); }
   const e = stripped(SRC.replace(/float split[\s\S]*?\n}\n(?=void main)/, ''), { stub: { gated: 'return 1.0;' } });
   ok('strip: the same text again changes nothing', strip(e.out, {}) === e.out);
   ok('stub: a call of the function is not a definition', stripped('float f(float x) { return x; }\nvoid main() { float y = f(1.0); }\n', { stub: { main: '' } }).out.includes('void main() {  }'));
+}
+{
+  // (an unreached function right after an #ifdef, a reached one before its #endif: the cut leaves the #ifdef in its place)
+  const src = `float used(float x) { return x; }
+#ifdef OPT
+float deadFirst(float x) { return x + 1.0; }
+float usedLater(float x) { return x - 1.0; }
+#else
+float usedElse(float x) { return x * 2.0; }
+#endif
+float deadAfterIf(float x) { return x * 3.0; }
+void main() { gl_FragColor = vec4(used(1.0), usedLater(1.0), usedElse(1.0), 1.0); }
+`;
+  const out = strip(src, {});
+  let err = '';
+  try { preprocess(out); } catch (e) { err = e.message; }
+  const n = (re) => (out.match(re) || []).length;
+  ok('strip: the preprocessor line before an unreached function stays, and the result preprocesses',
+    err === '' && n(/^#ifdef/gm) === 1 && n(/^#else/gm) === 1 && n(/^#endif/gm) === 1 && !/dead/.test(out) && /usedLater/.test(out) && /usedElse/.test(out), { err, out });
 }
 // the inverse program of the default example's first glide, as t_inverse_size builds it
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
