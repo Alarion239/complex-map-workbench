@@ -108,7 +108,7 @@ ok('Böttcher example: four rays and two levels of the basilica, c bound to the 
 const bw = await imagesOf(sh.find((x) => x.kind === 'dhray' && x.theta === '1/3').id);
 const bOff = bw.filter((w) => w).map((w) => Math.abs(Math.atan2(w[1], w[0]) - 2 * Math.PI / 3));
 ok('… its ray 1/3 maps onto arg w = 2π/3', bOff.length > 20 && Math.max(...bOff) < 1e-9, [bw.length, Math.max(...bOff)]);
-// ([#299 review] c on Play: each new c costs the curves no more than a quick follow, and the full traces land once c
+// (c on Play: each new c costs the curves no more than a quick follow, and the full traces land once c
 // rests. The curve work per frame is Region.curvesOf's time (the drawing itself is the GPU's, as for any curve))
 await ev(`(() => { window.__play = null; const R = Region, f = R.curvesOf; let acc = 0; R.curvesOf = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { acc += performance.now() - t; } };
   const per = [], stamps = []; let k = 0;
