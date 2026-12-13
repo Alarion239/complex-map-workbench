@@ -1096,7 +1096,7 @@
   // reaches as far as the band's outer edge. secAll, read when the pass draws (a getter: a globe's arguments are made before its frame's
   // copies): the whole plane's colour in a frame that draws every copy of a root's sectors, svSecAll, and a shape's band
   // and tint, drawn once, in a frame that draws any copies, svSecCopies (unshared: a frame of some copies but not all
-  // draws other sectors' bands too, #ISSUE); else each copy of a root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
+  // draws other sectors' bands too, #3606); else each copy of a root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
   // as the frame computes its copies): a warm draw outside a frame reads the last frame's, harmlessly (a uniform alone)
   const svInvArg = (pane, p, shape, carry, alphaOf, edgeOf, glide) => {
     return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, shape, dpr: pane.dpr, look: svCarryLook(alphaOf ? alphaOf(shape) : 1, shape, glide, carry.T),
