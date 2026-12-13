@@ -4,7 +4,7 @@
 // and a full Play gauge, then the first glide; cold and warm passes, each its own fresh profile) with the viewport, the page's own
 // timings and the WebGL context's creation recorded as well:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--strip | --stub NAMES] [--pair] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -33,7 +33,11 @@ const OUT = path.resolve(opt('out', path.join(ROOT, '.ci', 'first_visit.json')))
 // save). --pair: each round runs the plain passes and the stripped ones, the order swapping round by round, and ends with the cold
 // medians side by side.
 const PAIR = argv.includes('--pair');
-let STRIP = argv.includes('--strip');
+// --stub a,b: also the stubs of tools/glsl_strip.js (STUBS: what a program compiled for a plan that excludes those options would save; a scene
+// that uses them draws differently). The stripped variant is then labelled "stub".
+const STUB = opt('stub', '').split(',').filter(Boolean);
+const VARIANT = STUB.length ? 'stub' : 'strip';
+let STRIP = argv.includes('--strip') || STUB.length > 0;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const START_MS = 180000, GLIDE_MS = 600000;
 
@@ -99,7 +103,7 @@ const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Mat
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
 
 async function pass(base, profile, label) {
-  const B = await launch({ cache: profile, inject: STRIP ? INJECT + require('./glsl_strip.js').inject() : INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+  const B = await launch({ cache: profile, inject: STRIP ? INJECT + require('./glsl_strip.js').inject({ stub: STUB }) : INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
   const r = { label };
   try {
     const prof = async (on) => { if (on) { await B.send('Profiler.enable'); await B.send('Profiler.setSamplingInterval', { interval: 500 }); await B.send('Profiler.start'); return null; } return selfTimes((await B.send('Profiler.stop')).profile); };
@@ -153,9 +157,9 @@ async function pass(base, profile, label) {
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
       let profileV = profile;
       process.env.MESA_SHADER_CACHE_DIR = path.join(profile, 'mesa');
-      const variants = PAIR ? (i % 2 ? ['strip', 'plain'] : ['plain', 'strip']) : [STRIP ? 'strip' : 'plain'];
+      const variants = PAIR ? (i % 2 ? [VARIANT, 'plain'] : ['plain', VARIANT]) : [STRIP ? VARIANT : 'plain'];
       for (const variant of variants) for (const side of ['cold', 'warm']) {
-        STRIP = variant === 'strip';
+        STRIP = variant === VARIANT;
         if (side === 'cold' && CLEAR_METAL) clearMetal();
         // (a variant's warm pass reuses its cold pass's profile; the other variant starts from a fresh one)
         if (PAIR && side === 'cold') { profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-')); process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa'); }
@@ -172,7 +176,7 @@ async function pass(base, profile, label) {
   if (PAIR) {
     const med = (a) => { a = a.filter((x) => x != null).sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
     for (const side of ['cold', 'warm']) {
-      const line = ['plain', 'strip'].map((v) => { const rs = res.filter((r) => r.label.startsWith(`${v} ${side} `)); return `${v}: first picture ${med(rs.map((r) => r.start.marks.firstLDrawn))}, Play ready ${med(rs.map((r) => r.start.marks.gauge))} (n ${rs.length})`; });
+      const line = ['plain', VARIANT].map((v) => { const rs = res.filter((r) => r.label.startsWith(`${v} ${side} `)); return `${v}: first picture ${med(rs.map((r) => r.start.marks.firstLDrawn))}, Play ready ${med(rs.map((r) => r.start.marks.gauge))} (n ${rs.length})`; });
       console.log(`[first_visit] ${side} medians, ms: ${line.join(' | ')}`);
     }
   }

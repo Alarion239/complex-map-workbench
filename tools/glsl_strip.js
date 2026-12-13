@@ -3,11 +3,41 @@
 // main() never reaches taken out, as an injected script for a page's shaderSource (read-only: no src change). The pictures it draws are
 // the same bits (tools/frame_hashes.js says so), and the first-visit gauge on it (tools/first_visit_prof.js --strip) is the most a
 // change of that kind could save: a source that has nothing but what main() reaches.
-//   inject({ minKB })    the script, for launch({ inject })
-//   strip(src)           the same on a string (node)
+// With stub names it also replaces the bodies of the functions a plan's options reach only through a uniform-gated branch (STUBS, below),
+// and the functions they alone reach go with them: what a program compiled for a plan that excludes those options would save. A scene
+// that uses an option draws differently with its stub, so tools/frame_hashes.js --stub says which scenes a stub is dead for.
+//   inject({ minKB, stub })    the script, for launch({ inject }); stub: names of STUBS
+//   strip(src, { stub })       the same on a string (node); stub: { function name: replacement body }
+//   STUBS                      name -> { function name: body }
+// The stubs assume the program's source as the inverse pass writes it (src/gl/02-glsl-inverse.js, src/glslroots.js); a function that is not
+// there, or whose body holds a #else or #elif (its braces cannot be matched), is left as it is and counted in window.__stripped.missed.
+const STUBS = {
+  // the shape clip of a range: ixShapeClip says there is no piece, and ixClipPiece goes unreached
+  shapeclip: { ixShapeClip: 'lo = 1.0; hi = 0.0; hlo = 1.0; hhi = 0.0; return false;' },
+  // the range kinds: ixRangeAdd keeps the member index, and none of the clip, box and branch kinds
+  rangekinds: {
+    ixRangeAdd: 'lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF; vec2 ref = uIxRef[j]; ' +
+      'ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0; if (!(abs(ms) < 1e30)) ms = 0.0;'
+  },
+  // the tie order of the buckets (data-dependent: dead only where no two buckets can tie)
+  tieorder: { ixTieOrder: '' }
+};
 function strip(src, opt) {
-  const o = Object.assign({ comments: true, unreached: true }, opt);
+  const o = Object.assign({ comments: true, unreached: true, stub: null }, opt);
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));
+  // the stubs: the body of each named function (a definition, not a call: a type before its name, its braces matched on the text with the
+  // comments blanked) replaced; none whose body holds a #else or #elif (the braces of its branches need not match)
+  if (o.stub) {
+    const missed = [];
+    for (const [name, body] of Object.entries(o.stub)) {
+      const code = blank(src), def = new RegExp('(^|\\n)[A-Za-z_][\\w ]*\\b' + name + '\\s*\\([^)]*\\)\\s*\\{').exec(code);
+      let i = def ? def.index + def[0].length : 0, d = 1;
+      while (def && i < code.length && d) { const c = code[i++]; if (c === '{') d++; else if (c === '}') d--; }
+      if (!def || d || /(^|\n)\s*#\s*(else|elif)\b/.test(code.slice(def.index + def[0].length, i))) { missed.push(name); continue; }
+      src = src.slice(0, def.index + def[0].length) + ' ' + body + ' ' + src.slice(i - 1);
+    }
+    if (missed.length) strip.missed = (strip.missed || []).concat(missed);
+  }
   const code = blank(src), fns = [];
   let depth = 0, start = 0, head = 0;
   for (let i = 0; i < code.length; i++) {
@@ -16,7 +46,10 @@ function strip(src, opt) {
       depth--;
       if (depth === 0) {
         const sig = code.slice(start, head).trim(), m = /(\w+)\s*\(([^)]*)\)\s*$/.exec(sig);
-        if (m) fns.push({ name: m[1], from: start, to: i + 1, body: code.slice(head, i + 1) });
+        // (a function's text begins after the preprocessor lines before it: a cut that took an #ifdef along would leave its #else or #endif)
+        let from = start;
+        for (let d; (d = /^[ \t\r\n]*#[^\n]*(\n|$)/.exec(code.slice(from)));) from += d[0].length;
+        if (m) fns.push({ name: m[1], from, to: i + 1, body: code.slice(head, i + 1) });
         start = i + 1;
       }
     } else if (c === ';' && depth === 0) start = i + 1;
@@ -36,16 +69,19 @@ function strip(src, opt) {
 }
 function inject(opt) {
   const o = Object.assign({ minKB: 40 }, opt);
+  const stub = {};
+  for (const n of o.stub || []) { if (!STUBS[n]) throw new Error(`glsl_strip: no stub named ${n} (${Object.keys(STUBS).join(', ')})`); Object.assign(stub, STUBS[n]); }
+  const so = { comments: true, unreached: true, stub: Object.keys(stub).length ? stub : null };
   return `(() => {
     const strip = ${strip.toString()};
-    window.__stripped = { n: 0, before: 0, after: 0 };
+    window.__stripped = { n: 0, before: 0, after: 0, missed: 0 };
     for (const P of [WebGL2RenderingContext.prototype, WebGLRenderingContext.prototype]) {
       const o = P.shaderSource;
       P.shaderSource = function (sh, src) {
-        if (src && src.length >= ${o.minKB * 1000}) { const s = strip(src, ${JSON.stringify(o)}); window.__stripped.n++; window.__stripped.before += src.length; window.__stripped.after += s.length; src = s; }
+        if (src && src.length >= ${o.minKB * 1000}) { strip.missed = []; const s = strip(src, ${JSON.stringify(so)}); window.__stripped.n++; window.__stripped.missed += strip.missed.length; window.__stripped.before += src.length; window.__stripped.after += s.length; src = s; }
         return o.call(this, sh, src);
       };
     }
   })();`;
 }
-module.exports = { strip, inject };
+module.exports = { strip, inject, STUBS };
