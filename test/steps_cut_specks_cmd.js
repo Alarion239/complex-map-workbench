@@ -30,11 +30,14 @@ const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MI
 // across the cut's ray, lies in front of the strip's pixel unless the yield takes its lip from the triangle's side, not from that
 // point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U holds the one GLIDE_U does not cover)
 const TIE_U = [0.37];
-// (the roots at the desk's zoom, the sheets of a root past the second: a copy's lip that borders another copy is stripped within
-// SV_STRIP_BAND_PX of the lip's image, where the meshes' chords leave a sliver the sheet behind shows through, 2 to 4 px wide for
-// z^(1/4) at u 0.7 and 0.8, and 18 specks for z^(1/3) at u 0.8, which no strip there fills)
+// (the roots, whose sheets past the second have lips that border other copies: such a lip is stripped in a frame that is not coarse
+// (svStripFine), where the meshes' chords leave a sliver the sheet behind shows through, 2 to 4 px wide for z^(1/4) at u 0.7 and
+// 0.8 and 18 specks for z^(1/3) at u 0.8 with no strip there. Read at ×1 on both views, and at ×4 and ×1/4 about the cut's image on the
+// desk's: the frame is the strips' (its gate open, copy lips drawn), and the pixels within ROOT_R CSS px of the image of w = 0 (a wedge along the lips that grows with the zoom: 80 px at ×4 and dpr 1, 145 at dpr 2), where the
+// sheets meet and the cells stretch (steps_cut_read's branch rows), are not counted: z^(1/4) at ×4 has some there, which are not the strips')
 const ROOT = (n) => ({ name: `z^(1/${n})`, state: { steps: [{ type: 'root', params: { n, cut: 180 }, on: true }] }, cut: 180 });
-const ROOT_VIEWS = [[ROOT(4), 0.7], [ROOT(4), 0.8], [ROOT(3), 0.8]];
+const ROOT_R = 160;
+const ROOTS = [[ROOT(4), 0.7], [ROOT(4), 0.8], [ROOT(3), 0.8]];
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
 // half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
@@ -68,9 +71,12 @@ const open = async (c, tag) => {
 };
 // (the frame kept once the redraw the change asked for has run, the programs are linked and the steps view's fix-up of the
 // shapes' meshes is in (__cmwSvFixed()): a mesh frame read before it is the frame without it)
+// (the frame is not coarse: the steps view's fix-up in and no preimage grid still asked of its idle job, with the rest of what the
+// view waits for, so the frame the strips draw is the one that stays)
+const READY = '__cmwSvFixed() && __cmwStripFrame().want === 0 && __cmwSteps().ready.ready';
 const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  const s = await settled({ max: 120000, until: '__cmwSvFixed()' });
+  const s = await settled({ max: 120000, until: READY });
   ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
   ok(what, await grab(tag), null);
 };
@@ -80,21 +86,24 @@ const zoomAbout = async (at, z) => {
   const s0 = (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
   for (let k = 0; k < 8; k++) {
     const left = z * s0 / (await evJson('JSON.stringify(__cmwSteps().win)'))[2];
-    if (left < 1.01) break;
+    if (z > 1 ? left < 1.01 : left > 0.99) break;
     const p = await evJson(`JSON.stringify(__cmwW2S('L', ${at[0]}, ${at[1]}))`);
     await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p[0], y: p[1] });
-    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p[0], y: p[1], deltaX: 0, deltaY: -Math.log(Math.min(left, 4)) / 0.0016 });
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p[0], y: p[1], deltaX: 0, deltaY: -Math.log(z > 1 ? Math.min(left, 4) : Math.max(left, 0.25)) / 0.0016 });
     await settled({ max: 20000 });
   }
   await settled({ max: 30000, until: '!__cmwClipWin().pending' });
 };
-// the specks of the kept mesh frame against the kept exact frame: { n, at: the first few [x, y, levels off] }
-const SPECKS = `(() => {
+// the specks of the kept mesh frame against the kept exact frame, leaving out the pixels within skip[2] of [skip[0], skip[1]] (none by
+// default): { n, at: the first few [x, y, levels off] }
+const SPECKS = (skip) => `(() => {
   const cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, M = window.__heldPx.mesh, E = window.__heldPx.exact, at = [];
+  const SK = ${JSON.stringify(skip || null)};
   let n = 0;
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
     const i = 4 * (y * W + x), d = Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2]));
     if (d <= ${SPECK_LEVELS}) continue;
+    if (SK && Math.hypot(x - SK[0], y - SK[1]) < SK[2]) continue;
     let smooth = true;
     for (let ch = 0; ch < 3 && smooth; ch++) {
       let lo = 255, hi = 0;
@@ -137,12 +146,12 @@ const TURNS = (c, u) => `(() => {
   return { max: +max.toFixed(1), at, n };
 })()`;
 // the specks of scene c in view vp at zoom z (1 or ZOOM about the image of the cut's upper lip), strip: __cmwSteps's
-const count = async (c, tag, z, strip, u = GLIDE_U) => {
+const count = async (c, tag, z, strip, u = GLIDE_U, branchR = 0) => {
   await open(c, 'specks');
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
   await keep(`${tag}: the exact frame is drawn`, 'exact');
-  if (z > 1) {
+  if (z !== 1) {
     const at = await ev(`(() => { const th = ${c.cut} * Math.PI / 180, w = __cmwEval('cpuMap', { mode: 1, base: 0, hi: __cmwSteps().glide.b, t: ${u} }, [[Math.cos(th + 1e-9), Math.sin(th + 1e-9)]]); return w && w[0] ? w[0] : null; })()`);
     ok(`${tag}: the cut's image has a point to zoom about`, !!at, at);
     if (!at) return null;
@@ -153,8 +162,10 @@ const count = async (c, tag, z, strip, u = GLIDE_U) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u}, strip: ${strip} }); 1`);
   await keep(`${tag}: the mesh frame is drawn`, 'mesh');
   const path = await ev('__cmwSteps().glide.path');
-  const r = await evJson(`JSON.stringify(${SPECKS})`), turn = await evJson(`JSON.stringify(${TURNS(c, u)})`);
-  return Object.assign({ path, turn }, r);
+  // (the image of w = 0, where the roots' sheets meet: the pixels within branchR CSS px of it are left out of the count)
+  const br = branchR ? await evJson(`JSON.stringify((() => { const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, p = __cmwW2S('L', 0, 0); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k, ${branchR} * k]; })())`) : null;
+  const r = await evJson(`JSON.stringify(${SPECKS(br)})`), turn = await evJson(`JSON.stringify(${TURNS(c, u)})`);
+  return Object.assign({ path, turn, strips: await evJson('JSON.stringify(__cmwStripFrame())') }, r);
 };
 for (const [vp, vw, vh, touch] of VIEWS) {
   await view(vw, vh, false, touch);
@@ -175,11 +186,43 @@ for (const u of TIE_U) {
   info[tag] = r;
   ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
 }
-for (const [c, u] of ROOT_VIEWS) {
+for (const [vp, vw, vh, touch] of VIEWS) {
+  await view(vw, vh, false, touch);
+  for (const z of vp === 'desk' ? [1, ZOOM, 1 / ZOOM] : [1]) for (const [c, u] of ROOTS.filter(([x]) => z === 1 || x.name === 'z^(1/4)')) {
+    const tag = `${c.name} ×${z === 1 ? 1 : z > 1 ? z : '1/' + 1 / z} (${vp}), u = ${u}`, r = await count(c, tag, z, 1, u, ROOT_R);
+    info[tag] = { n: r.n, path: r.path, strips: r.strips, at: r.at.slice(0, 3) };
+    ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them, beyond ${ROOT_R} px of w = 0)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+    ok(`${tag}: the strips along the copies' lips that border copies are drawn (the frame is not coarse)`, r.strips.fine === true && r.strips.copyLips > 0, r.strips);
+  }
+}
+// The glide: z^(1/4) parked at a run of u, each read at the first frame after the move and again once the frame is not coarse: in every
+// frame its strips are drawn (copyLips) exactly when the frame is not coarse (fine), so the lips change only in the frame that refines
+// anyway, and the run has both kinds of frame. Info: the frame's wait to settle with the strips and without (ms: llvmpipe's, a share
+// of it the meshes')
+{
   await view(1440, 900, false, false);
-  const tag = `${c.name} ×1 (desk), u = ${u}`, r = await count(c, tag, 1, 1, u);
-  info[tag] = { n: r.n, path: r.path, at: r.at.slice(0, 3) };
-  ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+  const c = ROOT(4), seen = [], ms = {};
+  for (const strip of [1, 0]) {
+    await open(c, 'specks');
+    await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
+    ms[strip] = 0;
+    for (const u of [0.6, 0.65, 0.7, 0.75, 0.8]) {
+      await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u}, strip: ${strip} }); 1`);
+      const t0 = Date.now();
+      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      if (strip) seen.push(await evJson('JSON.stringify(__cmwStripFrame())'));
+      await settled({ max: 120000, until: READY });
+      ms[strip] += Date.now() - t0;
+      await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+      if (strip) seen.push(await evJson('JSON.stringify(__cmwStripFrame())'));
+    }
+  }
+  info[`${c.name} glide frames (the strips' gate)`] = { seen, ms };
+  // (a frame that asked no copy's strips, its copies' programs still linking, has none to draw)
+  const withCopies = seen.filter((r) => r.copies > 0);
+  ok(`${c.name}: in every frame of the glide the strips along the copies' lips that border copies are drawn exactly when the frame is not coarse`, withCopies.length > 0 && withCopies.every((r) => r.fine === (r.copyLips > 0)), seen);
+  ok(`${c.name}: the glide's frames with copies include the coarse and the fine`, withCopies.some((r) => !r.fine) && withCopies.some((r) => r.fine), seen);
+  ok(`${c.name}: the frame once it has settled at each u is not coarse and draws the copies' strips`, seen.filter((_, i) => i % 2 === 1).every((r) => r.fine && r.copies > 0 && r.copyLips > 0), seen);
 }
 {
   await view(1440, 900, false, false);

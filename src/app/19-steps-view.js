@@ -1629,6 +1629,8 @@
     // the whole plane's mesh split the plane, svPolarSkip, and the band both draw, svPolarOwn; svPreFor's grids lie behind)
     const draws = [], fixed = [], still = F && !(map.mode || 0);
     const ring0 = list.includes(SV_ALL) ? svRingFor(pane, map, src, !!F) : null, ring = svRingParked(src && ring0 && !ring0.polar ? null : ring0, still, map, pane), pres = list.includes(SV_ALL) && map.mode === 1 ? svPreFor(pane, src, frame) : [], shapes = (ring ? list.concat([ring]) : list).concat(pres), share = svLayerShare(ring, key);
+    svStripFine = !(list.includes(SV_ALL) && map.mode === 1) || (SV.preGrids && svPreWant.size === 0 && svFixDone());
+    if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; }
     for (const x of shapes) {
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
