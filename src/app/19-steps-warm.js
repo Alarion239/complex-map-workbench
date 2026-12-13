@@ -64,9 +64,11 @@
   // the glides the jobs make ready, [{b, u}]: each part of the glide into the next plane and of the glide back (the glides
   // › and ‹ play), both glides' first places before either one's extra places (svGlideParts), then Play's later glides
   // in order to the last plane (each plane ahead's step glides into it), their first places before their extra places;
-  // at most SV_INV_WARM_MAX, so a cap reached cuts Play's later glides before a step's places, and a set's extra places
-  // before its first places; [] where there are no jobs (the Landscape, which draws no frames between planes: a program
-  // linking there would redraw its pane after the pane settled; no inverse programs; the test hook's warmInv: false)
+  // one place a program (svInvProgSig): a place whose frame draws with an earlier place's programs is no job of its own,
+  // and the next place takes its slot; at most SV_INV_WARM_MAX, so a cap reached cuts Play's later glides before a
+  // step's places, and a set's extra places before its first places; [] where there are no jobs (the Landscape, which
+  // draws no frames between planes: a program linking there would redraw its pane after the pane settled; no inverse
+  // programs; the test hook's warmInv: false)
   function svInvGlides() {
     const globe = SV.surf === 'sphere', out = [];
     if (svInvWarmOff || (!globe && !svFlatSurf(true)) || !paneL || !GLR.inverseState || nSteps() < 1) return out;
@@ -81,7 +83,30 @@
       }
       out.push(...first, ...extra);
     }
-    return out.slice(0, SV_INV_WARM_MAX);
+    const jobs = [], seen = new Set();
+    for (const g of out) {
+      if (jobs.length >= SV_INV_WARM_MAX) break;
+      const sig = svInvProgSig(g.b, g.u, globe);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      jobs.push(g);
+    }
+    return jobs;
+  }
+  // the inverse programs of step b's glide frame at u (on the globe or the plane), as a string two places share when their
+  // frames draw with the same ones: GLChain.buildInverse's key is each step's ops' signatures (Inverse.opSig), step b's
+  // read from the glide's skeleton as the frame reads it (invHomSkeleton: the chain's options, so a Repeat the chain plans
+  // as one REPT op is one here too), the other steps' the same at every place of b's glide; the frame's ties (svGlideTie)
+  // pick its B class. A place has a string of its own where its frame has no inverse paths (svInvFrame null: a plan the
+  // inverse pass refuses, whose frame the carried meshes draw, svMeshWarm's job, and whose job makes none of the inverse
+  // pass's programs), where its ops are not all exact, or where they include a NEWT op:
+  // the frame builds those with an anchor and options of its own, and where the frame draws a generic zoom by a table of
+  // local inverses (its REV op, from the frame's revOf) this call, which has no table, gives a NEWT op
+  function svInvProgSig(b, u, globe) {
+    let h = null;
+    try { h = Inverse.homOps((invHomSkeleton(0, b) || built)[b - 1], u); } catch (e) { h = null; }
+    if (!h || !h.ok || h.ops.some((o) => o.kind === 'NEWT') || !svInvFrame(b, u, globe)) return `${b}@${u}`;
+    return `${b}|${h.ops.map(Inverse.opSig).join()}|${svGlideTie(b, u) ? 'tie' : ''}`;
   }
   // whether Play from the plane shown lands on the colour plane, the last, Inside regions on the flat plane: its frame at
   // rest keeps the colour inside the regions by their exact images through the whole chain (svMask: the chain's inverse
