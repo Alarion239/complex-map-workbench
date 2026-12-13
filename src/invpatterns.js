@@ -292,10 +292,15 @@ const InvPatterns = (() => {
   // A2((A1 z)^s): the n branches' points y = al u + be = (A1 z)^s tile the plane in sectors of angle 2 pi / n, one copy
   // of the chain each, and a point y is z = A1^-1(y^n) whatever its sector. Every copy then walks the same members
   // (sectorRange) and keeps its own sector's share of each layer (sectorShare), so the copies add up to the one walk over
-  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be}. Null for any other prefix, and where a side of any
-  // copy's sector runs along the members' step (al p): a line just outside that side, its other copies' sectors, holds no
-  // member near enough to cover, and none to end the walk (the power stop needs a key to beat), all the way to infinity
-  // (a half-plane whose boundary runs along it is halfCover's case)
+  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be, prep}; prep, what Inverse.prepare takes from it,
+  // whatever key the caller gives: {secRoot: root, sing: [], per: null}, the key with no singular points and no period
+  // in every copy. The step's poles through the root are a lattice with no period in z (tan's at ((pi/2 + k pi)/u)^2), so
+  // a key that holds some of them (at most 4) and not the rest puts a far pixel's front beside the first it leaves out,
+  // whose colour does not near the arrival plane's; with none the front is the member nearest the window's centre, as in
+  // the step alone, whose period makes every pole one class. A side of a copy's sector may run along the members' step
+  // (al p): every copy walks the same line, the power stop ends it by |y| alone, and the shares of a run of members
+  // beside that side sum to 1 as anywhere. Null for any other prefix, and for halfCover's case (n = 2, a side along the
+  // step, halfCover true: #3189's plan, each copy's half-plane holding its members whole)
   function sectorSpec(pre, F, affOf) {
     const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
     if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
@@ -303,12 +308,9 @@ const InvPatterns = (() => {
     if (P.s.im !== 0 || !(n >= 2 && n <= SEC_N_MAX) || Math.abs(n * s - 1) > ROOT_S_TOL) return null;
     const A2 = affCompose(pre.slice(r + 1), affOf);
     if (isZero(A2.a)) return null;
-    const al = CX.inv(A2.a), dy = mul(al, F.p);
-    for (let k = 0; k < n; k++) {
-      const an = s * P.lo + 2 * PI * k / n;
-      if (alongStep(C(Math.cos(an), Math.sin(an)), dy)) return null;
-    }
-    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1) };
+    if (n === 2 && halfCover(pre, F.p, affOf)) return null;
+    const al = CX.inv(A2.a);
+    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1), prep: { secRoot: r, sing: [], per: null } };
   }
   // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): every copy walks the whole member line u_m = base +
   // m p, the members of every sector (a pixel's front over all of them may be any copy's), from the member nearest the
@@ -396,8 +398,25 @@ const InvPatterns = (() => {
     return alongStep(d, e);
   }
 
+  // The key the early stops compare their lower bounds with (Inverse.enumerate's DK, the GPU's ixDK): the front's, the key
+  // of the first entry of ent (the compositing buffer front to back, {D, cv}), the K-th or past it, at which the
+  // transmittance of the entries up to it, prod (1 - a cv) at the drawn alpha a, falls below SAT_T, half a level (a member
+  // behind shows less than that); while the front lets more through, none (Infinity): a front that covers its pixel
+  // partly, at a region's anti-aliased edge, leaves the rest of the pixel to the members behind it (#3496). dimB: a
+  // dimmed draw's buffer size when its K passes it (0 otherwise): the B-th key once the buffer holds B
+  const SAT_T = 1 / 510;
+  function satKey(ent, K, alpha, dimB) {
+    const a = alpha >= 0.999 ? 1 : alpha;
+    let T = 1;
+    for (let i = 0; i < ent.length; i++) {
+      T *= 1 - a * ent[i].cv;
+      if (T < SAT_T && i >= K - 1) return ent[i].D;
+    }
+    return dimB && ent.length >= dimB ? ent[dimB - 1].D : Infinity;
+  }
+
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

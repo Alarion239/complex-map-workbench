@@ -138,6 +138,93 @@
   // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
   // finite image
   const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // The scale of Lines.refine's stretch-adaptive splits for a line spec's planes ks of a shape of plane a (its
+  // caps.bend): the map to the plane X's pane shows (leftStage; the page's one pane, paneL) is judged in that pane's
+  // device px per unit and window grown by BEND_MARGIN_CSS (the widest stroke's half and anti-aliasing); ks's other
+  // plane (rightStage's, F's, which no pane shows) is not judged. The rest frame's OUTLINE_M pieces per segment, its
+  // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), a curve's budget bendBudget
+  // (BEND_BUDGET; a test hook's, __cmwRept) or, near a singular point, twice its first pass, at most BEND_CAP, and a
+  // shape's BEND_TOTAL budgets, and a pool of BEND_CAP apart for its curves near a singular point (a hook's budget: its
+  // own cap, both pools BEND_TOTAL of it), in evaluations; bendGuard: the staged judge's check of a parabola's quarter
+  // points (a test hook turns it off). lineBendKey: what it depends on, the left pane's plane, scale in half octaves
+  // and centre in quarter panes, the budget and the guard, for the spec's key. Within one key the scale moves by at
+  // most half an octave from the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x
+  // as much
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 22, BEND_TOTAL = 8;
+  let bendBudget = BEND_BUDGET, bendGuard = true;
+  // (an evaluation's cost by step kind, in units of about 0.025 us: llvmpipe's CPU (Chromium) takes 0.017 to 0.048 us a
+  // counted unit on the gallery's special functions, series and recurrences and example 15's 227 operations;
+  // arithmetic, elementary steps and finite loops' passes take 0.002 to 0.018, an over-count that only ends a budget
+  // sooner. A formula's is counted as it runs)
+  const BEND_COST = { gamma: 8, zeta: 64, series: 512, recurrence: 32, bottcher: 16, dh: 16 };
+  // A formula's cost, {cost, per}: an operation outside its loops costs 1 (an elementary step's: the gallery's formulas
+  // take 0.3 to 0.6 of one per operation, examples 4, 10 to 13 and 24), a special function by its kind (BEND_FN), a
+  // constant part nothing; per, the most a pass of one of its loops costs (its body's operations and 2, the sum's own),
+  // counted per pass as it runs (Expr.SUM_STAT.work), so a series pays for the terms it takes at each z
+  const BEND_FN = { gamma: 8, digamma: 8, fact: 8, zeta: 64, zetad: 64 };
+  const formulaCosts = new Map();
+  function formulaCost(src) {
+    if (formulaCosts.has(src)) return formulaCosts.get(src);
+    let per = 0;
+    const ops = (n) => {
+      if (!n || typeof n !== 'object' || !n.t || !Expr.depends(n)) return 0;
+      if (n.t === 'num' || n.t === 'var' || n.t === 'idx') return 0;
+      if (n.t === 'sum' || n.t === 'iter') { per = Math.max(per, ops(n.a) + 2); return ops(n.lo) + ops(n.hi); }
+      return (n.t === 'call' ? BEND_FN[n.f] || 1 : 1) + ['a', 'b', 'n'].reduce((t, k) => t + ops(n[k]), 0);
+    };
+    // (a formula that does not parse draws no outline: any cost)
+    let c = { cost: 1, per: 0 };
+    try { const cost = ops(Expr.parse(src)); c = { cost, per }; } catch (e) { /* (kept) */ }
+    formulaCosts.set(src, c);
+    return c;
+  }
+  // (the cost of an evaluation of the steps from plane a to plane b: {cost, per}, a step of a Repeat's block once per
+  // copy)
+  const bendCostOf = (a, b) => {
+    let c = 0, per = 0;
+    const times = S.steps.map(() => 1);
+    S.steps.forEach((st, i) => {
+      if (st.repeat && st.repeat.n > 1) for (let j = Math.max(0, i + 1 - st.repeat.len); j <= i; j++) times[j] = st.repeat.n;
+    });
+    for (let i = a; i < b; i++) {
+      const st = S.steps[i];
+      if (!st || st.on === false) continue;
+      const f = st.type === 'custom' ? formulaCost(String(st.params.expr)) : { cost: BEND_COST[st.type] || 1, per: 0 };
+      c += f.cost * times[i]; per = Math.max(per, f.per);
+    }
+    return { cost: Math.max(1, c), per };
+  };
+  function lineBendKey() {
+    const v = paneL.view;
+    if (!(paneL.w > 0)) return '-';
+    const q = paneL.w / 4 / v.s;
+    return [leftStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
+      .join(',');
+  }
+  // (o, a glide's: its camera v, the stage k its views are made for, and one flat budget with its pool for every curve)
+  function lineBend(a, ks, o = {}) {
+    const v = o.v || paneL.view, k = o.k ?? leftStage(), budget = o.budget ?? bendBudget;
+    const views = ks.map((b) => {
+      if (b !== k || !(paneL.w > 0)) return null;
+      const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
+      return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
+    });
+    const own = o.budget == null && bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : budget;
+    const maxTotal = o.pool ?? BEND_TOTAL * budget, maxSing = own ? BEND_CAP : maxTotal;
+    return { M: OUTLINE_M, maxCost: budget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
+      segK: OUTLINE_SEG_K, views, work: () => Expr.SUM_STAT.work };
+  }
+  // (a shape's tally of the splits, which its curves' refinements add to (Lines.refine's caps.tally): skipped the
+  // curves left as sampled, sing those near a singular point and singCost their cost, curve the most one spent)
+  const bendTally = () => ({ capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 });
+  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged
+  // at)
+  let lineBendSeen = '';
+  function lineBendNow() {
+    const bk = lineBendKey();
+    if (bk !== lineBendSeen) { lineBendSeen = bk; scheduleLines(); }
+    return bk;
+  }
   // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
   let outlineCalls = [];
   function outlineM(map, rec, pane) {
@@ -962,11 +1049,11 @@
     // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
     // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, poles: !!svHoldB, exact: invPendN, t: now };
     invPendN = 0;
-    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
-    // when it starts, moves on a tile or ends)
-    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg)) updateLeds();
+    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, a REPT draw's cue, when it starts,
+    // moves on a tile or ends, and the steps view's wait for a glide's pole tracks (svHoldB), when it starts or ends: updateLeds)
+    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg) || !!svHoldB !== !!(was && was.poles)) updateLeds();
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)

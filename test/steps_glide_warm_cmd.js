@@ -20,22 +20,22 @@
 // until its glides' jobs are done, the first frame held at u = 0.5
 // - is the inverse pass's (control);
 // - makes no inverse program, the roots pass's included;
-// - holds the main thread in no one task from the press to the held frame (a PerformanceObserver's long tasks) longer than
-//   NEWT_TASK_MS or NEWT_TASK_X times the longest task of a control: the same press made again NEWT_CTL times, each after
-//   a pan of one CSS px and a rest until its glides' jobs are done. The roots pass has no seed in the first frame (later
-//   frames start from the frame before's roots, nrLast, and take about 0.13 s here), and that GPU work shows where
-//   GLR.blit's canvas copy waits for it (the press's one long task is that drawImage: info's blocked); a warm draw does not
-//   remove it (the warm pass is 16 px square, and nrLast's key holds the size). A control's roots pass has no seed either
-//   (nrLast's key holds the view), so it does the first frame's work with the programs warm.
-//   The wait is the GPU's, so it follows how busy the machine is, and a control can be shorter (0.15 s here against 0.3 s)
-//   when the work was done before the copy: with 4 busy processes a press read 0.62-0.74 s, its controls 0.30-0.39 s or
-//   0.55-0.66 s, and all three were the short ones in one run in eight (0.68 s against twice 0.34). So each press and
-//   control is read against a GPU probe (test/lib/gpu_probe.js, a fixed draw on a canvas of its own: 125-148 ms quiet, 238-322
-//   ms with 4 busy processes), the lesser of the probe before it and after it (a press that sets off extra GPU work
-//   delays only the probe after it): a control's task is scaled by the probe's
-//   ratio to the press's, and NEWT_TASK_MS is scaled by the press's probe over PROBE_QUIET_MS where that is more than 1. A
-//   press that makes both programs is 0.94 s quiet and a control's task 0.23-0.30 s; one that runs a task of its own is far over
-//   both.
+// - holds the main thread in no one task from the press to the held frame (a PerformanceObserver's long tasks, each with its
+//   startTime) longer than NEWT_WORK_MS (scaled by the press's GPU probe over the quiet one where the machine is busier), the
+//   canvas copies' waits for the GPU that ran inside the task taken out. The roots pass has no seed in the first frame (later
+//   frames start from the frame before's roots, nrLast, and take about 0.13 s here), and that GPU work shows where GLR.blit's
+//   canvas copy waits for it: the press's one long task is that drawImage (info's blocked, wait). The wait is the GPU's, not the
+//   page's: 0.26-0.4 s quiet, 1.4-2.1 s with 3 busy processes beside the browser (the GPU probe, test/lib/gpu_probe.js, a fixed
+//   draw on a canvas of its own, reads 125-148 ms quiet and 480-710 ms loaded: the wait is about 2.1-2.3 probes, or about 1 when
+//   the work was done before the copy, which controls show under load and a press never does), and another process's GPU work
+//   queued during the press, which the probe before and after it does not see, lengthens it too. So a bound read against the
+//   probe or the controls can fall under the wait, and the GPU's volume for a frame is the glide ratchet's to hold, not this
+//   row's. What is the page's own work (a link, a build, a spin on the main thread) is each task less the waits inside it,
+//   charged to its own task (a task of its own is not hidden by a longer copy in another): 13-26 ms quiet, at most 103 ms with
+//   3 busy processes in 36 presses and controls. Controls (NEWT_CTL: the same press made again, each after a pan of one CSS px
+//   and a rest until its glides' jobs are done) are the inverse pass's and make no program, as the press; and a press with
+//   NEWT_QUEUED probe draws queued before it (as another process's draws queue) waits longer in the copy, by more than two
+//   probes, with the page's own work unchanged.
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
 // done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
@@ -69,7 +69,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const { gpuProbeSource, blockingSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
+const { gpuProbeSource, blockingSource, rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // GLR's calls, wrapped as the app exposes GLR: a setter on globalThis, which src/expose.js's Object.assign calls, from a
 // script that runs before each page's own (Page.addScriptToEvaluateOnNewDocument). So the app's one-shot warm draw is
@@ -146,7 +146,12 @@ try {
   }
 
   // ---- a NEWT glide: the roots pass and its reader made ready at rest
-  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130;
+  // (a long task's startTime and a call's start are rounded to ms and read at different ticks of performance.now(): a call that begins at its task's start
+  // can read a few ms before it, so a copy inside a task is taken within this slack of the task's edges)
+  const CLOCK_SLACK_MS = 5;
+  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 4;
+  // (the page's own work allowed in a press: NEWT_WORK_MS at the GPU's quiet speed, scaled by its probe over the quiet one where the machine is busier)
+  const workBound = (x) => NEWT_WORK_MS * Math.max(1, x.probe / PROBE_QUIET_MS);
   {
     await open({ type: 'dh', params: { N: 64 } }, 'warmdh');
     await ev("__cmwSet('sheets', false), __cmwSteps({ bare: true, scope: 'all' }), 1");
@@ -158,19 +163,28 @@ try {
     const gpuNow = async () => Math.min(await ev('window.__gpuProbe()'), await ev('window.__gpuProbe()'));
     // (a press held at u = 0.5: its time, the programs it made, its glide, its long tasks, the calls that blocked the thread and
     // the GPU probe before and after: the probe's draws run outside the press's tasks)
-    const press = async () => {
+    const press = async (queued = 0) => {
       const p0 = await invProgs();
       const before = await gpuNow();
-      await ev(`(() => { window.__blocking.start(); window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
+      if (queued) await ev(`window.__gpuQueue(${queued}), 1`);
+      await ev(`(() => { window.__blocking.start(); window.__longT = []; window.__longS = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) { window.__longT.push(Math.round(e.duration)); window.__longS.push(Math.round(e.startTime)); } }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`);
       const t0 = Date.now();
       let h, blocked;
       try { h = await hold(0.5); } finally { blocked = await ev('window.__blocking.stop()'); }
       const ms = Date.now() - t0, p1 = await invProgs();
       const long = await ev('(() => { if (window.__longObs) window.__longObs.disconnect(); return window.__longT; })()');
+      const starts = await ev('window.__longS');
       const after = await gpuNow();
       const g = await ev('(() => { const g = __cmwSteps().glide; return g && { b: g.b, u: g.u, path: g.path, reason: g.reason, cx: g.view && g.view.cx }; })()');
       await ev('window.__svScrubUp(), 1');
-      return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, max: Array.isArray(long) ? Math.max(0, ...long) : null, blocked, probe: Math.min(before, after), probes: [before, after] };
+      // (each long task less the canvas copies' waits for the GPU that ran inside it: the page's own work on the main thread; the longest
+      // of them, and the longest copy's wait)
+      const copies = blocked.filter((x) => x[0] === '2d.drawImage');
+      const inside = (i) => copies.filter((x) => x[3] >= starts[i] - CLOCK_SLACK_MS && x[3] + x[1] <= starts[i] + long[i] + CLOCK_SLACK_MS);
+      const works = Array.isArray(long) && Array.isArray(starts) ? long.map((d, i) => Math.max(0, d - inside(i).reduce((a, x) => a + x[1], 0))) : null;
+      const wait = Math.max(0, ...copies.map((x) => x[1]));
+      const max = Array.isArray(long) ? Math.max(0, ...long) : null;
+      return { ms, made: p1.filter((x) => !p0.includes(x)), held: h.ok, glide: g, long, starts, works, max, wait, work: works ? Math.max(0, ...works) : null, queued, blocked, probe: Math.min(before, after), probes: [before, after] };
     };
     const k = info['Douady–Hubbard u=0.5'] = await press();
     ok('Douady–Hubbard u = 0.5: the first frame is the inverse pass\'s (control)', k.held && !!k.glide && k.glide.path === 'inverse', k);
@@ -184,13 +198,30 @@ try {
     }
     ok(`Douady–Hubbard u = 0.5: ${NEWT_CTL} controls, each panned one px and rested, are the inverse pass's and make no program`,
       ctl.every((x) => x.rested && x.held && !!x.glide && x.glide.path === 'inverse' && x.glide.cx === x.pan && x.made.length === 0 && x.max != null && x.probe > 0), ctl);
-    // (the floor scaled by the press's probe where the machine is slower than CI's quiet one, the controls' longest scaled by the
-    // press's probe over each one's)
-    const load = k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
-    const ctlMax = k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
-    const bound = k.bound = Math.max(NEWT_TASK_MS * load, NEWT_TASK_X * ctlMax);
+    // (info only, no row reads them: the task bound this row had, kept to set beside the page's work: the floor scaled by the press's probe
+    // where the machine is slower than CI's quiet one, or the controls' longest scaled by the press's probe over each one's)
+    k.load = Math.max(1, k.probe / PROBE_QUIET_MS);
+    k.ctlMax = Math.max(...ctl.map((x) => x.max == null ? Infinity : x.max * k.probe / x.probe));
+    k.bound = Math.max(NEWT_TASK_MS * k.load, NEWT_TASK_X * k.ctlMax);
     ok('Douady–Hubbard u = 0.5: the press was read against a GPU probe (control)', k.probe > 0, k);
-    ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_TASK_MS} ms or ${NEWT_TASK_X}× the controls' longest, each at the GPU's speed of the press's moment`, k.max != null && k.max <= bound, k);
+    ok(`Douady–Hubbard u = 0.5: no task from the press to the first frame holds the main thread over ${NEWT_WORK_MS} ms (at the GPU's quiet speed) with the canvas copies' waits for the GPU inside it taken out (the page's own work: a link, a build or a spin lands here)`, k.work != null && k.work <= workBound(k), Object.assign({ workBound: workBound(k) }, k));
+    // (the same press with GPU work queued just before it, as another process's draws on a shared machine queue it: the canvas copy waits
+    // for it too, the page's work does not change. The wait clause is asserted where the renderer is software (llvmpipe, lavapipe,
+    // softpipe, SwiftShader: the 'GPU' is CPU threads and the copy waits for the queue) and recorded in info where it is not, a hardware
+    // GPU's copy need not wait; the control's other clauses and the page's work are asserted on every renderer)
+    await ev(`__cmwSet('srcView', { cx: ${NEWT_CTL + 1} / 90, cy: 0, s: 90 }), 1`);
+    await rest(0);
+    const rq = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+    const qd = info['Douady–Hubbard u=0.5 with GPU work queued'] = Object.assign(await press(NEWT_QUEUED), { rested: rq.ok });
+    ok(`Douady–Hubbard u = 0.5: a press with ${NEWT_QUEUED} probe draws queued before it is the inverse pass's and makes no program (control)`,
+      qd.rested && qd.held && !!qd.glide && qd.glide.path === 'inverse' && qd.made.length === 0, qd);
+    // (where the GPU is software and shared, the copy waits for the queue; a hardware GPU's need not, so there the wait is recorded and not asserted)
+    const gpu = qd.renderer = await ev(rendererSource);
+    if (gpu.software) {
+      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least two probes longer than the plain press's (control)`,
+        qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
+    }
+    ok(`Douady–Hubbard u = 0.5: with GPU work queued before it the press's own work is still at most ${NEWT_WORK_MS} ms (at the GPU's quiet speed): the wait is the GPU's, not the page's`, qd.work != null && qd.work <= workBound(qd), Object.assign({ workBound: workBound(qd) }, qd));
   }
 
   // ---- a switch of scope at rest: the scope not shown linked while the view rests (its jobs last), on z^2's plane w1

@@ -727,7 +727,11 @@ const Expr = (() => {
   const ITER_CAP = 256, ITER_ESC = 1e150;
   // the plans of the sums compiled so far (seriesInfo reads them)
   const PLANS = new WeakMap();
-  function compile(ast, { theta = Math.PI } = {}) {
+  // compile(ast, {theta, track}) -> z ↦ the formula's value (log, √ and powers cut at theta). track(v), when given, is
+  // called with every value the formula forms on the way to it, as the GPU forms them: each node's, and for a negative
+  // integer power the reciprocal of its base, which the GPU takes first (cx_ipow32: (1/z)^|n|, so z^|n| is never formed).
+  // A caller bounding them (the Landscape's reach, svLandInner) sees the inner terms
+  function compile(ast, { theta = Math.PI, track = null } = {}) {
     // the indices of the sums being built, innermost last: each a cell its terms read
     const scope = [];
     function build(n) {
@@ -738,7 +742,8 @@ const Expr = (() => {
         const v = f(C(0, 0));
         return () => v;
       }
-      return buildRaw(n);
+      const f = buildRaw(n);
+      return track ? (z) => { const v = f(z); track(v); return v; } : f;
     }
     function buildRaw(n) {
       switch (n.t) {
@@ -761,7 +766,10 @@ const Expr = (() => {
           const A = build(n.a), B = build(n.b);
           if (!depends(n.b)) {
             const v = B(C(0, 0));
-            if (v.im === 0 && Number.isInteger(v.re) && Math.abs(v.re) <= 4096) { const k = v.re; return (z) => CX.ipow(A(z), k); }
+            if (v.im === 0 && Number.isInteger(v.re) && Math.abs(v.re) <= 4096) {
+              const k = v.re;
+              return k < 0 && track ? (z) => { const a = A(z); track(CX.inv(a)); return CX.ipow(a, k); } : (z) => CX.ipow(A(z), k);
+            }
             if (v.im === 0) { const s = v.re; return (z) => CX.powReal(A(z), s, theta); }
             return (z) => CX.pow(A(z), v, theta);
           }
@@ -826,7 +834,7 @@ const Expr = (() => {
         for (let k = 0; k < N; k++) {
           const m = CX.abs(u);
           if (!(m <= ITER_ESC)) return Number.isNaN(m) ? C(NaN, NaN) : CX.INF;
-          cell.v = u;
+          cell.v = u; SUM_STAT.work++;
           u = G(z);
         }
         return u;
@@ -847,7 +855,7 @@ const Expr = (() => {
       return (z) => {
         const lo = lim(LO(z)), hi = lim(HI(z));
         if (Number.isNaN(lo) || Number.isNaN(hi)) return C(NaN, NaN);
-        const term = (k) => { cell.v = C(k, 0); return T(z); };
+        const term = (k) => { cell.v = C(k, 0); SUM_STAT.work++; return T(z); };
         return runSeries(term, lo, hi, prod, cap);
       };
     }
@@ -891,9 +899,11 @@ const Expr = (() => {
   // unless a caller arms it with SER_BUDGET for one value (the page's sample), so no other use of the evaluator is limited. A caller
   // reads the counts before and after an evaluation. The GPU stops at the same cap, SER_GPU_LOOP, and the same budget,
   // SER_GPU_TERMS (test/t_sum_caps.js pins that each pair is one number), and is NaN for the same sums, so the points where this
-  // counts are pixels it leaves blank)
+  // counts are pixels it leaves blank; work, the passes of every loop an evaluation runs, a sum's terms, a series
+  // plan's terms (a Dirichlet sum's by its Euler–Maclaurin length) and a recurrence's steps: what Lines.refine's
+  // budget counts)
   const SER_BUDGET = 2048;
-  const SUM_STAT = { inf: 0, out: 0, over: 0, terms: 0, runs: 0, left: Infinity };
+  const SUM_STAT = { inf: 0, out: 0, over: 0, terms: 0, runs: 0, left: Infinity, work: 0 };
   function runOne(term, k0, dk, k1, prod, capInf = SER_CAP) {
     let S = prod ? C(1, 0) : C(0, 0), mH = 0, kH = 0, mQ = 0, kQ = 0, A = 0;
     const win = [];
@@ -1009,7 +1019,7 @@ const Expr = (() => {
       let S = C(0, 0), P = null, pe = 0, mH = 0, A = 0;
       const win = [];
       for (let j = 0; j < sd.a.length; j++) {
-        const e = sd.e[j];
+        const e = sd.e[j]; SUM_STAT.work++;
         P = P && e >= pe ? (e === pe ? P : CX.mul(P, CX.ipow(w, e - pe))) : CX.ipow(w, e);
         pe = e;
         const t = CX.mul(sd.a[j], P);
@@ -1062,7 +1072,7 @@ const Expr = (() => {
         kind: 'dirichlet', sigma, form: F,
         at: (z) => {
           if (!(z.re > sigma + 1e-12) || !(Math.abs(z.im) <= CX.ZETA_MAX)) return nan();
-          const r = CX.dirichletEM(F, z);
+          const r = CX.dirichletEM(F, z); SUM_STAT.work += F.q * (Math.ceil(Math.abs(z.im)) + 15);
           return cancelled(r.A, r.S) ? nan() : r.S;
         },
       };
@@ -1074,7 +1084,7 @@ const Expr = (() => {
     return {
       kind: 'dirichlet', sigma, est: true, a, lo,
       at: (z) => {
-        const r = z.re > sigma + 1e-12 ? sum(z) : null;
+        const r = z.re > sigma + 1e-12 ? sum(z) : null; SUM_STAT.work += a.length;
         return !r || cancelled(r.A, r.S) ? nan() : r.S;
       },
     };

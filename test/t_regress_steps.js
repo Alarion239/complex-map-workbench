@@ -54,8 +54,11 @@ const desc = list.filter((l) => /\b(pan|zoom) (L\/R|R)\b|deformation/.test(l));
 ok('no perf unit describes a right pane or a deformation', !desc.length, desc);
 const shards = fs.readFileSync(path.join(ROOT, 'ci', 'perf_shards.js'), 'utf8');
 for (const word of ['cards', 'morph']) ok(`ci/perf_shards.js names no ${word} unit`, !new RegExp(`\\b${word}\\b`).test(shards.replace(/\/\/.*$/gm, '')));
-const run = fs.readFileSync(path.join(DIR, 'perf', 'run.js'), 'utf8');
-ok('run.js reads no right pane (overlayR, pane R)', !/overlayR|(panSide|zoomSide|dragLeg|paneRect|paneShot|shotAtRest)\([^)]*'R'/.test(run));
+// (the runner is run.js and the modules beside it: its node scripts, test/regress/perf/scripts.js)
+for (const f of require('./regress/perf/scripts').runnerScripts()) {
+  const run = fs.readFileSync(path.join(DIR, 'perf', f), 'utf8');
+  ok(`${f} reads no right pane (overlayR, pane R)`, !/overlayR|(panSide|zoomSide|dragLeg|paneRect|paneShot|shotAtRest)\([^)]*'R'/.test(run));
+}
 
 console.log(`t_regress_steps: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

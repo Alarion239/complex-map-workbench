@@ -73,7 +73,11 @@
     const view = A.viewKind();
     const opener = /** @type {HTMLElement | null} */ (document.activeElement);
     let token = 0, fig = null, capEdited = null, closed = false;
-    const st = { set, view, building: false };
+    // (the wait line's timer: a build says "Typesetting…" only once it has run WAIT_SHOW_MS, so a quick rebuild keeps the
+    // figure in view, dimmed, while the line, which hides the old figure, is kept for a build that takes a while)
+    let waitT = 0;
+    const WAIT_SHOW_MS = 400;
+    const st = { set, view, building: false, waitShowMs: WAIT_SHOW_MS };
     dlg = st;
     const close = () => { closed = true; token++; pv.stop(); bg.remove(); document.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); dlg = null; if (opener && opener.focus) opener.focus({ preventScroll: true }); };
     // a press outside an open menu (Size, More formats) closes the menu only, not the dialog with it:
@@ -150,6 +154,8 @@
     let loupeT = 0;
     const loupeAt = (e) => {
       if (!loupeBtn.classList.contains('on') || !fig) return;
+      // (no lens while the wait line hides the old figure)
+      if (!wait.hidden) { loupe.hidden = true; return; }
       clearTimeout(loupeT);
       const r = figImg.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) { loupe.hidden = true; return; }
@@ -571,8 +577,13 @@
     }
     const rebuild = async () => {
       const my = ++token;
-      st.building = true; scroll.classList.add('busy'); wait.hidden = false; wait.removeAttribute('aria-hidden');
-      wait.textContent = XD.ready() ? $t('Typesetting…') : $t('Preparing formulas…');
+      st.building = true; scroll.classList.add('busy'); wait.removeAttribute('aria-hidden');
+      // (waiting for MathJax: said at once; typesetting: said at once where the line already shows (a failure before), else
+      // after WAIT_SHOW_MS of this build)
+      clearTimeout(waitT);
+      if (!XD.ready()) { wait.hidden = false; wait.textContent = $t('Preparing formulas…'); }
+      else if (!wait.hidden) wait.textContent = $t('Typesetting…');
+      else waitT = setTimeout(() => { if (my === token && st.building) { wait.hidden = false; wait.textContent = $t('Typesetting…'); } }, WAIT_SHOW_MS);
       // (once MathJax is in, the line says what the build is doing)
       if (!XD.ready()) XD.whenReady(20000, () => my === token && !closed).then((on) => { if (on && my === token && !wait.hidden) wait.textContent = $t('Typesetting…'); });
       try {
@@ -587,7 +598,7 @@
         placePaper(); updTex(); showCaption();
         const T = st.T || [8, 9, 9];
         const tsz = set.text[set.for] || (set.for === 'article' ? 10 : 11);
-        facts.innerHTML = '';
+        facts.innerHTML = ''; facts.classList.remove('stale');
         // (Russian: centimetres, one decimal, GLOSSARY 3.8)
         const dims = uiLang() === 'en' || !I18 ? `${(f.W / 72).toFixed(2)} × ${(f.H / 72).toFixed(2)} in` : $t('{x} × {x2} in', { x: I18.num((f.W / 72 * 2.54).toFixed(1)), x2: I18.num((f.H / 72 * 2.54).toFixed(1)) });
         facts.append(h('b', null, dims), $t(' · labels {x}/{x2} pt, as in {tsz} pt text · {choice} · {choice2}', { x: I18 ? I18.num(T[0]) : T[0], x2: I18 ? I18.num(T[1]) : T[1], tsz, choice: f.ink === 'bw' ? $t('gray only') : $t('print color'), choice2: f.for === 'homework' ? $t('stays under its problem ([H])') : f.star ? $t('figure* across both columns') : $t('floats [tbp]') }));
@@ -596,6 +607,9 @@
           ...(f.fontFallback && f.fontFallback.length ? [$t('These words may print blank or in another font because the figure\'s font could not be loaded for them: {words}. Export again once the connection is back.', { words: f.fontFallback.slice(0, 4).join(', ') + (f.fontFallback.length > 4 ? '…' : '') })] : []),
           ...(f.info && f.info.hiddenZP ? [$t('Most zeros and poles are on the far side of the sphere in these frames: turn the globe so they face you, then export again.')] : []),
         ]);
+        // (the wait line comes down once the new figure is decoded, so its fade-in starts from a drawn image)
+        await figImg.decode().catch(() => {});
+        if (my !== token) return;
       } catch (e) {
         // (MathJax that never came is a known condition the message below reports, not an error of the page)
         (/MathJax/.test(String(e && e.message)) ? console.warn : console.error)(e);
@@ -604,9 +618,11 @@
         if (my === token) {
           const fail = /MathJax/.test(String(e && e.message)) ? $t('The typesetter is still loading; try again in a moment.') : $t('The figure could not be made.');
           setWarns([{ text: fail, sr: true }]); wait.hidden = false; wait.setAttribute('aria-hidden', 'true'); wait.textContent = fail;
+          // (the facts describe the figure that failed to be replaced: kept out of sight, in their place, until a build succeeds)
+          facts.classList.add('stale');
         }
         return;
-      } finally { if (my === token) { st.building = false; scroll.classList.remove('busy'); } }
+      } finally { if (my === token) { clearTimeout(waitT); st.building = false; scroll.classList.remove('busy'); } }
       wait.hidden = true;
     };
     // the destinations: For Overleaf copies the LaTeX first (while the click still counts as a gesture), then saves
