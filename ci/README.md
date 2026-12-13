@@ -106,6 +106,10 @@ node ci/impact.js --files src/tour.js,README.md    # ... for a hypothetical chan
 node ci/gate.js --tier                             # all of it, here (ci/gate.js: The gate on this machine)
 ```
 
+**A train's floor and the report before a wave's gate (#3557).**
+- **The floor:** a train's check runs every browser suite its diff reaches, under the suites picked for it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`, `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
+- **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The records file holds one train a line, `<train> <landed sha> <suite> …`, with suites written without `_cmd.js`, as `test/fixtures/train_records.txt` shows. A suite no record lists counts as not run since the base.
+
 ## What runs
 
 | job | what |
@@ -668,7 +672,8 @@ Settings (environment variables):
 | `ci/lavapipe.sh` | Mesa's Vulkan drivers for the browser jobs, with the Actions cache of their package files and a fallback mirror (Browser suites); `test/t_lavapipe.js` tests it |
 | `ci/standards.js` | the standards check on a change's added lines (Standards check); `test/t_standards.js` tests it |
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
-| `ci/impact.js` | the tier and the jobs a change can affect (CI tiers); `test/t_impact.js` tests it |
+| `ci/impact.js` | the tier and the jobs a change can affect (CI tiers), and a train's floor of suites (`--suites`); `test/t_impact.js` tests it |
+| `ci/reach_report.js` | before a wave's gate: the suites no train ran after a change in their reach, from the trains' records (CI tiers, #3557); `test/t_reach_report.js` tests it |
 | `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |

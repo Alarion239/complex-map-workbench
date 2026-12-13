@@ -1,0 +1,9 @@
+# Train records (ci/reach_report.js): the trains that landed last before a gate (#3557), as the orchestrator kept them. One a line:
+# <train> <landed sha> <suite> <suite> ... (the browser suites its check ran, without _cmd.js)
+31bc 204864e6f steps_glide_root_sector steps_glide_root_stop steps_glide_root_exp steps_glide_sector_alone touch constr steps_glide_lines steps_pole_seed steps_glide_rev steps_glide_warm svplay_gate glchain_slot_cap steps_glide_copy_seam steps_glide_stop_seam steps_judge_later steps_glide_trackhold steps_tie_axis steps_all_key steps_all_newt steps_all_exact steps_carry_exact steps_glide_inverse steps_glide_preimage steps_glide_src steps_key_snap steps_globe_glide_key steps_tie_status steps_mesh_tie_newt steps_newt_everywhere steps_glide_negpow steps_ahead_ring steps_ahead steps_glide_cost steps_idle_forced steps_late_links steps_pre_boxes steps_pre_rest_frames svready svplay_gate_parts steps_keeptime typed_links kit_prepared steps_land_poles steps_land_sing steps_land_sheets_h steps_land_cover steps_paths steps_glide_arrive_frame steps_land_far steps_warm_idle steps_glide_period_stop
+31bg 81525fb1a steps_labels
+31bh 6a781c100 steps_foot_note_order steps_menu_expanded steps_inspector
+31bi b95d6684e chain_discard steps_play steps_play_camera steps_gate_all steps_gate_failed
+31bj fde63c5b9 steps_mesh_tie steps_pole_seed steps_zeta_member0 steps_glide_trackhold
+31bk b43613013 steps_inspector
+31bl ccc9c694a steps_cut_specks steps_cut_read steps_glide_copy_seam steps_glide_sheet_seams steps_glide_strip steps_mesh_tie

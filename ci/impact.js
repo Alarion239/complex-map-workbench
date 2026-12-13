@@ -10,11 +10,12 @@
 // The same build: when the change touches the app (src/, build.py, tools/src_parts.py) and the reference's dist/ files are byte for byte
 // the same as this checkout's (a comment, a move, a refactor), the rows of those paths select nothing.
 //   node ci/impact.js [--base REF | --ref SHA] [--head REF] [--files a,b,...] [--full REASON] [--no-build]
-//                     [--print | --json | --github | --run]
+//                     [--print | --json | --github | --run | --suites]
 // --base: diff from the merge base with REF (default origin/main; what a pull request would show); --ref: from SHA
 // itself (the plan job: its checkout is the merge with the base). --files: these paths instead of a diff (a
 // hypothetical change; no same-build check). --print: what would run; --json: the plan as JSON; --github: the plan
-// job's outputs ($GITHUB_OUTPUT) and its summary; --run: the unit tests and the selected browser shards here (set
+// job's outputs ($GITHUB_OUTPUT) and its summary; --suites: the browser suites of the plan's shards, one a line (a
+// train's floor: every suite its diff reaches, under the suites picked for it); --run: the unit tests and the selected browser shards here (set
 // CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally). ci/gate.js runs every job of a plan
 // here, GLSL, quality and perf included.
 const fs = require('fs');
@@ -34,8 +35,10 @@ const AREAS = {
   deform: ['deform', 'images', 'phone-swap-1'],
   constructions: ['perp', 'constructions', 'ux165-1'],
   i18n: ['i18n', 'i18n-desktop', 'i18n-phone', 'raw-tex'],   // (raw-tex: #465, a string's TeX never on screen)
-  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas'],
-  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
+  // (views: the steps view's suites, the page's one view; misc-1 and misc-2 hold more of them, and new every suite no shard
+  // lists yet, so a change to the view reaches them as it reaches views-1 to -3)
+  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new'],
+  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
@@ -492,6 +495,12 @@ function format(plan, md) {
   return L.join('\n') + '\n';
 }
 
+// the browser suites of a plan's shards (ci/browser_shards.js's runs, file[#label]), sorted, each once
+const suitesOfPlan = (plan) => [...new Set(plan.browser.flatMap((id) => suitesOf(id)))].sort();
+// the plan of the diff from commit from to head, read from git (its files, and its hooks, lines, runs and suites' entries);
+// o: select's options besides those (full, glslDeep, sameBuild)
+const planOf = (from, head, o = {}) => select(changedFiles(from, head), Object.assign({ hooksOf: (f) => hooksOfDiff(from, head, f), linesOf: (f) => linesOfDiff(from, head, f), runsOf: (f) => runsOfDiff(from, head, f), suitesOf: (f) => suitesOfDiff(from, head, f) }, o));
+
 if (require.main === module) {
   const argv = process.argv.slice(2);
   const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -512,8 +521,10 @@ if (require.main === module) {
     if (r.status === 0 || r.status === 10) same = r.status === 0;
     else { console.error('the same-build check failed: the build counts as changed'); same = false; }
   }
-  const plan = select(files, { full: opt('--full'), glslDeep: opt('--glsl-deep'), sameBuild: same, hooksOf: from ? (f) => hooksOfDiff(from, head, f) : null, linesOf: from ? (f) => linesOfDiff(from, head, f) : null, runsOf: from ? (f) => runsOfDiff(from, head, f) : null, suitesOf: from ? (f) => suitesOfDiff(from, head, f) : null });
-  if (argv.includes('--json')) console.log(JSON.stringify(plan, null, 1));
+  const o = { full: opt('--full'), glslDeep: opt('--glsl-deep'), sameBuild: same };
+  const plan = from ? planOf(from, head, o) : select(files, Object.assign({ hooksOf: null, linesOf: null, runsOf: null, suitesOf: null }, o));
+  if (argv.includes('--suites')) console.log(suitesOfPlan(plan).join('\n'));
+  else if (argv.includes('--json')) console.log(JSON.stringify(plan, null, 1));
   else if (argv.includes('--github')) {
     // (why: one line, for whoever reads the plan's outputs: the reason of the whole gate, or what each path selected)
     const why = plan.full ? plan.why.join('; ') : plan.reasons.map((r) => `${r.path}: ${r.effect}`).join('; ');
@@ -533,4 +544,4 @@ if (require.main === module) {
     process.exit(rc);
   }
 }
-module.exports = { MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff };
+module.exports = { MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, select, rowOf, globRe, hookCallers, hooksOfDiff, runsOfDiff, suitesOfDiff, suitesOfPlan, planOf };
