@@ -1,7 +1,11 @@
 // svReady() (#1157): the steps view's gauge of what a glide of the current chain still needs. With every link held
 // (?glhold, GLR.holdLinks) it is not ready and its total is above 0; after the release it becomes ready, and a step
 // added takes it back to not ready until the prestart has run again, and so does a lost and restored WebGL context, after
-// which the left pane draws its plane again. A command file for a CDP daemon:  <runner> test/svready_cmd.js
+// which the left pane draws its plane again. A static program the prestart starts counts in the gauge, and a restore onto a
+// context without KHR_parallel_shader_compile (as Chrome may restore on SwiftShader after a GPU process's crash) leaves
+// none of the lost context's counted: the gauge reads ready again within the bound, as it does after a restore onto a context
+// with parallel compile when a static program was asked for only before the loss. A command file for a CDP daemon:
+// <runner> test/svready_cmd.js
 const { planePixels } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'plane_pixels.js'), 'utf8'));
 const READY_MS = 40000;   // (the bound on each wait for the gauge to read ready)
 // (the shown plane's coloured pixels: the carried colour's, not the grey of the background, the grid or the rulers)
@@ -58,6 +62,7 @@ await send('Page.enable', {});
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   const seen = new WeakMap();
   const ge = WebGL2RenderingContext.prototype.getExtension;
+  window.__svrOwn = { getExtension: ge, getProgramParameter: WebGL2RenderingContext.prototype.getProgramParameter };
   WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : ge.call(this, n); };
   const gp = WebGL2RenderingContext.prototype.getProgramParameter;
   WebGL2RenderingContext.prototype.getProgramParameter = function (p, n) {
@@ -71,6 +76,26 @@ const st0 = await ev('GLR.progStatus().total');
 await ev('(GLR.prestart(["landLv"]), 1)');
 const st1 = await ev('GLR.progStatus().total');
 ok('a static program started by the prestart counts in the programs', st1 === st0 + 1, { st0, st1 });
+// (the context lost and restored under the stand-in: the restored context has parallel compile, and the static program asked
+// for only before the loss, landLv, which nothing asks for again, is not counted)
+await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
+await ev('(window.__svrLose = GLR.gl.getExtension("WEBGL_lose_context"), __svrLose.loseContext(), 1)');
+await settled({ max: 10000, only: true, until: '!GLR.ok' });
+await ev('(__svrLose.restoreContext(), 1)');
+await settled({ max: READY_MS, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+const pc = info.restoredParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus() })');
+ok('a restore onto a context with parallel compile: control: the restored context has it', pc.parallelCompile === true, pc);
+ok('a restore onto a context with parallel compile: a static program asked for only before the loss is not counted (ready within the bound)', pc.ready && pc.ready.ready === true, pc);
+// (the stand-in taken out, the browser's own functions back, and the context lost and restored: the restored context has no
+// parallel compile, so prestart starts nothing on it, and the programs the lost context's prestarts asked for are not counted)
+await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
+await ev('(Object.assign(WebGL2RenderingContext.prototype, window.__svrOwn), __svrLose.loseContext(), 1)');
+await settled({ max: 10000, only: true, until: '!GLR.ok' });
+await ev('(__svrLose.restoreContext(), 1)');
+await settled({ max: READY_MS, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+const noPc = info.restoredNoParallel = await ev('({ parallelCompile: GLR.parallelCompile, ready: __cmwSteps().ready, programs: GLR.progStatus() })');
+ok('a restore onto a context without parallel compile: control: the restored context has none', noPc.parallelCompile === false, noPc);
+ok('a restore onto a context without parallel compile: ready within the bound', noPc.ready && noPc.ready.ready === true, noPc);
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
 return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };

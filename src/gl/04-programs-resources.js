@@ -425,7 +425,8 @@ float wabs(vec2 w) {
   // The static programs (the ones no chain owns, as the globes': sphere, regionSC, lineSC, disc, mark) that prestart was asked for a view
   // a pane shows, by name. progStatus counts them with the current chain's programs, so the gauge is not complete before each has
   // linked (or failed); nothing else reads the set. A static program belongs to no chain, so freeChain never drops it and the set
-  // is not cleared with one
+  // is not cleared with one; a context restore clears it with the programs (the prestarts on the restored context ask again,
+  // and a context without KHR_parallel_shader_compile, where prestart starts nothing, counts none, as at a load)
   const staticWanted = new Set();
   // Static programs started ahead of their first use, in the background (KHR_parallel_shader_compile): getProg links
   // a static program synchronously at its first use, so the first frame of a view paid for all of its programs. The
