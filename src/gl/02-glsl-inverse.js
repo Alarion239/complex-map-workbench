@@ -1238,7 +1238,8 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
 #endif
 #ifdef IX_LAZY
   // (the entries the composite below reads, nComp: its transmittance is the entries' cover alone, never their colour;
-  // all nb when the tail's mean is read, nShade. Each shaded once, packed to 8 bits as an eager entry's colour is)
+  // all nb when the tail's mean is read, nShade. Each shaded once, through ixCarryColKept and packed to 8 bits as an
+  // eager entry's colour is, ixShadeAdm)
   int nComp = 0;
   for (int i = 0; i < IX_B; i++) {
     if (i >= nb || T < 1.0 / 255.0) break;
@@ -1253,7 +1254,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   vec3 cS[IX_B];
   for (int i = 0; i < IX_B; i++) {
     if (i >= nShade) break;
-    cS[i] = ixUnpack(ixPack(ixCarryCol(bS[i].z, bS[i].f, bS[i].dx, bS[i].dy)));
+    cS[i] = ixUnpack(ixPack(ixCarryColKept(bS[i].z, bS[i].f, bS[i].dx, bS[i].dy)));
   }
 // (IX_READ and IX_TAIL are used inside if's own parentheses and add none: the eager composite expands to the text of
 // one written without them)
