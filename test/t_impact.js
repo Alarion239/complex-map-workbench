@@ -1,7 +1,7 @@
 // Unit checks of ci/impact.js, the tier and the jobs of the Gate a change can affect (ci/README.md, CI tiers): each
 // tier, the same-build short-circuit, the label/event override, and the fallback for a path the map does not know.
 //   node test/t_impact.js
-const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS } = require('../ci/impact.js');
+const { select, rowOf, globRe, MAP, AREAS, CHIP, GL_UNIFORM, GLSL_JOBS, GLSL_CORE_JOBS, suitesOfPlan } = require('../ci/impact.js');
 const { SHARDS, suitesOf } = require('../ci/browser_shards.js');
 const { PAGES } = require('../ci/glsl.js');
 let n = 0, fails = 0;
@@ -139,7 +139,7 @@ for (const f of ['src/i18n.js', 'src/i18n_ru.js']) ok(`T1: ${f} -> i18n and layo
 // (notes/ is read by unit tests at most: a notes-only diff, #516's deletions included, runs no browser shard)
 for (const f of ['notes/i18n/DESIGN.md', 'notes/i18n/ru/phase2b-fixes.json', 'notes/i18n/inventory_tools/build.js', 'notes/i18n/latex/xe.out', 'notes/sound/review-deformation/a.md']) ok(`T0: ${f} -> the unit tests only`, select([f]).tier === 'T0' && !select([f]).browser.length, select([f]));
 ok('T0: a notes-only diff (#516) selects no browser shard', (() => { const p = select(['notes/i18n/inventory_tools/extract.js', 'notes/i18n/latex/pdf.out', 'notes/proto/incremental/x.js', 'notes/v16-user5/review-regress-evidence/cmds/a_cmd.js']); return p.tier === 'T0' && !p.browser.length && !p.glsl.length; })());
-ok('T1: inspector, planemenu, params -> the four views parts and formulas', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'smoke']));
+ok('T1: inspector, planemenu, params -> the views shards (the four parts, formulas, misc-1, misc-2 and new)', same(select(['src/inspector.js', 'src/planemenu.js', 'src/params.js']).browser, ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'smoke']));
 // (desk.css styles the Inspector, which the phone shows in its edit sheet, and has :root.ph rules of its own)
 ok('T1: desk.css -> the desktop, phone and every layout shard', same(select(['src/desk.css'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']), select(['src/desk.css']).browser);
 ok('T1: page.html -> desktop, phone and every layout shard', same(select(['src/page.html'], { linesOf: () => ['.top-bar { gap: 8px; }'] }).browser, [...new Set([...AREAS.desktop, ...AREAS.phone, ...AREAS.layout]), 'smoke']));
@@ -304,5 +304,21 @@ ok('several paths: the union of their shards', mix.tier === 'T1' && same(mix.bro
 ok('skipped lists what does not run', mix.skipped.includes('perf') && mix.skipped.includes('GLSL inverse') && mix.skipped.includes('browser phone-swap-1') && !mix.skipped.includes('browser tour'), mix.skipped);
 ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full && rowOf('test/regress/README.md').glob === '**/*.md');
 
+// a train's floor (--suites): the suites a change's shards hold. Each of the five changes behind #3557's unrun reds (a
+// suite red at a wave's gate that no train had run since the change) selects its suite from its files
+{
+  const reach = (files, want) => suitesOfPlan(select(files)).some((r) => r.replace(/#.*/, '') === want);
+  ok('floor: #3419 (35e642010: the steps view, a 2-D GLSL part, Inverse) reaches steps_cut_specks', reach(['src/app/19-steps-view.js', 'src/gl/01-state-glsl-2d.js', 'src/inverse.js'], 'steps_cut_specks_cmd.js'));
+  ok('floor: #3491 (4e06f9eab: the glide\'s pole tracks) reaches steps_mesh_tie', reach(['src/app/19-steps-poles.js'], 'steps_mesh_tie_cmd.js'));
+  ok('floor: #3342 (1d69de2ad: the copy cull) reaches warm_bar', reach(['src/app/19-steps-view.js', 'src/app/19-steps-warm.js', 'src/gl/06-carry-cull.js', 'src/gl/06-land-warm.js'], 'warm_bar_cmd.js'));
+  ok('floor: #3088 (8890bf191: the Play gate) reaches chain_discard', reach(['src/app/19-steps-gate.js', 'src/app/19-steps-view.js', 'src/glsl.js'], 'chain_discard_cmd.js'));
+  ok('floor: #3090 (f00dfaf13: the glide table\'s fade and its suite) reaches steps_labels', reach(['src/app/03-glide-rev.js', 'test/steps_glide_rev_cmd.js'], 'steps_labels_cmd.js'));
+  ok('floor: the suites are each run once, sorted', (() => { const f = suitesOfPlan(select(['src/app/19-steps-poles.js'])); return f.length > 0 && JSON.stringify(f) === JSON.stringify([...new Set(f)].sort()); })());
+  // (a shard that no area names is reached by no app change, only by an edit of its own suites: every shard with suites is in an
+  // area, but smoke, which every app change adds, and the NEWT A/B runs, paired against a base by ci/newt_ab.js)
+  const named = new Set(Object.values(AREAS).flat());
+  const orphans = ALL.filter((id) => !named.has(id) && !['smoke', 'newt-ab', 'newt-ab-2'].includes(id));
+  ok('floor: every shard with suites is in an area (smoke and the NEWT A/B runs aside)', orphans.length === 0, orphans);
+}
 console.log(`${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);
