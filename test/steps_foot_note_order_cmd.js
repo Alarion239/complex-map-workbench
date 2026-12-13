@@ -33,9 +33,10 @@ const run = async (w, h, phone, tag) => {
   for (const k of [1, 2]) {
     await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && !!document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')` });
     // (the thread raises no menu within MENU_GUARD_MS of the last one, a long press and its context menu being one)
-    await sleep(Math.max(0, raised + MENU_GUARD_MS - Date.now())); raised = Date.now();
+    await sleep(Math.max(0, raised + MENU_GUARD_MS - Date.now()));
     // (a right click on the step's chip opens its ⋯ menu wherever the strip puts the ⋯ button: at 900 px it may not show it)
     await ev(`(() => { const e = document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 })); return 1; })()`);
+    raised = Date.now();   // (after the dispatch: the page has set its guard by now)
     await settled({ max: 8000, until: `[...document.querySelectorAll('.pop.menu [role=menuitem]')].some((x) => /Bypass this step|Turn this step back on/.test(x.textContent))` });
     await ev(`(() => { const m = [...document.querySelectorAll('.pop.menu [role=menuitem]')].find((x) => /Bypass this step|Turn this step back on/.test(x.textContent)); if (m) m.click(); return !!m; })()`);
     await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && __cmwP().steps[${k - 1}].on === ${k === 2}` });
