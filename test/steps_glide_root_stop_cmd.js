@@ -7,12 +7,10 @@
 // with a region on its last plane (the right pane's, pulled back through sin and ∛: #3312's sector walk takes it):
 // - the walk ends at the power stop, not before it (no copy dropped): the frame drawn with the stop is the full walk's
 //   (GLR.setPowStop(false)), every pixel within SAME_MAX levels in each channel (held_frames' compare; the two walks sum a
-//   pixel's members in another order, up to 4 levels apart). ∛z then sin with the region on plane 2 (#3312, rvC
-//   7644667895): sin's period is a multiple of the members' step at these t, so a run of members has one level in the
-//   disc and covers the same part of a pixel on the region's edge, composited as as many layers (1 - (1 - a)^N, not a),
-//   and the two walks reach different numbers of them: there the pixels more than SAME_MAX levels apart lie in the
-//   region's anti-aliased edge band by the analytic truth (TRUTH, BAND), at most EDGE_MAX levels apart and at most
-//   EDGE_SHARE of the pane;
+//   pixel's members in another order, up to 4 levels apart). ∛z then sin with the region on plane 2 too: sin's period
+//   is a multiple of the members' step at these t, so a run of members has one level in the disc and covers the same
+//   part of a pixel on the region's edge, which the composite takes as their union (ixLayerA), so the two walks, which
+//   reach different numbers of them, draw the same edge (the pixels apart, by the analytic truth's edge band, in info);
 // - at each x of the chain's REF_X the frame is the exact picture (held_frames' GI_REF through refOf, its record's key, or
 //   every key 0 where it has none: ∛z then sin's, its whole plane's walk refused; sin is one to one on ∛ of the disc, so
 //   any key orders a pixel's points alike): at each sampled pixel w the roots of H_u(z) = w in the regions, from plane z's
@@ -40,11 +38,11 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare, refOf } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const REF_N = 300, REF_OVER = 0.002, INK = 0.01, INK_PAPER = 240, WAIT = 60000, SAME_MAX = 6;
-// (∛z then sin with a region on plane 2: EDGE_MAX, EDGE_SHARE for the stop against the full walk; STEP, K_MAX, PAPER for
-// the analytic truth. The edge band: a region of a later plane is drawn grown by g, half its band plus half a pixel
-// (pullGrow, drawInverse's grow, read from the page: __cmwPullGrow), so its anti-aliased ramp lies at an edge distance e
-// in [-(g + 1/2), 1/2] device px of the true edge: BAND, in css px)
-const EDGE_MAX = 24, EDGE_SHARE = 1e-4, STEP = 8, K_MAX = 40, PAPER = 245;
+// (∛z then sin with a region on plane 2: STEP, K_MAX, PAPER for the analytic truth. The edge band: a region of a later
+// plane is drawn grown by g, half its band plus half a pixel (pullGrow, drawInverse's grow, read from the page:
+// __cmwPullGrow), so its anti-aliased ramp lies at an edge distance e in [-(g + 1/2), 1/2] device px of the true edge:
+// BAND, in css px)
+const STEP = 8, K_MAX = 40, PAPER = 245;
 // (SLACK: the analytic grid's cut below the band, BAND's lower end - SLACK css px, absorbs the first-order distance's
 // overstatement near high curvature, measured at <= 0.18 px; the pixels it leaves ungraded are counted in info)
 const SLACK = 0.25;
@@ -172,20 +170,14 @@ for (const [name, steps, shapes, sv, xs, REF_X, STOPS, sinLast] of CHAINS) {
     const same = !!r.cmp && r.cmp.max <= SAME_MAX, exact = (q) => !!q && q.n >= REF_N && q.over <= REF_OVER;
     const tol = `> 6 levels off on at most ${REF_OVER * 100} % of at least ${REF_N} pixels`;
     const ends = `${here}: the walk ends at the power stop: the frame is the full walk's (at most ${SAME_MAX} levels apart`;
-    if (!sinLast) ok(`${ends})`, same, r);
-    else {
-      // (∛z then sin with a region on plane 2: a run of members of the same level in the disc (sin's period a multiple of
-      // the members' step at these t), each covering the same part of a pixel on the region's edge, composite as as many
-      // layers, and the two walks reach different numbers of them; off the edge the frame is the full walk's)
-      const ap = r.apart = await APART(here + 'stop', here + 'full'), band = r.band = await BAND();
+    if (sinLast) {
+      // (∛z then sin with a region on plane 2: the pixels apart, each with its edge distance by the analytic truth, and
+      // how many lie off the region's anti-aliased edge band)
+      const ap = await APART(here + 'stop', here + 'full'), band = r.band = await BAND();
       const e = ap.n ? await TRUTH(here + 'stop', band, ap.out.map((q) => q.slice(0, 2))) : [];
-      const off = e.filter((q) => !(q >= band[0] && q <= band[1])).length;
-      const range = e.length ? [Math.min(...e), Math.max(...e)] : null;
-      r.edge = { n: ap.n, max: Math.max(0, ...ap.out.map((q) => q[2])), off, e: range };
-      const bound = ap.n <= EDGE_SHARE * ap.px && ap.n <= ap.out.length && r.edge.max <= EDGE_MAX && r.edge.off === 0;
-      ok(`${ends}, but in the region's anti-aliased edge band up to ${EDGE_MAX} levels on at most ${EDGE_SHARE * 100} % `
-        + 'of the pane)', bound, r);
+      r.edge = { n: ap.n, max: Math.max(0, ...ap.out.map((q) => q[2])), off: e.filter((q) => !(q >= band[0] && q <= band[1])).length };
     }
+    ok(`${ends})`, same, r);
     // (x 1.75 of ∛z then sin with a region on plane 2: the frame's covering points are far, |z| ~ 10^4, off plane z's
     // parked canvas, where GI_REF's seeds find no root (as for √z then exp past u 0.5): graded by the analytic truth)
     if (ref && sinLast && x === 1.75) {

@@ -223,7 +223,7 @@ const int IX_B = ${B};
 float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];   // colour: 8 bits per channel
 highp uint ixPack(vec3 c) { uvec3 u = uvec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5); return u.r | (u.g << 8) | (u.b << 16); }
 vec3 ixUnpack(highp uint u) { return vec3(float(u & 255u), float((u >> 8) & 255u), float((u >> 16) & 255u)) / 255.0; }
-int nb; int nCov; float U; bool ixTailInf; float ixTr;
+int nb; int nCov; float U; bool ixTailInf; float ixTr; float ixRestC; float ixRestG; int ixRestN;
 bool ixLastOk; bool ixLastFin; float ixLastD; vec2 ixLastZ;
 vec4 ixRec(int i) { i += uShOff; return texelFetch(uPts, ivec2(i & 1023, i >> 10), 0); }
 float ixBoxDistTo(vec2 z, vec4 b) { return cx_abs(max(max(b.xy - z, z - b.zw), vec2(0.0))); }
@@ -748,11 +748,42 @@ int ixK() { return min(uKsat, IX_B); }
 // leaves the rest of the pixel to the members behind it (#3496). A hover-dimmed draw (uKall 0) whose K passes the buffer
 // stops at the buffer's last key once full
 const float IX_SAT_T = 1.0 / 510.0;   // (InvPatterns.SAT_T)
+// Stacked members that cover the same part of a pixel: partial, at the same coverage and facing the same way (their
+// edge's direction bG), as the members of one region level do on its anti-aliased edge when a map repeats them (a
+// period that is a multiple of the members' step). Their union is that one part, not independent layers: entry i's
+// alpha over the pixel is its own within that part, through the part's transmittance after the n entries in front of
+// it there, t = (1 - a)^n: c a t / (1 - c + c t), the pixel's transmittance falling by the part's own (c a over the
+// pixel when n is 0; 0 behind an opaque one).
+// An entry's direction: a cut leaf's range gradient (bG under 50, which twins merge by), or a region's edge normal
+// stored as 200 + its angle (150 to 250: no twin, as any bG of 50 or more); 100 for a full cover, which has none. A
+// partial cover and its edge's direction fix the half-plane the edge cuts from the pixel, so two entries within IX_SET_C
+// of each other's cover and IX_SET_COS of each other's direction cover the same part of it (stacked members' covers,
+// reckoned at points far apart, differ by up to 1e-2 in float32: ∛z then sin, steps_glide_root_stop)
+const float IX_SET_C = 2e-2, IX_SET_COS = 0.9995;
+bool ixSameSet(float c1, float g1, float c2, float g2) {
+  bool k1 = g1 < 50.0, k2 = g2 < 50.0, r1 = g1 > 150.0 && g1 < 250.0, r2 = g2 > 150.0 && g2 < 250.0;
+  if (!(c1 < 1.0 && c2 < 1.0 && ((k1 && k2) || (r1 && r2)) && abs(c1 - c2) <= IX_SET_C)) return false;
+  return cos(g1 - g2) > IX_SET_COS;
+}
+int ixSameBefore(int i) {
+  float c = 1.0, g = 100.0;
+  for (int k = 0; k < IX_B; k++) if (k == i) { c = bC[k]; g = bG[k]; }
+  int n = 0;
+  for (int j = 0; j < IX_B; j++) if (j < i && ixSameSet(bC[j], bG[j], c, g)) n++;
+  return n;
+}
+// entry i's alpha over the pixel at alpha a and coverage c (of the union U), the entries in front of it at alpha af
+float ixLayerA(int i, float a, float c, float af) {
+  int n = ixSameBefore(i);
+  if (n == 0) return a * c;
+  float t = pow(max(1.0 - af, 0.0), float(n));
+  return c * a * t / max(1.0 - c + c * t, 1e-6);
+}
 float ixDK() {
   if (uKall > 0 && uKsat > IX_B) return 1e38;      // the K-th key is not kept: no early stop
   float T = 1.0, a = uAlpha >= 0.999 ? 1.0 : uAlpha, dk = 1e38;
   for (int i = 0; i < IX_B; i++) {
-    if (dk == 1e38 && i < nb) { T *= 1.0 - a * bC[i]; if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
+    if (dk == 1e38 && i < nb) { T *= 1.0 - ixLayerA(i, a, bC[i], a); if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
   }
   if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
   return dk;
@@ -773,9 +804,21 @@ float ixDKTail() {
   return bD[IX_B - 1];
 }
 #endif
-// a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
-// drawn alpha and the coverage relative to the running union U, enters the composite behind the buffer
-void ixRest(float cv) { ixTr *= 1.0 - uAlpha * min(1.0, cv / max(U, 1e-6)); }
+// a covering candidate the buffer does not keep (not admitted, or dropped off its end, skip: its slot): its
+// transmittance, with the drawn alpha and the coverage relative to the running union U, enters the composite behind the
+// buffer; one that covers the same part of the pixel as kept entries or as the earlier ones of the run of such
+// candidates ixRest tracks (ixRestC, ixRestG, ixRestN) passes light as ixLayerA's stacked members do
+void ixRest(float cv, float ga, int skip) {
+  float c = min(1.0, cv / max(U, 1e-6)), a = uAlpha;
+  int n = 0;
+  if (cv < 1.0 && (ga < 50.0 || (ga > 150.0 && ga < 250.0))) {
+    for (int j = 0; j < IX_B; j++) if (j < nb && j != skip && ixSameSet(bC[j], bG[j], cv, ga)) n++;
+    if (ixRestN == 0) { ixRestC = cv; ixRestG = ga; ixRestN = 1; }
+    else if (ixSameSet(ixRestC, ixRestG, cv, ga)) { n += ixRestN; ixRestN++; }
+  }
+  float t = pow(max(1.0 - a, 0.0), float(n));
+  ixTr *= 1.0 - (n == 0 ? a * c : c * a * t / max(1.0 - c + c * t, 1e-6));
+}
 ${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_ORDER_D rounded (below 2^24 for every finite float D, so a whole
 // float); bQ holds each buffer entry's, one log per key as it enters
 float ixStep(float D) { return floor(log(1.0 + D) / IX_ORDER_D + 0.5); }
@@ -967,7 +1010,7 @@ ${B >= 8 ? glsl`  // (B = 8, alpha < 0.5: up to 17 covering candidates per pixel
   // call sites would hold two copies of the shading. (The scan keeps its indentation inside if (!fast): the text B 3 and
   // 5 compile stays the same.)
   bool fast = (cv >= 1.0 || ga >= 50.0) && ixK() + 2 >= IX_B;
-  if (fast && nb == IX_B && !ixFront(q, tz, bQ[IX_B - 1], bZ[IX_B - 1])) { ixRest(cv); return; }
+  if (fast && nb == IX_B && !ixFront(q, tz, bQ[IX_B - 1], bZ[IX_B - 1])) { ixRest(cv, ga, -1); return; }
 ` : ''}  // position: the entries in front of the candidate (a prefix of the sorted buffer)
   int pos = 0;
 ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb && !ixFront(q, tz, bQ[i], bZ[i])) pos = i + 1;
@@ -992,9 +1035,9 @@ ${B >= 8 ? '  if (!fast) {\n' : ''}  for (int i = 0; i < IX_B; i++) if (i < nb &
       for (int j = 0; j < IX_B; j++) if (j < nb && bD[j] < bD[i]) below++;
       if (below < min(ixK(), nb)) dK = dK == 1e38 ? bD[i] : max(dK, bD[i]);
     }
-    if (pos >= IX_B || !(D - dK <= ixKeepBand(dK))) { ixRest(cv); return; }
+    if (pos >= IX_B || !(D - dK <= ixKeepBand(dK))) { ixRest(cv, ga, -1); return; }
   }
-${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1]);
+${B >= 8 ? '  }\n' : ''}  if (nb == IX_B) ixRest(bC[IX_B - 1], bG[IX_B - 1], IX_B - 1);
   highp uint col = ixShadeAdm(z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, dLX, dLY);
 #ifdef IX_SEC
   col |= uint(ixOwn * 255.0 + 0.5) << 24u;   // (the copy's share, ixOwn, in the colour's free byte)
@@ -1127,7 +1170,8 @@ float invLeaf(Lf L, out bool cov) {
     // pixel y axis has x = -0.0, so the two sides of a healed cut through pixel centres never merged (a half-covered
     // line)
     // (only a partial candidate can merge with a twin, and only with a partial entry: a full one keeps no angle)
-    float ga = bound && zf && cv < 1.0 ? carg(lgi) : 100.0;
+    // (a partial region edge's normal, as 200 + its angle, for the stacked members' union, ixSameSet)
+    float ga = bound && zf && cv < 1.0 ? carg(lgi) : zf && cv < 1.0 ? 200.0 + carg(n) : 100.0;
     // (uCutIn: the colour read a pixel inside the cut, along the level's gradient in the pixel's axes, lgi; tz keeps the
     // leaf's own point)
     if (uCutIn == 1 && cut && zf && L.lvl < 1.0) {
@@ -1162,7 +1206,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
 #endif
   ixDwX = vec2(uInvScale.x, 0.0); ixDwY = vec2(0.0, uInvScale.y);
   ixPix = uInvScale.x;`}
-  nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
+  nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixRestC = 1.0; ixRestG = 99.0; ixRestN = 0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
 #ifdef IX_STAGED
   ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
   ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false;
@@ -1201,7 +1245,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   for (int i = 0; i < IX_B; i++) {
     if (i >= nb || T < 1.0 / 255.0) break;
     bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1.0 && !ixTailInf;
-    float a = (farthest ? 1.0 : uAlpha) * bC[i] / U;
+    float a = ixLayerA(i, farthest ? 1.0 : uAlpha, bC[i] / U, uAlpha);
 #ifdef IX_SEC
     float own = float(bCol[i] >> 24u) / 255.0;
     C += T * a * own * ixUnpack(bCol[i]); A += T * a * own;
