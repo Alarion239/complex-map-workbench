@@ -49,9 +49,12 @@ ok('a function of b.js reaches b.js', JSON.stringify(at([B1])) === '["src/b.js"]
 ok('a function that starts in one file and ends in another reaches neither', at([SPAN]).length === 0, at([SPAN]));
 ok('a function before the bundle (another script\'s part) is left out', at([[-5, -1]]).length === 0);
 
-// a split file's lines to its parts, as test/src_text.js joins them (src/app.js: src/app/wrap.js around src/app/NN-*.js)
+// a split file's lines to its parts, as test/src_text.js joins them (src/app.js: src/app/wrap.js around src/app/NN-*.js);
+// the sources are relative to the map's directory, as esbuild writes them for prep's .ci/suite_reach/bundle-test.js.map
 {
-  const f = R.fileOfLine(['../src/app.js', '../src/cx.js'])[0], g = R.fileOfLine(['../src/cx.js'])[0];
+  const base = path.join(ROOT, '.ci', 'suite_reach');
+  const f = R.fileOfLine(['../../src/app.js', '../../src/cx.js'], base)[0], g = R.fileOfLine(['../../src/cx.js'], base)[0];
+  ok('a source is read against the map\'s directory', R.fileOfLine(['../src/cx.js'], path.join(ROOT, 'dist'))[0](0) === 'src/cx.js' && g(0) === 'src/cx.js');
   const wrap = fs.readFileSync(path.join(ROOT, 'src/app/wrap.js'), 'utf8').replace(/\r\n/g, '\n');
   const before = wrap.slice(0, /^.*@parts.*\n/m.exec(wrap).index).split('\n').length - 1;
   const first = fs.readdirSync(path.join(ROOT, 'src/app')).filter((n) => /^\d\d-.*\.js$/.test(n)).sort()[0];

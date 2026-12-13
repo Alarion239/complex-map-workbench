@@ -79,12 +79,13 @@ function locator(map, text) {
   return { at, sources: map.sources, body };
 }
 
-// a source map's sources -> per source index, (0-based line) -> its file under ROOT: a split file's lines to its parts
-// (src/app.js -> src/app/NN-x.js, its wrap's lines to src/app/wrap.js), as test/src_text.js joins them
-function fileOfLine(sources, root = ROOT) {
+// a source map's sources and the map's directory -> per source index, (0-based line) -> its file under ROOT: a split
+// file's lines to its parts (src/app.js -> src/app/NN-x.js, its wrap's lines to src/app/wrap.js), as test/src_text.js
+// joins them
+function fileOfLine(sources, base, root = ROOT) {
   const { parts } = require(path.join(root, 'test', 'src_text.js'));
   return sources.map((s) => {
-    const rel = path.relative(root, path.resolve(root, 'dist', s)).split(path.sep).join('/');
+    const rel = path.relative(root, path.resolve(base, s)).split(path.sep).join('/');
     const p = /^src\/[^/]+\.js$/.test(rel) ? parts(path.basename(rel), path.join(root, 'src')) : null;
     if (!p) return () => rel;
     const dir = rel.replace(/\.js$/, '');
@@ -188,7 +189,7 @@ function runSuites(only, missing) {
 function derive(out) {
   const bundle = fs.readFileSync(MAPPED, 'utf8');
   const loc = locator(JSON.parse(fs.readFileSync(MAPPED + '.map', 'utf8')), bundle);
-  const files = fileOfLine(loc.sources);
+  const files = fileOfLine(loc.sources, path.dirname(MAPPED));
   const offset = bundleOffset(bundle);
   const ranOf = (f) => JSON.parse(fs.readFileSync(path.join(COV, f), 'utf8')).scripts.filter((sc) => sc.length === offset.length).flatMap((sc) => sc.ran);
   const loadFile = LOAD.replace(/\.js$/, '.json');
@@ -220,7 +221,7 @@ function bundleOffset(bundle) {
   throw new Error('the bundle is not in dist/test.html');
 }
 
-// the map's entry for a file -> its suites (a list), 'broad', or null (no entry; no map)
+// the map's entry for a file -> its suites (a list), 'broad', 'load', or null (no entry; no map)
 function entryOf(m, f) { return m && m.files && Object.prototype.hasOwnProperty.call(m.files, f) ? m.files[f] : null; }
 const load = (file = MAP_FILE) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; } };
 
