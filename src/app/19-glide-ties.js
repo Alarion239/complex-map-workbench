@@ -40,11 +40,14 @@
   // secAll). svSecAll is frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
   // only: a draw outside a frame (the warm draws, svInvWarm, the gate's ready parts) reads the last frame's, harmlessly,
   // as uIxSecAlone is a uniform that neither the program nor its pass data keys on
-  let svSecAll = false;
+  let svSecAll = false, svSecMask = new Map();
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
     const every = (d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n;
     svSecAll = list.length > 0 && svSheetMemo.full && R.every(every);
+    // (svSecMask: each root step's sheets the copies hold as the bits of their sectors, Inverse.sectorMask's, which
+    // its draws' bands and fills cover when not svSecAll)
+    svSecMask = new Map(R.filter((d) => d.n > 0).map((d) => [d.k, Inverse.sectorMask(d.n, list.map((v) => v.offs[R.indexOf(d)]))]));
     return list;
   }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
@@ -59,7 +62,7 @@
   // (sheets −3 … 3, not +4 without −4). W.sig: the range, for svGlideSheets' memo key (a pan or zoom that keeps it keeps
   // the copies); W.max: the farther end of step b's
   function svSheetWins(b, win) {
-    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = SV_GLIDE_SHEETS_MAX - 1;
+    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = (SV.sheetsMax || SV_GLIDE_SHEETS_MAX) - 1;
     let kLo = -W0, kHi = W0;
     if (win && st && st.type === 'log') {
       const th = svCut(st) * Math.PI / 180, k = st.params.k || 0, sheet = (y) => Math.ceil((y - th) / (2 * Math.PI)) - k;

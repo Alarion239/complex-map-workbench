@@ -342,6 +342,28 @@ const InvPatterns = (() => {
     }
     return own / sum;
   }
+  // sectorMask(n, offs) (the GPU's uIxSecMask): the copies of a root's n sectors that a frame draws, as bits from the
+  // copy drawn: sheet o, the branch k + o, whose window is this one's moved by o W (InvOps' opRootPow: lo = theta - TAU +
+  // TAU k), is bit o mod n; bit 0, the copy itself, always
+  function sectorMask(n, offs) {
+    let m = 1;
+    for (const o of offs) m |= 1 << (((o % n) + n) % n);
+    return m;
+  }
+  // sectorBand(a, p, k, mask) (the GPU's ixBand): a leaf's share of its layer in the copies mask names, their coverages'
+  // sum over the n coverages' sum (sectorShare's terms): the share by which the edge passes of a copy drawn alone draw it
+  function sectorBand(a, p, k, mask) {
+    const n = Math.round(1 / Math.abs(p.s.re)), W = p.hi - p.lo;
+    let band = 0, sum = 0;
+    for (let d = 0; d < n; d++) {
+      let c = a - W / 2 - d * W;
+      c -= n * W * Math.round(c / (n * W));
+      const cv = Math.min(1, Math.max(0, (W / 2 - Math.abs(c)) * k + 0.5));
+      if ((mask >> d) & 1) band += cv;
+      sum += cv;
+    }
+    return band / sum;
+  }
   // sectorMember(p, w, mem, px, lv) (Inverse.enumerate's apply; the GPU's ROOTPOW member under IX_SEC): the member mem of
   // the root's op (params p, input w) in a copy of a root's sector: its point u = exp(beta Log w), the branch's member 0
   // (exp(L) whatever its branch; every copy rounds it alike, so that every copy's walk has the same points to the bit),
@@ -416,7 +438,7 @@ const InvPatterns = (() => {
   }
 
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
+    sectorSpec, sectorRange, sectorShare, sectorMask, sectorBand, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
