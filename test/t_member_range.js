@@ -98,6 +98,15 @@ check('(a) the ramps were sampled', rampN > 0, rampN);
 // (c) no range
 const pn = paneOf(S0);
 {
+  // (the member line along a side of the cone: ∛z's copy 1 into sin, whose members run along the real axis, the copy's
+  // side at angle pi; within SEC_EPS of a side counts as holding it)
+  const plan = glide([St('root', { n: 3, cut: 180, k: 1 }), St('sin')], 0.5);
+  const P = Inverse.prepare(plan, { win: pn.win, shape: WHOLE, sing: Inverse.keySing(plan, pn.win) });
+  const sp = P.rspec[P.inner], rp = plan.ops[sp.root].p, dy = CX.mul(sp.al, plan.ops[P.inner].fam.p);
+  const a = Math.atan2(dy.im, dy.re) + Math.PI - Math.max(rp.lo, rp.hi) * rp.s.re, side = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  check('(c) ∛z copy 1 then sin: the member line along the cone\'s side at pi: no range', side < 1e-9 && Inverse.secRange(plan, P, pn.grid) === null, side);
+}
+{
   const plan = glide([St('root', { n: 3, cut: 180, k: 0 }), St('tan')], 0.5);
   const P = plan.ok ? Inverse.prepare(plan, { win: pn.win, shape: WHOLE, sing: Inverse.keySing(plan, pn.win) }) : null;
   check('(c) z^(1/3) then tan: no range (no box for its family)', !P || Inverse.secRange(plan, P, pn.grid) === null);

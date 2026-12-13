@@ -1519,8 +1519,10 @@ const Inverse = (() => {
     COS: [[ONE, C(-1, 0)], (R) => { const y = Math.asinh(R); return [[[0, PI], [-y, y]], [[-PI, 0], [-y, y]]]; }],
     SINH: [[C(0, 1), C(0, -1)], (R) => { const x = Math.asinh(R); return [[[-x, x], [-PI / 2, PI / 2]], [[-x, x], [PI / 2, 3 * PI / 2]]]; }],
   };
-  // (whether the angle a lies in the closed arc from t1 to t2, t1 < t2 < t1 + 2 pi)
-  const inArc = (a, t1, t2) => { const x = a - t1 - TAU * Math.floor((a - t1) / TAU); return x <= t2 - t1 + 1e-12 || x >= TAU - 1e-12; };
+  // (whether the angle a lies within SEC_EPS of the closed arc from t1 to t2, t1 < t2 < t1 + 2 pi: a cone gets a range
+  // only where the member line's direction is outside it by more than that, one along its side among those that get none)
+  const SEC_EPS = 1e-6;
+  const inArc = (a, t1, t2) => { const x = a - t1 - TAU * Math.floor((a - t1) / TAU); return x <= t2 - t1 + SEC_EPS || x >= TAU - SEC_EPS; };
   function secRange(plan, prep, grid) {
     const j = prep.inner, sp = prep.rspec && prep.rspec[j], ops = plan.ops;
     if (!sp || sp.kind !== 'sector' || !ops[j] || !ops[j].fam || ops[j].fam.type !== 'add') return null;
