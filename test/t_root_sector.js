@@ -19,9 +19,6 @@
 //   leaf covers by its share, its cover in the walk of every copy (secAll true) times its share there, to 1e-12, so that
 //   another sector's leaf is no layer of it (every copy, at opacity 1), and its stop's K front entries are truth mode's
 //   (at opacity 1 and 0.85); the shares above and the stop, the count and the disc below are of the walk of every copy;
-// - the copies a frame draws (sectorMask, the GPU's uIxSecMask): sheet o is bit o mod n, and the share in them (sectorBand,
-//   ixBand) is the copy's own share alone, 1 for all n copies, and for copies 0 and 1 the copy's share plus that of the
-//   copy whose window is one W up (branch k + 1), to 1e-12;
 // - the stop: at opacity 1 and 0.85 the walk's K front entries are truth mode's (a window of +-M members, no range, budget
 //   or stop), each z within 1e-9 of it;
 // - the count: the walk's leaves at most the bound B_px = sum over bases of max(2 sqrt(rs^2 - d^2) / |dy| + 1, 2 K + 5) + 2,
@@ -81,19 +78,6 @@ for (const [name, nr, k, fn, want] of ALONG) {
   check('sectorSpec: an affine step with a = 0 after ∛: refused', !spec([root(1 / 3), InvOps.opAff(C(0, 0), C(0, 1))]));
   const nm = InvPatterns.SEC_N_MAX;
   check(`sectorSpec: z^(1/${nm}): a sector`, !!spec([root(1 / nm)]));
-  // the copies a frame draws (sectorMask, the GPU's uIxSecMask) and the share in them (sectorBand, its ixBand): sheet o is
-  // the branch k + o, whose window is this one's moved by o W, so that bit o's share is that copy's own (sectorShare at
-  // a - o W); the copy alone is sectorShare, all n copies 1
-  const M = InvPatterns.sectorMask;
-  check('sectorMask: the copy alone, sheets 1, -1, 1 and 2, 4 of 3', M(3, []) === 1 && M(3, [1]) === 3 && M(3, [-1]) === 5 && M(3, [1, 2]) === 7 && M(3, [4]) === 3);
-  const p3 = root(1 / 3).p, W3 = p3.hi - p3.lo, band = { alone: 0, all: 0, pair: 0 };
-  for (let i = 0; i <= 300; i++) for (const k of [0.5, 3, 40]) {
-    const a = -W3 + (i / 300) * 4 * W3, own = InvPatterns.sectorShare(a, p3, k);
-    band.alone = Math.max(band.alone, Math.abs(InvPatterns.sectorBand(a, p3, k, 1) - own));
-    band.all = Math.max(band.all, Math.abs(InvPatterns.sectorBand(a, p3, k, 7) - 1));
-    band.pair = Math.max(band.pair, Math.abs(InvPatterns.sectorBand(a, p3, k, 3) - own - InvPatterns.sectorShare(a - W3, p3, k)));
-  }
-  check(`sectorBand: the copy alone is its share, all 3 copies 1, copies 0 and 1 their two shares (${JSON.stringify(band)})`, band.alone === 0 && band.all < 1e-15 && band.pair < 1e-12, band);
   check(`sectorSpec: z^(1/${nm + 1}): refused (more copies than SEC_N_MAX, the GPU's loop bound)`, !spec([root(1 / (nm + 1))]));
 }
 

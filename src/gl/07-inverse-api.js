@@ -966,10 +966,6 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxSecOp', d.secOp);
     // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
     u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
-    // (st.secMask: each root step's copies of its sectors the frame draws, a Map step -> bits, bit d the copy d windows up
-    // from this one: the edge passes' share, uIxSecMask; this copy alone, 1, where it names none)
-    const secMask = d.secOp >= 0 && st.secMask ? st.secMask.get(st.plan.ops[st.prep.secRoot].step) : 0;
-    u1i(P, 'uIxSecMask', secMask || 1);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
     if (P.loc.uIxStopT) {

@@ -93,36 +93,30 @@ void ixTieOrder() {
   const INV_SEC = () => glsl`#define IX_SEC 1
 uniform int uIxSecOp;
 // uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
-// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it. uIxSecMask:
-// the copies of the root's sectors the frame draws, bit d the copy d windows up from this one (bit 0 this one), whose
-// shares add up to ixBand, the share by which the edge passes draw a member (invLeaf's sh: where it is more than half),
-// so that a band or fill is drawn for a member of every sector the frame's colour draws, and of no other. ixOwnHi: the
-// member lies in the upper half of the drawn window that holds most of it (a past its middle), so that of two windows
-// that each hold half of a member on their common side, the one below it takes it
+// the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it; the edge
+// passes draw a member where that share is more than half (invLeaf's sh). ixOwnHi: the member lies in the upper half of
+// the copy's window (a past W / 2), so that of the two copies that each hold half of a member on their common side, the
+// one below it takes it
 uniform int uIxSecAlone;
-uniform int uIxSecMask;
-float ixOwn = 1.0, ixBand = 1.0;
+float ixOwn = 1.0;
 bool ixOwnHi = false;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);
 float ixSecShare(float a, float W, float sa, float k) {
-  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0, band = 0.0, top = -1.0;
-  ixOwnHi = false;
+  float n = floor(1.0 / sa + 0.5), own = 0.0, sum = 0.0;
   for (int d = 0; d < ${GLChain.SEC_N_MAX}; d++) {
     if (float(d) >= n) break;
     float c = a - 0.5 * W - float(d) * W;
     c -= n * W * floor(c / (n * W) + 0.5);
     float cv = clamp((0.5 * W - abs(c)) * k + 0.5, 0.0, 1.0);
-    if (d == 0) own = cv;
+    if (d == 0) { own = cv; ixOwnHi = c > 0.0; }
     sum += cv;
-    if (((uIxSecMask >> d) & 1) == 1) { band += cv; if (cv > top) { top = cv; ixOwnHi = c > 0.0; } }
   }
-  ixBand = band / sum;
   return own / sum;
 }
 void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout float lo, out vec2 u) {
   u = cexp(u0);
-  if (!(ixFin(J.xy) && ixFin(J.zw))) { ixOwn = lo > 0.0 ? 1.0 : 0.0; ixBand = ixOwn; ixOwnHi = false; lo = 1e38; return; }
+  if (!(ixFin(J.xy) && ixFin(J.zw))) { ixOwn = lo > 0.0 ? 1.0 : 0.0; ixOwnHi = false; lo = 1e38; return; }
   float k = sa * cx_abs(w) / ixFoot(J, g);
   ixOwn = ixSecShare(a, W, sa, k);
   lo = max(lo, -0.5 * sa * cx_abs(w) / k);
@@ -1083,18 +1077,14 @@ float invLeaf(Lf L, out bool cov) {
     }
   }
 #endif
-  // (a copy drawn alone where the pass's share is none, ixOwn 0 in the colour pass, ixBand 0 in the edge passes: its
-  // coverage, the shape's times ixOwn, is 0 whatever the shape answers, and the edge passes leave it out (sh 0), so the
-  // shape and its chain are not evaluated, s the out answer and ixShapePx's flags (ixNonLin, ixRough, ixWide) false; nor
-  // does it mark the coarse draw's ixNearAll. Its key and its record (ixSheetKey, ixLast*) are the leaf's as before. A
-  // REPT leaf (ixRepDel >= 0) reads the shape's distance to its edge for its unresolved mark, so it evaluates it)
+  // (a copy drawn alone where its share is none, ixOwn 0: its coverage, the shape's times ixOwn, is 0 whatever the shape
+  // answers, and the edge passes leave it out (sh 0), so the shape and its chain are not evaluated, s the out answer and
+  // ixShapePx's flags (ixNonLin, ixRough, ixWide) false; nor does it mark the coarse draw's ixNearAll. Its key and its
+  // record (ixSheetKey, ixLast*) are the leaf's as before. A REPT leaf (ixRepDel >= 0) reads the shape's distance to its
+  // edge for its unresolved mark, so it evaluates it)
   bool noShare = false;
 #ifdef IX_SEC
-  float shNone = ixOwn;
-#ifdef IX_STAGED
-  if (uEdgeOnly >= 1) shNone = ixBand;
-#endif
-  noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && shNone == 0.0;
+  noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0;
 #ifdef IX_REPT
   noShare = noShare && ixRepDel < 0.0;
 #endif
@@ -1113,15 +1103,15 @@ float invLeaf(Lf L, out bool cov) {
   // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
   float sLin = s;
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
-  // (sh: the candidate's share of its layer in the copies the frame draws, ixBand in a copy drawn alone, else 1. A
-  // candidate is drawn where sh is more than half, or half on the upper side of its window (ixOwnHi), and is no
-  // candidate elsewhere, so that the copies, whose shares of a member add up to 1, draw each pixel of its band and fill
-  // once and as the walk over every copy does, in either pass. The coarse draw (uCoarse 1) reaches with any share, so
-  // that it walks every pixel a band may be drawn at, and fills as the cut does)
+  // (sh: the candidate's share of its layer, ixOwn in a copy drawn alone, else 1. A candidate is drawn where sh is more
+  // than half, or half on the upper side of its window (ixOwnHi), and is no candidate elsewhere, so that the copies,
+  // whose shares of a member add up to 1, draw each pixel of its band and fill once and as the walk over every copy
+  // does, in either pass. The coarse draw (uCoarse 1) reaches with any share, so that it walks every pixel a band may
+  // be drawn at, and fills as the cut does)
   float sh = 1.0;
   bool shHi = true;
 #ifdef IX_SEC
-  if (uIxSecOp >= 0 && uIxSecAlone == 1) { sh = ixBand; shHi = ixOwnHi; }
+  if (uIxSecOp >= 0 && uIxSecAlone == 1) { sh = ixOwn; shHi = ixOwnHi; }
 #endif
   bool cutIn = sh > 0.5 || (sh == 0.5 && shHi), bandIn = uCoarse == 1 ? sh > 0.0 : cutIn;
   if (uEdgeOnly >= 1 && s == s && bandIn) {

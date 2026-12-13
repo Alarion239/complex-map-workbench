@@ -40,14 +40,14 @@
   // secAll). svSecAll is frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
   // only: a draw outside a frame (the warm draws, svInvWarm, the gate's ready parts) reads the last frame's, harmlessly,
   // as uIxSecAlone is a uniform that neither the program nor its pass data keys on
-  let svSecAll = false, svSecMask = new Map();
+  let svSecAll = false, svSecCopies = false;
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
     const every = (d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n;
     svSecAll = list.length > 0 && svSheetMemo.full && R.every(every);
-    // (svSecMask: each root step's sheets the copies hold as the bits of their sectors, Inverse.sectorMask's, which
-    // its draws' bands and fills cover when not svSecAll)
-    svSecMask = new Map(R.filter((d) => d.n > 0).map((d) => [d.k, Inverse.sectorMask(d.n, list.map((v) => v.offs[R.indexOf(d)]))]));
+    // (svSecCopies: the frame draws copies, every one of the root's sectors or not: a shape's band and tint, drawn once,
+    // then stand for each copy's, unshared, svInvArg's secAll)
+    svSecCopies = list.length > 0;
     return list;
   }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------

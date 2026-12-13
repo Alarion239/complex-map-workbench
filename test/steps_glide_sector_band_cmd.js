@@ -29,9 +29,10 @@
 //   most D_TOL (none past it; within END_GAP px of the pane's edge left out). Red with a band times the share (15 px in
 //   between, 9 of them at the side), and before #3565;
 // - a frame that draws some copies of the colour but not all, ∛z then sin Everywhere T 2 at x 1.5 with the copies' cap at
-//   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint (D) hold the principal copy's alone (glideSheets 1) and lie
-//   within every copy's (the cap off), and hold at least PART_MIN pixels more than the first (sheet 1's members) and
-//   leave out at least PART_MIN of the second (sheet 2's). Red with the principal copy's share alone;
+//   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint, drawn once, stand for each copy's unshared (the frame's
+//   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but PART_MAX of the pixels either
+//   marks, and at least PART_MIN pixels more than the principal copy's alone (glideSheets 1). Red with the principal
+//   copy's share (the other copies' members' bands left out);
 // - the fill, ∛z then sin Inside T 2 at x 1.5 drawn bare (the regions' colour from plane 2, drawn by the edge pass): no
 //   pixel more than FILL_D apart from the frame with the disc hidden with none of the copy's regions (T 0's) within REACH
 //   px. Red before #3565 (the other sectors' members' fills) and with the fill as min(f, share) (a fringe of a region of
@@ -45,7 +46,7 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const REACH = 4, BAND_DIFF = 40, FILL_SPAN = 70, STRAY_MAX = 0, FAR_MIN = 200, WAIT = 60000;
-const D_ON = 12, D_TOL = 6, END_GAP = 3, PART_MIN = 1000, FILL_D = 6;
+const D_ON = 12, D_TOL = 6, END_GAP = 3, PART_MIN = 1000, PART_MAX = 0, FILL_D = 6;
 const S = (type, params = {}) => ({ type, params, on: true });
 // (a disc on plane 2 whose preimages lie far off the pane, so that the frame keeps an area shape when the scene's own is
 // hidden)
@@ -177,24 +178,29 @@ const regions = (P) => { const m = new Uint8Array(P.length / 4); for (let i = 0;
   ok(`${name}: none past it (more than ${END_GAP} px from the copy's regions)`, g.past > 0 && g.pastBad === 0, g);
 }
 {
-  // a frame of some copies: sheets 0 and 1 of ∛z's 3, between the principal copy alone and every copy
-  const sc = SCENES[0], x = 1.5, name = `${sc[0]}, Everywhere, T 2, x ${x}, sheets 0 and 1 drawn: their bands`;
+  // a frame of some copies: sheets 0 and 1 of ∛z's 3, its band unshared
+  const sc = SCENES[0], x = 1.5, name = `${sc[0]}, Everywhere, T 2, x ${x}, sheets 0 and 1 drawn: their band`;
   await open(sc, 'all', 2);
-  const Dall = await bandD(sc, x, { glideSheets: 0 }), D0 = await bandD(sc, x, { glideSheets: 1 });
+  const D0 = await bandD(sc, x, { glideSheets: 1 });
   // (a page opened with the cap: the copies' chains made for it)
   await open(sc, 'all', 2);
-  let Dp, sheets;
-  try { await ev('__cmwSteps({ sheetsMax: 2 }); 1'); Dp = await bandD(sc, x, { glideSheets: 0 }); sheets = await ev('JSON.stringify(__cmwSteps().glide.sheetKs)'); } finally { await ev('__cmwSteps({ sheetsMax: 0 }); 1'); }
-  const g = { sheets, principal: 0, missing: 0, beyondAll: 0, added: 0, leftOut: 0 };
+  let Dp, Ds, sheets;
+  try {
+    await ev('__cmwSteps({ sheetsMax: 2 }); 1');
+    Dp = await bandD(sc, x, { glideSheets: 0 }); sheets = await ev('JSON.stringify(__cmwSteps().glide.sheetKs)');
+    await ev('GLR.setSecAll(true), 1');
+    try { Ds = await bandD(sc, x, {}); } finally { await ev('GLR.setSecAll(null), 1'); }
+  } finally { await ev('__cmwSteps({ sheetsMax: 0 }); 1'); }
+  const g = { sheets, any: 0, apart: 0, added: 0, ex: [] };
   for (let i = 0; i < Dp.length; i++) {
-    if (D0[i] > D_ON) { g.principal++; if (Dp[i] <= D_TOL) g.missing++; }
-    if (Dp[i] > D_ON) { if (Dall[i] <= D_TOL) g.beyondAll++; if (D0[i] <= D_TOL) g.added++; }
-    if (Dall[i] > D_ON && Dp[i] <= D_TOL) g.leftOut++;
+    if (Math.max(Dp[i], Ds[i]) <= D_ON) continue;
+    g.any++;
+    if (Math.abs(Dp[i] - Ds[i]) > D_TOL) { g.apart++; if (g.ex.length < 4) g.ex.push([i, Dp[i], Ds[i]]); }
+    if (Dp[i] > D_ON && D0[i] <= D_TOL) g.added++;
   }
   info[name] = g;
   ok(`${name}: the copies drawn are sheets 0 and 1`, sheets === '[[0],[1]]', sheets);
-  ok(`${name}: the principal copy's band whole, none beyond every copy's`, g.principal > 0 && g.missing === 0 && g.beyondAll === 0, g);
-  ok(`${name}: sheet 1's members drawn (at least ${PART_MIN} px past the principal copy's), sheet 2's not (at least ${PART_MIN} px of every copy's left out)`, g.added >= PART_MIN && g.leftOut >= PART_MIN, g);
+  ok(`${name}: the band unshared, as with every draw's st.secAll true, and the other copies' members' bands drawn (at least ${PART_MIN} px past the principal copy's)`, g.apart <= PART_MAX * g.any && g.added >= PART_MIN, g);
 }
 {
   // the fill: ∛z then sin Inside T 2 at x 1.5, bare, against the copy's regions (T 0's)
