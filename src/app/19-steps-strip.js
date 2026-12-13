@@ -14,26 +14,36 @@
   // the copy's own offset of step b plus SV_STRIP_TURN times the lip's side)
   let svStripOwn = null;
   const SV_STRIP_TURN = -1;
-  // the lips (1, -1: uStripSide) whose strips a sheet's meshes take: both for the chain as it is; for a copy only a lip
-  // whose other side is the chain as it is, the copy's side of the principal sheet's seam. A copy's other lips border
-  // copies, under the principal sheet, which is drawn last: where it leaves a pixel (its cells too coarse past clipWin,
-  // #2907) a strip there would show a copy in front of it. SV.strip 2 (a test hook's): every lip of every sheet
-  // (kept for the steps, built forms, chain and b it was found for: a sheet's draws ask it several times a frame)
+  // the lips (1, -1: uStripSide) whose strips a sheet's meshes take: both for the chain as it is and for a copy that
+  // differs from it in step b alone. A copy's lip whose other side is the chain as it is, the copy's side of the principal
+  // sheet's seam, is stripped whole; its other lips border copies and are stripped within SV_STRIP_BAND_PX of the lip's image
+  // (svStripBand). SV.strip 2 (a test hook's): every lip of every sheet, whole (kept for the steps, built forms, chain and b
+  // it was found for: a sheet's draws ask it several times a frame)
   let svStripMemo = null;
-  function svStripSides(b) {
+  function svStripLips(b) {
     const m = svStripMemo;
-    if (m && m.steps === S.steps && m.built === built && m.own === svStripOwn && m.b === b && m.strip === SV.strip) return m.sides;
-    let sides = [1, -1];
+    if (m && m.steps === S.steps && m.built === built && m.own === svStripOwn && m.b === b && m.strip === SV.strip) return m;
+    let sides = [1, -1], chain = sides;
     if (svStripOwn && SV.strip !== 2) {
       const k = (st) => (st && st.params && st.params.k) || 0, j = b - 1;
-      if (S.steps.some((st, i) => i !== j && k(st) !== k(svStripOwn[i]))) sides = [];
+      if (S.steps.some((st, i) => i !== j && k(st) !== k(svStripOwn[i]))) sides = chain = [];
       else {
         const e = Funcs.sheetSteps(S.steps, built).find((x) => x.k === b), n = e ? e.n : 0, d = k(S.steps[j]) - k(svStripOwn[j]);
-        sides = sides.filter((s) => { const o = d + s * SV_STRIP_TURN; return n > 0 ? ((o % n) + n) % n === 0 : o === 0; });
+        chain = sides.filter((s) => { const o = d + s * SV_STRIP_TURN; return n > 0 ? ((o % n) + n) % n === 0 : o === 0; });
       }
     }
-    svStripMemo = { steps: S.steps, built, own: svStripOwn, b, strip: SV.strip, sides };
-    return sides;
+    return (svStripMemo = { steps: S.steps, built, own: svStripOwn, b, strip: SV.strip, sides, chain });
+  }
+  const svStripSides = (b) => svStripLips(b).sides;
+  // a lip's strip is kept only within this many device px of the lip's image (0: whole, 16 px either side) where the lip
+  // borders another copy, not the chain as it is: the meshes' chords leave a sliver there, up to about 4 px wide where their cells
+  // are coarse (the sheet behind shows through), and the principal sheet, which is drawn last and covers it, leaves holes in a
+  // coarse frame (its cells too coarse past clipWin, #2907), whose pixels a strip across its whole width would fill with the
+  // copy's colour in front of the sheets that belong there. Twice the width the slivers need
+  const SV_STRIP_BAND_PX = 8;
+  function svStripBand(b, side) {
+    const m = svStripLips(b);
+    return !svStripOwn || SV.strip === 2 || m.chain.includes(side) ? 0 : SV_STRIP_BAND_PX;
   }
   // whether a sheet's carried meshes on map, to plane b, have strips: svCarryRegions then leaves the last of the meshes'
   // shared depth to them (svCarryStrip's depth, carryDraw's)
@@ -49,13 +59,12 @@
     const depth = tail ? 'mid' : 'last';
     const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
     const sides = svStripSides(b);
-    const drew = sides.length ? GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, sides, aa: !svStripOwn, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
+    const drew = sides.length ? GLR.carryStrip({ map, band: (side) => svStripBand(b, side), view: pane.view, dpr: pane.dpr, carry, key, depth, sides, aa: !svStripOwn, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
     if (tail || !drew) GLR.carryDepthEnd();
   }
   // The seam by cover (#2916): the chain as it is is drawn last, over the copies, so its strips blend each pixel across a
   // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa). Its meshes leave the strips the
-  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT), and so do a copy's, on the lip it shares with
-  // the chain as it is: past the lip's chord a mesh reads its source point off, and the layers composite that fragment
+  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT), and so do a copy's, on each lip it strips: past the lip's chord a mesh reads its source point off, and the layers composite that fragment
   // (a wrong colour) in front of the strip's. A copy's strips draw its side whole, so that the blend over it is the exact
   // pass's. -> the meshes' lip for map to plane b, or null
   const SV_STRIP_YIELD_PX = 1;

@@ -98,19 +98,19 @@ void main() {
     }
     float res = length(mapPoint(z) - w);
     if (!(ok && res <= 0.5 * pxw)) discard;
-    // (|uStripSide| 2: the fragment's cover of its pixel, by the signed distance of the pixel's centre to the lip's image in px:
-    // inside, |f'(z)| times z's distance from the lip, the ray put STRIP_OFF to this side; past it, where z stays on the
-    // lip, the residual)
-    if (abs(uStripSide) > 1.5) {
-      float al = dot(z, ray), ac = (ray.x * z.y - ray.y * z.x) * side;
-      float d = ac > 1.5 * STRIP_OFF * al ? sqrt(dd) * (ac - STRIP_OFF * al) / pxw : -res / pxw;
-      stripCov = clamp(0.5 + d, 0.0, 1.0);
-    }
+    // (d: the signed distance of the pixel's centre to the lip's image in px: inside, |f'(z)| times z's distance from the lip, the
+    // ray put STRIP_OFF to this side; past it, where z stays on the lip, the residual. |uStripSide| 2: the fragment's cover of its
+    // pixel is 0.5 + d)
+    float al = dot(z, ray), ac = (ray.x * z.y - ray.y * z.x) * side;
+    float d = ac > 1.5 * STRIP_OFF * al ? sqrt(dd) * (ac - STRIP_OFF * al) / pxw : -res / pxw;
+    if (abs(uStripSide) > 1.5) stripCov = clamp(0.5 + d, 0.0, 1.0);
+    // (uStripBand, device px: the fragment is kept only within this distance of the lip's image, on either side; 0 keeps the quad)
+    if (uStripBand > 0.0 && abs(d) > uStripBand) discard;
     sa = z;
   }`;
     const col = 'chainRange(sa, uGs, uGt)), 1.0);';
     if (!fs.includes('vec2 sa = vP;') || fs.split(col).length !== 2) throw new Error('CARRY_STRIP_FS: CARRY_FS reads its source point or writes its colour otherwise');
-    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_AT('sa'), '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
+    return 'uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uPx; uniform float uStripTh; uniform float uStripSide; uniform float uStripBand;\n' + fs.replace(LIP_YIELD_DECL, '').replace(LIP_YIELD_AT('sa'), '').replace('vec2 sa = vP;', solve).replace(col, 'chainRange(sa, uGs, uGt)), stripCov);');
   };
   // ---------------- the carried meshes' yield to their strips (#2916; CARRY_FS's hook) ----------------
   // Where a sheet's strips draw a lip (svStripLip), the sheet's meshes leave the strips the pixels within uLipYield.w device

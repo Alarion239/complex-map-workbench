@@ -4,7 +4,7 @@
 // inverse pass) at the same u, in the view as it opens and ZOOM times about the cut's image (the logarithm on a desk's pane and a
 // phone's, the others on the desk's):
 // a speck is a pixel more than SPECK_LEVELS off the exact frame in some channel where the exact frame is smooth about it (its
-// 3 x 3 varies by under SMOOTH_LEVELS in each channel). The logarithm's frame has none, and so have the other two scenes.
+// 3 x 3 varies by under SMOOTH_LEVELS in each channel). The logarithm's frame has none, and so have the other two scenes, and z^(1/3) and z^(1/4), whose copies' lips border other copies, at the u named below.
 // The meshes of a sheet's copy draw a pixel along the lip it shares with the chain as it is with a wrong colour (its source
 // point is read past the lip's chord) in front of the strip's right one, which the layers composite at the opacity; the copy's
 // meshes leave those pixels to the strip, as the chain's own do (svStripLip).
@@ -30,12 +30,11 @@ const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MI
 // across the cut's ray, lies in front of the strip's pixel unless the yield takes its lip from the triangle's side, not from that
 // point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U holds the one GLIDE_U does not cover)
 const TIE_U = [0.37];
-// (z^(1/4) at the desk's zoom: its copies' unstripped lips border other copies, where the meshes keep their pixels, and the specks
-// its frame has are not the strips' (#3555's): about 330 at u 0.7 and 410 at u 0.8 on lavapipe, bounded by 1.1 times that so that
-// another renderer's count does not fail it, and lowered to 0 when #3555 lands. A yield that took the unstripped lip too raises
-// them to about 560 and 730)
-const ROOT4 = { name: 'z^(1/4)', state: { steps: [{ type: 'root', params: { n: 4, cut: 180 }, on: true }] }, cut: 180 };
-const ROOT4_MAX = { 0.7: 365, 0.8: 451 };
+// (the roots at the desk's zoom, the sheets of a root past the second: a copy's lip that borders another copy is stripped within
+// SV_STRIP_BAND_PX of the lip's image, where the meshes' chords leave a sliver the sheet behind shows through, 2 to 4 px wide for
+// z^(1/4) at u 0.7 and 0.8, and 18 specks for z^(1/3) at u 0.8, which no strip there fills)
+const ROOT = (n) => ({ name: `z^(1/${n})`, state: { steps: [{ type: 'root', params: { n, cut: 180 }, on: true }] }, cut: 180 });
+const ROOT_VIEWS = [[ROOT(4), 0.7], [ROOT(4), 0.8], [ROOT(3), 0.8]];
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
 // half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
@@ -176,11 +175,11 @@ for (const u of TIE_U) {
   info[tag] = r;
   ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
 }
-for (const [u, max] of Object.entries(ROOT4_MAX)) {
+for (const [c, u] of ROOT_VIEWS) {
   await view(1440, 900, false, false);
-  const tag = `${ROOT4.name} ×1 (desk), u = ${u}`, r = await count(ROOT4, tag, 1, 1, +u);
+  const tag = `${c.name} ×1 (desk), u = ${u}`, r = await count(c, tag, 1, 1, u);
   info[tag] = { n: r.n, path: r.path, at: r.at.slice(0, 3) };
-  ok(`${tag}: the carried meshes' frame has at most ${max} specks (the base's, #3555's, which the meshes at the unstripped lips between copies leave; lower to 0 when it lands)`, r.path === 'mesh' && r.n <= max, r);
+  ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
 }
 {
   await view(1440, 900, false, false);
