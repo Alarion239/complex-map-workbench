@@ -18,6 +18,7 @@ const path = require('path');
 const { launch, sleep } = require('./cdp');
 const { SCENES, sceneState, wState, MESH_SHAPES, mobiusHalfplanePole } = require('./scenes');
 const SV = require('../../../ci/steps_scenes');
+const { isSoftwareGL } = require('../../lib/software_gl');
 // (the runner's parts: options.js, its options; ctx.js, its state as its modules read it; report.js, the statistics and
 // the results; page.js, the page and the inputs measured; meta.js, the run's meta; units_pointer.js and units_phone.js,
 // two families of units)
@@ -582,10 +583,11 @@ function svAttrFrames(drawn, prev, snaps) {
   });
   return out;
 }
-// whether a software renderer (SwiftShader, llvmpipe and lavapipe, WARP) draws the page: the steps view's GPU units are skipped
-// there, said in the details, unless CMW_SV_SOFT=1
+// whether a software renderer (test/lib/software_gl.js: SwiftShader, llvmpipe and lavapipe, WARP, ...) draws the page, by its
+// renderer and vendor: the steps view's GPU units are skipped there, said in the details, unless CMW_SV_SOFT=1
 async function svSoftGL() {
-  return /swiftshader|llvmpipe|software|basic render|warp/i.test(String(await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()`)));
+  const [renderer, vendor] = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? [g.getParameter(e.UNMASKED_RENDERER_WEBGL), g.getParameter(e.UNMASKED_VENDOR_WEBGL)] : ['', '']; })()`) || ['', ''];
+  return isSoftwareGL(String(renderer), String(vendor));
 }
 async function svInteractUnit(scene) {
   const soft = await svSoftGL();

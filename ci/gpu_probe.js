@@ -13,8 +13,7 @@
 const os = require('os');
 const fs = require('fs');
 const { summary, esc } = require('./lib');
-
-const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render|warp|microsoft basic|software/i;
+const { isSoftwareGL } = require('../test/lib/software_gl');
 
 async function probe() {
   // (cdp.js reads CMW_ANGLE when it is loaded: a fresh copy for each probe)
@@ -66,7 +65,7 @@ function windowsPower() {
     info = await probe();
     if (info.webgl2 && process.env.GITHUB_ENV) fs.appendFileSync(process.env.GITHUB_ENV, 'CMW_ANGLE=swiftshader\n');
   }
-  const software = !info.webgl2 || SOFTWARE.test(`${info.renderer} ${info.vendor}`);
+  const software = !info.webgl2 || isSoftwareGL(info.renderer, info.vendor);
   const machine = `${os.platform()} ${os.arch()} · ${(os.cpus()[0] || {}).model} · ${os.cpus().length} cores`;
   // an Intel build on Apple silicon (the x64 runner package, whose setup-node fetches an x64 Node): translated by
   // Rosetta, Chrome included, so timings are not the machine's (ci/RUNNERS.md, "Replacing an x64 runner with the arm64
