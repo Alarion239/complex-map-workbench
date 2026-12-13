@@ -1,10 +1,11 @@
 // A seed step's pole search finds every pole the glide's finished tracks have (#3437). The chain [Joukowski, Cayley, z^5 - 2z + 1]
 // (the Cayley step's poles at 0.414i and -2.414i; the glide into plane 3 keeps them, of order 5 at every t but 0), colour from z,
-// Everywhere, the Plane, at a desk's 1200 x 800, plane 3's tracks made whole. At each scale of the source view (s 22.5, x1/4; 45, x1/2;
-// 90, x1; and 11.25, x1/8, and 5.625, x1/16, where the poles 2.83 apart are under a cell of the search's grid, #3492) and at each seed
-// step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end, has a point within rs / 4
-// of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428). A pole missed is the key of a frame lacking it
-// until the tracks are made.
+// Everywhere, the Plane, at a desk's 1200 x 800, plane 3's tracks made whole. At each scale of the source view (s 22.5, x1/4; 45,
+// x1/2; 90, x1; and, where the poles 2.83 apart are under a cell of the search's grid, 11.25, x1/8; 5.625, x1/16; 2.8125, x1/32,
+// #3492) and at each seed step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end, has
+// a point within rs / 4 of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428), as many points as the
+// tracks have poles, and no point that is not within rs / 4 of a pole of the tracks; made twice at a step it gives the same points.
+// A pole missed is the key of a frame lacking it until the tracks are made.
 // (and a cold scrub's wait, which keys by that search alone until the tracks are whole)
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -14,7 +15,7 @@ const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js')
 const STEPS = [{ type: 'joukowski', params: {}, on: true }, K.MOB, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
 const SCALES = [{ tag: 'x1/4', s: 22.5 }, { tag: 'x1/2', s: 45 }, { tag: 'x1', s: 90 }];
 const SEEDS = [0, 8, 16, 24, 32, 40, 48, 56, 64];
-const SEED_SCALES = SCALES.concat([{ tag: 'x1/8', s: 11.25 }, { tag: 'x1/16', s: 5.625 }]);   // (the scrub below keeps SCALES)
+const SEED_SCALES = SCALES.concat([{ tag: 'x1/8', s: 11.25 }, { tag: 'x1/16', s: 5.625 }, { tag: 'x1/32', s: 2.8125 }]);   // (the scrub below keeps SCALES)
 for (const sc of SEED_SCALES) {
   await K.openChain({ ns: 'seed' + Date.now(), steps: STEPS, shapes: [], srcView: { cx: 0, cy: 0, s: sc.s }, w: 1200, h: 800, mobile: false, max: 60000, until: "typeof __cmwSteps === 'function' && __cmwSteps().on" });
   await ev(`__cmwSteps({ T: 0, scope: 'all' }); __cmwSteps({ surf: 'plane' }); 1`);
@@ -22,13 +23,18 @@ for (const sc of SEED_SCALES) {
   for (const j of SEEDS) {
     const r = await ev(`(() => { const t = performance.now(), r = __cmwSvSeed(3, ${j}); r.ms = performance.now() - t; return r; })()`, 300000);
     const tol = r.rs / 4, near = (p, L) => L.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol);
-    rows.push({ j, ms: r.ms, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))) });
+    rows.push({ j, ms: r.ms, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))),
+      spurious: r.seed.filter((p) => !near(p, r.tracks)).map((p) => p.map((v) => +v.toFixed(3))), key: JSON.stringify(r.seed) });
   }
+  // (the same step's search again: its points are the same, in the same order)
+  const again = await ev(`__cmwSvSeed(3, 16)`, 300000), once = rows.find((r) => r.j === 16);
   // (the search's time at each seed step in the page, in ms, the first call cold: info, not a row)
   info[sc.tag] = { rows: rows.filter((r) => r.missed.length), ms: rows.map((r) => Math.round(r.ms)) };
   ok(`${sc.tag}: the tracks have both poles at every seed step`, rows.every((r) => r.tracks === 2), rows.map((r) => r.tracks));
   ok(`${sc.tag}: the search at each seed step (j ${SEEDS.join(', ')}) has a point within rs / 4 of each pole of the tracks`, rows.every((r) => !r.missed.length), info[sc.tag].rows);
   ok(`${sc.tag}: the search at each seed step has no pole twice: as many points as the tracks have poles`, rows.every((r) => r.seed === r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
+  ok(`${sc.tag}: every point of the search at each seed step is within rs / 4 of a pole of the tracks`, rows.every((r) => !r.spurious.length), rows.filter((r) => r.spurious.length).map((r) => [r.j, r.spurious]));
+  ok(`${sc.tag}: the search at seed step 16 made twice gives the same points`, JSON.stringify(again.seed) === once.key, [once.key, JSON.stringify(again.seed)]);
 }
 // A scrub that waits for plane 3's pole tracks (the thread held at 2.741 on a fresh page at plane 2, the frames that hold the
 // glide make the tracks): its key has a point for each pole the finished tracks have at every frame of the wait from the first
