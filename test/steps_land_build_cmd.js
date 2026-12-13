@@ -89,7 +89,7 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
 {
   const unrefined = calls1[0][1];
   await stopAt();
-  const ended0 = (await build()).ended;
+  const ended0 = (await build()).ended, swapped0 = (await build()).swapped;
   // (inside the build: its first step taken, not swapped)
   await settled({ max: WAIT_MS, panes: false, until: '__cmwLandRf().build.steps.length > 0 || !!__cmwLandRf().build.t1' });
   const inside = !(await build()).t1;
@@ -103,9 +103,10 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
   await mouse('mouseReleased', cx + 36, cy, { button: 'left', buttons: 0, clickCount: 1 });
   const after = await ev(`__lbd.calls.slice(${n0})`), first = after[0] || null;
   const latency = first ? first[0] + first[1] - tIn : null;
-  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1 && !__cmwSteps().moving` });
+  // (refined once the camera is at rest again: the thread stays parked at U, so __cmwSteps().moving is true throughout)
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && __cmwLandRf().build.swapped > ${swapped0}` });
   const bo = await build(), hOrbit = await ev(HASH);
-  info.orbit = { inside, ended: bo.ended - ended0, latency, unrefined, bound: ORBIT_FRAMES * unrefined, swapped: !!bo.t1 };
+  info.orbit = { inside, ended: bo.ended - ended0, latency, unrefined, bound: ORBIT_FRAMES * unrefined, swapped: bo.swapped - swapped0 };
   ok('an orbit inside the build ends it (control)', inside && bo.ended > ended0, info.orbit);
   ok(`the orbit's first frame ends within ${ORBIT_FRAMES} unrefined frames' time of its input`, latency != null && latency <= ORBIT_FRAMES * unrefined, info.orbit);
   // (a build begun afresh at the camera the orbit left)
@@ -113,7 +114,7 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
   await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
   const hFresh = await ev(HASH);
   info.orbit.hashes = { afterOrbit: hOrbit, fresh: hFresh };
-  ok('once still after the orbit, the refined frame has the pixels of a build begun afresh at that camera', bo.swapped !== false && hOrbit === hFresh, info.orbit);
+  ok('once still after the orbit, the refined frame has the pixels of a build begun afresh at that camera', info.orbit.swapped > 0 && hOrbit === hFresh, info.orbit);
 }
 // ---- a zoom inside the build
 {
