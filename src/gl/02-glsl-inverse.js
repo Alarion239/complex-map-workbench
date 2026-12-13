@@ -45,10 +45,13 @@ bool ixKeyTie(float D1, float D2) { return D1 == D2 || abs(D1 - D2) <= ixTieBand
 bool ixTied(float D1, vec2 z1, float D2, vec2 z2) { return ixKeyTie(D1, D2) || (uIxTieW > IX_TIE_D && abs(D1 - D2) <= ixKeepBand(min(D1, D2)) && ixOrbit(z1, z2)); }
 // buffer entries i and j swap
 void ixSwap(int i, int j) {
-  float d = 0.0; vec2 z = vec2(0.0); float c = 0.0; highp uint col = 0u;
-  for (int k = 0; k < IX_B; k++) if (k == i) { d = bD[k]; z = bZ[k]; c = bC[k]; col = bCol[k]; }
-  for (int k = 0; k < IX_B; k++) if (k == j) { float d2 = bD[k]; vec2 z2 = bZ[k]; float c2 = bC[k]; highp uint col2 = bCol[k]; bD[k] = d; bZ[k] = z; bC[k] = c; bCol[k] = col; d = d2; z = z2; c = c2; col = col2; }
-  for (int k = 0; k < IX_B; k++) if (k == i) { bD[k] = d; bZ[k] = z; bC[k] = c; bCol[k] = col; }
+  float d = 0.0, q = 0.0, c = 0.0, g = 0.0; vec2 z = vec2(0.0); highp uint col = 0u;
+  for (int k = 0; k < IX_B; k++) if (k == i) { d = bD[k]; q = bQ[k]; z = bZ[k]; c = bC[k]; g = bG[k]; col = bCol[k]; }
+  for (int k = 0; k < IX_B; k++) if (k == j) {
+    float d2 = bD[k], q2 = bQ[k], c2 = bC[k], g2 = bG[k]; vec2 z2 = bZ[k]; highp uint col2 = bCol[k];
+    bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; d = d2; q = q2; z = z2; c = c2; g = g2; col = col2;
+  }
+  for (int k = 0; k < IX_B; k++) if (k == i) { bD[k] = d; bQ[k] = q; bZ[k] = z; bC[k] = c; bG[k] = g; bCol[k] = col; }
 }
 // The buffer front to back (Inverse.order), after the walk, which keeps it in key steps: the front of the entries still
 // to place is the tie rule's winner among those whose key is within the tie band of the smallest of them, so no entry's
