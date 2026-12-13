@@ -36,18 +36,26 @@
     }
     return (svStripMemo = { steps: S.steps, built, own: svStripOwn, b, strip: SV.strip, sides, chain });
   }
-  // whether the frame being drawn is not coarse: its fix-up is in and its preimage grids are drawn (svCarryRegions sets it
-  // before the frame's draws; a frame that draws no preimage grids, a scope other than Everywhere, is fine)
+  // whether the frame being drawn is not coarse: its fix-up is in and its preimage grids are drawn (each svCarryRegions call
+  // sets it before its draws; a call that draws no preimage grids, a scope other than Everywhere, is fine)
   let svStripFine = true;
-  // (the frame whose copies are counted, how many sheets' strips it asked of copies and how many of those lips, bordering copies, they
-  // drew: a test hook's)
-  let svStripSeen = null, svStripCopies = 0, svStripCopy = 0;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the frame whose copies are counted, how many sheets' strips it asked of copies, how many of those lips, bordering copies,
+  // they drew, and what the frame drew of preimage grids: the calls of svPreFor, whether every call drew all the grids it
+  // asked for, and svFixDone at the last (__cmwStripFrame)
+  let svStripSeen = null, svStripCopies = 0, svStripCopy = 0, svStripGrids = { calls: 0, full: true, fixed: false };
+  // TEST-HOOK
   // the preimage grids of a frame's sheet (svPreFor's, asked where the Everywhere scope's meshes are drawn: asked), and the gate set from the
   // state that leaves: the fix-up in and no grid asked of the idle job, as svReady waits for them, a frame that asks for none fine
   function svPreForStrip(pane, src, frame, asked) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; svStripGrids = { calls: 0, full: true, fixed: false }; }
+    // TEST-HOOK
     const pres = asked ? svPreFor(pane, src, frame) : [];
     svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone());
-    if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    svStripGrids.fixed = svFixDone();
+    // TEST-HOOK
     return pres;
   }
   function svStripSides(b) {
@@ -64,20 +72,25 @@
   // old mesh drawn inside its guard box is the last draw, whose scissored clear cannot end it, svCarryRegions' lay: the
   // depth ends here all the same). A frame whose strips' program still links ends the depth too
   function svCarryStrip(pane, map, b, key, carry, tail) {
+    // TEST-HOOK (dropped from the published page by build.py)
     if (svStripOwn) svStripCopies++;
+    // TEST-HOOK
     if (!svStripOn(map, b)) { if (tail) GLR.carryDepthEnd(); return; }
     const depth = tail ? 'mid' : 'last';
     const step = S.steps[b - 1], R = Math.hypot(pane.w, pane.h) / 2 / pane.view.s;
     const sides = svStripSides(b);
+    // TEST-HOOK (dropped from the published page by build.py)
     if (svStripOwn) svStripCopy += sides.length - svStripLips(b).chain.length;
+    // TEST-HOOK
     const drew = sides.length ? GLR.carryStrip({ map, view: pane.view, dpr: pane.dpr, carry, key, depth, sides, aa: !svStripOwn, th: svCut(step) * Math.PI / 180, r: [SV_STRIP_R[0] * R, SV_STRIP_R[1] * R], n: SV_STRIP_N, lim: SV_STRIP_LIM * Math.max(pane.pw, pane.ph) }) : false;
     if (tail || !drew) GLR.carryDepthEnd();
   }
   // The seam by cover (#2916): the chain as it is is drawn last, over the copies, so its strips blend each pixel across a
   // lip's image by their cover of it over the copy already there (GLR.carryStrip's aa). Its meshes leave the strips the
-  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT), and so do a copy's, on each lip it strips: past the lip's chord a mesh reads its source point off, and the layers composite that fragment
-  // (a wrong colour) in front of the strip's. A copy's strips draw its side whole, so that the blend over it is the exact
-  // pass's. -> the meshes' lip for map to plane b, or null
+  // pixels within SV_STRIP_YIELD_PX of the image (GLR's lip, LIP_YIELD_AT), and so do a copy's, on each lip it strips: past the
+  // lip's chord a mesh reads its source point off, and the layers composite that fragment (a wrong colour) in front of the
+  // strip's. A copy's strips draw its side whole, so that the blend over it is the exact pass's. -> the meshes' lip for map to
+  // plane b, or null
   const SV_STRIP_YIELD_PX = 1;
   function svStripLip(map, b) {
     if (!svStripOn(map, b)) return null;

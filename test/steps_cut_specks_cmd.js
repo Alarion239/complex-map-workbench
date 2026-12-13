@@ -34,7 +34,7 @@ const TIE_U = [0.37];
 // (svStripFine), where the meshes' chords leave a sliver the sheet behind shows through, 2 to 4 px wide for z^(1/4) at u 0.7 and
 // 0.8 and 18 specks for z^(1/3) at u 0.8 with no strip there. Read at ×1 on both views, and at ×4 and ×1/4 about the cut's image on the
 // desk's: the frame is the strips' (its gate open, copy lips drawn), and the pixels within ROOT_R CSS px of the image of w = 0 (a wedge along the lips that grows with the zoom: 80 px at ×4 and dpr 1, 145 at dpr 2), where the
-// sheets meet and the cells stretch (steps_cut_read's branch rows), are not counted: z^(1/4) at ×4 has some there, which are not the strips')
+// sheets meet and the cells stretch (steps_cut_read's branch rows), are not counted: z^(1/4) at ×4 has some there, which are not the strips'. At dpr 2 the ×1 frames keep 17, 81 and 10 specks, all within 15 CSS px of w = 0 and none beyond 100)
 const ROOT = (n) => ({ name: `z^(1/${n})`, state: { steps: [{ type: 'root', params: { n, cut: 180 }, on: true }] }, cut: 180 });
 const ROOT_R = 160;
 const ROOTS = [[ROOT(4), 0.7], [ROOT(4), 0.8], [ROOT(3), 0.8]];
@@ -116,6 +116,17 @@ const SPECKS = (skip) => `(() => {
   }
   return { n, at };
 })()`;
+// the pixels of the kept mesh frame more than SPECK_LEVELS off the kept exact frame, smooth about them or not, within box [x0, y0, x1, y1]
+// of the canvas: { n, max: the most levels off }
+const OFF = (box) => `(() => {
+  const cv = document.getElementById('canvasL'), W = cv.width, M = window.__heldPx.mesh, E = window.__heldPx.exact, B = ${JSON.stringify(box)};
+  let n = 0, max = 0;
+  for (let y = B[1]; y <= B[3]; y++) for (let x = B[0]; x <= B[2]; x++) {
+    const i = 4 * (y * W + x), d = Math.max(Math.abs(E[i] - M[i]), Math.abs(E[i + 1] - M[i + 1]), Math.abs(E[i + 2] - M[i + 2]));
+    if (d > ${SPECK_LEVELS}) { n++; max = Math.max(max, d); }
+  }
+  return { n, max };
+})()`;
 // the largest turn between two consecutive segments of a lip's image, in degrees, over the sheets the frame draws and both lips,
 // the segments the strips draw (finite and over a pixel's length 0, up to STRIP_LIM of the pane's larger side)
 const TURNS = (c, u) => `(() => {
@@ -146,7 +157,7 @@ const TURNS = (c, u) => `(() => {
   return { max: +max.toFixed(1), at, n };
 })()`;
 // the specks of scene c in view vp at zoom z (1 or ZOOM about the image of the cut's upper lip), strip: __cmwSteps's
-const count = async (c, tag, z, strip, u = GLIDE_U, branchR = 0) => {
+const count = async (c, tag, z, strip, u = GLIDE_U, branchR = 0, box = null) => {
   await open(c, 'specks');
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
@@ -165,7 +176,7 @@ const count = async (c, tag, z, strip, u = GLIDE_U, branchR = 0) => {
   // (the image of w = 0, where the roots' sheets meet: the pixels within branchR CSS px of it are left out of the count)
   const br = branchR ? await evJson(`JSON.stringify((() => { const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, p = __cmwW2S('L', 0, 0); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k, ${branchR} * k]; })())`) : null;
   const r = await evJson(`JSON.stringify(${SPECKS(br)})`), turn = await evJson(`JSON.stringify(${TURNS(c, u)})`);
-  return Object.assign({ path, turn, strips: await evJson('JSON.stringify(__cmwStripFrame())') }, r);
+  return Object.assign({ path, turn, strips: await evJson('JSON.stringify(__cmwStripFrame())'), off: box ? await evJson(`JSON.stringify(${OFF(box)})`) : null }, r);
 };
 for (const [vp, vw, vh, touch] of VIEWS) {
   await view(vw, vh, false, touch);
@@ -195,9 +206,24 @@ for (const [vp, vw, vh, touch] of VIEWS) {
     ok(`${tag}: the strips along the copies' lips that border copies are drawn (the frame is not coarse)`, r.strips.fine === true && r.strips.copyLips > 0, r.strips);
   }
 }
+// The logarithm's lens at the desk's ×1, u = 0.7 (the small lens whose right end is at LENS_BOX of the left canvas, dpr 1): the lips
+// of two copies meet there at a point, and the copies' meshes yield at those lips (their strips draw the lips whole) where the strip
+// draws nothing at the tip, so a few pixels show the sheet behind: a small chevron at the lens's right end, 1 px wide strokes about
+// 5 px long, up to 91 levels off. The window's pixels more than SPECK_LEVELS off are bounded at the count the frame without the
+// copies' strips has there (LENS_MAX, 100, some of them the lens's own ragged cross) and at the levels it reaches (LENS_LEVELS, 92):
+// the chevron is no larger than what the strips replace. Follow-up: #3596, the yield only where the strip draws
+const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 100, LENS_LEVELS = 92, LENS_MIN = 40;
+{
+  await view(1440, 900, false, false);
+  const c = SCENES[0], tag = `${c.name} ×1 (desk), u = 0.7, the lens`, r = await count(c, tag, 1, 1, 0.7, 0, LENS_BOX);
+  info[tag] = { n: r.n, path: r.path, strips: r.strips, off: r.off };
+  ok(`${tag}: the window at the lens's right end has pixels off the exact frame (the window is where the lens is)`, r.path === 'mesh' && r.off.n >= LENS_MIN, r.off);
+  ok(`${tag}: the pixels in that window more than ${SPECK_LEVELS} levels off the exact frame are at most ${LENS_MAX}, none more than ${LENS_LEVELS} levels off`, r.off.n <= LENS_MAX && r.off.max <= LENS_LEVELS, r.off);
+}
 // The glide: z^(1/4) parked at a run of u, each read at the first frame after the move and again once the frame is not coarse: in every
-// frame its strips are drawn (copyLips) exactly when the frame is not coarse (fine), so the lips change only in the frame that refines
-// anyway, and the run has both kinds of frame. Info: the frame's wait to settle with the strips and without (ms: llvmpipe's, a share
+// frame its strips are drawn (copyLips) exactly when the frame drew all the preimage grids it asked for with the fix-up in (drew:
+// read off the draws, not off the gate the strips test), so the lips change only in the frame that refines anyway, and the run
+// has both kinds of frame. Info: the frame's wait to settle with the strips and without (ms: llvmpipe's, a share
 // of it the meshes')
 {
   await view(1440, 900, false, false);
@@ -219,10 +245,10 @@ for (const [vp, vw, vh, touch] of VIEWS) {
   }
   info[`${c.name} glide frames (the strips' gate)`] = { seen, ms };
   // (a frame that asked no copy's strips, its copies' programs still linking, has none to draw)
-  const withCopies = seen.filter((r) => r.copies > 0);
-  ok(`${c.name}: in every frame of the glide the strips along the copies' lips that border copies are drawn exactly when the frame is not coarse`, withCopies.length > 0 && withCopies.every((r) => r.fine === (r.copyLips > 0)), seen);
-  ok(`${c.name}: the glide's frames with copies include the coarse and the fine`, withCopies.some((r) => !r.fine) && withCopies.some((r) => r.fine), seen);
-  ok(`${c.name}: the frame once it has settled at each u is not coarse and draws the copies' strips`, seen.filter((_, i) => i % 2 === 1).every((r) => r.fine && r.copies > 0 && r.copyLips > 0), seen);
+  const withCopies = seen.filter((r) => r.copies > 0), drew = (r) => r.grids && r.fixedAtDraw;
+  ok(`${c.name}: in every frame of the glide the strips along the copies' lips that border copies are drawn exactly when the frame drew all its preimage grids with the fix-up in`, withCopies.length > 0 && withCopies.every((r) => drew(r) === (r.copyLips > 0)), seen);
+  ok(`${c.name}: the glide's frames with copies include those that drew the grids and those that did not`, withCopies.some((r) => !drew(r)) && withCopies.some(drew), seen);
+  ok(`${c.name}: the frame once it has settled at each u drew all the grids and the copies' strips`, seen.filter((_, i) => i % 2 === 1).every((r) => drew(r) && r.copies > 0 && r.copyLips > 0), seen);
 }
 {
   await view(1440, 900, false, false);
