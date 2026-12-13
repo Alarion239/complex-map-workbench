@@ -173,6 +173,7 @@ const MAP = [
   ['tools/melodies/**', ui('sound')],
   ['tools/join_src.js', T0],
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
+  ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
   // the docs (a README beside the tests or the CI scripts too)
