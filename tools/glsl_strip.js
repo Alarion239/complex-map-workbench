@@ -71,8 +71,18 @@ function strip(src, opt) {
   }
   const by = new Map();
   for (const f of fns) (by.get(f.name) || by.set(f.name, []).get(f.name)).push(f);
+  // (a call a macro hides, `#define CX_EXP_UNDER (cxKeepOn ? cx_keepexp(z) : vec2(0.0))`: a function that uses the macro reaches what its body names)
+  const macros = new Map();
+  for (const m of code.matchAll(/^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)\n]*\))?((?:[^\n\\]|\\\n)*)/gm)) macros.set(m[1], [...m[2].matchAll(/\b[A-Za-z_]\w*\b/g)].map((x) => x[0]));
+  const expand = (name, vis = new Set()) => { if (vis.has(name)) return []; vis.add(name); return (macros.get(name) || []).flatMap((id) => [id, ...(macros.has(id) ? expand(id, vis) : [])]); };
   const seen = new Set(), todo = ['main'];
-  while (todo.length) { const n = todo.pop(); if (seen.has(n) || !by.has(n)) continue; seen.add(n); for (const f of by.get(n)) for (const m of f.body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) todo.push(m[1]); }
+  while (todo.length) {
+    const n = todo.pop(); if (seen.has(n) || !by.has(n)) continue; seen.add(n);
+    for (const f of by.get(n)) {
+      for (const m of f.body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) todo.push(m[1]);
+      for (const m of f.body.matchAll(/\b[A-Za-z_]\w*\b/g)) if (macros.has(m[0])) todo.push(...expand(m[0]));
+    }
+  }
   if (!seen.has('main')) return src;
   let out = src;
   if (o.unreached) {

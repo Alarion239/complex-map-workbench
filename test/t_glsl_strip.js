@@ -55,6 +55,20 @@ void main() { gl_FragColor = vec4(used(1.0), gated(1.0), 0.0, 1.0); }
     !/x \* 2\.0|x \* 3\.0/.test(out) && /rk == 1\) \{ s = x; \} else \{ s = 0\.0; \}/.test(out) && (out.match(/\{/g) || []).length === (out.match(/\}/g) || []).length, out);
 }
 {
+  // (a function that only a macro's body calls: the use of the macro reaches it, as the compiler's preprocessor would)
+  const src = `float hidden(float x) { return x * 2.0; }
+float deepHidden(float x) { return x * 3.0; }
+float dead(float x) { return x * 4.0; }
+#define VIA(x) (hidden(x) + 1.0)
+#define NEST(x) VIA(x) + deepHidden(x)
+float used(float x) { return NEST(x); }
+void main() { gl_FragColor = vec4(used(1.0)); }
+`;
+  const out = strip(src, {});
+  ok('strip: a function that a macro calls stays (through a macro of macros too), an unreached one goes',
+    /float hidden/.test(out) && /float deepHidden/.test(out) && !/float dead\(/.test(out), out);
+}
+{
   // (an unreached function right after an #ifdef, a reached one before its #endif: the cut leaves the #ifdef in its place)
   const src = `float used(float x) { return x; }
 #ifdef OPT
