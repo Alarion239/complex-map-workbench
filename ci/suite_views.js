@@ -486,6 +486,7 @@ const VIEWS = {
   // to port: words (the tour, the Try lines left and the chapters' retargeting)
   'example_cauchy_cmd.js': steps({ pin: true }),
   'steps_foot_note_order_cmd.js': steps({ pin: true }),
+  'steps_menu_guard_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
   'example_params_cmd.js': steps({ pin: true }),
   'example_try_events_cmd.js': steps({ pin: true }),
   'example_try_repeat_cmd.js': steps({ pin: true }),

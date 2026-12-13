@@ -362,11 +362,9 @@
     morph.T = morphLen();
     scheduleFix(); requestRender('R', lPaintsF() ? 'L' : null); save();
   }
+  const LP_MENU_MS = 500;
   function svStepMenu(anchor, k, lp) {
     if (!S.steps[k - 1]) return null;
-    const now = performance.now();
-    if (SV.menuT && now - SV.menuT < 500) return null;   // (a long press and the context menu it raises are one)
-    SV.menuT = now;
     const st = S.steps[k - 1], off = st.on === false;
     const raw = stepMenuItems(anchor, k, { full: true, thread: true });
     const by = (id) => raw.find((x) => x && x.id === id);
@@ -490,17 +488,19 @@
     });
     // (right-click, and the touch's long press: the phone's chips have no ⋯)
     let touch = null;
-    wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); svStepMenu(chip, k, touch && performance.now() - touch.t < 1500 ? touch : null); });
+    // (a long press raises its menu itself, and the browser's contextmenu for the same press, within LP_MENU_MS, is that menu: not a second one)
+    let lpMenuT = -Infinity;
+    wrap.addEventListener('contextmenu', (e) => { e.preventDefault(); if (performance.now() - lpMenuT < LP_MENU_MS) return; svStepMenu(chip, k, touch && performance.now() - touch.t < 1500 ? touch : null); });
     let lp = null;
     const lpOff = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
     wrap.addEventListener('pointerdown', (e) => {
-      lpOff();
+      lpOff(); lpMenuT = -Infinity;
       if (e.pointerType === 'touch') touch = { x: e.clientX, y: e.clientY, id: e.pointerId, t: performance.now() };
       if (e.pointerType !== 'touch' || e.target.closest('.sv-more')) return;
       lp = { x: e.clientX, y: e.clientY, id: e.pointerId, t: setTimeout(() => {
         const at = { x: lp.x, y: lp.y, id: lp.id };
         lp = null;
-        SV.noClickT = performance.now();
+        SV.noClickT = lpMenuT = performance.now();
         svStepMenu(chip, k, at);
       }, 450) };
     });

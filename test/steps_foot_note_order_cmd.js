@@ -5,7 +5,6 @@
 // A command file for a CDP daemon; prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const MENU_GUARD_MS = 500;   // (svStepMenu's: it raises no menu within this long of the last one)
 const STATE = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
 // the pop-up's children in order, by what they are
 const popOrder = () => ev(`(() => { const p = document.querySelector('.opts-pop'); if (!p) return null;
@@ -29,13 +28,10 @@ const run = async (w, h, phone, tag) => {
   ok(`${tag}: the Cauchy example exists`, ir > 0, ns);
   await ev(`__cmwExample(${ir})`); await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
   // (the regular part and a pole, z + 1/z: step 1 bypassed and step 2 turned on, through the chips' ⋯ menus)
-  let raisedAt = null;   // (the page's clock just after the last menu's right click was dispatched, at or after the guard's own stamp)
   for (const k of [1, 2]) {
     await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && !!document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')` });
-    // (the thread raises no menu within MENU_GUARD_MS of the last one, a long press and its context menu being one)
-    if (raisedAt != null) await settled({ max: 8000, panes: false, until: `performance.now() - ${raisedAt} >= ${MENU_GUARD_MS}` });
     // (a right click on the step's chip opens its ⋯ menu wherever the strip puts the ⋯ button: at 900 px it may not show it)
-    raisedAt = await ev(`(() => { const e = document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 })); return performance.now(); })()`);
+    await ev(`(() => { const e = document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip'), r = e.getBoundingClientRect(); e.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 2 })); return 1; })()`);
     await settled({ max: 8000, until: `[...document.querySelectorAll('.pop.menu [role=menuitem]')].some((x) => /Bypass this step|Turn this step back on/.test(x.textContent))` });
     await ev(`(() => { const m = [...document.querySelectorAll('.pop.menu [role=menuitem]')].find((x) => /Bypass this step|Turn this step back on/.test(x.textContent)); if (m) m.click(); return !!m; })()`);
     await settled({ max: 8000, until: `!document.querySelector('.pop.menu') && __cmwP().steps[${k - 1}].on === ${k === 2}` });
