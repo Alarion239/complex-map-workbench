@@ -1,7 +1,8 @@
-// A still carried Landscape frame's refined cells, split (carrySplitWant, #3146): once the frame is refined, a pass sorts
-// each refined grid's cells into those none of whose triangles the refined draw leaves out and the others, read back
-// fenced in a task of its own; a redraw of that refinement then draws the first with shared vertices, one instance a
-// cell, and the others one instance a triangle, as before. Two scenes on the Landscape, All at once, each frame held at
+// A still carried Landscape frame's refined cells, split (#3146): as the frame's refinement is built between frames, a
+// pass sorts each refined grid's cells into those none of whose triangles the refined draw leaves out and the others,
+// read back fenced in the build's steps (carryBuildStep, or carrySplitStep's tasks for a split made after); a frame of
+// that refinement then draws the first with shared vertices, one instance a cell, and the others one instance a
+// triangle, as before. Two scenes on the Landscape, All at once, each frame held at
 // u 0.5: z² then z + 0.5 with a disc, and √ then log (a cut and a branch point in view), whose split sends every other
 // cell down the per-triangle draw as well (GLR._lw.splitOdd: a refined cell is seldom cut, as the levels pass leaves a
 // cell unrefined where a base triangle is, so this frame draws both kinds in their order whatever its cells). Per scene:
@@ -14,8 +15,8 @@
 // - control: before it, the splits' GL objects (index patterns, vertex array, lists) are held, all of the context;
 // - after it, and the frame held at another place, none held is of the lost context (a split drawn with them would leave
 //   its cells out), and the pixels with the split are those without it;
-// and once, over both scenes: no read of the split waits for the GPU: every fence wait in the split's task has timeout
-// 0, and each read follows a wait that found its fence signalled.
+// and once, over both scenes: no read of the split waits for the GPU: every fence wait in the build's steps and the
+// split's tasks has timeout 0, and each read follows a wait that found its fence signalled.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
@@ -29,10 +30,11 @@ const SCENES = [
     steps: [{ on: true, type: 'root', params: { n: 2, cut: 180 } }, { on: true, type: 'log', params: { cut: 180, k: 0 } }], srcView: { cx: 0, cy: 0, s: 75 }, odd: true },
 ];
 await view(1200, 800, false, false);
-// (in the page: the fence waits and reads inside the split's task, and the indexed draws inside the refined draw)
+// (in the page: the fence waits and reads inside the build's steps and the split's tasks, and the indexed draws inside
+// the refined draw)
 const WATCH = `(() => { if (window.__lsp) return 1; const W = window.__lsp = { waits: [], reads: [], shared: 0 }, g = GLR.gl;
   let lastOk = false;
-  const inSplit = () => /carrySplitStep/.test(new Error().stack || '');
+  const inSplit = () => /carrySplitStep|carryBuildStep/.test(new Error().stack || '');
   const cw = g.clientWaitSync.bind(g), gb = g.getBufferSubData.bind(g), de = g.drawElementsInstanced.bind(g);
   g.clientWaitSync = (s, f, t) => { const r = cw(s, f, t); if (inSplit()) { W.waits.push(t); lastOk = r === g.ALREADY_SIGNALED || r === g.CONDITION_SATISFIED; } return r; };
   g.getBufferSubData = (...a) => { if (inSplit()) W.reads.push(lastOk ? 1 : 0); return gb(...a); };

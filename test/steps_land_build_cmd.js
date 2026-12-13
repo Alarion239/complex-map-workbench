@@ -1,0 +1,140 @@
+// A still carried Landscape frame's refinement is built between frames (src/gl/06-carry-build.js, #3146): in idle tasks
+// of at most K passes and R rows of vertex records each, while the frames drawn meanwhile draw what the stop drew, and
+// one redraw draws it once built. z² then z + 0.5 with a disc, Everywhere on the Landscape (s 52), the glide frame held at
+// U after a hold 0.05 before it (each stop below; __cmwLandRf().build, the build's record):
+// - control: the stop's build is made and swapped in, its refined frame differs from the stop's own;
+// - every frame drawn between the stop and the swap (a redraw forced after each, the thread set at U again) has the
+//   stop's own frame's pixels (FNV-1a over canvasL's RGBA), and none draws the carry's refinement;
+// - no step makes more than K passes or writes more than R rows, and a second stop at the same place makes the same
+//   steps; with requestIdleCallback gone (its timers' path) a third does too, and is swapped in;
+// - an orbit (a mouse drag across the pane) begun inside the build: control, the build ends; its first frame ends within
+//   ORBIT_FRAMES unrefined frames' time of the drag's first move (an unrefined frame, the stop's own, and the step queued
+//   before it, about an eighth of one); once still again the build is made again and its frame's pixels are those of a
+//   build begun afresh at the same camera;
+// - a zoom (the camera's distance by ZOOM, another scale) inside the build: control, the build ends; no frame from the
+//   zoom to the next swap draws the carry's refinement (nothing built for the old scale is drawn), and the swapped
+//   frame's pixels are those of a build begun afresh at the new distance.
+// In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
+// { pass, fails, info }.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const U = 0.5, ZOOM = 0.7, ORBIT_FRAMES = 1.5, WAIT_MS = 60000;
+await view(1200, 800, false, false);
+const ns = 'landbuild' + Date.now();
+await loadView('steps', ns, { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
+  steps: [{ on: true, type: 'pown', params: { n: 2 } }, { on: true, type: 'add', params: { c: '0.5' } }] });
+await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR && !!GLR.carryRfStats' });
+if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(up));
+await ev(`(__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }), __cmwSet('srcView', { cx: 0, cy: 0, s: 52 }), 1)`);
+const ready = await settled({ max: 120000, panes: false, until: '!!__cmwSteps().ready && __cmwSteps().ready.ready' });
+ok('the chain reads prepared on the Landscape (control)', ready.ok, await ev('JSON.stringify(__cmwSteps().ready)'));
+const HASH = `(() => { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h.toString(16).padStart(8, '0'); })()`;
+const QUIET = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending && !__cmwLandRf().pending';
+const frames2 = () => ev('new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(1))))');
+const mouse = (type, x, y, o = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y, button: 'none', pointerType: 'mouse' }, o));
+// (in the page: each drawLandscape call, [ms from t0 at its start, its ms (a 1-px readPixels before and after, so its GPU
+// work counts), 1 when it draws the carry's refinement])
+await ev(`(() => { if (window.__lbd) return 1; const R = window.__lbd = { t0: 0, calls: [] }, px = new Uint8Array(4), g = GLR.gl, f = GLR.drawLandscape;
+  const sync = () => { const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING), pb = g.getParameter(g.PIXEL_PACK_BUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); if (pb) g.bindBuffer(g.PIXEL_PACK_BUFFER, pb); };
+  GLR.drawLandscape = function () { sync(); const t = performance.now(); let out = null;
+    try { return (out = f.apply(this, arguments)); } finally { sync(); R.calls.push([t - R.t0, performance.now() - t, out && out.carriedRf && Object.keys(out.carriedRf).length ? 1 : 0]); } };
+  return 1; })()`);
+const build = () => ev('__cmwLandRf().build');
+const refinedAfter = (n) => `__lbd.calls.slice(${n}).some((c) => c[2])`;
+// a stop at U from U - 0.05, settled; the calls kept from the stop on
+const stopAt = async (x = U) => {
+  await ev(`__cmwSteps({ x: ${x - 0.05} }), 1`);
+  await settled({ max: WAIT_MS, panes: false, until: QUIET });
+  await ev(`(__lbd.calls = [], __lbd.t0 = performance.now(), __cmwSteps({ x: ${x} }), 1)`);
+  await settled({ max: WAIT_MS, panes: false, until: '__lbd.calls.length > 0' });
+};
+const stepsOk = (b) => !!b && b.steps.length > 0 && b.steps.every(([p, r]) => p <= b.K && r <= b.R);
+
+// ---- the frames between the stop and the swap
+await stopAt();
+await frames2();
+const h0 = await ev(HASH), made0 = (await build()).made;
+const between = [];
+for (let i = 0; i < 40; i++) {
+  if (await ev(refinedAfter(0))) break;
+  await ev(`__cmwSteps({ x: ${U} }), 1`);
+  await frames2();
+  if (await ev(refinedAfter(0))) break;
+  between.push(await ev(HASH));
+}
+await settled({ max: WAIT_MS, panes: false, until: QUIET });
+const b1 = await build(), calls1 = await ev('__lbd.calls'), hRef = await ev(HASH);
+info.between = { stop: h0, between, refined: hRef, calls: calls1, build: b1 };
+ok('the stop\'s build is made and swapped in, and its refined frame differs from the stop\'s own (control)', b1.made === made0 && !!b1.t1 && hRef !== h0, info.between);
+ok('every frame drawn between the stop and the swap has the stop\'s own pixels', between.length > 0 && between.every((h) => h === h0), info.between);
+ok('no frame between the stop and the swap draws the carry\'s refinement', calls1.slice(0, calls1.findIndex((c) => c[2])).every((c) => !c[2]) && calls1.some((c) => c[2]), calls1);
+ok(`no step makes more than K (${b1.K}) passes or writes more than R (${b1.R}) rows`, stepsOk(b1), b1.steps);
+// ---- the same steps again, and without requestIdleCallback
+await stopAt();
+await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
+const b2 = await build();
+info.again = b2.steps;
+ok('a second stop at the same place makes the same steps', stepsOk(b2) && JSON.stringify(b2.steps) === JSON.stringify(b1.steps), { first: b1.steps, second: b2.steps });
+await ev('(window.__rIC = window.requestIdleCallback, delete window.requestIdleCallback, window.requestIdleCallback = undefined, 1)');
+await stopAt();
+const noIdle = await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1 && ${refinedAfter(0)}` });
+const b3 = await build();
+await ev('(window.requestIdleCallback = window.__rIC, 1)');
+info.noIdle = { ok: noIdle.ok, steps: b3.steps };
+ok('with requestIdleCallback gone, the build is swapped in, in the same steps', noIdle.ok && JSON.stringify(b3.steps) === JSON.stringify(b1.steps), info.noIdle);
+
+// ---- an orbit inside the build
+{
+  const unrefined = calls1[0][1];
+  await stopAt();
+  const ended0 = (await build()).ended;
+  // (inside the build: its first step taken, not swapped)
+  await settled({ max: WAIT_MS, panes: false, until: '__cmwLandRf().build.steps.length > 0 || !!__cmwLandRf().build.t1' });
+  const inside = !(await build()).t1;
+  const [x0, y0, w, h] = await ev(`(() => { const o = document.getElementById('overlayL').getBoundingClientRect(); return [o.left, o.top, o.width, o.height]; })()`);
+  const cx = x0 + w / 2, cy = y0 + h / 2;
+  await mouse('mouseMoved', cx, cy);
+  await mouse('mousePressed', cx, cy, { button: 'left', buttons: 1, clickCount: 1 });
+  const n0 = (await ev('__lbd.calls.length')), tIn = await ev('performance.now() - __lbd.t0');
+  for (let i = 1; i <= 6; i++) { await mouse('mouseMoved', cx + 6 * i, cy, { button: 'left', buttons: 1 }); await frames2(); }
+  await frames2();
+  await mouse('mouseReleased', cx + 36, cy, { button: 'left', buttons: 0, clickCount: 1 });
+  const after = await ev(`__lbd.calls.slice(${n0})`), first = after[0] || null;
+  const latency = first ? first[0] + first[1] - tIn : null;
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1 && !__cmwSteps().moving` });
+  const bo = await build(), hOrbit = await ev(HASH);
+  info.orbit = { inside, ended: bo.ended - ended0, latency, unrefined, bound: ORBIT_FRAMES * unrefined, swapped: !!bo.t1 };
+  ok('an orbit inside the build ends it (control)', inside && bo.ended > ended0, info.orbit);
+  ok(`the orbit's first frame ends within ${ORBIT_FRAMES} unrefined frames' time of its input`, latency != null && latency <= ORBIT_FRAMES * unrefined, info.orbit);
+  // (a build begun afresh at the camera the orbit left)
+  await stopAt();
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
+  const hFresh = await ev(HASH);
+  info.orbit.hashes = { afterOrbit: hOrbit, fresh: hFresh };
+  ok('once still after the orbit, the refined frame has the pixels of a build begun afresh at that camera', bo.swapped !== false && hOrbit === hFresh, info.orbit);
+}
+// ---- a zoom inside the build
+{
+  await stopAt();
+  const ended0 = (await build()).ended, swapped0 = (await build()).swapped;
+  await settled({ max: WAIT_MS, panes: false, until: '__cmwLandRf().build.steps.length > 0 || !!__cmwLandRf().build.t1' });
+  const inside = !(await build()).t1, d = (await ev(`__cmwCam('L')`)).dist;
+  const n0 = await ev('__lbd.calls.length');
+  await ev(`__cmwCam('L', { dist: ${d} * ${ZOOM} }), 1`);
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && __cmwLandRf().build.swapped > ${swapped0}` });
+  const bz = await build(), calls = await ev(`__lbd.calls.slice(${n0})`), hZoom = await ev(HASH);
+  const k = calls.findIndex((c) => c[2]);
+  info.zoom = { inside, ended: bz.ended - ended0, calls, firstRefined: k };
+  ok('a zoom inside the build ends it (control)', inside && bz.ended > ended0, info.zoom);
+  ok('no frame from the zoom to the next swap draws the carry\'s refinement', k > 0 && calls.slice(0, k).every((c) => !c[2]), info.zoom);
+  await stopAt();
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
+  const hFresh = await ev(HASH);
+  info.zoom.hashes = { afterZoom: hZoom, fresh: hFresh };
+  ok('the swapped frame after the zoom has the pixels of a build begun afresh at the new distance', hZoom === hFresh, info.zoom);
+  await ev(`__cmwCam('L', { dist: ${d} }), 1`);
+}
+await ev('__cmwSteps({ go: 0, now: true }); 1');
+return { pass: fails.length === 0, fails, info };

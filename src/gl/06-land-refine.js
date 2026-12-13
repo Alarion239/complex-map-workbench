@@ -23,14 +23,15 @@
     if (!o) return;
     for (const k of ['lvTex', 'lstTex', 'rfTex', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
     if (o.nb) { rfFree(o.nb); o.nb = null; }
+    if (o.bd) { rfFree(o.bd); o.bd = null; }
     splitFree(o);
     if (o.rbBuf) { gl.deleteBuffer(o.rbBuf); o.rbBuf = null; }
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
   // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
-  // that time, the one asked for before dropped (a still carried frame's wait, carryStill: while the frame stands still
-  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over)
+  // that time, the one asked for before dropped (the redraw that draws a still carried frame's refinement once built,
+  // carryBuildSwap)
   function rfLater(ms = 180, exact = false) {
     frameRefining = true;
     if (typeof setTimeout !== 'function') return;
@@ -39,6 +40,12 @@
     if (rfTimer) clearTimeout(rfTimer);
     rfDue = due;
     rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
+  }
+  // the redraw asked for dropped (a still carried frame whose refinement is built between frames, carryBuildFrame: the
+  // build's end redraws)
+  function rfLaterDrop() {
+    if (rfTimer) clearTimeout(rfTimer);
+    rfTimer = 0;
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
@@ -490,7 +497,8 @@
   function landRelease() {
     for (const [n, l] of lands) if (n !== 64 && (l.lvTex || l.rbBuf)) { rfFree(l); freeScratch(l); }
     if (landS && (landS.lvTex || landS.rbBuf)) { rfFree(landS); freeScratch(landS); }
-    for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf)) rfFree(o);
+    carryBuildEnd();
+    for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf || o.bd)) rfFree(o);
   }
   function freeScratch(o) {
     for (const k of ['latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }

@@ -59,8 +59,9 @@ vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   // direction's level capped so its sub-cells stay over uMinPx px; level 0 for a cell either of whose base triangles the
   // draw leaves out (keptTri), or with a lattice point that is not finite: the base draw keeps its cells as they are, the
   // refined draw covers only cells it would draw whole, and the seams, the discs and the jump rule stand. uPass 2, the
-  // vertex records of one group (levels uL, list entries from uGE, uTot vertices, (2^Lx + 1)(2^Ly + 1) an entry, snapV):
-  // two texels a vertex, (place x, y, height, 1 + its x in 16ths of a cell, 0 when not finite) and (its normal, its y in
+  // vertex records of one group (levels uL, list entries from uGE, uTot vertices, (2^Lx + 1)(2^Ly + 1) an entry, snapV),
+  // from its texel uV0 on (a row's first: the build writes a group's rows over several steps, 06-carry-build.js): two
+  // texels a vertex, (place x, y, height, 1 + its x in 16ths of a cell, 0 when not finite) and (its normal, its y in
   // 16ths); the normal from central differences at its spacing (one-sided where a neighbour is not finite or off the
   // grid, as LAND_CARRY_NRM_VS: past a seamed patch's first or last column lies the cut's other bank), or a base
   // corner's next to a base cell (snapV's -1), from uT2, so the refined cells meet the base ones with the same shading.
@@ -70,7 +71,7 @@ vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   // (a constant one is unrolled)
   function carryRf() {
     return glsl`
-uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot;
+uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot; uniform int uV0;
 float carryLevels(vec3 lat[25]) {
   float dx = 0.0, dy = 0.0, dd = 0.0;
   for (int b = 0; b < 5; b++) for (int a = 1; a < 4; a++) {
@@ -98,7 +99,7 @@ void carryRefine() {
   if (uPass == 1) {
     q = gl_VertexID % Mq; j = gl_VertexID / Mq; n = 4 * 21;
   } else {
-    int v = gl_VertexID >> 1;
+    int v = (gl_VertexID + uV0) >> 1;
     part = gl_VertexID & 1;
     if (v >= uTot) return;
     ivec2 nn = ivec2(1 << uL.x, 1 << uL.y);
