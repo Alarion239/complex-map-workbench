@@ -28,6 +28,7 @@ const EXCLUDED = {
   'i18n_shots_cmd.js': 'a screenshot writer: the Russian interface, no verdict',
   'ux165_merge_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 merge, before and after (its "before" page was built for the pictures and deleted), no verdict',
   'ux165_plane_shots_cmd.js': 'a screenshot writer: v16.5 wave 1 plane, before (a build of a local snapshot) and after, no verdict',
+  'steps_sphere_carried_mac_cmd.js': 'the Mac row of the carried mesh\'s sheet copies on the Sphere (#3561): frame ms with the copies, without, and in a 1 px scissor, no verdict',
   // run elsewhere
   'sound_still_probe_cmd.js': 'runs inside sound_cmd.js (its failures prefixed "still probe: ")',
   'glsl_inverse_cmd.js': 'the GLSL jobs run this page (ci/glsl.js --only inverse), paired against the reference on each platform',
