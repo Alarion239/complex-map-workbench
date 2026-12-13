@@ -115,16 +115,17 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 - **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
   large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
   and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
-  glides, about 7 minutes on lavapipe (#3577). The inverse pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`)
-  also name `steps_glide_inverse`, and the series reversion's (`src/{reversion,revworker,glslrev}.js` and
-  `src/app/03-glide-rev*.js`) `steps_glide_rev`.
+  glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
+  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
 - **The suite map:** `ci/suite_reach.json` lists, for each part of the app and the GL (`src/app/NN-*.js`,
   `src/gl/NN-*.js`), the views suites that reach it: a function of that file ran in the suite, under V8's precise
-  coverage. A module's body, a split file's closure and a function spanning two files don't count. `ci/impact.js`
-  runs those suites by name for a change to the file. A file more than 60 suites reach, which includes every file the
-  page runs as it loads, is `broad` and gets its row's areas only, as does a file with no entry. `--print` says which.
+  coverage, beyond the functions a plain load of the page runs (`test/suite_reach_load_cmd.js`). A module's body, a
+  split file's closure and a function spanning two files don't count. `ci/impact.js` runs those suites by name for a
+  change to the file. A file only the load reaches is `load`, one more than 60 suites reach `broad`; each gets its
+  row's areas only, as does a file with no entry. `--print` says which.
   `node ci/suite_reach.js build` remakes the map (about 3 h on lavapipe; a failed suite writes no map), or in steps:
-  `prep`, `run --only <expr>` per part, `derive`. `node ci/suite_reach.js check` checks its files, suites and head.
+  `prep`, `run --only <expr>` per part (`--missing` for the suites with no coverage yet), `derive`. `node ci/suite_reach.js check` checks its files, suites and head.
   It is rebuilt once a wave, as a pull request.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
@@ -592,10 +593,7 @@ node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards,
 
 ## Locally
 
-The same scripts run on a developer machine (Chrome, Node 22, Python 3). An agent in a cloud session starts a long
-run (the unit tests, a shard, the gate) with its Bash tool's `run_in_background` and a long timeout: the harness
-tracks it and wakes the session when it ends. A run left detached (`setsid nohup … &`) is not tracked, and dies
-with the container if the session goes idle.
+The same scripts run on a developer machine (Chrome, Node 22, Python 3):
 
 ```sh
 node ci/gate.js                                    # the whole gate here, every step below that it needs (above)
