@@ -908,7 +908,8 @@
     // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0
     // for their full grid over COPY_FAINT_ALPHA; copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing
     // the channels of id k % 7 + 1 (bit 0 red, 1 green, 2 blue) where it is the nearest copy, so that a frame shows which
-    // copy covers each pixel and none of their colour (steps_land_copy_coarse_cmd) }
+    // copy covers each pixel and none of their colour (steps_land_copy_coarse_cmd); noSeamPatch: the seams draw no
+    // seamed patch (steps_land_seam_patch_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -1125,11 +1126,12 @@
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
         // copy's combo; with band (an angle, degrees), over seamBand's box about that ray from 0 alone, on a grid of
-        // SEAM_N points a side. A seam (seam: its cuts turned half a turn, so it is continuous where the sheets meet) has
-        // no pole or branch point patches: each sheet's patch reaches the cut on its side, and the seam leaves its box's
-        // cells inside the seamed patches' discs to them. Past the box it draws the far patches' cells about the cut's
-        // ray (seamCols), where the sheets' far patches tear. A sheet's copy keeps those cells, so its patches draw only
-        // in the holes they leave (the stencil), not over the whole disc, which costs far more. The principal surface is
+        // SEAM_N points a side. A seam (seam: its cuts turned half a turn, so it is continuous where the sheets meet)
+        // draws the seamed patches' columns about the cut alone (SEAM_PATCH_COLS): each sheet's patch reaches the cut on
+        // its side, the seam's closes the notch where their edges meet, and the seam leaves its box's cells inside the
+        // seamed patches' discs to them. Past the box it draws the far patches' cells about the cut's ray (seamCols),
+        // where the sheets' far patches tear. A sheet's copy keeps those cells, so its patches draw only in the holes
+        // they leave (the stencil), not over the whole disc, which costs far more. The principal surface is
         // drawn after them, and every pass of a copy a little behind its depth (COPY_OFF, further than the pole patches'
         // offset), so the principal surface is the one shown where a copy meets it or nearly coincides with it: under |F|
         // a root's other sheet has the principal's height, and early in a glide its copy lies in the principal surface's
@@ -1157,7 +1159,8 @@
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return null;
           const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
+          const ps = cp.seam && dbg.noSeamPatch ? [] : pp;
+          return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, ps, farPatches, mode, H, mu, aspect, part)) };
         };
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: as copyGrids'. A copy's heights and its
         // patches' are made once a frame, copyH, by the cull or the first pass that draws it, on the grid the copy is drawn
