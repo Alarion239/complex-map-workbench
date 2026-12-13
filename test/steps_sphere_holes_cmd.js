@@ -16,6 +16,11 @@
 //   without the copy under them, so the frame is not painter's; every pixel marked (GLR._holes.all, the copy left out
 //   wholly) is more than SHOWN_MIN pixels from painter's;
 // - with the axes and the globe's lines drawn (they write depth), the frame is painter's;
+// - the state given back on √ at u = 1/2: the mask called with a framebuffer bound and a state no frame holds (the
+//   viewport moved, the scissor on, the blend off, alpha-to-coverage and the sample coverage on, unit 3 active, a
+//   texture on unit 7: GLR._holes.probe) is taken and leaves each of them as painter's order from the same state does;
+// - a lost and restored context on √ at u = 1/2: the mask's target is made again in the new context, and the mask's
+//   frame is painter's;
 // - Inside regions (no copies on the globe) and the principal sheet alone (__cmwSteps({ glideSheets: 1 })): the mask is
 //   not taken, its reason 'list', and the frame is painter's;
 // - the globe inverse programs the copies are drawn by (their fragment stages as linked, a shaderSource wrapper added by
@@ -106,6 +111,20 @@ try {
     const all = info['desk, √, control: every pixel marked'] = await pair(sc, 0.5, { hook: { all: true } });
     ok(`desk, √, control: every pixel marked, the copy left out, is more than ${SHOWN_MIN} px from painter's frame`, !!all.diff && all.diff.n > SHOWN_MIN, all.diff);
     same('desk, √, axes and lines', await pair(sc, 0.5, { lines: true }));
+    await ev('GLR.globeHoles = true; GLR._holes = { drawn: 0, lost: 0, probe: {} }; 1'); await held(sc, 0.5);
+    const pr = info['desk, √, the state given back'] = await ev('GLR._holes && GLR._holes.probe');
+    await ev('GLR.globeHoles = false; GLR._holes = null; 1');
+    ok('desk, √: called with a framebuffer bound and a state no frame holds, the mask is taken and leaves the framebuffer, viewport, scissor, blend, alpha-to-coverage, sample coverage and units 7 and active as painter\'s order does',
+      !!pr && pr.took === true && pr.why === null && ['fb', 'view', 'sc', 'blend', 'a2c', 'cov', 'at', 'tex7'].every((k) => (pr.set || []).includes(k)) && Array.isArray(pr.moved) && pr.moved.length === 0, pr);
+    await ev('GLR.globeHoles = true; 1'); await held(sc, 0.5);
+    await ev('(window.__hlLose = GLR.gl.getExtension("WEBGL_lose_context"), __hlLose.loseContext(), 1)');
+    await settled({ max: 10000, only: true, until: '!GLR.ok' });
+    await ev('(__hlLose.restoreContext(), 1)');
+    await settled({ max: 120000, until: 'GLR.ok' });
+    await ev('GLR.globeHoles = false; 1');
+    const lc = await pair(sc, 0.5);
+    same('desk, √, after a lost and restored context', lc);
+    ok('desk, √, after a lost and restored context: the mask marks pixels', lc.counters.marked > 0, lc.counters);
     same('desk, √, Inside regions', await pair(sc, 0.5, { scope: 'in' }), 'list');
     await ev('__cmwSteps({ glideSheets: 1 }); 1');
     same('desk, √, the principal sheet alone', await pair(sc, 0.5), 'list');
