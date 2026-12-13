@@ -1094,8 +1094,8 @@
   // drawInverse's arguments (without the view) for one shape's inverse path p. alphaOf(shape): the opacity of its fill; edgeOf(shape): {width, alpha, ...} draws its boundary alone (GLR.drawInverse's edge);
   // a shape of a later plane drawn as a fill is grown by pullGrow (half the band's width plus half a pixel), so the colour
   // reaches as far as the band's outer edge. secAll, read when the pass draws (a getter: a globe's arguments are made before its frame's
-  // copies): the whole plane's colour in a frame that draws every copy of a root's sectors, svSecAll; else each copy of a
-  // root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
+  // copies): the whole plane's colour and a shape's band in a frame that draws every copy of a root's sectors, svSecAll;
+  // else each copy of a root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
   // as the frame computes its copies): a warm draw outside a frame reads the last frame's, harmlessly (a uniform alone)
   const svInvArg = (pane, p, shape, carry, alphaOf, edgeOf, glide) => {
     return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, shape, dpr: pane.dpr, look: svCarryLook(alphaOf ? alphaOf(shape) : 1, shape, glide, carry.T),
