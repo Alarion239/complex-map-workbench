@@ -1366,9 +1366,11 @@
   // the parts of the gauge the Play gate waits on (svReady for the gate's motion M and glides G, peeked), null when no gate waits
   /** @type {any} */ (window).__cmwGateParts = () => (SV.gate ? svReady(SV.gate.M, true, SV.gate.G).parts : null);
   // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
-  // waits before it shows it, SV_GATE_HANG_MS
+  // waits before it shows it, SV_GATE_HANG_MS of the page's own running time
   /** @type {any} */ (window).__cmwGateToast = () => (svGateMessageUp() ? SV.gate.toast : null);
   /** @type {any} */ (window).__cmwGateHangMs = SV_GATE_HANG_MS;
+  // the most one poll of the wait adds to the page's running time the hang guard counts (SV_GATE_RAN_CAP_MS)
+  /** @type {any} */ (window).__cmwGateRanCapMs = SV_GATE_RAN_CAP_MS;
   // (on: true, the steps view being the app's one view, for the suites that wait on it)
   // (x moves the thread's position and nothing else: SV.i stays. A frame held between planes is drawn with the source view, S.srcView, and its
   // scale and rulers read it (leftView); to read the other labels against the picture freeze a glide with clock, as steps_glide_labels does)

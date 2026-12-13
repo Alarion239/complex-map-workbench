@@ -13,7 +13,11 @@
 // - at 1280, 1024 and 560 px, for each language, with the links held (the left plane draws its "Compiling…" note): Retry, Cancel and the
 //   close button are on one row (none alone on a row of its own), and the note is not drawn while the message is up (and is drawn
 //   again once the message has gone with the wait still on: closed by its ×, or replaced by another message);
-// - on a phone in portrait (360 and 412 px), with the links held: the message covers no key of the left plane.
+// - on a phone in portrait (360 and 412 px), with the links held: the message covers no key of the left plane;
+// - the wait's 10 s count the page's own running time (#3503): the page blocked for BLOCK_MS during a wait (a busy loop,
+//   as the driver's compile holds it in a GL call, #3558), the part released just after: no message, and the glide starts;
+//   a part held with no block: the message comes after 10 s; the page blocked, then a part held: the message comes no
+//   sooner than BLOCK_MS + 10 s less the most one late poll counts (__cmwGateRanCapMs) after the press, not as the block ends.
 // A command file for a CDP daemon:  <runner> test/svplay_gate_parts_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -200,6 +204,50 @@ for (const how of ['closed', 'replaced']) {
   ok(`${how}: the wait goes on (control)`, waiting === true, waiting);
   ok(`${how}: the "Compiling…" note is drawn again once the message has gone`, back === true, back);
   await ev('(__cmwSteps({ play: false }), 1)');
+}
+
+// 7. the wait's 10 s count the page's own running time (#3503). BLOCK_MS: a busy loop that holds the page's main thread, as a
+// driver's pipeline compile does inside the frame's GL→2D copy (#3558: 12–19 s on llvmpipe with a cold cache). The waits poll
+// without animation frames (settled's only); every message the page shows from the press on is recorded (__msgAt, ms after the press)
+{
+  await open(1440, 900, 'en', false);
+  const HANG = await ev('__cmwGateHangMs'), CAP = await ev('typeof __cmwGateRanCapMs === "number" ? __cmwGateRanCapMs : 0');
+  const BLOCK_MS = 12000, PRE_MS = 1000, RELEASE_MS = 500, SLACK_MS = 3000;
+  const WATCH = `(window.__msgAt = [], window.__t0 = performance.now(), window.__mo && window.__mo.disconnect(), window.__mo = new MutationObserver(() => { if (document.querySelector('${MSG}')) window.__msgAt.push(Math.round(performance.now() - window.__t0)); }), window.__mo.observe(document.getElementById('toastHost'), { childList: true }), 1)`;
+  const BLOCK = (ms, then) => `(setTimeout(() => { const t = performance.now(); while (performance.now() - t < ${ms}); ${then} }, ${PRE_MS}), 1)`;
+  const end = async () => { await ev('(__cmwSteps({ play: false }), 1)'); await esc(); await settled({ max: 5000, only: true, until: `!document.querySelector("${MSG}")` }); await ev('(__cmwSteps({ holdJobs: null }), __cmwSteps({ go: 0, now: true }), 1)'); await settled({ max: 10000, only: true, until: '!__cmwSteps().moving && __cmwSteps().ready.ready === true' }); };
+  // (a) blocked, the part released RELEASE_MS after the block: the wait ends with no message
+  await ev(`(__cmwSteps({ holdJobs: ['meshes'] }), 1)`);
+  await ev(WATCH);
+  await ev('(__cmwSteps({ play: true }), 1)');
+  await ev(BLOCK(BLOCK_MS, `setTimeout(() => __cmwSteps({ holdJobs: null }), ${RELEASE_MS});`));
+  const went = await settled({ max: PRE_MS + BLOCK_MS + HANG, only: true, until: '!__cmwSteps().gating' });
+  const a = await ev('({ msgAt: window.__msgAt.slice(), gating: __cmwSteps().gating, play: __cmwSteps().play, ms: Math.round(performance.now() - window.__t0) })');
+  info.ran_block = a;
+  ok('ran: the page blocked, the part released after it: the wait ends (control)', went.ok && a.ms >= PRE_MS + BLOCK_MS, a);
+  ok('ran: the page blocked, the part released after it: no message', a.msgAt.length === 0, a);
+  ok('ran: the page blocked, the part released after it: the play goes on', a.play !== null, a);
+  await end();
+  // (b) a part held, no block: the message after 10 s
+  await ev(`(__cmwSteps({ holdJobs: ['meshes'] }), 1)`);
+  await ev(WATCH);
+  await ev('(__cmwSteps({ play: true }), 1)');
+  await settled({ max: HANG + SLACK_MS, only: true, until: 'window.__msgAt.length > 0' });
+  const b = await ev('({ msgAt: window.__msgAt.slice() })');
+  info.ran_held = b;
+  ok('ran: a part held, no block: the message comes 10 s after the press', b.msgAt.length > 0 && b.msgAt[0] >= HANG && b.msgAt[0] <= HANG + SLACK_MS, { b, HANG });
+  await end();
+  // (c) blocked, the part held on: the message no sooner than BLOCK_MS + 10 s less one late poll's count, after the press
+  await ev(`(__cmwSteps({ holdJobs: ['meshes'] }), 1)`);
+  await ev(WATCH);
+  await ev('(__cmwSteps({ play: true }), 1)');
+  await ev(BLOCK(BLOCK_MS, ''));
+  await settled({ max: PRE_MS + BLOCK_MS + HANG + SLACK_MS, only: true, until: 'window.__msgAt.length > 0' });
+  const c = await ev('({ msgAt: window.__msgAt.slice() })');
+  info.ran_block_held = Object.assign(c, { HANG, CAP, BLOCK_MS });
+  ok('ran: the page blocked, the part held on: the message comes (control)', c.msgAt.length > 0, c);
+  ok('ran: the page blocked, the part held on: the message no sooner than the block and 10 s of the page\'s own time', c.msgAt.length > 0 && c.msgAt[0] >= BLOCK_MS + HANG - CAP, c);
+  await end();
 }
 
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
