@@ -42,6 +42,14 @@
   // (the frame whose copies are counted, how many sheets' strips it asked of copies and how many of those lips, bordering copies, they
   // drew: a test hook's)
   let svStripSeen = null, svStripCopies = 0, svStripCopy = 0;
+  // the preimage grids of a frame's sheet (svPreFor's, asked where the Everywhere scope's meshes are drawn: asked), and the gate set from the
+  // state that leaves: the fix-up in and no grid asked of the idle job, as svReady waits for them, a frame that asks for none fine
+  function svPreForStrip(pane, src, frame, asked) {
+    const pres = asked ? svPreFor(pane, src, frame) : [];
+    svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone());
+    if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; }
+    return pres;
+  }
   function svStripSides(b) {
     const m = svStripLips(b);
     return !svStripOwn || svStripFine || SV.strip === 2 ? m.sides : m.chain;
