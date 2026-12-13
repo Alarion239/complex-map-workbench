@@ -9,6 +9,8 @@
 // srcView s 240, the thread held at each x of the glide through f (t = x - 1):
 // - √z then sin: the sector's sides at ±90° are not along sin's real step, so the sector plan is granted (the defect's
 //   scene); w = sin(t q) / t on q = √z, its points q = (a + 2 pi k) / t and (pi - a + 2 pi k) / t, a = arcsin(t w);
+// - ∛z then sin: a side of the sector (180°) runs along sin's real step, the sector plan #3232 grants (#3312), drawn as the
+//   principal copy alone Inside and with SV.glideSheets 1 likewise;
 // - ∛z then exp and √z then exp, which stay as they were (the first a sector plan whose front was its own copy's; the
 //   second no sector plan, halfCover's): w = (e^(t q) - 1) / t + t, its points q = (L + 2 pi i k) / t, L = log(t (w - t) + 1).
 // A point counts with |k| <= K_MAX and q in the root's principal sector, |arg q| < pi / n. The truth is exact, and a
@@ -26,7 +28,8 @@
 // - control: √z then sin Inside at x 1.5 with GLR.setSecAll(true) (each copy as one of all) misses more than
 //   CONTROL_MISS of the pixels whose points are in the disc, so the rows above see the defect.
 // Red before the fix: √z then sin Inside at x 1.25, 1.5 and 1.75, about half the pixels with a point in the disc missed;
-// Everywhere with SV.glideSheets 1, half the pane the paper.
+// Everywhere with SV.glideSheets 1, half the pane the paper; ∛z then sin, with #3232's sector plan, Inside at x 1.5 and
+// 1.75 and with SV.glideSheets 1 (on a chain whose sector plan sectorSpec refuses, its rows are not the inverse pass's).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -41,6 +44,7 @@ const S = (type, params = {}) => ({ type, params, on: true });
 // [name, n, f, the disc on plane 2, the places held Inside, the place held Everywhere]
 const SCENES = [
   ['√z then sin', 2, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.25, 1.5, 1.75], 1.5],
+  ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.5, 1.75], 1.5],
   ['∛z then exp', 3, 'exp', { c: [1, 0.5], r: 0.4 }, [1.5], 1.5],
   ['√z then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.5], 1.5],
 ];

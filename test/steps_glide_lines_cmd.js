@@ -126,8 +126,9 @@ ok('a glide waiting at the gate: the glide polylines made while it waits are dra
   atGate.gating && atGate.kept > 0 && gated.drawn > 0, gated);
 // (a wait cancelled by another control: on z⁻² with a disc about 0, Everywhere, its frames drawn ahead (the
 // chain's cost known from a first glide), ▶ waits on plane 0 with its frames drawn ahead before the glide polylines
-// are made, so they choose none; the polylines are made while it waits (the gate held by its redraw part); → for the
-// same glide cancels ▶'s wait, and its glide, its frames drawn ahead again, chooses them, not the cancelled choice)
+// are made, so they choose none (▶'s choices, read while it waits, are there and all none); the polylines are made
+// while it waits (the gate held by its redraw part); → for the same glide cancels ▶'s wait, and its glide, its frames
+// drawn ahead again, chooses them, not the cancelled choice)
 await loadView('steps', 'glines' + Date.now(), { shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 0.5 }],
   steps: [{ type: 'pown', params: { n: -2 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } });
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
@@ -141,7 +142,8 @@ await settled({ max: 60000, until: '!!__cmwSteps().aheadProbe && __cmwSteps().ah
 await ev("__cmwGlideLines({ drop: true, hold: true }), __cmwSteps({ play: true }), 1");
 await settled({ max: 30000, until: '__cmwSteps().gating && !!__cmwSteps().ahead && __cmwSteps().ahead.n > 0' });
 await ev("__cmwSteps({ holdJobs: ['redraw'] }), 1");
-const played = await ev('({ gating: __cmwSteps().gating, x: __cmwSteps().x, kept: __cmwGlideLines().kept.length })');
+const played = await ev(`({ gating: __cmwSteps().gating, x: __cmwSteps().x, kept: __cmwGlideLines().kept.length,
+  picks: __cmwGlideLines().picks.map((p) => p.glide) })`);
 await ev('__cmwGlideLines({ hold: false }), 1');
 await settled({ max: 60000, until: `__cmwGlideLines().kept.length > 0 && ${MADE}` });
 const madeAt = await ev('__cmwGlideLines().kept.map((e) => e.bytes)');
@@ -154,7 +156,8 @@ await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving
 const switched = { played, madeAt, picks };
 info['a wait cancelled by another control: ▶ waiting, then → for the same glide'] = switched;
 ok('a wait cancelled by another control: the next glide chooses the polylines made meanwhile, not the cancelled choice',
-  played.gating && played.x === 0 && played.kept === 0 && madeAt.length > 0 && picks.length > 0 && picks.every(Boolean),
+  played.gating && played.x === 0 && played.kept === 0 && played.picks.length > 0 && played.picks.every((g) => !g)
+    && madeAt.length > 0 && picks.length > 0 && picks.every(Boolean),
   switched);
 // (a lost and restored context: the polylines kept from before it are forgotten, those kept after it have their buffers
 // in the restored context, and a glide draws them)
