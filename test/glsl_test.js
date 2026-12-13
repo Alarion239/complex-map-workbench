@@ -395,6 +395,17 @@
   addNeg('negpow powa -3/2', [S('powa', { alpha: '-1.5' })]);
   addNeg('negpow formula (z-0.5)^(-2)', [S('custom', { expr: '(z-0.5)^{-2}' })]);
   addNeg('negpow powa -1/2+1/2i', [S('powa', { alpha: '-0.5+0.5i' })]);
+  // 15. ζ up the line Re s = 0 (last, as 14): Re z then 8.4i takes the sample points' |Re z| <= 14 to |Im s| <= 117.6,
+  // where the GPU's ζ (CX_ZETA_TMAX = 120) is within absTol of the CPU's double one at the whole chain; past
+  // CX_ZETA_TMAX it is blank (gpuBlank), |Im s| from 123 to 137, though the CPU's ζ is finite there. That cap is
+  // today's: if #3559 lifts it, the blank chain's red is expected, and a chain of the new range replaces it
+  {
+    const reZ = () => S('custom', { expr: '\\operatorname{Re} z' }), aff = (a, b) => S('affine', { a, b });
+    add('special zeta line Re s = 0 up to t 117.6 (8.4i Re z)', [reZ(), aff('8.4i', '0'), S('zeta')]);
+    chains[chains.length - 1].absTol = 5e-4;
+    add('special zeta past CX_ZETA_TMAX, t 123 to 137: blank', [reZ(), aff('0.5i', '130i'), S('zeta')]);
+    chains[chains.length - 1].gpuBlank = true;
+  }
   const selected = chains.filter((c, i) => GLSLTiers.keep('glsl', c.name, i) && (!FILTER || c.name.includes(FILTER)));
   Object.assign(R, { partition: GLSLTiers.LEGACY ? 'index' : 'hash', tier: GLSLTiers.TIER, chainMs: {} });
 
@@ -1026,7 +1037,9 @@ void main() {
         const k = (ri * P + p) * 4;
         const gw = C(out[k], out[k + 1]);
         const err = Math.hypot(gw.re - e.w.re, gw.im - e.w.im);
-        if (!(err <= TOL * (1 + CX.abs(e.w)))) {
+        // (absTol: the whole chain's row also within that much of the CPU, absolutely)
+        const whole = row.mode === 0 && row.a === 0 && row.b === n;
+        if (!(err <= TOL * (1 + CX.abs(e.w))) || (ch.absTol && whole && !(err <= ch.absTol))) {
           R.failCount++;
           R.failByChain[ch.name] = (R.failByChain[ch.name] || 0) + 1;
           if (R.failures.length < 50) R.failures.push({ chain: ch.name, steps: ch.steps.map((s) => ({ type: s.type, params: s.params, on: s.on })), row: rowName(row), point: [Z[p].re, Z[p].im], cpu: [e.w.re, e.w.im], gpu: [gw.re, gw.im], err });
