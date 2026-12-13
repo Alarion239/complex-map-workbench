@@ -5,11 +5,11 @@
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 // (waits on the condition the next check reads, with the kit's settled: no fixed time. After an edit the thread links its programs
-// again; the next click waits for that, as README names it: __cmwSteps().ready.ready. The first wait, for the menu of the first
-// inspect, is for the chain's programs to link on a page that has just loaded: about 4 s on llvmpipe unloaded, so it has
-// LINK_MS, the budget the other suites give a link, not a plain wait's 8 s)
-const LINK_MS = 60000;
-const until = (expr, max = LINK_MS) => settled({ until: `(${expr}) && __cmwSteps().ready.ready`, max });
+// again; the next click waits for that, as README names it: __cmwSteps().ready.ready). Every wait here includes ready.ready, so
+// the default budget is READY_MS: the first one, for the menu of the first inspect, waits for the chain's programs to link on a
+// freshly loaded page (about 4 s on llvmpipe unloaded)
+const READY_MS = 60000;
+const until = (expr, max = READY_MS) => settled({ until: `(${expr}) && __cmwSteps().ready.ready`, max });
 const zp2 = (k) => `__cmwP().steps[1].params.${k}.split(',').length`;
 const FIELD_PX = 32, ADD_PX = 36;
 const ns = 'svi' + Date.now();
