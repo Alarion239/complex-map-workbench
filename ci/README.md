@@ -125,7 +125,10 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   change to the file. A file only the load reaches is `load`, one more than 60 suites reach `broad`; each gets its
   row's areas only, as does a file with no entry. `--print` says which.
   `node ci/suite_reach.js build` remakes the map (about 3 h on lavapipe; a failed suite writes no map), or in steps:
-  `prep`, `run --only <expr>` per part (`--missing` for the suites with no coverage yet), `derive`. `node ci/suite_reach.js check` checks its files, suites and head.
+  `prep`, `run --only <expr>` per part (`--missing` for the suites with no coverage yet), `derive`. Its suites take the
+  page's CDN files from `vendor/` (`CMW_VENDOR=1`), so it needs no network. `derive --unrun a_cmd.js,…` names suites
+  that cannot run on the machine; the map lists them as `unrun`. `node ci/suite_reach.js check` checks its files, suites
+  and head.
   It is rebuilt once a wave, as a pull request.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The

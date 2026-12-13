@@ -162,6 +162,9 @@ function problems(m, root = ROOT) {
 }
 
 const WORK = path.join(ROOT, '.ci', 'suite_reach'), COV = path.join(WORK, 'coverage'), MAPPED = path.join(WORK, 'bundle-test.js');
+// (the suites' daemons answer the page's CDN files from vendor/, test/cdp_kit/vendor.js: the map needs no network, and a
+// suite that waits on MathJax or the PDF library finishes where the CDN is unreachable)
+const COV_ENV = { CMW_COVERAGE: COV, CMW_VENDOR: '1' };
 const sh = (cmd, args, env) => { const r = spawnSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: Object.assign({}, process.env, env || {}) }); if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')}: exit ${r.status}`); };
 
 // the page and its bundle with the bundle's map (the same text as the page's, checked); the coverage directory emptied
@@ -173,7 +176,7 @@ function prep() {
   if (fs.readFileSync(MAPPED, 'utf8') !== fs.readFileSync(path.join(ROOT, 'dist', 'bundle-test.js'), 'utf8')) throw new Error('the mapped bundle differs from the page\'s');
   fs.writeFileSync(path.join(WORK, 'head'), execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim());
   const { onlyOf } = require('./browser_shards');
-  sh(process.execPath, ['ci/browser.js', '--no-build', '--include-excluded', '--only', onlyOf([LOAD])], { CMW_COVERAGE: COV });
+  sh(process.execPath, ['ci/browser.js', '--no-build', '--include-excluded', '--only', onlyOf([LOAD])], COV_ENV);
 }
 
 // the views suites with coverage on (a failed suite throws: no partial map); their renderer, from browser.js's line
@@ -182,7 +185,7 @@ function runSuites(only, missing) {
   const done = new Set(fs.readdirSync(COV).map((f) => f.replace(/(#[^.]*)?\.json$/, '') + '.js'));
   const suites = viewsSuites().filter((s) => (!only || new RegExp(only).test(s)) && (!missing || !done.has(s)));
   if (!suites.length) { console.log('every views suite has its coverage'); return; }
-  const r = spawnSync(process.execPath, ['ci/browser.js', '--no-build', '--only', onlyOf(suites)], { cwd: ROOT, env: Object.assign({}, process.env, { CMW_COVERAGE: COV }), encoding: 'utf8', maxBuffer: 1 << 28 });
+  const r = spawnSync(process.execPath, ['ci/browser.js', '--no-build', '--only', onlyOf(suites)], { cwd: ROOT, env: Object.assign({}, process.env, COV_ENV), encoding: 'utf8', maxBuffer: 1 << 28 });
   const log = (r.stdout || '') + (r.stderr || '');
   fs.appendFileSync(path.join(WORK, 'browser.log'), log);
   const drawn = (log.match(/drawn by: (.*)/) || [])[1];
