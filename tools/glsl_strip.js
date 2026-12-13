@@ -12,8 +12,9 @@
 // The stubs assume the program's source as the inverse pass writes it (src/gl/02-glsl-inverse.js, src/glslroots.js); a function that is not
 // there, or whose body holds a #else or #elif (its braces cannot be matched), is left as it is and counted in window.__stripped.missed.
 const STUBS = {
-  // the shape clip of a range: ixShapeClip says there is no piece, and ixClipPiece goes unreached
-  shapeclip: { ixShapeClip: 'lo = 1.0; hi = 0.0; hlo = 1.0; hhi = 0.0; return false;' },
+  // the shape level's dispatch (ixKindLevel), taken down to the return a formula shape (uShape.x == 7) reaches: it has no branch of its own
+  // in the function, so this is exact for kind 7 and wrong for every other kind
+  kindlevel7: { ixKindLevel: 'return vec3(-1.0, 0.0, 0.0);' },
   // the range kinds: ixRangeAdd keeps the member index, and none of the clip, box and branch kinds
   rangekinds: {
     ixRangeAdd: 'lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF; vec2 ref = uIxRef[j]; ' +
