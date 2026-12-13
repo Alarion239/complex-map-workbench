@@ -768,6 +768,7 @@ bool ixSameSet(float c1, float g1, float c2, float g2) {
 int ixSameBefore(int i) {
   float c = 1.0, g = 100.0;
   for (int k = 0; k < IX_B; k++) if (k == i) { c = bC[k]; g = bG[k]; }
+  if (!(c < 1.0 && (g < 50.0 || (g > 150.0 && g < 250.0)))) return 0;
   int n = 0;
   for (int j = 0; j < IX_B; j++) if (j < i && ixSameSet(bC[j], bG[j], c, g)) n++;
   return n;
