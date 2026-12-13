@@ -4,7 +4,7 @@
 // default example for the stubs: each stub's function must still be in it, and taking it out must shrink the program the compiler sees
 // (ci/glsl_inline.js: every call expanded).
 //   node test/t_glsl_strip.js
-const { strip, inject, STUBS } = require('../tools/glsl_strip.js');
+const { strip, inject, options, STUBS } = require('../tools/glsl_strip.js');
 const { inline, preprocess } = require('../ci/glsl_inline.js');
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, GLR } = ctx;
@@ -49,6 +49,12 @@ void main() { gl_FragColor = vec4(used(1.0), gated(1.0), 0.0, 1.0); }
   ok('stub: a call of the function is not a definition', stripped('float f(float x) { return x; }\nvoid main() { float y = f(1.0); }\n', { stub: { main: '' } }).out.includes('void main() {  }'));
 }
 {
+  const src = 'float f(float x, int rk) {\n  float s = 0.0;\n  if (rk == 1) { s = x; } else if (rk == 2) { s = x * 2.0; { s += 1.0; } } else if (rk == 3) { s = x * 3.0; } else { s = 0.0; }\n  return s;\n}\nvoid main() { gl_FragColor = vec4(f(1.0, 1)); }\n';
+  const out = strip(src, { cut: ['rk == 2', 'rk == 3'] });
+  ok('cut: the else-if blocks named by their condition go, the others stay, and the braces still match',
+    !/x \* 2\.0|x \* 3\.0/.test(out) && /rk == 1\) \{ s = x; \} else \{ s = 0\.0; \}/.test(out) && (out.match(/\{/g) || []).length === (out.match(/\}/g) || []).length, out);
+}
+{
   // (an unreached function right after an #ifdef, a reached one before its #endif: the cut leaves the #ifdef in its place)
   const src = `float used(float x) { return x; }
 #ifdef OPT
@@ -79,15 +85,15 @@ function program() {
 }
 const P = program(), base = inline(strip(P)).size;
 ok('the program the stubs read is one of the big ones (40 kB or more)', P.length >= 40000, P.length);
-const all = {};
-for (const [name, fns] of Object.entries(STUBS)) {
-  Object.assign(all, fns);
-  const r = stripped(P, { stub: fns }), size = inline(r.out).size;
+const all = [];
+for (const name of Object.keys(STUBS)) {
+  all.push(name);
+  const r = stripped(P, options([name])), size = inline(r.out).size;
   ok(`stub ${name}: every function it names is in the program, and its body goes`, r.missed.length === 0, r.missed);
-  ok(`stub ${name}: the program the compiler sees is smaller by at least 1 kB`, base - size >= 1000, { base, size });
+  ok(`stub ${name}: the program the compiler sees is smaller by at least ${name === 'rk23' ? 0.3 : 1} kB`, base - size >= (name === 'rk23' ? 300 : 1000), { base, size });
 }
 {
-  const r = stripped(P, { stub: all }), size = inline(r.out).size;
+  const r = stripped(P, options(all)), size = inline(r.out).size;
   ok('all the stubs together: nothing missed and the program is smaller by at least 5 kB', r.missed.length === 0 && base - size >= 5000, { base, size, missed: r.missed });
 }
 {

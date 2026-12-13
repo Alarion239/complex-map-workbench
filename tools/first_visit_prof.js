@@ -4,7 +4,7 @@
 // and a full Play gauge, then the first glide; cold and warm passes, each its own fresh profile) with the viewport, the page's own
 // timings and the WebGL context's creation recorded as well:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--strip | --stub NAMES] [--pair] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--strip | --stub NAMES] [--pair | --paired N] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -37,6 +37,11 @@ const PAIR = argv.includes('--pair');
 // that uses them draws differently). The stripped variant is then labelled "stub".
 const STUB = opt('stub', '').split(',').filter(Boolean);
 const VARIANT = STUB.length ? 'stub' : 'strip';
+// --paired N --stub NAMES: N pairs of cold passes, each a strip-only pass and a pass with the stubs, in an order that flips from pair to pair (a pair is two fresh
+// profiles), then the paired differences of "Play ready" (strip-only minus stub), their median and how many pairs the stub wins: the gate of rvC's ruling
+// on #3065 is a median of at least 500 ms with at least 3 of every 4 pairs (9 of 12) won
+const PAIRED = +opt('paired', '0') || 0;
+let CUR_STUB = STUB;
 let STRIP = argv.includes('--strip') || STUB.length > 0;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
 const START_MS = 180000, GLIDE_MS = 600000;
@@ -103,7 +108,7 @@ const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Mat
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
 
 async function pass(base, profile, label) {
-  const B = await launch({ cache: profile, inject: STRIP ? INJECT + require('./glsl_strip.js').inject({ stub: STUB }) : INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+  const B = await launch({ cache: profile, inject: STRIP ? INJECT + require('./glsl_strip.js').inject({ stub: CUR_STUB }) : INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
   const r = { label };
   try {
     const prof = async (on) => { if (on) { await B.send('Profiler.enable'); await B.send('Profiler.setSamplingInterval', { interval: 500 }); await B.send('Profiler.start'); return null; } return selfTimes((await B.send('Profiler.stop')).profile); };
@@ -153,7 +158,31 @@ async function pass(base, profile, label) {
   const { server, base } = await serve(DIST);
   const res = [];
   try {
-    for (let i = 0; i < ROUNDS; i++) {
+    if (PAIRED) {
+      if (!STUB.length) throw new Error('--paired needs --stub NAMES');
+      const diffs = [];
+      for (let i = 0; i < PAIRED; i++) {
+        const got = {};
+        for (const v of (i % 2 ? ['stub', 'base'] : ['base', 'stub'])) {
+          STRIP = true; CUR_STUB = v === 'stub' ? STUB : [];
+          if (CLEAR_METAL) clearMetal();
+          const profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
+          process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
+          const r = await pass(base, profileV, `pair ${i + 1} ${v}`);
+          res.push(r);
+          got[v] = r.start.marks.gauge;
+          if (i === 0 && v === (i % 2 ? 'stub' : 'base')) console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
+          console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge}${r.startTimedOut ? ' (timed out)' : ''}`);
+        }
+        if (got.base != null && got.stub != null) diffs.push(got.base - got.stub);
+        else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
+      }
+      const sorted = diffs.slice().sort((x, y) => x - y), n = sorted.length;
+      const median = n ? (n % 2 ? sorted[n >> 1] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2) : null, wins = diffs.filter((d) => d > 0).length, need = Math.ceil(0.75 * PAIRED);
+      console.log(`[first_visit] paired differences (strip-only minus stub), ms: ${diffs.join(' ')}`);
+      console.log(`[first_visit] stubs ${STUB.join(',')}: median paired difference ${median} ms, the stub wins ${wins} of ${n} pairs (the gate: at least 500 ms and ${need} of ${PAIRED}): ${median != null && median >= 500 && wins >= need ? 'PASS' : 'FAIL'}`);
+    }
+    for (let i = 0; i < (PAIRED ? 0 : ROUNDS); i++) {
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
       let profileV = profile;
       process.env.MESA_SHADER_CACHE_DIR = path.join(profile, 'mesa');

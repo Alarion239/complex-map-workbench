@@ -7,6 +7,7 @@
 // and the functions they alone reach go with them: what a program compiled for a plan that excludes those options would save. A scene
 // that uses an option draws differently with its stub, so tools/frame_hashes.js --stub says which scenes a stub is dead for.
 //   inject({ minKB, stub })    the script, for launch({ inject }); stub: names of STUBS
+//   options(names)             strip()'s options for names of STUBS
 //   strip(src, { stub })       the same on a string (node); stub: { function name: replacement body }
 //   STUBS                      name -> { function name: body }
 // The stubs assume the program's source as the inverse pass writes it (src/gl/02-glsl-inverse.js, src/glslroots.js); a function that is not
@@ -20,11 +21,24 @@ const STUBS = {
     ixRangeAdd: 'lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF; vec2 ref = uIxRef[j]; ' +
       'ms = ixFin(ref) ? floor(cdiv(ref - base, p).x + 0.5) : 0.0; if (!(abs(ms) < 1e30)) ms = 0.0;'
   },
+  // the box and branch range kinds of ixRangeAdd and ixRangeLog: their `else if (rk == 2 | 3)` blocks cut (a plan whose range kinds are {clip} never takes them)
+  rk23: { _cut: ['rk == 2', 'rk == 3'] },
   // the tie order of the buckets (data-dependent: dead only where no two buckets can tie)
   tieorder: { ixTieOrder: '' }
 };
 function strip(src, opt) {
-  const o = Object.assign({ comments: true, unreached: true, stub: null }, opt);
+  const o = Object.assign({ comments: true, unreached: true, stub: null, cut: null }, opt);
+  // the cuts: each `else if (CONDITION) {` block taken out (CONDITION as written, e.g. "rk == 2"); the block before it keeps its closing brace
+  if (o.cut) {
+    for (const cond of o.cut) {
+      const re = new RegExp('\\} else if \\(' + cond.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\) \\{', 'g');
+      for (let m; (m = re.exec(src));) {
+        let i = m.index + m[0].length, d = 1;
+        while (d && i < src.length) { const c = src[i++]; if (c === '{') d++; else if (c === '}') d--; }
+        src = src.slice(0, m.index) + '}' + src.slice(i); re.lastIndex = m.index;
+      }
+    }
+  }
   const blank = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, (m) => ' '.repeat(m.length));
   // the stubs: the body of each named function (a definition, not a call: a type before its name, its braces matched on the text with the
   // comments blanked) replaced; none whose body holds a #else or #elif (the braces of its branches need not match)
@@ -68,11 +82,19 @@ function strip(src, opt) {
   if (o.comments) out = blank(out).replace(/[ \t]+$/gm, '');
   return out;
 }
+// the options strip() takes for stub names: { stub: function name -> body, cut: conditions } (null where there are none)
+function options(names) {
+  const stub = {}, cut = [];
+  for (const n of names || []) {
+    if (!STUBS[n]) throw new Error(`glsl_strip: no stub named ${n} (${Object.keys(STUBS).join(', ')})`);
+    const { _cut: c, ...fns } = STUBS[n];
+    Object.assign(stub, fns); if (c) cut.push(...c);
+  }
+  return { comments: true, unreached: true, stub: Object.keys(stub).length ? stub : null, cut: cut.length ? cut : null };
+}
 function inject(opt) {
   const o = Object.assign({ minKB: 40 }, opt);
-  const stub = {};
-  for (const n of o.stub || []) { if (!STUBS[n]) throw new Error(`glsl_strip: no stub named ${n} (${Object.keys(STUBS).join(', ')})`); Object.assign(stub, STUBS[n]); }
-  const so = { comments: true, unreached: true, stub: Object.keys(stub).length ? stub : null };
+  const so = options(o.stub);
   return `(() => {
     const strip = ${strip.toString()};
     window.__stripped = { n: 0, before: 0, after: 0, missed: 0 };
@@ -85,4 +107,4 @@ function inject(opt) {
     }
   })();`;
 }
-module.exports = { strip, inject, STUBS };
+module.exports = { strip, inject, options, STUBS };
