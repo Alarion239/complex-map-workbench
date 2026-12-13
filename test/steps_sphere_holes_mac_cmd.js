@@ -8,6 +8,8 @@
 //   of each, with the copies' count and the share (a3)'s median is of painter's;
 // - the crossover: the fewest copies at which (a3)'s median is at least 5 % under painter's and its p95 not over it,
 //   from that scene up every scene so; and any scene whose p95 goes over 16.7 ms with the switch on and not off.
+//   A count wins only if every scene with at least as many copies wins too, so √ losing, ∛ winning and log losing
+//   leaves copies null.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, info}: info.rows, info.crossover, info.drawnBy.
 const info = { rows: [] };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
