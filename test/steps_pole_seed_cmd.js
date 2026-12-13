@@ -3,8 +3,10 @@
 // Everywhere, the Plane, at a desk's 1200 x 800, plane 3's tracks made whole. At each scale of the source view (s 22.5, x1/4; 45,
 // x1/2; 90, x1; and, where the poles 2.83 apart are under a cell of the search's grid, 11.25, x1/8; 5.625, x1/16; 2.8125, x1/32,
 // #3492) and at each seed step j of the tracks (0, 8, ... 64: SV_POLE_SEED), the search svPolesNear makes there, run to its end, has
-// a point within rs / 4 of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428), as many points as the
-// tracks have poles, and no point that is not within rs / 4 of a pole of the tracks; made twice at a step it gives the same points.
+// a point within rs / 4 of each pole of the tracks at that step (rs the key's: rvC's tolerance on #3428), no point that is not within
+// rs / 4 of a pole of the tracks, and no point within rho (svPoleOne's merge distance) of another; where rs / 4 is under the poles'
+// distance (x1/4 to x1/8) as many points as the tracks have poles, and wider (x1/16, x1/32: one point near a pole is within rs / 4 of
+// both) no more points than poles, so there the rows ask only for a point near each pole; made twice at a step it gives the same points.
 // A pole missed is the key of a frame lacking it until the tracks are made.
 // (and a cold scrub's wait, which keys by that search alone until the tracks are whole)
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -24,7 +26,7 @@ for (const sc of SEED_SCALES) {
     const r = await ev(`(() => { const t = performance.now(), r = __cmwSvSeed(3, ${j}); r.ms = performance.now() - t; return r; })()`, 300000);
     const tol = r.rs / 4, near = (p, L) => L.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol);
     rows.push({ j, ms: r.ms, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))),
-      levels: r.levels, rho: r.rho, twice: r.seed.flatMap((p, a) => r.seed.slice(a + 1).filter((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < r.rho).map((q) => [p, q])),
+      rho: r.rho, tol, gap: r.tracks.length === 2 ? Math.hypot(r.tracks[0][0] - r.tracks[1][0], r.tracks[0][1] - r.tracks[1][1]) : Infinity, twice: r.seed.flatMap((p, a) => r.seed.slice(a + 1).filter((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < r.rho).map((q) => [p, q])),
       spurious: r.seed.filter((p) => !near(p, r.tracks)).map((p) => p.map((v) => +v.toFixed(3))), key: JSON.stringify(r.seed) });
   }
   // (the same step's search again: its points are the same, in the same order)
@@ -34,9 +36,12 @@ for (const sc of SEED_SCALES) {
   ok(`${sc.tag}: the tracks have both poles at every seed step`, rows.every((r) => r.tracks === 2), rows.map((r) => r.tracks));
   ok(`${sc.tag}: the search at each seed step (j ${SEEDS.join(', ')}) has a point within rs / 4 of each pole of the tracks`, rows.every((r) => !r.missed.length), info[sc.tag].rows);
   ok(`${sc.tag}: no two points of the search at each seed step are within rho of each other (svPoleOne's merge distance)`, rows.every((r) => !r.twice.length), rows.filter((r) => r.twice.length).map((r) => [r.j, r.twice]));
+  // (where rs / 4 is under the poles' distance the points are told apart, so there the count is exact; wider, one point near a pole is
+  // within rs / 4 of both, and the rows above only ask for a point near each pole)
+  const apart = rows.filter((r) => r.tol < r.gap);
+  ok(`${sc.tag}: where rs / 4 is under the poles' distance, the search at each seed step has as many points as the tracks have poles`, apart.every((r) => r.seed === r.tracks), apart.map((r) => [r.j, r.seed, r.tracks]));
   ok(`${sc.tag}: the search at each seed step has no more points than the tracks have poles`, rows.every((r) => r.seed <= r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
   info[sc.tag].rho = rows[0].rho;
-  ok(`${sc.tag}: the search reads the inner level once`, rows.every((r) => r.levels === 1), rows.map((r) => r.levels));
   ok(`${sc.tag}: every point of the search at each seed step is within rs / 4 of a pole of the tracks`, rows.every((r) => !r.spurious.length), rows.filter((r) => r.spurious.length).map((r) => [r.j, r.spurious]));
   ok(`${sc.tag}: the search at seed step 16 made twice gives the same points`, JSON.stringify(again.seed) === once.key, [once.key, JSON.stringify(again.seed)]);
 }

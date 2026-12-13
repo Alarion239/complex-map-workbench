@@ -317,18 +317,17 @@
   // the key's window's centre. Its grids start searches at the dips of log |F| too, and read a point where F is not
   // finite again beside it: a pole next to a stronger one (a glide's pole of the step's degree, 1 / z^5 about infinity
   // for z^5 - 2z + 1) is no maximum of |F|, and one next to a point where F fails (0 under a Joukowski step) is the
-  // maximum of no start. A cell of the base grid is about rs across (E.rhoMax: its 24 cells over the camera's window and rs a
-  // share of the key window's half diagonal, both follow the view's scale) and the key tells two points apart at rs / 4, so
-  // two poles in one cell share one maximum and one start, and the key would have told them apart: the grid is read again
-  // over the window shrunk to 1 / SV_POLE_INNER about the key window's centre, a cell of rs / SV_POLE_INNER. That level
-  // covers the inner window only, where the SV_POLE_MAX nearest the centre are: pairs outside it keep the base resolution
+  // maximum of no start. A cell of the base grid is about rs across (its 24 cells over the camera's window, rs the key's tolerance,
+  // a share of the key window's half diagonal: both follow the view's scale; E.rhoMax, the merge distance, is rs / 32) and the key
+  // tells two points apart at rs / 4, so two poles in one cell share one maximum and one start, and the key would have told them
+  // apart: the grid is read again over the window shrunk to 1 / SV_POLE_INNER about the key window's centre, a cell of
+  // rs / SV_POLE_INNER. That inner window is where nearby pairs get the finer cells; a pair outside it keeps the base resolution
   const SV_POLE_INNER = 4;
   function* svPolesNear(F, P) {
     const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, true, true), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, true, true);
     const sh = (a0, a1, c) => [c + (a0 - c) / SV_POLE_INNER, c + (a1 - c) / SV_POLE_INNER];
     const [ix0, ix1] = sh(P.win.x0, P.win.x1, P.cz.re), [iy0, iy1] = sh(P.win.y0, P.win.y1, P.cz.im);
     const inner = yield* svPolesIn(F, { x0: ix0, x1: ix1, y0: iy0, y1: iy1 }, SV_POLE_GRID, P.box, P.E, false, true, true);
-    P.levels = 1;
     // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
     // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
     // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
@@ -352,7 +351,8 @@
       at.set(k, p);
       own.push(p);
     }
-    return own.concat(fine, coarse, inner).filter((p, i, a) => a.findIndex((q) => svPoleOne(F, q, p, P.E)) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    return own.concat(fine, coarse, inner).filter((p, i, a) => a.findIndex((q) => svPoleOne(F, q, p, P.E)) === i)
+      .sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
