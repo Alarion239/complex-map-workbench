@@ -73,10 +73,11 @@ for (const scope of ['all', 'in']) {
   const g = await glideCost();
   info[`${scope} glide`] = { n: g.n, per: +g.per.toFixed(3), list: g.list };
   // (the passes of a glide, each with the view's state when it ran (mv: 1 while it moves, svMoving): the frames on the move,
-  // then the one it lands in, the first at rest. Frames at rest can follow it before the page is quiet, as the hand-over's
-  // in Everywhere (svHandOver), each a pass at rest. The time of each is in the info; what the check holds to is the curves
-  // a pass samples through the map, which is what the time is)
-  const mv = g.list.filter((p) => p.mv), land = g.list.find((p) => !p.mv) || { curves: 0 };
+  // then the one it lands in, the first after the last on the move. Frames at rest can follow it before the page is quiet,
+  // as the hand-over's in Everywhere (svHandOver), each a pass at rest. The time of each is in the info; what the check
+  // holds to is the curves a pass samples through the map, which is what the time is)
+  const lastMv = g.list.map((p) => p.mv).lastIndexOf(1);
+  const mv = g.list.filter((p) => p.mv), land = (lastMv >= 0 && g.list[lastMv + 1]) || { curves: 0 };
   ok(`${scope}: label passes ran while the view moved`, mv.length >= 2, g);
   ok(`${scope}: a pass while the view moves samples no curve`, mv.every((p) => p.curves === 0), g.list);
   ok(`${scope}: the frame the glide lands in is a pass at rest: it samples the curve`, land.curves >= 1, g.list);
