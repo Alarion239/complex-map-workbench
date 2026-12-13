@@ -7,13 +7,13 @@
 // so does one that shrinks below it, until its row records the new size, so that a cut leaves no room for later growth
 // to use unseen. A program with no carried colour (the walk alone: every plain inverse draw's) is held byte for byte: the sha1 of its
 // preprocessed text, recorded, changes only with a change to the walk or the library it is built from.
-// A row's recorded size moves with the code, by this rule (#3453), the largest carried program being the Mountain King's
-// (about 124 KB):
+// A row's recorded size moves with the code, by this rule (#3453). The largest is the largest carried row in this
+// table at the head (the Mountain King's, about 124 KB today), so the line moves with it:
 //   - a rise of up to 5 % is recorded as it is;
-//   - over 5 %, a program within 20 % of the largest needs the link-time A/B of that program under FXC
+//   - over 5 %, a program of at least 80 % of the largest's size needs the link-time A/B of that program under FXC
 //     (tools/example_link_time.js) before its row is re-recorded;
 //   - over 5 %, a smaller program is re-recorded with the reason when its absolute rise is about 6 KB or less (5 % of
-//     the largest).
+//     the largest); over about 6 KB it needs the A/B too, or is cut back.
 //   node test/t_inverse_size.js
 const vm = require('vm'), path = require('path');
 const crypto = require('crypto');
@@ -50,7 +50,7 @@ const MARGIN = 0.01;
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
 // (the Mountain King and the ten-term sum: the kept colour stage of the carried variants, the stand-ins of
 // cx_keeparg and cx_keepargn at each kept power site, about 4.3 to 4.6 KB per program: the Mountain King's rise is
-// 3.8 %; the sum, 65 KB, is not within 20 % of the largest, and its rise, 4.3 KB, is under 6 KB)
+// 3.8 %; the sum, 65 KB, is under 80 % of the largest's size, and its rise, 4.3 KB, is under 6 KB)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '5d44876513e0', globe: 'a88dcdf84fa5' }, kb: { plane: 52.76, globe: 55.93 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '5d44876513e0', globe: 'a88dcdf84fa5' }, kb: { plane: 47.72, globe: 50.89 } },
