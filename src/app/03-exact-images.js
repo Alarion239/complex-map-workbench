@@ -517,16 +517,20 @@
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
   // Metal pipeline, the 75-205 ms first-draw stall of the GPU process) as soon as nothing moves: at once when its compile
   // lands (GLR.onReady) or a live frame finds it cold, else polled every 100 ms until the motion ends; then the panes
-  // redraw with it. Live frames never draw a cold program (drawInverse coldOk false: the forward stand-in or another
-  // warm B class shows meanwhile), so the stall never lands inside a pan, a zoom, a transition or a frame.
-  // Half-resolution pipelines (a refused half draw asked for one; full resolution draws meanwhile) are not urgent: they
-  // are warmed only after WARM_HALF_IDLE ms without motion (drags, wheels, sliders, scrubs; a hover does not count, or
-  // a pointer resting on a pane would hold it off for good), so their stall does not meet the next gesture (a
-  // 117 ms wheel latency when one landed between two wheel gestures).
+  // redraw with it. Motion here is a pan, a zoom, a drag, a slider held, a scrub or a steps glide under way (svGliding:
+  // its press waits behind the Play gate until svReady, and once it moves its frames are drawn at their own clock), so
+  // a warm-up never lands inside one. The panes' live frames never draw a cold program (drawInverse coldOk false: the
+  // forward stand-in or another warm B class shows meanwhile); the steps view's frames do (coldOk), after its jobs drew
+  // each program first at rest (svInvWarmNext).
+  // Half-resolution pipelines (a refused half draw asked for one, or a steps job's draws, GLR.wantHalfSince; full
+  // resolution draws meanwhile) are not urgent: they are warmed only after WARM_HALF_IDLE ms without motion (drags,
+  // wheels, sliders, scrubs, a steps glide's last frame, warmGlideT; a hover does not count, or a pointer resting on a
+  // pane would hold it off for good), so their stall does not meet the next gesture (a 117 ms wheel latency when one
+  // landed between two wheel gestures). The steps view's svReady waits for them (svInvCount's half).
   // (A pane predicted to need half resolution, predictLevel, gets its half pipelines with its first warm-up, or at the
   // next quiet moment: its motion frames are half resolution from the first gesture on.)
   const WARM_HALF_IDLE = 1000;
-  let warmT = 0, warmDue = 0;
+  let warmT = 0, warmDue = 0, warmGlideT = 0;
   const halfPred = { L: 0, R: 0 };
   function scheduleWarm(delay = 100) {
     const due = performance.now() + delay;
@@ -536,8 +540,9 @@
       warmT = 0;
       const need = GLR.ok && GLR.inverseColdState ? GLR.inverseColdState() : 0;
       if (!need) return;
-      if (interacting()) { scheduleWarm(); return; }
-      const idle = performance.now() - Math.max(motionInT, scrubT);
+      if (svGliding()) warmGlideT = performance.now();
+      if (interacting() || svGliding()) { scheduleWarm(); return; }
+      const idle = performance.now() - Math.max(motionInT, scrubT, warmGlideT);
       const pred = halfPred.L > 0 || halfPred.R > 0;
       if (pred && GLR.wantHalf) GLR.wantHalf();
       if (need === 1 && !pred && idle < WARM_HALF_IDLE) { scheduleWarm(Math.max(50, WARM_HALF_IDLE - idle)); return; }
