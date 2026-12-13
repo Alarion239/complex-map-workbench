@@ -16,7 +16,10 @@ function strip(src, opt) {
       depth--;
       if (depth === 0) {
         const sig = code.slice(start, head).trim(), m = /(\w+)\s*\(([^)]*)\)\s*$/.exec(sig);
-        if (m) fns.push({ name: m[1], from: start, to: i + 1, body: code.slice(head, i + 1) });
+        // (a function's text begins after the preprocessor lines before it: a cut that took an #ifdef along would leave its #else or #endif)
+        let from = start;
+        for (let d; (d = /^[ \t\r\n]*#[^\n]*(\n|$)/.exec(code.slice(from)));) from += d[0].length;
+        if (m) fns.push({ name: m[1], from, to: i + 1, body: code.slice(head, i + 1) });
         start = i + 1;
       }
     } else if (c === ';' && depth === 0) start = i + 1;
