@@ -3,11 +3,12 @@
 // runs a list of suites; a suite a later change reaches, and no train ran after it, is first run by the wave's gate.
 //   node ci/reach_report.js RECORDS [--base REF] [--head REF] [--json]
 // RECORDS: one train a line, `<train> <landed sha> <suite> <suite> ...` (suites without _cmd.js; # starts a comment).
-// --base: the wave's base (default origin/main); --head: its head (default HEAD). The changes are the first-parent commits
-// from the base to the head; a change reaches the suites of its own diff's plan (ci/impact.js planOf, its --suites). A
-// suite's last run is the last train whose record lists it and whose landed sha is in the range; a suite no record lists
-// is taken as not run since the base. Prints, for each suite a change reached after its last run, that run and the changes;
-// exit 0 (a report, not a gate).
+// --base: the wave's base (default origin/main); --head: its head (default HEAD). The changes are the first-parent
+// commits from the base to the head; a change reaches the suites of its own diff's plan (ci/impact.js planOf, as
+// --suites prints it but without its same-build check: a change that builds the same page, comments only, still counts
+// as reaching its shards, which can only list more suites, never fewer). A suite's last run is the last train whose
+// record lists it and whose landed sha is in the range; a suite no record lists is taken as not run since the base.
+// Prints, for each suite a change reached after its last run, that run and the changes; exit 0 (a report, not a gate).
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 const { ROOT } = require('./lib');
@@ -20,6 +21,7 @@ function parseRecords(text) {
     if (!line) continue;
     const [train, sha, ...suites] = line.split(/\s+/);
     if (!sha) throw new Error(`a record with no landed sha: ${raw.trim()}`);
+    if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new Error(`a record's landed sha must be at least 7 hex characters (a shorter one can match more than one commit): ${raw.trim()}`);
     out.push({ train, sha, suites: new Set(suites.map(base)) });
   }
   return out;
@@ -28,7 +30,7 @@ function parseRecords(text) {
 const base = (s) => s.replace(/^test\//, '').replace(/#.*/, '').replace(/_cmd\.js$/, '');
 
 // the suites not run since a change in their reach. commits: [{ sha, subject }], oldest first; floorOf(sha): the suites the
-// commit's diff reaches (any form base() reads); records: parseRecords's, each sha already a full sha or a prefix of one
+// commit's diff reaches (any form base() reads); records: parseRecords's, each sha a full sha or a prefix of 7 or more
 // -> [{ suite, last: { train, sha } | null, changes: [{ sha, subject }] }], by suite
 function stale(commits, floorOf, records) {
   const at = (sha) => commits.findIndex((c) => c.sha.startsWith(sha) || sha.startsWith(c.sha));

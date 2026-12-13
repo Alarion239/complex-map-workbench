@@ -15,9 +15,9 @@
 // itself (the plan job: its checkout is the merge with the base). --files: these paths instead of a diff (a
 // hypothetical change; no same-build check). --print: what would run; --json: the plan as JSON; --github: the plan
 // job's outputs ($GITHUB_OUTPUT) and its summary; --suites: the browser suites of the plan's shards, one a line (a
-// train's floor: every suite its diff reaches, under the suites picked for it); --run: the unit tests and the selected browser shards here (set
-// CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally). ci/gate.js runs every job of a plan
-// here, GLSL, quality and perf included.
+// train's floor: every suite its diff reaches, a floor beneath the suites picked for it); --run: the unit tests and the
+// selected browser shards here (set CMW_ANGLE and CMW_CHROME_ARGS as the browser jobs do: ci/README.md, Locally).
+// ci/gate.js runs every job of a plan here, GLSL, quality and perf included.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');

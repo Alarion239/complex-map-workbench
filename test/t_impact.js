@@ -307,7 +307,7 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
 // a train's floor (--suites): the suites a change's shards hold. Each of the five changes behind #3557's unrun reds (a
 // suite red at a wave's gate that no train had run since the change) selects its suite from its files
 {
-  const reach = (files, suite) => suitesOfPlan(select(files)).some((r) => r.replace(/#.*/, '') === suite);
+  const reach = (files, want) => suitesOfPlan(select(files)).some((r) => r.replace(/#.*/, '') === want);
   ok('floor: #3419 (35e642010: the steps view, a 2-D GLSL part, Inverse) reaches steps_cut_specks', reach(['src/app/19-steps-view.js', 'src/gl/01-state-glsl-2d.js', 'src/inverse.js'], 'steps_cut_specks_cmd.js'));
   ok('floor: #3491 (4e06f9eab: the glide\'s pole tracks) reaches steps_mesh_tie', reach(['src/app/19-steps-poles.js'], 'steps_mesh_tie_cmd.js'));
   ok('floor: #3342 (1d69de2ad: the copy cull) reaches warm_bar', reach(['src/app/19-steps-view.js', 'src/app/19-steps-warm.js', 'src/gl/06-carry-cull.js', 'src/gl/06-land-warm.js'], 'warm_bar_cmd.js'));

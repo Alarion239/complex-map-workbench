@@ -107,8 +107,17 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 ```
 
 **A train's floor and the report before a wave's gate (#3557).**
-- **The floor:** a train's check runs every browser suite its diff reaches, under the suites picked for it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`, `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
-- **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The records file holds one train a line, `<train> <landed sha> <suite> …`, with suites written without `_cmd.js`, as `test/fixtures/train_records.txt` shows. A suite no record lists counts as not run since the base.
+- **The floor:** a train's check runs every browser suite its diff reaches, as a floor beneath the suites picked for
+  it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the
+  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
+  `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
+  every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
+- **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
+  train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
+  records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
+  suites written without `_cmd.js`, as `test/fixtures/train_records.txt` shows. A suite no record lists counts as not
+  run since the base. A change's reach is its plan without `--suites`' same-build check, so a comment-only change
+  still counts.
 
 ## What runs
 
