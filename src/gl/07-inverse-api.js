@@ -408,6 +408,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let powStopOn = true, powStops = 0, stopsOff = false;
   // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
   let secAllForce = null;
+  // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
+  // the draw; null on the published page)
+  let kLog = null;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -1101,6 +1104,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(rec.stage > 0 && st.edge) && !cmake) {
       const kr = Inverse.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
       if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
+      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half });
     }
     // scissor: device px of the pane, intersected with the pane's own scissor (viewport())
     const sc = st.scissor;
@@ -1903,6 +1907,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setStopsOff: (off) => { stopsOff = !!off; },
     // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
+    // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
+    setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // TEST-HOOK

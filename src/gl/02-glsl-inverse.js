@@ -95,9 +95,6 @@ uniform int uIxSecOp;
 // uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
 // the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
 uniform int uIxSecAlone;
-// uIxKOp, uIxK: the draw's member range of the sector's family (drawInverse's st.kRange: op uIxKOp, members uIxK.x to
-// uIxK.y), outside which no member covers a pixel of the pane; the walk ends there (invWalkerSrc). uIxKOp -1: none
-uniform int uIxKOp; uniform vec2 uIxK;
 float ixOwn = 1.0;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);
@@ -121,6 +118,10 @@ void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout 
   lo = max(lo, -0.5 * sa * cx_abs(w) / k);
 }
 #define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
+// uIxKOp, uIxK: a copy drawn alone's member range of the sector's family in its colour pass (drawInverse's, from
+// Inverse.secRange: op uIxKOp, members uIxK.x to uIxK.y), outside which no member has a share of a pixel of the draw;
+// the family's walk ends there (invWalkerSrc). uIxKOp -1: none
+uniform int uIxKOp; uniform vec2 uIxK;
 `;
   const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n';
   const INV_HEAD = (B, forms) => glsl`

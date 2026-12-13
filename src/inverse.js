@@ -1592,7 +1592,9 @@ const Inverse = (() => {
   //  reptClosed: false to skip the closed form of a monomial step on a disc (the search alone), tieW and tieRot: a glide's
   //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default, kRange {op,
   //  lo, hi}: a draw's member range of a sector's family (GLR.drawInverse's st.kRange; not in truth mode), past which the
-  //  outermost family's walk ends (truncated stays false there).
+  //  outermost family's walk ends (truncated stays false there), ends: true to return how each walk of the outermost
+  //  family ended, out.ends [{j, b, n (members walked), cU, cD (each side's run of covering members), aU, aD (each side
+  //  still running), tl (the tail rule's stop), kEnd (kRange's end)}].
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
@@ -1603,7 +1605,7 @@ const Inverse = (() => {
     const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1, tw = opts.tieW || 0, trot = opts.tieRot || null;
     const ramp = opts.ramp ?? RAMP;
     const dwX = opts.dwdX || C(pix, 0), dwY = opts.dwdY || C(0, pix);
-    const paths = !!opts.paths, kr = full ? null : opts.kRange || null;
+    const paths = !!opts.paths, kr = full ? null : opts.kRange || null, ends = opts.ends ? [] : null;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
     let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
@@ -1869,7 +1871,7 @@ const Inverse = (() => {
               // side still in range up to infinity without a hole, its last three members covering, and every member to
               // come behind the buffer's last key: the full walk would close the tail there anyway
               if (!stop && noStop && prep.tail && dk === Infinity && !(hlo <= hhi) && (goUp ? lp.cU >= 3 && hi === Infinity : lp.cD >= 3 && lo === -Infinity)
-                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D, tw)) { stop = true; tailInf = true; }
+                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D, tw)) { stop = true; tailInf = true; lp.tl = true; }
             } else if (isFin(lf.z)) {
               const sm = prep.stopMob, du = sub(mem.u, sm.uPole), dir = goUp ? 1 : -1;
               if ((du.re * F.p.re + du.im * F.p.im) * dir >= 0) {
@@ -1879,6 +1881,7 @@ const Inverse = (() => {
             if (stop) { if (goUp) aU = false; else aD = false; }
           }
         }
+        if (ends && loops.length === 1) ends.push({ j, b: bi, n, cU: lp.cU, cD: lp.cD, aU, aD, tl: !!lp.tl, kEnd });
         loops.pop();
         if (!full && !kEnd && (aU || aD)) {
           truncated = true;
@@ -1889,6 +1892,7 @@ const Inverse = (() => {
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
     const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
+    if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
     if (ops.some((o) => o.kind === 'REPT')) out.rept = Object.assign({ verdict: reptVerdict(nCov, rst) }, rst);
