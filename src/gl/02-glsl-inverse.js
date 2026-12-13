@@ -95,6 +95,9 @@ uniform int uIxSecOp;
 // uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
 // the root's sectors), whose leaf covers by its share, ixOwn, so that another sector's leaf is no layer of it
 uniform int uIxSecAlone;
+// uIxKOp, uIxK: the draw's member range of the sector's family (drawInverse's st.kRange: op uIxKOp, members uIxK.x to
+// uIxK.y), outside which no member covers a pixel of the pane; the walk ends there (invWalkerSrc). uIxKOp -1: none
+uniform int uIxKOp; uniform vec2 uIxK;
 float ixOwn = 1.0;
 bool ixFin(vec2 u);
 float ixFoot(vec4 J, vec2 lg);

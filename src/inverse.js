@@ -1498,7 +1498,9 @@ const Inverse = (() => {
   //  leaves: false to skip the leaf list, paths: true to record each leaf's path ('j:b:m' per window or finite op,
   //  outermost first), reptNodes: a REPT search's node budget below REPEAT_NODES_MAX (GLR.setReptNodes' twin),
   //  reptClosed: false to skip the closed form of a monomial step on a disc (the search alone), tieW and tieRot: a glide's
-  //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default.
+  //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default, kRange {op,
+  //  lo, hi}: a draw's member range of a sector's family (GLR.drawInverse's st.kRange; not in truth mode), past which the
+  //  outermost family's walk ends (truncated stays false there).
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
@@ -1509,7 +1511,7 @@ const Inverse = (() => {
     const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1, tw = opts.tieW || 0, trot = opts.tieRot || null;
     const ramp = opts.ramp ?? RAMP;
     const dwX = opts.dwdX || C(pix, 0), dwY = opts.dwdY || C(0, pix);
-    const paths = !!opts.paths;
+    const paths = !!opts.paths, kr = full ? null : opts.kRange || null;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
     let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
@@ -1750,7 +1752,13 @@ const Inverse = (() => {
         let aU = up >= lo && up <= hi, aD = dn >= lo && dn <= hi, n = 0, turn = 0;
         const lp = { up: true, cU: 0, cD: 0 };
         loops.push(lp);
+        let kEnd = false;
         while (n < Nj && (aU || aD)) {
+          // (opts.kRange, the GPU's uIxKOp and uIxK: the walk of the outermost family ends once every side still running
+          // is past the draw's member range, both counts of covering members 0, with two members of the budget left)
+          if (kr && kr.op === j && isAdd && loops.length === 1 && n + 2 <= Nj && (!aU || up > kr.hi) && (!aD || dn < kr.lo)) {
+            lp.cU = 0; lp.cD = 0; kEnd = true; break;
+          }
           const goUp = aU && aD ? (turn++ & 1) === 0 : aU;
           const m = goUp ? up : dn;
           if (goUp) { up++; if (inHole(up)) up = hhi + 1; if (up > hi) aU = false; } else { dn--; if (inHole(dn)) dn = hlo - 1; if (dn < lo) aD = false; }
@@ -1780,7 +1788,7 @@ const Inverse = (() => {
           }
         }
         loops.pop();
-        if (!full && (aU || aD)) {
+        if (!full && !kEnd && (aU || aD)) {
           truncated = true;
           if ((aU && lp.cU >= 3) || (aD && lp.cD >= 3)) tailInf = true;
         }

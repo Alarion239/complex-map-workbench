@@ -963,6 +963,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxSecOp', d.secOp);
     // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
     u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
+    // (st.kRange {op, lo, hi}: the draw's member range of a sector's family, outside which no member covers a pixel of the
+    // pane; the colour pass reads it, an edge pass and a coarse draw walk every member)
+    const kr = st.kRange && !(rec.stage > 0 && st.edge) && st.coarse !== 'make' ? st.kRange : null;
+    u1i(P, 'uIxKOp', kr ? kr.op : -1);
+    if (kr) u2f(P, 'uIxK', kr.lo, kr.hi);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
     if (P.loc.uIxStopT) {
