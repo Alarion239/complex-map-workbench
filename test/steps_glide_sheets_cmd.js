@@ -73,7 +73,7 @@ const mirror = (tag) => ev(`(() => { const P = window.__heldPx[${JSON.stringify(
   return { n: sums.length, mean: +m.toFixed(1), off: sums.length ? +(off / sums.length).toFixed(3) : null }; })()`);
 const at = async (x, tag) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
-  await settled({ max: 60000 });
+  await settled({ max: 60000, until: '__cmwSvFixed()' });
   ok(`${tag}: the frame is still`, await grab(tag), null);
   return { paper: await paper(tag), coloured: await coloured(tag), glide: JSON.parse(await ev('JSON.stringify((({ path, u, sheets, sheetKs }) => ({ path, u, sheets, sheetKs }))(__cmwSteps().glide || {}))')) };
 };

@@ -24,6 +24,9 @@
   const PULL_EDGE_A = 0.9, PULL_EDGE_MIN = 0.55;
   // the boundary band's width (device px): PULL_EDGE_MIN of the boundary's width, at least one css pixel
   const pullBandW = (s, dpr) => Math.max(dpr, PULL_EDGE_MIN * pullWidth(s, dpr));
+  // how far (device px) a region of a later plane drawn as a fill is grown (drawInverse's grow): half its band's width plus
+  // half a pixel, so its colour reaches as far as the band's outer edge
+  const pullGrow = (s, dpr) => 0.5 * pullBandW(s, dpr) + 0.5;
   // the width (device px) of a pulled-back region's boundary: 2 css px, 2.75 for the selected one
   const pullWidth = (s, dpr) => (s.id === selected ? 2.75 : 2) * dpr;
   // (asMask: drawn into the regions' mask, the steps view's Inside regions, where a region's fill is opaque, as the plane's

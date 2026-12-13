@@ -128,6 +128,15 @@ ok('asserts: a deleted test file', (() => {
   ok('retired: a catch-all suite dropped from the views, with a ledger line: no finding', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE).length === 0, whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE));
   ok('retired: a suite a base shard line names must leave it', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], "const SHARDS = [{ id: 'a', suites: ['x_cmd.js'] }];").length === 1);
   ok('retired: with no base to read, a catch-all suite still needs a shard line dropped', why([...del('x_cmd.js'), ...ledger([REASON]), ...views]).length === 1);
+  // (a suite born and retired inside the diff's range, as in a wave's diff: absent at its base and at its head, so its ledger
+  // line is no finding and retires nothing)
+  const at = (texts) => (f) => (f in texts ? texts[f] : null);
+  const whyAt = (lines, texts) => check(parseDiff(lines.join('\n')), at(texts)).map((x) => x.rule + ':' + x.why);
+  ok('retired: a ledger line for a suite absent at the base and not added by the diff: no finding', whyAt([...ledger([REASON])], {}).length === 0, whyAt([...ledger([REASON])], {}));
+  ok('… and for a unit test', whyAt([...ledger([UNIT])], {}).length === 0, whyAt([...ledger([UNIT])], {}));
+  const add = (f) => [`diff --git a/test/${f} b/test/${f}`, 'new file mode 100644', '--- /dev/null', `+++ b/test/${f}`, '@@ -0,0 +1,1 @@', '+ok(0);'];
+  ok('retired: a ledger line for a suite the diff adds (kept at the head) is a finding', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}));
+  ok('retired: a ledger line for a suite at the base that the diff does not delete is a finding', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }));
   ok('retired: another deleted suite is still counted', why([...del('x_cmd.js'), ...del('w_cmd.js', 1), ...ledger([REASON]), ...views, ...shards]).join() === 'asserts:1 assertions removed, 0 added (file deleted)');
   // (a suite name's "+" and "(" are literal in the patterns that look for its lines)
   {

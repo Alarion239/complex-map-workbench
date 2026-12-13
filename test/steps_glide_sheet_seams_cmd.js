@@ -57,7 +57,7 @@ const plane = async (go) => {
 // (the frame at x, in the order and with the plots under it or not, kept as tag; the glide's record)
 const frame = async (x, order, rest, tag) => {
   await ev(`__cmwSteps({ glideOrder: '${order}', restPaint: ${rest}, x: ${x} }); 1`);
-  await settled({ max: 60000 });
+  await settled({ max: 60000, until: '__cmwSvFixed()' });
   ok(`${tag}: the frame is still`, await grab(tag), null);
   return ev('(() => { const g = __cmwSteps().glide || {}; return { path: g.path, sat: g.sat, sheets: g.sheets, tie: g.tie || null }; })()');
 };

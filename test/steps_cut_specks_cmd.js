@@ -26,6 +26,16 @@ const names = exampleNames();
 // second view; the cut's image: the point of the plane the view is zoomed about, the image of the source cut's upper lip)
 // (CONTROL_MIN: the count without the strips, which leave the pixels along a lip to the meshes, is about 710 at the desk's ×4)
 const GLIDE_U = 0.4, ZOOM = 4, SPECK_LEVELS = 12, SMOOTH_LEVELS = 14, CONTROL_MIN = 100;
+// (the logarithm at the desk's zoom at these u too: at some u a copy's mesh fragment past its sheet's chord, whose source point is
+// across the cut's ray, lies in front of the strip's pixel unless the yield takes its lip from the triangle's side, not from that
+// point's; two in about forty of this scene's u show it at the desk's pane, and TIE_U holds the one GLIDE_U does not cover)
+const TIE_U = [0.37];
+// (z^(1/4) at the desk's zoom: its copies' unstripped lips border other copies, where the meshes keep their pixels, and the specks
+// its frame has are not the strips' (#3555's): about 330 at u 0.7 and 410 at u 0.8 on lavapipe, bounded by 1.1 times that so that
+// another renderer's count does not fail it, and lowered to 0 when #3555 lands. A yield that took the unstripped lip too raises
+// them to about 560 and 730)
+const ROOT4 = { name: 'z^(1/4)', state: { steps: [{ type: 'root', params: { n: 4, cut: 180 }, on: true }] }, cut: 180 };
+const ROOT4_MAX = { 0.7: 365, 0.8: 451 };
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
 // half diagonal in plane units, and SV_STRIP_LIM, the longest segment kept over the pane's larger side, from
@@ -100,14 +110,14 @@ const SPECKS = `(() => {
 })()`;
 // the largest turn between two consecutive segments of a lip's image, in degrees, over the sheets the frame draws and both lips,
 // the segments the strips draw (finite and over a pixel's length 0, up to STRIP_LIM of the pane's larger side)
-const TURNS = (c) => `(() => {
+const TURNS = (c, u) => `(() => {
   const cv = document.getElementById('canvasL'), rc = cv.getBoundingClientRect(), k = cv.width / rc.width, win = __cmwSteps().win;
   const th = ${c.cut} * Math.PI / 180, hi = __cmwSteps().glide.b, lim = ${STRIP_LIM} * Math.max(cv.width, cv.height);
   const R = Math.hypot(rc.width, rc.height) / 2 / win[2], r0 = ${STRIP_R[0]} * R, r1 = ${STRIP_R[1]} * R;
   const dev = (w) => { const p = __cmwW2S('L', w[0], w[1]); return [(p[0] - rc.left) * k, (p[1] - rc.top) * k]; };
   let max = 0, at = null, n = 0;
   for (let sh = 0; sh < 8; sh++) {
-    const spec = Object.assign({ mode: 1, base: 0, hi, t: ${GLIDE_U} }, sh ? { sheet: sh } : {});
+    const spec = Object.assign({ mode: 1, base: 0, hi, t: ${u} }, sh ? { sheet: sh } : {});
     for (const e of [${STRIP_OFF}, -${STRIP_OFF}]) {
       const pts = [];
       for (let i = 0; i <= ${STRIP_N}; i++) { const r = r0 * Math.pow(r1 / r0, i / ${STRIP_N}); pts.push([r * Math.cos(th + e), r * Math.sin(th + e)]); }
@@ -128,23 +138,23 @@ const TURNS = (c) => `(() => {
   return { max: +max.toFixed(1), at, n };
 })()`;
 // the specks of scene c in view vp at zoom z (1 or ZOOM about the image of the cut's upper lip), strip: __cmwSteps's
-const count = async (c, tag, z, strip) => {
+const count = async (c, tag, z, strip, u = GLIDE_U) => {
   await open(c, 'specks');
   await ev("__cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }); 1");
-  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', park: ${GLIDE_U} }); 1`);
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
   await keep(`${tag}: the exact frame is drawn`, 'exact');
   if (z > 1) {
-    const at = await ev(`(() => { const th = ${c.cut} * Math.PI / 180, w = __cmwEval('cpuMap', { mode: 1, base: 0, hi: __cmwSteps().glide.b, t: ${GLIDE_U} }, [[Math.cos(th + 1e-9), Math.sin(th + 1e-9)]]); return w && w[0] ? w[0] : null; })()`);
+    const at = await ev(`(() => { const th = ${c.cut} * Math.PI / 180, w = __cmwEval('cpuMap', { mode: 1, base: 0, hi: __cmwSteps().glide.b, t: ${u} }, [[Math.cos(th + 1e-9), Math.sin(th + 1e-9)]]); return w && w[0] ? w[0] : null; })()`);
     ok(`${tag}: the cut's image has a point to zoom about`, !!at, at);
     if (!at) return null;
     await zoomAbout(at, z);
-    await ev(`__cmwSteps({ park: ${GLIDE_U} }); 1`);
+    await ev(`__cmwSteps({ park: ${u} }); 1`);
     await keep(`${tag}: the exact frame, zoomed`, 'exact');
   }
-  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U}, strip: ${strip} }); 1`);
+  await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${u}, strip: ${strip} }); 1`);
   await keep(`${tag}: the mesh frame is drawn`, 'mesh');
   const path = await ev('__cmwSteps().glide.path');
-  const r = await evJson(`JSON.stringify(${SPECKS})`), turn = await evJson(`JSON.stringify(${TURNS(c)})`);
+  const r = await evJson(`JSON.stringify(${SPECKS})`), turn = await evJson(`JSON.stringify(${TURNS(c, u)})`);
   return Object.assign({ path, turn }, r);
 };
 for (const [vp, vw, vh, touch] of VIEWS) {
@@ -159,6 +169,18 @@ for (const [vp, vw, vh, touch] of VIEWS) {
       if (r.turn) ok(`${tag}: the lips' images turn by at most ${TURN_MAX} degrees between consecutive strip segments (the quads' miter joins them up to that)`, r.turn.n > 0 && r.turn.max <= TURN_MAX, r.turn);
     }
   }
+}
+for (const u of TIE_U) {
+  await view(1440, 900, false, false);
+  const c = SCENES[0], tag = `${c.name} ×1 (desk), u = ${u}`, r = await count(c, tag, 1, 1, u);
+  info[tag] = r;
+  ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+}
+for (const [u, max] of Object.entries(ROOT4_MAX)) {
+  await view(1440, 900, false, false);
+  const tag = `${ROOT4.name} ×1 (desk), u = ${u}`, r = await count(ROOT4, tag, 1, 1, +u);
+  info[tag] = { n: r.n, path: r.path, at: r.at.slice(0, 3) };
+  ok(`${tag}: the carried meshes' frame has at most ${max} specks (the base's, #3555's, which the meshes at the unstripped lips between copies leave; lower to 0 when it lands)`, r.path === 'mesh' && r.n <= max, r);
 }
 {
   await view(1440, 900, false, false);

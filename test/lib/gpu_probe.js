@@ -11,8 +11,9 @@
 //   behind that press's leftover GPU work on the shared GPU process, so a reading across a press is the lesser of the one
 //   before it and the one after it.
 // - blockingSource: window.__blocking.start() wraps every WebGL2 and Canvas2D method with a timer, window.__blocking.stop()
-//   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start()], the longest
-//   first. A press's long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
+//   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start(), the call's
+//   start], the longest first; the start is in performance.now()'s time, so it compares with a long task's startTime. A press's
+//   long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
 const ITER = 120;
 const W = 1200, H = 800;
 const BLOCK_MS = 25;
@@ -30,9 +31,20 @@ const gpuProbeSource = `(() => {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.viewport(0, 0, ${W}, ${H});
   const px = new Uint8Array(4);
   window.__gpuProbe = () => { const t = performance.now(); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return Math.round(performance.now() - t); };
+  // (n draws of the probe's frame queued with no read: work for the GPU that the page's next canvas copy waits on where the GPU is
+  // shared and software, llvmpipe's CPU threads; a hardware GPU's copy need not wait on it)
+  window.__gpuQueue = (n) => { for (let i = 0; i < n; i++) gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); };
   window.__gpuProbe(); window.__gpuProbe();
   return true;
 })()`;
+
+// rendererSource: the renderer's name (WEBGL_debug_renderer_info's UNMASKED_RENDERER_WEBGL, else RENDERER) and whether it is a
+// software one (llvmpipe, lavapipe, softpipe, SwiftShader), where the GPU is CPU threads the page shares
+const rendererSource = `(() => { try {
+  const g = document.createElement('canvas').getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info');
+  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER));
+  return { renderer: name, software: /llvmpipe|lavapipe|softpipe|swiftshader/i.test(name) };
+} catch (e) { return { renderer: String(e), software: false }; } })()`;
 
 const blockingSource = `(() => {
   const protos = [['gl', WebGL2RenderingContext.prototype], ['2d', CanvasRenderingContext2D.prototype]];
@@ -44,7 +56,7 @@ const blockingSource = `(() => {
         const d = Object.getOwnPropertyDescriptor(proto, k);
         if (!d || typeof d.value !== 'function' || k === 'constructor') continue;
         const f = d.value; saved.push([proto, k, f]);
-        proto[k] = function () { const t = performance.now(), r = f.apply(this, arguments), dt = performance.now() - t; if (dt >= ${BLOCK_MS}) calls.push([tag + '.' + k, Math.round(dt), Math.round(t - t0)]); return r; };
+        proto[k] = function () { const t = performance.now(), r = f.apply(this, arguments), dt = performance.now() - t; if (dt >= ${BLOCK_MS}) calls.push([tag + '.' + k, Math.round(dt), Math.round(t - t0), Math.round(t)]); return r; };
       }
       return 1;
     },
@@ -53,4 +65,4 @@ const blockingSource = `(() => {
   return 1;
 })()`;
 
-module.exports = { gpuProbeSource, blockingSource, BLOCK_MS };
+module.exports = { gpuProbeSource, blockingSource, rendererSource, BLOCK_MS };
