@@ -404,6 +404,7 @@ const VIEWS = {
   'sv_globe_draw_cmd.js': steps(),
   'steps_stage_handles_cmd.js': steps(),
   'steps_sphere_glide_cmd.js': steps(),
+  'steps_sphere_holes_cmd.js': steps(),
   'steps_sphere_depth_cmd.js': steps(),
   'steps_globe_paths_still_cmd.js': steps(),
   'steps_paths_pan_keep_cmd.js': steps(),

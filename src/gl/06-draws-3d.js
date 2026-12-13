@@ -1668,7 +1668,7 @@
       if (masked) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     resetState();
-    return { MVP, eye, key: sph.key, carried, holes };
+    return { MVP, eye, key: sph.key, carried, holes, holesWhy: holes ? null : holesWhy };
   }
   // lifted regions on the globe (drawSphere's st.regions, or its mask's): an exact image's inverse pass over the globe's
   // triangles, or its forward meshes while that pass cannot draw; tested against the globe's depth, never written. A
@@ -1698,29 +1698,32 @@
       return drawInverse(Object.assign({}, r.inv, { viewKind: 'globe', sphere: sph, scissor: sc }));
     } catch (err) { if (r.onError) r.onError(err); return 'error'; }
   }
-  // The hole mask (#3400): the steps view's sheet copies (records with around) under the principal sheet's record (the one
-  // without), all drawn by the inverse pass, are shaded only where the principal sheet is not opaque, the same picture
-  // as the list in order (within a level: the principal sheet's colour goes through an 8-bit target):
-  //  1. the principal sheet's pass into a pane-sized target with the globe's depth, unblended, cleared to (1, 0, 0, 0);
-  //  2. the stencil, by the globe's own triangles tested as the pass is (so per sample, as the pane's multisampling
-  //     covers them): 1 where the target is opaque, 2 where it holds nothing (a rim pixel only the pane rasterises);
-  //  3. the copies where the stencil is not 1. Their programs neither discard nor write depth, so the test runs before
-  //     the shader: a copy costs only its pixels under the principal sheet's holes and rim;
-  //  4. the target's pixels over them where the stencil is not 2, and the principal sheet's own pass where it is 2.
-  // Not taken (false: the caller draws the list in order) for a list with no copies or another principal record, a
-  // record with a REPT op (its walk discards), a write mask on, or a program, target or pass not ready
+  // The hole mask (#3501), behind api.globeHoles (off: llvmpipe runs the stencil test after the shader, where it is
+  // slower): the steps view's sheet copies (records with around) under the principal sheet's record (the one without),
+  // all drawn by the inverse pass, are shaded only where the principal sheet is not opaque, the picture of the list in
+  // order:
+  //  1. the principal sheet's pass into a pane-sized target with the globe's depth, unblended, cleared to (1, 0, 0, 0),
+  //     which no pass writes (a pixel left so is one the pass does not rasterise);
+  //  2. the stencil 1 where every texel within HOLE_ERODE px is opaque, by the globe's own triangles tested as the pass
+  //     is (the erosion keeps the copies under a multisampled pixel whose one texel reads opaque: two triangles shade it);
+  //  3. the copies where the stencil is not 1. Their programs neither discard nor write depth, so a driver may run the
+  //     test before the shader: a copy then costs its pixels under the principal sheet's holes alone;
+  //  4. the principal sheet's own pass over them, as in the list's order (a composite of the target would miss the
+  //     pixels the canvas shades once per triangle).
+  // It draws the principal sheet twice: it pays where the copies cost more than that pass. Not taken (false: the caller
+  // draws the list in order), and holesWhy says why: 'off' (the switch), 'list' (no copies, another principal record or
+  // a record without an inverse pass), 'rept' (a record with a REPT op: its walk discards), 'mask' (a write mask on),
+  // 'programs' (the mask's or the depth's program not linked), 'pending' (the principal sheet's pass did not draw)
+  const HOLE_ERODE = 1;
+  let holesWhy = null;
   function sphereHoles(list, sph, MVP, eye) {
     const own = list.filter((r) => !r.around);
-    if (own.length !== 1 || own.length === list.length || !list.every((r) => r.inv && r.inv.plan) || cmNow.some((c) => !c)) return false;
-    if (list.some((r) => r.inv.plan.ops.some((o) => o.kind === 'REPT'))) return false;
-    // TEST-HOOK (dropped from the published page by build.py)
-    // (test/steps_sphere_holes_cmd.js) api._holes = {off, drawn, lost}: off draws the list in order (painter's, the
-    // control); drawn counts the frames the mask drew, lost the copies after which the stencil test was found off
-    if (api._holes && api._holes.off) return false;
-    // TEST-HOOK
+    holesWhy = !api.globeHoles ? 'off' : own.length !== 1 || own.length === list.length || !list.every((r) => r.inv && r.inv.plan) ? 'list'
+      : list.some((r) => r.inv.plan.ops.some((o) => o.kind === 'REPT')) ? 'rept' : cmNow.some((c) => !c) ? 'mask' : null;
+    if (holesWhy) return false;
     const H = program('sphereHole'), D = getProg('sphereDepth', cur, true);
-    if (!H || !D) return false;
-    const T = holeTarget(fw, fh), r0 = own[0], x0 = vpX, y0 = vpY;
+    if (!H || !D) { holesWhy = 'programs'; return false; }
+    const T = holeTarget(fw, fh), r0 = own[0], x0 = vpX, y0 = vpY, g = sphere();
     const scOn = gl.isEnabled(gl.SCISSOR_TEST), scPrev = scOn ? scissorBox() : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.viewport(0, 0, fw, fh); gl.disable(gl.SCISSOR_TEST);
     vpX = 0; vpY = 0;
@@ -1728,7 +1731,6 @@
     colorMask(false, false, false, false);
     use(D); uM4(D, 'uMVP', MVP);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
-    const g = sphere();
     gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
     colorMask(true, true, true, true);
     gl.depthMask(false); gl.disable(gl.BLEND);
@@ -1737,28 +1739,27 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(x0, y0, fw, fh);
     vpX = x0; vpY = y0;
     if (scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(scPrev[0], scPrev[1], scPrev[2], scPrev[3]); }
-    if (res !== 'drawn') return false;
-    // (the globe's triangles over the pane, tested against the globe's depth as drawInverse's globe pass is)
-    const globe = (mode) => {
-      use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', x0, y0); u1i(H, 'uHoleMode', mode);
-      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.tex); u1i(H, 'uHole', 7);
-      gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
-      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
-      gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
-      gl.disable(gl.POLYGON_OFFSET_FILL);
-    };
-    const stencil = (func, ref, op) => { gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.stencilFunc(func, ref, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, op); };
+    if (res !== 'drawn') { holesWhy = 'pending'; return false; }
+    // (the mask: the globe's triangles over the pane, tested against the globe's depth as drawInverse's globe pass is)
     gl.clearStencil(0); gl.stencilMask(0xff); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     colorMask(false, false, false, false);
-    if (api._holes && api._holes.allRim) { stencil(gl.ALWAYS, 2, gl.REPLACE); globe(0); }
-    else {
-    stencil(gl.ALWAYS, 1, gl.REPLACE); globe(1);
-    stencil(gl.ALWAYS, 2, gl.REPLACE); globe(2);
-    }
+    let erode = HOLE_ERODE;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (api._holes.all: every pixel marked, so the copies are left out wholly: the control of the suite's 0-px row)
+    if (api._holes && api._holes.all) erode = -1;
+    // TEST-HOOK
+    use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', x0, y0); u1i(H, 'uHoleErode', erode);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.tex); u1i(H, 'uHole', 7);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+    gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     colorMask(true, true, true, true);
     for (const r of list) {
-      if (r === r0 || (api._holes && api._holes.skipCopies)) continue;
-      stencil(gl.NOTEQUAL, (api._holes && api._holes.copiesRef) || 1, gl.KEEP);
+      if (r === r0) continue;
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.NOTEQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       r.around(() => {
         const rc = sphereInv(r, sph, MVP, eye);
         gl.depthMask(false);
@@ -1766,16 +1767,15 @@
         if (rc !== 'drawn') for (const f of r.fwd || []) { if (f.pre) drawPreMapped(f.pre, Object.assign({}, f.st, { sphere: sph })); else drawRegion(f.res, Object.assign({}, f.st, { sphere: sph })); }
       });
       // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_sphere_holes_cmd.js) api._holes = {drawn, lost}: the frames the mask drew, and the copies after which
+      // the stencil test was found off
       if (api._holes && !gl.isEnabled(gl.STENCIL_TEST)) api._holes.lost++;
       // TEST-HOOK
     }
-    const dbg = api._holes || {};
-    if (!dbg.skipComp && !dbg.allRim) { stencil(gl.NOTEQUAL, 2, gl.KEEP); globe(0); }
-    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, null);
-    stencil(gl.EQUAL, 2, gl.KEEP);
-    const rim = dbg.skipRim ? 'drawn' : sphereInv(r0, sph, MVP, eye);
-    gl.disable(gl.STENCIL_TEST); gl.depthMask(false);
-    if (r0.onResult) r0.onResult(rim);
+    gl.disable(gl.STENCIL_TEST);
+    const own0 = sphereInv(r0, sph, MVP, eye);
+    gl.depthMask(false);
+    if (r0.onResult) r0.onResult(own0);
     // TEST-HOOK (dropped from the published page by build.py)
     if (api._holes) api._holes.drawn++;
     // TEST-HOOK
