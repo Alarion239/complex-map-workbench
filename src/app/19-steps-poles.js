@@ -301,7 +301,7 @@
   }
   // the steps d of svPoleGrows' reads, as shares of 1 + |p|, the widest first: a pole's |F| falls away only within the
   // distance to the next feature of the map (a zero beside it, as in (z - delta) / z, or the next pole: tan(z^3) at |z| 10
-  // has them 0.01 apart, 10 d off at d = 1e-3)
+  // has them 0.01 apart, and the widest step, 1.1e-3 there, puts the read at 10 d on the next one)
   const SV_GROW_D = [1e-4, 1e-5, 1e-6, 1e-7];
   // whether |F| grows towards p as a pole's does, from at least three of the four directions at one of the steps
   // SV_GROW_D. A pole's |F| falls away on every side, but a step of d may cross a branch cut beside it (the pole of
