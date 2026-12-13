@@ -155,9 +155,7 @@ for (const s of SCALES) {
   ok(`${at}: control: the second restore runs on the browser's own getExtension and getProgramParameter`, r.own === true, r.own);
   r.pcApp = await ev('GLR.parallelCompile');
   ok(`${at}: control: the app reads the browser's own extension again (its parallel compile as before the loss)`, r.pcApp === r.pcBefore, { app: r.pcApp, before: r.pcBefore });
-  // (no wait for the steps' gauge here: it still counts the static programs prestart was asked for while the stand-in
-  // answered, which a context without parallel compile links only at their first use; the settle below waits for the
-  // links the held frame starts)
+  await settled({ max: 120000, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
   await ev(`__cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
   await settled({ max: 120000 });
   ok(`${at}: the held frame is still`, (r.still = await still()) > 0, r.still);
