@@ -12,10 +12,12 @@
 //                                               (.ci/suite_reach/)
 //   node ci/suite_reach.js run [--only REGEX] [--missing]   the views suites (those the expression names; those with no
 //                                               coverage yet, to go on after a run stopped) with coverage on
-//   node ci/suite_reach.js derive [--out FILE]  the map, from prep's bundle and the coverage of every views suite
+//   node ci/suite_reach.js derive [--out FILE] [--unrun A_cmd.js,...]   the map, from prep's bundle and the coverage of
+//                                               every views suite but those named (suites that cannot run on this
+//                                               machine, listed in the map as unrun)
 //   node ci/suite_reach.js check [FILE]                        the map's files and suites exist, its head is an ancestor
-// The map (ci/suite_reach.json): { head, renderer, cap, suites (how many ran), files: { "src/app/x.js": [suite files] |
-// "broad" | "load" } }, its keys sorted. Rebuilt once a wave, as a pull request.
+// The map (ci/suite_reach.json): { head, renderer, cap, suites (the views suites), unrun (those with no coverage: they
+// reach no file here), files: { "src/app/x.js": [suite files] | "broad" | "load" } }, its keys sorted. Rebuilt once a wave, as a pull request.
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
@@ -134,8 +136,8 @@ function viewsSuites() {
   return [...new Set(AREAS.views.flatMap((id) => suitesOf(id)).map((r) => r.replace(/#.*/, '')))].sort();
 }
 
-// a map -> its problems: a file that is not one of the covered files on disk, a suite that does not exist, a head that is
-// not an ancestor of HEAD (not checked when git cannot tell: a shallow clone)
+// a map -> its problems: a file that is not one of the covered files on disk, a suite that does not exist (in a file's list
+// or the unrun list), a head that is not an ancestor of HEAD (not checked when git cannot tell: a shallow clone)
 function problems(m, root = ROOT) {
   const out = [];
   if (!m || typeof m !== 'object' || !m.files || typeof m.files !== 'object') return ['not a map'];
@@ -148,6 +150,9 @@ function problems(m, root = ROOT) {
     if (v.length > (m.cap || CAP)) out.push(`${f}: ${v.length} suites, over the cap`);
     for (const s of v) if (!/_cmd\.js$/.test(s) || !fs.existsSync(path.join(root, 'test', s))) out.push(`${f}: ${s} is not a suite`);
   }
+  const unrun = m.unrun || [];
+  if (!Array.isArray(unrun) || unrun.join('\n') !== [...unrun].sort().join('\n')) out.push('the unrun suites are not a sorted list');
+  else for (const s of unrun) if (!/_cmd\.js$/.test(s) || !fs.existsSync(path.join(root, 'test', s))) out.push(`unrun: ${s} is not a suite`);
   if (!/^[0-9a-f]{40}$/.test(m.head || '')) out.push('no head');
   else {
     const r = spawnSync('git', ['merge-base', '--is-ancestor', m.head, 'HEAD'], { cwd: root });
@@ -185,8 +190,10 @@ function runSuites(only, missing) {
   if (r.status !== 0) throw new Error(`a suite failed (${path.relative(ROOT, path.join(WORK, 'browser.log'))}): no map is written`);
 }
 
-// the coverage that prep's page and every views suite left in COV -> the map, written to out (a suite with none throws)
-function derive(out) {
+// the coverage that prep's page and every views suite left in COV, and the suites that cannot run on this machine (each
+// named: a views suite with no coverage; the map lists them as unrun) -> the map, written to out (any other suite with no
+// coverage throws, as does a named one that has some)
+function derive(out, unrun = []) {
   const bundle = fs.readFileSync(MAPPED, 'utf8');
   const loc = locator(JSON.parse(fs.readFileSync(MAPPED + '.map', 'utf8')), bundle);
   const files = fileOfLine(loc.sources, path.dirname(MAPPED));
@@ -204,13 +211,15 @@ function derive(out) {
     for (const x of reachedFiles(ranOf(f).filter((r) => !baseSet.has(String(r))), offset.offset, loc, files)) got.add(x);
   }
   const suites = viewsSuites();
-  const missing = suites.filter((s) => !perSuite[s]);
+  const missing = suites.filter((s) => !perSuite[s] && !unrun.includes(s));
   if (missing.length) throw new Error(`no coverage from ${missing.length} suites (${missing.slice(0, 5).join(', ')}): no map is written`);
+  const odd = unrun.filter((s) => !suites.includes(s) || perSuite[s]);
+  if (odd.length) throw new Error(`--unrun names ${odd.join(', ')}: not a views suite, or one with coverage`);
   const read = (n) => { try { return fs.readFileSync(path.join(WORK, n), 'utf8').trim(); } catch (e) { return null; } };
-  const m = { head: read('head'), renderer: read('renderer'), cap: CAP, suites: suites.length, files: invert(perSuite, CAP, loaded) };
+  const m = { head: read('head'), renderer: read('renderer'), cap: CAP, suites: suites.length, unrun: [...unrun].sort(), files: invert(perSuite, CAP, loaded) };
   fs.writeFileSync(out, JSON.stringify(m, null, 1) + '\n');
   const n = (k) => Object.values(m.files).filter((v) => v === k).length;
-  console.log(`${path.relative(ROOT, out)}: ${Object.keys(m.files).length} files from ${suites.length} suites, ${n('load')} load, ${n('broad')} broad`);
+  console.log(`${path.relative(ROOT, out)}: ${Object.keys(m.files).length} files from ${suites.length - unrun.length} of ${suites.length} suites, ${n('load')} load, ${n('broad')} broad`);
 }
 
 // the page's script that holds the bundle -> { offset (the bundle's in it), length (the script's) }
@@ -231,11 +240,11 @@ if (require.main === module) {
   if (argv[0] === 'build') { prep(); runSuites(null); derive(out); }
   else if (argv[0] === 'prep') prep();
   else if (argv[0] === 'run') runSuites(opt('--only'), argv.includes('--missing'));
-  else if (argv[0] === 'derive') derive(out);
+  else if (argv[0] === 'derive') derive(out, opt('--unrun') ? opt('--unrun').split(',') : []);
   else if (argv[0] === 'check') {
     const p = problems(load(argv[1] ? path.resolve(argv[1]) : MAP_FILE));
     if (p.length) { console.error(p.join('\n')); process.exit(1); }
     console.log('the suite map is sound');
-  } else { console.error('usage: node ci/suite_reach.js build [--out FILE] | prep | run [--only REGEX] [--missing] | derive [--out FILE] | check [FILE]'); process.exit(2); }
+  } else { console.error('usage: node ci/suite_reach.js build [--out FILE] | prep | run [--only REGEX] [--missing] | derive [--out FILE] [--unrun A_cmd.js,...] | check [FILE]'); process.exit(2); }
 }
 module.exports = { MAP_FILE, CAP, COVERED, LOAD, decodeMappings, locator, fileOfLine, reachedFiles, invert, viewsSuites, problems, entryOf, load };

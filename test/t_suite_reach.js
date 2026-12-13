@@ -96,6 +96,9 @@ ok('a function before the bundle (another script\'s part) is left out', at([[-5,
   ok('check: unsorted files', bad({ 'src/gl/03-carry-strip.js': 'broad', 'src/app/19-steps-poles.js': ['steps_mesh_tie_cmd.js'] }).some((p) => /not sorted/.test(p)));
   ok('check: no head', bad(good.files, { head: '' }).some((p) => /no head/.test(p)));
   ok('check: load is an entry', bad({ 'src/app/19-steps-poles.js': 'load' }).length === 0);
+  ok('check: an unrun list of suites', bad(good.files, { unrun: ['export_hint_room_cmd.js', 'steps_mesh_tie_cmd.js'] }).length === 0);
+  ok('check: an unrun suite that does not exist', bad(good.files, { unrun: ['nope_cmd.js'] }).some((p) => /unrun: nope_cmd\.js is not a suite/.test(p)));
+  ok('check: an unsorted unrun list', bad(good.files, { unrun: ['steps_mesh_tie_cmd.js', 'export_hint_room_cmd.js'] }).some((p) => /unrun suites are not a sorted list/.test(p)));
 }
 
 // the plan: a map only adds suites; a broad file and one with no entry have their row's areas, and say so
