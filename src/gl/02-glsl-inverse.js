@@ -760,7 +760,7 @@ const float IX_SAT_T = 1.0 / 510.0;   // (InvPatterns.SAT_T)
 // differ by up to IX_SET_C (0.02) and whose directions by up to acos(IX_SET_COS) (0.032 rad, 1.8 degrees) differ on at
 // most 0.02 + 0.032 / 2 of the pixel, so taking them as one part errs by under 0.04 of its cover (about 9 levels at
 // most), where taking them as independent layers errs by up to 1 - (1 - a)^N - a. Stacked members' covers, reckoned at
-// points far apart, differ by up to 1e-2 in float32 (∛z then sin, steps_glide_root_stop: 5e-3 leaves 16 levels)
+// points far apart, differ by up to 1e-2 in float32 (the cube root of z then sin, steps_glide_root_stop: 5e-3 leaves 16 levels)
 const float IX_SET_C = 2e-2, IX_SET_COS = 0.9995;
 bool ixSameSet(float c1, float g1, float c2, float g2) {
   return c1 < 1.0 && c2 < 1.0 && g1 != 100.0 && g2 != 100.0 && (g1 < 50.0) == (g2 < 50.0) && abs(c1 - c2) <= IX_SET_C && cos(g1 - g2) > IX_SET_COS;
@@ -1240,6 +1240,7 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   }
 #endif
   ixTieOrder();
+  ixRestFold();
   float T = 1.0;
   vec3 C = vec3(0.0);
 #ifdef IX_SEC
@@ -1261,7 +1262,6 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
 #endif
     T *= 1.0 - a;
   }
-  ixRestFold();
   // behind the buffer: the covering candidates it did not keep (their exact transmittance ixTr, coloured with the
   // buffer's mean: they are not shaded), then the tail closure for infinitely many sheets beyond a truncated window
   if (nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf)) {
