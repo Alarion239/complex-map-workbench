@@ -31,7 +31,7 @@ const TAU = 2 * Math.PI, dry = process.argv.includes('--dry') || require.main !=
 // ---- the app's own parser and complex arithmetic (src/cx.js, parse.js, funcs.js in a vm, as test/t_seasong.js)
 const ctx = { console, performance: { now: () => 0 }, setTimeout, clearTimeout };
 vm.createContext(ctx);
-// (the modules are ES modules since #20's phase 4: test/src_text.js gives their text as a script, without the import lines and
+// (the modules are ES modules: test/src_text.js gives their text as a script, without the import lines and
 // export { } lines that a vm cannot run; the same files in the same order as test/t_seasong.js)
 const { source } = require('../test/src_text');
 for (const [f, nm] of [['cx', 'CX'], ['symbolic', 'Symbolic'], ['parse', 'Expr'], ['derivs', 'Derivs'], ['natpaths', 'NatPaths'], ['sheets', 'Sheets'], ['formulasteps', 'FormulaSteps'], ['funcs', 'Funcs']]) vm.runInContext(source(f + '.js', { esm: 'strip' }) + `\n;globalThis.${nm} = ${nm};`, ctx, { filename: f + '.js' });

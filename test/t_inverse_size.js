@@ -39,13 +39,13 @@ function glideProgram(steps, k, t, globe, whole) {
 const MARGIN = 0.01;
 const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)';
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 52.76, globe: 55.93 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 47.72, globe: 50.89 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', kb: { plane: 56.87, globe: 60.61 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 118.86, globe: 120.90 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', kb: { plane: 60.21, globe: 62.25 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', kb: { plane: 42.36, globe: 44.40 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', kb: { plane: 66.33, globe: 68.38 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', kb: { plane: 53.29, globe: 56.40 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', kb: { plane: 48.25, globe: 51.37 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', kb: { plane: 57.40, globe: 61.08 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', kb: { plane: 120.09, globe: 122.08 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', kb: { plane: 61.43, globe: 63.42 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', kb: { plane: 42.97, globe: 44.97 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', kb: { plane: 66.97, globe: 68.97 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {

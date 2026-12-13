@@ -10,8 +10,9 @@
 //   - control: the frames are the inverse pass's, the first drawn by the lazy variant (GLR.lazyDraws grows) and the
 //     second by the eager one (it does not).
 // The cases: the perf suite's pull-back scene (shapes on planes 1-3 of z² -> +1 -> exp), the default example (exp ->
-// Möbius), (z² - 1)/(z² + 1), z² then z + 0.2 z̄, and (z² - 1)/(z² + 1) about its pole i, where candidates at infinity
-// (no finite point: the colour of infinity) reach the composite.
+// Möbius), (z² - 1)/(z² + 1), z² then z + 0.2 z̄, √z then exp (the root's sector copies, each at its share), and
+// (z² - 1)/(z² + 1) about its pole i, where candidates at infinity (no finite point: the colour of infinity) reach the
+// composite.
 // The switch relinks: on the last case's page, flipped to eager mid-session, the held frame is the one a fresh page set to
 // eager before its glide draws (the two pages' frames compared out of them: held_frames' keep).
 // The colour pass's ms each way go in info (lavapipe, a quiet machine).
@@ -44,6 +45,11 @@ const CASES = [
   {
     name: 'z², then z + 0.2 z̄', xs: [0.5], s: 110, c: [0, 0], shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }],
     steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }],
+  },
+  // (√z then exp: the root's sector copies, IX_SEC, each layer at its copy's share)
+  {
+    name: '√z then exp', xs: [1.5, 1.75], s: 60, c: [0, 0], shapes: [],
+    steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }],
   },
   { name: '(z² - 1)/(z² + 1) about its pole i', xs: [0.5, 0.9], s: 110, c: [0, 1], shapes: [], steps: RAT },
 ];

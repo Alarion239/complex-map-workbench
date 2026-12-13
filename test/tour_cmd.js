@@ -377,7 +377,7 @@ check('palette: Tour: Analysis starts it; the tour loads its scene through the a
 await snap('tour-analysis-light');
 await ev(`document.querySelector('.ts-next').focus()`); await key('Escape'); await settle(ENDED);
 
-// 12. phone: the strip is a 68 px row under the header; X is 608 px (600 before #246's 56 px chain bar); nothing scrolls sideways
+// 12. phone: the strip is a 68 px row under the header; X is 608 px; nothing scrolls sideways
 await open('t8', at(PAN), 390, 844, false, true);
 g = await ev(`(() => { const c = document.querySelector('.tour-strip').getBoundingClientRect(), p = document.querySelector('#paneL').getBoundingClientRect(), h = document.querySelector('header.top').getBoundingClientRect(); return { mode: document.querySelector('.tour-strip').dataset.mode, top: c.top, h: c.height, cw: Math.round(c.width), head: h.bottom, paneT: p.top, paneH: Math.round(p.height), paneB: p.bottom, sv: (() => { const e = document.querySelector('#svStrip'); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { t: b.top, b: b.bottom }; })(), overP: c.top < p.bottom && c.bottom > p.top, noHScroll: document.documentElement.scrollWidth <= innerWidth }; })()`);
 // (the chain bar is 56 px, 8 less than before, and X has them: 608)

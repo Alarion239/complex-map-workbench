@@ -274,7 +274,7 @@
     for (;;) {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       if (alive && !alive()) return false;
-      if (!(fixJob.running || lineJob.running || sm.running) || performance.now() - t0 > FIG_SETTLE_MS) return true;
+      if (!jobsBusy() || performance.now() - t0 > FIG_SETTLE_MS) return true;
     }
   }
   // a value typed for a Number (a real or complex number, as its field takes): {re, im}, or null
@@ -329,8 +329,8 @@
       const k = Math.round(x), { span } = svVideoRange(), out = !!span && k > span.x0 && k < span.x1;
       if (Math.abs(x - k) <= SV_REST_U && !out) return svAtPlane(k, draw);
       const keep = { x: SV.g.x, span: SV.span };
-      SV.span = span; SV.g.set(out && Math.abs(x - k) <= SV_REST_U ? k + 2 * SV_REST_U : x); SV.offscreen++;
-      try { return await draw(); } finally { SV.g.set(keep.x); SV.span = keep.span; SV.offscreen--; requestRender('L'); }
+      SV.span = span; SV.g.set(out && Math.abs(x - k) <= SV_REST_U ? k + 2 * SV_REST_U : x); svOffscreen(1);
+      try { return await draw(); } finally { SV.g.set(keep.x); SV.span = keep.span; svOffscreen(-1); requestRender('L'); }
     },
     svGlideText: (x) => { const keep = { x: SV.g.x, span: SV.span }; SV.span = svVideoRange().span; SV.g.set(x); try { return svReadout(); } finally { SV.g.set(keep.x); SV.span = keep.span; } },
     // the window all the planes share (the camera), the surface they are drawn on, and the map that carries z to plane

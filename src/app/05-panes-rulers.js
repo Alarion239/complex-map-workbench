@@ -93,11 +93,12 @@
     if (!GLR.drawGrid || !GLR.ok) Axes.draw(pane, TH, { unitCircle: S.unit, labels: false });
   }
   // the left plane: the steps view draws it through svDrawPlane, which draws the planes at rest with drawLeft; on the Stack,
-  // svDrawPlane draws its floor (stackDrawPlane)
+  // svDrawPlane draws its floor (stackDrawPlane). Either goes through svHandOver: a carried glide's last frame fades over
+  // the plane it ends on, and a fade the Stack's frame takes over from ends there (its key names the surface)
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
@@ -438,11 +439,20 @@
   // to date says nothing, and a state that comes and goes within the wait is not said
   const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
   let ledSayT = 0;
+  // The tip of a GPU error without the driver's log: the GPU-error sentence's words before and after the log, in the page's language
+  function ledCause(tip) {
+    const [pre, post] = $t('The GPU could not compile this chain ({err}).', { err: '\u0000' }).split('\u0000');
+    if (!tip.startsWith(pre) || !tip.endsWith(post) || tip.length < pre.length + post.length) return tip;
+    return pre.replace(/\s*\($/, '') + post.replace(/^\)/, '');
+  }
   function ledSay(state, tip) {
-    // (what is said again is a different state, or a different error: busy is one state whatever its tip)
-    const key = state === 'err' ? 'err|' + tip : state;
+    // (what is said again is a different state, or a different error: busy is one state whatever its tip. A GPU error is said as its
+    // cause, without the driver's own log, whose line numbers change with the program that failed; the pane's note and the LED's tip
+    // keep the log)
+    const said = state === 'err' ? ledCause(tip) : tip;
+    const key = state === 'err' ? 'err|' + said : state;
     const same = !!ledNow.L && ledNow.L.key === key;
-    ledNow.L = { key, tip };
+    ledNow.L = { key, tip: said };
     if (same) return;
     clearTimeout(ledSayT);
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
@@ -484,28 +494,32 @@
   function reptTip(prog) {
     return prog && prog.total ? $tn('Drawing the exact picture… ({k}\u00a0of\u00a0{n} tile)', 'Drawing the exact picture… ({k}\u00a0of\u00a0{n} tiles)', prog.total, { k: prog.done, n: prog.total }) : $t('Drawing the exact picture…');
   }
+  // whether a background job of the panes runs: the tiling's fix-ups, the lines, the SphereMesh jobs (what the LEDs show)
+  const jobsBusy = () => !!(fixJob.running || lineJob.running || sm.running);
   function updateLeds() {
     const errStep = S.steps.findIndex((st, i) => st.on !== false && built[i] && built[i].error);
-    const busy = fixJob.running || !!lineJob.running || sm.running;
-    // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept): its LED busy and its plot aria-busy
-    // until the frame that draws the final picture
-    const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null);
+    const busy = jobsBusy();
+    // a pane whose last frame left a REPT draw drawing its tiles (paneGl's rept), or held the steps view's glide for its
+    // pole tracks (paneGl's poles, svHoldB): its LED busy and its plot aria-busy until the frame that draws the final picture
+    const rept = (r) => (paneGl[r] && paneGl[r].rept ? paneGl[r] : null), poles = !!(paneGl.L && paneGl.L.poles);
     const pl = $('plotL');
-    if (pl) { if (rept('L')) pl.setAttribute('aria-busy', 'true'); else pl.removeAttribute('aria-busy'); }
-    setHairline(!!busy || !!rept('L'));
+    if (pl) { if (rept('L') || poles) pl.setAttribute('aria-busy', 'true'); else pl.removeAttribute('aria-busy'); }
+    setHairline(!!busy || !!rept('L') || poles);
     const errTip = errStep >= 0 ? `f${sub(errStep + 1)}: ${built[errStep].error}` : '';
     // without WebGL2 the plane cannot show its regions: its LED reports the failure (spec 5.14)
     if (!GLR.ok) { setLed('err', $t('WebGL2 is unavailable, so regions cannot be drawn')); return; }
     // (a pane whose last frame said why its plot has no value, glStatusNote's note, keeps saying it, as an error; one whose
     // frames stand in for a compiling program is busy from its first such frame; one whose exact picture is still drawing in
-    // tiles, a REPT draw, is busy with the cue's words; the left pane's colour plot still a quick stand-in while its program
-    // links, colourPending, is busy too; and its LED says so: the notes are canvas text, which a screen reader does not read)
+    // tiles, a REPT draw, is busy with the cue's words; the left pane held for a glide's pole tracks is busy finding them; its
+    // colour plot still a quick stand-in while its program links, colourPending, is busy too; and its LED says so: the notes
+    // are canvas text, which a screen reader does not read)
     const note = (side) => (paneGl[side] && paneGl[side].note) || '';
     const compTip = (side) => (compileBusy[side] ? $t('Compiling…') : !ledFramed ? $t('Starting…') : undefined);
-    const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
+    const led = () => (rept('L') ? ['busy', reptTip(rept('L').reptProg)] : poles ? ['busy', $t('Finding the poles for this glide…')] : colourPending() ? ['busy', paneL.dcHeld ? $t('Showing the previous picture; the Cauchy plot is still being built') : $t('Drawing a quick preview; the exact plot is still being built')] : busy || compileBusy.L || !ledFramed ? ['busy', compTip('L')] : ['ok']);
     // (until a frame has run the states are shown and labelled, not said: the polite region's wait is for changes of a page that is up)
     // (its LED also reports a step that fails to build, and a frame's own error, a program that failed to compile: it holds as long as the pane says it)
-    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || ''; if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
+    const err = note('L') || errTip || (paneGl.L && paneGl.L.error) || '';
+    if (err) setLed('err', err); else { const [state, tip] = led(); setLed(state, tip, !ledFramed); }
   }
   // the colour plot's grid: the major grid and the axes in white over the colours, in 2D over the pane's frame (the
   // steps view's frames between planes draw it too, so a glide's frames look like the plane's)
@@ -744,7 +758,7 @@
     const src = carry ? landBox(carry.vs) : null;
     const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs)) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
@@ -799,7 +813,7 @@
     // leaves it as the screen's last frame set it)
     const standing = !!(info && info.standIn);
     if (!offRender && standing !== !!render3D.standIn) { render3D.standIn = standing; if (S.sheets) { updateFocusUI(); svSync(); } }
-    render3D.carried = info && info.carried ? { rf: info.carriedRf || null, u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, copyDepth: info.copyDepth ?? null, sheetCopies: info.copies ? carry.copies || [] : [], copyPatches: info.copyPatches || 0, copyPatch: info.copyPatch || 1, seamFar: info.seamFar || [], hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
+    render3D.carried = info && info.carried ? { rf: info.carriedRf || null, cull: info.cull || null, u: carry.u, s: carry.s, copies: info.copies || 0, copyAlpha: info.copyAlpha ?? null, copyDepth: info.copyDepth ?? null, copyFaint: !!info.copyFaint, copyCoarse: !!info.copyCoarse, copyN: info.copyN || null, sheetCopies: info.copies ? carry.copies || [] : [], copyPatches: info.copyPatches || 0, copyPatch: info.copyPatch || 1, seamFar: info.seamFar || [], hmap: carry.hmap, mu, box, sheets: !!info.sheets, sheetPlaces: !!info.sheetPlaces, plain: !!carry.plain, refined: !!(info.refine && info.refine.groups.length), polar, far: info.far, step: info.step ?? null, jump: info.jump || null, patches: info.patches, map: carry.map, lim: carry.lim, src, cells, patchN: info.patchN } : null;   // (the last frame's carry: tests)
     render3D.box = box;
     render3D.floor = info ? { info, box, w: pane.w, h: pane.h } : null;   // (the last frame's floor: tests)
     render3D.mask = info ? mask : null;   // (the last frame's Inside-regions mask: tests)
@@ -1130,8 +1144,7 @@
   // o.stage lifted onto a plain globe with its graticule; otherwise the globe carries the phase portrait of the
   // focused map and the shapes are outlined. o.hom: the steps view's glide, its map and F (below). o.plane: the equatorial plane with the projection ray
   // of o.probeW; without it the probe is a dot on the globe. o.carried: the steps view's carried colour over the colour
-  // globe (GLR.drawSphere's st.carried), o.carriedCopies the other sheets' under it (its st.carriedCopies; o.sheetCut: drawn
-  // only where the principal sheet is not opaque, drawSphere's st.sheetCut, for the inverse pass's copies too); o.only: a Set of the shapes the globe's regions are drawn for (the rest left out); o.carryRegions: the steps view's carried colour by the inverse pass, the plain
+  // globe (GLR.drawSphere's st.carried), o.carriedCopies the other sheets' under it (its st.carriedCopies); o.only: a Set of the shapes the globe's regions are drawn for (the rest left out); o.carryRegions: the steps view's carried colour by the inverse pass, the plain
   // globe under it (drawSphere's regions, each an inverse record with its carry), or with o.carryBase the colour globe of
   // o.colorMap under it (the arrival plane's rest colour under a glide). Returns the frame's {MVP, eye,
   // carried} (carried: that colour was drawn) or null.
@@ -1260,7 +1273,7 @@
       colors: { plane: TH.planeRGB, gridMajor: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, ink: TH.inkRGB },
       shell: TH.planeRGB, ink: TH.dark ? [0.75, 0.8, 0.88] : [0.25, 0.3, 0.38],
       regions: imageMode ? regions : o.carryRegions || [], maskRegions: o.maskRegions ? regions : null, maskPre: o.maskRegions ? stagePreList(o.stage) : null, maskOver: o.maskRegions && !hideStrokes ? stagePreList(o.stage, true) : null, lines, plane: !!o.plane, probe: o.plane && o.probeW ? { w: o.probeW } : null, pre: o.pre || null,
-      post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null, sheetCut: !!o.sheetCut,
+      post: (o.post || []).filter(Boolean), net: o.net || 'plain', carried: o.carried || null, carriedCopies: o.carried && o.carriedCopies ? o.carriedCopies : null,
     });
     // a program that waits for its first draw is warmed at a quiet moment (as drawScene); a deferred preparation draws
     // inverse on the next frame
