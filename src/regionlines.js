@@ -605,6 +605,50 @@ const RegionLines = (host) => {
         }
         return worst;
       };
+      // (a segment by a cut walked, a.maps: stray's judge, coarse to fine, the M pieces' ends first, then their
+      // midpoints, then their quarter points, and done at the first point past BEND_PX (tally.cutJudges, tally.cutPass:
+      // the judges, and those that pass, at every point))
+      const strayCut = (a) => {
+        const b = a.next, zs = [];
+        let worst = 0;
+        tally.cutJudges = (tally.cutJudges || 0) + 1;
+        for (const i of a.fail) {
+          const v = bd.views[i], ws = [], wq = a.wq[i];
+          ws[0] = img(a, i); ws[K] = img(b, i);
+          for (let t = 1; t < P; t++) ws[t * M] = wq[t - 1];
+          const at = (j) => {
+            if (!ws[j]) { const k1 = bd.work(); zs[j] = zs[j] || a.at(a, b, j / K).z; ws[j] = Fs[i](zs[j]); count(i, 1, k1); }
+            return ws[j];
+          };
+          for (let j = P; j < K; j += P) at(j);
+          const live = [];
+          for (let j = 0; j < K; j += P) {
+            const p0 = ws[j], p1 = ws[j + P], pm = at(j + P / 2);
+            if (![p0, pm, p1].some((w) => fin(w) && inView(v, w))) continue;
+            if (![p0, pm, p1].every(fin)) return Infinity;
+            const ch = Math.hypot(p1.re - p0.re, p1.im - p0.im) * v.px;
+            const gap = Math.hypot(pm.re - (p0.re + p1.re) / 2, pm.im - (p0.im + p1.im) / 2) * v.px;
+            if (gap > GPU_JUMP * ch + GPU_JUMP_PX * v.dpr) {
+              const half = Math.max(Math.hypot(pm.re - p0.re, pm.im - p0.im), Math.hypot(p1.re - pm.re, p1.im - pm.im)) * v.px;
+              if (!(half < CUT_HALF * ch)) continue;
+            }
+            worst = Math.max(worst, off(pm, p0, p1) * v.px);
+            if (worst > BEND_PX) return worst;
+            live.push(j);
+          }
+          for (const j of live) {
+            for (const q of [1, 3]) {
+              const w = at(j + q);
+              if (!fin(w)) return Infinity;
+              worst = Math.max(worst, off(w, ws[j], ws[j + P]) * v.px);
+              if (worst > BEND_PX) return worst;
+            }
+          }
+        }
+        tally.cutPass = (tally.cutPass || 0) + 1;
+        if (a.sd !== undefined) { const hp = tally.cutPassDist || (tally.cutPassDist = []); hp[a.sd] = (hp[a.sd] || 0) + 1; }
+        return worst;
+      };
       const least = (a, b) => Math.hypot(b.z.re - a.z.re, b.z.im - a.z.im) <= LEAST * (Math.hypot(a.z.re, a.z.im) + caps.R);
       // (a max-heap of the segments to split, by stray: {a (its first node), w})
       const heap = [];
@@ -656,7 +700,7 @@ const RegionLines = (host) => {
         if (w >= 0 && !least(a, b)) push({ a, w, judged: false });
       };
       // (a queued segment walked: back on the heap by its stray, to be split, when that is over BEND_PX)
-      const judge = (a) => { const w = stray(a); if (w > BEND_PX) push({ a, w, judged: true }); };
+      const judge = (a) => { const w = a.maps ? strayCut(a) : stray(a); if (w > BEND_PX) push({ a, w, judged: true }); };
       chains.forEach((ch, c) => ch.nodes.forEach((e, i) => { e.at = ch.at; e.c = c; e.next = ch.nodes[i + 1]; }));
       // (the polylines that took a split)
       const took = new Set();
@@ -696,7 +740,8 @@ const RegionLines = (host) => {
           last = aw; if (mark < 0) mark = aw;
           // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
           const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
-          m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; a.next = m; added++; took.add(a.c);
+          m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; m.sd = a.sd; a.next = m; added++; took.add(a.c);
+          if (a.sd !== undefined) { const hd = tally.cutDist || (tally.cutDist = []); hd[a.sd] = (hd[a.sd] || 0) + 1; }
           m.w = wq.map((q) => q[1]);
           glance(a, wq.map((q) => q[0])); glance(m, wq.map((q) => q[2]));
           if (pc.due()) yield;
@@ -749,7 +794,11 @@ const RegionLines = (host) => {
         const look = new Set();
         const lookNear = (nodes, k, i) => {
           const v = bd.views[i];
-          const add = (q) => { const e = nodes[q]; (e.maps || (e.maps = new Set())).add(i); look.add(e); };
+          const add = (q) => {
+            const e = nodes[q];
+            (e.fresh || (e.fresh = new Set())).add(i); look.add(e);
+            e.sd = Math.min(e.sd ?? Infinity, Math.abs(q - k));
+          };
           if (k >= 0 && k + 1 < nodes.length) add(k);
           for (const d of [-1, 1]) {
             let q = k + d, n = 0;
@@ -831,15 +880,23 @@ const RegionLines = (host) => {
           done.push({ i, u });
           const c2 = tally.cost;
           mark = -1; last = -1; next = c2 + maxCost / 4;
+          // (a segment is judged once under a map: the maps it was judged under before are not looked at again)
+          const j0 = tally.cutJudges || 0, p0 = tally.cutPass || 0, a0 = added, nl = look.size;
           for (const e of look) {
             if (capped) break;
-            if (e.next) glance(e);
+            const done = e.done || (e.done = new Set()), fresh = [...e.fresh].filter((x) => !done.has(x));
+            tally.cutSaved = (tally.cutSaved || 0) + e.fresh.size - fresh.length;
+            e.fresh = null;
+            if (!fresh.length || !e.next) continue;
+            e.maps = new Set(fresh);
+            for (const x of fresh) done.add(x);
+            glance(e);
             capped = spent();
             if (pc.due()) yield;
           }
           look.clear();
           yield* walk();
-          tally.cutRounds.push([i, c2 - c1, tally.cost - c2]);
+          tally.cutRounds.push([i, c2 - c1, tally.cost - c2, nl, (tally.cutJudges || 0) - j0, (tally.cutPass || 0) - p0, added - a0]);
         }
         tally.cutMaps = tally.cutRounds.length;
       }
