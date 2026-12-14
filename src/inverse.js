@@ -44,7 +44,7 @@ const Inverse = (() => {
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
-  const { perReduce, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, entireOp, halfCover } = InvPatterns;
+  const { perReduce, keyRamp, KEY_RAMP_H, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -455,11 +455,11 @@ const Inverse = (() => {
     const R = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 2;
     return { R, rs: R / 8 };
   }
-  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p max(0, log2(rs/|z - p|_per)), c the
+  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p s_h(log2(rs/|z - p|_per)), c the
   // centre of W (the point nearest the window's centre in front, continuous across W's edges: a distance to W itself
   // would tie every point inside it and flip sheets along its sides; |z - c| >= dist(z, W), so every lower bound the walk
   // takes from dist(z, W) stays one). P: the accumulation set and the poles pulled back (keySing), each with its weight
-  // w_p in [0, 1] (keyW: 1 unless keySing gave it another)
+  // w_p in [0, 1] (keyW: 1 unless keySing gave it another); s_h, InvPatterns.keyRamp: max(0, t) made C¹ across |t| < h
   // (per: the key's period, or null. A chain periodic in z, F(z + per) = F(z), has its points P in classes modulo per,
   // one listed for each; a point's distance to p is then its distance to the nearest point of p's class, so every copy
   // z + k per of a point beside a pole takes the same penalty and the copies rank by their distance to c alone)
@@ -469,8 +469,8 @@ const Inverse = (() => {
     if (!isFin(z)) return Infinity;
     let D = Math.log2(1 + Math.hypot(z.re - (win.x0 + win.x1) / 2, z.im - (win.y0 + win.y1) / 2) / R);
     if (sing) for (const p of sing) {
-      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * Math.max(0, Math.log2(rs) - lam.re / LN2);
-      else D += keyW(p) * Math.max(0, Math.log2(rs / abs(perReduce(sub(z, p), per))));
+      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * keyRamp(Math.log2(rs) - lam.re / LN2);
+      else D += keyW(p) * keyRamp(Math.log2(rs / abs(perReduce(sub(z, p), per))));
     }
     return D;
   }
@@ -2268,7 +2268,7 @@ const Inverse = (() => {
   const homExact = (step) => !!step && HOM_EXACT.has(step.type);
 
   return {
-    LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
+    LEAF_CAP, WIN_MAX, MIN_WIN, KEY_RAMP_H, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
     stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
     shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,

@@ -61,6 +61,7 @@ const VIEWS = {
   'steps_srcview_parked_cmd.js': steps({ pin: true }),
   'views_busy_cmd.js': steps({ pin: true }),
   'steps_carry_exact_cmd.js': steps(),
+  'steps_carry_src_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
   'steps_link_wait_cmd.js': steps(),
