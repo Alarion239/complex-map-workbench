@@ -1105,8 +1105,11 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // the carried surface's depth and its discards (LAND_FS's carry forms, and the depth-only program LAND_CARRY_DEPTH_FS,
   // which the fading copies' depth pass draws): the key's depth (fdep), the peel's (ldep, LAND_PEEL), the block's sides
   // and, with drawn, a far ring's second pass (vDrawn: the carried relief's, not its stand-in's). One function in the
-  // carried relief's program and the depth-only one, so that both write the same depth to the ulp: a colour fragment a
-  // ulp behind its depth pass's would fail LEQUAL and leave a speck. clipCov: the pixel's cover by the box, from its
+  // carried relief's program and the depth-only one, which the fading copies' colour pass tests against (depth EQUAL
+  // when they draw by cover, else LEQUAL): unkeyed (uKeyOn 0) or plain, the depth is gl_FragCoord.z of an invariant
+  // gl_Position, the same in both programs; keyed, it is fdep's arithmetic, the same text in both, which ESSL's
+  // invariant (vertex outputs alone) does not make the same to the ulp in two programs: a colour fragment off its depth
+  // pass's would leave a copy out of that sample. clipCov: the pixel's cover by the box, from its
   // distance to the box's sides in px (0.5 on a side); with uClipCov 0 a fragment past a side is dropped, else only one
   // that covers nothing, and LAND_FS draws the rest by their cover
   const carryDepthGlsl = (drawn) => `uniform int uClipCov; float clipCov = 1.0;
