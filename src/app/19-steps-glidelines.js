@@ -41,24 +41,32 @@
   }
   // (a glide of one step whose formula plays as n catalog steps in turn, Funcs' chain, step i on t in [i / n, (i + 1) /
   // n]: as one of them ends its homotopy can draw what neither ring map either side sees, and by a cut its pieces stray
-  // where the ring maps' pass cannot fit. Shape s's ring maps Fs and its maps just before each such end, i / n -
+  // where the ring maps' pass cannot fit. Shape s's ring maps ring and its maps just before each such end, i / n -
   // GLIDE_END_DT, and their splits' scale: a pass of its own over the segments by a cut (Lines' bd.cut: the jump test's
-  // segments under each map and their neighbours whose chords pass GLIDE_CUT_CSS css px, at most GLIDE_CUT_K a side,
-  // found on runs of GLIDE_CUT_STRIDE segments first), at most BEND_CAP / 2 a curve; null for any other glide)
+  // segments under a map and their neighbours whose chords pass GLIDE_CUT_CSS css px, at most GLIDE_CUT_K a side, found
+  // on runs of GLIDE_CUT_STRIDE segments first), at most BEND_CAP / 2 a curve, a round a map: the end maps first, then
+  // every second ring map, those nearest an end first, a ring map's segments judged under it and the ring maps either
+  // side; null for any other glide)
   const GLIDE_END_DT = 0.005, GLIDE_CUT_CSS = 2, GLIDE_CUT_K = 16, GLIDE_CUT_STRIDE = 16;
   function svGlideEnds(s, j, ring) {
     const g = svBetween(j + 0.5, null), k = g.map.mode === 1 ? g.map.hi : 0, b = k ? built[k - 1] : null;
     const n = b && b.nat && b.nat.kind === 'chain' ? b.nat.n : 0;
     if (!(n > 1)) return null;
-    const Fs = ring.slice();
+    const Fs = ring.slice(), ends = [];
     for (let i = 1; i < n; i++) {
       const m = svShapeMap(s, svBetween(j + i / n - GLIDE_END_DT, null).map);
       if (!m) return null;
+      ends.push(i / n * SV_RING_Q);
       Fs.push(cpuMap(m));
     }
+    const qs = ring.map((F, q) => q).filter((q) => q % 2 === 0);
+    const far = (q) => Math.min(...ends.map((e) => Math.abs(q - e)));
+    qs.sort((x, y) => far(x) - far(y) || x - y);
+    const rounds = ends.map((e, i) => ({ scan: ring.length + i, judge: [ring.length + i] }))
+      .concat(qs.map((q) => ({ scan: q, judge: [q - 1, q, q + 1].filter((x) => x >= 0 && x < ring.length) })));
     const P = svPlanes(), budget = BEND_CAP / 2;
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
-    return { Fs, bend: Object.assign(bend, { cut: { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE } }) };
+    return { Fs, bend: Object.assign(bend, { cut: { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds } }) };
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
   function svGlideBend(s, Fs, j) {
