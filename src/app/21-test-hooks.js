@@ -1288,6 +1288,9 @@
   /** @type {any} */ (window).__cmwStripFrame = () => ({ fine: svStripFine, copies: svStripCopies, copyLips: svStripCopy, grids: svStripGrids.calls > 0 && svStripGrids.full, fixedAtDraw: svStripGrids.fixed, want: svPreWant.size, fixed: svFixDone(), ready: svReady(null, true) });
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone(); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
   window.__cmwCpuAt = (how) => { const F = how === 'null' ? () => null : how === 'throw' ? () => { throw new Error('no value'); } : (z) => z; const w = cpuAt(F, C(0.5, 0.25)); return { re: w.re, im: w.im, nan: Number.isNaN(w.re) && Number.isNaN(w.im) }; };   // (cpuAt at 0.5 + 0.25i over a map that gives no value, throws, or is the identity; nan: both parts NaN, which JSON cannot carry)
+  // (svWarmPlots: whether its warm draw was made for the place shown (done), and stage k's colour plot as the left pane
+  // draws it, svPlotSt's st)
+  window.__cmwSvWarmPlots = () => ({ done: svWarmPlotsSig === svWarmPlotsKey(), st: (k) => svPlotSt(paneL, svColourMap(k)) });
   window.__cmwStageBox = () => paneBox(paneL, leftView());
   // the Line integral popover of shape id, opened as the palette's item opens it (the layout matrix's state; true when it opened)
   window.__cmwIntegrate = (id) => !!integrateShape(id);
