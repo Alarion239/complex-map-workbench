@@ -15,7 +15,9 @@
   // side, and its triangles there meet the block along a sliver of no width, every fragment of which LAND_FS discards
   DEFS.landCullTiles = { chain: false, vs: () => QUAD_VS, fs: () => CULL_TILES_FS() };
   DEFS.landCullFlags = { chain: false, vs: () => QUAD_VS, fs: () => CULL_FLAGS_FS };
-  const landCull = { mode: 'flag', tiles: null, tw: 0, th: 0, flags: null, fw: 0, pieces: [], past: null, ub: null, aspect: null };
+  // (the cull's textures, their sizes and its block as none: landCull's start, and what cullLost leaves)
+  const CULL_EMPTY = Object.freeze({ tiles: null, tw: 0, th: 0, flags: null, fw: 0, ub: null, aspect: null });
+  const landCull = { mode: 'flag', pieces: [], past: null, ...CULL_EMPTY };
   // (an RGBA8 texture of w x h, made again when larger than the one held, keeping its larger size)
   function cullTex(t, w, h, cw, ch) {
     if (t && w <= cw && h <= ch) return [t, cw, ch];
@@ -36,18 +38,21 @@
   // pieces and no textures, so the next carried frame makes its textures again instead of drawing into the lost ones
   function cullLost() {
     cullDrop();
-    Object.assign(landCull, { tiles: null, tw: 0, th: 0, flags: null, fw: 0, ub: null, aspect: null });
+    Object.assign(landCull, CULL_EMPTY);
   }
   // the flags of pieces (grids {tex1, N}, the copies' pieces in order) over the block ub ([x0, y0, width, height]) with half
   // extents aspect, the uBox and uAspect their draw reads (drawLandscape's common): each piece's o.cullAt its flag's index + 1, 0 for one
   // not tested (a refined piece, or every piece while the passes' programs link or past CULL_PIECES pieces); in 'read'
   // mode o.culled for the pieces found past the block; every piece, the last call's and these, starts untested, so a piece
-  // a frame reuses keeps no flag of an earlier one when the passes do not run. Returns how many were tested
+  // a frame reuses keeps no flag of an earlier one when the passes do not run. The passes' programs are taken once linked
+  // (getProg), never through program(), whose pending program would hold the frame as a stand-in: a frame whose cull
+  // still links draws its copies whole. Both are asked for at each call, so their links run side by side. Returns how many
+  // were tested
   function cullCopies(pieces, ub, aspect) {
     cullDrop();
     for (const o of pieces) { o.cullAt = 0; o.culled = false; }
     Object.assign(landCull, { pieces, ub, aspect });
-    const PT = landCull.mode === 'off' ? null : program('landCullTiles'), PF = PT && program('landCullFlags');
+    const on = landCull.mode !== 'off', PT = on && getProg('landCullTiles', cur, true), PF = on && getProg('landCullFlags', cur, true);
     const sides = pieces.map((o) => Math.ceil(o.N / CULL_TILE));
     if (!PT || !PF || !pieces.length || pieces.length > CULL_PIECES || sides.some((s) => s > CULL_SIDE)) return 0;
     const tw = sides.reduce((a, s) => a + s, 0), th = Math.max(...sides);
