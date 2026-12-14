@@ -8,9 +8,10 @@
 // - z³ on a disc about 0 and a small disc about 1.4 (steps_opacity_cmd.js's scene: its glides draw no band), the colour
 //   plane first, plane w₁ pressed at once, before the page is ready (control: ready is false at the press; the press waits
 //   behind the Play gate): the glide arrives on w₁; no half pipeline is asked for from the page's start to the rest on w₁;
-//   no main-thread task over LONG_MS starts while the glide moves towards w₁ (PerformanceObserver's long tasks; this is
-//   the row a cold shader cache tests: MESA_SHADER_CACHE_DIR of an empty directory on Mesa, where the base's half build was
-//   a 4.9-5.2 s task there);
+//   no main-thread task over LONG_MS starts while the glide moves towards w₁ (PerformanceObserver's long tasks, each by its
+//   startTime, from the glide's first animation frame to its first frame on w₁; this is the row a cold shader cache tests:
+//   MESA_SHADER_CACHE_DIR of an empty directory on Mesa, where the base's half build was a 4.9-5.2 s task there); the time
+//   from the press to the glide's first frame and the longest task starting in it are in info, not a row (#3623);
 // - z², then + 1, a disc on plane z and a disc on plane w₁ (its region pulled back in the glide from w₁ to z, a band with
 //   coarse draws), at rest on w₁:
 //   - ready (__cmwSteps().ready, read as the hook reads it): every program's half pipelines dropped and asked for again
@@ -45,7 +46,10 @@ const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready &
 // the page of saved state st in the steps view, with the recorder installed as soon as the app is up: each GLR.warmInverse
 // call with the glide's state and svReady's inverse part (linking: a job's program still links); the most programs waiting
 // for their half pipelines in a frame (asked) and in a moving one (askedMoving); the frames at rest whose ready was true
-// while one waited (readyCold); the long tasks, each with whether the glide was moving towards its plane when it started
+// while one waited (readyCold); the long tasks, each with its start (PerformanceObserver's startTime); each press's glide
+// (__hw.press(i), before the press): the press's time, the first animation frame of the glide towards i (anim) and the first
+// frame on i (arrive), performance.now() read in the frame; __hw.span(g) reads its long tasks: the longest starting from the
+// press to the glide's first frame (pre) and those starting in the glide (in, from its first frame to its arrival)
 const openScene = async (tag, st) => {
   const ns = 'svhw' + tag + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
@@ -53,7 +57,14 @@ const openScene = async (tag, st) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.GLR && typeof GLR.inverseHalfCold === 'function'` });
   await ev(`(() => {
-    const R = window.__hw = { warm: [], asked: 0, askedMoving: 0, readyCold: [], long: [], moving: false, to: null };
+    const R = window.__hw = { warm: [], asked: 0, askedMoving: 0, readyCold: [], long: [], to: null, g: null, glides: [] };
+    R.press = (i) => { R.to = i; R.g = { to: i, press: performance.now(), anim: null, arrive: null }; R.glides.push(R.g); };
+    R.span = (g) => {
+      const at = (a, b) => R.long.filter((l) => a != null && l.start >= a && (b == null || l.start < b));
+      const pre = at(g.press, g.anim);
+      return { press: Math.round(g.press), anim: g.anim == null ? null : Math.round(g.anim), arrive: g.arrive == null ? null : Math.round(g.arrive),
+        pre: pre.length ? Math.max(...pre.map((l) => l.ms)) : 0, in: at(g.anim, g.arrive) };
+    };
     const f = GLR.warmInverse;
     GLR.warmInverse = function (half) {
       const s = __cmwSteps(), inv = s.ready.parts.inverse || null;
@@ -64,15 +75,16 @@ const openScene = async (tag, st) => {
       return r;
     };
     const tick = () => {
-      const s = __cmwSteps(), n = GLR.inverseHalfCold();
-      R.moving = !!s.anim && s.stage !== R.to;
+      const s = __cmwSteps(), n = GLR.inverseHalfCold(), g = R.g, now = performance.now();
+      if (g && g.anim == null && s.anim && s.stage !== g.to) g.anim = now;
+      if (g && g.anim != null && g.arrive == null && s.stage === g.to) g.arrive = now;
       R.asked = Math.max(R.asked, n);
       if (s.anim) R.askedMoving = Math.max(R.askedMoving, n);
       else if (!s.moving && n > 0 && s.ready.ready && R.readyCold.length < 20) R.readyCold.push({ n, stage: s.stage, x: +(+s.x).toFixed(3) });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push({ ms: Math.round(e.duration), moving: R.moving }); }).observe({ type: 'longtask' }); } catch (e) { R.noLong = String(e); }
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push({ start: Math.round(e.startTime), ms: Math.round(e.duration) }); }).observe({ type: 'longtask' }); } catch (e) { R.noLong = String(e); }
     return 1;
   })()`);
 };
@@ -88,13 +100,15 @@ await openScene('op', { v3: true, v4: true, v5: true, v6: true,
 await settled({ max: 30000, until: `!!document.querySelector('#svStrip .sv-wholemap')` });
 await ev(`document.querySelector('.sv-cp').click(); 1`);
 await settled({});
-const press = info.press = await ev(`(() => { const r = __cmwSteps().ready; __hw.to = 1; document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return { ready: r.ready, gating: __cmwSteps().gating }; })()`);
+const press = info.press = await ev(`(() => { const r = __cmwSteps().ready; __hw.press(1); document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return { ready: r.ready, gating: __cmwSteps().gating }; })()`);
 ok('control: w₁ is pressed before the page is ready (behind the Play gate)', press.ready === false && press.gating === true, press);
 await settled({ max: READY_MS, until: rested(1) });
-const op = info.op = await ev(`({ stage: __cmwSteps().stage, asked: __hw.asked, long: __hw.long.slice(), noLong: __hw.noLong || null })`);
+const op = info.op = await ev(`({ stage: __cmwSteps().stage, asked: __hw.asked, span: __hw.span(__hw.glides[0]), noLong: __hw.noLong || null })`);
+// (info, not a row: the longest task from the press to the glide's first frame, its bound #3623's)
+info['opacity press to glide'] = { ms: op.span.anim == null ? null : op.span.anim - op.span.press, longest: op.span.pre };
 ok('the press made before ready arrives on w₁', op.stage === 1, op.stage);
 ok('no half pipeline is asked for (its glides draw no band)', op.asked === 0, op.asked);
-ok(`no main-thread task over ${LONG_MS} ms starts while the glide moves`, !op.noLong && op.long.every((l) => !l.moving || l.ms <= LONG_MS), op.long);
+ok(`no main-thread task over ${LONG_MS} ms starts while the glide moves`, !op.noLong && op.span.anim != null && op.span.in.every((l) => l.ms <= LONG_MS), op.span);
 await linkingRow('opacity');
 
 // ---- the staged band ----
@@ -102,7 +116,7 @@ await openScene('band', { v3: true, v4: true, v5: true, v6: true,
   shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.5 }, { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.6, stage: 1 }],
   steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '1' }, on: true }], sheets: false });
 await settled({ max: READY_MS, until: rested(0) });
-await ev(`__hw.to = 1; __cmwSteps({ go: 1 }); 1`);
+await ev(`__hw.press(1); __cmwSteps({ go: 1 }); 1`);
 await settled({ max: READY_MS, until: rested(1) });
 // ready waits for the half pipelines
 const asked = info.asked = await ev(`(() => { GLR.coarseCold(); GLR.wantHalf(); const r = __cmwSteps().ready; return { n: GLR.inverseHalfCold(), ready: r.ready, inv: r.parts.inverse || null }; })()`);
@@ -114,9 +128,10 @@ const built = info.built = await ev(`({ warm: __hw.warm.slice() })`);
 ok('ready again, built by a warm-up at rest', built.warm.some((w) => w.half && !w.anim), built);
 // a glide that starts before they are built
 const glide = async (i, pre = '') => {
-  await ev(`(() => { ${pre} Object.assign(__hw, { askedMoving: 0, to: ${i}, mark: __hw.warm.length }); window.__cd0 = GLR.inverseCoarseDraws; __cmwSteps({ go: ${i} }); return 1; })()`);
+  await ev(`(() => { ${pre} Object.assign(__hw, { askedMoving: 0, mark: __hw.warm.length }); __hw.press(${i}); window.__cd0 = GLR.inverseCoarseDraws; __cmwSteps({ go: ${i} }); return 1; })()`);
   await settled({ max: 60000, until: `__cmwSteps().stage === ${i} && !__cmwSteps().moving && __cmwSvFixed()` });
-  return ev(`({ warm: __hw.warm.slice(__hw.mark), asked: __hw.askedMoving, coarse: GLR.inverseCoarseDraws - __cd0 })`);
+  return ev(`(() => { const s = __hw.span(__hw.g); return { warm: __hw.warm.slice(__hw.mark), asked: __hw.askedMoving, coarse: GLR.inverseCoarseDraws - __cd0,
+    pressToGlide: s.anim == null ? null : { ms: s.anim - s.press, longest: s.pre } }; })()`);
 };
 // (from an empty idle queue: a job still queued at rest, a layer job's band asking for them, would build them at rest before
 // the glide's first moving frame; ready does not wait for the layer jobs, __cmwSteps().invWarm does. Dropped in the press's
@@ -137,7 +152,7 @@ ok('in no frame at rest is ready true while a half pipeline asked for is not bui
 await linkingRow('band');
 // a press behind the gate while the half pipelines wait and a put-off job's program links: the scope's
 await settled({ max: READY_MS, until: rested(0) });
-const gated = info.gated = await ev(`(() => { __cmwSteps({ scope: 'all' }); GLR.coarseCold(); GLR.wantHalf(); __hw.to = 1; const r = __cmwSteps().ready; document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return { ready: r.ready, inv: r.parts.inverse || null, gating: __cmwSteps().gating, n: GLR.inverseHalfCold() }; })()`);
+const gated = info.gated = await ev(`(() => { __cmwSteps({ scope: 'all' }); GLR.coarseCold(); GLR.wantHalf(); __hw.press(1); const r = __cmwSteps().ready; document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return { ready: r.ready, inv: r.parts.inverse || null, gating: __cmwSteps().gating, n: GLR.inverseHalfCold() }; })()`);
 ok("control: w₁ pressed behind the gate, a half pipeline asked for and the scope's programs not linked", gated.gating === true && gated.n > 0 && !!gated.inv && gated.inv.done + gated.inv.half < gated.inv.total, gated);
 await settled({ max: READY_MS, until: rested(1) });
 const opened = info.opened = await ev(`({ stage: __cmwSteps().stage, ready: __cmwSteps().ready.ready, gating: __cmwSteps().gating, n: GLR.inverseHalfCold() })`);
