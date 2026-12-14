@@ -243,9 +243,9 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
   for (const u of [0.6, 0.65, 0.7, 0.75, 0.8]) parked.push(await rest(u));
   ok(`${c.name}: the frame at rest at each u of a run drew all the grids and the copies' strips`, parked.every((r) => r.fine && drew(r) && r.copies > 0 && r.copyLips > 0), parked);
   await rest(0.5);
-  await ev('__cmwSteps({ clock: 40 }); __cmwSteps({ play: true }); 1');
+  await ev('__cmwSteps({ clock: 10 }); __cmwSteps({ play: true }); 1');
   const moved = [];
-  for (let n = 0; n < 30; n++) {
+  for (let n = 0; n < 60; n++) {
     await rAF();
     const r = await read();
     if (!r.moving) break;
