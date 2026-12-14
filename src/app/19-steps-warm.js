@@ -61,6 +61,28 @@
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
+  // the index in planes P of the plane a place x draws from (svBetween): the plane below x, within 1e-9, or the plane
+  // above it where x is in its glide's end form, the last stretch where the homotopy of the step gliding into that plane
+  // draws ops of other programs than 1e-5 before the plane: a logarithm's own op in its last 1e-6 (Inverse.homOps), or
+  // the last 1e-6/n of a formula or Repeat of n sub-steps whose last is a logarithm. That stretch draws the plane at rest,
+  // whose programs the rest links, and not a program no frame of the glide has; the two pictures differ there by at most
+  // |H_u − log z| at 1 − u = 1e-6 in the logarithm's own u (its sub-step's, so for any n), about u(|log z|²/2 + 1): 2.9e-5
+  // of the log plane for 0.01 ≤ |z| ≤ 1000 (0.004 px on an 800 px pane 2π tall). Every other glide's frames are drawn up
+  // to 1e-9 below the plane. The ops are read as svInvProgSig reads
+  // them (step b from the glide's skeleton, each op's signature, and whether the ops are exact): the programs a frame
+  // draws with. 1 − 1e-5 is a place before every end form (1e-6/n at most) and after every other change of program in a
+  // glide (a sub-step's own, at a part's end, or a phase's, at its middle), so it reads the program of the glide's last part
+  function svPlaneAt(P, x) {
+    const j = Math.floor(x + 1e-9), u = x - j, b = P[j + 1];
+    if (!b || isDeriv(b) || !(u > 1 - 1e-5)) return j;
+    const sig = (t) => {
+      try {
+        const h = Inverse.homOps((invHomSkeleton(0, b) || built)[b - 1], t);
+        return h.ok ? h.ops.map(Inverse.opSig).join() : '!';
+      } catch (e) { return '!'; }
+    };
+    return sig(u) !== sig(1 - 1e-5) ? j + 1 : j;
+  }
   // the glides the jobs make ready, [{b, u}]: each part of the glide into the next plane and of the glide back (the glides
   // › and ‹ play), both glides' first places before either one's extra places (svGlideParts), then Play's later glides
   // in order to the last plane (each plane ahead's step glides into it), their first places before their extra places;
@@ -118,8 +140,8 @@
     return P.length - 1 > j && svColoured(last) && !isDeriv(last);
   }
   // the planes Play lands on whose glides the jobs make ready (svInvGlides' planes ahead of the one shown), as offsets from
-  // the plane shown, nearest first (G: those glides, when the caller has them)
-  function svInvLandOffsets(G = svInvGlides()) {
+  // the plane shown, nearest first (G: those glides, svInvGlides')
+  function svInvLandOffsets(G) {
     const P = svPlanes(), j = svPlaneShown(P);
     return [...new Set(G.map((g) => P.indexOf(g.b) - j).filter((d) => d > 0))];
   }
@@ -135,10 +157,10 @@
   // the regions' mask's program for the planes a press lands on from the one shown, a job of the scope shown: [{mask}]
   // under Inside regions when a plane either side of the one shown has a visible region of an earlier plane, with no d/dz
   // step between, whose image the mask's pass draws there by the tiling's inverse program at opacity 1
-  // (GLR.inverseRequest); else [], and [] where the jobs make no glide ready (svInvGlides). When Play lands on the colour
+  // (GLR.inverseRequest); else [], and [] where the jobs make no glide ready (G, svInvGlides'). When Play lands on the colour
   // plane (svInvMaskLand) the job is that landing's too: land, which svReady counts, on the last plane (b)
-  function svMaskJobs() {
-    if (!svMaskOn() || !GLR.inverseRequest || !svInvGlides().length) return [];
+  function svMaskJobs(G) {
+    if (!svMaskOn() || !GLR.inverseRequest || !G.length) return [];
     const P = svPlanes(), j = svPlaneShown(P), areas = visibleAreas();
     if (svInvMaskLand()) return [{ mask: true, land: true, b: P[P.length - 1] }];
     return svMaskDrawnAt(P[j + 1], areas) || svMaskDrawnAt(P[j - 1], areas) ? [{ mask: true }] : [];
@@ -155,18 +177,18 @@
   }
   // the scope not shown, and the jobs that link its programs at rest, as no pane's yet (GLR's offView): under Inside regions
   // the regions' mask's program (the tiling's inverse program at opacity 1, GLR.inverseRequest), then the plane shown's frame at rest (svRestWarmPlanes'
-  // [0]), then each part of the first of the jobs' glides (the glide on, or on the last plane the glide into it); none when
+  // [0]), then each part of the first of the jobs' glides (G, svInvGlides': the glide on, or on the last plane the glide into it); none when
   // that scope colours the same shapes as the one shown (Inside regions with no regions to mask: the whole plane in both),
   // and none where links are slow (GLR.slowLinks: Direct3D's FXC links them on the CPU, so links at rest after every edit
   // would cost more than the scope's own variant saves; there a switch of scope links them)
   const svOtherScope = () => (SV.scope === 'in' ? 'all' : 'in');
-  function svOtherScopeJobs() {
+  function svOtherScopeJobs(G) {
     const scope = svOtherScope(), same = (hom) => {
       const a = svCarryShapes(hom), o = svCarryShapes(hom, scope);
       return !!a && !!o && a.length === o.length && a.every((x, i) => x === o[i]);
     };
     if (svInvWarmOff || (GLR.slowLinks && GLR.slowLinks()) || (same(false) && same(true))) return [];
-    const G = svInvGlides(), first = G.filter((g) => g.b === G[0].b);
+    const first = G.filter((g) => g.b === G[0].b);
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
@@ -178,7 +200,7 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
-    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs());
+    svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs(glides));
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
@@ -305,10 +327,10 @@
   function svInvList(G = null) {
     const key = svInvListKey();
     if (!svInvStates || svInvStatesKey !== key) {
-      const globe = SV.surf === 'sphere', all = [], P = svPlanes();
-      for (const g of svInvGlides()) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
+      const globe = SV.surf === 'sphere', all = [], P = svPlanes(), G = svInvGlides();
+      for (const g of G) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
       const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && j.b === k);
-      for (const k of svRestWarmPlanes(svInvLandOffsets())) {
+      for (const k of svRestWarmPlanes(svInvLandOffsets(G))) {
         const sts = svRestWarmFrame(k).sts;
         if (!sts.length && queued(k)) late.push(k);
         for (const st of sts) all.push({ b: k, st });

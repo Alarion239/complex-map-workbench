@@ -833,10 +833,9 @@
       const H = (z) => { let w = z; for (const f of homs) w = f(w); return w; };
       return { a, b, u, map, F: cpuMap(map), H, near: u < 0.5 ? a : b, all: true, stepT, x0: span.x0, x1: span.x1 };
     }
-    // (a place within 1e-6 below a plane is that plane at rest, u = 0: the last 1e-6 of a glide draws as the plane it
-    // lands on, whose programs are the rest's, and not as the homotopy's own end form there, such as a logarithm's own op
-    // in its last 1e-6, a program no frame before it has; the two differ by about 1e-6 of the map, far below a pixel)
-    const j = Math.max(0, Math.min(P.length - 1, Math.floor(x + 1e-6))), u = Math.max(0, x - j);
+    // (the plane below x within 1e-9, or the plane above it where x is in its glide's end form, svPlaneAt: that place is
+    // the plane at rest, u = 0)
+    const j = Math.max(0, Math.min(P.length - 1, svPlaneAt(P, x))), u = Math.max(0, x - j);
     const a = P[j], b = P[Math.min(P.length - 1, j + 1)];
     const still = u <= SV_REST_U || b === a, jump = !still && isDeriv(b);
     const map = still ? stageMap(a) : jump ? stageMap(u < 0.5 ? a : b) : { mode: 1, hi: b, t: u };
