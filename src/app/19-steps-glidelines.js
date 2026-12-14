@@ -39,6 +39,30 @@
     }
     return Fs;
   }
+  // (a glide of one step whose formula plays as n catalog steps in turn, Funcs' chain, step i on t in [i / n, (i + 1) /
+  // n]: as one of them ends its homotopy can draw what neither ring map either side sees, a branch jump closing into a
+  // loop. Shape s's maps at each such end i / n, GLIDE_END_DT either side, and their splits' scale: a pass of its own
+  // over the segments near a stretch under the map before each end (Lines' bd.stretch and bd.scan: an image's chord
+  // past GLIDE_END_STRETCH css px, GLIDE_END_REACH segments each side) at most BEND_CAP / 2 a curve; null for any other
+  // glide)
+  const GLIDE_END_DT = 0.005, GLIDE_END_STRETCH = 16, GLIDE_END_REACH = 2;
+  function svGlideEnds(s, j) {
+    const g = svBetween(j + 0.5, null), k = g.map.mode === 1 ? g.map.hi : 0, b = k ? built[k - 1] : null;
+    const n = b && b.nat && b.nat.kind === 'chain' ? b.nat.n : 0;
+    if (!(n > 1)) return null;
+    const Fs = [];
+    for (let i = 1; i < n; i++) {
+      for (const u of [i / n - GLIDE_END_DT, i / n + GLIDE_END_DT]) {
+        const m = svShapeMap(s, svBetween(j + u, null).map);
+        if (!m) return null;
+        Fs.push(cpuMap(m));
+      }
+    }
+    const P = svPlanes(), budget = BEND_CAP / 2;
+    const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
+    const scan = Fs.map((F, i) => i).filter((i) => i % 2 === 0);
+    return { Fs, bend: Object.assign(bend, { stretch: GLIDE_END_STRETCH, reach: GLIDE_END_REACH, scan }) };
+  }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
   function svGlideBend(s, Fs, j) {
     const b = svPlanes()[j + 1], pool = GLIDE_POOL * svGlideBudget;
@@ -107,10 +131,14 @@
       const job = Object.assign(n, { t0: 0, ms: 0, tally: bendTally() });
       const bend = svGlideBend(n.s, Fs, n.j), R = Math.hypot(n.win.x1 - n.win.x0, n.win.y1 - n.win.y0) / 2;
       const pc = { due: () => performance.now() - job.t0 > job.ms };
+      const ends = svGlideEnds(n.s, n.j);
       job.gen = (function* () {
         const out = [];
         const caps = { bend, tally: job.tally, R, maxInsert: 8192, pc };
-        for (const g of groups.values()) out.push(...(yield* Region.Lines.bendPolysGen(g, Fs, caps)));
+        for (const g of groups.values()) {
+          const ps = yield* Region.Lines.bendPolysGen(g, Fs, caps);
+          out.push(...(ends ? yield* Region.Lines.bendPolysGen(ps, ends.Fs, Object.assign({}, caps, { bend: ends.bend })) : ps));
+        }
         return out;
       })();
       svGlideLinesJob = job;

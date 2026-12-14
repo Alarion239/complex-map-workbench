@@ -41,6 +41,11 @@ const CAPPED_COST = 3000;
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 // (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
 const ZETA_CUT = 150;
+// (css px: example 15's outline in its last glide, the pieces drawn against the frame's own map, at u where the outline
+// is continuous: 0.3275 and 0.33, a loop the chain homotopy of step 2 draws as its first catalog step ends (u = 1/3);
+// 0.32 and 0.325, a jump at a branch cut the GPU drops, the rest; controls 0.30 and 0.335, clean either way)
+const GLIDE_KING_CSS = 2, KING_US = [0.3, 0.32, 0.325, 0.3275, 0.33, 0.335], KING_LOOP = [0.3275, 0.33];
+const KING_JUMP = [0.32, 0.325];
 // (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
 // 1.11 px unwalked)
 const KING_CSS = 1.2;
@@ -238,6 +243,30 @@ for (const d of DEVICES) {
   ok(`control: example 15, ${d.name}: the GPU drops pieces of its outline as jumps; its lines refined for the plane`,
     kr.length > 0 && kr.every((r) => r.drop > 0) && kl.length > 0 && kl.every((l) => l.refined && l.current),
     { stray: kr, lines: kl });
+  // (its last glide held at u, the glide's polylines made for it first, as at rest the idle job makes them)
+  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  const kx = await ev('__cmwSteps().x'), held = {};
+  for (const u of KING_US) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    held[u] = await ev('__cmwRept({ outlineM: true })');
+  }
+  info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
+  for (const u of KING_LOOP) {
+    ok(`example 15, ${d.name}, its last glide held at u ${u} (a loop of the chain's homotopy): the outline's pieces `
+      + `drawn stray at most ${GLIDE_KING_CSS} css px from the frame's map`,
+      held[u].length > 0 && worst(held[u]) <= GLIDE_KING_CSS * kdpr, held[u]);
+  }
+  for (const u of KING_JUMP) {
+    ok(`example 15, ${d.name}, its last glide held at u ${u}: the GPU drops the jump at the cut; the pieces drawn `
+      + `stray at most ${GLIDE_KING_CSS} css px`,
+      held[u].length > 0 && held[u].some((r) => r.drop > 0) && worst(held[u]) <= GLIDE_KING_CSS * kdpr, held[u]);
+  }
+  for (const u of [0.3, 0.335]) {
+    ok(`control: example 15, ${d.name}, its last glide held at u ${u}: the pieces drawn stray at most `
+      + `${GLIDE_KING_CSS} css px`,
+      held[u].length > 0 && worst(held[u]) <= GLIDE_KING_CSS * kdpr, held[u]);
+  }
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;

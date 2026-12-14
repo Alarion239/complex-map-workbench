@@ -650,10 +650,14 @@ const RegionLines = (host) => {
       // (the curve's budget: bd.maxCost, or, near a singular point (counted in tally.sing), twice its first pass's least
       // cost (an end and the three quarter points of each segment, under every judged map) where that is more, at most
       // bd.maxCap; a first pass that cannot fit the curve's cap leaves it as sampled at no cost, tally.skipped)
+      // (with bd.stretch, its least is the scan's: an end of each segment under each map it scans)
       const segs = chains.reduce((t, ch) => t + ch.nodes.length - 1, 0);
       const cost = bd.views.reduce((t, v) => t + (v ? v.cost : 0), 0);
+      const scans = bd.stretch ? bd.views.map((v, i) => i).filter((i) => bd.views[i] && (!bd.scan || bd.scan.includes(i))) : [];
       if (bySing) tally.sing++;
-      const pass = segs * (1 + BEND_Q.length) * cost, cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
+      const pass = bd.stretch ? (segs + chains.length) * scans.reduce((t, i) => t + bd.views[i].cost, 0)
+        : segs * (1 + BEND_Q.length) * cost;
+      const cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
       if (pass > cap) {
         tally.skipped++;
         return emit(chains);
@@ -665,9 +669,32 @@ const RegionLines = (host) => {
       const sing = bd.maxSing ?? bd.maxTotal;
       const pool = () => (bySing ? s0 + tally.cost - c0 >= sing : tally.cost - s0 >= bd.maxTotal);
       const spent = () => tally.cost - c0 >= maxCost || pool();
+      // (bd.stretch: the first pass looks only at the segments near a stretch, whose image under a map it scans (bd.scan,
+      // the judged maps' indices; all of them without it) has a chord longer than bd.stretch css px with an end on the
+      // pane (or an end not finite), and bd.reach segments each side of one; the scan's evaluations, the segments' ends,
+      // are the ones the first pass would make first)
+      let only = null;
+      if (bd.stretch) {
+        only = new Set();
+        for (const i of scans) {
+          const v = bd.views[i];
+          const ls = chains.map(({ nodes }) => nodes.slice(1).map((b, k) => {
+            const wa = img(nodes[k], i), wb = img(b, i);
+            if (!fin(wa) || !fin(wb)) return Infinity;
+            return inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0;
+          }));
+          chains.forEach(({ nodes }, c) => ls[c].forEach((l, k) => {
+            if (l > bd.stretch * v.dpr) {
+              for (let m = Math.max(0, k - bd.reach); m <= Math.min(ls[c].length - 1, k + bd.reach); m++) only.add(nodes[m]);
+            }
+          }));
+          if (pc.due()) yield;
+        }
+      }
       let added = 0, capped = spent();
       for (const { nodes } of chains) {
         for (let i = 0; i + 1 < nodes.length && !capped; i++) {
+          if (only && !only.has(nodes[i])) continue;
           glance(nodes[i]);
           capped = spent();
           if (pc.due()) yield;
