@@ -67,7 +67,8 @@ const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', para
 const DEEP = `__cmwSphere().entries.find((e) => e.slot.startsWith('__svAll|') && e.deep)`;
 const DEEP_JOB = `__cmwSphere().jobs.find((j) => j.slot.startsWith('__svAll|') && j.key.includes('*|'))`;
 // (both pre-mapped meshes published, the whole plane's the deeper one, and no SphereMesh job wanted or running: a job
-// another plane's draw asked for and no slot wants now is kept, by design, until the live nodes' bound drops it)
+// another plane's draw asked for and no slot wants now is kept, by design, unstepped (smPump picks from the wants alone),
+// until the live nodes' bound drops it or a draw that wants its key again resumes it (smRequest reuses the job))
 const MESHED = `(() => { const q = __cmwSphere(), s = q.entries.map((e) => e.slot); return !!${DEEP} && s.some((x) => x.startsWith('__svRing|')) && !q.running && !q.kick && q.want.length === 0; })()`;
 // (SphereMesh.create wrapped: the deeper mesh's steps not run while __deep.hold; the whole plane's published data kept)
 const DEEP_HOLD = `(() => { if (window.__deep) return 1; window.__deep = { hold: false, held: 0, data: [] }; const make = SphereMesh.create;
@@ -221,12 +222,14 @@ await view(1200, 800, false, false);
   }
   const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
   // (the jobs left: one plane 1's draw asked for, unfinished when the jump back to plane 2 came, is kept, wanted by no
-  // slot; none may be of plane 2's whole plane, whose content holds the cos step)
-  const kept = await ev('__cmwSphere().jobs.map((j) => [j.slot, j.key.includes(\'["cos"\'), j.slices])');
+  // slot; none may be of the shown plane's whole plane: a job key is its content key and the view's, so a job of the
+  // content of the drawn __svAll mesh (its key's content, less the deeper mesh's '*') starts with that content)
+  const kept = await ev(`(() => { const q = __cmwSphere(), e = q.entries.find((x) => x.slot.startsWith('__svAll|')), k = e ? e.key : '', i = k.lastIndexOf('*|'), ck = i >= 0 ? k.slice(0, i) : k.slice(0, k.lastIndexOf('|'));
+    return q.jobs.map((j) => [j.slot, !!ck && (j.key.startsWith(ck + '|') || j.key.startsWith(ck + '*|')), j.slices]); })()`);
   info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control, kept };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
-  ok('no SphereMesh job of plane 2 is left once its deeper mesh is drawn (another plane\'s kept job aside)', !kept.some(([slot, two]) => slot.startsWith('__svAll|') && two), info.motion);
+  ok('no SphereMesh job of the shown plane\'s content is left once its deeper mesh is drawn (another plane\'s kept job aside)', !kept.some(([, shown]) => shown), info.motion);
   ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
 }
 
