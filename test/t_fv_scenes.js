@@ -8,8 +8,8 @@ const root = path.join(__dirname, '..');
 let fails = 0, rows = 0;
 const ok = (name, pass, detail) => { rows++; if (!pass) { fails++; console.log('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
 const names = exampleNames(root), S = scenes(root);
-const WANT = { default: null, sqrt: 'Square root and its sheets', log: 'Sheets of the logarithm', jouk: 'Joukowski airfoil', rept: 'The Mandelbrot set', masked: 'Strip to disc' };
-ok('the six scenes', Object.keys(S).join() === Object.keys(WANT).join(), Object.keys(S));
+const WANT = { default: null, sqrt: 'Square root and its sheets', log: 'Sheets of the logarithm', jouk: 'Joukowski airfoil', rept: 'The Mandelbrot set', masked: 'Strip to disc', annulus: 'Logarithm of an annulus' };
+ok('the scenes', Object.keys(S).join() === Object.keys(WANT).join(), Object.keys(S));
 for (const [k, title] of Object.entries(WANT)) {
   ok(`${k}: ${title === null ? "the page's own start (no example)" : `the example "${title}"`}`, S[k].title === title && (title === null ? S[k].example === null : names[S[k].example] === title), S[k]);
 }

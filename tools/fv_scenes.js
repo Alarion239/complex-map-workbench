@@ -12,7 +12,8 @@ const TITLES = {
   log: { title: 'Sheets of the logarithm', scope: 'all' },
   jouk: { title: 'Joukowski airfoil', scope: null },
   rept: { title: 'The Mandelbrot set', scope: null },
-  masked: { title: 'Strip to disc', scope: 'in' }
+  masked: { title: 'Strip to disc', scope: 'in' },
+  annulus: { title: 'Logarithm of an annulus', scope: null }
 };
 function scenes(root = path.resolve(__dirname, '..')) {
   const names = exampleNames(root), out = {};

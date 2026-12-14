@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Frame hashes (#3065, rvC's parity rule for a change to the inverse programs: "not a bit changed, proven by bits"): the sha256 of the
-// left pane's canvas (#canvasL, its RGBA bytes) at rest and at a frozen glide frame (x 0.5), for six scenes at a desk window (1440 x 900,
+// left pane's canvas (#canvasL, its RGBA bytes) at rest and at a frozen glide frame (x 0.5), for seven scenes at a desk window (1440 x 900,
 // dpr 1) and a phone one (390 x 844, dpr 2), in a fresh profile each:
 //   default   the page's own start (the steps view, no example)
 //   sqrt      the example "Square root and its sheets", Everywhere
@@ -9,6 +9,7 @@
 //   jouk      "Joukowski airfoil"
 //   rept      "The Mandelbrot set": a Repeat chain, drawn by the REPT path
 //   masked    "Strip to disc", Inside regions
+//   annulus   "Logarithm of an annulus"
 // (tools/fv_scenes.js: each scene by its example's title, the index looked up in the example list)
 // Each frame is read until --equal (10) reads in a row, --every (200) ms apart, agree; a frame that never settles is recorded unsettled.
 //
