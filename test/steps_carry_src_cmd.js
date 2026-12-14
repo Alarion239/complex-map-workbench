@@ -1,12 +1,30 @@
-// The carried draws' source readback (GLR._src, 05-frames-2d-draws.js) on #3423's scene (Γ(z)^6 coloured from w₁, srcView
-// cx -1 s 22.5, 1200 x 800): |H_u(sa) - w| per covered pixel, then the front sheet against a forward splat's smallest key
+// The carried draws' source readback (GLR._src, 05-frames-2d-draws.js) and the sheet key's switch curve (#3423):
+// - #3423's scene: Γ(z)^6 coloured from w₁ (T 1), srcView cx -1 s 22.5, 1200 x 800, Everywhere; the glide from z to w₁
+//   held at u = 0.12, 0.15 and 0.18 (path 'mesh', the fix-up done);
+// - the readback: each covered pixel's source point sa, read back in float32 from the frame's own carried draws (their
+//   $src variants), lands on the pixel: |H_u(sa) - w| <= 0.5 device px (H_u, the glide's CPU map) on at least VAL_MIN of
+//   the covered pixels;
+// - the switch curve: the pixels where the shown sheet changes (a neighbour's source more than SHEET_GAP away). On the
+//   band (BAND, the stair of #3423 at u 0.15), at each such pixel the switch pixels ARM_R0 to ARM_R1 px away, split
+//   into arms by direction (a gap over ARM_GAP deg); with two arms, the turning angle between them (the direction in,
+//   to the pixel, against the direction out) is at most TURN_MAX deg. The key's pole terms were max(0, t), whose rims
+//   and overlaps turned the curve through corners; a C¹ ramp (InvPatterns.keyRamp) leaves it smooth. A pixel with three
+//   arms or more (a crossing: the real axis's tie line) is counted in info, not judged.
+// ZSAVE=<dir>: each u's readback (sa, as float32 x, y per pixel; NaN uncovered) is written to <dir>/src_u<u>.bin, for a
+// before/after comparison of the sheets chosen (the fix's off-band row).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
+// Prints {pass, fails, info}.
 const fails = [], info = {};
-const SP = '/tmp/claude-0/s/541614824307/scratchpad/';
-await view(1200, 800, false, false);
-const U = +(process.env.ZU || 0.15), T = +(process.env.ZT || 1), TAG = process.env.ZTAG || 'c';
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const US = [0.12, 0.15, 0.18];
+const VAL_MIN = 0.99;              // the share of covered pixels whose source lands within 0.5 px
+const SHEET_GAP = 0.5;             // plane units: two neighbours' sources farther apart lie on two sheets
+const BAND = [170, 180, 330, 340]; // x0, y0, x1, y1 (device px of the left pane)
+const ARM_R0 = 3, ARM_R1 = 5, ARM_GAP = 60, TURN_MAX = 30;
 const V0 = { cx: -1, cy: 0, s: 22.5 };
-await loadView('steps', 'z3423c' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: V0,
-  steps: [{ type: 'custom', params: { expr: process.env.ZE || '\\Gamma(z)^{6}' }, on: true }], sv: { at: 0, T } });
+await view(1200, 800, false, false);
+await loadView('steps', 'csrc' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: V0,
+  steps: [{ type: 'custom', params: { expr: '\\Gamma(z)^{6}' }, on: true }], sv: { at: 0, T: 1 } });
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
 const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
@@ -14,97 +32,73 @@ const hold = async (x) => {
   await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
   await ev('await new Promise((r) => setTimeout(r, 1500)), 1');
 };
-await hold(U);
-await ev(`window.__F0 = (() => { const cv = document.querySelector('#canvasL'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; })(); 1`);
-let tries = 0, st = null;
-for (; tries < 8; tries++) {
-  await ev('GLR._src = { on: true, clear: true, miss: 0 }; 1');
-  await hold(U + 1e-4); await ev('GLR._src.clear = true; GLR._src.miss = 0; 1'); await hold(U);
-  st = await ev('(() => { const s = GLR._src; return { miss: s.miss, W: s.W, H: s.H, status: s.status, draws: (s.draws || []).map((d) => ({ i: d.i, L: d.L, behind: d.behind, n: d.n, key: d.key, progs: d.progs })), has: !!s.f }; })()');
-  if (st.has && !st.miss && st.draws.length) break;
-}
-info.tries = tries; info.st = st;
-info.g = await ev('(() => { const g = __cmwSteps().glide; return { u: g.u, path: g.path, fixed: __cmwSvFixed(), view: g.view, w: g.w, h: g.h }; })()');
-info.val = await ev(`(() => {
-  const s = GLR._src, g = __cmwSteps().glide, Hf = g.H, v = g.view, W = s.W, H = s.H, dpr = W / g.w, f = s.f;
-  const by = {}, e = [], rot = [], ex = [];
-  let cov = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const j = 4 * (y * W + x); if (!(f[j + 3] >= 1)) continue;
-    cov++;
-    const di = Math.round(f[j + 3]), sa = { re: f[j], im: f[j + 1] }, py = H - 1 - y;
-    const w = { re: v.cx + ((x + 0.5) / dpr - g.w / 2) / v.s, im: v.cy - ((py + 0.5) / dpr - g.h / 2) / v.s }, h = Hf(sa);
-    const d = h && Number.isFinite(h.re) ? Math.hypot(h.re - w.re, h.im - w.im) * v.s * dpr : 1e9;
-    const b = by[di] || (by[di] = { n: 0, ok: 0, e: [] }); b.n++; if (d <= 0.5) b.ok++; if (b.e.length < 400000) b.e.push(d);
-    e.push(d);
-    if (d > 0.5 && h && Number.isFinite(h.re)) { const r = (Math.atan2(h.im, h.re) - Math.atan2(w.im, w.re)) * 180 / Math.PI, rr = ((r + 540) % 360) - 180, mr = Math.hypot(h.re, h.im) / Math.hypot(w.re, w.im); rot.push([rr, mr]); if (ex.length < 16 && (x * 7 + py * 13) % 97 === 0) ex.push({ x, py, sa: [+sa.re.toFixed(5), +sa.im.toFixed(5)], h: [+h.re.toFixed(3), +h.im.toFixed(3)], w: [+w.re.toFixed(3), +w.im.toFixed(3)], d: +d.toFixed(1), di }); }
+for (const u of US) {
+  // (the readback of a frame at u: armed, the thread moved off and back so the frame is drawn again; until its $src
+  // variants have linked, again)
+  await hold(u);
+  let st = null;
+  for (let tries = 0; tries < 6; tries++) {
+    await ev('GLR._src = { on: true, clear: true, miss: 0 }; 1');
+    await hold(u + 1e-4); await ev('GLR._src.miss = 0; 1'); await hold(u);
+    st = await ev('(() => { const s = GLR._src; return { miss: s.miss, W: s.W, H: s.H, draws: (s.draws || []).length, has: !!s.f }; })()');
+    if (st.has && !st.miss && st.draws) break;
   }
-  const q = (a, p) => { if (!a.length) return null; a.sort((x, y) => x - y); return +a[Math.floor(p * (a.length - 1))].toFixed(3); };
-  const out = { W, H, cov, ok: e.filter((d) => d <= 0.5).length, p50: q(e, 0.5), p90: q(e, 0.9), p99: q(e, 0.99), by: {} };
-  out.share = +(out.ok / Math.max(1, cov)).toFixed(5);
-  for (const k in by) out.by[k] = { n: by[k].n, share: +(by[k].ok / by[k].n).toFixed(5), p50: q(by[k].e, 0.5), p99: q(by[k].e, 0.99) };
-  // the failures' rotation of arg H(sa) against arg w (deg) and modulus ratio: a histogram in 5 deg bins
-  const rh = {}; for (const [r, m] of rot) { const b = Math.round(r / 5) * 5; rh[b] = (rh[b] || 0) + 1; }
-  out.rotHist = rh; out.modRatio = { p10: q(rot.map((r) => r[1]), 0.1), p50: q(rot.map((r) => r[1]), 0.5), p90: q(rot.map((r) => r[1]), 0.9) };
-  out.ex = ex;
-  // a map of the failures (> 0.5 px) per 50 px block
-  return out;
-})()`, 600000);
-// the grade: per covered pixel, the frame's source sa against the smallest key among its preimages (a forward splat over
-// an x8 source window at the pane's resolution, each pixel's min-key sample refined by Newton to the pixel centre, and sa
-// itself); wrong: key(sa) more than one step past that minimum; within one step: ambiguous (info)
-const NT = 8;
-await ev(`(() => { const s = GLR._src, N = s.W * s.H; window.__KP = (s.draws.find((d) => d.keyP) || {}).keyP; window.__K = (z) => Inverse.sheetKey(window.__KP, z); window.__S = { k0: new Float64Array(N).fill(Infinity), zr: new Float64Array(N), zi: new Float64Array(N) }; window.__F = new Float32Array(s.f); return 1; })()`);
-info.keyP = await ev('(() => { const k = window.__KP; return k ? { win: k.win, R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, p.w]), per: k.per } : null; })()');
-for (let j = 0; j < NT; j++) {
-  info['row' + j] = await ev(`(() => {
-    const g = __cmwSteps().glide, Hf = g.H, v = g.view, S = __S, W = ${info.st.W}, Ht = ${info.st.H}, K = __K, MW = W * ${NT}, MH = Ht * ${NT};
-    const t0 = performance.now();
-    for (let y = ${j} * Ht; y < (${j} + 1) * Ht; y++) for (let x = 0; x < MW; x++) {
-      const z = { re: v.cx + (x + 0.5 + ${+(process.env.ZOFF || 0)} - MW / 2) / v.s, im: v.cy - (y + 0.5 + ${+(process.env.ZOFF || 0)} - MH / 2) / v.s };
-      const w = Hf(z); if (!w || !Number.isFinite(w.re) || !Number.isFinite(w.im)) continue;
-      const fx = Math.floor((w.re - v.cx) * v.s + W / 2), fy = Math.floor(Ht / 2 - (w.im - v.cy) * v.s);
-      if (fx < 0 || fy < 0 || fx >= W || fy >= Ht) continue;
-      const k = fy * W + fx, kz = K(z);
-      if (kz < S.k0[k]) { S.k0[k] = kz; S.zr[k] = z.re; S.zi[k] = z.im; }
+  const tag = `u ${u}`;
+  if (!ok(`${tag}: the readback was taken`, st && st.has && !st.miss, st)) { await ev('GLR._src.on = false; 1'); continue; }
+  const r = await ev(`(() => {
+    const s = GLR._src, g = __cmwSteps().glide, Hf = g.H, v = g.view, W = s.W, Ht = s.H, f = s.f, dpr = W / g.w;
+    // (sa per pixel, row 0 the top; NaN where no carried draw covers it)
+    const X = new Float32Array(W * Ht).fill(NaN), Y = new Float32Array(W * Ht).fill(NaN);
+    const [x0, y0, x1, y1] = ${JSON.stringify(BAND)};
+    let cov = 0, near = 0, bcov = 0, bnear = 0;
+    for (let y = 0; y < Ht; y++) for (let x = 0; x < W; x++) {
+      const j = 4 * ((Ht - 1 - y) * W + x); if (!(f[j + 3] >= 1)) continue;
+      const k = y * W + x; X[k] = f[j]; Y[k] = f[j + 1]; cov++;
+      const h = Hf({ re: f[j], im: f[j + 1] }), w = { re: v.cx + ((x + 0.5) / dpr - g.w / 2) / v.s, im: v.cy - ((y + 0.5) / dpr - g.h / 2) / v.s };
+      const on = !!h && Math.hypot(h.re - w.re, h.im - w.im) * v.s * dpr <= 0.5, inB = x >= x0 && x < x1 && y >= y0 && y < y1;
+      if (on) near++;
+      if (inB) { bcov++; if (on) bnear++; }
     }
-    return Math.round(performance.now() - t0);
-  })()`, 900000);
-}
-info.grade = await ev(`(() => {
-  const g = __cmwSteps().glide, Hf = g.H, v = g.view, S = __S, W = ${info.st.W}, Ht = ${info.st.H}, K = __K, f = __F, ORD = Math.pow(2, -17), step = (D) => Math.round(Math.log(1 + D) / ORD);
-  const newton = (z, w) => { for (let it = 0; it < 10; it++) { const q = Hf(z); if (!q || !Number.isFinite(q.re)) return null; const er = q.re - w.re, ei = q.im - w.im; if (Math.hypot(er, ei) * v.s < 0.01) return z; const h = 1e-7 * (1 + Math.hypot(z.re, z.im)), q2 = Hf({ re: z.re + h, im: z.im }); if (!q2) return null; const dr = (q2.re - q.re) / h, di = (q2.im - q.im) / h, dd = dr * dr + di * di; if (!(dd > 0)) return null; z = { re: z.re - (er * dr + ei * di) / dd, im: z.im - (ei * dr - er * di) / dd }; } return null; };
-  const r = { same: 0, sameOver: 0, cov: 0, ok: 0, amb: 0, wrong: 0, noref: 0, byDraw: {}, wrongByDraw: {}, split: {}, wrongInWin: 0, cropInWin: 0, ex: [] };
-  const cls = new Int8Array(W * Ht), dk = new Float32Array(W * Ht);   // 1 ok, 2 wrong, 3 ambiguous, 4 no reference
-  for (let y = 0; y < Ht; y++) for (let x = 0; x < W; x++) {
-    const j = 4 * ((Ht - 1 - y) * W + x); if (!(f[j + 3] >= 1)) continue;
-    const k = y * W + x, di = Math.round(f[j + 3]); r.cov++; r.byDraw[di] = (r.byDraw[di] || 0) + 1;
-    const sa = { re: f[j], im: f[j + 1] }, w = { re: v.cx + (x + 0.5 - W / 2) / v.s, im: v.cy - (y + 0.5 - Ht / 2) / v.s }, ks = K(sa);
-    let km = ks, zm = sa;
-    if (S.k0[k] < Infinity) { const z = newton({ re: S.zr[k], im: S.zi[k] }, w); if (z && K(z) < km) { km = K(z); zm = z; } }
-    else r.noref++;
-    const d = step(ks) - step(km), far = Math.hypot(sa.re - zm.re, sa.im - zm.im) * v.s > 2; dk[k] = d;
-    if (!far) { r.same++; if (d > 1) r.sameOver++; }
-    if (d <= 0 || !far) { r.ok++; cls[k] = 1; } else if (d <= 1) { r.amb++; cls[k] = 3; } else { r.wrong++; cls[k] = 2; r.wrongByDraw[di] = (r.wrongByDraw[di] || 0) + 1; const kw = __KP.win, inW = zm.re >= kw.x0 && zm.re <= kw.x1 && zm.im >= kw.y0 && zm.im <= kw.y1, saW = sa.re >= kw.x0 && sa.re <= kw.x1 && sa.im >= kw.y0 && sa.im <= kw.y1; const t = (inW ? 'front in win' : 'front out') + ' / ' + (saW ? 'shown in win' : 'shown out'); r.split[t] = (r.split[t] || 0) + 1; if (inW) { cls[k] = 5; r.wrongInWin++; if (y >= 180 && y < 340 && x >= 170 && x < 330) r.cropInWin++; } if (r.ex.length < 12 && (x * 31 + y * 17) % 53 === 0) r.ex.push({ x, y, di, sa: [+sa.re.toFixed(3), +sa.im.toFixed(3)], zm: [+zm.re.toFixed(3), +zm.im.toFixed(3)], ds: step(ks) - step(km) }); }
+    window.__csrc = { X, Y, W, Ht };
+    // (the switch pixels: a pixel whose right or lower neighbour shows another sheet, both of them)
+    const sw = new Uint8Array(W * Ht), two = (a, b) => Math.hypot(X[a] - X[b], Y[a] - Y[b]) > ${SHEET_GAP};
+    for (let y = 0; y < Ht - 1; y++) for (let x = 0; x < W - 1; x++) {
+      const k = y * W + x; if (X[k] !== X[k]) continue;
+      for (const n of [k + 1, k + W]) if (X[n] === X[n] && two(k, n)) { sw[k] = 1; sw[n] = 1; }
+    }
+    let n = 0, judged = 0, cross = 0, max = 0, at = null, over = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (!sw[y * W + x]) continue;
+      n++;
+      const a = [];
+      for (let dy = -${ARM_R1}; dy <= ${ARM_R1}; dy++) for (let dx = -${ARM_R1}; dx <= ${ARM_R1}; dx++) {
+        const d = Math.hypot(dx, dy), xx = x + dx, yy = y + dy;
+        if (d < ${ARM_R0} || d > ${ARM_R1} || xx < 0 || yy < 0 || xx >= W || yy >= Ht || !sw[yy * W + xx]) continue;
+        a.push([Math.atan2(dy, dx), dx, dy]);
+      }
+      if (a.length < 2) continue;
+      a.sort((p, q) => p[0] - q[0]);
+      // (arms: runs of directions with no gap over ARM_GAP, the last run joined to the first across +-180)
+      const arms = [[a[0]]];
+      for (let i = 1; i < a.length; i++) { if ((a[i][0] - a[i - 1][0]) * 180 / Math.PI > ${ARM_GAP}) arms.push([]); arms[arms.length - 1].push(a[i]); }
+      if (arms.length > 1 && (a[0][0] + 2 * Math.PI - a[a.length - 1][0]) * 180 / Math.PI <= ${ARM_GAP}) arms[0] = arms.pop().concat(arms[0]);
+      if (arms.length !== 2) { if (arms.length > 2) cross++; continue; }
+      judged++;
+      const c = arms.map((m) => [m.reduce((s, p) => s + p[1], 0) / m.length, m.reduce((s, p) => s + p[2], 0) / m.length]);
+      // (in: from arm 0 to the pixel, -c0; out: from the pixel to arm 1, c1)
+      const t = Math.abs(Math.atan2(-c[0][0] * c[1][1] + c[0][1] * c[1][0], -c[0][0] * c[1][0] - c[0][1] * c[1][1])) * 180 / Math.PI;
+      if (t > ${TURN_MAX}) over++;
+      if (t > max) { max = t; at = [x, y]; }
+    }
+    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, over, maxTurn: +max.toFixed(1), at };
+  })()`, 600000);
+  info[tag] = r;
+  ok(`${tag}: the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.val >= VAL_MIN, r);
+  ok(`${tag}: the switch curve on the band turns at most ${TURN_MAX} deg over ${2 * ARM_R1} px`, r.judged > 50 && r.maxTurn <= TURN_MAX, r);
+  if (process.env.ZSAVE) {
+    const b64 = await ev(`(() => { const { X, Y, W, Ht } = window.__csrc, o = new Float32Array(2 * W * Ht); for (let k = 0; k < W * Ht; k++) { o[2 * k] = X[k]; o[2 * k + 1] = Y[k]; } const u8 = new Uint8Array(o.buffer); let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); })()`, 120000);
+    fs.writeFileSync(path.join(process.env.ZSAVE, `src_u${u}.bin`), Buffer.from(b64, 'base64'));
   }
-  window.__cls = cls;
-  r.crop = {}; for (let y = 180; y < 340; y++) for (let x = 170; x < 330; x++) { const c = cls[y * W + x]; r.crop[c] = (r.crop[c] || 0) + 1; }
-  r.cropRef = 0; for (let y = 180; y < 340; y++) for (let x = 170; x < 330; x++) if (S.k0[y * W + x] < Infinity) r.cropRef++;
-  r.wrongPx = []; for (let k = 0; k < W * Ht; k++) if (cls[k] === 5 || cls[k] === 2) r.wrongPx.push([k % W, Math.floor(k / W)]);
-  const h = {}; for (let k = 0; k < W * Ht; k++) if (cls[k] === 2) { const b = Math.floor((k % W) / 50) + ',' + Math.floor(k / W / 50); h[b] = (h[b] || 0) + 1; }
-  r.wrongHist = h;
-  return r;
-})()`, 900000);
-const OV = await ev(`(() => {
-  const W = ${info.st.W}, H = ${info.st.H}, cv = document.querySelector('#canvasL'), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.drawImage(window.__F0, 0, 0, W, H);
-  const im = g.getImageData(0, 0, W, H);
-  for (let k = 0; k < W * H; k++) { const j = 4 * k; if (__cls[k] === 5) im.data.set([255, 0, 0, 255], j); else if (__cls[k] === 2) im.data.set([255, 200, 0, 255], j); else if (__cls[k] === 3) im.data.set([0, 90, 255, 255], j); else for (let ch = 0; ch < 3; ch++) im.data[j + ch] = 0.5 * im.data[j + ch] + 64; }
-  g.putImageData(im, 0, 0);
-  const z = document.createElement('canvas'); z.width = z.height = 640; const zg = z.getContext('2d'); zg.imageSmoothingEnabled = false; zg.drawImage(c, 170, 180, 160, 160, 0, 0, 640, 640);
-  const zf = document.createElement('canvas'); zf.width = zf.height = 640; const zfg = zf.getContext('2d'); zfg.imageSmoothingEnabled = false; zfg.drawImage(window.__F0, 170, 180, 160, 160, 0, 0, 640, 640);
-  return JSON.stringify({ ov: c.toDataURL('image/png'), crop: z.toDataURL('image/png'), cropF: zf.toDataURL('image/png') });
-})()`, 120000);
-if (typeof OV === 'string') { const o = JSON.parse(OV); for (const k of ['ov', 'crop', 'cropF']) fs.writeFileSync(`${SP}z3423c_${TAG}_${k}.png`, Buffer.from(o[k].split(',')[1], 'base64')); }
-await ev('GLR._src.on = false; 1');
-fs.writeFileSync(`${SP}z3423c_${TAG}_info.json`, JSON.stringify(info));
-return { pass: true, fails, info };
+  await ev('GLR._src.on = false; 1');
+}
+return { pass: fails.length === 0, fails, info };
