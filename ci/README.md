@@ -112,6 +112,12 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
   `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
   every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
+- **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
+  large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
+  and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
+  glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
+  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
   records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
@@ -699,6 +705,7 @@ Settings (environment variables):
 | `ci/reference.js` | builds the reference app in a worktree under `.ci/` |
 | `ci/equiv.js` | is the app the reference's? (#20 phase 4: the ES-module bundle against the concatenation) The page outside the app script and i18n.js at its head byte for byte; in one Chrome (the test page in the steps view, its scenes from `ci/steps_scenes.js`, as `ci/glprof.js`'s walks), every shader source, the audio worklet's source, each scene's picture (pixel for pixel, `--limit`, 0.01 % by default), exceptions and the globals; the published page runs scenes of its own (the default, two examples, sound on) and keeps every global it set on window. `node ci/equiv.js --ref <commit>` |
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
+| `test/lib/software_gl.js` | the one list of software GL renderers (llvmpipe, lavapipe, softpipe, SwiftShader, WARP, the Microsoft Basic Render Driver), tested on renderer and vendor: `ci/browser.js`, `ci/gpu_probe.js` and `test/lib/gpu_probe.js`'s `rendererSource` take it from there (`test/t_software_gl.js`) |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
 | `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |
