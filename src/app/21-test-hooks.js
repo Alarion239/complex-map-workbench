@@ -1255,7 +1255,10 @@
   // cell (rfPlan), want: the levels asked for, with their counts}}, held: the GL bytes the carried grids' refinement
   // holds (GLR.carryRfBytes), split: the refined grids' splits read (carrySplitWant's), splitLive: their GL objects held,
   // {n, dead: of a lost context}, build: the builds between frames, {made, ended, swapped, steps of the last
-  // ([passes, rows] each), at: when its wait was over, t0: when it was asked for, t1: its swap}}. reset: a new trace
+  // ([passes, rows] each), starts: when each of its steps started, at: when its wait was over, t0: when it was asked
+  // for, t1: its swap, press, pressEnded, pressAsked, pressEnd and pressFrame: pressInStep's press, whether it ended
+  // the build and asked for a frame of the pane, the end of its step's task and the start of the next frame}, pressInStep(n): a press
+  // dispatched in the page as the n-th step of a build starts (06-carry-build.js). reset: a new trace
   window.__cmwLandRf = (reset = false) => {
     const rs = GLR.carryRfStats;
     if (reset) rs.trace = [];
@@ -1265,7 +1268,7 @@
       for (const v of lv) if (v) { cells++; maxL = Math.max(maxL, v & 7, v >> 3); }
       return [name, { cells, maxL, drop, want }];
     }));
-    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes(), split: Object.assign({}, rs.split), splitLive: rs.splitLive ? rs.splitLive() : null, build: JSON.parse(JSON.stringify(rs.build || null)) };
+    return { passes: rs.passes, pending: !!rs.pending, trace: rs.trace ? rs.trace.slice() : null, grids, held: GLR.carryRfBytes(), split: Object.assign({}, rs.split), splitLive: rs.splitLive ? rs.splitLive() : null, build: JSON.parse(JSON.stringify(rs.build || null)), pressInStep: (n) => rs.pressInStep(n) };
   };
   // TEST-HOOK
 

@@ -191,7 +191,7 @@ const MAP = [
   // by-hand tools no job runs; and any other tool, by the suites and unit tests that name it (none: T3)
   ['tools/{strip_js,strip_css,hook_marker}.js', full('how build.py strips the published page and drops its test hooks')],
   ['tools/{glide_perf,glide_kit,glide_frames}.js', { uses: true, harness: true }],
-  ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
+  ['tools/{first_draw,glide_attrib,glide_held,land_split_held,land_build_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)

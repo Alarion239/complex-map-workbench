@@ -417,6 +417,8 @@
     // camera, as any other tool's drag does: the Stack's camera has no pan)
     if (stackOn() && !panBtn && !e.shiftKey && stackPickDown(pane, x, y, ptrTouch)) { setCursor(pane, side); return; }
     if (!lFlat()) {
+      // (a build of the still carried Landscape's refinement ends at the press, and the press's frame is asked for)
+      if (GLR.carryBuildInput && GLR.carryBuildInput()) requestRender('L');
       const c = camOf();
       if (c && stackOn()) stackMarkOff();
       if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }

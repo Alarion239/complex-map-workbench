@@ -6,15 +6,16 @@
   // build is done, its objects take the place of the grid's own (carryBuildSwap) and one redraw follows, the first
   // frame that draws them, already split. A step makes at most CARRY_BUILD_K passes (levels or split, the box's grid
   // first, then the far rings, then the pole patches) and writes at most CARRY_BUILD_R rows of vertex records, so a
-  // step's work is the same on every machine and under the test clock. The first step comes when the wait is over (a
-  // timer: no frame is drawn for it), at the next animation frame, after any frame the page has asked for, whose other
-  // state ends the build first (a glide or a scrub whose frames are slower than the wait); the others are idle tasks
-  // with a timeout, or timers where there are none, so a
-  // page that never idles still finishes; a step that has only reads to wait for asks for a timer. A screen frame of
+  // step's work is the same on every machine and under the test clock. When the wait is over a timer asks for the first
+  // step at the next animation frame, after any frame the page has asked for, whose other state ends the build first (a
+  // glide or a scrub whose frames are slower than the wait); the others are idle tasks with a timeout, or timers where
+  // there are none, so a page that never idles still finishes; a step that has only reads to wait for asks for a
+  // timer. A screen frame of
   // another carried state or scale, or a moving one, ends the build (carryBuildEnd); what each grid's build had made
   // stays with it under its key, and a build of that key later takes it up again (the levels; the plan and records
   // while the grids before it hold theirs too, so each grid's share of RF_REST is the one it had). carryRfStats.build:
-  // the builds made and ended, and the last build's steps, [passes, rows] each, and its times (the tests' __cmwLandRf)
+  // the builds made and ended, and the last build's steps, [passes, rows] each, when each step started (starts) and
+  // its times (the tests' __cmwLandRf)
   // (K: 2 of the land scene's 11 grids' levels passes, 181 ms in all on llvmpipe at x1; R: 64 of its 618 rows of
   // records at x1, 655 at x1/4, 0.8 ms a row there: a step about an eighth of an unrefined frame's 390 ms)
   const CARRY_BUILD_K = 2, CARRY_BUILD_R = 64;
@@ -35,8 +36,8 @@
     if (cb) return;
     // (the redraw a moving frame asked for: the swap redraws)
     rfLaterDrop();
-    cb = { still, state, jobs, cap: RF_REST, steps: [], wait: 0 };
-    Object.assign(carryRfStats.build, { made: carryRfStats.build.made + 1, steps: cb.steps, at, t0: performance.now(), t1: 0, K: CARRY_BUILD_K, R: CARRY_BUILD_R });
+    cb = { still, state, jobs, cap: RF_REST, steps: [], starts: [], wait: 0 };
+    Object.assign(carryRfStats.build, { made: carryRfStats.build.made + 1, steps: cb.steps, starts: cb.starts, at, t0: performance.now(), t1: 0, K: CARRY_BUILD_K, R: CARRY_BUILD_R, press: 0, pressEnd: 0, pressFrame: 0, pressEnded: false, pressAsked: false });
     buildLater(Math.max(0, at - performance.now()), false);
   }
   // the build ended before its swap: its step not taken, what its grids made kept with them (o.bd, under its key)
@@ -44,6 +45,13 @@
     buildCancel();
     if (cb) carryRfStats.build.ended++;
     cb = null;
+  }
+  // A press on the pane: a build in progress ends at once, its next step not taken (what it made stays under its key),
+  // before any frame of the press; true when one did, so the caller asks for the frame that shows the press
+  function carryBuildInput() {
+    if (!cb) return false;
+    carryBuildEnd();
+    return true;
   }
   // A restored context: the builds' objects went with the lost one, so they are forgotten, not deleted
   function carryBuildRestore() {
@@ -117,12 +125,42 @@
   // a step of build b, in three phases so that its steps are the same whenever the reads come in: the grids' levels
   // passes, then, once every grid's levels are read, their plans in the grids' order (each within what the grids before
   // it left of RF_REST) and their records, then their splits' passes; a step that has only reads to wait for is a poll
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_land_build_cmd.js, __cmwLandRf().pressInStep(n)) a press in the n-th step of a build: as that step
+  // starts, a pointerdown is dispatched in the page, at once, on the left pane's centre (the mouse's pointer, so the
+  // pane may capture it), and carryRfStats.build stamps it (press), whether it ended the build (pressEnded) and asked
+  // for a frame of the pane (pressAsked), the end of the step's task (pressEnd, a microtask) and the start of the next
+  // animation frame, the one the press asks for (pressFrame: a callback asked for before the press's own, so it runs
+  // first in that frame)
+  let buildPress = null;
+  function carryBuildPressInStep(n) {
+    buildPress = n;
+  }
+  function buildPressNow() {
+    buildPress = null;
+    const el = typeof document !== 'undefined' ? document.getElementById('overlayL') : null;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const rec = carryRfStats.build;
+    rec.press = performance.now();
+    requestAnimationFrame(() => { rec.pressFrame = performance.now(); });
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    rec.pressEnded = !cb;
+    const q = typeof window.__cmwRenderQueued === 'function' ? window.__cmwRenderQueued() : null;
+    rec.pressAsked = !!(q && q.raf && q.dirtyL);
+    queueMicrotask(() => { rec.pressEnd = performance.now(); });
+  }
+  // TEST-HOOK
   function carryBuildStep() {
     cbT = null;
     const b = cb;
     if (!b || !gl || lost) return;
     // (the wait over: the first step at the next animation frame, after the frames already asked for)
     if (!b.list && !b.framed) { b.framed = true; buildLater(0, 'frame'); return; }
+    b.starts.push(performance.now());
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (buildPress === b.starts.length) buildPressNow();
+    // TEST-HOOK
     if (!b.list && !buildStart(b)) return;
     const P = b.P, slots = new Set([landC, ...landPP]);
     if (!gl.isProgram(P.p) || b.list.some((j) => !slots.has(j.o) || !j.o.bd || j.o.bd.key !== j.key)) { carryBuildEnd(); return; }

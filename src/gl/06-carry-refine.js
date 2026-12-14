@@ -29,6 +29,9 @@
   const CARRY_STILL_MS = 350;
   let carryStillKey = null, carryStillT = 0;
   const carryRfStats = { passes: 0, trace: null, pending: false, build: { made: 0, ended: 0, swapped: 0, steps: [], at: 0, t0: 0, t1: 0 } };
+  // TEST-HOOK (dropped from the published page by build.py)
+  carryRfStats.pressInStep = (n) => carryBuildPressInStep(n);
+  // TEST-HOOK
   // (when the frame's carried state, key, has stood CARRY_STILL_MS, or null while something moves: a redraw is then
   // asked for, soon)
   function carryStill(key, rf) {

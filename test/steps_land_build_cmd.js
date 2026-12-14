@@ -15,13 +15,28 @@
 //   frame's pixels are those of a build begun afresh at the same camera;
 // - a zoom (the camera's distance by ZOOM, another scale) inside the build: control, the build ends; no frame from the
 //   zoom to the next swap draws the carry's refinement (nothing built for the old scale is drawn), and the swapped
-//   frame's pixels are those of a build begun afresh at the new distance.
+//   frame's pixels are those of a build begun afresh at the new distance;
+// - a press inside the build, dispatched in the page as its step PRESS_STEP starts (__cmwLandRf().pressInStep: a
+//   pointerdown on the pane, synchronous, so the press lands in that step every run; the orbit above covers the input's
+//   path through the browser, this the handler and the build, which the press ends, carryBuildInput): control, the
+//   press is in the build, before its swap; it ends the build, and no step of it starts after the press; it asks for a
+//   frame of the pane, which starts within PRESS_VSYNCS vsyncs of the end of the step's task (a frame that draws
+//   nothing new where the camera has not moved); no call up to it draws the carry's refinement, and the pane keeps the
+//   stop's pixels;
+// - that press lifted where it was pressed (a click, the camera still): the refined frame is drawn within
+//   CARRY_STILL_MS and one build's time (the stop's above, at its start to its swap) of the lift, and its pixels are
+//   those of a build begun afresh at that camera, with no marks: the thread parked between planes, the Pick tool picks
+//   nothing there (19-land-pick.js's landPickOn: the view at rest on a plane), so the click lights no twins, as without
+//   the build.
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const U = 0.5, ZOOM = 0.7, ORBIT_FRAMES = 1.5, HANDOVER_MS = 2 * 1000 / 60 + 50, WAIT_MS = 60000;
+const U = 0.5, ZOOM = 0.7, ORBIT_FRAMES = 1.5, HANDOVER_MS = 2 * 1000 / 60 + 50, PRESS_STEP = 2, PRESS_VSYNCS = 2;
+// (06-carry-refine.js's: a still frame's wait before its refinement is built)
+const CARRY_STILL_MS = 350;
+const WAIT_MS = 60000;
 await view(1200, 800, false, false);
 const ns = 'landbuild' + Date.now();
 await loadView('steps', ns, { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
@@ -45,11 +60,11 @@ await ev(`(() => { if (window.__lbd) return 1; const R = window.__lbd = { t0: 0,
   return 1; })()`);
 const build = () => ev('__cmwLandRf().build');
 const refinedAfter = (n) => `__lbd.calls.slice(${n}).some((c) => c[2])`;
-// a stop at U from U - 0.05, settled; the calls kept from the stop on
-const stopAt = async (x = U) => {
+// a stop at U from U - 0.05, settled; the calls kept from the stop on (first: an expression run at U - 0.05, settled)
+const stopAt = async (x = U, first = '1') => {
   await ev(`__cmwSteps({ x: ${x - 0.05} }), 1`);
   await settled({ max: WAIT_MS, panes: false, until: QUIET });
-  await ev(`(__lbd.calls = [], __lbd.t0 = performance.now(), __cmwSteps({ x: ${x} }), 1)`);
+  await ev(`(${first}, __lbd.calls = [], __lbd.t0 = performance.now(), __cmwSteps({ x: ${x} }), 1)`);
   await settled({ max: WAIT_MS, panes: false, until: '__lbd.calls.length > 0' });
 };
 const stepsOk = (b) => !!b && b.steps.length > 0 && b.steps.every(([p, r]) => p <= b.K && r <= b.R);
@@ -143,6 +158,37 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
   info.zoom.hashes = { afterZoom: hZoom, fresh: hFresh };
   ok('the swapped frame after the zoom has the pixels of a build begun afresh at the new distance', hZoom === hFresh, info.zoom);
   await ev(`__cmwCam('L', { dist: ${d} }), 1`);
+}
+
+// ---- a press dispatched in the page as the build's step PRESS_STEP starts
+{
+  await stopAt(U, `__cmwLandRf().pressInStep(${PRESS_STEP})`);
+  await frames2();
+  const h0 = await ev(HASH);
+  const got = await settled({ max: WAIT_MS, panes: false, until: '__cmwLandRf().build.pressFrame > 0' });
+  await frames2();
+  const bp = await build(), calls = await ev('__lbd.calls'), t0 = await ev('__lbd.t0'), hPress = await ev(HASH);
+  const after = bp.starts.filter((t) => t > bp.press).map((t) => t - bp.press);
+  const gap = bp.pressFrame && bp.pressEnd ? bp.pressFrame - bp.pressEnd : null;
+  const upTo = calls.filter((c) => c[0] + t0 <= bp.pressFrame + 2 * 1000 / 60);
+  info.press = { got: got.ok, step: PRESS_STEP, starts: bp.starts.length, ended: bp.pressEnded, asked: bp.pressAsked, swapped: !!bp.t1, after, gap, calls: upTo, hashes: { stop: h0, press: hPress } };
+  const inBuild = got.ok && bp.press > 0 && bp.starts.length >= PRESS_STEP && (!bp.t1 || bp.t1 > bp.press);
+  ok('a press dispatched as the build\'s step starts lands in the build, before its swap (control)', inBuild, info.press);
+  ok('the press ends the build: no step of it starts after the press', inBuild && bp.pressEnded && after.length === 0, info.press);
+  ok(`the press asks for a frame of the pane, which starts within ${PRESS_VSYNCS} vsyncs of the end of the step it came in`, bp.pressAsked && gap != null && gap <= PRESS_VSYNCS * 1000 / 60, info.press);
+  ok('no frame up to it draws the carry\'s refinement, and the pane keeps the stop\'s pixels', upTo.every((c) => !c[2]) && hPress === h0, info.press);
+  // (the click: lifted where it was pressed)
+  const n1 = calls.length;
+  const tUp = await ev(`(() => { const el = document.getElementById('overlayL'), r = el.getBoundingClientRect(); const t = performance.now(); el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); return t - __lbd.t0; })()`);
+  const up = await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && ${refinedAfter(n1)}` });
+  const callsUp = await ev(`__lbd.calls.slice(${n1})`), hUp = await ev(HASH);
+  const refined = callsUp.find((c) => c[2]), buildMs = b1.t1 - b1.at;
+  info.click = { settled: up.ok, toRefined: refined ? refined[0] + refined[1] - tUp : null, bound: CARRY_STILL_MS + buildMs, buildMs };
+  ok('after a click inside the build, the refined frame is drawn within the still wait and one build\'s time', !!refined && info.click.toRefined <= info.click.bound, info.click);
+  await stopAt();
+  await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
+  info.click.hashes = { click: hUp, fresh: await ev(HASH) };
+  ok('its pixels are those of a build begun afresh at the camera: the click lit no marks (no pick between planes)', hUp === info.click.hashes.fresh, info.click);
 }
 await ev('__cmwSteps({ go: 0, now: true }); 1');
 return { pass: fails.length === 0, fails, info };
