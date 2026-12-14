@@ -91,7 +91,7 @@ if (!K.error) {
 // the argument and the log-modulus only where the stand-in is drawn, and the stand-in's functions only under CX_KEEP
 const lines = F.split('\n');
 const formed = lines.filter((l) => /\b(cx_keepln|cx_keepth|carg|log|atan)\(/.test(l) && !/^(float cx_keepln|float cx_keepth)/.test(l));
-const SITE = /^ {2}if \(cx_keepout\(w, z\)\) return cx_keepat\(w, /;
+const SITE = /^ {2}if \(CX_KEEP_IF cx_keepout\(w, z\)\) return cx_keepat\(w, /;
 ok(formed.length === 4 && formed.filter((l) => SITE.test(l)).length === 2 && formed.filter((l) => /^ {2}return log\(a\)|^ {2}return z\.y == 0\.0/.test(l)).length === 2, `ln |z| and arg z are formed only in cx_keepln and cx_keepth, called only after cx_keepout: ${JSON.stringify(formed)}`);
 const guarded = F.slice(0, F.indexOf('#else'));
 ok(F.startsWith('#ifdef CX_KEEP\n') && ['bool cx_keepout', 'vec2 cx_keepat', 'vec2 cx_keepexp', 'float cx_keepln', 'float cx_keepth'].every((s) => guarded.includes(s) && !F.slice(F.indexOf('#else')).includes(s)), 'cx_keepout, cx_keepat, cx_keepexp, cx_keepln and cx_keepth are defined only under CX_KEEP');
