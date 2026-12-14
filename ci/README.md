@@ -124,7 +124,7 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   split file's closure and a function spanning two files don't count. `ci/impact.js` runs those suites by name for a
   change to the file. A file only the load reaches is `load`, one more than 60 suites reach `broad`; each gets its
   row's areas only, as does a file with no entry. `--print` says which.
-  `node ci/suite_reach.js build` remakes the map (about 3 h on lavapipe; a failed suite writes no map), or in steps:
+  `node ci/suite_reach.js build` remakes the map (about 7 h on lavapipe, a suite at a time; a failed suite writes no map), or in steps:
   `prep`, `run --only <expr>` per part (`--missing` for the suites with no coverage yet), `derive`. Its suites take the
   page's CDN files from `vendor/` (`CMW_VENDOR=1`), so it needs no network. `derive --unrun a_cmd.js,…` names suites
   that cannot run on the machine; the map lists them as `unrun`. `node ci/suite_reach.js check` checks its files, suites

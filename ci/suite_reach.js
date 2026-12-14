@@ -7,7 +7,7 @@
 // row's areas, as it does a file with no entry. The functions a plain load runs (test/suite_reach_load_cmd.js) run in
 // every suite and are subtracted: a file whose only functions that ran are those is "load", its row's areas too.
 //   node ci/suite_reach.js build [--out FILE]   build.py, the views suites with coverage, the map (a failed suite fails it:
-//                                               no partial map); about 3 h on lavapipe, its three steps in one
+//                                               no partial map); about 7 h on lavapipe, its three steps in one
 //   node ci/suite_reach.js prep                 the page, the bundle again with its map, the plain load's coverage
 //                                               (.ci/suite_reach/)
 //   node ci/suite_reach.js run [--only REGEX] [--missing]   the views suites (those the expression names; those with no
@@ -237,6 +237,9 @@ function bundleOffset(bundle) {
 function entryOf(m, f) { return m && m.files && Object.prototype.hasOwnProperty.call(m.files, f) ? m.files[f] : null; }
 const load = (file = MAP_FILE) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; } };
 
+// (exported before the commands run: ci/impact.js, which viewsSuites reads, reads this module too)
+module.exports = { MAP_FILE, CAP, COVERED, LOAD, decodeMappings, locator, fileOfLine, reachedFiles, invert, viewsSuites, problems, entryOf, load };
+
 if (require.main === module) {
   const argv = process.argv.slice(2), opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const out = path.resolve(opt('--out') || MAP_FILE);
@@ -250,4 +253,3 @@ if (require.main === module) {
     console.log('the suite map is sound');
   } else { console.error('usage: node ci/suite_reach.js build [--out FILE] | prep | run [--only REGEX] [--missing] | derive [--out FILE] [--unrun A_cmd.js,...] | check [FILE]'); process.exit(2); }
 }
-module.exports = { MAP_FILE, CAP, COVERED, LOAD, decodeMappings, locator, fileOfLine, reachedFiles, invert, viewsSuites, problems, entryOf, load };

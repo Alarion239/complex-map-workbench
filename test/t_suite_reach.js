@@ -121,6 +121,13 @@ ok('a function before the bundle (another script\'s part) is left out', at([[-5,
 {
   const m = R.load();
   ok('ci/suite_reach.json is present and sound', !!m && R.problems(m).length === 0, m ? R.problems(m).slice(0, 5) : 'missing');
+  // (real paths against the built map: a rebuild that moves one of these says so here)
+  const why = (f) => select([f]).reasons.map((r) => r.effect).join();
+  const span = select(['src/app/03-span-paths.js']);
+  ok('the built map: 03-span-paths (a core row) adds the Landscape glide-span suite, which no shard of its row runs', (span.suites || []).includes('steps_land_glide_span_cmd.js') && !span.browser.includes('views-2b') && /ci\/suite_reach\.json: \d+ suites/.test(why('src/app/03-span-paths.js')), [span.suites, span.browser]);
+  ok('the built map: 19-steps-warm, which most suites reach, is broad: its row\'s areas', /suite_reach\.json: broad/.test(why('src/app/19-steps-warm.js')) && (select(['src/app/19-steps-warm.js']).suites || []).length === 0);
+  ok('the built map: 19-steps-cut-hold, which only the plain load reaches, is load: its row\'s areas', /suite_reach\.json: load/.test(why('src/app/19-steps-cut-hold.js')));
+  ok('the built map: 01-state-glsl-2d is broad, so its row names steps_cut_specks', m.files['src/gl/01-state-glsl-2d.js'] === 'broad' && select(['src/gl/01-state-glsl-2d.js']).suites.includes('steps_cut_specks_cmd.js'));
 }
 
 console.log(`t_suite_reach: ${pass} passed, ${fail} failed`);
