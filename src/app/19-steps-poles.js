@@ -751,9 +751,10 @@
   // the plane and of the chain's other glides, nearest first, with their meshes, as far as the caches take them
   // (svRingAhead, svRingNext), and the outlines' glide polylines of the glides into and out of the plane
   // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm),
-  // so a glide finds them made. One job at a time (svPoleJob, its token: a new one ends the one before); it reads
-  // its inputs (the chain, clipWin, the camera) afresh each slice, and svPolesWatch starts it again once they
-  // change after it ended
+  // so a glide finds them made. The grids made ahead wait for the gauge (svPreGateOpen, read once a callback): a job
+  // that ends with only those left waits for the gate (svPreWaiting), and its opening starts it again (svPreGateWake).
+  // One job at a time (svPoleJob, its token: a new one ends the one before); it reads its inputs (the chain, clipWin,
+  // the camera) afresh each slice, and svPolesWatch starts it again once they change after it ended
   let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false;
   // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag
   // or held key for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth
@@ -766,7 +767,7 @@
     const ric = window.requestIdleCallback, idle = (f) => (ric ? ric.call(window, f, { timeout: 2000 }) : setTimeout(() => f(null), 100));
     const next = (dl) => {
       if (tok !== svPoleJob) return;
-      const t0 = performance.now(), calm = svPoleCalm(), budget = calm ? SV_POLE_CALM : SV_POLE_BUDGET;
+      const t0 = performance.now(), calm = svPoleCalm(), budget = calm ? SV_POLE_CALM : SV_POLE_BUDGET, open = svPreGateOpen();
       if (svPoleSpy) svPoleSpy(budget, calm);
       // (a callback the browser ran for its timeout, not in an idle moment, has no time remaining and still runs one slice)
       const left = () => Math.min(budget - (performance.now() - t0), dl && !dl.didTimeout ? dl.timeRemaining() : budget);
@@ -776,16 +777,20 @@
           // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
           // far)
           if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
+          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left(), open) && !svGlideLinesAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
+        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft(!open) || svGlideLinesLeft()) { idle(next); return; }
+        // (grids ahead left behind the gate: read once more, as this callback's own work may have opened it, and if it
+        // has the job goes on; else it ends waiting for it, svPreGateWake)
+        if (!open && svPreLeft() && svPreGateOpen()) { idle(next); return; }
+        svPreWaiting = !open && svPreLeft();
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
     idle(next);
   }
   // whether the idle job has work left: pole tracks, ring sizes, meshes, preimage grids or glide polylines to make
-  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
+  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft(svPreWaiting) || svGlideLinesLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
     if (!svPoleBusy && svIdleLeft()) svPolesAhead();

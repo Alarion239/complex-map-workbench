@@ -7,6 +7,8 @@
 //   (__cmwSvIdle().busy false: no grid is left to make ahead, svPreLeft()), at most IDLE_MS:
 //   - the idle job ends, and made grids ahead in the window (GLR.carryReserve with svPreAhead on the stack, at each
 //     grid's mesh built; control: the window holds grids made ahead, each of which could ask for a frame);
+//   - those grids wait for the gauge: counted from the page's opening, the idle job makes at least as many of them
+//     after the gauge first reads ready as before it (before it, it makes only the grids the frames asked for);
 //   - no left frame (an animation frame for the app's frame loop, a callback named frame) is asked for with svPreAhead
 //     on the stack while the gauge reads ready. When it does not, a grid the frame shown asked for (svPreWant) is still
 //     being made, and asks for its frame when done.
@@ -26,7 +28,7 @@ const { DRAWN } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js
 // in all (window.__preRafAll), and GLR.carryReserve's calls with it on the stack (window.__preBuilt))
 const WATCH = `(() => {
   const raf = window.requestAnimationFrame, res = GLR.carryReserve;
-  window.__preRaf = 0; window.__preRafAll = 0; window.__preBuilt = 0;
+  window.__preRaf = 0; window.__preRafAll = 0; window.__preBuilt = 0; window.__preEarly = 0; window.__preReady = false;
   const pre = () => (new Error().stack || '').includes('svPreAhead');
   window.requestAnimationFrame = function (f) {
     if (f && f.name === 'frame' && pre()) {
@@ -35,7 +37,7 @@ const WATCH = `(() => {
     }
     return raf.call(window, f);
   };
-  if (res) GLR.carryReserve = function (...a) { if (pre()) window.__preBuilt++; return res.apply(this, a); };
+  if (res) GLR.carryReserve = function (...a) { if (pre()) { window.__preBuilt++; if (!window.__preReady && !(window.__preReady = __cmwSteps().ready.ready)) window.__preEarly++; } return res.apply(this, a); };
   return 1;
 })()`;
 // example name on a page just opened in the steps view, Everywhere, on the plane surface, the thread on plane 0
@@ -50,15 +52,17 @@ const open = async (name, tag) => {
 };
 for (const name of EXAMPLES) {
   await open(name, 'prerest');
-  const rest = await settled({ max: READY_MS, until: `__cmwSvFixed() && __cmwSteps().ready.ready && ${DRAWN}` });
   await ev(WATCH);
+  const rest = await settled({ max: READY_MS, until: `__cmwSvFixed() && __cmwSteps().ready.ready && ${DRAWN}` });
+  const atRest = await ev('window.__preBuilt');
   const idle = await settled({ max: IDLE_MS, panes: false, until: '!__cmwSvIdle().busy' });
   const r = info[name] = { rest: rest.ok, idle: idle.ok, idleMs: idle.ms, raf: await ev('window.__preRaf') };
   r.all = await ev('window.__preRafAll');
-  Object.assign(r, { built: await ev('window.__preBuilt'), pre: await ev('__cmwSteps().pre') });
+  Object.assign(r, { built: await ev('window.__preBuilt') - atRest, early: await ev('window.__preEarly'), late: await ev('window.__preBuilt - window.__preEarly'), pre: await ev('__cmwSteps().pre') });
   ok(`${name}: the plane rests with its fix-up landed, its gauge ready and its frame drawn`, rest.ok, r);
   ok(`${name}: at rest, the idle job ends, having made grids ahead (control)`, idle.ok && r.built > 0, r);
   ok(`${name}: at rest, the grids made ahead ask for no left frame`, r.raf === 0, r);
+  ok(`${name}: the grids made ahead wait for the gauge: at least as many are made after it first reads ready as before`, r.late > 0 && r.late >= r.early, r);
 }
 // ---- parked on a page just opened: the grids its frame asked for still ask for a frame ----
 {
