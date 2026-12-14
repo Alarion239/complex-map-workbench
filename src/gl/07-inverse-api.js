@@ -1904,6 +1904,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // the predicate, the choice and the program key, as they are
     leanStats: leanStatsOf,
     leanProbe: { refusal: leanRefusal, extra: leanExtra, key: extraKey },
+    setLeanFull: (on) => { leanForceFull = !!on; },
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

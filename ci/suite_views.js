@@ -149,6 +149,7 @@ const VIEWS = {
   'steps_keep_band_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_dcolor_top_cmd.js': steps({ pin: true }),   // (its page, openSteps, asks ?view=steps itself)
   'steps_inv_keep_cmd.js': steps({ pin: true }),
+  'steps_lean_warm_cmd.js': steps({ pin: true }),
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),

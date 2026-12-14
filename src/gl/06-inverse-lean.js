@@ -16,6 +16,8 @@
     return rs && rs.some((sp) => sp && sp.kind !== 'clip') ? 'rk' : null;
   }
   // the draws made, by the variant they asked for and, for the full one, why the draw did not admit the lean one (tests: GLR.leanStats)
+  // (a test's setLeanFull(true): every carried draw asks for its full program, as a plan that leaves the predicate does)
+  let leanForceFull = false;
   const leanTally = { lean: 0, full: 0, refused: { none: 0, kind: 0, rk: 0, forced: 0 } };
   // the lean twin of a carried program's extra, made once per extra so that its key is stable
   const leanOf = new WeakMap();
@@ -32,7 +34,7 @@
   function leanExtra(st, rec, extra, B, globe) {
     if (!leanKind(extra)) return extra;
     const r = rec || (pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    if (st.full || leanRefusal(st, r)) return extra;
+    if (st.full || leanForceFull || leanRefusal(st, r)) return extra;
     leanNote(st, B, globe, extra);
     return leanTwin(extra);
   }
@@ -41,7 +43,7 @@
     if (!leanKind(extra)) return;
     if (extra.lean) { leanTally.lean++; return; }
     leanTally.full++;
-    leanTally.refused[st.full ? 'forced' : leanRefusal(st, rec) || 'forced']++;
+    leanTally.refused[st.full || leanForceFull ? 'forced' : leanRefusal(st, rec) || 'forced']++;
   }
   // ---- the full twins of the lean programs, linked last ----
   // A lean program stands in for its full twin only for the draws that admit it; a draw that does not (a box range kind, another shape) finds the
