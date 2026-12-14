@@ -32,6 +32,7 @@ function rowLines(f, seen) {
   if (f.row !== undefined) ctx.push(`row ${f.row}`);
   for (const k of ['w', 'z0', 'q', 'point', 'cpu', 'gpu']) if (f[k] !== undefined) ctx.push(`${k} ${pt(f[k])}`);
   for (const k of ['pix', 'm', 'err']) if (f[k] !== undefined) ctx.push(`${k} ${fmt(f[k])}`);
+  if (f.bound !== undefined) ctx.push(cut(f.bound));
   if (ctx.length) out.push(`    ${ctx.join('; ')}`);
   for (const b of f.bad || []) out.push(`    ${cut(b)}`);
   return out;
