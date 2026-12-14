@@ -19,14 +19,15 @@
 // The frame at ZOOM_IN drawn by the carried meshes (__cmwForceForward(['__svGlide'])), graded with the inverse frame's
 // record, is the reference's too, at most REF_OVER apart. Control: the inverse frame at ZOOM_IN at the wrong place WRONG_X,
 // graded with the record at GLIDE_X, is more than MESH_OVER apart, so the reference tells a glide's frames apart. Each
-// reference frame is read with the tiling's fix-up in (__cmwSvFixed, #3015).
+// reference frame is read with the tiling's fix-up in (__cmwSvFixed, #3015), and the carried meshes' also as a glide in motion draws it
+// (no fix-up: __cmwSteps({ fix: false })).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-const { grab, refOf } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, refOf, MOTION_FIX } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const SCALE = 110;                 // the pull scene's own scale (px a unit)
 const ZOOM_IN = 20;                // the zoomed-in scale, over SCALE
 const OFF_AXIS = [0.7, 0.45];      // the zoomed window's centre off both axes
@@ -68,9 +69,9 @@ await ev(`__cmwSteps({ go: 2, now: true }); 1`);
 const at2 = await settled({ max: DRAWN_WAIT, until: `__cmwSteps().stage === 2 && ${DRAWN}` });
 ok('reference: plane 2 is drawn at rest', at2.ok, at2);
 // (park lets go of the thread, which near a plane snaps to it; x then holds it at x itself, drawn anew)
-const at = async (tag, path, x = GLIDE_X) => {
-  await ev(`__cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
-  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN} && __cmwSvFixed()` });
+const at = async (tag, path, x = GLIDE_X, fix = true) => {
+  await ev(`__cmwSteps({ fix: ${fix} }); __cmwSteps({ park: ${x} }); __cmwSteps({ x: ${x} }); 1`);
+  const r = await settled({ max: DRAWN_WAIT, until: `(() => { const q = __cmwSteps(); return Math.abs(q.x - ${x}) < 1e-9 && !!q.glide && q.glide.path === '${path}'; })() && ${DRAWN}${fix ? ' && __cmwSvFixed()' : ''}` });
   ok(`reference: the frame ${tag} is drawn by the ${path === 'mesh' ? 'carried meshes' : 'inverse pass'}`, r.ok, r);
   ok(`reference: the frame ${tag} is still`, await grab(tag), null);
 };
@@ -85,6 +86,11 @@ await ev(`__cmwForceForward(['__svGlide']); 1`);
 await at('mesh', 'mesh');
 const rm = info.refMesh = await refOf('z', 'mesh', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
 ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rm.ref && rm.ref.n > 1000 && rm.ref.over <= REF_OVER, rm);
+// (the same frame as a glide in motion draws it: no fix-up, held_frames' MOTION_FIX. At this zoom the carried meshes' frame is
+// pixel for pixel the held one, so this row repeats the one above; it holds the zoom's frame to the same reference if that changes)
+await at('mesh in motion', 'mesh', GLIDE_X, MOTION_FIX);
+const rmm = info.refMeshInMotion = await refOf('z', 'mesh in motion', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);
+ok(`reference: at x ${GLIDE_X}, ×${ZOOM_IN}, the carried meshes' frame in motion is the CPU reference's (at most ${REF_OVER * 100} % of the sampled pixels over ${REF_TOL} levels apart)`, !!rmm.ref && rmm.ref.n > 1000 && rmm.ref.over <= REF_OVER, rmm);
 await ev(`__cmwForceForward([]); 1`);
 await at('wrong x', 'inverse', WRONG_X);
 const rc = info.refControl = await refOf('z', 'wrong x', REF_TOL, REF_STEP, 120000, `×${ZOOM_IN}`);

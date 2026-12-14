@@ -820,12 +820,9 @@
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
-    // orders them, so the live carried mesh draws it, the mesh its glides end on, once the programs it draws with have
-    // linked (smCarryLinking): until then the stand-in, as for the area programs above; SV.restPre 1, a test hook's,
-    // pre-maps it)
-    if (role === 'SV' && SV.restPre !== 1 && (m.mode || 0) === 0 && !smKeyOf(m)) {
-      return smCarryLinking(m) ? 'linking' : null;
-    }
+    // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
+    // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
+    if (role === 'SV' && (m.mode || 0) === 0 && !smRestPre(m)) return smCarryLinking(m) ? 'linking' : null;
     if ((m.mode || 0) !== 0) {
       // a homotopy frame: only when the shape is drawn forward at an end of the step
       // (a shape drawn exactly at both ends shows the direct GPU image while paused inside the step: the mesh changed
@@ -952,12 +949,25 @@
   // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
   // mesh's own far-to-near leaf order, 8.6)
   function smKeyOf(map) {
-    const m = normalizeMap(map);
-    if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
-    const plan = invPlan(m.a || 0, m.b || 0);
-    if (!plan || !plan.ok) return null;
+    const m = normalizeMap(map), plan = smPlan(m);
+    if (!plan) return null;
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
+  }
+  // the inverse plan of a still map m (normalised), or null: what keys a pre-mapped mesh's sheets (smKeyOf)
+  function smPlan(m) {
+    if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
+    const plan = invPlan(m.a || 0, m.b || 0);
+    return plan && plan.ok ? plan : null;
+  }
+  // whether the steps view's frame at rest under the still map takes pre-mapped meshes (smNeed): only with an inverse
+  // plan, or under SV.restPre 1, a test hook's
+  const smRestPre = (map) => SV.restPre === 1 || !!smPlan(normalizeMap(map));
+  // whether a frame at rest on some plane the colour plane does not colour (svColoured: one past it, or one other than z
+  // with a d/dz between it and the colour plane) takes them, so their programs are wanted (svPrestart's regionPKZ, and
+  // svHolds' wait on it while it links)
+  function svRestPremaps() {
+    return svPlanes().some((a) => !svColoured(a) && smRestPre(stageMap(a)));
   }
   // SPEC 8.8: what to draw for forward shape s in a view -> null (the direct GPU path) | {e} (a published mesh valid for
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
@@ -1169,7 +1179,7 @@
   // stays drawn through later motion (its samples are fixed in the source plane like the unrefined ones). A new line key (the
   // shape or clipWin changed) is refined at once in shapeGPU when it fits the frame (refineNow); only a
   // shape whose refinement does not fit draws the unrefined samples until this job swaps the refined ones in.
-  const lineJob = { token: 0, timer: 0, running: 0 };
+  const lineJob = { token: 0, timer: 0, running: 0, refined: () => {} };     // (refined: called as a run ends)
   const LINE_QUIET = 150, LINE_SLICE = 5;
   function scheduleLines() {
     clearTimeout(lineJob.timer);
@@ -1205,7 +1215,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk, win };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1213,10 +1223,10 @@
   const lineSpecC = new Map(), LINE_SPECS = 64;
   let lineSpecCtx = '';
   function lineSpecNow(s) {
-    const a = shapeStage(s), win = winOf(s);
+    const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
     const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
-    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}`;
+    const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
     let spec = null;
     try { spec = lineSpec(a, win); } catch (e) { spec = null; }
@@ -1226,11 +1236,11 @@
   // the refined polylines of shape s (every curve; the unrefined samples for a curve whose refinement throws)
   // (pc: a pacer, refineNow's frame budget: null when the refinement did not finish within it)
   function refinePolys(s, mesh, spec, origin, pc) {
-    const polys = [];
+    const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
     for (const c of sourceCurves(s, mesh, { reach: 'sphere' })) {
       let ps = [];
       try {
-        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc }).next();
+        const st = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend }).next();
         if (!st.done) return null;
         ps = st.value;
       } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
@@ -1281,11 +1291,11 @@
     }
     return alive();
   }
-  // swap in refined polylines (nothing uploaded when they equal the drawn ones)
+  // swap in refined polylines (nothing uploaded when they equal the drawn ones, which take their splits' tally)
   function swapLines(r, polys, origin) {
     const old = r.lpolys || [];
     const same = old.length === polys.length && polys.every((p, i) => p.length === old[i].length && p.every((x, k) => x === old[i][k]));
-    if (same) return;
+    if (same) { /** @type {any} */ (old).bend = /** @type {any} */ (polys).bend; return; }
     const res = polys.length ? GLR.createLines(polys, origin) : null;
     GLR.destroy(r.lineRes);
     r.lineRes = res; r.lpolys = polys; r.lorigin = origin; r.arcs = null;
@@ -1325,13 +1335,13 @@
         const origin = [(spec.win.x0 + spec.win.x1) / 2, (spec.win.y0 + spec.win.y1) / 2];
         const lkey = r.lineKey, key = lkey + '|' + spec.key;
         const curves = sourceCurves(s, r.mesh, { reach: 'sphere' });
-        const polys = [];
+        const polys = /** @type {any} */ (Object.assign([], { bend: bendTally() }));
         // (its refinement's own time, the slices summed: refineNow's estimate of it next time)
         let work = 0;
         for (const c of curves) {
           let ps = [];
           try {
-            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc });
+            const g = Region.Lines.refineGen([c], spec.Fs, spec.sing, { win: spec.win, origin, maxInsert: 8192, maxEval: 2048, pc, bend: spec.bend, tally: polys.bend });
             for (;;) { const t = performance.now(), st = g.next(); work += performance.now() - t; if (st.done) { ps = st.value; break; } if (await rest()) return; }
           } catch (e) { console.error('line refinement', e); ps = [Region.sampleCurve(c, spec.win)]; }
           for (const p of ps) if (p.length >= 4) polys.push(p);
@@ -1345,7 +1355,7 @@
         if (performance.now() - t0 > LINE_SLICE && await rest()) return;
       }
     } finally {
-      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); }
+      if (lineJob.running === token) { lineJob.running = 0; updateLeds(); lineJob.refined(); }
     }
   }
 

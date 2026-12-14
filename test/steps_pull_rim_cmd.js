@@ -2,9 +2,9 @@
 // planes 1-3 of z^2 -> +1 -> exp pulled back to z, the perf suite's stages3) with plane 3's annulus alone (s4), Everywhere, zoomed
 // out to x1/4 (srcView scale 27.5), strokes hidden, the glide held at x = 1e-5 (__cmwSteps({ x })) against the rest. Where the
 // map's values pass float32's top (|w| = e^(z^2 + 1) of about 3.4e38, the strip's two arcs) the picture is flat paper. Just inside
-// the arcs the carried colour's footprint down, gx * (dY / dX), overflowed with gx near the top of float32: not finite, so the colour
-// was filtered away whole and drawn 60% toward white, a rim 3 to 5 px wide at about a third of the colour that the rest does
-// not have (4,347 pixels more than 60 levels paler than the rest at 795513385). Rows:
+// the arcs the carried colour's footprint down is the one across times dY / dX, finite with the one across near the top of float32:
+// a footprint that is not finite filters the colour away whole, drawn 60% toward white, a rim 3 to 5 px wide at about a third of
+// the colour that the rest does not have. Rows:
 // - the rim: at most PALE_MAX pixels that are more than 60 levels apart and paler (nearer paper by more than 30 levels) than the rest;
 //   control: the rest has at least 3000 pixels of colour within the arcs' rim zone (ln |w| from 85 to 89.5), and some differ
 //   between the frames at all (the stripes are aliased there: the frames are not equal);

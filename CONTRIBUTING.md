@@ -49,7 +49,7 @@ ruff check
 ## Code
 
 - **One subject per file, and keep files small.** Aim for under about 1,500 lines (ESLint's `max-lines` warns above
-  that). A new feature gets its own file with an explicit API, like `Tour.init(api)` or `Inspector.create(...)`,
+  that; a file over it may not grow past its `SIZE_BUDGET` limit, below). A new feature gets its own file with an explicit API, like `Tour.init(api)` or `Inspector.create(...)`,
   rather than another section in `app.js` (whose ordered parts are `src/app/NN-subject.js`, joined by `build.py`).
 - **An area's wiring lives in its area's part.** `init()` (`src/app/20-init.js`) is the start-up, and a change to it
   runs every CI shard: a new button, menu, key or observer goes in the part of its area as a `setup…()` that `init()`
@@ -105,9 +105,13 @@ ruff check
 - `notes/` holds the Markdown specs and decisions, and nothing else that is large: no screenshots, PDFs, built pages or
   other large binaries in git. Attach evidence to the PR or issue instead, and link it from the spec if a decision
   rests on it. `test/` holds only what CI runs (above), never evidence or one-off scripts.
-- The size budget is two ESLint warnings in `eslint.config.js`. `max-lines` is 1500 per file, and each file still over
-  it has its own limit in `SIZE_BUDGET`, its size when the budget was set: such a file may shrink, never grow, and
-  `max-lines` warns when it does. When a file shrinks, lower its number; once it is under 1500, drop it from the table.
+- The size budget is in `eslint.config.js`. `max-lines` is 1500 per file, a warning (the aim). Each file over it has
+  its own limit in `SIZE_BUDGET`, and growing it past that limit is an **error**: the lint ratchet fails the change
+  (ESLint errors are held at zero), so a PR that needs to add to such a file moves something out of it in the same
+  PR (#2230). When a file shrinks, lower its number; never raise one (`test/t_size_budget.js` fails a raise against the
+  PR's base); once the file is under 1500, drop it from the table. The one exception is the budget's reset to the
+  files' sizes (`RESET` in `test/t_size_budget.js`, Alexander's decision on #2230): the test lets an entry rise to its
+  `RESET` number only against a base that has no `RESET`, and fails any change to `RESET` itself.
   `src/app/` is joined from parts (`src/app/NN-*.js`): a part has its own entry, keyed by its path from the repository's root
   (`src/app/19-steps-view.js`), and `max-lines` measures the part, not the joined `app.js`; a part without an entry is
   measured against the 1500.
