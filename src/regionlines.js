@@ -628,7 +628,7 @@ const RegionLines = (host) => {
         a.wq = []; a.fail = [];
         for (let i = 0; i < Fs.length; i++) {
           const v = bd.views[i];
-          if (!v) continue;
+          if (!v || (a.maps && !a.maps.has(i))) continue;
           const wa = img(a, i), wb = img(b, i), k0 = bd.work(), m = mid && mid[i];
           const wq = (a.wq[i] = zq.map((z, j) => (j === 1 && m ? m : Fs[i](z))));
           count(i, BEND_Q.length - (m ? 1 : 0), k0);
@@ -656,7 +656,7 @@ const RegionLines = (host) => {
       const segs = chains.reduce((t, ch) => t + ch.nodes.length - 1, 0);
       const cost = bd.views.reduce((t, v) => t + (v ? v.cost : 0), 0);
       if (bySing) tally.sing++;
-      const pass = (bd.cut ? segs + chains.length : segs * (1 + BEND_Q.length)) * cost;
+      const pass = (bd.cut ? 2 * Math.ceil(segs / (bd.cut.stride || 1)) + chains.length : segs * (1 + BEND_Q.length)) * cost;
       const cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
       if (pass > cap) {
         tally.skipped++;
@@ -669,43 +669,50 @@ const RegionLines = (host) => {
       const sing = bd.maxSing ?? bd.maxTotal;
       const pool = () => (bySing ? s0 + tally.cost - c0 >= sing : tally.cost - s0 >= bd.maxTotal);
       const spent = () => tally.cost - c0 >= maxCost || pool();
-      // (bd.cut {bar, K}: the first pass looks only at the segments by a cut. Under each judged map, a segment whose
-      // image the GPU's jump test drops (GPU_JUMP: its midpoint's image off its chord's), bisected once: one whose halves'
-      // chords are both under CUT_HALF of its own is continuous and sampled too coarsely, and is looked at; any other is
-      // a jump, and is not. From each, the segments either side whose image's chord on the pane is over bar css px, up
-      // to K a side, are looked at too (tally.cutK: the most a side reached). The scan's evaluations, the segments'
-      // ends, are the ones the first pass would make first)
+      // (bd.cut {bar, K, stride}: the first pass looks only at the segments by a cut, each under the maps it is by a cut
+      // under (its .maps). Under each judged map, a segment whose image the GPU's jump test drops (GPU_JUMP: its
+      // midpoint's image off its chord's), bisected once: one whose halves' chords are both under CUT_HALF of its own is
+      // continuous and sampled too coarsely, and is looked at; any other is a jump, and is not. From each, the segments
+      // either side whose image's chord on the pane is over bar css px, up to K a side, are looked at too (tally.cutK:
+      // the most a side reached; tally.cutSeeds: the jump test's segments, a segment once a map). The test runs on runs
+      // of stride segments first, their middle node as the midpoint, and on a run's own segments where it drops the run)
       let only = null;
       if (bd.cut) {
         only = new Set();
-        const { bar, K } = bd.cut;
+        const { bar, K } = bd.cut, st = bd.cut.stride || 1, h = Math.max(1, st >> 1);
+        const chord = (wa, wb, v) => (fin(wa) && fin(wb)
+          ? (inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0) : Infinity);
+        const drops = (wa, wm, wb, v) => fin(wa) && fin(wb) && fin(wm) && Math.hypot(wm.re - (wa.re + wb.re) / 2,
+          wm.im - (wa.im + wb.im) / 2) * v.px > GPU_JUMP * chord(wa, wb, v) + GPU_JUMP_PX * v.dpr;
+        const mark = (e, i) => { only.add(e); (e.maps || (e.maps = new Set())).add(i); };
         for (let i = 0; i < Fs.length; i++) {
           const v = bd.views[i];
           if (!v) continue;
           for (const { nodes } of chains) {
-            const ch = nodes.slice(1).map((b, k) => {
-              const wa = img(nodes[k], i), wb = img(b, i);
-              if (!fin(wa) || !fin(wb)) return Infinity;
-              return inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0;
-            });
-            const long = (k) => !(ch[k] <= bar * v.dpr);
-            for (let k = 0; k < ch.length; k++) {
-              if (!(ch[k] > GPU_JUMP_PX * v.dpr)) continue;
-              const a = nodes[k], b = nodes[k + 1], wa = img(a, i), wb = img(b, i), k0 = bd.work();
-              const wm = Fs[i](a.at(a, b, 0.5).z);
-              count(i, 1, k0);
-              if (!fin(wa) || !fin(wb) || !fin(wm)) continue;
-              const gap = Math.hypot(wm.re - (wa.re + wb.re) / 2, wm.im - (wa.im + wb.im) / 2) * v.px;
-              if (!(gap > GPU_JUMP * ch[k] + GPU_JUMP_PX * v.dpr)) continue;
-              const half = Math.max(Math.hypot(wm.re - wa.re, wm.im - wa.im), Math.hypot(wb.re - wm.re, wb.im - wm.im)) * v.px;
-              if (half < CUT_HALF * ch[k]) only.add(a);
-              for (const d of [-1, 1]) {
-                let m = k + d, n = 0;
-                for (; n < K && m >= 0 && m < ch.length && long(m); m += d, n++) only.add(nodes[m]);
-                tally.cutK = Math.max(tally.cutK || 0, n);
+            const ch = (k) => chord(img(nodes[k], i), img(nodes[k + 1], i), v);
+            const long = (k) => !(ch(k) <= bar * v.dpr);
+            for (let r = 0; r + 1 < nodes.length; r += st) {
+              const e = Math.min(nodes.length - 1, r + st), m = Math.min(e, r + h);
+              const wa = img(nodes[r], i), wm = img(nodes[m], i), wb = img(nodes[e], i);
+              if (spent()) break;
+              if (e - r >= 2 && !drops(wa, wm, wb, v)) continue;
+              for (let k = r; k < e; k++) {
+                if (!(ch(k) > GPU_JUMP_PX * v.dpr)) continue;
+                const a = nodes[k], b = nodes[k + 1], k0 = bd.work(), w1 = Fs[i](a.at(a, b, 0.5).z);
+                count(i, 1, k0);
+                const w0 = img(a, i), w2 = img(b, i);
+                if (!drops(w0, w1, w2, v)) continue;
+                tally.cutSeeds = (tally.cutSeeds || 0) + 1;
+                const c = ch(k), half = Math.max(chord(w0, w1, v), chord(w1, w2, v));
+                if (half < CUT_HALF * c) mark(a, i);
+                for (const d of [-1, 1]) {
+                  let q = k + d, n = 0;
+                  for (; n < K && q >= 0 && q + 1 < nodes.length && long(q); q += d, n++) mark(nodes[q], i);
+                  tally.cutK = Math.max(tally.cutK || 0, n);
+                }
               }
+              if (pc.due()) yield;
             }
-            if (pc.due()) yield;
           }
         }
       }
@@ -732,7 +739,7 @@ const RegionLines = (host) => {
         last = aw; if (mark < 0) mark = aw;
         // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
         const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
-        m.at = a.at; m.c = a.c; m.next = b; a.next = m; added++; took.add(a.c);
+        m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; a.next = m; added++; took.add(a.c);
         m.w = wq.map((q) => q[1]);
         glance(a, wq.map((q) => q[0])); glance(m, wq.map((q) => q[2]));
         if (pc.due()) yield;
