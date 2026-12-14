@@ -213,8 +213,13 @@
   // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
   // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
   // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
+  // The lazy variant is an upgrade (#3623): its larger shader's first draw is a slower pipeline build, so a carried key
+  // (carryBase) draws eagerly until warmLazy has linked and first-drawn the lazy variant of each of its eager programs
+  // (lazyOn), at a quiet moment the app picks after the page is ready. extra.lazy: warmLazy's own ask for that variant
   let lazyShade = true, lazyDraws = 0;
-  const lazyOf = (extra) => lazyShade && !extra.staged;
+  const lazyOn = new Set();
+  const carryBase = (extra) => carryVar(extra) + ':' + cur.key;
+  const lazyOf = (extra) => lazyShade && !extra.staged && (!!extra.lazy || lazyOn.has(carryBase(extra)));
   const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
   const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
@@ -371,6 +376,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       e = { id, name: globe ? 'invS' : 'inv', key: id, inv: true, ikey: ik, chain: false, state: 'pending', used: ++useClock, frame: invFrame, t0: performance.now(),
         rest: !!(invOv && invOv.rest), chainKey: cur.key, offView: !!offView };
       progs.set(id, e);
+      // (a carried program's variant and what warmLazy needs to link its lazy one)
+      if (extra && extra.carry && !extra.staged) e.lz = { B, globe, extra, invOv, lazy: lazyOf(extra) };
       try {
         const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
         e.srcLen = fs.length;
@@ -1546,6 +1553,28 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     return nFull;
   }
+  // the lazy variants of the current chain's carried programs that draw eagerly, linked off the panes (offView: a landing
+  // redraws nothing), then each given its first draw, and its half-resolution one where the eager program has it, as
+  // warmInverse does; a carried key draws lazily once all its eager programs have theirs (lazyOn). The app calls it at
+  // rest after the page is ready, so no glide changes variant before its end. -> how many keys still wait for a link
+  function warmLazy() {
+    if (!ok || lost || !lazyShade) return 0;
+    const seen = new Set(), wait = new Set(), bad = new Set();
+    for (const e of [...progs.values()]) {
+      const z = e.lz;
+      if (!z || z.lazy || e.chainKey !== cur.key || e.state === 'error') continue;
+      const base = carryBase(z.extra);
+      if (lazyOn.has(base)) continue;
+      seen.add(base);
+      const ask = Object.assign({}, z.extra, { lazy: true });
+      const pr = e.state === 'ready' ? invProgram(z.B, z.globe, true, ask, z.invOv, true) : { state: 'pending' };
+      if (pr.state !== 'ready') { (pr.state === 'pending' ? wait : bad).add(base); continue; }
+      if (!pr.P.warm) { warmDraw(pr.P, false); pr.P.warm = true; }
+      if (e.warmHalf && !pr.P.warmHalf && warmUpsample()) { warmDraw(pr.P, true); pr.P.warmHalf = true; }
+    }
+    for (const b of seen) if (!wait.has(b) && !bad.has(b)) lazyOn.add(b);
+    return wait.size;
+  }
   // the half-resolution upsample (invUp, a static program: its first use links synchronously and its first draw
   // builds a pipeline, together a 100-250 ms stall measured in the first half frame) is made ready with the first half
   // warm-up: one pixel into the current target, alpha 0 (the texture unit holds the half target, or nothing)
@@ -1745,6 +1774,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same),
+    // and how many carried keys draw lazily
+    warmLazy,
+    get lazyOn() { return lazyOn.size; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
