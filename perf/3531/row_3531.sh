@@ -17,7 +17,7 @@ for scene in dh pull def gamma rat zeta; do
   done
 done
 for f in "$OUT"/*.txt; do
-  [ "$(basename "$f")" = head.txt ] && continue
+  case "$(basename "$f")" in head.txt|summary.txt) continue;; esac   # (summary.txt: the file this loop writes)
   echo "== $(basename "$f")"; cat "$f"
 done > "$OUT/summary.txt"
 echo "summary: $OUT/summary.txt"
