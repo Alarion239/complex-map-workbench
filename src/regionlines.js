@@ -589,7 +589,14 @@ const RegionLines = (host) => {
             if (!p.every(fin)) { worst = Infinity; continue; }
             const ch = Math.hypot(p[P].re - p[0].re, p[P].im - p[0].im) * v.px;
             const gap = Math.hypot(p[P / 2].re - (p[0].re + p[P].re) / 2, p[P / 2].im - (p[0].im + p[P].im) / 2) * v.px;
-            if (gap > GPU_JUMP * ch + GPU_JUMP_PX * v.dpr) { worst = Math.max(worst, clipped(p[0], p[P], v) * v.px); continue; }
+            // (by a cut, a.maps, a dropped piece bisected once: a jump where a half's chord is CUT_HALF of its own or more,
+            // left out as the GPU leaves it; else continuous, and its stray counts)
+            if (gap > GPU_JUMP * ch + GPU_JUMP_PX * v.dpr) {
+              if (!a.maps) { worst = Math.max(worst, clipped(p[0], p[P], v) * v.px); continue; }
+              const half = Math.max(Math.hypot(p[P / 2].re - p[0].re, p[P / 2].im - p[0].im),
+                Math.hypot(p[P].re - p[P / 2].re, p[P].im - p[P / 2].im)) * v.px;
+              if (!(half < CUT_HALF * ch)) continue;
+            }
             for (let q = 1; q < P; q++) worst = Math.max(worst, off(p[q], p[0], p[P]) * v.px);
           }
         }
@@ -636,8 +643,9 @@ const RegionLines = (host) => {
           let r = Infinity;
           if (fin(wa) && fin(wb) && wq.every(fin)) {
             const d = wq.map((x) => side(x, wa, wb) * v.px), dmax = Math.max(...d.map(Math.abs));
-            if (dmax <= FLAT_PX) continue;
-            if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
+            // (a segment by a cut, .maps, is walked whatever its quarter points show: its image there turns too fast for them)
+            if (!a.maps && dmax <= FLAT_PX) continue;
+            if (!a.maps && Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
             r = dmax / (M * M);
           }
           a.fail.push(i); w = Math.max(w, r);
