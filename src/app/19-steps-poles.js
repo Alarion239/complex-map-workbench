@@ -317,7 +317,7 @@
   // ms of the extra search, and most the starts it makes) the last frame's poles prev are followed by Newton's method first, and the
   // extra search starts at the start from where the last frame's stopped (E.next, for the next call's from): its starts are taken
   // nearest the box's centre first, so what a few frames' cut-short searches cover together is every start, and a pole the box's
-  // far edge has is not left to the last. E.whole says the search was cut short (the carry searches again, whole, once the glide has
+  // far edge has is not left to the last. E.whole says whether the search ran whole or is cut short (the carry searches again, whole, once the glide has
   // stopped). The patch about a pole reaches LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws
   // over it. SV_POLE_ALL is more than CARRY_POLES, the most poles a far patch's uPole holds (03-carry-far.js), so a carry limited to
   // its nearest CARRY_POLES has more than that to choose from

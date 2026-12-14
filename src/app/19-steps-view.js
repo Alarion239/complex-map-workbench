@@ -605,7 +605,7 @@
   // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
   // The poles are searched for (svLandPoles) for each new key, the map with its t and src, so on each frame of a glide, where the
   // extra search stops after SV.landPoleMs. A frame at the same key follows the last frame's poles by Newton's method (svPoleAt;
-  // one that does not settle stays where it was), unless that search was cut short: then it searches again, whole when not gliding
+  // one that does not settle stays where it is), unless that search is cut short: then it searches again, whole when not gliding
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
   const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0 };
