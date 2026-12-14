@@ -1559,7 +1559,27 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // rest after the page is ready, so no glide changes variant before its end. -> how many keys still wait for a link
   function warmLazy() {
     if (!ok || lost || !lazyShade) return 0;
-    const seen = new Set(), wait = new Set(), bad = new Set();
+    const seen = new Set(), wait = new Set(), bad = new Set(), was = lazyGlState();
+    try { lazyWarmAll(seen, wait, bad); } finally { lazyGlState(was); }
+    for (const b of seen) if (!wait.has(b) && !bad.has(b)) lazyOn.add(b);
+    return wait.size;
+  }
+  // (warmLazy leaves the GL state as it found it, as GLR.warmColorPlot does: no frame follows it to set its own; the blend
+  // function is the frames' own, ONE, ONE_MINUS_SRC_ALPHA): no argument, the state read; was, that state put back
+  function lazyGlState(was) {
+    const on = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.POLYGON_OFFSET_FILL, gl.SCISSOR_TEST], P = (n) => gl.getParameter(n);
+    if (!was) {
+      return { prog: P(gl.CURRENT_PROGRAM), vao: P(gl.VERTEX_ARRAY_BINDING), on: on.map((c) => gl.isEnabled(c)),
+        fb: P(gl.FRAMEBUFFER_BINDING), vp: Array.from(P(gl.VIEWPORT)), box: scissorBox().slice(), depth: P(gl.DEPTH_WRITEMASK) };
+    }
+    on.forEach((c, i) => { if (was.on[i]) gl.enable(c); else gl.disable(c); });
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(was.depth);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was.fb); gl.viewport(was.vp[0], was.vp[1], was.vp[2], was.vp[3]);
+    setScissor(was.box[0], was.box[1], was.box[2], was.box[3]);
+    gl.bindVertexArray(was.vao); gl.useProgram(was.prog);
+    return was;
+  }
+  function lazyWarmAll(seen, wait, bad) {
     for (const e of [...progs.values()]) {
       const z = e.lz;
       if (!z || z.lazy || e.chainKey !== cur.key || e.state === 'error') continue;
@@ -1572,8 +1592,6 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (!pr.P.warm) { warmDraw(pr.P, false); pr.P.warm = true; }
       if (e.warmHalf && !pr.P.warmHalf && warmUpsample()) { warmDraw(pr.P, true); pr.P.warmHalf = true; }
     }
-    for (const b of seen) if (!wait.has(b) && !bad.has(b)) lazyOn.add(b);
-    return wait.size;
   }
   // the half-resolution upsample (invUp, a static program: its first use links synchronously and its first draw
   // builds a pipeline, together a 100-250 ms stall measured in the first half frame) is made ready with the first half

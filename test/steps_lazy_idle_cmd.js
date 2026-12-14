@@ -14,7 +14,9 @@
 // - the lazy variants dropped (GLR.dropLazy) and made again by hand (GLR.warmLazy until it is done; control: a key draws
 //   lazily again), once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn
 //   for QUIET_MS: no pane frame is drawn from before the warm until
-//   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too);
+//   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too), and the warm leaves the GL
+//   state as it found it (the program, vertex array, framebuffer, viewport, scissor, blending and the capabilities a pass
+//   sets: STATE);
 // - dropped again, their links held (GLR.holdInverse, the lazy variants' ids) and started (GLR.warmLazy; control: a key
 //   waits for its link), plane w₁ pressed with the glide on a fixed clock (CLOCK_MS a frame) and the links released
 //   RELEASE_MS after the press, so they land while it moves (control: the glide has frames after the release): no frame of
@@ -33,6 +35,17 @@ const QUIET_WAIT_MS = 15000;
 const CLOCK_MS = 15;        // the in-flight glide's fixed clock: ms of glide time a frame
 const RELEASE_MS = 300;     // when the held lazy links are released, after the press
 const LAZY_ID = /carry(?:whole)?(?:cz)?L:/;   // a lazy variant's program id (07-inverse-api.js carryKey)
+// the GL state a pass sets, read in the page: name -> value (objects by an id kept on them)
+const STATE = `(() => {
+  const g = GLR.gl, P = (n) => g.getParameter(n);
+  const id = (o) => (o ? o.__lzId || (o.__lzId = Math.random().toString(36).slice(2, 8)) : null);
+  return { prog: id(P(g.CURRENT_PROGRAM)), vao: id(P(g.VERTEX_ARRAY_BINDING)), fb: id(P(g.FRAMEBUFFER_BINDING)),
+    vp: Array.from(P(g.VIEWPORT)).join(), box: Array.from(P(g.SCISSOR_BOX)).join(), blend: g.isEnabled(g.BLEND),
+    func: [P(g.BLEND_SRC_RGB), P(g.BLEND_DST_RGB), P(g.BLEND_SRC_ALPHA), P(g.BLEND_DST_ALPHA)].join(),
+    depth: g.isEnabled(g.DEPTH_TEST),
+    cull: g.isEnabled(g.CULL_FACE), scissor: g.isEnabled(g.SCISSOR_TEST), offset: g.isEnabled(g.POLYGON_OFFSET_FILL),
+    mask: P(g.DEPTH_WRITEMASK), tex: P(g.ACTIVE_TEXTURE) };
+})`;
 await view(1200, 800, false, false);
 const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvFixed()`;
 const frames = () => ev('__lz.f.slice()');
@@ -97,23 +110,26 @@ const rest = info.rest = await ev(`(async () => {
   const begin = GLR.begin, c = { n: 0, t: performance.now() }, t0 = c.t, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   GLR.begin = function () {
     c.n++; c.t = performance.now();
-    if (c.n <= 4) (c.s = c.s || []).push((new Error().stack || '').split('\\n').slice(2, 8).map((l) => l.trim().replace(/https?:[^ )]*\\//, '')).join(' < '));
     return begin.apply(this, arguments);
   };
   try {
     const calm = () => performance.now() - c.t >= ${QUIET_MS} && __cmwSteps().invWarm;
     while (!calm() && performance.now() - t0 < ${QUIET_WAIT_MS}) await wait(100);
     const quiet = calm(), d = GLR.inverseDraws;
-    c.n = 0; c.s = [];
+    c.n = 0;
+    const s0 = ${STATE}();
     let n = 0; while (GLR.warmLazy() > 0 && n++ < 200) await wait(50);
+    const s1 = ${STATE}();
     const on = GLR.lazyOn;
     await wait(${IDLE_REST_MS});
-    return { on, quiet, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving, stacks: c.s };
+    return { on, quiet, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving,
+      state: Object.keys(s0).filter((k) => s0[k] !== s1[k]).map((k) => [k, s0[k], s1[k]]) };
   } finally { GLR.begin = begin; }
 })()`);
 ok('control: the lazy variants made again by hand, after a quiet view, a key draws lazily',
   rest.on > 0 && rest.quiet && !rest.moving, rest);
 ok(`no pane frame is drawn from before that warm until ${IDLE_REST_MS} ms after it`, rest.frames === 0 && rest.drawn === 0, rest);
+ok('the warm leaves the GL state as it found it', rest.state.length === 0, rest.state);
 // ---- a glide pressed while the lazy links are in flight ----
 const fl = info.inflight = await ev(`(() => {
   GLR.dropLazy(); GLR.holdInverse(true, (id) => ${LAZY_ID}.test(id));
