@@ -243,7 +243,7 @@ function report(head, ref, { fails, walk: walkOnly }) {
       .sort((a, b) => Math.abs(big(b) - big(was(b))) - Math.abs(big(a) - big(was(a)))).slice(0, TOP);
     const ids = new Set(head.programs.map((p) => p.id));
     const leanIds = new Set(head.programs.filter((p) => (p.variant || '').includes('lean')).map((p) => fullId(p.id)));
-    L.push('', `Against the reference ${ref.sha.slice(0, 12)}: ${head.programs.filter((p) => !old.has(p.id)).length - walkOnly.length} programs new, `
+    L.push('', `Against the reference ${ref.sha.slice(0, 12)}: ${head.programs.filter((p) => !was(p)).length - walkOnly.length} programs new, `
       + `${walkOnly.length} linked by this walk only (their name and key are in the reference's walk), ${ref.programs.filter((p) => !ids.has(p.id) && !leanIds.has(p.id)).length} gone`
       + `${walkOnly.length ? ` (this walk only: ${walkOnly.map((p) => `${p.id} ${k1(big(p))} KB`).join('; ')})` : ''}; ${moved.length ? 'the largest changes' : 'no size changed'}:`, '');
     if (moved.length) {
