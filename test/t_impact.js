@@ -332,7 +332,7 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   // sides: the shards are the T2 core set and smoke, and the four sentinels add four runs, none already in a core shard)
   const T2_CORE = [...AREAS.core, 'smoke'].sort();
   const coreShards = (p) => JSON.stringify([...p.browser].sort()) === JSON.stringify(T2_CORE);
-  const fourOnTop = (p) => suitesOfPlan(p).length === suitesOfPlan(Object.assign({}, p, { suites: [] })).length + FOUR.length;
+  const fourOnTop = (p) => suitesOfPlan(p).length === suitesOfPlan(Object.assign({}, p, { suites: [] })).length + suitesOfPlan({ browser: [], suites: FOUR }).length;
   const cx = P('src/cx.js');
   ok('maths: cx.js runs the core shards and smoke, no views shard', coreShards(cx) && !cx.browser.some((id) => VIEWS.includes(id)), cx.browser);
   ok('maths: cx.js names the four sentinels, none in a core shard: its runs are its shards\' and four more', JSON.stringify(cx.suites) === JSON.stringify(FOUR) && fourOnTop(cx), [cx.suites, suitesOfPlan(cx).length]);
