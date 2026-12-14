@@ -178,10 +178,27 @@ for (const t of TYPES) {
   // the compositing past the buffer (INV_HEAD / INV_MAIN): rejected and dropped candidates enter through ixTr; the stop
   // is off when K > B for the own alpha (uKall)
   const head = GLR._src.INV_HEAD(8, ''), main = GLR._src.INV_MAIN(false);
-  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv, ga\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\], bG\[IX_B - 1\]\);/.test(head));
+  // (ixTieOrder reorders the buffer by ixSwap: every per-entry array of the buffer, the lazy pass's bS among them, moves
+  // with its entry: read from entry i, swapped with entry j, written to entry i, else an entry reads another's direction,
+  // key, colour or shading after the reorder)
+  {
+    const arrs = [...head.matchAll(/^(?:float|IxS) b\w+\[IX_B\];.*$/gm)].flatMap((m) => [...m[0].matchAll(/(b\w+)\[IX_B\]/g)].map((x) => x[1]));
+    const sw = head.match(/void ixSwap\(int i, int j\) \{[^]*?\n\}/)[0], loops = sw.split('for (int k = 0; k < IX_B; k++)').slice(1);
+    const at = (who) => loops.filter((l) => new RegExp(`^ if \\(k == ${who}\\)`).test(l));
+    const has = (ls, re) => ls.some((l) => re.test(l));
+    const miss = arrs.filter((a) => !(has(at('i'), new RegExp(`= ${a}\\[k\\]`)) && has(at('j'), new RegExp(`= ${a}\\[k\\][^]*${a}\\[k\\] = `))
+      && has(at('i'), new RegExp(`${a}\\[k\\] = `))));
+    check('INV_HEAD: ixSwap moves every per-entry array of the buffer', arrs.length >= 7 && arrs.includes('bG') && arrs.includes('bS') && !miss.length, { arrs, miss });
+  }
+  check('INV_HEAD: the early stop\'s front (ixDK) takes stacked members of one set as their union, as InvPatterns.satKey',
+    /T \*= 1\.0 - ixLayerA\(i, a, bC\[i\], a\); if \(T < IX_SAT_T && i >= ixK\(\) - 1\) dk = bD\[i\];/.test(head)
+    && /T \*= 1 - layerA\(ent, i, a, ent\[i\]\.cv\);/.test(String(ctx.InvPatterns.satKey)));
   check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
-  check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1', /farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;/.test(main) && /\(farthest \? 1\.0 : uAlpha\) \* bC\[i\] \/ U/.test(main));
+  check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1, after the tail\'s run is folded in',
+    /float ixCompA\(int i\) \{\n {2}bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;\n {2}return ixLayerA\(i, farthest \? 1\.0 : uAlpha, bC\[i\] \/ U, uAlpha\);/.test(head)
+    && /ixRestFold\(\);\n {2}float T = 1\.0;/.test(main) && (main.match(/float a = ixCompA\(i\);/g) || []).length === 2 && !/float a = \(farthest/.test(main));
 }
 // ---- the cost guard's hysteresis: a level is left only by a probe of the finer one (SPEC 10.12) ----
 {
@@ -365,6 +382,7 @@ for (const t of TYPES) {
   // (the carried variant shaded on admission, as GLR.setLazyShade(false) links it: its one call site is ixShadeAdm's)
   GLR.setLazyShade(false);
   const eager = prog(8, false, CARRY);
+  // (the carried programs from here on are the lazy variant's, IX_LAZY: GLR.setLazyShade(true), off by default)
   GLR.setLazyShade(true);
   const CASES = [
     ['the carried program', prog(5, false, CARRY), { chainRange: 1, dcolorD: 1 }],
@@ -585,5 +603,6 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   check('the REV program declares at most 16 samplers in each variant (the fragment stage\'s least MAX_TEXTURE_IMAGE_UNITS)', Object.values(samplers).every((n) => n > 0 && n <= 16), samplers);
   check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
+GLR.setLazyShade(false);
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
