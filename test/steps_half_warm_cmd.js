@@ -22,6 +22,10 @@
 //     GLR.warmInverse call while it moves; it makes no coarse draw (GLR.inverseCoarseDraws: its band drawn whole in its
 //     place); once it has landed, a warm-up at rest builds them, and the same glide again (from w₁, back there first) makes
 //     coarse draws;
+//   - then the scope of all glides, the half pipelines dropped and asked for again, and w₁ pressed at once: control, the
+//     press waits behind the gate with a half pipeline asked for and the scope's programs (jobs the gate puts off) not
+//     linked; the press arrives on w₁, ready true and the half pipelines built (the half job waits only for the links the
+//     gate counts, svInvLinking);
 // - in both scenes, no GLR.warmInverse(true) call while a job's program still links (svReady's inverse part, its half unit
 //   aside, not done).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -120,4 +124,11 @@ ok('the same glide again makes coarse draws', g2.coarse > 0, g2.coarse);
 const readyCold = info.readyCold = await ev('__hw.readyCold.slice()');
 ok('in no frame at rest is ready true while a half pipeline asked for is not built', readyCold.length === 0, readyCold);
 await linkingRow('band');
+// a press behind the gate while the half pipelines wait and a put-off job's program links: the scope's
+await settled({ max: READY_MS, until: rested(0) });
+const gated = info.gated = await ev(`(() => { __cmwSteps({ scope: 'all' }); GLR.coarseCold(); GLR.wantHalf(); __hw.to = 1; const r = __cmwSteps().ready; document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return { ready: r.ready, inv: r.parts.inverse || null, gating: __cmwSteps().gating, n: GLR.inverseHalfCold() }; })()`);
+ok("control: w₁ pressed behind the gate, a half pipeline asked for and the scope's programs not linked", gated.gating === true && gated.n > 0 && !!gated.inv && gated.inv.done + gated.inv.half < gated.inv.total, gated);
+await settled({ max: READY_MS, until: rested(1) });
+const opened = info.opened = await ev(`({ stage: __cmwSteps().stage, ready: __cmwSteps().ready.ready, gating: __cmwSteps().gating, n: GLR.inverseHalfCold() })`);
+ok('the press arrives on w₁, ready true with the half pipelines built', opened.stage === 1 && opened.ready && !opened.gating && opened.n === 0, opened);
 return { pass: fails.length === 0, fails, info };
