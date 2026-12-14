@@ -833,8 +833,8 @@
       const H = (z) => { let w = z; for (const f of homs) w = f(w); return w; };
       return { a, b, u, map, F: cpuMap(map), H, near: u < 0.5 ? a : b, all: true, stepT, x0: span.x0, x1: span.x1 };
     }
-    // (the plane below x within 1e-9, or the plane above it where x is in its glide's end form, svPlaneAt: that place is
-    // the plane at rest, u = 0)
+    // (the plane below x within SV_PLANE_TOL, or the plane above it where x is in its glide's end form, svPlaneAt: that
+    // place is the plane at rest, u = 0)
     const j = Math.max(0, Math.min(P.length - 1, svPlaneAt(P, x))), u = Math.max(0, x - j);
     const a = P[j], b = P[Math.min(P.length - 1, j + 1)];
     const still = u <= SV_REST_U || b === a, jump = !still && isDeriv(b);

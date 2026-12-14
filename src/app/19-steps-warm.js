@@ -61,27 +61,28 @@
   const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
-  // the index in planes P of the plane a place x draws from (svBetween): the plane below x, within 1e-9, or the plane
-  // above it where x is in its glide's end form, the last stretch where the homotopy of the step gliding into that plane
-  // draws ops of other programs than 1e-5 before the plane: a logarithm's own op in its last 1e-6 (Inverse.homOps), or
+  // the index in planes P of the plane a place x draws from (svBetween): the plane below x, within SV_PLANE_TOL, or the
+  // plane above it where x is in its glide's end form, the last stretch where the homotopy of the step gliding into that
+  // plane draws ops of other programs than at SV_LAST_PART_U: a logarithm's own op in its last 1e-6 (Inverse.homOps), or
   // the last 1e-6/n of a formula or Repeat of n sub-steps whose last is a logarithm. That stretch draws the plane at rest,
   // whose programs the rest links, and not a program no frame of the glide has; the two pictures differ there by at most
   // |H_u − log z| at 1 − u = 1e-6 in the logarithm's own u (its sub-step's, so for any n), about u(|log z|²/2 + 1): 2.9e-5
   // of the log plane for 0.01 ≤ |z| ≤ 1000 (0.004 px on an 800 px pane 2π tall). Every other glide's frames are drawn up
-  // to 1e-9 below the plane. The ops are read as svInvProgSig reads
-  // them (step b from the glide's skeleton, each op's signature, and whether the ops are exact): the programs a frame
-  // draws with. 1 − 1e-5 is a place before every end form (1e-6/n at most) and after every other change of program in a
-  // glide (a sub-step's own, at a part's end, or a phase's, at its middle), so it reads the program of the glide's last part
+  // to SV_PLANE_TOL below the plane. The ops are read as svInvProgSig reads them (step b from the glide's skeleton, each
+  // op's signature, and whether the ops are exact): the programs a frame draws with. SV_LAST_PART_U is a place before
+  // every end form (1e-6/n at most) and after every other change of program in a glide (a sub-step's own, at a part's
+  // end, or a phase's, at its middle), so it reads the program of the glide's last part
+  const SV_PLANE_TOL = 1e-9, SV_LAST_PART_U = 1 - 1e-5;
   function svPlaneAt(P, x) {
-    const j = Math.floor(x + 1e-9), u = x - j, b = P[j + 1];
-    if (!b || isDeriv(b) || !(u > 1 - 1e-5)) return j;
+    const j = Math.floor(x + SV_PLANE_TOL), u = x - j, b = P[j + 1];
+    if (!b || isDeriv(b) || !(u > SV_LAST_PART_U)) return j;
     const sig = (t) => {
       try {
         const h = Inverse.homOps((invHomSkeleton(0, b) || built)[b - 1], t);
         return h.ok ? h.ops.map(Inverse.opSig).join() : '!';
       } catch (e) { return '!'; }
     };
-    return sig(u) !== sig(1 - 1e-5) ? j + 1 : j;
+    return sig(u) !== sig(SV_LAST_PART_U) ? j + 1 : j;
   }
   // the glides the jobs make ready, [{b, u}]: each part of the glide into the next plane and of the glide back (the glides
   // › and ‹ play), both glides' first places before either one's extra places (svGlideParts), then Play's later glides
