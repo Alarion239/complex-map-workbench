@@ -1095,14 +1095,6 @@ float invLeaf(Lf L, out bool cov) {
     ixNonLin = false; ixRough = false; ixWide = false;
 #endif
   } else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
-#ifdef IX_STAGED
-  // (|s| >= 1e37 is the in / out answer ixFromGrad gives at +-1e38: those stay as they are, only a finite level is grown)
-  if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
-  // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
-  // its own)
-  // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
-  float sLin = s;
-  if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   // (sh: the candidate's share of its layer, ixOwn in a copy drawn alone, else 1. A candidate is drawn where sh is more
   // than half, or half on the upper side of its window (ixOwnHi), and is no candidate elsewhere, so that the copies,
   // whose shares of a member add up to 1, draw each pixel of its band and fill once and as the walk over every copy
@@ -1113,6 +1105,14 @@ float invLeaf(Lf L, out bool cov) {
 #ifdef IX_SEC
   if (uIxSecOp >= 0 && uIxSecAlone == 1) { sh = ixOwn; shHi = ixOwnHi; }
 #endif
+#ifdef IX_STAGED
+  // (|s| >= 1e37 is the in / out answer ixFromGrad gives at +-1e38: those stay as they are, only a finite level is grown)
+  if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
+  // (a footprint over which the chain bends, ixShapePx: in or out by its sign, no band; an anchor's answer, done, is
+  // its own)
+  // (sLin: the level before the bend test takes its sign alone, from which a rough candidate's fill keeps away)
+  float sLin = s;
+  if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   bool cutIn = sh > 0.5 || (sh == 0.5 && shHi), bandIn = uCoarse == 1 ? sh > 0.0 : cutIn;
   if (uEdgeOnly >= 1 && s == s && bandIn) {
     if (cutIn) ixDMax = max(ixDMax, s);
