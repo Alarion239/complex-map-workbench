@@ -443,8 +443,8 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry) and the Landscape's glide frame (svWarmLand)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); };
+  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand) and the colour plots' glide states (svWarmPlots)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); };
   let svWarmLandSig = null;
   const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
   function svWarmLand(n, t0) {
@@ -462,6 +462,34 @@
       if (!info) return false;
       if (GLR.gpuDone) GLR.gpuDone();
       svWarmLandSig = svWarmLandKey();
+      return true;
+    });
+  }
+  // the colour plot of map m in pane as the steps view draws it (GLR.drawColorPlot's st), with more's fields
+  const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
+    grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: 1, exact: true }, more);
+  // The colour plots of the planes a glide from the rest plane draws (the plane and the two next to it, those coloured),
+  // drawn once in the states a glide draws them in and the plane at rest does not (GLR.warmColorPlot: into one pixel of the
+  // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
+  // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
+  // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
+  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
+  // (svWarmPlotsSig)
+  let svWarmPlotsSig = null;
+  const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
+    paneL ? [paneL.pw, paneL.ph, paneL.dpr] : 0]);
+  function svWarmPlots(n, t0) {
+    if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
+    svWarmWhenIdle(svWarmPlots, n, t0, () => {
+      if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
+      const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
+      const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
+      if (ks.length) {
+        GLR.begin(paneL.pw, paneL.ph);
+        if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
+      }
+      const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
+      if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;
     });
   }

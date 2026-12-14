@@ -2028,8 +2028,8 @@
     const plot = (k, al, noValue, under, stand) => {
       if (al <= 0.01 || !svColoured(k)) return;
       if (!frame.open) { GLR.begin(pane.pw, pane.ph); frame.open = true; }
-      const m = svColourMap(k);
-      GLR.drawColorPlot({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12, grid: dcGridStep(), plane: TH.planeRGB, ink: TH.inkRGB, dark: TH.dark, cauchy: null, alpha: al, exact: true, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim: k === b && !noValue ? rimB : 0 });
+      const m = svColourMap(k), rim = k === b && !noValue ? rimB : 0;
+      GLR.drawColorPlot(svPlotSt(pane, m, { alpha: al, noValue, under, standIn: stand ? colourStandIn(pane, m) : null, rim }));
     };
     // (the glide's record, svGlideRec, of a frame that drew (drew) or not, why not (why.r), its span and its sheet copies;
     // sat: drawn front to back, colour())

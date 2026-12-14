@@ -1236,6 +1236,52 @@
     if (st.dstAlpha || fade || under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
+  // the colour plot's blend states a steps view's glide draws its plots in and the plane at rest does not, as the fields
+  // of st that choose colorPass's branch: the plain plot over the whole frame, and the no-value colour. A renderer that
+  // builds a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe)
+  // builds one for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
+  const PLOT_WARM = [{}, { noValue: true }];
+  // (the texture units warmColorPlot puts back: those a plot's draw binds, the LUT's 0, the Cauchy nodes' 4 and the
+  // palette's 14, and the units between)
+  const PLOT_WARM_UNITS = 16;
+  // st's colour plot drawn once in each of PLOT_WARM's states into one pixel of the frame (the scissor), every channel
+  // written and blending on, as a glide's frame draws it, so that the pipelines are built now, at a quiet moment, not in
+  // the first frame that draws them; the next begin() clears the pixel. The program, the vertex array, the blending, the
+  // write mask, the scissor and the textures bound are put back, and the blend function is the frames' own (ONE,
+  // ONE_MINUS_SRC_ALPHA, as colorPass leaves it) -> whether every state drew (false while the plot's program links)
+  function warmColorPlot(st) {
+    if (!ok) return false;
+    const prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const blend = gl.isEnabled(gl.BLEND);
+    const cm = cmNow.slice(), was = writeMask(true, true), scOn = gl.isEnabled(gl.SCISSOR_TEST), box = scissorBox();
+    const active = gl.getParameter(gl.ACTIVE_TEXTURE), tex = [];
+    for (let u = 0; u < PLOT_WARM_UNITS; u++) {
+      gl.activeTexture(gl.TEXTURE0 + u);
+      tex.push(gl.getParameter(gl.TEXTURE_BINDING_2D));
+    }
+    gl.activeTexture(active);
+    let drew = true;
+    try {
+      gl.enable(gl.BLEND);
+      // (the frame's first pixel, whatever scissor is set: one set elsewhere would leave no pixel to draw)
+      gl.disable(gl.SCISSOR_TEST);
+      scissored([[0, 0, 1, 1]], () => {
+        for (const v of PLOT_WARM) drew = drawColorPlot(Object.assign({}, st, v, { standIn: null })) && drew;
+      });
+    } finally {
+      setScissor(box[0], box[1], box[2], box[3]);
+      if (scOn) gl.enable(gl.SCISSOR_TEST);
+      [maskRGB, maskA] = was;
+      colorMask(cm[0], cm[1], cm[2], cm[3]);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (blend) gl.enable(gl.BLEND); else gl.disable(gl.BLEND);
+      gl.bindVertexArray(vao);
+      gl.useProgram(prog);
+      tex.forEach((t, u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); });
+      gl.activeTexture(active);
+    }
+    return drew;
+  }
   // which of the frame's channels what follows writes: its alpha alone (a mask of the regions, for drawColorPlot's
   // dstAlpha or keepInAlpha), its colour alone (drawn over that mask), or all of them again
   function writeMask(rgb, a) {
