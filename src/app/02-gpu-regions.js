@@ -1010,7 +1010,7 @@
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
   // (fine: the finer mesh of a linking stand-in, smFor's fk, or 'deep', a deeper one, dk: both after every other job)
-  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
+  function smRequest(slot, ck, s, role, kind, m, v, why, fine = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
