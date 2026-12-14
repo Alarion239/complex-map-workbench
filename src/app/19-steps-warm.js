@@ -367,11 +367,17 @@
   // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
   // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
   // with nothing counted inside it, which the Play gate's ring shows as unknown (svGateFill) once it is all that is left
-  function svInvCount(G, M = null) {
+  // half: 1 while a program the jobs drew asked for its half-resolution pipelines (GLR.wantHalfSince) and they are not
+  // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
+  // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
+  // that started before they were built draws full resolution, and they are built once it ends)
+  function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
-    return late || mask ? { done: inv.done, total: inv.total + late + (landing ? mask : 0), mask } : inv;
+    const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
+    if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
+    return late || mask || half ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half, mask, half } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
@@ -405,11 +411,31 @@
     const i = svInvJobs.findIndex((j) => j.u == null || j.scope || j.layer);
     svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { layer: true, b: job.b, u: job.u });
   }
+  // the half job: the half-resolution pipelines the programs asked for (svInvCount's half, a layer job's bands;
+  // GLR.warmInverse(true)), built in the queue's turn once no program svReady counts still links, after the jobs of svReady's
+  // own programs and ahead of the rest (the scope not shown's, the layer jobs, the frames at rest no glide lands on); queued
+  // once, and the queue started when it was idle (one job in flight)
+  // (whether a program svReady's inverse part counts still links, its half unit aside: the half job waits, the jobs behind it
+  // going on meanwhile; while a press waits behind the gate, the part the gate counts, its glides' alone (SV.gate.G), as the
+  // jobs it puts off, svInvPutOff, wait for it)
+  const svInvLinking = () => {
+    const inv = svReady(null, true, SV.gate && SV.gate.G ? SV.gate.G : null).parts.inverse;
+    return !!inv && inv.done + (inv.half || 0) < inv.total;
+  };
+  // (jobs of another key than svInvKey's are dropped by the queue: the jobs of the current one queued first, svPrestartInv)
+  function svHalfJob() {
+    if (svInvWarmKey !== svInvKey()) { svPrestartInv(); return; }
+    if (svInvJobs.some((j) => j.half)) return;
+    const idle = !svInvJobs.length && !svInvFlushing;
+    const i = svInvJobs.findIndex((j) => j.scope || j.layer || (j.u == null && !j.land && !j.mask));
+    svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { half: true });
+    if (idle) svInvWarmNext();
+  }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
-  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask, which
-  // svInvList counts for any G
-  const svInvPutOff = (job) => !!SV.gate && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
+  // which svInvList and svInvCount count for any G
+  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
@@ -418,6 +444,8 @@
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
       // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_half_warm_cmd.js tells this idle callback from the page's others by its source text, the name
+      // svInvStepGens: its row on the queue's steps waiting at once counts none if that name leaves this callback)
       svInvStepGens.push(gen);
       if (svInvStepGens.length > 200) svInvStepGens.shift();
       // TEST-HOOK
@@ -437,9 +465,19 @@
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j));
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
+      // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
+      // once the GPU has run the warm draws)
+      if (job.half) {
+        if (GLR.warmInverse(true)) requestRender('L');
+        if (GLR.inverseHalfCold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+        done();
+        if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+        again();
+        return;
+      }
       // (the regions' mask's program, on the surface shown: asked for until it has linked, as no pane's yet; then, the
       // scope shown's, asked for as a pane's, so its first draw is made at this quiet moment (scheduleWarm) and not in the
       // landing's frame, which would draw a stand-in until it was)
@@ -453,15 +491,13 @@
       }
       // (the bands of the regions pulled back in a glide's frame, svStagedLayer's at its place, into a frame no pane shows:
       // their programs asked for, the layer drawn again while one of them links; then the half-size pipelines that its
-      // programs and its frame's (svInvFrame's, asked for by its job) draw with, the bands' coarse masks and the half frames,
-      // built at this quiet moment (GLR.warmInverse), or at the next one, scheduleWarm, while the upsample links)
+      // programs draw the bands' coarse masks with asked for, which the half job builds, svHalfJob)
       if (job.layer) {
         const mark = GLR.useMark;
         const r = glideRevWarmJob(() => svStagedLayer(paneL, { open: false, offView: false }, svBetween(svPlanes().indexOf(job.b) - 1 + job.u)));
         if (r === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         GLR.wantHalfSince(mark);
-        if (GLR.warmInverse(true)) requestRender('L');
-        if (GLR.inverseColdWaiting) scheduleWarm(0);
+        if (GLR.inverseHalfCold() > 0) svHalfJob();
         done();
         if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
         again();
@@ -501,12 +537,12 @@
           if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
             const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
-            const mark = GLR.useMark;
             try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
-            // (the scope shown's programs it drew then ask for their half-size pipelines, which the glide's half frames
-            // draw with: built by a layer job, which draws the pulled-back regions' bands, so the first glide's frames do
-            // not refuse them; queued after the glides' jobs, ahead of those a press waiting behind the gate puts off)
-            if (drawn && !job.scope) { GLR.wantHalfSince(mark); svLayerJob(job); }
+            // (then a layer job, which draws the pulled-back regions' bands and asks for the half-size pipelines their coarse
+            // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
+            // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half
+            // frames into the pane's own target, svHalfColour)
+            if (drawn && !job.scope) svLayerJob(job);
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
