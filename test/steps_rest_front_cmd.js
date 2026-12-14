@@ -28,6 +28,8 @@
 // - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
 //   end 'gpu'), the partial mesh stays drawn and on the GPU, three settled frames upload none, and plane 0 and back to
 //   plane 2 makes no other deeper job;
+// - the switch: with SM_DEEP_ON's switch off (__cmwDeep({ on: false })), parking at plane 2 makes no deeper job, and
+//   the whole plane's partial mesh is the one drawn and on the GPU;
 // - the phone (390 x 844, dpr 3): the deeper mesh publishes, its published bytes within SM_CPU_BYTES (32 MB) and its
 //   transient peak at most PEAK_RATIO times the ring's and at most PEAK_CAP; no slice of it or of the ring's job over
 //   SLICE_CEIL.
@@ -252,6 +254,18 @@ await view(1200, 800, false, false);
   g.again = { settled: back.ok, made: await ev('__cmwSphere().stats.deep') };
   ok('the guard: plane 0 and back to plane 2 makes no other deeper job', back.ok && g.again.made === 1, g.again);
   await ev('__cmwDeep({ budget: null, reset: true }); 1');
+}
+
+// ---- the switch (desk): off, the parked whole plane draws its partial mesh alone ----
+{
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await ev(`__cmwDeep({ on: false, reset: true }); __cmwForceForward(['__svAll']); 1`);
+  await toPlane(2, { fixedMs: 60000 });
+  const t = await settled({ max: MESH_WAIT, until: `__cmwSteps().carryPre > 0 && (() => { const q = __cmwSphere(); return !q.running && !q.kick && q.jobs.length === 0 && q.want.length === 0 && q.entries.some((e) => e.slot.startsWith('__svAll|')); })() && ${DRAWN}` });
+  const all = (await meshes()).filter((e) => e.slot.startsWith('__svAll|'));
+  const sw = info.switch = { settled: t.ok, on: (await ev('__cmwDeep()')).on, made: await ev('__cmwSphere().stats.deep'), all };
+  ok('the switch off: parking at plane 2 makes no deeper job, and the whole plane\'s partial mesh is drawn and on the GPU', t.ok && sw.on === false && sw.made === 0 && all.length === 1 && !all[0].deep && all[0].partial && all[0].gpu, sw);
+  await ev('__cmwDeep({ on: null, reset: true }); 1');
 }
 
 // ---- the phone: the deeper mesh's peak bytes ----

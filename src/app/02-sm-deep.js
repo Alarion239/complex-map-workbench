@@ -16,11 +16,15 @@
   // GLR.PRE_BYTES' 32, the ring's about 7; at twice, 26 MB with the ring's 7 is over it, and each frame's two uploads
   // evict each other)
   const SM_DEEP_KEY = '*', SM_DEEP_WORK = 4, SM_DEEP_NODES = 1.5;
+  // the off switch: SM_DEEP_ON false keys no deeper mesh (smDeepKey null), so none is asked for, meshed or published,
+  // and the parked whole plane draws its first mesh alone, partial or not (smDeepOn: SM_DEEP_ON, or a test's)
+  const SM_DEEP_ON = true;
+  let smDeepOn = SM_DEEP_ON;
   // the deeper meshes the guard did not publish (smDeepFits), by key -> {end: 'gpu', the mesh's size and stats}: none
   // is asked for again (at most SM_DEEP_ENDED kept, the oldest dropped)
   const smDeepEnded = new Map(), SM_DEEP_ENDED = 64;
   // the deeper mesh's key for smFor's draw of shape s (content key ck, need why; linkOf: smFor's), or null
-  const smDeepKey = (s, role, ck, why, linkOf) => (s.id === SV_ALL.id && role === 'SV' && why !== 'linking' && !linkOf && !offRender && !svGliding() ? ck + SM_DEEP_KEY : null);
+  const smDeepKey = (s, role, ck, why, linkOf) => (smDeepOn && s.id === SV_ALL.id && role === 'SV' && why !== 'linking' && !linkOf && !offRender && !svGliding() ? ck + SM_DEEP_KEY : null);
   // whether smFor's published mesh e, drawn for the deeper key dk, asks for its deeper mesh: a partial mesh that is not
   // one, whose deeper mesh has not ended already
   const smDeepWanted = (e, dk) => !!dk && e.ck + SM_DEEP_KEY === dk && !smDeepEnded.has(dk) && !!e.info.partial && (e.info.budgetWhy === 'work' || e.info.budgetWhy === 'nodes');
@@ -50,11 +54,13 @@
     return fits;
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_rest_front_cmd.js) __cmwDeep(o): o.budget, the guard's budget in bytes (null: GLR.PRE_BYTES); o.reset,
-  // smDeepEnded cleared -> {budget, ended: [{key, end, n, gpu, nodes, work, peak}]}
+  // (test/steps_rest_front_cmd.js) __cmwDeep(o): o.budget, the guard's budget in bytes (null: GLR.PRE_BYTES); o.on,
+  // the switch (null: SM_DEEP_ON); o.reset, smDeepEnded cleared -> {budget, on, ended: [{key, end, n, gpu, nodes, work,
+  // peak}]}
   window.__cmwDeep = (o = {}) => {
     if ('budget' in o) smDeepBudget = o.budget;
+    if ('on' in o) smDeepOn = o.on === null ? SM_DEEP_ON : !!o.on;
     if (o.reset) smDeepEnded.clear();
-    return { budget: smDeepBudget, ended: [...smDeepEnded].map(([key, x]) => Object.assign({ key }, x)) };
+    return { budget: smDeepBudget, on: smDeepOn, ended: [...smDeepEnded].map(([key, x]) => Object.assign({ key }, x)) };
   };
   // TEST-HOOK
