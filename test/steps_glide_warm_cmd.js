@@ -34,8 +34,8 @@
 //   charged to its own task (a task of its own is not hidden by a longer copy in another): 13-26 ms quiet, at most 103 ms with
 //   3 busy processes in 36 presses and controls. Controls (NEWT_CTL: the same press made again, each after a pan of one CSS px
 //   and a rest until its glides' jobs are done) are the inverse pass's and make no program, as the press; and a press with
-//   NEWT_QUEUED probe draws queued before it (as another process's draws queue) waits longer in the copy, by more than two
-//   probes, with the page's own work unchanged.
+//   NEWT_QUEUED probe draws queued before it (as another process's draws queue) waits in the copy for at least NEWT_QUEUE_SHARE of
+//   those draws, with the page's own work unchanged.
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
 // done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
@@ -149,7 +149,7 @@ try {
   // (a long task's startTime and a call's start are rounded to ms and read at different ticks of performance.now(): a call that begins at its task's start
   // can read a few ms before it, so a copy inside a task is taken within this slack of the task's edges)
   const CLOCK_SLACK_MS = 5;
-  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 4;
+  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 8, NEWT_QUEUE_SHARE = 0.6;
   // (the page's own work allowed in a press: NEWT_WORK_MS at the GPU's quiet speed, scaled by its probe over the quiet one where the machine is busier)
   const workBound = (x) => NEWT_WORK_MS * Math.max(1, x.probe / PROBE_QUIET_MS);
   {
@@ -218,8 +218,13 @@ try {
     // (where the GPU is software and shared, the copy waits for the queue; a hardware GPU's need not, so there the wait is recorded and not asserted)
     const gpu = qd.renderer = await ev(rendererSource);
     if (gpu.software) {
-      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least two probes longer than the plain press's (control)`,
-        qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
+      // (the queue's own cost sets the expectation: the copy waits behind NEWT_QUEUED probe draws, each a probe of the GPU's time, so
+      // its wait is about that many probes (0.97 to 1.42 of them in 20 presses, quiet and with busy processes). Not the plain press's
+      // wait plus some probes: that is another press's, whose own wait is the GPU's share of its first frame, one probe or two and a half
+      // from one press to the next, so the difference of two presses falls under any bound on a busy machine. The plain press's wait is
+      // at most 0.34 of the queue's)
+      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least ${NEWT_QUEUE_SHARE} of them (control)`,
+        qd.wait >= NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe, { queued: qd, plain: k, floor: NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe });
     }
     ok(`Douady–Hubbard u = 0.5: with GPU work queued before it the press's own work is still at most ${NEWT_WORK_MS} ms (at the GPU's quiet speed): the wait is the GPU's, not the page's`, qd.work != null && qd.work <= workBound(qd), Object.assign({ workBound: workBound(qd) }, qd));
   }
