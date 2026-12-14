@@ -396,6 +396,8 @@
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
       // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_half_warm_cmd.js tells this idle callback from the page's others by its source text, the name
+      // svInvStepGens: its row on the queue's steps waiting at once counts none if that name leaves this callback)
       svInvStepGens.push(gen);
       if (svInvStepGens.length > 200) svInvStepGens.shift();
       // TEST-HOOK
