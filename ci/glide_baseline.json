@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "f6623613f0f5bed68acd99d50d8d7fda2ef60abd",
+   "made": "22f70a6dd83c5b90fcb9521a02afc74362c7f998",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -14,7 +14,7 @@
      "verts": 548674.5833,
      "mpx": 4.5964,
      "full": 7.0694,
-     "uni": 27.8333,
+     "uni": 27.8472,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -50,7 +50,7 @@
      "verts": 33230.8056,
      "mpx": 2.3642,
      "full": 3.8611,
-     "uni": 16.5556,
+     "uni": 16.5833,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -80,7 +80,7 @@
      "verts": 664169.5139,
      "mpx": 3.6983,
      "full": 5.8889,
-     "uni": 30,
+     "uni": 30.0139,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -112,7 +112,7 @@
      "verts": 664166.5972,
      "mpx": 3.1047,
      "full": 4.9167,
-     "uni": 29.6111,
+     "uni": 29.625,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -148,7 +148,7 @@
      "verts": 62595.6111,
      "mpx": 6.0987,
      "full": 9.8472,
-     "uni": 142.8611,
+     "uni": 142.875,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -194,7 +194,7 @@
       "landGeom": 0.9722,
       "onReady": 0.0417,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.3056
+      "warmBarStep": 0.2778
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -207,7 +207,7 @@
      "verts": 792516.6667,
      "mpx": 3.888,
      "full": 5.7778,
-     "uni": 23.4722,
+     "uni": 23.5,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -237,7 +237,7 @@
      "verts": 214851.1667,
      "mpx": 2.1993,
      "full": 3.4444,
-     "uni": 17.8472,
+     "uni": 17.8611,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -465,6 +465,19 @@
      ],
      "why": "gamma uni: #3491's seed search changes the sheet key's points in the first 13 % of Γ's glide (drops two non-poles, finds real poles the base missed), which moves the polar ring in 4 of 72 frames: no whole-mesh skip-flag reset there (pass.setSkip 0.0556 → 0, verts −1.5 %), +8 uniform calls",
      "made": "f6623613f0f5bed68acd99d50d8d7fda2ef60abd"
+    },
+    {
+     "keys": [
+      "poly uni",
+      "rat uni",
+      "def uni",
+      "defin uni",
+      "pull uni",
+      "gamma uni",
+      "zeta uni"
+     ],
+     "why": "#3600: svWarmPlots' warm draw at rest (GLR.warmColorPlot, #3531) leaves the colour plot program's held uniforms (UHELD) at the warm's values, so at the measured glides' starts the first frame sets uNoValue again (+1 at each such start; the warm ends on the no-value state) and uA once less where the warm's last stage matches the glide's (−1 at each): net +2 uniform1i calls per run in each of the 7 scenes, at glide starts only, no draw, no other call. Probe by setter name, A/B without the svWarmPlots call (rvC 7688934467).",
+     "made": "22f70a6dd83c5b90fcb9521a02afc74362c7f998"
     }
    ],
    "setup": [

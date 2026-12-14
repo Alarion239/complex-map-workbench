@@ -5,8 +5,8 @@
 // - kept: a simple pole (1 / z), a pole of order 5 (1 / z^5), a pole with a zero beside it (z / (z^2 - 1)), each from a point
 //   1e-9 off it, as the search's refine leaves it; the pole of 1 / (sqrt z - w0) 1e-4 and 2e-5 off the negative axis (d is 2e-4 there), where
 //   a step of d across the cut reads the other branch, which has no pole (one direction fails);
-// - dropped: the stops of cos(z^3) where |F| is past 1e8 (the search's test |1 / F| < 1e-8 holds there with no pole: |F| runs
-//   up one way along an axis and down another, so a test along the real axis alone kept some of its stops, and none passes
+// - dropped: the points of cos(z^3) where the search's stop test holds (|F| past 1e8, |1 / F| < 1e-8, with no pole: |F| runs
+//   up one way along an axis and down another, so a test along the real axis alone kept some of those points, and none passes
 //   in more than 2 directions), exp(-z) far out on the negative axis, where |F| is huge and smooth.
 // The test's text is taken from the app's source and run on CX.
 const C = (re, im) => ({ re, im });
@@ -41,10 +41,10 @@ for (const [name, w] of [['1e-4', C(5e-5, 1)], ['2e-5', C(1e-5, 1)]]) {
   const { F, p } = cutPole(w);
   check(`the pole of 1 / (sqrt z - w0) ${name} off the negative axis is kept (the step across the cut fails, three directions pass)`, grows(F, p), dirs(F, p));
 }
-// (stops of cos(z^3) the search found in a scale 160 and 320 view of z^3 then cos, |F| past 1e8 at each; the first two are
+// (points of cos(z^3) the search's stop test held at in a scale 160 and 320 view of z^3 then cos, |F| past 1e8 at each; the first two are
 // the ones a test along the real axis alone kept)
 for (const p of [C(-6.1833, -4.5213), C(3.0917, -9.0425), C(3.0343, 1.5123), C(2.8581, 1.716)]) {
-  check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i is a stop of the search (|F| past 1e8)`, CX.abs(cosCube(p)) > 1e8, CX.abs(cosCube(p)));
+  check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i is a point where the search's stop test holds (|F| past 1e8)`, CX.abs(cosCube(p)) > 1e8, CX.abs(cosCube(p)));
   check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i does not grow towards it: it is no pole`, !grows(cosCube, p));
   check(`cos(z^3) at ${p.re}${p.im >= 0 ? '+' : ''}${p.im}i grows towards it from at most 2 directions`, dirs(cosCube, p) <= 2, dirs(cosCube, p));
 }
@@ -64,7 +64,7 @@ for (const m of [318, 500, 1000, 3000]) {
 }
 check('exp(-z) at -30 + i, huge and smooth, does not grow towards it', !grows((z) => C(Math.exp(-z.re) * Math.cos(-z.im), Math.exp(-z.re) * Math.sin(-z.im)), C(-30, 1)));
 
-// (a seeded stress: 200 stops of cos(z^3) and 200 points of exp(z^3) past |F| = 1e8, both huge and finite, none is kept)
+// (a seeded stress: 200 points of cos(z^3) and 200 of exp(z^3) past |F| = 1e8, both huge and finite, where the stop test holds: none is kept)
 const lcg = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const expCube = (z) => { const w = cube(z), m = Math.exp(w.re); return C(m * Math.cos(w.im), m * Math.sin(w.im)); };
 for (const [name, F, R] of [['cos(z^3)', cosCube, 8], ['exp(z^3)', expCube, 8]]) {
@@ -76,7 +76,7 @@ for (const [name, F, R] of [['cos(z^3)', cosCube, 8], ['exp(z^3)', expCube, 8]])
     n++;
     if (grows(F, p)) kept.push([p.re, p.im]);
   }
-  check(`200 seeded stops of ${name} past 1e8: none is kept`, kept.length === 0, kept.slice(0, 3));
+  check(`200 seeded points of ${name} past 1e8: none is kept`, kept.length === 0, kept.slice(0, 3));
 }
 
 console.log(bad ? `${bad} of ${n} FAILED` : `ok: ${n} checks`);
