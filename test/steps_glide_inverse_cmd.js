@@ -402,13 +402,14 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
   }
 }
 // ---- a typed formula's glide draws with its own inverse program ----
-// (the carried variants of the inverse program compile the chain in. z exp(z), then sin(z)/z typed in its place, both
-// inverted by a NEWT op with no seeds, the same inverse ops: sin(z)/z's glide frame at u = 0.5, Inside regions, against the
+// (the carried variants of the inverse program compile the chain in. sinh(z)/z, its glide frame held, then sin(z)/z typed
+// in its place at rest, both inverted by a NEWT op with no seeds whose seeds find the regions' points (the seed check,
+// #3478), the same inverse ops: sin(z)/z's glide frame at u = 0.5, Inside regions, against the
 // same frame on a fresh page, the left pane's pixels on a grid of its plane (test/lib/carry_kit.js): no point may be wrong
 // against the best of the fresh frame's 3 x 3 pixels about it, and not every point may be bare paper)
 {
   const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-  const FIRST = 'z*exp(z)', SECOND = 'sin(z)/z';
+  const FIRST = 'sinh(z)/z', SECOND = 'sin(z)/z';
   const held = "(() => { const q = __cmwSteps(), g = q.glide; return q.ready.ready && !!g && g.path === 'inverse' && Math.abs(g.u - 0.5) < 1e-9; })()";
   let pts = null;
   const frameOf = async (first) => {
@@ -417,14 +418,24 @@ for (const [steps, b, us] of [[[{ type: 'ijouk', repeat: { n: 3, len: 1 } }], 1,
     await ev(`__cmwAddStep('custom', { expr: ${JSON.stringify(first)} }, 0), 1`);
     // (adopted first, as load's page is: the scope set below is kept)
     await adopted();
-    await ev("__cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), __cmwSteps({ x: 0.5 }), 1");
-    let wait = await settled({ max: 60000, until: held });
+    // (at rest with its glides made ready, the seed check among them, then held: a glide pressed before its check is
+    // known is the carried meshes' to its end, #3478)
+    const readyHeld = async () => {
+      await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().invWarm' });
+      await ev('__cmwSteps({ x: 0.5 }), 1');
+      return settled({ max: 60000, until: held });
+    };
+    await ev("__cmwSteps({ bare: true, scope: 'in' }), __cmwSteps({ T: 0 }), 1");
+    let wait = await readyHeld();
     // (read once the frame is held: a scope put back later than the set would show here)
     const kept = await ev('__cmwSteps().scope');
     ok(`${first}'s page keeps the scope it was set to (in)`, kept === 'in', kept);
+    // (the second formula typed at rest on z, then its glide held where the first one's was)
     if (first !== SECOND) {
-      await ev(`window.__gfG = __cmwSteps().glide, __cmwStepParam(0, 'expr', ${JSON.stringify(SECOND)}), 1`);
-      wait = await settled({ max: 60000, until: `__cmwSteps().glide !== window.__gfG && ${held}` });
+      await ev('__cmwSteps({ park: 0 }), 1');
+      await settled({ max: 60000, until: '__cmwSteps().x === 0 && !__cmwSteps().moving' });
+      await ev(`__cmwStepParam(0, 'expr', ${JSON.stringify(SECOND)}), 1`);
+      wait = await readyHeld();
     }
     if (!pts) pts = K.grid(await K.paneOf(), 24, 16);
     return { wait, px: (await K.lpx(pts)).px };

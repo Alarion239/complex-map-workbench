@@ -811,19 +811,17 @@
     return 'pending';
   }
   const glideSeedState = (b) => { const c = seedCheck(b); return c ? seedState(c) : 'ok'; };
-  // the next t of step b's check, unless it is done: its answer then (glideSeedState's)
+  // the next t of step b's check, unless it is done: whether it still has a t to look at (its answer is glideSeedState's)
   function glideSeedStep(b) {
     const c = seedCheck(b);
-    if (!c) return 'ok';
-    if (!c.done) {
-      const t = SEED_TS[c.i++];
-      for (const q of seedPaths(c.list, b, t)) {
-        const m = seedMisses(q.p.plan, q.s);
-        if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
-      }
-      if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
+    if (!c || c.done) return false;
+    const t = SEED_TS[c.i++];
+    for (const q of seedPaths(c.list, b, t)) {
+      const m = seedMisses(q.p.plan, q.s);
+      if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
     }
-    return seedState(c);
+    if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
+    return !c.done;
   }
   // how many of the steps bs have a check not done
   const glideSeedLeft = (bs) => [...new Set(bs)].filter((b) => { const c = seedCheck(b); return !!c && !c.done; }).length;

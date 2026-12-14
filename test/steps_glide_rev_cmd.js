@@ -8,13 +8,14 @@
 //   = w, by Newton's method from seeds over the window, coloured as plane z's parked frame colours z) away from the
 //   colour lines, more than 6 levels off in a channel on at most 0.2 % of the pixels (the exact images' tolerance,
 //   steps_glide_inverse_cmd); the frames at u = 0.25 and 0.5 are drawn by the inverse pass with Γ's REV op between its
-//   two affine maps (AFF, REV, AFF), and with REV off (__cmwGlideRev({ off: true })) by Newton's (a NEWT op), as
-//   before, the same as REV's within that tolerance;
+//   two affine maps (AFF, REV, AFF), and with REV off (__cmwGlideRev({ off: true })) by what the seed check chooses
+//   (#3478): Newton's op, seeded about the disc alone, misses the disc's points from t 0.6, so the carried meshes,
+//   the same as REV's within that tolerance;
 // - zoomed in ten times to a window 0.94 × 0.8 about 0.5i, which the disc reaches past: the table built for it holds
 //   the disc's box in S (Inside regions a frame's preimages are the disc's points, wherever they lie), and its frames
 //   at u = 0.9 and 0.99 are REV's, matching the CPU reference within that tolerance (plane z parked at a view that
-//   holds the disc colours it); with REV off they are Newton's, as before (graded too, for the record: Newton's
-//   method misses most of those preimages);
+//   holds the disc colours it); with REV off they are the carried meshes', as the seed check chooses (Newton's
+//   method misses the disc's points at t 0.75 and 0.9 there);
 // - zoomed out four times, past the table's guard: the table in use no longer covers the view, and one for the new view
 //   is asked for, which fits the GPU (its S is the disc's box and the zoom's centre, not the window's) and is taken into use
 //   at once (Γ's REV programs are linked): the frame held at u = 0.5 is the table's, with no frame by Newton's method
@@ -38,10 +39,12 @@
 //   pruned table is the unpruned table's (__cmwGlideRev({ prune: false })), byte for byte, both by REV, and the two
 //   tables' indexes list different numbers of references (the switch reached the worker: the prune drops cells from
 //   leaves and its splits copy lists into new ones, so the number goes either way);
-// - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start: Newton's method draws the frame until the first
-//   table, warmed, is taken into use, and that frame fades out over the table's over at least two frames (no one-frame
+// - a disc of radius 0.05 at s 30, held at u = 0.5 from the page's start, before the seed check is done: the carried
+//   meshes draw the frame until the first table, warmed, is taken into use, and that frame fades out over the table's
+//   over at least two frames (no one-frame
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
-//   the disc, so its rim keeps its coverage, and the glide is REV's;
+//   the disc, so its rim keeps its coverage, and the glide is REV's; with REV off, Newton's (its seeds find the disc's
+//   points: the seed check keeps its path, #3478);
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
 //   box is: its glide keeps Newton's method (its seeds find the disc's points: the seed check, #3478), and no table is
 //   asked for; pressed before that check is done (the warm-up at rest off), its glide is the carried meshes', and stays
@@ -76,11 +79,21 @@ const at = async (x) => {
   await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9 && g.path === 'inverse'; })() && ${DRAWN}` });
   return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
 };
+// the frame at thread place x, held, once one was drawn there by whichever path (the carried meshes' with their fix-up,
+// __cmwSvFixed), and its record
+const held = async (x) => {
+  await ev(`__cmwSteps({ x: ${x} }), 1`);
+  await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(${Math.floor(x)} + g.u - ${x}) < 1e-9; })() && __cmwSvFixed() && ${DRAWN}` });
+  return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
+};
 const park = async (k) => {
   await ev(`__cmwSteps({ park: ${k} }), 1`);
   await settled({ max: 120000, until: `__cmwSteps().x === ${k} && !__cmwSteps().moving && __cmwSteps().invWarm && ${DRAWN}` });
 };
-// the REV frames at thread places us, then REV off: Newton's frames there, each the same as REV's away from the lines
+// the REV frames at thread places us, then REV off: the frames the seed check chooses there (the carried meshes'), each
+// the same as REV's away from the lines
+// (the seed check's reasons, #3478: its answer, and a press before it was known)
+const SEED_MISS = /^a region whose points the Newton op's seeds miss/, SEED_WAIT = /^a region whose points the Newton op's seeds are not yet checked/;
 const revNewt = async (tag, us) => {
   const rev = {};
   for (const u of us) {
@@ -92,11 +105,11 @@ const revNewt = async (tag, us) => {
   await ev('__cmwGlideRev({ off: true }), 1');
   await park(0);
   for (const u of us) {
-    const g = await at(u);
+    const g = await held(u);
     const d = await ev(`__giSmooth(window.__gi.rev[${JSON.stringify(tag + u)}], __giGrab())`);
-    info[`${tag} u ${u}`] = { rev: rev[u], newt: g, d };
-    ok(`${tag} and REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
-    ok(`${tag} at u = ${u}: the REV frame is the NEWT frame away from the lines (> 6 on <= 0.2 %)`, d.n > 10000 && d.over <= 0.002, d);
+    info[`${tag} u ${u}`] = { rev: rev[u], off: g, d };
+    ok(`${tag} and REV off, at u = ${u}: the carried meshes, as the seed check chooses (#3478)`, !!g && g.path === 'mesh' && SEED_MISS.test(g.reason || ''), g);
+    ok(`${tag} at u = ${u}: the REV frame is the carried meshes' frame away from the lines (> 6 on <= 0.2 %)`, d.n > 10000 && d.over <= 0.002, d);
   }
   await ev('__cmwGlideRev({ off: false }), 1');
   await park(0);
@@ -171,13 +184,12 @@ await view(1440, 900, false, false);
     ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
     ok(`Γ with a disc, zoomed in about 0.5i, at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
   }
-  // (Newton's method, REV off, as before: its frames there, graded by the same reference, for the record)
+  // (REV off: the frames the seed check chooses there, the carried meshes', #3478)
   await ev('__cmwGlideRev({ off: true }), 1');
   await park(0);
   for (const u of [0.9, 0.99]) {
-    const g = await at(u);
-    info[`zoomed in, REV off, u ${u}`] = { g, r: await ev(`__giRef(window.__gi.pw, __giGrab(), 6, 6)`, 300000) };
-    ok(`Γ with a disc, zoomed in about 0.5i, REV off, at u = ${u}: drawn by Newton's method (a NEWT op), as before`, !!g && g.path === 'inverse' && (g.ops || []).includes('NEWT'), g);
+    const g = info[`zoomed in, REV off, u ${u}`] = await held(u);
+    ok(`Γ with a disc, zoomed in about 0.5i, REV off, at u = ${u}: the carried meshes, as the seed check chooses`, !!g && g.path === 'mesh' && SEED_MISS.test(g.reason || ''), g);
   }
   await ev('window.__giSeeds = null, window.__giRecip = false, __cmwGlideRev({ off: false }), 1');
   await ev(`__cmwSet('srcView', { cx: -0.5, cy: 0, s: 90 }), 1`);
@@ -495,18 +507,25 @@ const IDLE = '(() => { const p = __cmwSteps().paths, q = __cmwRenderQueued(); re
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c, r, ci: 0, visible: true }], steps: [{ type: 'gamma', params: {}, on: true }], srcView: { cx: -0.5, cy: 0, s } });
   await ready();
   await ev(`__cmwSteps({ bare: true, scope: 'in' }), 1`);
-  // (held at u = 0.5 before the page has a table: its first, warmed before it is used, is taken into use while the thread
-  // is held, and the frame Newton's method drew there fades out over the table's over a few frames, not replaced in one)
-  const gn = info['small disc first frame'] = await at(0.5);
+  // (held at u = 0.5 before the page has a table, and before its seed check is done: the carried meshes draw it, #3478.
+  // The page's first table, warmed before it is used, is taken into use while the thread is held, and the frame the
+  // meshes drew there fades out over the table's over a few frames, not replaced in one)
+  const gn = info['small disc first frame'] = await held(0.5);
   await settled({ max: 180000, until: '(() => { const k = __cmwGlideRev(); return (k.key > 0 && !k.fading) || k.failed.length > 0; })()' });
   const kf = info.smallFade = await ev('__cmwGlideRev()'), fz = kf.fade && kf.fade.alphas;
-  ok('held at u = 0.5 when the page\'s first table is taken into use: the frame drawn without it fades out over the table\'s, over at least two frames', !!gn && (gn.ops || []).includes('NEWT') && !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), { gn, kf });
+  ok('held at u = 0.5 when the page\'s first table is taken into use: the frame drawn without it fades out over the table\'s, over at least two frames', !!gn && gn.path === 'mesh' && SEED_WAIT.test(gn.reason || '') && !!kf.cur && !!kf.fade && kf.fade.id === kf.cur.id && Array.isArray(fz) && fz.length >= 2 && fz[0] >= 0.9 && fz.every((a, i) => a > 0 && a <= 1 && (i === 0 || a < fz[i - 1])), { gn, kf });
   await park(0);
   const t = info.smallTable = await ev('__cmwGlideRev()');
   const S = t.cur && t.cur.S;
   ok(`a disc of radius ${r} at s ${s}: a table is built and taken into use, its S holding the disc's box grown by √(2/s) + 4/s`, t.key > 0 && !t.failed.length && !!S && S.x0 <= c[0] - r - m && S.x1 >= c[0] + r + m && S.y0 <= c[1] - r - m && S.y1 >= c[1] + r + m, { t, m });
   const g = info['small disc u 0.5'] = await at(0.5);
   ok(`a disc of radius ${r} at s ${s}, at u = 0.5: drawn by the inverse pass with Γ's REV op between its affine maps`, !!g && g.path === 'inverse' && (g.ops || []).join(',') === REV_OPS, g);
+  // (REV off: Newton's op, whose seeds find this disc's points at every t the seed check looks at, keeps the glide, #3478)
+  await ev('__cmwGlideRev({ off: true }), 1');
+  await park(0);
+  const gq = info['small disc REV off u 0.5'] = await at(0.5);
+  ok(`a disc of radius ${r} at s ${s}, REV off, at u = 0.5: Newton's method (a NEWT op), as the seed check finds its seeds reach the disc`, !!gq && gq.path === 'inverse' && (gq.ops || []).includes('NEWT'), gq);
+  await ev('__cmwGlideRev({ off: false }), 1');
 }
 // ---- z + 3 then Γ, with the disc: Γ is the second step, whose input plane is not z: Newton's method, no table ----
 {
@@ -532,13 +551,7 @@ const IDLE = '(() => { const p = __cmwSteps().paths, q = __cmwRenderQueued(); re
   await ev(`__cmwSteps({ bare: true, scope: 'in', warmInv: false }), 1`);
   await ev(`__cmwSteps({ park: 1 }), 1`);
   await settled({ max: 120000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && ${DRAWN}` });
-  // (the frame at thread place x, held, by whichever path, and its record)
-  const held = async (x) => {
-    await ev(`__cmwSteps({ x: ${x} }), 1`);
-    await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(1 + g.u - ${x}) < 1e-9; })() && ${DRAWN}` });
-    return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
-  };
-  const wait = (g) => !!g && g.b === 2 && g.path === 'mesh' && /^a region whose points the Newton op's seeds are not yet checked/.test(g.reason || '');
+  const wait = (g) => !!g && g.b === 2 && g.path === 'mesh' && SEED_WAIT.test(g.reason || '');
   const a = info['pressed early x 1.5'] = await held(1.5);
   ok('z + 3 then Γ, pressed before its seed check is done, at u = 0.5: the carried meshes, with the reason', wait(a), a);
   // (the check run to its end while the glide is held: its answer, Newton's method, waits for the thread to rest)

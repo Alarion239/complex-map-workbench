@@ -516,7 +516,7 @@
         return;
       }
       // (step b's seed check first, a t an idle slot (glideSeedStep): its answer picks the frame's paths)
-      if (!job.scope && glideSeedStep(job.b) === 'pending') { again(); return; }
+      if (!job.scope && glideSeedStep(job.b)) { again(); return; }
       const f = glideRevWarmJob(() => svInvFrame(job.b, job.u, globe, job.scope)), h = f && f.h;
       let next = 0;
       if (!f) {
