@@ -14,6 +14,7 @@
 //   puts the originals back and answers the calls that took at least BLOCK_MS, as [name, ms, ms from start(), the call's
 //   start], the longest first; the start is in performance.now()'s time, so it compares with a long task's startTime. A press's
 //   long task names its cause there (the blit's drawImage waiting for the GPU, or a link or compile call).
+const { SOFTWARE_GL } = require('./software_gl');
 const ITER = 120;
 const W = 1200, H = 800;
 const BLOCK_MS = 25;
@@ -38,12 +39,12 @@ const gpuProbeSource = `(() => {
   return true;
 })()`;
 
-// rendererSource: the renderer's name (WEBGL_debug_renderer_info's UNMASKED_RENDERER_WEBGL, else RENDERER) and whether it is a
-// software one (llvmpipe, lavapipe, softpipe, SwiftShader), where the GPU is CPU threads the page shares
+// rendererSource: the renderer's name and vendor (WEBGL_debug_renderer_info's unmasked ones, else RENDERER and VENDOR) and
+// whether either names a software renderer (test/lib/software_gl.js), where the GPU is CPU threads the page shares
 const rendererSource = `(() => { try {
   const g = document.createElement('canvas').getContext('webgl2'), d = g.getExtension('WEBGL_debug_renderer_info');
-  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER));
-  return { renderer: name, software: /llvmpipe|lavapipe|softpipe|swiftshader/i.test(name) };
+  const name = String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)), vendor = String(g.getParameter(d ? d.UNMASKED_VENDOR_WEBGL : g.VENDOR));
+  return { renderer: name, vendor, software: ${SOFTWARE_GL}.test(name + ' ' + vendor) };
 } catch (e) { return { renderer: String(e), software: false }; } })()`;
 
 const blockingSource = `(() => {

@@ -84,13 +84,13 @@ let PROBE = null;
 // probe below says which one answered
 let RENDERER = require('../test/cdp_kit/renderer.js').resolveRenderer();
 const rendererLine = () => `renderer: ANGLE ${RENDERER.angle}, chosen by ${RENDERER.source === 'CMW_ANGLE' ? 'CMW_ANGLE' : RENDERER.source === 'platform' ? 'the platform' : RENDERER.source === 'lavapipe' ? 'default: lavapipe found, as in CI' : 'default: no lavapipe'}`;
-const SOFTWARE_GL = /swiftshader|llvmpipe|softpipe|basic render|warp|microsoft basic|software/i;
+const { isSoftwareGL } = require('../test/lib/software_gl');
 const PROBE_JS = `return await ev(\`(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return { webgl2: false };
   const e = gl.getExtension('WEBGL_debug_renderer_info');
   return { webgl2: true, renderer: e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), vendor: e ? gl.getParameter(e.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
     parallelCompile: !!gl.getExtension('KHR_parallel_shader_compile'), floatTargets: !!gl.getExtension('EXT_color_buffer_float'), maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE) }; })()\`);`;
 function reportProbe(info) {
-  const software = !info.webgl2 || SOFTWARE_GL.test(`${info.renderer} ${info.vendor}`);
+  const software = !info.webgl2 || isSoftwareGL(info.renderer, info.vendor);
   const machine = `${require('os').platform()} ${require('os').arch()} · ${(require('os').cpus()[0] || {}).model} · ${require('os').cpus().length} cores`;
   const flags = [`--use-angle=${RENDERER.angle}`, ...RENDERER.args, process.env.CMW_CHROME_ARGS].filter(Boolean).join(' ');
   console.log(`${rendererLine()}; drawn by: ${info.webgl2 ? info.renderer : 'no WebGL2'}`);

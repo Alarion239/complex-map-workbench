@@ -26,14 +26,16 @@
 // compare across heads (ci/README.md, Which lavapipe the local gate uses).
 const fs = require('fs');
 const { DEFAULT_SCENES } = require('./glide_perf.js');
+const { isSoftwareGL } = require('../test/lib/software_gl');
 
 const NAMES = { poly: 'poly', rat: 'rat', def: 'default, Everywhere', pull: 'pull', land: 'default, Landscape', defin: 'default, Inside regions' };
 const BAR = 16.7;
 
 // the bar's verdict for a row's shown interval p50 and p95
 const barOf = (p50, p95) => (p50 > BAR ? 'over' : p95 > BAR ? 'p95 over' : 'yes');
-// whether a renderer (WEBGL_debug_renderer_info's string) rasterizes on the CPU, where the bar is not judged
-const softwareGL = (renderer) => /llvmpipe|swiftshader/i.test(renderer || '');
+// whether a renderer (WEBGL_debug_renderer_info's string) rasterizes on the CPU (test/lib/software_gl.js), where the bar is
+// not judged
+const softwareGL = (renderer) => isSoftwareGL(renderer || '');
 const NOT_JUDGED = 'not judged (software GL)';
 
 // the rows of runs (glide_perf outputs) -> [{ scene, scale, vint50, vint95, cpu50, cpu95, gpu50, gpu95, frames, bar, error }],
