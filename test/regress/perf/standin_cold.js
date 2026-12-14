@@ -19,7 +19,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const RUNS = +arg('runs', 6), OUT = arg('out', '');
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const STATE = { v3: true, v4: true, shapes: [], steps: [P5, CAYLEY], nextId: 50, focus: 0, rightMode: 'image', alpha: 1, srcView: { cx: 0, cy: 0, s: 360 }, homAll: true };
+const STATE = { v3: true, v4: true, shapes: [], steps: [P5, CAYLEY], nextId: 50, focus: 0, alpha: 1, srcView: { cx: 0, cy: 0, s: 360 }, homAll: true };
 const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 async function run(base, n) {
