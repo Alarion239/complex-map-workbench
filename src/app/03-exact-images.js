@@ -757,7 +757,8 @@
   const SEED_GRID = 9, SEED_TS = [0.25, 0.5, 0.75, 0.9, 0.999999], SEED_MISS_MAX = 1, SEED_CHECKS_MAX = 64;
   const SEED_MISS_WHY = "a region whose points the Newton op's seeds miss";
   const SEED_WAIT_WHY = "a region whose points the Newton op's seeds are not yet checked to find";
-  // (the checks by key: the step, the chain, the window and the regions; seedGen: how many have ended, in svInvList's key)
+  // (the checks by key: the step, the chain, the window, the series-reversion tables (a glide a table draws has no
+  // Newton op: with none, or REV off, its own) and the regions; seedGen: how many have ended, in svInvList's key)
   const seedChecks = new Map();
   let seedGen = 0;
   const glideSeedGen = () => seedGen;
@@ -792,7 +793,7 @@
     if (!svMaskOn(SV.scope)) return null;
     const list = (svCarryShapes(true) || []).filter((x) => x !== SV_ALL && !shapeStage(x));
     if (!list.length) return null;
-    const key = `${b}|${chainSig[nSteps()]}|${winKey()}|${list.map(shapeKey).join(';')}`;
+    const key = `${b}|${chainSig[nSteps()]}|${winKey()}|${glideRevWarmKey()}:${glideRevKey()}|${list.map(shapeKey).join(';')}`;
     let c = seedChecks.get(key);
     if (c === undefined) {
       if (seedChecks.size >= SEED_CHECKS_MAX) seedChecks.clear();

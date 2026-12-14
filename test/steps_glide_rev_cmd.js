@@ -558,7 +558,8 @@ const IDLE = '(() => { const p = __cmwSteps().paths, q = __cmwRenderQueued(); re
   await ev(`__cmwSteps({ seedRun: 2 }), 1`);
   const b = info['pressed early x 1.9'] = await held(1.9);
   ok('z + 3 then Γ, the same glide at u = 0.9 after its check ended: still the carried meshes (no change of path inside one glide)', wait(b), b);
-  await ev(`__cmwSteps({ warmInv: true }), 1`);
+  // (the warm-up on again, and its jobs queued: switching it on queues none)
+  await ev(`__cmwSteps({ warmInv: true, prestartInv: 1 }), 1`);
   await park(1);
   const c = info['pressed after x 1.5'] = await at(1.5);
   ok('z + 3 then Γ, pressed again once its check is done: Newton\'s method (a NEWT op)', !!c && c.b === 2 && c.path === 'inverse' && (c.ops || []).includes('NEWT'), c);
