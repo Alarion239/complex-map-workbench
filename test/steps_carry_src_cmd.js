@@ -25,6 +25,10 @@ const SHEET_GAP = 0.5;             // plane units: two neighbours' sources farth
 const BAND = [170, 180, 330, 340]; // x0, y0, x1, y1 (device px of the left pane)
 const ARM_R0 = 5, ARM_R1 = 8, ARM_GAP = 60, TURN_MAX = 30;   // (arms 5 to 8 px: the turn between the curve's 8 px
 // before a pixel and its 8 px after; at 3 to 5 px a smooth curve's own pixel steps read up to 36 deg)
+// the branch points' search (the zeros of H_u'): Newton from a grid of BR_N[0] x BR_N[1] cells over the pane's source
+// window widened by BR_PAD of its size on each side, at most BR_ITERS steps, central differences BR_DIFF (1 + |z|)
+// wide, stopped once a step is under BR_TOL (1 + |z|)
+const BR_N = [40, 30], BR_PAD = 0.125, BR_ITERS = 60, BR_DIFF = 1e-4, BR_TOL = 1e-10;
 const V0 = { cx: -1, cy: 0, s: 22.5 };
 await view(1200, 800, false, false);
 await loadView('steps', 'csrc' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: V0,
@@ -75,17 +79,17 @@ for (const u of US) {
     // NEWT op, which names no branch point to Inverse.singular, so they are found here)
     const C2 = (re, im) => ({ re, im }), sub = (p, q) => C2(p.re - q.re, p.im - q.im), ab = (p) => Math.hypot(p.re, p.im);
     const dH = (z, e) => { const p = Hf(C2(z.re + e, z.im)), m = Hf(C2(z.re - e, z.im)); return p && m ? C2((p.re - m.re) / (2 * e), (p.im - m.im) / (2 * e)) : null; };
-    const bimg = [];
-    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 30; j++) {
-      let z = C2(-24 + 46 * i / 40, -17 + 34 * j / 30), conv = false;
-      for (let it = 0; it < 60 && !conv; it++) {
-        const e = 1e-4 * (1 + ab(z)), f = dH(z, e), fp = dH(C2(z.re + e, z.im), e), fm = dH(C2(z.re - e, z.im), e);
+    const bimg = [], [nx, ny] = ${JSON.stringify(BR_N)}, hw = g.w / 2 / v.s * (1 + 2 * ${BR_PAD}), hh = g.h / 2 / v.s * (1 + 2 * ${BR_PAD});
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+      let z = C2(v.cx - hw + 2 * hw * i / nx, v.cy - hh + 2 * hh * j / ny), conv = false;
+      for (let it = 0; it < ${BR_ITERS} && !conv; it++) {
+        const e = ${BR_DIFF} * (1 + ab(z)), f = dH(z, e), fp = dH(C2(z.re + e, z.im), e), fm = dH(C2(z.re - e, z.im), e);
         if (!f || !fp || !fm) break;
         const f2 = C2((fp.re - fm.re) / (2 * e), (fp.im - fm.im) / (2 * e)), q = f2.re * f2.re + f2.im * f2.im;
         if (!q) break;
         let st = C2((f.re * f2.re + f.im * f2.im) / q, (f.im * f2.re - f.re * f2.im) / q);
         if (ab(st) > 2) st = C2(st.re * 2 / ab(st), st.im * 2 / ab(st));
-        z = sub(z, st); conv = ab(st) < 1e-10 * (1 + ab(z));
+        z = sub(z, st); conv = ab(st) < ${BR_TOL} * (1 + ab(z));
       }
       const w = conv && Hf(z);
       if (w && isFinite(w.re)) bimg.push([((w.re - v.cx) * v.s + g.w / 2) * dpr, ((v.cy - w.im) * v.s + g.h / 2) * dpr]);
@@ -116,7 +120,7 @@ for (const u of US) {
       if (t > ${TURN_MAX}) over++;
       if (t > max) { max = t; at = [x, y]; }
     }
-    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, branch, bimg: bimg.length, over, maxTurn: +max.toFixed(1), at };
+    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, branch, bimg: bimg.length, bpx: [...new Set(bimg.filter(([bx, by]) => bx >= 0 && by >= 0 && bx < W && by < Ht).map(([bx, by]) => bx.toFixed(1) + ',' + by.toFixed(1)))], over, maxTurn: +max.toFixed(1), at };
   })()`, 600000);
   info[tag] = r;
   ok(`${tag}: on the band the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.valBand >= VAL_MIN, r);
