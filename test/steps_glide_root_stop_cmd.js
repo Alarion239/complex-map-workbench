@@ -11,6 +11,8 @@
 //   is a multiple of the members' step at these t, so a run of members has one level in the disc and covers the same
 //   part of a pixel on the region's edge, which the composite takes as their union (ixLayerA), so the two walks, which
 //   reach different numbers of them, draw the same edge (the pixels apart, by the analytic truth's edge band, in info);
+//   (standards-ok: the stop's two rows become one stricter row for every chain, ∛z then sin with the region
+//   included: the union composite draws the same edge)
 // - at each x of the chain's REF_X the frame is the exact picture (held_frames' GI_REF through refOf, its record's key, or
 //   every key 0 where it has none: ∛z then sin's, its whole plane's walk refused; sin is one to one on ∛ of the disc, so
 //   any key orders a pixel's points alike): at each sampled pixel w the roots of H_u(z) = w in the regions, from plane z's
