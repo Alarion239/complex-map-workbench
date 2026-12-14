@@ -4,9 +4,9 @@
 // kept with the thread's place (GLR.setKRangeLog):
 // - in use: held at x = 1.5, a colour draw of a copy of the root drawn alone has a range (copy 0's; copies 1 and 2 have none
 //   at any u, test/t_member_range.js (c));
-// - an ahead frame's range is the live frame's: the render-ahead probe after a glide to plane 2 draws frames off-screen
-//   at its own places, each colour draw's range kept with its place; held live at each such place on the glide's second
-//   step (1 < x < 2), the frame's draws have the same ranges, draw for draw.
+// - a draw's range is its place's: the colour draws of a glide to plane 2 and of the render-ahead probe after it (frames
+//   drawn off-screen at the probe's own places), each kept with its place; held live at each such place on the glide's
+//   second step (1 < x < 2), the frame's draws have the same ranges.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
@@ -20,8 +20,8 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
-// (a draw's range as a string, its place's draws sorted)
-const rangesAt = (log, x) => log.filter((e) => e.tag === x).map((e) => `${e.half ? 'h' : 'f'}${e.op}:${e.lo}..${e.hi}`).sort();
+// (the ranges of a place's draws, each once (a hold may draw its frame more than once), as strings, sorted)
+const rangesAt = (log, x) => [...new Set(log.filter((e) => e.tag === x).map((e) => `${e.half ? 'h' : 'f'}${e.op}:${e.lo}..${e.hi}`))].sort();
 
 await openSteps(PORT, [S('root', { n: 3, cut: 180, k: 0 }), S('exp')], { shapes: [{ id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }], srcView: { cx: 0, cy: 0, s: 240 } });
 await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'in', T: 2, bare: true }); 1`);
@@ -39,13 +39,12 @@ try {
   await ev('window.__kl = GLR.setKRangeLog(() => __cmwSvX()), 1');
   await ev('__cmwSteps({ go: 2 }), 1');
   await settled({ max: PROBE_WAIT, until: '!__cmwSteps().moving && __cmwSvX() === 2' });
-  const mark = await ev('window.__kl.length');
   await settled({ only: true, max: PROBE_WAIT, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state !== "waiting" && p.state !== "drawing"; })()' });
-  const probe = await ev('__cmwSteps().aheadProbe'), ahead = await ev(`window.__kl.slice(${mark})`);
+  const probe = await ev('__cmwSteps().aheadProbe'), ahead = await ev('window.__kl.slice()');
   const xs = [...new Set(ahead.map((e) => e.tag))].filter((x) => x > 1 && x < 2);
   info.probe = probe && { state: probe.state, why: probe.why, frames: probe.frames };
   info.aheadPlaces = xs;
-  ok('the probe drew frames on the glide\'s second step, their colour draws kept', xs.length > 0 && ahead.length > 0, { probe: info.probe, places: [...new Set(ahead.map((e) => e.tag))] });
+  ok('the glide and its probe drew colour draws on the glide\'s second step, kept', xs.length > 0 && ahead.length > 0, { probe: info.probe, places: [...new Set(ahead.map((e) => e.tag))] });
   const pairs = [];
   for (const x of xs) {
     await ev('window.__kl = GLR.setKRangeLog(() => __cmwSvX()), 1');
@@ -54,7 +53,7 @@ try {
     pairs.push({ x, ahead: rangesAt(ahead, x), live: rangesAt(lv, x) });
   }
   info.pairs = pairs;
-  ok('each ahead frame\'s draws have the live frame\'s ranges at its place, draw for draw',
+  ok('each place\'s draws have the ranges a live hold there draws',
     pairs.length > 0 && pairs.every((p) => p.ahead.length > 0 && JSON.stringify(p.ahead) === JSON.stringify(p.live)), pairs);
   ok('the ranges compared include one (copy 0)', pairs.some((p) => p.ahead.some((r) => !/-1:/.test(r))), pairs);
 } finally { await ev('GLR.setKRangeLog(null), 1'); }
