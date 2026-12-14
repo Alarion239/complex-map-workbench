@@ -18,11 +18,12 @@ for (const sc of SCALES) {
   await ev(`__cmwSteps({ T: 0, scope: 'all' }); __cmwSteps({ surf: 'plane' }); 1`);
   const rows = [];
   for (const j of SEEDS) {
-    const r = await ev(`__cmwSvSeed(3, ${j})`, 300000);
+    const r = await ev(`(() => { const t = performance.now(), r = __cmwSvSeed(3, ${j}); r.ms = performance.now() - t; return r; })()`, 300000);
     const tol = r.rs / 4, near = (p, L) => L.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tol);
-    rows.push({ j, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))) });
+    rows.push({ j, ms: r.ms, seed: r.seed.length, tracks: r.tracks.length, missed: r.tracks.filter((p) => !near(p, r.seed)).map((p) => p.map((v) => +v.toFixed(3))) });
   }
-  info[sc.tag] = { rows: rows.filter((r) => r.missed.length) };
+  // (the search's time at each seed step in the page, in ms, the first call cold: info, not a row)
+  info[sc.tag] = { rows: rows.filter((r) => r.missed.length), ms: rows.map((r) => Math.round(r.ms)) };
   ok(`${sc.tag}: the tracks have both poles at every seed step`, rows.every((r) => r.tracks === 2), rows.map((r) => r.tracks));
   ok(`${sc.tag}: the search at each seed step (j ${SEEDS.join(', ')}) has a point within rs / 4 of each pole of the tracks`, rows.every((r) => !r.missed.length), info[sc.tag].rows);
   ok(`${sc.tag}: the search at each seed step has no pole twice: as many points as the tracks have poles`, rows.every((r) => r.seed === r.tracks), rows.map((r) => [r.j, r.seed, r.tracks]));
