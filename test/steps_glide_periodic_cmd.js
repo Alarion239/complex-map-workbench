@@ -29,6 +29,10 @@ const S = (type, params = {}) => ({ type, params, on: true });
 const CHAINS = [['sin then exp', [S('sin'), S('exp')], 12], ['exp then exp', [S('exp'), S('exp')], 7]];
 const KEPT = 'unbounded range outside the innermost family', AT_REST = 'two periodic families: refused at rest';
 const DRAG_PX = 400, DRAG_N = 20;
+// the arrival's wait at plane 2 (REST_MS); refused, plane 2 at rest is drawn carried and the carried glide's last
+// frame fades into it over 25 frames (svHandOver), up to 1.6 s each on lavapipe about 3i: 40 s alone, so REST_FADE_MS
+// leaves a loaded shard three times that (back to REST_MS once the fade's frames are cheap, #3641)
+const REST_MS = 60000, REST_FADE_MS = 120000;
 const settle = async (ms) => { await sleep(ms); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 await view(1200, 800, false, false);
 // (a fresh page of the chain steps, then the steps view Everywhere on the plane, colour on the image)
@@ -80,11 +84,9 @@ for (const [cy, exact] of [[0, true], [3, false]]) {
   }
   const same = recs.every((g) => !!g && g.b === 2 && (exact ? g.path === 'inverse' : g.path === 'mesh' && g.reason === AT_REST));
   ok(`${at}: every frame of the glide ${exact ? 'the inverse pass\'s' : 'the carried meshes\', refused at rest'} (no grant changes within the glide)`, same, recs);
-  // (the arrival: plane 2 at rest takes the same grant as the glide. Refused, plane 2 at rest is drawn carried and the
-  // carried glide's last frame fades into it over 25 frames (svHandOver), up to 1.6 s each on lavapipe about 3i: 40 s
-  // alone, so 120 s leaves a loaded shard three times that)
+  // (the arrival: plane 2 at rest takes the same grant as the glide)
   need(await ev('(__cmwSteps({ park: 2 }), 1)'), 'the park at plane 2');
-  const rest = await settled({ max: exact ? 60000 : 120000, until: "(() => { const r = __cmwSteps().rest; return !__cmwSteps().moving && !!r && r.a === 2; })()" });
+  const rest = await settled({ max: exact ? REST_MS : REST_FADE_MS, until: "(() => { const r = __cmwSteps().rest; return !__cmwSteps().moving && !!r && r.a === 2; })()" });
   const r = info[at + ', plane 2 at rest'] = await ev('__cmwSteps().rest');
   ok(`${at}: plane 2 at rest ${exact ? 'is' : 'is not'} the inverse pass's, as its glide`, rest.ok && !!r && r.a === 2 && (r.path === 'inverse') === exact, { rest, r });
   need(await ev('(__cmwSteps({ park: 0 }), 1)'), 'the park at plane 0');
