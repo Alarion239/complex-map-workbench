@@ -21,7 +21,12 @@ const fresh = async (w, h, lang) => {
   await go(`${U}?ns=${ns}&lang=${lang}`);
   await settled({ max: 30000, until: `typeof __cmwAddStep === 'function' && !!window.Phone && Phone.isOn()` });
 };
-// (the toast stays 5 s: the measure runs once the sheet has made way for it)
+// (a message with a button stays TOAST_MS, then leaves with its exit, TOAST_OUT_MS, whose timers run late when the machine is loaded:
+// the wait for its end has what the page sets, read from the page's source, and TOAST_LATE_MS more, the loaded runs' overrun, 2.1 s, five times over)
+const toastSrc = fs.readFileSync(DIR + '/../../src/app/15-examples-guide.js', 'utf8');
+const TOAST_MS = +/actionLabel \? (\d+) :/.exec(toastSrc)[1], TOAST_OUT_MS = +/TOAST_OUT_MS = (\d+);/.exec(toastSrc)[1], TOAST_LATE_MS = 10000;
+const TOAST_GONE_MS = TOAST_MS + TOAST_OUT_MS + TOAST_LATE_MS;
+// (the measure runs once the sheet has made way for the message)
 const shown = async () => (await settled({ max: 3000, panes: false, until: `!!document.querySelector('#toastHost .toast')` })).ok;
 const madeWay = (k) => settled({ max: 3000, panes: false, until: `(() => { const sh = document.querySelector('.ph-sheet[data-k="${k}"]'), t = document.querySelector('#toastHost .toast'); return !sh || !t || sh.getBoundingClientRect().bottom <= t.getBoundingClientRect().top + 1; })()` });
 // (portrait: the message sits at the sheet's bottom edge, over its list: placed once its bottom is the sheet's)
@@ -95,7 +100,7 @@ for (const lang of ['en', 'ru', 'it']) for (const [w, h] of [[360, 640], [390, 8
     await ev(`(() => { const sb = document.querySelector('.ph-sheet[data-k="more"] .ph-link').closest('.ph-sb'); sb.scrollTop = sb.scrollHeight; return 1; })()`);
     const end = await measureMore();
     ok(`${tag}: at the end of its list no control is under the message`, !!end && end.under.length === 0, end && { under: end.under });
-    await settled({ max: 8000, panes: false, until: `!document.querySelector('#toastHost .toast')` });
+    await settled({ max: TOAST_GONE_MS, panes: false, until: `!document.querySelector('#toastHost .toast')` });
     ok(`${tag}: the list's inset goes with the message`, await ev(`getComputedStyle(document.querySelector('.ph-sheet[data-k="more"] .ph-link').closest('.ph-sb')).paddingBottom === ${JSON.stringify(LIST_BASE_PAD)}`), null);
   } else ok(`${tag}: the toast covers none of its controls`, m.under.length === 0, { under: m.under, sheet: m.sheet, toast: m.toast });
   ok(`${tag}: the toast is inside the window`, m.win, { toast: m.toast });
