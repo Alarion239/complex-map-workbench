@@ -1501,8 +1501,9 @@ const Inverse = (() => {
   //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default.
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
   //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
-  //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
-  //  (1 - alpha cv / U) over the covering candidates the buffer did not keep (opts.alpha, default 1).
+  //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the transmittance of the
+  //  covering candidates the buffer did not keep (InvPatterns.restAcc: 1 - alpha cv / U each, a run of one set as its
+  //  union; opts.alpha, default 1).
   function enumerate(plan, prep, w, pix, opts = {}) {
     const ops = plan.ops;
     const B = opts.B || B_DEFAULT, Kt = Math.max(1, opts.K || 1), K = Math.min(Kt, B), full = opts.full || 0, keep = opts.leaves !== false;
@@ -1512,7 +1513,7 @@ const Inverse = (() => {
     const paths = !!opts.paths;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
-    let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
+    let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, nFull = 0;
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
@@ -1520,7 +1521,7 @@ const Inverse = (() => {
     // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
     // stops at the B-th key)
     const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
-    const rest = (cv) => { restT *= 1 - alphaR * Math.min(1, cv / Math.max(U, 1e-6)); };
+    const restA = InvPatterns.restAcc(alphaR), rest = (e) => restA.add(e.cv, e.g, U);
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
     const admit = (e) => {
@@ -1532,9 +1533,9 @@ const Inverse = (() => {
       }
       // (past the admission limit only a candidate within the tie band above the K-th smallest kept key, which may still be
       // among the first K by Inverse.order, and only while the buffer has room)
-      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= keepBand(kth, tw))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e.cv); return; }
+      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= keepBand(kth, tw))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e); return; }
       ent.splice(pos, 0, e);
-      if (ent.length > B) rest(ent.pop().cv);
+      if (ent.length > B) rest(ent.pop());
     };
     const leaf = (Lf) => {
       visited++;
@@ -1582,7 +1583,7 @@ const Inverse = (() => {
       if (lf.cov) {
         nCov++;
         if (cv > U) U = cv;
-        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp });
+        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp, g: InvPatterns.setDir(cv, z, lgi, sh) });
       }
       for (const lp of loops) { if (lp.up) lp.cU = lf.cov ? lp.cU + 1 : 0; else lp.cD = lf.cov ? lp.cD + 1 : 0; }
       return lf;
@@ -1788,7 +1789,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
+    const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U) };
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
     if (ops.some((o) => o.kind === 'REPT')) out.rept = Object.assign({ verdict: reptVerdict(nCov, rst) }, rst);
@@ -1947,7 +1948,7 @@ const Inverse = (() => {
         const par0 = cols.length ? (cols[0].mo === 0 ? cols[0].par : -1) : -1;
         for (let q = 0; q < ent.length; q++) {
           if (T < 1 / 255) break;
-          const a = L.alpha * ent[q].cv / r.U, c = cols[q].col, o = ent[q].lf.own;
+          const a = InvPatterns.layerA(ent, q, L.alpha, ent[q].cv / r.U), c = cols[q].col, o = ent[q].lf.own;
           if (q > 0 && cols[q].mo === 0 && ent[q].cv >= 1 && par0 >= 0 && cols[q].par !== par0 && T > 0.5) dis[k] = 1;
           cr += T * a * o * c[0]; cg += T * a * o * c[1]; cb += T * a * o * c[2]; A += T * a * o;
           T *= 1 - a;
@@ -2062,17 +2063,17 @@ const Inverse = (() => {
     // Möbius arc from the identity to 1/w
     if (one && one.kind === 'ROOTPOW' && !nat && id === 'powa' && b.twoPhase && b.twoPhase()) {
       const { s, theta, k } = one.p, e = CX.neg(s), pw = (z) => CX.pow(z, e, theta, k);
-      if (t < 0.5) { const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)); return { ok: true, ops: [opRootPow(sv, theta, k, (z) => CX.pow(z, sv, theta, k))] }; }
+      if (t <= 0.5) { const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)); return { ok: true, ops: [opRootPow(sv, theta, k, (z) => CX.pow(z, sv, theta, k))] }; }
       const path = CX.mobPath([ZERO, ONE, ONE, ZERO]);
       if (!path) return { ok: false, reason: 'no Möbius path' };
       return { ok: true, ops: [opRootPow(e, theta, k, pw), mobOf(path(2 * t - 1))] };
     }
-    // z^n, n < 0 (pown's hom): z^{1+2(|n|-1)t} for t < 1/2 (powHom about 0, principal), then the elliptic Möbius
+    // z^n, n < 0 (pown's hom): z^{1+2(|n|-1)t} for t <= 1/2 (powHom about 0, principal), then the elliptic Möbius
     // path from the identity to 1/w at 2t - 1, after z^|n|: closed forms, each preimage by its own branch, exact and
     // with no Newton's method
     if (one && one.kind === 'IPOW' && !nat && one.p.n < 0) {
       const an = -one.p.n;
-      if (t < 0.5) {
+      if (t <= 0.5) {
         const sv = C(1 + 2 * (an - 1) * t, 0);
         return { ok: true, ops: [opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0))] };
       }
