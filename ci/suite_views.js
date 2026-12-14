@@ -325,6 +325,7 @@ const VIEWS = {
   'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_glide_sector_band_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),

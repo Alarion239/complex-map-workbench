@@ -13,7 +13,7 @@
     bare: false, strip: 1, preGrids: true, fix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), as a glide's frames in motion draw them
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
-    glideSheets: 0, polarKept: 1,  // (a test hook's) glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
+    glideSheets: 0, sheetsMax: 0, polarKept: 1,  // (a test hook's) sheetsMax above 0: SV_GLIDE_SHEETS_MAX's place (svGlideSheets' cap); glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
     glideSat: 1,     // (a test hook's) 0: a glide frame with the other sheets' copies draws them in painter's order, not front to back (colour())
     restPaint: 1, restPre: 0,   // (a test hook's) restPaint 0: a glide frame leaves out the arrival plane's picture under its carried colour; restPre 1: a frame at rest with no inverse plan takes pre-mapped meshes and the plain ring too (smNeed, svRingFor), 2: the plain ring alone
     plotsKeep: 1,    // (a test hook's) 0: a glide frame draws the plots under its carried colour itself, never from the kept layer (svPlotsUnder)
@@ -1096,12 +1096,14 @@
   // drawInverse's arguments (without the view) for one shape's inverse path p. alphaOf(shape): the opacity of its fill; edgeOf(shape): {width, alpha, ...} draws its boundary alone (GLR.drawInverse's edge);
   // a shape of a later plane drawn as a fill is grown by pullGrow (half the band's width plus half a pixel), so the colour
   // reaches as far as the band's outer edge. secAll, read when the pass draws (a getter: a globe's arguments are made before its frame's
-  // copies): the whole plane's colour in a frame that draws every copy of a root's sectors, svSecAll; else each copy of a
-  // root's sector covers alone (drawInverse's st.secAll). svSecAll is the current frame's answer (svCopySheets sets it
-  // as the frame computes its copies): a warm draw outside a frame reads the last frame's, harmlessly (a uniform alone)
+  // copies): the whole plane's colour in a frame that draws every copy of a root's sectors, svSecAll, and a shape's band
+  // and tint, drawn once, in a frame that draws any copies, svSecCopies (unshared: a frame of some copies but not all
+  // draws other sectors' bands too, #3606); else each copy of a root's sector covers alone (drawInverse's st.secAll).
+  // svSecAll and svSecCopies are the current frame's answers (svCopySheets sets them as the frame computes its copies):
+  // a warm draw outside a frame reads the last frame's, harmlessly (a uniform alone)
   const svInvArg = (pane, p, shape, carry, alphaOf, edgeOf, glide) => {
     return { map: p.m, plan: p.plan, prep: p.prep, inv: p.inv, shape, dpr: pane.dpr, look: svCarryLook(alphaOf ? alphaOf(shape) : 1, shape, glide, carry.T),
-      carry, edge: edgeOf ? edgeOf(shape) : null, grow: shapeStage(shape) && !edgeOf ? pullGrow(shape, pane.dpr) : 0, half: false, motion: false, coldOk: true, whole: offRender, get secAll() { return shape === SV_ALL && svSecAll; } };
+      carry, edge: edgeOf ? edgeOf(shape) : null, grow: shapeStage(shape) && !edgeOf ? pullGrow(shape, pane.dpr) : 0, half: false, motion: false, coldOk: true, whole: offRender, get secAll() { return shape === SV_ALL ? svSecAll : !!edgeOf && svSecCopies; } };
   };
   // At rest on plane a that is not coloured (past the colour plane T, or before it with a d/dz step between): exactly,
   // by the tiling's inverse pass (GLR.drawInverse, its carried colour variant): at each pixel w of plane a, the shapes'
@@ -1850,7 +1852,7 @@
     // (a combo whose values match the chain's or a kept copy's is not kept; the GPU chain is built for the kept ones)
     const seen = [valsOf(S.steps, built)], list = [];
     for (const offs of combos) {
-      if (list.length >= SV_GLIDE_SHEETS_MAX - 1) break;
+      if (list.length >= (SV.sheetsMax || SV_GLIDE_SHEETS_MAX) - 1) break;
       const v = variant(offs, `sheet${list.length + 1}`, false), vals = valsOf(v.steps, v.built);
       if (seen.some((w) => sheetValsSame(w, vals))) continue;
       seen.push(vals);
