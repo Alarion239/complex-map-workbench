@@ -22,7 +22,7 @@
 // - motion: after a glide to plane 1 and back (the page's first, unmeasured), with the deeper job held and running, a
 //   glide to plane 1 cancels it before its first frame, and the deeper mesh never publishes after the glide starts; the
 //   glide's first frame comes within FIRST_SLACK of the control's (the same glide from plane 2 once the deeper mesh has
-//   published, so no job runs), the median of TRIALS glides each;
+//   published, so no job runs), the median of TRIALS glides each; no job is left that no slot wants;
 // - the GPU: on this scene and on exp, Möbius, square, sin (steps_carry_exact's, plane 4), at dpr 1 and 2, the
 //   deeper mesh is on the GPU and three settled frames upload no pre-mapped mesh (GLR.createPreMesh counted);
 // - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
@@ -219,9 +219,12 @@ await view(1200, 800, false, false);
     await settled({ max: MESH_WAIT, until: ARRIVED });
   }
   const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
-  info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control };
+  // (the jobs no slot wants: a first mesh asked for on the first still frame after a glide, whose deeper mesh is drawn)
+  const orphans = await ev('(() => { const q = __cmwSphere(), w = new Set(q.want.map(([, k]) => k)); return q.jobs.filter((j) => !w.has(j.key)).map((j) => [j.slot, j.slices]); })()');
+  info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control, orphans };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
+  ok('no SphereMesh job is left that no slot wants (glides back to plane 2, its deeper mesh drawn)', orphans.length === 0, info.motion);
   ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
 }
 

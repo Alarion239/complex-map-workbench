@@ -985,12 +985,13 @@
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
-    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js)
-    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf);
+    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise, and once published it is
+    // drawn by its key xk whether or not the frame keys one: 02-sm-deep.js)
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf), xk = smDeepOf(ck);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
-      if ((e.ck === ck || (dk && e.ck === dk)) && smValid(e, v) && (!best || e.ck === dk)) best = e;
+      if ((e.ck === ck || (xk && e.ck === xk)) && smValid(e, v) && (!best || e.ck === xk)) best = e;
       if (fk && !fine && e.ck === fk && smValid(e, v)) fine = e;
       if (!old || (e.ck === ck) > (old.ck === ck) || ((e.ck === ck) === (old.ck === ck) && e.t > old.t)) old = e;
     }
@@ -999,7 +1000,7 @@
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
-      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (w && !making) { if (j && (j.ck === e.ck || smDeepCovers(e, j))) smCancel(j); sm.want.delete(slot); }
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
