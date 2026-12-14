@@ -132,11 +132,18 @@ void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout 
 }
 #define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
 // uIxKOp, uIxK: a copy drawn alone's member range of the sector's family in its colour pass (drawInverse's, from
-// Inverse.secRange: op uIxKOp, members uIxK.x to uIxK.y), outside which no member has a share of a pixel of the draw;
-// the family's walk ends there (invWalkerSrc). uIxKOp -1: none
-uniform int uIxKOp; uniform vec2 uIxK;
+// InvPatterns.secRange: op uIxKOp, members uIxK.x to uIxK.y), outside which no member has a share of a pixel of the
+// draw. uIxKOp -1: none
+uniform int uIxKOp;
+uniform vec2 uIxK;
+// IX_K_END: the walk of op j's family (invWalkerSrc's outermost family loop, member t of the budget nmax, its cursors up
+// and dn, each side still running aU and aD, their counts of covering members cU and cD) ends once every side still
+// running is past the range: the members left cover nothing, so the full walk would reset each side's count on its next
+// member, which each side reaches with two members of the budget left, and end with no tail; it ends there with both
+// counts 0
+#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
-  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n';
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)

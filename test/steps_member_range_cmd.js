@@ -7,6 +7,7 @@
 // - a draw's range is its place's: the colour draws of a glide to plane 2 and of the render-ahead probe after it (frames
 //   drawn off-screen at the probe's own places), each kept with its place; held live at each such place on the glide's
 //   second step (1 < x < 2), the frame's draws have the same ranges.
+// The page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
