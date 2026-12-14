@@ -23,8 +23,8 @@
 //   most the page's cap of them (16 at x1, 8 at x4, none on the fold's page), each within PAST_PX px past the band: the
 //   polar ring interpolates the key across its log-polar cells, which moves the order boundary by a fraction of a pixel.
 //   At x1/4 the row reads the pixels whose front point the polar ring alone draws (outside the box the whole plane's mesh
-//   keeps, __cmwSvRing().kept); the others, where the glide's twentieths' fix-ups leave the boundary off, info counts
-//   (twentieths). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
+//   keeps, __cmwSvRing().kept); the others, where the glide's twentieths' fix-ups leave the boundary off (#3645), info
+//   counts (twentieths). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
 //   interpolated source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info
 //   lists (holes) and this row leaves out;
 // - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the
@@ -279,6 +279,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   const tag = `x${zoom}${bites.fold ? ' fold' : ''}`, r = info[tag] = Object.assign({ rec }, k);
   ok(`${tag}: control: the frame is the carried meshes' at x ${X}; the twin finds ${NROOTS} points at every pixel and the check no more; at least ${MIN_CROSS} places where the front point changes`, rec.path === 'mesh' && Math.abs(rec.x - X) < 0.002 && k.short === 0 && k.extra === 0 && (bites.fold || k.cross >= MIN_CROSS), r);
   const cap = bites.cap || 0, n = bites.ringOnly ? k.on.ring : k.on.wrong, past = bites.ringOnly ? k.on.ringPast : k.on.past;
+  // (the twentieths' residual outside the ring's share, #3645: info, not this row's)
   if (bites.ringOnly) r.twentieths = k.on.wrong - k.on.ring;
   ok(`${tag}: every pixel read${bites.ringOnly ? ' in the polar ring\'s share' : ''} shows the twin's front point, or either front point within the key's band, but for at most ${cap}, each within ${PAST_PX} px past the band`, n <= cap && (n === 0 || past <= PAST_PX), r);
   if (!bites.fold) ok(`${tag}: the boundary is smooth: within ${RAG_PX} px of a quadratic over ${2 * RAG_HALF + 1} px along it, at every place`, k.on.ragN > 0 && k.on.rag <= RAG_PX, r);
