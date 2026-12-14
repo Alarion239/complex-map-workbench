@@ -150,7 +150,7 @@
   // and centre in quarter panes, the budget and the guard, for the spec's key. Within one key the scale moves by at
   // most half an octave from the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x
   // as much
-  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 22, BEND_TOTAL = 8;
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 23, BEND_TOTAL = 8;
   let bendBudget = BEND_BUDGET, bendGuard = true;
   // (an evaluation's cost by step kind, in units of about 0.025 us: llvmpipe's CPU (Chromium) takes 0.017 to 0.048 us a
   // counted unit on the gallery's special functions, series and recurrences and example 15's 227 operations;

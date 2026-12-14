@@ -501,7 +501,7 @@ const RegionLines = (host) => {
     // offset as a parabola's stray, and walked as they come up. bendSplit splits the segment of largest stray of all of
     // a curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
     // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). The curve's budget is
-    // caps.bend.maxCost; near a singular point (bySing: the sampler found one by it) twice its first pass where that is
+    // caps.bend.maxCost; near a singular point (bySing, or a short segment, hasShort) twice its first pass where it is
     // more, at most caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass
     // within it stays as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the
     // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape's pool, caps.bend.maxTotal, or
@@ -516,6 +516,15 @@ const RegionLines = (host) => {
     // (GLR.drawLines' jump test, LINE_VS: a piece is not drawn where its midpoint's image is off its chord's by more
     // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
     const GPU_JUMP = 0.3, GPU_JUMP_PX = 0.75;
+    // (a curve with a segment shorter than 1/NEAR_SHORT of its polylines' median segment, one its sampler shortened
+    // where the image stretches (by a pole, a branch point, a log's zero just off the curve), is near a singular point)
+    const NEAR_SHORT = 3;
+    const hasShort = (chains) => {
+      const hs = chains.flatMap(({ nodes }) => nodes.slice(1)
+        .map((e, i) => Math.hypot(e.z.re - nodes[i].z.re, e.z.im - nodes[i].z.im)));
+      const med = hs.slice().sort((x, y) => x - y)[hs.length >> 1];
+      return med > 0 && hs.some((h) => h < med / NEAR_SHORT);
+    };
     function* bendSplit(chains, Fs, caps, tally, bySing) {
       const bd = caps.bend, M = bd.M, P = BEND_Q.length + 1, K = P * M, pc = caps.pc || NOPACE, QUAD_PX = BEND_PX * M * M / 4;
       const inView = (v, w) => w.re >= v.x0 && w.re <= v.x1 && w.im >= v.y0 && w.im <= v.y1;
@@ -749,7 +758,8 @@ const RegionLines = (host) => {
           for (let i = 0; i < q.length; i += 2) nodes.push({ s: c && q.ss ? q.ss[i / 2] : 0, z: C(q[i], q[i + 1]) });
           return { nodes, at: c && q.ss ? at : lerp };
         };
-        return bend ? yield* bendSplit(qs.map(chain), Fs, bp, tally, bySing) : emit(qs.map(chain));
+        const cs = qs.map(chain);
+        return bend ? yield* bendSplit(cs, Fs, bp, tally, bySing || hasShort(cs)) : emit(cs);
       };
       for (const c of curves) {
         if (!c) continue;
@@ -777,7 +787,7 @@ const RegionLines = (host) => {
     }
     const bendPolys = (polys, F, caps) => drain(bendPolysGen(polys, F, caps));
     return { refine, refineGen, bendPolys, bendPolysGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP,
-      GPU_JUMP_PX };
+      GPU_JUMP_PX, hasShort };
   })();
 
   function defaultsFor(kind, z0, z1) {
