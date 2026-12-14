@@ -14,7 +14,8 @@
 //                                               coverage yet, to go on after a run stopped) with coverage on
 //   node ci/suite_reach.js derive [--out FILE] [--unrun A_cmd.js,...]   the map, from prep's bundle and the coverage of
 //                                               every views suite but those named (suites that cannot run on this
-//                                               machine, listed in the map as unrun)
+//                                               machine, listed in the map as unrun); at prep's commit, whose views
+//                                               suites and page it reads (run refuses a page built since prep)
 //   node ci/suite_reach.js check [FILE]                        the map's files and suites exist, its head is an ancestor
 // The map (ci/suite_reach.json): { head, renderer, cap, suites (the views suites), unrun (those with no coverage: they
 // reach no file here), files: { "src/app/x.js": [suite files] | "broad" | "load" } }, its keys sorted. Rebuilt once a wave, as a pull request.
@@ -161,7 +162,7 @@ function problems(m, root = ROOT) {
   return out;
 }
 
-const WORK = path.join(ROOT, '.ci', 'suite_reach'), COV = path.join(WORK, 'coverage'), MAPPED = path.join(WORK, 'bundle-test.js');
+const WORK = path.join(ROOT, '.ci', 'suite_reach'), COV = path.join(WORK, 'coverage'), MAPPED = path.join(WORK, 'bundle-test.js'), PAGE = path.join(WORK, 'test.html');
 // (the suites' daemons answer the page's CDN files from vendor/, test/cdp_kit/vendor.js: the map needs no network, and a
 // suite that waits on MathJax or the PDF library finishes where the CDN is unreachable)
 const COV_ENV = { CMW_COVERAGE: COV, CMW_VENDOR: '1' };
@@ -174,6 +175,8 @@ function prep() {
   sh(PY, ['build.py']);
   sh(process.execPath, ['tools/bundle.mjs', '--mode', 'test', '--out', MAPPED, '--map', MAPPED + '.map']);
   if (fs.readFileSync(MAPPED, 'utf8') !== fs.readFileSync(path.join(ROOT, 'dist', 'bundle-test.js'), 'utf8')) throw new Error('the mapped bundle differs from the page\'s');
+  // (the page the suites load, kept beside the bundle: derive reads the bundle's place in it after later builds)
+  fs.copyFileSync(path.join(ROOT, 'dist', 'test.html'), PAGE);
   fs.writeFileSync(path.join(WORK, 'head'), execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim());
   const { onlyOf } = require('./browser_shards');
   sh(process.execPath, ['ci/browser.js', '--no-build', '--include-excluded', '--only', onlyOf([LOAD])], COV_ENV);
@@ -185,6 +188,7 @@ function runSuites(only, missing) {
   const done = new Set(fs.readdirSync(COV).map((f) => f.replace(/(#[^.]*)?\.json$/, '') + '.js'));
   const suites = viewsSuites().filter((s) => (!only || new RegExp(only).test(s)) && (!missing || !done.has(s)));
   if (!suites.length) { console.log('every views suite has its coverage'); return; }
+  if (!fs.existsSync(PAGE) || !fs.readFileSync(PAGE).equals(fs.readFileSync(path.join(ROOT, 'dist', 'test.html')))) throw new Error('dist/test.html is not the page prep built (a build since?): run prep');
   const r = spawnSync(process.execPath, ['ci/browser.js', '--no-build', '--only', onlyOf(suites)], { cwd: ROOT, env: Object.assign({}, process.env, COV_ENV), encoding: 'utf8', maxBuffer: 1 << 28 });
   const log = (r.stdout || '') + (r.stderr || '');
   fs.appendFileSync(path.join(WORK, 'browser.log'), log);
@@ -225,12 +229,12 @@ function derive(out, unrun = []) {
   console.log(`${path.relative(ROOT, out)}: ${Object.keys(m.files).length} files from ${suites.length - unrun.length} of ${suites.length} suites, ${n('load')} load, ${n('broad')} broad`);
 }
 
-// the page's script that holds the bundle -> { offset (the bundle's in it), length (the script's) }
+// prep's page's script that holds the bundle -> { offset (the bundle's in it), length (the script's) }
 function bundleOffset(bundle) {
-  const html = fs.readFileSync(path.join(ROOT, 'dist', 'test.html'), 'utf8'), re = /<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/g;
+  const html = fs.readFileSync(PAGE, 'utf8'), re = /<script(?![^>]*type="application\/json")[^>]*>([\s\S]*?)<\/script>/g;
   let m;
   while ((m = re.exec(html))) { const offset = m[1].indexOf(bundle); if (offset >= 0) return { offset, length: m[1].length }; }
-  throw new Error('the bundle is not in dist/test.html');
+  throw new Error(`the bundle is not in ${path.relative(ROOT, PAGE)}`);
 }
 
 // the map's entry for a file -> its suites (a list), 'broad', 'load', or null (no entry; no map)

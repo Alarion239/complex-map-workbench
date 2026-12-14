@@ -510,8 +510,8 @@ async function coverageTaken(keep) {
         out = await fn(...Object.values(HW));
         if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
-      await added.end();
       if (COVERAGE) await coverageTaken(f !== '0.js');
+      await added.end();
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
       writeWhole(path.join(Q, f.replace('.js', '.out')), JSON.stringify(out, null, 1));
