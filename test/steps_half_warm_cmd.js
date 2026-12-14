@@ -10,8 +10,7 @@
 //   behind the Play gate): the glide arrives on w₁; no half pipeline is asked for from the page's start to the rest on w₁;
 //   no main-thread task over LONG_MS starts while the glide moves towards w₁ (PerformanceObserver's long tasks; this is
 //   the row a cold shader cache tests: MESA_SHADER_CACHE_DIR of an empty directory on Mesa, where the base's half build was
-//   a 4.9-5.2 s task there); no half pipeline is built in a frame of the glide (each GLR.warmInverse call that built one,
-//   GLR.inverseHalfCold read before and after it, with the glide's state);
+//   a 4.9-5.2 s task there);
 // - z², then + 1, a disc on plane z and a disc on plane w₁ (its region pulled back in the glide from w₁ to z, a band with
 //   coarse draws), at rest on w₁:
 //   - ready (__cmwSteps().ready, read as the hook reads it): every program's half pipelines dropped and asked for again
@@ -38,7 +37,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 // the longest main-thread task a glide may hold: a backstop above the cold stall of #3623 in the glide's first moving frames
 // (1.2-2.2 s on lavapipe with a cold driver cache) and below the half build this suite is about (4.9-7.2 s there); back to
-// 1000 once #3623 is accepted. The row that does not depend on the machine's speed is the one on GLR.warmInverse below
+// 1000 once #3623 is accepted. The row that does not depend on the machine's speed is the staged band's: no GLR.warmInverse
+// call while its glide moves (each call recorded with whether it built a half pipeline, GLR.inverseHalfCold before and after)
 const LONG_MS = 3000;
 await view(1200, 800, false, false);
 const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvFixed()`;
@@ -94,8 +94,6 @@ await settled({ max: READY_MS, until: rested(1) });
 const op = info.op = await ev(`({ stage: __cmwSteps().stage, asked: __hw.asked, long: __hw.long.slice(), noLong: __hw.noLong || null })`);
 ok('the press made before ready arrives on w₁', op.stage === 1, op.stage);
 ok('no half pipeline is asked for (its glides draw no band)', op.asked === 0, op.asked);
-const opWarm = info['opacity built'] = await ev('__hw.warm.filter((w) => w.half && w.built)');
-ok('no half pipeline is built while the glide moves (a GLR.warmInverse(true) call that built one, in a frame of the glide)', opWarm.every((w) => !w.anim), opWarm);
 ok(`no main-thread task over ${LONG_MS} ms starts while the glide moves`, !op.noLong && op.long.every((l) => !l.moving || l.ms <= LONG_MS), op.long);
 await linkingRow('opacity');
 
@@ -115,16 +113,16 @@ await settled({ max: READY_MS, until: rested(1) });
 const built = info.built = await ev(`({ warm: __hw.warm.slice() })`);
 ok('ready again, built by a warm-up at rest', built.warm.some((w) => w.half && !w.anim), built);
 // a glide that starts before they are built
-const glide = async (i) => {
-  await ev(`(() => { Object.assign(__hw, { askedMoving: 0, to: ${i}, mark: __hw.warm.length }); window.__cd0 = GLR.inverseCoarseDraws; __cmwSteps({ go: ${i} }); return 1; })()`);
+const glide = async (i, pre = '') => {
+  await ev(`(() => { ${pre} Object.assign(__hw, { askedMoving: 0, to: ${i}, mark: __hw.warm.length }); window.__cd0 = GLR.inverseCoarseDraws; __cmwSteps({ go: ${i} }); return 1; })()`);
   await settled({ max: 60000, until: `__cmwSteps().stage === ${i} && !__cmwSteps().moving && __cmwSvFixed()` });
   return ev(`({ warm: __hw.warm.slice(__hw.mark), asked: __hw.askedMoving, coarse: GLR.inverseCoarseDraws - __cd0 })`);
 };
 // (from an empty idle queue: a job still queued at rest, a layer job's band asking for them, would build them at rest before
-// the glide's first moving frame; ready does not wait for the layer jobs, __cmwSteps().invWarm does)
+// the glide's first moving frame; ready does not wait for the layer jobs, __cmwSteps().invWarm does. Dropped in the press's
+// own task, so that nothing runs between the two)
 await settled({ max: READY_MS, until: `${rested(1)} && __cmwSteps().invWarm` });
-await ev(`GLR.coarseCold(); 1`);
-const g1 = info.g1 = await glide(0);
+const g1 = info.g1 = await glide(0, 'GLR.coarseCold();');
 ok('control: the glide asked for half pipelines while it moved', g1.asked > 0, g1);
 ok('no GLR.warmInverse call while the glide moves', g1.warm.every((w) => !w.anim), g1.warm);
 ok('it makes no coarse draw (its band drawn whole in its place)', g1.coarse === 0, g1.coarse);
