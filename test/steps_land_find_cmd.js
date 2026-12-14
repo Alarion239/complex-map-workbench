@@ -9,17 +9,24 @@
 //   search finds 5 of the 10;
 // - a map with twelve poles about one circle, 5^11 / (z^12 - 5^12), at x1 (the poles' mutual distance 2.6, the grid's cell 1);
 // - a map with seven poles, none of them alike: 300000 over a product of seven different factors z - p, p at 3, -4, 5i, -6i, 6 + 4i,
-//   -6 - 3i and 5 - 5i.
+//   -6 - 3i and 5 - 5i;
+// - a pole that comes in as the glide moves: 1 / z glided from plane 0, the carry's map has its pole at -i cot(pi x / 2) for the glide's
+//   place x (0 < x < 1), which comes up from below the carried box and into it. Frames held mid-glide (held_frames' hold: the
+//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound in force) from x = ENTER_X0 in steps of ENTER_DX: a patch is drawn about the pole
+//   within ENTER_FRAMES frames of its coming within a patch's reach of the box (the grown box of __cmwLandPoles' cells), and on the
+//   first frame of it, when it is still outside the box itself (without svPolesAll's box the patch waits for the pole to be in it).
 // Rows, each scene: every one of its poles in the box src is found, within 0.01 (1 + |p|); what the box alone finds is found as
 // well (no pole is lost); every pole found is a pole of the scene (none is made up: within 0.01 (1 + |p|) of one of them);
-// and the search takes at most MS_MAX ms (it runs once per carry, not per frame).
+// and the search takes at most MS_MAX ms (measured 0.8, 2.3 and 7.1 ms on the three scenes, llvmpipe; it runs on each
+// frame of a glide).
 // The first row's control: before (the box alone) finds fewer of the first scene's poles than found does.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const MS_MAX = 100, TOL = 0.01;
+const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60;
 await view(1440, 900, false, false);
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= TOL * (1 + Math.hypot(b[0], b[1]));
 const park = async (at, x, scale) => {
@@ -57,4 +64,43 @@ await scene('ring', Array.from({ length: 12 }, (_, k) => [5 * Math.cos(k * Math.
   [{ type: 'custom', params: { expr: '\\frac{48828125}{z^{12}-244140625}' }, on: true }], 1, 0, 1);
 await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5]],
   [{ type: 'custom', params: { expr: '\\frac{300000}{(z-3)(z+4)(z-5i)(z+6i)(z-6-4i)(z+6+3i)(z-5+5i)}' }, on: true }], 1, 0, 1);
+// the pole that comes in (1 / z from plane 0): its place -i cot(pi x / 2); the grown box is the carried box and the patch's reach (8 cells of the mesh).
+// Frames held mid-glide (hold: a glide's own frames, the extra search stopping after 2 ms) from x = ENTER_X0 in steps of ENTER_DX
+await page('enter', [{ type: 'custom', params: { expr: '\\frac{1}{z}' }, on: true }]);
+await park(0, 0, 1);
+const frames = [];
+let last = null;
+for (let k = 0; k <= ENTER_STEPS; k++) {
+  const x = ENTER_X0 + k * ENTER_DX;
+  await hold(x);
+  const c = await evJson(`JSON.stringify((({ patches, polar, src, cells }) => ({ patches, polar: (polar || []).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))`);
+  const pole = [0, -1 / Math.tan(Math.PI * x / 2)], reach = 8 * Math.max(c.src.x1 - c.src.x0, c.src.y1 - c.src.y0) / (c.cells - 1);
+  frames.push({ x, pole, has: c.polar.some((p) => near(p, pole)), inBox: pole[1] >= c.src.y0, inReach: pole[1] >= c.src.y0 - reach });
+  last = c;
+}
+info.enter = frames;
+const arrive = frames.findIndex((f) => f.inReach), tail = frames.slice(arrive + ENTER_FRAMES - 1), read = frames.map((f) => [f.x, f.inReach, f.inBox, f.has]);
+ok('enter: the held frames begin with the pole out of reach and have it come in', arrive > 0 && frames.some((f) => f.inBox), read);
+ok(`enter: a patch about the pole within ${ENTER_FRAMES} frames of its coming within reach, and on every frame after`, arrive > 0 && tail.length > 0 && tail.every((f) => f.has), read);
+ok('enter: the patch is there on the first frame the pole is within reach, outside the carried box itself', arrive > 0 && !frames[arrive].inBox && frames[arrive].has, frames[arrive]);
+// the cap: the pole at the first frame it is in reach (x = ENTER_X0 + arrive ENTER_DX), at the far edge of the box, 7.65 of svPolesAll's grid cells
+// (16 over the grown box) from its centre: the starts nearest it are among the last of the order, nearest the centre first. A frame's extra search
+// capped at LAND_STARTS starts of the 225 does not reach them from the centre each time; frames that take up where the last stopped do, within
+// ENTER_FRAMES of them (the calls below are such frames: from = the last call's next), and a call from the centre again (no rotation) never does
+await ev(`__svScrubUp(), 1`); await settled({ max: 60000 });
+await hold(ENTER_X0 + arrive * ENTER_DX);
+const cap = { turned: [], fixed: [] };
+for (const [tag, turn] of [['turned', true], ['fixed', false]]) {
+  let from = 0;
+  for (let k = 0; k < ENTER_FRAMES + 1; k++) {
+    const r = await evJson(`JSON.stringify(__cmwLandPoles(1e9, ${LAND_STARTS}, ${from}))`);
+    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next });
+    if (turn) from = r.found.next;
+  }
+}
+info.cap = cap;
+ok(`cap: the search cut short at ${LAND_STARTS} starts is not whole, and from the centre does not find the far pole`, !cap.turned[0].whole && !cap.turned[0].found && cap.fixed.every((f) => !f.whole), cap);
+ok(`cap: the far pole is found within ${ENTER_FRAMES} frames that take up where the last stopped`, cap.turned.slice(0, ENTER_FRAMES).some((f) => f.found), cap);
+ok('cap: and not by frames that start from the centre each time (the control)', cap.fixed.every((f) => !f.found), cap);
+await ev('window.__svScrubUp(), 1');
 return { pass: fails.length === 0, fails, info };
