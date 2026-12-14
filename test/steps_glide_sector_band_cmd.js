@@ -30,7 +30,7 @@
 //   between, at the side) and before #3565 (2033 px past the side);
 // - a frame that draws some copies of the colour but not all, ∛z then sin Everywhere T 2 at x 1.5 with the copies' cap at
 //   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint, drawn once, stand for each copy's unshared (the frame's
-//   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but PART_MAX of the pixels either
+//   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but a share PART_MAX (a fraction) of the pixels either
 //   marks, and at least PART_MIN pixels more than the principal copy's alone (glideSheets 1). Red with the principal
 //   copy's share (the other copies' members' bands left out);
 // - the fill, ∛z then sin Inside T 2 at x 1.5 drawn bare (the regions' colour from plane 2, drawn by the edge pass): no
