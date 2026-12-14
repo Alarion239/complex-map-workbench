@@ -1902,6 +1902,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
+    // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)
+    staticWanted: () => [...staticWanted],
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

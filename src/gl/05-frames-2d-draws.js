@@ -34,8 +34,9 @@
         if (api.onLost) api.onLost();
       });
       canvas.addEventListener('webglcontextrestored', () => {
-        // every GPU object is gone: forget them and let the app rebuild its meshes
-        progs.clear(); tplCache.clear();
+        // every GPU object is gone: forget them and let the app rebuild its meshes; the static programs the prestarts asked
+        // for are forgotten with them, so the gauge counts those asked for again on this context (staticWanted)
+        progs.clear(); tplCache.clear(); staticWanted.clear();
         sphereGeo = emptyVAO = markVAO = markBuf = lutTex = palTex = tfObj = scratch = nodeTex = nodeKey = standInTex = standInKey = ptsTex = rtFbo = null;
         holeT = null;   // (sphereHoles' target)
         peel = null; peelOn = 0; peelSeen = 0; peelQ = null; landPeel = null; invTex = halfTex = halfFbo = null; invTexKey = ''; halfW = halfH = 0; layers.clear(); invUpWarm = false; invFailed.clear(); tqPending.length = 0; tqActive = null; tqChecked = false; tqExt = null;
