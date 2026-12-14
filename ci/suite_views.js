@@ -497,6 +497,7 @@ const VIEWS = {
   'example_cauchy_cmd.js': steps({ pin: true }),
   'steps_foot_note_order_cmd.js': steps({ pin: true }),
   'steps_menu_guard_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
+  'steps_menu_focus_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
   'example_params_cmd.js': steps({ pin: true }),
   'example_try_events_cmd.js': steps({ pin: true }),
   'example_try_repeat_cmd.js': steps({ pin: true }),
