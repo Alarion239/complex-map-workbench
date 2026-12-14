@@ -15,6 +15,8 @@
 //     (sin's), a region that is not the whole plane (a disc's complement, a half-plane: no sector plan), and the ranges
 //     ∛z then exp's copy 0 has at every u;
 // (d) the members it saves: the walks of the grid's pixels, with the range against without it, for the copy that has one.
+// (a) and (b) are also checked at every pixel of a block about exp's asymptotic value v = -1, a fraction of a pixel off
+// a pixel centre.
 // Run: node test/t_member_range.js   (exit code 1 on any failure)
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -126,6 +128,31 @@ for (const [nr, k, fn, v] of [[3, 0, 'exp', C(-1, 0)], [4, 1, 'sin', C(1, 0)]]) 
   const P = Inverse.prepare(plan, { win: pn.win, shape: WHOLE, sing: Inverse.keySing(plan, pn.win) });
   check(`(c) z^(1/${nr}) copy ${k} then ${fn}: a pixel centre on v = ${v.re}: no range`, Inverse.secRange(plan, P, g) === null, Inverse.secRange(plan, P, g));
   check(`(c) z^(1/${nr}) copy ${k} then ${fn}: the same pane half a pixel off it: a range`, !!Inverse.secRange(plan, P, Object.assign({}, g, { cx: g.cx + 0.5 / S0 })));
+}
+// (a) and (b) near exp's asymptotic value v = -1, where the range's slices of rho are thinnest: ∛z's copy 0 then exp at
+// u 0.5, the pane moved so that the w of v = -1 lies a fraction of a pixel off pixel (W/2, H/2)'s centre, and every pixel
+// of the block of 2 * NEAR + 1 pixels each way about it
+const NEAR = 12;
+{
+  const plan = glide([St('root', { n: 3, cut: 180, k: 0 }), St('exp')], 0.5);
+  const last = plan.ops[plan.ops.length - 1], wv = CX.add(CX.mul(last.p.a, C(-1, 0)), last.p.b);
+  for (const off of [0.5, 0.25, 0.1, 0.01]) {
+    const g = { cx: wv.re + (off - 0.5) / S0, cy: wv.im - 0.5 / S0, sx: 1 / S0, sy: 1 / S0, nx: W, ny: H };
+    const win = { x0: g.cx - W / 2 / S0, x1: g.cx + W / 2 / S0, y0: g.cy - H / 2 / S0, y1: g.cy + H / 2 / S0 };
+    const P = Inverse.prepare(plan, { win, shape: WHOLE, sing: Inverse.keySing(plan, win) });
+    const kr = Inverse.secRange(plan, P, g), tag = `∛z copy 0 then exp, v = -1 ${off} px off a pixel centre`;
+    if (!check(`${tag}: a range`, !!kr && kr.lo <= kr.hi, kr)) continue;
+    let out = 0, firstOut = null, diff = 0, firstDiff = null;
+    for (let j = H / 2 - NEAR; j <= H / 2 + NEAR; j++) for (let i = W / 2 - NEAR; i <= W / 2 + NEAR; i++) {
+      const w = C(g.cx + (i + 0.5 - W / 2) / S0, g.cy + (j + 0.5 - H / 2) / S0);
+      const tr = Inverse.enumerate(plan, P, w, 1 / S0, colour({ full: TRUTH, ends: false }));
+      for (const l of tr.leaves) if (l.cv > 0 && (mOf(l) < kr.lo || mOf(l) > kr.hi)) { out++; if (!firstOut) firstOut = { i, j, m: mOf(l), cv: l.cv }; }
+      const a = Inverse.enumerate(plan, P, w, 1 / S0, colour()), b = Inverse.enumerate(plan, P, w, 1 / S0, colour({ kRange: kr }));
+      if (sig(a) !== sig(b) || JSON.stringify(endOf(a)) !== JSON.stringify(endOf(b))) { diff++; if (!firstDiff) firstDiff = { i, j, a: endOf(a), b: endOf(b) }; }
+    }
+    check(`${tag}: (a) truth mode's covering members within the range ${kr.lo}..${kr.hi}, every pixel of the block`, out === 0, firstOut);
+    check(`${tag}: (b) the walk with the range is the walk without it, every pixel of the block`, diff === 0, firstDiff);
+  }
 }
 
 console.log(`t_member_range: ${n - bad} passed, ${bad} failed (members saved over the grids, without the range -> with it: ${Object.entries(saved).filter(([, v]) => v[0]).map(([k, v]) => `${k} ${v[0]} -> ${v[1]}`).join(', ')}; budget-spent pixels ${JSON.stringify(exhausted)})`);
