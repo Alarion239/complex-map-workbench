@@ -90,7 +90,7 @@
     updateToolHint();
     // the left readout's idle hint names the tool on a globe and on the landscape (panels.md 3, 9.1)
     if (!probe && !hov.w && (lGlobe() || lLand())) { const lr = $('leftReadout'); if (lr && !lr.classList.contains('copied')) lr.innerHTML = idleLeft(); }
-    // an editable globe's graticule is the snap net of the tool (P3b): it is redrawn
+    // an editable globe's graticule is the snap net of the tool: it is redrawn
     requestRender('OL', 'OR', globeEdit('L') ? 'L' : null, globeEdit('R') ? 'R' : null);
   }
   // the tool's cursors (the hint line under the tools is gone, item 3: descriptions are the tools' tooltips)
@@ -591,7 +591,7 @@
       let tex;
       try { tex = isTarget(s) ? shapeTexOf(s) : shapeTexOwn(s); } catch (e) { tex = '\\text{?}'; }
       if (s.complement) tex = $t('\\text{not }%{tex}', { tex });
-      // a target is a set in Y, written in Y's variable (P13: w, or w_k with step k focused), so the row states what
+      // a target is a set in Y, written in Y's variable (w, or w_k with step k focused), so the row states what
       // X shades (the stored target is unchanged)
       // (a shape of a plane of the chain is in that plane's variable already: shapeTexOwn)
       if (isTarget(s)) { const yv = yAtF() ? 'w' : `w_{${rightStage()}}`; tex = tex.replace(Z_VAR, `$1${yv}`); }
@@ -1049,6 +1049,6 @@
     $('snapBtn').addEventListener('click', () => { setOpt('snap', !S.snap); syncSnapUnit(); save(); sndToggleCue(S.snap); });
     // on phones the More sheet of tools closes once a tool is picked
     $('tools').addEventListener('click', (e) => { const tg = /** @type {HTMLElement} */ (e.target); const tm = $('toolMore'); if (tm && tm.open && tg.closest('.tool')) tm.open = false; });
-    // Clear in the Shapes heading removes both groups (P15); each row menu clears its own group
+    // Clear in the Shapes heading removes both groups; each row menu clears its own group
     $('clearShapes').addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); clearGroup(true, true); });
   }

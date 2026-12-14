@@ -2,6 +2,7 @@
 // in the tip; a screen-reader user is told, politely, when its state has held for a moment; busy, up to date and failed
 // differ in shape, not only in hue, and a busy LED keeps 3:1 against the bar at the pulse's lowest opacity, light and
 // dark. The steps view shows X's LED, the left one; a phone shows none, and its pane's states are said all the same.
+// A read of the jobs' busy state (__cmwJobsBusy, the glide tools' settle) says it and leaves the LED as it is.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -41,9 +42,16 @@ const states = async (leg, sides) => {
   await busy(true);
   await settled({ max: 4000, only: true, until: `document.querySelector('#leftLed').classList.contains('busy')` });
   for (const [, id] of sides) L[id].busy = await led(id);
+  // (a read of the jobs' busy state, as tools/glide_perf.js's settle polls it: it says what runs and sets nothing, the
+  // LED staying busy)
+  const readBusy = () => ev(`(() => { const r = typeof __cmwJobsBusy === 'function' ? __cmwJobsBusy() : null; return { r, busy: document.querySelector('#leftLed').classList.contains('busy') }; })()`);
+  const rb = await readBusy();
+  ok(`${leg}: a read of the jobs' busy state (__cmwJobsBusy) says busy and leaves the LED busy`, rb.r === true && rb.busy, rb);
   // up to date again
   await busy(false);
   await settled({ max: 4000, only: true, until: `document.querySelector('#leftLed').classList.contains('ok')` });
+  const rq = await readBusy();
+  ok(`${leg}: with no job running, the read says so`, rq.r === false && !rq.busy, rq);
   return L;
 };
 const announced = async (leg, tipOf) => {

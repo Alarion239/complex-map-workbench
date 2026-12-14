@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 // The piece counter: how many pieces the preimage of a target disc |w − c| < r has, and their holes, read from the
-// roots alone (the Stack's card, "3 preimages · 2 pieces · one covers the disc twice"; #1978, #1981).
+// roots alone (the Stack's card, "3 preimages · 2 pieces · one covers the disc twice"; #1978).
 //
 // The d roots of F(z) = c + r e^{iθ} are followed once round the rim, θ from 0 to 2π (Inverse.pointPre at each step,
 // each root matched to its own continuation). They come back permuted; each cycle of the permutation, its roots' paths

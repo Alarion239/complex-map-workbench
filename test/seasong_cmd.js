@@ -35,16 +35,12 @@ const rclick = async (x, y) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'right', buttons: 0, clickCount: 1 });
   await settle(250);
 };
-// a long press: the finger stays down until the page's ring is full (its 450 ms timer runs late on a slow page, and a
-// release before it fires is a tap), then lifts; the menu the release opens is waited for
-const HOLD_MAX_MS = 30000;
-const RING_FULL = `!!document.querySelector('.pm-ring.full')`;
-const MENU_OPEN = `!!document.querySelector('#popHost .pop.menu.pm')`;
+// a long press (test/lib/long_press_kit.js): the finger stays down until the page's ring is full (its 450 ms timer runs late on a
+// slow page, and a release before it fires is a tap), then lifts; the menu the release opens is waited for
+const lp = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'long_press_kit.js'), 'utf8'))({ send, settled, sleep });
 const hold = async (x, y) => {
-  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
-  await settled({ until: RING_FULL, only: true, max: HOLD_MAX_MS });
-  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await settled({ until: MENU_OPEN, only: true, max: HOLD_MAX_MS });
+  const r = await lp.longPress(x, y, { opens: true });
+  ok('phone: the long press on the circle filled its ring and opened its menu', r.ring && r.end, r);
   await settle(300);
 };
 const touch = async (x, y) => { await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await settle(300); };

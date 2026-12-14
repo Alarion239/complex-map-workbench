@@ -41,7 +41,7 @@
     if (coarseState.blend) gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(vpX, vpY, w, h);
-    if (scOn) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...prevSc); }
+    if (scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...prevSc); }
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
   }

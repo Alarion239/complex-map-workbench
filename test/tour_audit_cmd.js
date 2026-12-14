@@ -4,8 +4,7 @@
 // the panes' too); no lead, task, result or caption is cut (scrollHeight <= clientHeight + 1, scrollWidth <= clientWidth
 // + 1); the title ends in an ellipsis only with the full title as its name; buttons at least 44 px on touch (32 with a
 // mouse), 8 px apart; text contrast at least 4.5:1 in both themes, Next's label included; the lit patch holds
-// the anchor (90 %); no app layer is left open by the tour (a phone's sheet the step opens aside). The old callout
-// audit (place(), the docked callout, the mini bar) went with the callout. With AUDIT_SHOTS, every step is shot at 390
+// the anchor (90 %); no app layer is left open by the tour (a phone's sheet the step opens aside). With AUDIT_SHOTS, every step is shot at 390
 // and 1440 (touch and mouse), light and dark, English and Russian, into AUDIT_SHOTS (a folder).
 // The engine-independent passes, ported to the strip (test/tour_audit_spot.js holds
 // their probe): spotlight-exact (each lit element's visible border box, its corner radius included, matches a drawn

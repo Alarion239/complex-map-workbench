@@ -95,7 +95,8 @@ const CX = (() => {
     return exp(mul(w, log(a, theta, k)));
   }
   // z^n for an integer n by binary exponentiation. Plain arithmetic (not n & 1, n >> 1), so an n beyond int32
-  // is never truncated; callers keep |n| <= 4096, where this is bit-identical to the GPU's cx_ipow32.
+  // is never truncated; callers keep |n| <= 4096, where this is bit-identical to the GPU's cx_ipow32 for a value within
+  // float32's normal range (the GPU's below 1e-37 or above 3e38 is cx_keeparg's clamp of its argument).
   function ipow(a, n) {
     if (n === 0) return C(1, 0);
     let neg_ = n < 0; n = Math.abs(n);

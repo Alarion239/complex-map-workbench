@@ -106,6 +106,25 @@ node ci/impact.js --files src/tour.js,README.md    # ... for a hypothetical chan
 node ci/gate.js --tier                             # all of it, here (ci/gate.js: The gate on this machine)
 ```
 
+**A train's floor and the report before a wave's gate (#3557).**
+- **The floor:** a train's check runs every browser suite its diff reaches, as a floor beneath the suites picked for
+  it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the
+  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
+  `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
+  every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
+- **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
+  large to take whole. The plan lists them (`browser suites` in `--print`, `suites=` in `--github`), and `ci/gate.js`
+  and `--run` run them in one `ci/browser.js --only` step. The maths rows (`src/{cx,…,glsl}.js`) name four sentinel
+  glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
+  pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
+  reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
+- **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
+  train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
+  records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
+  suites written without `_cmd.js`, as `test/fixtures/train_records.txt` shows. A suite no record lists counts as not
+  run since the base. A change's reach is its plan without `--suites`' same-build check, so a comment-only change
+  still counts.
+
 ## What runs
 
 | job | what |
@@ -421,7 +440,7 @@ npm ci && node tools/inspect.js --base origin/claude/funny-darwin-l5uis3 --head 
 `node ci/standards.js --ref REV` (the Plan job runs it against the paired gates' reference) reads the lines a change
 adds to `src/`, `ci/`, `test/` and `tools/` (generated files excluded) and reports what CONTRIBUTING.md's Code rules
 let a script see: history words and version, wave or changelog labels in a comment (`history`), plan labels such as an
-item of an issue (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
+item of an issue or a plan's phase, `(P3b)` or `phase P13`, outside `test/` (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
 (`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped). The words `was`, `now` and
 `no longer` count only beside a verb of change, so a comment that describes the code as it is stays clean. It reports in the job summary and as warning annotations on the lines; with
 `--block`, as the Plan job runs it, it exits 1 when it finds anything, so a finding fails the Gate. A version inside a path or a file name
@@ -463,13 +482,21 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
   `gamma` and `zeta`), with the glide's clock fixed (`__cmwSteps({ clock: 50 })`: the same frames at
   the same places on any machine), render-ahead held live, the colour layer at full resolution and the background jobs
   held during the measured glides. `tools/glide_kit.js`'s `WORK` counts each frame on the move: WebGL draws, vertices,
-  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, and per GPU-layer pass
-  (`GLR.*`) its calls and the draws inside it.
+  the pixels the draws' viewports cover, draws that cover the whole drawing buffer, uniform calls, the synchronous calls
+  to the GPU process (`getParameter` reads, `gp`: the names Chrome answers in the page, `PAGE_SIDE_PARAMS`, and the
+  timer poll's `GPU_DISJOINT_EXT`, read as often as timing results arrive, are not counted; `getError` calls, `err`;
+  `checkFramebufferStatus` calls, `fbs`), and per GPU-layer pass (`GLR.*`) its calls and the draws inside it.
+  `isEnabled` is answered in the page for every cap, so it is counted by `tools/glide_perf.js`, not gated. Which names
+  and caps are page-side was measured on Chrome 153 (#3301, #3323): when the CI Chrome's major version changes, measure
+  them again (the timing tables are in those PRs).
 - **What fails:** any rise above the renderer's entry, with no tolerance: the frames per run (either way), the median
-  and mean draws, the full-buffer draws, vertices, pixels, uniforms, and each drawing pass's calls and draws. While
-  the clock is fixed, the scratch evaluations' sweep is held (#2799), so these counts repeat exactly from run to run;
-  the means are kept to 4 decimals, so one count more in a glide shows. A pass the entry lacks is a rise from 0, and a
-  pass that makes no draw (a CPU step) is reported, not gated. A renderer with no entry fails, and so does one whose name could not be read.
+  and mean draws, the full-buffer draws, vertices, pixels, uniforms, the GPU-process calls (an entry without `gp`, `err`
+  or `fbs` has 0), and each drawing pass's calls and draws. While the clock is fixed, the scratch evaluations' sweep
+  is held (#2799), so these counts repeat exactly from run to run; the means are kept to 4 decimals, so one count more
+  in a glide shows. A pass the entry lacks is a rise from 0, and a pass that makes no draw (a CPU step) is reported,
+  not gated. A renderer with no entry fails, and so does one whose name could not be read.
+- **Where it runs:** in the gate on this machine (`ci/gate.js`, step `glide`), on the build, wherever lavapipe is
+  installed, and so in a wave's gate. No job on GitHub runs it: tests run on our own machines (#2379).
 - **Run it** with the layout shards' lavapipe environment (Layout invariants, above), after `python3 build.py`:
 
   ```sh
@@ -509,7 +536,7 @@ worse (reference → this change, with the rule it broke), what improved, and th
 
 ## Perf shards and their parts
 
-The perf suite's units (`node test/regress/perf/run.js --list`; each opens the steps view and stands where it measures through `__cmwSteps`, `ci/steps_scenes.js`) are cut into shards (`ci/perf_shards.js`, each one CI job; every unit is in exactly one). The larger shards (`steps`, `pointer`, `phone`, `views`, `interaction`) also have named **parts**, a scene or a map each, whose units split their shard's exactly (the plan job's check fails when a unit is in no part or in two): `steps-first`, `steps-default`, `steps-zeta`, `steps-king`, `steps-globe`, `steps-land`, `steps-cold`, `steps-long`; `pointer-hover`, `pointer-drag`; `phone-open`, `phone-motion`; `views-phase`, `views-landscape`, `views-sphere`; `interaction-mesh`, `interaction-hover`. A part is only a unit regex: rows, kinds, limits and tolerances live in `run.js` and `compare_perf.py`, so no row is dropped and no threshold moves.
+The perf suite's units (`node test/regress/perf/run.js --list`; each opens the steps view and stands where it measures through `__cmwSteps`, `ci/steps_scenes.js`) are cut into shards (`ci/perf_shards.js`, each one CI job; every unit is in exactly one). The larger shards (`steps`, `pointer`, `phone`, `views`, `interaction`) also have named **parts**, a scene or a map each, whose units split their shard's exactly (the plan job's check fails when a unit is in no part or in two): `steps-first`, `steps-default`, `steps-zeta`, `steps-king`, `steps-globe`, `steps-land`, `steps-cold`, `steps-long`; `pointer-hover`, `pointer-drag`; `phone-open`, `phone-motion`; `views-phase`, `views-landscape`, `views-sphere`; `interaction-mesh`, `interaction-hover`. A part is only a unit regex: rows, kinds, limits and tolerances live in `run.js` (and the unit modules beside it) and `compare_perf.py`, so no row is dropped and no threshold moves.
 
 - **On GitHub's machines** (the Gate) every shard is one job, as before the parts; a by-hand run's *shards* input also takes part ids.
 - **On the GPU gate** (`gpu-gate.yml`, `--leaves`) the `steps` shard stands for its eight parts, one job each (its *leaves*): a run is about 3 minutes for `steps-first`, 4 for `steps-default` and `steps-zeta`, 5–6 for `steps-king` (`steps-globe`, about 2 on lavapipe, `steps-land`, `steps-cold` and `steps-long` are not timed yet; each unit's limit is 15 minutes), plus about a minute a job for the build and the quiet wait. The *shards* input takes shard ids, part ids and two groups: `all` (or nothing) is every shard (the wave sweep), `classic` the shards that are not split; `steps` is its eight parts. A part named beside its own whole shard is covered by it; an unknown id fails the plan. The loaded-Mac guard runs once per job, and a unit's reference and current runs are in the same job.
@@ -537,14 +564,15 @@ node ci/gate.js --tier                  # what this branch's change can affect, 
 node ci/gate.js --print                 # the steps and their commands, nothing run
 node ci/gate.js --ref <sha> --perf      # another reference; also the paired perf shards (--perf-args "--reps 3")
 node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards, shards, unit, build, browser:<shard>,
-                                        #   glsl:<page>, glsl:lavapipe-chain, quality, perf:<shard>)
+                                        #   glsl:<page>, glsl:lavapipe-chain, glide, quality, perf:<shard>)
 ```
 
 - **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
   perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
   each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in
   one run), and perf only with `--perf` (speed is gated on the GPU machines). The smoke shard's GLSL chain that crashed
-  Mesa 25's lavapipe runs where lavapipe is installed (Linux).
+  Mesa 25's lavapipe runs where lavapipe is installed (Linux), and so does the glide-work ratchet (`glide`: [The
+  glide-work ratchet](#the-glide-work-ratchet-2785), measured on the build and checked; its baseline is lavapipe's).
 - **The GLSL tier** (`--glsl core|deep|all`): every chain on macOS, as the Gate's macOS jobs; the core tier elsewhere,
   as its Windows and Linux jobs on a pull request; on Windows the whole gate runs the deep tier.
 - **The result:** every step runs (`--bail` stops at the first failure); the table of steps, pass or fail and minutes,
@@ -595,7 +623,7 @@ node ci/snapshots.js && node ci/unit.js                                         
 npm run -s typecheck                                                                     # runs tools/join_src.js, then tsc
 ```
 
-- **The browser suites pick their renderer themselves** (`test/cdp_kit/renderer.js`): lavapipe through ANGLE's Vulkan back end, as the browser jobs, when the machine has it (the Vulkan ICD `lvp_icd.json` and its library: the package `mesa-vulkan-drivers`), with `GALLIUM_OVERRIDE_CPU_CAPS=avx` and CI's Vulkan flags; else SwiftShader, with a warning line. The first line of `ci/browser.js`'s output says which one drew (`renderer: …; drawn by: …`). The Vulkan loader is pointed at the lavapipe ICD found (`VK_ICD_FILENAMES`, unless you set it), because the package also ships the GPU drivers' ICDs and a machine with a GPU would draw on that. If Chrome has no WebGL2 through lavapipe here (the colour keys hidden and every picture blank), the run goes on with SwiftShader and says so. `CMW_ANGLE=swiftshader`, as above, opts out. A red on SwiftShader that CI does not show (`steps_chain`, `steps_strip_layout`: #2025) is checked with lavapipe first. The GLSL, Quality and Perf runs keep SwiftShader on Linux, as their CI jobs do. A bare `npx tsc` needs `node tools/join_src.js` first; `npm run typecheck` does both.
+- **The browser suites pick their renderer themselves** (`test/cdp_kit/renderer.js`): lavapipe through ANGLE's Vulkan back end, as the browser jobs, when the machine has it (the Vulkan ICD `lvp_icd.json` and its library: the package `mesa-vulkan-drivers`, or, where the package is not installed, a container's own lavapipe in `/opt/lavapipe`, whose Vulkan 1.4.335 has no layout or glide baseline entry), with `GALLIUM_OVERRIDE_CPU_CAPS=avx` and CI's Vulkan flags; else SwiftShader, with a warning line. The first line of `ci/browser.js`'s output says which one drew (`renderer: …; drawn by: …`). The Vulkan loader is pointed at the lavapipe ICD found (`VK_ICD_FILENAMES`, unless you set it), because the package also ships the GPU drivers' ICDs and a machine with a GPU would draw on that. If Chrome has no WebGL2 through lavapipe here (the colour keys hidden and every picture blank), the run goes on with SwiftShader and says so. `CMW_ANGLE=swiftshader`, as above, opts out. `CMW_ANGLE=vulkan` set on its own is completed to lavapipe's setup (the Vulkan flags, the cap and the ICD pin the caller left out; CI's browser jobs pass all but the pin, which their loader does not need, and get nothing added), since by itself it drew with SwiftShader, or with no WebGL2 where lavapipe is only in `/opt/lavapipe`. A container's Chrome wrapper reads `CHROMIUM_WEBGL_RENDERER` (and `_FIRST`) and, set to `swiftshader-llvm-fast`, moves the Vulkan loader to its SwiftShader whatever is pinned: when the kit chooses lavapipe, Chrome gets such a variable empty, so the kit's pin and flags hold (CI never sets it). A warning line names a `VK_DRIVER_FILES` that is not lavapipe's, and, when lavapipe was chosen but another renderer drew, such a variable if it is set. `ci/browser.js --expect-renderer llvmpipe` stops a run before any suite when another renderer answers. A red on SwiftShader that CI does not show (`steps_chain`, `steps_strip_layout`: #2025) is checked with lavapipe first. The GLSL, Quality and Perf runs keep SwiftShader on Linux, as their CI jobs do. A bare `npx tsc` needs `node tools/join_src.js` first; `npm run typecheck` does both.
 - **A shallow clone** lacks the old commits that `ci/snapshots.js` restores. It fetches them, and the six tests that read the snapshots fail with a line saying what is missing (never skip).
 - **Keep your own scripts' output out of the repository:** screenshots and measurements go to a scratch folder (a script run from the repository's root once left a `shots/` folder in it).
 - **The lint ratchet** is the same as in CI: `npx eslint -f json . > es.json; npm run -s typecheck > tsc.txt; node ci/lint_ratchet.js check es.json tsc.txt`.
@@ -641,7 +669,7 @@ Settings (environment variables):
 
 | variable | meaning |
 |---|---|
-| `CMW_ANGLE` | Chrome's ANGLE back end: `metal` (macOS default), `d3d11` (Windows default), `vulkan` with Mesa's lavapipe (`mesa-vulkan-drivers`) for the browser suites on Linux when it is installed, else `swiftshader` (CPU rendering, with a warning); the browser jobs use `vulkan` with lavapipe. `CMW_ANGLE=swiftshader` opts out of lavapipe (`test/cdp_kit/renderer.js`) |
+| `CMW_ANGLE` | Chrome's ANGLE back end: `metal` (macOS default), `d3d11` (Windows default), `vulkan` with Mesa's lavapipe (`mesa-vulkan-drivers`) for the browser suites on Linux when it is installed, else `swiftshader` (CPU rendering, with a warning); the browser jobs use `vulkan` with lavapipe. `CMW_ANGLE=swiftshader` opts out of lavapipe; `CMW_ANGLE=vulkan` alone is completed to lavapipe's flags, cap and ICD pin (`test/cdp_kit/renderer.js`) |
 | `CMW_CHROME_ARGS` | extra Chrome flags, space-separated (CI on Linux: `--no-sandbox`; the browser jobs add `--enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface`) |
 | `CMW_DPR` | the device pixel ratio the browser daemon's `view()` emulates (default 1; `steps_glide_look_cmd.js` runs at 1 and at 2, ci/browser_suites.js) |
 | `CHROME_BIN` / `CHROME` | Chrome's path for the perf / quality runners, when it is not in the usual place |
@@ -659,7 +687,8 @@ Settings (environment variables):
 | `ci/lavapipe.sh` | Mesa's Vulkan drivers for the browser jobs, with the Actions cache of their package files and a fallback mirror (Browser suites); `test/t_lavapipe.js` tests it |
 | `ci/standards.js` | the standards check on a change's added lines (Standards check); `test/t_standards.js` tests it |
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
-| `ci/impact.js` | the tier and the jobs a change can affect (CI tiers); `test/t_impact.js` tests it |
+| `ci/impact.js` | the tier and the jobs a change can affect (CI tiers), and a train's floor of suites (`--suites`); `test/t_impact.js` tests it |
+| `ci/reach_report.js` | before a wave's gate: the suites no train ran after a change in their reach, from the trains' records (CI tiers, #3557); `test/t_reach_report.js` tests it |
 | `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |
@@ -676,6 +705,7 @@ Settings (environment variables):
 | `ci/reference.js` | builds the reference app in a worktree under `.ci/` |
 | `ci/equiv.js` | is the app the reference's? (#20 phase 4: the ES-module bundle against the concatenation) The page outside the app script and i18n.js at its head byte for byte; in one Chrome (the test page in the steps view, its scenes from `ci/steps_scenes.js`, as `ci/glprof.js`'s walks), every shader source, the audio worklet's source, each scene's picture (pixel for pixel, `--limit`, 0.01 % by default), exceptions and the globals; the published page runs scenes of its own (the default, two examples, sound on) and keeps every global it set on window. `node ci/equiv.js --ref <commit>` |
 | `ci/gpu_probe.js` | the renderer; `--require-hardware` on our GPU machines; `--fallback` on GitHub's |
+| `test/lib/software_gl.js` | the one list of software GL renderers (llvmpipe, lavapipe, softpipe, SwiftShader, WARP, the Microsoft Basic Render Driver), tested on renderer and vendor: `ci/browser.js`, `ci/gpu_probe.js` and `test/lib/gpu_probe.js`'s `rendererSource` take it from there (`test/t_software_gl.js`) |
 | `ci/lib.js` | a static server, the job summary, running commands |
 | `test/lib/layout.js`, `test/lib/layout_matrix.js` | the layout checks and their matrix (#470): `test/layout_invariants_cmd.js` and `tools/inspect.js` |
 | `ci/glide_ratchet.js`, `ci/glide_baseline.json`, `tools/glide_kit.js` | the glide-work ratchet: a steps-view glide frame's draws, pixels and passes per scene, at a fixed clock, only go down (#2785); `test/t_glide_ratchet.js` tests it |

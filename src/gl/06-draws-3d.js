@@ -255,8 +255,9 @@
   const carryReady = (map) => !!(carryHProg(map) && carryNrmProg() && program('landCarry', map));
   // (polar [x, y, r0, r1]: a patch about a pole (CARRY_Z), into the textures of o, else the box's grid into o when
   // given (another sheet's copy, landCopies), else into landC); jump: the jump rule its normals' pass flags edges by
-  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP)
-  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump) {
+  // (LAND_CARRY_NRM_VS: the frame's, or CARRY_NO_JUMP); part: the passes run, 1 the heights', 2 the normals' (a copy's piece
+  // the cull leaves out has its heights alone, 06-carry-cull.js), 3 both
+  function carryHeights(st, N, mode, H, mu, aspect, polar, o, jump, part = 3) {
     const c = st.carry, b = st.box, sb = c.src || b;
     const P1 = carryHProg(c.map), P2 = carryNrmProg();
     if (!o && (!landC || landC.N !== N)) {
@@ -265,14 +266,16 @@
     }
     const out = o || landC;
     if (o && out.N !== N) { if (out.tex1) { for (const t of [out.tex1, out.tex2]) gl.deleteTexture(t); rfFree(out); freeScratch(out); } Object.assign(out, { N, tex1: floatTex(), tex2: floatTex() }); }
-    use(P1, c.map);
-    u1i(P1, 'uN', N);
-    u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
-    polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
-    heightUniforms(P1, mode, mu, H);
-    const h1 = c.hT == null ? c.T : c.hT;
-    u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', h1);
-    carryGridPass(P1, out.tex1, N);
+    if (part & 1) {
+      use(P1, c.map);
+      u1i(P1, 'uN', N);
+      u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
+      heightUniforms(P1, mode, mu, H);
+      u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', c.hT == null ? c.T : c.hT);
+      carryGridPass(P1, out.tex1, N);
+    }
+    if (!(part & 2)) return out;
     use(P2);
     u1i(P2, 'uN', N);
     u4f(P2, 'uBox', b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -571,7 +574,7 @@
     frameRefining = true;
     return false;
   }
-  // (P0: the heights' program; the passes' program is of its chain version and map mode)
+  // (P0 is the heights' program; the passes' program is of its chain version and map mode)
   function sheetRF(rf, P0) {
     const ch = P0.ch, mm = { mode: P0.mode };
     if (!rf.full && !(rf.Ls && rf.Ls.drawnOnce)) { rfPoll(); return null; }
@@ -899,7 +902,13 @@
     // at these points a side, [inner, outer], for a reference frame (test/steps_land_chord_cmd.js); noJump: no jump rule
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
-    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd) }
+    // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); cull: the
+    // copies' cull, 'read' or 'off' in place of 'flag' (06-carry-cull.js); copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for
+    // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0
+    // for their full grid over COPY_FAINT_ALPHA; copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing
+    // the channels of id k % 7 + 1 (bit 0 red, 1 green, 2 blue) where it is the nearest copy, so that a frame shows which
+    // copy covers each pixel and none of their colour (steps_land_copy_coarse_cmd) }
     Object.assign(dbg, api._lw || {});
     // TEST-HOOK
     // (the carry's far ring k's points a side: CARRY_FAR_N, or its own (polar p's fifth entry: svLandCoverRing); a test's
@@ -996,15 +1005,16 @@
     // from below the plate (the camera under it) it is drawn last, as a light veil, so the underside stays visible.
     const below = eye[2] < floorZ;
     const floorPass = (alpha) => {
-      // (the stand-in's frame draws the plate with F's print from the stand-in's grid (floorS) until floor, which prints the chain's map, has linked)
-      const Fp = program('floor', st.map) || (hd && hd.standIn && !hd.carried ? program('floorS') : null);
+      // (the stand-in's frame draws the plate (floorS) until floor, which prints the chain's map, has linked: F's print from the
+      // stand-in's grid; the carried stand-in's grid holds places, not F, so its plate has the paper and the shading, no print)
+      const Fl = program('floor', st.map), Fp = Fl || (hd && hd.standIn ? program('floorS') : null);
       if (!Fp) return;
       use(Fp, st.map);
       common(Fp);
       u2f(Fp, 'uExt', ext[0], ext[1]);
       u3(Fp, 'uFloorCol', C.floor); u3(Fp, 'uMinor', C.minor); u3(Fp, 'uMed', C.medium); u3(Fp, 'uMajor', C.major);
       u3(Fp, 'uShadow', C.shadow); u1f(Fp, 'uShadowA', C.shadowA);
-      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false ? 0 : 1);
+      u1f(Fp, 'uPrint', material === 2 || st.floorPrint === false || (!Fl && hd.carried) ? 0 : 1);
       u1f(Fp, 'uPlateA', alpha);
       // (the shadow's cut, where the mask is over the floor's own block)
       const fm = st.mask && st.mask.cut && st.mask.box.x0 === box.x0 && st.mask.box.x1 === box.x1 && st.mask.box.y0 === box.y0 && st.mask.box.y1 === box.y1 ? st.mask : null;
@@ -1036,6 +1046,9 @@
     const cpBox = st.carry && hs ? carryPlaces(st, hs.N, null, 0, { sp, tileC: hs.tileC }) : CP_NONE, carried = cpBox !== CP_NONE;
     // (the copies' heights, once a frame: the relief's layers draw the copies once each)
     const copyH = [];
+    // (the copies' pieces past the block, culled once a frame before the first copy draws: cullFrame)
+    let copyCull = false;
+    landCull.mode = dbg.cull || 'flag';
     // the whole relief (the carried surface and its copies, or the sheets or the principal surface, their patches and
     // the refinement), drawn once, or once per pass of landLayers at opacity below 1: one function, so that every pass
     // draws the same surface
@@ -1050,6 +1063,11 @@
       u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
       polarUniforms(P, null, false);
     };
+    // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, last,
+    // after the plate's marks and outlines, the unit level and the probe needle, so that the copies' depth hides none of
+    // them and they show through a copy as through its alpha (a level or needle, in front of a copy or behind it, is
+    // under its blend, a channel moved by at most 255 alpha); seen from below, where the plate is in front, at once)
+    let fadeCopies = null;
     const relief = () => {
       // (the patches lie a little behind the box's cells; nearer in the farthest surface's pass, which keeps the
       // fragments farthest away)
@@ -1067,32 +1085,42 @@
       };
       if (st.carry && !hs) {
         const Pc = program('landCarry', st.carry.map), sb = st.carry.src || box;
-        // (the carried surface's program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed patches' discs left to them)
-        const setUp = (sb, discs = true) => {
-          use(Pc, st.carry.map);
-          carryUniforms(Pc, st.carry, sb, Pc.ch.info);
-          u1i(Pc, 'uGs', st.carry.s); u1i(Pc, 'uGt', st.carry.T);
-          // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the distance)
-          keyUniforms(Pc, st.carry.key || null); u1f(Pc, 'uKeyEps', 1e-1); u1f(Pc, 'uKeyTie', LAND_KEY_TIE);
-          // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
-          u1i(Pc, 'uPeelOn', lay.on); u1i(Pc, 'uPeelD', LAND_PEEL_UNIT);
-          discUniforms(Pc, discs ? st.carry.polar : null);
-          u1i(Pc, 'uRef', 0); u1i(Pc, 'uRefOn', 0);
+        // (the carried surface's draws with program P: landCarry, or the fading copies' depth pass's landCarryZ, which
+        // takes the same uniforms but those of the colour; the copies' cull flags (uCullAt) are set on P, so both read them)
+        const kitOf = (P) => {
+          // (the program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed
+          // patches' discs left to them)
+          const setUp = (sb, discs = true) => {
+            use(P, st.carry.map);
+            carryUniforms(P, st.carry, sb, Pc.ch.info);
+            u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T);
+            // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the
+            // distance)
+            keyUniforms(P, st.carry.key || null); u1f(P, 'uKeyEps', 1e-1); u1f(P, 'uKeyTie', LAND_KEY_TIE);
+            // (keyUniforms set the 2D carried colour's layer (off, its unit): the relief's layer is the pass's)
+            u1i(P, 'uPeelOn', lay.on); u1i(P, 'uPeelD', LAND_PEEL_UNIT);
+            discUniforms(P, discs ? st.carry.polar : null);
+            u1i(P, 'uRef', 0); u1i(P, 'uRefOn', 0); u1i(P, 'uCullAt', 0);
+          };
+          // (a grid's refined cells, drawn with its base cells: carryRefDraw)
+          const { refOn, drawRefined } = carryRefDraw(P);
+          // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells
+          // alone, unrefined)
+          const drawPatch = (p, base = false) => {
+            if (p.o.culled) return;
+            u1i(P, 'uCullAt', p.o.cullAt || 0);
+            polarUniforms(P, p.polar, true); wallUniforms(P, p.polar, p.N); u1i(P, 'uN', p.N); u4f(P, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(P, 'uGap', gapOf(p.polar, p.N));
+            gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
+            gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
+            refOn(base ? {} : p.o, p.N);
+            gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
+            drawRefined(base ? {} : p.o);
+          };
+          // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
+          const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
+          return { P, setUp, refOn, drawRefined, drawPatch, patched };
         };
-        // (a grid's refined cells, drawn with its base cells: carryRefDraw)
-        const { refOn, drawRefined } = carryRefDraw(Pc);
-        // (a patch about a pole or branch point of the glide's map (CARRY_Z), or a far patch; base: its base cells alone,
-        // unrefined)
-        const drawPatch = (p, base = false) => {
-          polarUniforms(Pc, p.polar, true); wallUniforms(Pc, p.polar, p.N); u1i(Pc, 'uN', p.N); u4f(Pc, 'uDup', ...(p.polar.dup || [0, 0, 0, 0])); u1i(Pc, 'uGap', gapOf(p.polar, p.N));
-          gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, p.o.tex1);
-          gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, p.o.tex2);
-          refOn(base ? {} : p.o, p.N);
-          gl.drawArrays(gl.TRIANGLES, 0, 6 * (p.N - 1) * (p.N - 1));
-          drawRefined(base ? {} : p.o);
-        };
-        // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
-        const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, Pc, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
+        const kit = kitOf(Pc), { setUp, refOn, drawRefined, drawPatch, patched } = kit;
         // (the other sheets' copies first (st.carry.copies: {draw, band, seam}, draw running its function with the GPU's
         // chain on that sheet's combo, then putting the chain back): each its own heights over the box's grid, placed and
         // coloured on its sheet, with the patches the principal surface has, at the same points of plane s, each on the
@@ -1111,30 +1139,43 @@
         // the cut. A copy's patches lie the patches' offset behind its cells, at COPY_PATCH of the principal surface's
         // points a side. In a pass of the relief's layers (lay.s above 0) its patches and its seams lie at its cells'
         // offset, inside LAND_PEEL's margin, so where they lie in the principal surface's place they are one layer with it
-        // as its cells are (#2225, #2747): their own offsets, past the margin, would peel them into a layer of their own)
+        // as its cells are (#2747): their own offsets, past the margin, would peel them into a layer of their own)
         // A copy's alpha: one draws it opaque before the principal surface. Under one it is drawn after the
         // principal surface and its patches: first every such copy's depth alone, then each one's colour blended over
         // what is drawn, with LEQUAL and a stencil that takes one blend a pixel, so a pixel shows the nearest translucent
         // surface once, also where a copy folds over itself or its seam's surface lies on it; its patches then blend only
-        // where its cells did not, as the stencil has them do at full alpha. 0 draws nothing. In a pass of the relief's
-        // layers (opacity below 1) a copy with any alpha above 0 is drawn opaque, a layer like the others, which the
-        // layers already let show through
-        info.copies = 0; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
-        const copies = st.carry.copies || [], alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha > 0 ? 1 : cp.alpha);
-        // (pass: 'opaque', 'depth' or 'colour'; a copy's heights and its patches' are made once a frame, copyH)
-        const drawCopy = (cp, i, pass) => cp.draw(() => {
-          if (!carryReady(st.carry.map)) return;
+        // where its cells did not, as the stencil has them do at full alpha. Under copyAlphaMin it draws nothing.
+        // In a pass of the relief's layers (opacity below 1) a copy with an alpha of copyAlphaMin or more is drawn
+        // opaque, a layer like the others, which the layers already let show through
+        info.copies = 0; info.copyFaint = false; info.copyCoarse = false; info.copyN = null; info.copyPatches = 0; info.copyPatch = COPY_PATCH; info.seamFar = [];
+        const copies = st.carry.copies || [], aMin = copyAlphaMin(copies.length);
+        const alphaOf = (cp) => (cp.alpha == null ? 1 : lay.mark && cp.alpha >= aMin ? 1 : cp.alpha);
+        // (copy i's band and grids, with its combo's chain the GPU holds; part: the passes its first making runs, copyHeights;
+        // coarse: its box's grid at half its points a side, under COPY_COARSE_ALPHA)
+        const copyGrids = (cp, i, part = 3, coarse = false) => {
+          if (!carryReady(st.carry.map)) return null;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
-          if (cp.band != null && !band) return;
-          const n = band ? SEAM_N : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
-          const h = copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect));
-          setUp(band || sb, cp.seam);
+          if (cp.band != null && !band) return null;
+          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
+        };
+        // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: as copyGrids'. A copy's heights and its
+        // patches' are made once a frame, copyH, by the cull or the first pass that draws it, on the grid the copy is drawn
+        // on: its depth pass and its colour pass are both given coarse, or the colour pass would draw the depth pass's
+        // grid, and a pass given another grid would test its depth against a different surface; info.copyN: the grid
+        // each fading pass drew, for the tests)
+        const drawCopy = (cp, i, pass, K = kit, coarse = false) => cp.draw(() => {
+          const g = copyGrids(cp, i, 3, coarse);
+          if (!g) return;
+          const { band, n, h } = g;
+          K.setUp(band || sb, cp.seam);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
-          u1i(Pc, 'uN', h.o.N);
+          u1i(K.P, 'uN', h.o.N);
+          if (info.copyN && pass !== 'opaque') info.copyN[pass].push(h.o.N);
           const lay1 = lay.s > 0, k = band && !lay1 ? 2 : 1, of = k * COPY_OFF[0], ou = k * COPY_OFF[1], pf = lay1 ? of : of + 2 * po, pu = lay1 ? ou : ou + 8 * po;
-          const cells = () => gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1));
-          const surface = () => copySurface(pass, patched, drawPatch, cells, h, pf, pu);
+          const cells = () => { if (!h.o.culled) { u1i(K.P, 'uCullAt', h.o.cullAt || 0); gl.drawArrays(gl.TRIANGLES, 0, 6 * (h.o.N - 1) * (h.o.N - 1)); } };
+          const surface = () => copySurface(pass, K.patched, K.drawPatch, cells, h, pf, pu);
           gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(of, ou);
           if (pass === 'depth') {
             colorMask(false, false, false, false);
@@ -1150,20 +1191,41 @@
           }
           gl.disable(gl.POLYGON_OFFSET_FILL);
         });
+        // (the fading copies, at copyAlphaMin or more and under 1; faint: every one under COPY_FAINT_ALPHA, drawn without
+        // the depth pass and on the coarser grid; coarse: every one under COPY_COARSE_ALPHA, or faint, both its passes on
+        // the coarser grid)
+        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) >= aMin && alphaOf(cp) < 1);
+        const under = (a, d) => fading.length > 0 && fading.every(([cp]) => alphaOf(cp) < (d != null ? d : a));
+        const faint = under(COPY_FAINT_ALPHA, dbg.copyFaintAlpha), coarse = faint || under(COPY_COARSE_ALPHA, dbg.copyCoarseAlpha);
+        // (the cull tests the copies drawn: those at copyAlphaMin or more, on the grids they are drawn on)
+        if (!copyCull) { copyCull = true; info.cull = cullFrame(copies, (cp) => (alphaOf(cp) >= aMin ? alphaOf(cp) : 0), (cp, i, part) => copyGrids(cp, i, part, coarse && alphaOf(cp) < 1), [box.x0, box.y0, BW, BH], aspect); }
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
         // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
         patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
-        // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests)
-        const fading = copies.map((cp, i) => [cp, i]).filter(([cp]) => alphaOf(cp) > 0 && alphaOf(cp) < 1);
+        // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
+        // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
+        // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
+        // with, or 'none', info.copyFaint and info.copyCoarse, for the tests)
+        info.copyDepth = null;
         if (fading.length) {
-          for (const [cp, i] of fading) drawCopy(cp, i, 'depth');
-          gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-          gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-          gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-          for (const [cp, i] of fading) drawCopy(cp, i, 'colour');
-          gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
+          const kz = Pz ? kitOf(Pz) : kit;
+          info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
+          info.copyFaint = faint; info.copyCoarse = coarse; info.copyN = { depth: [], colour: [] };
+          fadeCopies = () => {
+            if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz, coarse);
+            gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
+            gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+            gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            fading.forEach(([cp, i], k) => {
+              if (dbg.copyFlat) { const id = (k % 7) + 1; gl.blendFunc(gl.ZERO, gl.ZERO); colorMask(id & 1, id & 2, id & 4, false); }
+              drawCopy(cp, i, 'colour', kit, coarse);
+            });
+            if (dbg.copyFlat) colorMask(...lay.cm);
+            gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+          };
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
         info.refine = null;
@@ -1297,6 +1359,7 @@
     info.layers = nL > 1 && landLayers(nL, alpha, st.carry ? LAND_PEEL_SLOPE : 0, (l) => { lay = l; relief(); }) ? nL : 1;
     lay = LAY0;
     if (info.layers === 1) relief();
+    if (fadeCopies && below) { fadeCopies(); fadeCopies = null; }
     if (below && !st.reliefOnly) {
       gl.enable(gl.BLEND);
       gl.depthMask(false);
@@ -1364,6 +1427,11 @@
         gl.bindVertexArray(null);
       }
     }
+    if (fadeCopies) {
+      gl.bindVertexArray(empty()); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+      fadeCopies();
+      gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(null);
+    }
     resetState();
     return info;
   }
@@ -1390,7 +1458,7 @@
     return sc[2] > 0 ? { sc, around: scissorAround(sc) } : null;
   }
 
-  // SPEC 4.8 on a globe (P3): the scissor [x, y, w, h] (device px of the current pane, bottom-left origin, padded by pad)
+  // SPEC 4.8 on a globe: the scissor [x, y, w, h] (device px of the current pane, bottom-left origin, padded by pad)
   // of the image on the sphere of a w-box b, seen through MVP from eye; null when no scissor can be promised (the
   // image may reach the far side or the silhouette) or none is needed (it covers the pane); [0, 0, 0, 0] when it misses
   // the pane. The box's four sides (circles on the sphere, under the conjugate lift) are lifted and projected,
@@ -1453,6 +1521,10 @@
   // into per-resource scratch textures, so playback adds no cache entries)
   function drawSphere(st) {
     if (!ok) return null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_depth_cmd.js) api._depthAgain.frames counts the globe's frames, apart from the passes below
+    if (api._depthAgain) api._depthAgain.frames = (api._depthAgain.frames || 0) + 1;
+    // TEST-HOOK
     const { MVP, eye } = camera(st.cam, fw, fh);
     // (every pass on the globe gets this frame's camera and its key light: globeLight)
     const sph = { MVP, eye, key: globeKey(st.cam) };
@@ -1511,25 +1583,20 @@
     // st.carried: the steps view's carried colour over the globe (drawCarriedGlobe's st), in the same mask; then
     // the globe's depth again, which the passes below are tested against. st.carriedCopies, before it: [{carried,
     // around(draw)}], the other sheets' carried colour, each drawn inside its around (the chain on that copy's sheets,
-    // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth). With
-    // st.sheetCut, st.carried first, marking the stencil, and the copies after it where it is clear: the same picture
-    // within a few edge pixels, as the carried colour is opaque, with the copies drawn only where st.carried did not draw
+    // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth)
     const cm = st.carried ? cmNow : null;
-    const copies = P && st.carried ? st.carriedCopies || [] : [], meshCut = !!st.sheetCut && copies.length > 0;
-    const copy = (cp) => cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
-    if (meshCut) { gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }
-    else copies.forEach(copy);
+    for (const cp of P && st.carried ? st.carriedCopies || [] : []) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
     const carried = !!(P && st.carried && drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, st.carried), sph));
-    if (meshCut) { gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); copies.forEach(copy); gl.disable(gl.STENCIL_TEST); }
     // (the globe's depth again by its depth-only program, sphereDepth: the same vertex stage as P and no colour; P with
     // its colour writes off while that program links, which a frame does not wait for)
     if (carried) {
       let D = getProg('sphereDepth', cur, true) || P;
       // TEST-HOOK (dropped from the published page by build.py)
-      // (test/steps_sphere_depth_cmd.js) api._depthAgain = {P, skip, depth: 0, colour: 0, skipped: 0}: P draws the pass with
-      // P, skip leaves it out (a control: the passes after it are then tested against the carried colour's depth); depth,
-      // colour and skipped count the passes drawn by sphereDepth, drawn by P and left out
-      if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; api._depthAgain[!D ? 'skipped' : D === P ? 'colour' : 'depth']++; }
+      // (test/steps_sphere_depth_cmd.js) api._depthAgain = {P, skip, twice, depth: 0, colour: 0, skipped: 0}: P draws the pass
+      // with P, skip leaves it out (a control: the passes after it are then tested against the carried colour's depth); depth,
+      // colour and skipped count the passes drawn by sphereDepth, drawn by P and left out; twice counts the frame's pass
+      // twice, as a pass drawn twice in one frame (a control for the suite's one pass a frame)
+      if (api._depthAgain) { if (api._depthAgain.P) D = P; if (api._depthAgain.skip) D = null; const k = !D ? 'skipped' : D === P ? 'colour' : 'depth'; api._depthAgain[k] += api._depthAgain.twice ? 2 : 1; }
       // TEST-HOOK
       if (D) {
         colorMask(false, false, false, false);
@@ -1546,9 +1613,9 @@
     // lifted regions and their edges: tested against the globe, never against each other (a casing written to
     // depth would otherwise hide parts of its own stroke)
     gl.depthMask(false);
-    const regionsCut = sphereRegions(st.regions || [], sph, MVP, eye, !!st.sheetCut);
+    sphereRegions(st.regions || [], sph, MVP, eye);
     for (const l of st.lines || []) drawLines(l.res, Object.assign({}, l.st, { sphere: sph }));
-    // st.post: drawPreimage passes over everything drawn so far (P3b: the targets on the w-globe and a draft, each
+    // st.post: drawPreimage passes over everything drawn so far (the targets on the w-globe and a draft, each
     // exact per pixel through the identity map)
     for (const q of st.post || []) if (q && P) drawPreimage(Object.assign({}, q, { sphere: sph, dpr, view: null }));
     // equatorial plane, depth-clipped so the sphere sits half through it
@@ -1601,38 +1668,29 @@
       if (masked) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     resetState();
-    return { MVP, eye, key: sph.key, carried, cut: regionsCut ? 'inverse' : meshCut ? 'mesh' : null };
+    return { MVP, eye, key: sph.key, carried };
   }
   // lifted regions on the globe (drawSphere's st.regions, or its mask's): an exact image's inverse pass over the globe's
   // triangles, or its forward meshes while that pass cannot draw; tested against the globe's depth, never written. A
   // region with around(draw) is drawn inside it (the steps view's sheet copies: the chain on that copy's sheets while
   // its pass draws, svOnSheets); a later region is drawn over an earlier one
-  // (cut: the records with around, the other sheets' copies, drawn only where the one other record (the principal
-  // sheet's) leaves a pixel not opaque: that record first with opaqueOnly, marking the stencil where it hides everything
-  // behind it, then the whole list in order where the stencil is clear. The same picture as the list in order within a
-  // few anti-aliased edge pixels: a copy shows only through the principal sheet's pixels that are not opaque. One
-  // principal record only: of two that overlap, the later one's anti-aliased rim over the earlier one's opaque pixels
-  // would be left out, those being marked. The steps view hands copies with one carry's regions only, Everywhere (no
-  // copies Inside regions). Returns whether the cut was taken)
-  function sphereRegions(list, sph, MVP, eye, cut = false) {
-    const own = cut ? list.filter((r) => !r.around && r.inv) : [];
-    if (own.length === 1 && own.length < list.length && list.every((r) => r.around || r.inv)) {
-      gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
-      gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
-      sphereRegions(own.map((r) => Object.assign({}, r, { inv: Object.assign({}, r.inv, { opaqueOnly: true }), fwd: [], onResult: null, onError: null })), sph, MVP, eye);
-      gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      sphereRegions(list, sph, MVP, eye);
-      gl.disable(gl.STENCIL_TEST);
-      return true;
+  function sphereRegions(list, sph, MVP, eye) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_holes_cmd.js) api._holes.probe: the frame's list drawn by holesProbe, the mask's way and
+    // painter's, not on the canvas
+    if (api._holes && api._holes.probe && !holesProbing) {
+      holesProbing = true;
+      const on = api.globeHoles;
+      holesProbe(api._holes.probe, () => sphereHoles(list, sph, MVP, eye), () => { api.globeHoles = false; sphereRegions(list, sph, MVP, eye); api.globeHoles = on; });
+      holesProbing = false;
+      return;
     }
+    // TEST-HOOK
+    if (sphereHoles(list, sph, MVP, eye)) return;
     for (const r of list) {
       if (r.around) { r.around(() => sphereRegions([Object.assign({}, r, { around: null })], sph, MVP, eye)); continue; }
       if (r.inv) {
-        let res = 'error';
-        try {
-          const sc = r.inv.globeBox ? globeScissorOf(r.inv.globeBox, MVP, eye, 4) : null;
-          res = drawInverse(Object.assign({}, r.inv, { viewKind: 'globe', sphere: sph, scissor: sc }));
-        } catch (err) { res = 'error'; if (r.onError) r.onError(err); }
+        const res = sphereInv(r, sph, MVP, eye);
         gl.depthMask(false);
         if (r.onResult) r.onResult(res);
         if (res === 'drawn') continue;
@@ -1642,6 +1700,207 @@
       if (r.pre) { drawPreMapped(r.pre, Object.assign({}, r.st, { sphere: sph })); continue; }
       drawRegion(r.res, Object.assign({}, r.st, { sphere: sph }));
     }
+  }
+  // a region record's inverse pass over the globe (drawInverse's result; 'error' when it threw, told to r.onError)
+  function sphereInv(r, sph, MVP, eye) {
+    try {
+      const sc = r.inv.globeBox ? globeScissorOf(r.inv.globeBox, MVP, eye, 4) : null;
+      return drawInverse(Object.assign({}, r.inv, { viewKind: 'globe', sphere: sph, scissor: sc }));
+    } catch (err) { if (r.onError) r.onError(err); return 'error'; }
+  }
+  // The hole mask (#3501), behind api.globeHoles (off: llvmpipe runs the stencil test after the shader, where it is
+  // slower): the steps view's sheet copies (records with around) under the principal sheet's record (the one without),
+  // all drawn by the inverse pass, are shaded only where the principal sheet is not opaque, the picture of the list in
+  // order:
+  //  1. the principal sheet's pass into a pane-sized target with the globe's depth, unblended, cleared to (1, 0, 0, 0),
+  //     which no pass writes (a pixel left so is one the pass does not rasterise);
+  //  2. the stencil 1 where every texel within HOLE_ERODE px is opaque (alpha 1, at least 254.5 / 255: a translucent
+  //     pixel shows the copies through it, so a layer under full opacity marks nothing), by the globe's own triangles
+  //     tested as the pass is, one value a pixel to all its samples (alpha-to-coverage and the sample coverage off: they
+  //     would mask the stencil's writes per sample);
+  //  3. the copies where the stencil is not 1. Their programs neither discard nor write depth, so a driver may run the
+  //     test before the shader: a copy then costs its pixels under the principal sheet's holes alone;
+  //  4. the principal sheet's own pass over them, as in the list's order (a composite of the target would miss the
+  //     pixels the canvas shades once per triangle).
+  // It draws the principal sheet twice: it pays where the copies cost more than that pass. Not taken (false: the caller
+  // draws the list in order), and holesWhy says why: 'off' (the switch), 'list' (no copies, another principal record or
+  // a record without an inverse pass), 'rept' (a record with a REPT op: its walk discards), 'mask' (a write mask on),
+  // 'stencil' (the stencil test on: the mask clears the stencil), 'programs' (the mask's or the depth's program not
+  // linked), 'target' (its target not complete), 'pending' (the principal sheet's pass did not draw). What it changes for
+  // the target and the mask is set again as the caller held it (holeState, holeBack) before the copies, so that the
+  // copies' and the principal sheet's passes start from the state painter's order gives them.
+  // (HOLE_ERODE: the canvas's samples are covered fully only one pixel inside the single-sample target's silhouette of
+  // the principal sheet: a pixel the target holds opaque at its edge, or where two of the globe's triangles shade it,
+  // can have samples the principal sheet does not cover, which must show the copies under it as painter's order does)
+  const HOLE_ERODE = 1;
+  let holesWhy = null;
+  function sphereHoles(list, sph, MVP, eye) {
+    const own = list.filter((r) => !r.around);
+    holesWhy = !api.globeHoles ? 'off' : own.length !== 1 || own.length === list.length || !list.every((r) => r.inv && r.inv.plan) ? 'list'
+      : list.some((r) => r.inv.plan.ops.some((o) => o.kind === 'REPT')) ? 'rept' : cmNow.some((c) => !c) ? 'mask'
+      : gl.isEnabled(gl.STENCIL_TEST) ? 'stencil' : null;
+    if (holesWhy) return false;
+    const H = program('sphereHole'), D = getProg('sphereDepth', cur, true);
+    if (!H || !D) { holesWhy = 'programs'; return false; }
+    const held = holeState(), T = holeTarget(fw, fh, held.fb);
+    if (!T) { holeBack(held); holesWhy = 'target'; return false; }
+    const r0 = own[0], x0 = vpX, y0 = vpY, g = sphere();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.viewport(0, 0, fw, fh); gl.disable(gl.SCISSOR_TEST);
+    vpX = 0; vpY = 0;
+    gl.clearColor(1, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    colorMask(false, false, false, false);
+    use(D); uM4(D, 'uMVP', MVP);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+    colorMask(true, true, true, true);
+    gl.depthMask(false); gl.disable(gl.BLEND);
+    const res = sphereInv(r0, sph, MVP, eye);
+    vpX = x0; vpY = y0;
+    holeBack(held);
+    if (res !== 'drawn') { holesWhy = 'pending'; return false; }
+    // (the mask: the globe's triangles over the pane, tested against the globe's depth as drawInverse's globe pass is)
+    gl.clearStencil(0); gl.stencilMask(0xff); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    colorMask(false, false, false, false);
+    gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.disable(gl.SAMPLE_COVERAGE);
+    let erode = HOLE_ERODE;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_holes_cmd.js) api._holes: all, every pixel marked (the copies left out wholly), or erode, another
+    // erosion (0: the seam's control); count, the pixels the mask marks (marked: read back from the target, the erosion
+    // applied as the pass applies it); a2c, whether alpha-to-coverage or the sample coverage was on as the mask was marked
+    if (api._holes) {
+      if (api._holes.all) erode = -1; else if (api._holes.erode != null) erode = api._holes.erode;
+      api._holes.a2c = gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE) || gl.isEnabled(gl.SAMPLE_COVERAGE);
+      if (api._holes.count) api._holes.marked = holeMarked(T, erode, held.fb);
+    }
+    // TEST-HOOK
+    use(H); uM4(H, 'uMVP', MVP); u2f(H, 'uHoleOff', held.view[0], held.view[1]); u1i(H, 'uHoleErode', erode);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, T.tex); u1i(H, 'uHole', 7);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+    gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    colorMask(true, true, true, true);
+    holeBack(held);
+    for (const r of list) {
+      if (r === r0) continue;
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.NOTEQUAL, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      r.around(() => {
+        const rc = sphereInv(r, sph, MVP, eye);
+        gl.depthMask(false);
+        if (r.onResult) r.onResult(rc);
+        if (rc !== 'drawn') for (const f of r.fwd || []) { if (f.pre) drawPreMapped(f.pre, Object.assign({}, f.st, { sphere: sph })); else drawRegion(f.res, Object.assign({}, f.st, { sphere: sph })); }
+      });
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (test/steps_sphere_holes_cmd.js) api._holes = {drawn, lost}: the frames the mask drew, and the copies after which
+      // the stencil test was found off
+      if (api._holes && !gl.isEnabled(gl.STENCIL_TEST)) api._holes.lost++;
+      // TEST-HOOK
+    }
+    gl.disable(gl.STENCIL_TEST);
+    const own0 = sphereInv(r0, sph, MVP, eye);
+    gl.depthMask(false);
+    if (r0.onResult) r0.onResult(own0);
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (api._holes) api._holes.drawn++;
+    // TEST-HOOK
+    return true;
+  }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the pixels sphereHoles' mask marks in its target T at erosion e (read back: the suite's count, never a frame's); fb,
+  // the framebuffer bound again after it
+  function holeMarked(T, e, fb) {
+    const px = new Uint8Array(T.w * T.h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.readPixels(0, 0, T.w, T.h, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const full = (x, y) => { const i = 4 * (Math.min(T.h - 1, Math.max(0, y)) * T.w + Math.min(T.w - 1, Math.max(0, x))); return !(px[i] === 255 && px[i + 3] === 0) && px[i + 3] >= 255; };
+    let n = 0;
+    for (let y = 0; y < T.h; y++) for (let x = 0; x < T.w; x++) {
+      let all = true;
+      for (let j = -e; j <= e && all; j++) for (let i = -e; i <= e && all; i++) all = full(x + i, y + j);
+      if (all) n++;
+    }
+    return n;
+  }
+  // holesProbe(P, f, g): f, sphereHoles, then g, the list in painter's order, each called with a state no frame holds:
+  // a framebuffer of the pane's size (and 3 x 5 more) with depth and stencil, the viewport moved by (3, 5), the scissor
+  // on, the blend off, alpha-to-coverage and the sample coverage on, unit 3 active and a texture on unit 7. P.took and
+  // P.why: what f returned and holesWhy; P.set: the parts of the state the probe changed from the caller's; P.moved: the
+  // parts f left otherwise than g does. The caller's state is set again after them
+  let holesProbing = false;
+  function holesProbe(P, f, g) {
+    const snap = holeState;
+    const differ = (A, B) => Object.keys(A).filter((k) => (k === 'fb' || k === 'tex7' ? A[k] !== B[k] : JSON.stringify(A[k]) !== JSON.stringify(B[k])));
+    const was = snap(), x = vpX, y = vpY;
+    const fbo = gl.createFramebuffer(), rc = gl.createRenderbuffer(), rd = gl.createRenderbuffer(), tex = gl.createTexture();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rc); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, fw + 3, fh + 5);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rd); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, fw + 3, fh + 5);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rc);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, rd);
+    const oddState = () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.disable(gl.SCISSOR_TEST);
+      gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clearStencil(0); gl.depthMask(true); gl.stencilMask(0xff);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      gl.viewport(3, 5, fw, fh); vpX = 3; vpY = 5;
+      gl.enable(gl.SCISSOR_TEST); setScissor(4, 6, fw - 2, fh - 2);
+      gl.disable(gl.BLEND); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.enable(gl.SAMPLE_COVERAGE);
+      gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex); gl.activeTexture(gl.TEXTURE3);
+      return snap();
+    };
+    const odd = oddState();
+    P.took = f(); P.why = holesWhy;
+    const masked = snap();
+    oddState(); g();
+    P.set = differ(was, odd); P.moved = differ(masked, snap());
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was.fb); gl.viewport(...was.view); vpX = x; vpY = y;
+    if (was.sc) { gl.enable(gl.SCISSOR_TEST); setScissor(...was.sc); } else gl.disable(gl.SCISSOR_TEST);
+    for (const [cap, v] of [[gl.BLEND, was.blend], [gl.SAMPLE_ALPHA_TO_COVERAGE, was.a2c], [gl.SAMPLE_COVERAGE, was.cov], [gl.STENCIL_TEST, false]]) if (v) gl.enable(cap); else gl.disable(cap);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, was.tex7); gl.activeTexture(was.at);
+    gl.deleteFramebuffer(fbo); gl.deleteRenderbuffer(rc); gl.deleteRenderbuffer(rd); gl.deleteTexture(tex);
+  }
+  // TEST-HOOK
+  // the state sphereHoles changes, as the caller holds it, and holeBack, which sets it so again: the framebuffer and
+  // viewport, the scissor, the blend (its function the mask leaves as it is), alpha-to-coverage and the sample coverage,
+  // the active texture unit and unit 7's texture. All of them are read from the client's own state, without waiting on
+  // the GPU process (the scissor box as setScissor last set it: a read of SCISSOR_BOX waits, as BLEND_SRC_RGB does)
+  function holeState() {
+    const at = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE7);
+    const tex7 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.activeTexture(at);
+    return {
+      fb: gl.getParameter(gl.FRAMEBUFFER_BINDING), view: Array.from(gl.getParameter(gl.VIEWPORT)), sc: gl.isEnabled(gl.SCISSOR_TEST) ? scissorBox().slice() : null,
+      blend: gl.isEnabled(gl.BLEND), a2c: gl.isEnabled(gl.SAMPLE_ALPHA_TO_COVERAGE), cov: gl.isEnabled(gl.SAMPLE_COVERAGE), at, tex7,
+    };
+  }
+  function holeBack(s) {
+    const on = (cap, v) => (v ? gl.enable(cap) : gl.disable(cap));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb); gl.viewport(s.view[0], s.view[1], s.view[2], s.view[3]);
+    on(gl.SCISSOR_TEST, !!s.sc); if (s.sc) setScissor(s.sc[0], s.sc[1], s.sc[2], s.sc[3]);
+    on(gl.BLEND, s.blend); on(gl.SAMPLE_ALPHA_TO_COVERAGE, s.a2c); on(gl.SAMPLE_COVERAGE, s.cov);
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, s.tex7); gl.activeTexture(s.at);
+  }
+  // sphereHoles' target: the pane's size, RGBA8 with a depth buffer (the globe's, for the principal sheet's pass), or
+  // null when it is not complete (holeT.bad: not made again at that size); fb, the framebuffer bound again after it
+  let holeT = null;
+  function holeTarget(w, h, fb) {
+    if (holeT && holeT.w === w && holeT.h === h) return holeT.bad ? null : holeT;
+    if (holeT && !holeT.bad) { gl.deleteTexture(holeT.tex); gl.deleteRenderbuffer(holeT.rb); gl.deleteFramebuffer(holeT.fbo); }
+    const tex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const good = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    if (!good) { gl.deleteTexture(tex); gl.deleteRenderbuffer(rb); gl.deleteFramebuffer(fbo); holeT = { bad: true, w, h }; return null; }
+    holeT = { tex, rb, fbo, w, h };
+    return holeT;
   }
 
   // =================================================================================================================

@@ -682,7 +682,7 @@
   }
   // (its name is also a text, which only the phone's Display sheet shows beside the icon)
   const resetCamBtn = (c, d) => h('button', { class: 'icon-btn small cam-reset', title: $t('Reset camera'), 'aria-label': $t('Reset camera'), html: ICONS.orbit, onclick: () => tweenCam(c, d) }, h('span', { class: 'cr-t', 'aria-hidden': 'true' }, $t('Reset camera')));
-  // the Equator checkbox's tooltip (P2: formerly "Plane")
+  // the Equator checkbox's tooltip
   function tipEq(f) { const l = f.querySelector('label.check:has(> input[id^="eqChk"])'); if (l) l.dataset.tip = $t('Equatorial plane and projection ray'); }
   // X's strip (panels.md 4): the paint's part (Phase on: style, n, Δ, Outlines), then the surface's part (Sphere:
   // Equator, Reset camera; Landscape: height, sheets, scale, unit level, view, Reset camera). X Plane with Phase off
@@ -735,7 +735,7 @@
   function buildFootL(f) {
     const Fn = fnText();
     // the Landscape view (merged-views.md): its height, then its colouring in one control: the phase colours the relief
-    // can paint (Tiles, Plain) or plaster. Plain on the relief is S.landPlain, so the portrait keeps its own style (P10)
+    // can paint (Tiles, Plain) or plaster. Plain on the relief is S.landPlain, so the portrait keeps its own style
     if (lLand()) {
       const paint = !S.view.D.phase ? 'plaster' : landMaterial() === 'phase' ? 'phase' : 'tiles';
       f.append(
@@ -1029,7 +1029,7 @@
       if (ks && ks.hidden === showKey) ks.hidden = !showKey;
       const kc = $('wKeyChk');
       if (kc && kc.checked !== !!S.wKey) kc.checked = !!S.wKey;
-      // (in Y's variable, P13)
+      // (in Y's variable)
       const kl = ks && ks.querySelector('span'), kt = $t('Key in the {x}-plane', { x: yHtml() });
       if (kl && kl.innerHTML !== kt) kl.innerHTML = kt;
     }
@@ -1193,7 +1193,7 @@
     }
     // the Phase style has no modulus bands: no strip
     const Fl = svKeyName(leftStage());
-    // the landscape paints Tiles unless the style is Plain (P10)
+    // the landscape paints Tiles unless the style is Plain
     const plainL = keyDc() === 'phase';
     if (kind !== '3d' && plainL) { caption(keyCaption(true, Fl)); return; }
     // (the steps view's Cauchy style with no picture on this plane: the reason, no bands that are not drawn)

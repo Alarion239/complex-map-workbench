@@ -115,7 +115,7 @@ const InvPatterns = (() => {
         if (lk.lines) col = mixc(col, k, 0.35 * net(gp[0], gp[1], gpw[0], gpw[1]));
         const rr = Math.exp(P.lr), gr = rr / cell, fgr = (Math.abs(P.qX.re) + Math.abs(P.qY.re)) * rr / cell;
         // the near-origin fade to c0 only without an exact Lambda (gl.js PATTERN_SRC 'analytic': with Lambda the cells
-        // are resolved for any |z|, and fading the sheets near 0 made seams under z^i, P2 review)
+        // are resolved for any |z|, and fading the sheets near 0 made seams under z^i)
         const rc = gr * 12;
         if (!useLam) col = mixc(c0, col, clamp01(0.5 + (rc - 1) / Math.max(fgr * 12, 1e-9)));
         par = par2(gp[0], gp[1]); mo = mp; break;
@@ -151,7 +151,7 @@ const InvPatterns = (() => {
         col = mixc(col, k, iso(ra / 6, fra / 6, 1.75 * dpr) * dfade(fra / 6));
         break;
       }
-      case 6: {                                                          // source phase: the GPU's formula (P2 review)
+      case 6: {                                                          // source phase: the GPU's formula
         // sw = mix(sawAA(lr, flr), 0.5, moire(flr)), wheel(arg, 0.62 + 0.14 sw): the OKLCH LUT through GLR.phaseRGB (the
         // same texels, bilinear) when gl.js is loaded; lr = ln|z| 6/pi, flr = (|Re(dX/z)| + |Re(dY/z)|) 6/pi
         const th = Math.atan2(z.im, z.re), lr = Math.log(Math.max(abs(z), 1e-300)) * (6 / PI);
@@ -199,14 +199,17 @@ const InvPatterns = (() => {
   }
 
   // The early stop's power prefix (Inverse.prepare, 3.6; #2889). powPrefix(pre, affOf): the ops pre before an additive
-  // family all affine (affOf) but one IPOW n > 1, u = A2((A1 z)^n): {g: 0, al, be, ia, inv, c0}, y = al u + be =
-  // (A1 z)^n, so a member's n points z lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|,
-  // inv = 1 / n; g, prefixStopLB's kind: a power prefix); else null
+  // family all affine (affOf) but one IPOW n > 1 or one ROOTPOW of real s > 0, u = A2((A1 z)^n) or A2((A1 z)^s):
+  // {g: 0, al, be, ia, inv, c0}, y = al u + be = (A1 z)^q (q = n, s), so a member's points z (n of them, or the branch's
+  // one) lie on the circle about c0 = A1^-1(0) of radius |y|^inv ia (ia = 1 / |A1'|, inv = 1 / q; g, prefixStopLB's kind:
+  // a power prefix); else null
   function powPrefix(pre, affOf) {
-    const k = pre.findIndex((x) => x.kind === 'IPOW');
-    if (k < 0 || !(pre[k].p.n > 1) || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const k = pre.findIndex((x) => x.kind === 'IPOW' || x.kind === 'ROOTPOW');
+    if (k < 0 || pre.some((x, i) => i !== k && !affOf(x))) return null;
+    const P = pre[k].p, q = pre[k].kind === 'IPOW' ? (P.n > 1 ? P.n : NaN) : (P.s.im === 0 && P.s.re > 0 ? P.s.re : NaN);
+    if (!(q > 0)) return null;
     const A1 = affCompose(pre.slice(0, k), affOf), A2 = affCompose(pre.slice(k + 1), affOf), al = CX.inv(A2.a);
-    return { g: 0, al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / pre[k].p.n, c0: scale(div(A1.b, A1.a), -1) };
+    return { g: 0, al, be: scale(mul(al, A2.b), -1), ia: 1 / abs(A1.a), inv: 1 / q, c0: scale(div(A1.b, A1.a), -1) };
   }
   // affCompose(xs, affOf): the affine ops xs composed in order, {a, b}: u -> a u + b
   function affCompose(xs, affOf) {
@@ -317,7 +320,7 @@ const InvPatterns = (() => {
     const W = prep.win, pe = PER_EPS * Math.max(0, ...prep.sing.map((p) => abs(p)));
     prep.stopPer = { d: prep.sing.length && dq <= 1e-9 * abs(q) ? n * dq + pe : -1, n, o: abs(div(sp.B, sp.A)) + Math.hypot(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1)), eps: PER_EPS };
   }
-  // addStopLB(prep, zm, v, keyW, perReduce) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
+  // addStopLB(prep, zm, v, keyW) (Inverse's affStopLB, the GPU's ixAddStopLB): a lower bound of the keys of the
   // members after zm on the side of step v, the members on the ray a + s v, a = zm + v, s >= 0. Each key is
   // log2(1 + |z - c| / R) (c the window's centre) plus the singular terms w_P max(0, log2(rs / |z - P|_T)), each at least 0:
   //   - |z - c| is at least the ray's distance to c, less e = PER_EPS (|zm| + n |v| + o), the rounding of the members and of
@@ -325,12 +328,87 @@ const InvPatterns = (() => {
   //   - with d >= 0 (prep.stopPer), every member is zm + j k T + j (q - k T), 1 <= j <= n, and |z - P|_T, the distance from
   //     z - P to the multiples of T, moves by at most |y| when z does by y: it is at most |zm - P|_T + d + e (d holds the
   //     drift and the rounding of P), so each singular term is at least w_P max(0, log2(rs / that)).
-  function addStopLB(prep, zm, v, keyW, perReduce) {
+  function addStopLB(prep, zm, v, keyW) {
     const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
     const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
     let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
     if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
     return lb;
+  }
+  // d reduced modulo the period per (null: d): d - k per with k the integer nearest the component of d along per
+  function perReduce(d, per) {
+    if (!per) return d;
+    const k = Math.round((d.re * per.re + d.im * per.im) / (per.re * per.re + per.im * per.im));
+    return k === 0 ? d : C(d.re - k * per.re, d.im - k * per.im);
+  }
+  // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
+  // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
+  // |d| |e| (a branch's boundary along a family's step)
+  const ROOT_S_TOL = 1e-12;
+  const alongStep = (d, e) => Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
+  // The whole plane through one branch of a root into an additive family (Inverse.prepare; #3192). sectorSpec(pre, F, affOf):
+  // the ops pre before the additive family F all affine but one ROOTPOW of power s = 1/n (a whole n >= 2), u =
+  // A2((A1 z)^s): the n branches' points y = al u + be = (A1 z)^s tile the plane in sectors of angle 2 pi / n, one copy
+  // of the chain each, and a point y is z = A1^-1(y^n) whatever its sector. Every copy then walks the same members
+  // (sectorRange) and keeps its own sector's share of each layer (sectorShare), so the copies add up to the one walk over
+  // all sectors: {kind: 'sector', root: the ROOTPOW's index, al, be, prep}; prep, what Inverse.prepare takes from it,
+  // whatever key the caller gives: {secRoot: root, sing: [], per: null}, the key with no singular points and no period
+  // in every copy. The step's poles through the root are a lattice with no period in z (tan's at ((pi/2 + k pi)/u)^2), so
+  // a key that holds some of them (at most 4) and not the rest puts a far pixel's front beside the first it leaves out,
+  // whose colour does not near the arrival plane's; with none the front is the member nearest the window's centre, as in
+  // the step alone, whose period makes every pole one class. A side of a copy's sector may run along the members' step
+  // (al p): every copy walks the same line, the power stop ends it by |y| alone, and the shares of a run of members
+  // beside that side sum to 1 as anywhere. Null for any other prefix, and for halfCover's case (n = 2, a side along the
+  // step, halfCover true: #3189's plan, each copy's half-plane holding its members whole)
+  function sectorSpec(pre, F, affOf) {
+    const r = pre.findIndex((x) => x.kind === 'ROOTPOW');
+    if (!F || F.type !== 'add' || r < 0 || pre.some((x, i) => i !== r && !affOf(x))) return null;
+    const P = pre[r].p, s = P.s.re, n = Math.round(1 / s);
+    if (P.s.im !== 0 || !(n >= 2 && n <= SEC_N_MAX) || Math.abs(n * s - 1) > ROOT_S_TOL) return null;
+    const A2 = affCompose(pre.slice(r + 1), affOf);
+    if (isZero(A2.a)) return null;
+    if (n === 2 && halfCover(pre, F.p, affOf)) return null;
+    const al = CX.inv(A2.a);
+    return { kind: 'sector', root: r, al, be: scale(mul(al, A2.b), -1), prep: { secRoot: r, sing: [], per: null } };
+  }
+  // sectorRange(sp, base, p, ms) (the GPU's ixRangeAdd, range kind 4): every copy walks the whole member line u_m = base +
+  // m p, the members of every sector (a pixel's front over all of them may be any copy's), from the member nearest the
+  // apex y = 0 of y_m = al u_m + be (else ms; |y_m| is convex in m, so it grows both ways from there and the power stop,
+  // prefixStopLB, ends each side), as {lo, hi, ms}; the caller clamps ms into [lo, hi]
+  function sectorRange(sp, base, p, ms) {
+    const y0 = add(mul(sp.al, base), sp.be), dy = mul(sp.al, p), dya = abs(dy);
+    const ma = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dya * dya));
+    return { lo: -Infinity, hi: Infinity, ms: Number.isFinite(ma) ? ma : ms };
+  }
+  // (the most copies sectorShare sums: the GPU's loop bound; sectorSpec refuses a root of more)
+  const SEC_N_MAX = 16;
+  // sectorShare(a, p, k) (the GPU's ixSecShare): a leaf's share of its layer for this copy of a root's sector (the
+  // root's op, Inverse.prepare's secRoot; the walk keeps its members below the ramp). p: the ROOTPOW's params, s = 1/n
+  // and the branch's window (lo, hi) of width W; a: the member's place in it, Im L - lo; k: px per unit of a (|s| |u| over
+  // the pixel's footprint). The n copies' windows tile Im L's period n W; each copy's coverage is clamp(lv_d + 1/2),
+  // lv_d = (W/2 - |a - W/2 - d W|) k its level (a's offset from window d's middle reduced modulo n W), and its share is
+  // its own coverage over the n coverages' sum: they sum to 1 at every point, also within a pixel of the apex y = 0,
+  // where every level tends to 0. The layer itself covers by the shape alone (Inverse.enumerate's leaf)
+  function sectorShare(a, p, k) {
+    const n = Math.round(1 / Math.abs(p.s.re)), W = p.hi - p.lo;
+    let own = 0, sum = 0;
+    for (let d = 0; d < n; d++) {
+      let c = a - W / 2 - d * W;
+      c -= n * W * Math.round(c / (n * W));
+      const cv = Math.min(1, Math.max(0, (W / 2 - Math.abs(c)) * k + 0.5));
+      if (d === 0) own = cv;
+      sum += cv;
+    }
+    return own / sum;
+  }
+  // sectorMember(p, w, mem, px, lv) (Inverse.enumerate's apply; the GPU's ROOTPOW member under IX_SEC): the member mem of
+  // the root's op (params p, input w) in a copy of a root's sector: its point u = exp(beta Log w), the branch's member 0
+  // (exp(L) whatever its branch; every copy rounds it alike, so that every copy's walk has the same points to the bit),
+  // d = du/dw, and own, its share of its layer
+  // (sectorShare, |s| |w| / px px per unit of Im L; px 0, past a critical value: by the sign of its level lv)
+  function sectorMember(p, w, mem, px, lv) {
+    const u = CX.exp(mul(p.beta, CX.log(w)));
+    return { u, d: mul(mem.dlam, u), own: px ? sectorShare(mem.lam.im - p.lo, p, Math.abs(p.s.re) * abs(w) / px) : +(lv > 0) };
   }
   // the distance from z to the box b (0 inside it)
   const boxDist = (b, z) => Math.hypot(Math.max(b.x0 - z.re, 0, z.re - b.x1), Math.max(b.y0 - z.im, 0, z.im - b.y1));
@@ -358,17 +436,21 @@ const InvPatterns = (() => {
   }
   // opFeatures(ops, isAdd): an inverse program's compile-time features (GLChain.buildInverse's defines): lam, Lambda = log z
   // can reach a leaf (op 0 is LOG or ROOTPOW); mob, the Mobius-prefix centre and stop can apply (an additive family, isAdd,
-  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW: the
-  // program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the prefix, the IPOW
-  // of degree over 1 and the rest affine); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12);
-  // rept, a REPT op; pre, two periodic families' outer stop can (prePrefix's shape, every op but the two families AFF or
-  // MOB: Inverse.prepare sets it where those are affine)
+  // behind AFF / MOB ops with at least one MOB); pow, the power prefix's stop can (one behind AFF / MOB ops and one IPOW
+  // or ROOTPOW: the program has the stop's code wherever that holds, and Inverse.prepare sets it where powPrefix finds the
+  // prefix, an IPOW of degree over 1 or a ROOTPOW of real power over 0, the rest affine); sec, a root's sector can apply
+  // (one ROOTPOW behind AFF / MOB ops: Inverse.prepare grants it where sectorSpec does, every copy then keeping its own
+  // share of each layer); anc, an ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12); rept, a REPT op;
+  // pre, two periodic families' outer stop can (prePrefix's shape, every op but the two families AFF or MOB:
+  // Inverse.prepare sets it where those are affine)
   function opFeatures(ops, isAdd) {
     const before = (j, ok) => ops.slice(0, j).every((q) => ok.includes(q.kind));
     return {
       lam: ops.length > 0 && (ops[0].kind === 'LOG' || ops[0].kind === 'ROOTPOW'),
       mob: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB']) && ops.slice(0, j).some((q) => q.kind === 'MOB')),
-      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW']) && ops.slice(0, j).filter((q) => q.kind === 'IPOW').length === 1),
+      pow: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'IPOW', 'ROOTPOW'])
+        && ops.slice(0, j).filter((q) => q.kind === 'IPOW' || q.kind === 'ROOTPOW').length === 1),
+      sec: ops.some((o, j) => isAdd(o) && before(j, ['AFF', 'MOB', 'ROOTPOW']) && ops.slice(0, j).filter((q) => q.kind === 'ROOTPOW').length === 1),
       anc: ops.some((o) => o.kind === 'ATANH' || o.kind === 'ATAN'),
       rept: ops.some((o) => o.kind === 'REPT'),
       pre: !!prePrefix(ops, ops.map((o) => (isAdd(o) ? { type: 'add' } : null)), (o) => (o.kind === 'AFF' || o.kind === 'MOB' ? { a: ONE, b: C(0, 0) } : null), C(0, 0)),
@@ -391,7 +473,7 @@ const InvPatterns = (() => {
     const r = ops.findIndex((o) => o.kind === 'ROOTPOW');
     if (r < 0) return false;
     const s = ops[r].p.s;
-    if (s.im !== 0 || Math.abs(s.re - 0.5) > 1e-12 || !ops.slice(0, r).every(entireOp)) return false;
+    if (s.im !== 0 || Math.abs(s.re - 0.5) > ROOT_S_TOL || !ops.slice(0, r).every(entireOp)) return false;
     let a = ONE;
     for (const x of ops.slice(r + 1)) {
       const f = affOf(x);
@@ -399,10 +481,28 @@ const InvPatterns = (() => {
       a = mul(f.a, a);
     }
     const h = s.re * ops[r].p.hi, d = mul(a, C(Math.cos(h), Math.sin(h)));
-    return Math.abs(d.re * e.im - d.im * e.re) <= 1e-9 * abs(d) * abs(e);
+    return alongStep(d, e);
   }
 
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, entireOp, halfCover };
+  // The key the early stops compare their lower bounds with (Inverse.enumerate's DK, the GPU's ixDK): the front's, the key
+  // of the first entry of ent (the compositing buffer front to back, {D, cv}), the K-th or past it, at which the
+  // transmittance of the entries up to it, prod (1 - a cv) at the drawn alpha a, falls below SAT_T, half a level (a member
+  // behind shows less than that); while the front lets more through, none (Infinity): a front that covers its pixel
+  // partly, at a region's anti-aliased edge, leaves the rest of the pixel to the members behind it (#3496). dimB: a
+  // dimmed draw's buffer size when its K passes it (0 otherwise): the B-th key once the buffer holds B
+  const SAT_T = 1 / 510;
+  function satKey(ent, K, alpha, dimB) {
+    const a = alpha >= 0.999 ? 1 : alpha;
+    let T = 1;
+    for (let i = 0; i < ent.length; i++) {
+      T *= 1 - a * ent[i].cv;
+      if (T < SAT_T && i >= K - 1) return ent[i].D;
+    }
+    return dimB && ent.length >= dimB ? ent[dimB - 1].D : Infinity;
+  }
+
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
+    addStopSet, addStopLB, opFeatures, perReduce, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';
