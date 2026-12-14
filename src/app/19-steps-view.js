@@ -1302,9 +1302,10 @@
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
   // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset in steps of the sheet key (uKBehind): where it and the whole plane's mesh
+  // (SV_POLAR_BEHIND: the ring's depth offset, one step of the sheet key (uKBehind): where it and the whole plane's mesh
   // overlap, the whole plane's finer cells are in front, not whichever placement lands nearer (a speckled band edge), and
-  // a sheet that many steps in front, which the ring alone draws there, still shows. The pre-mapped grids go half as far)
+  // a sheet a step in front, which the ring alone draws there, still shows. A quantum of the key, not a range of
+  // ln(1 + D): it breaks the tie past the key's rounding and does not scale with D. The pre-mapped grids go half as far)
   const SV_POLAR_BEHIND = 1;   // (a test hook's to change: __cmwSteps({ polarBehind }), SV.polarBehind)
   const SV_POLAR_NT = 48, SV_POLAR_EPS = 1e-6, SV_POLAR_KOUT = 40, SV_POLAR_KQ = 4, SV_POLAR_KEEP = 12;
   const svPolarRes = new Map();

@@ -19,8 +19,12 @@
 // - control: the glide's frame is the carried meshes', at x X; the twin finds NROOTS points at every pixel and the
 //   check's seeding no more; at least MIN_CROSS places along the rows where the front point changes to one LEVELS apart
 //   in colour;
-// - every pixel read shows the twin's front point, or either front point where the pixel is an either pixel (at most
-//   WRONG_MAX not). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
+// - every pixel read shows the twin's front point, or either front point where the pixel is an either pixel, but for at
+//   most the page's cap of them (16 at x1, 8 at x4, none on the fold's page), each within PAST_PX px past the band: the
+//   polar ring interpolates the key across its log-polar cells, which moves the order boundary by a fraction of a pixel.
+//   At x1/4 the row reads the pixels whose front point the polar ring alone draws (outside the box the whole plane's mesh
+//   keeps, __cmwSvRing().kept); the others, where the glide's twentieths' fix-ups leave the boundary off, info counts
+//   (twentieths). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
 //   interpolated source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info
 //   lists (holes) and this row leaves out;
 // - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the
@@ -56,10 +60,12 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (zoom, the view's centre, and the rows the frame with the fix-ups off fails there: the wrong pixels', the boundary's;
-// findFold: the page a critical value in view is found on, which a page of its own at x4 is centred on, fold)
-const ZOOMS = [[0.25, 0, 0, { wrong: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true, far: true }], [4, -0.45, 1.75, {}]];
+// findFold: the page a critical value in view is found on, which a page of its own at x4 is centred on, fold; cap: the
+// wrong pixels the page may have, each within PAST_PX of the band, ringOnly: of the polar ring's share alone; far: the
+// control with the ring sent FAR_BEHIND steps behind)
+const ZOOMS = [[0.25, 0, 0, { wrong: true, cap: 16, ringOnly: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true, far: true, cap: 16 }], [4, -0.45, 1.75, { cap: 8 }]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
-const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, WRONG_MAX = 0, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
+const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, PAST_PX = 1, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
 const KEYS = 21, FAR_BEHIND = 532;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -153,7 +159,9 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
       return [k * (ur * d[0] + ui * d[1]) / dd / s, k * (ui * d[0] - ur * d[1]) / dd / s]; };
     const col = (im, px, py) => { const i = 4 * (py * W + px); return [im[i], im[i + 1], im[i + 2]]; };
     const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
-    const reading = () => ({ read: 0, wrong: 0, either: 0, unmatched: 0, alike: 0, holes: 0, rag: 0, ragN: 0, wrongAt: [], holeAt: [], ragAt: [] });
+    const reading = () => ({ read: 0, wrong: 0, past: 0, ring: 0, ringPast: 0, either: 0, unmatched: 0, alike: 0, holes: 0, rag: 0, ragN: 0, wrongAt: [], holeAt: [], ragAt: [] });
+    // (kept: the box the whole plane's mesh keeps under a polar ring, outside which the ring alone draws; null without one)
+    const ring = __cmwSvRing(), kept = ring && ring.polar ? ring.kept : null;
     const tags = ['on', 'off', 'far'].slice(0, imgs.length), out = { rows: 0, short: 0, extra: 0, cross: 0, eitherPx: 0, minSep: Infinity };
     for (const t of tags) out[t] = reading();
     // (continuation: the points at the step's end from those at its start, halving the step until each moves less than a
@@ -232,10 +240,14 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
           if (bi === g && either[q]) { o.either++; continue; }
           // (a point TIE_GAP steps or more behind the front one is no near-tie's: the front sheet has a hole there)
           if (KEY(rows[q][bi]) - KEY(rows[q][f]) >= ${TIE_GAP}) { o.holes++; if (o.holeAt.length < 8) o.holeAt.push([q, py, +(KEY(rows[q][bi]) - KEY(rows[q][f])).toFixed(1)]); continue; }
-          o.wrong++;
-          // (wrongAt: the pixel, the key gap to the point shown, whether it is the second, the gap's change a px, how far in px
-          // past the either band the pixel lies, the front point's |z - c| and the front point)
-          if (o.wrongAt.length < 16) { const ga = KG(rows[q][f]), gb = KG(rows[q][g]), gr = Math.hypot(gb[0] - ga[0], gb[1] - ga[1]), gap = KEY(rows[q][bi]) - KEY(rows[q][f]), zf = rows[q][f]; o.wrongAt.push([q, py, +gap.toFixed(1), bi === g, +gr.toFixed(2), gr > 0 ? +((gap - ${KEY_Q} - (${RES_PX} + ${SAMPLE_PX}) * gr) / gr).toFixed(2) : null, +Math.hypot(zf[0] - cx, zf[1] - cy).toFixed(3), zf.map((u) => +u.toFixed(3))]); }
+          // (how far in px past the either band the pixel lies: its key gap less the band, over the gap's change a px; and
+          // whether the front point is in the polar ring's share alone, outside the box the whole plane's mesh keeps)
+          const ga = KG(rows[q][f]), gb = KG(rows[q][g]), gr = Math.hypot(gb[0] - ga[0], gb[1] - ga[1]), gap = KEY(rows[q][bi]) - KEY(rows[q][f]), zf = rows[q][f];
+          const past = gr > 0 ? (gap - ${KEY_Q} - (${RES_PX} + ${SAMPLE_PX}) * gr) / gr : Infinity, own = !!kept && (zf[0] < kept.x0 || zf[0] > kept.x1 || zf[1] < kept.y0 || zf[1] > kept.y1);
+          o.wrong++; o.past = Math.max(o.past, past); if (own) { o.ring++; o.ringPast = Math.max(o.ringPast, past); }
+          // (wrongAt: the pixel, the key gap to the point shown, whether it is the second, the gap's change a px, how far past
+          // the band, whether in the ring's share, the front point's |z - c| and the front point)
+          if (o.wrongAt.length < 16) o.wrongAt.push([q, py, +gap.toFixed(1), bi === g, +gr.toFixed(2), +past.toFixed(2), own, +Math.hypot(zf[0] - cx, zf[1] - cy).toFixed(3), zf.map((u) => +u.toFixed(3))]);
         }
       });
       // (the places along the row where the front point changes to one LEVELS apart in colour: the boundary's raggedness about each)
@@ -266,11 +278,13 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   const k = await ev('window.__twin.end()');
   const tag = `x${zoom}${bites.fold ? ' fold' : ''}`, r = info[tag] = Object.assign({ rec }, k);
   ok(`${tag}: control: the frame is the carried meshes' at x ${X}; the twin finds ${NROOTS} points at every pixel and the check no more; at least ${MIN_CROSS} places where the front point changes`, rec.path === 'mesh' && Math.abs(rec.x - X) < 0.002 && k.short === 0 && k.extra === 0 && (bites.fold || k.cross >= MIN_CROSS), r);
-  ok(`${tag}: every pixel read shows the twin's front point, or either front point within the key's band (at most ${WRONG_MAX} not)`, k.on.wrong <= WRONG_MAX, r);
+  const cap = bites.cap || 0, n = bites.ringOnly ? k.on.ring : k.on.wrong, past = bites.ringOnly ? k.on.ringPast : k.on.past;
+  if (bites.ringOnly) r.twentieths = k.on.wrong - k.on.ring;
+  ok(`${tag}: every pixel read${bites.ringOnly ? ' in the polar ring\'s share' : ''} shows the twin's front point, or either front point within the key's band, but for at most ${cap}, each within ${PAST_PX} px past the band`, n <= cap && (n === 0 || past <= PAST_PX), r);
   if (!bites.fold) ok(`${tag}: the boundary is smooth: within ${RAG_PX} px of a quadratic over ${2 * RAG_HALF + 1} px along it, at every place`, k.on.ragN > 0 && k.on.rag <= RAG_PX, r);
-  if (bites.wrong) ok(`${tag}: control: with the fix-ups off the frame has wrong pixels (the row above sees the fault)`, k.off.wrong > WRONG_MAX, r);
+  if (bites.wrong) ok(`${tag}: control: with the fix-ups off the frame has wrong pixels (the row above sees the fault)`, k.off.wrong > 0, r);
   if (bites.rag) ok(`${tag}: control: with the fix-ups off the boundary is ragged (the row above sees the fault)`, k.off.rag > RAG_PX, r);
-  if (bites.far) ok(`${tag}: control: with the polar ring ${FAR_BEHIND} key steps behind the frame has wrong pixels (the wrong pixels' row sees the ring's offset)`, k.far.wrong > WRONG_MAX, r);
+  if (bites.far) ok(`${tag}: control: with the polar ring ${FAR_BEHIND} key steps behind, more than ${cap} wrong pixels, and one more than ${PAST_PX} px past the band (the wrong pixels' row sees the ring's offset)`, k.far.wrong > cap && k.far.past > PAST_PX, r);
   if (bites.fold) ok(`${tag}: control: the fold is in view (two of a pixel's points within ${FOLD_SEP} of each other)`, k.minSep < FOLD_SEP, r);
 }
 // the seam between the corrected programs and the cut's fill

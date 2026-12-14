@@ -40,6 +40,8 @@ const AREAS = {
   views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new'],
   desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact', 'deform', 'formulas'],
+  // (glide: the glide's frames in motion from the carried meshes' fix-ups against the finer frames, #3099)
+  glide: ['glide-fixq'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
   layout: ['layout-1', 'layout-2'],
@@ -94,7 +96,7 @@ const MAP = [
   ['src/app/19-glide-ties.js', ui('views', 'desktop', 'phone')],                                   // a glide's sheet copies where sheets k and −k overlap, a part of the steps view
   ['src/app/19-steps-gate.js', ui('views', 'desktop', 'phone', 'layout')],                          // the Play gate, a part of the steps view
   ['src/app/19-steps-poles.js', ui('views', 'desktop', 'phone', 'layout')],                         // the glide's pole tracks, a part of the steps view
-  ['src/app/19-steps-fixq.js', ui('views', 'desktop', 'phone', 'layout')],                           // the whole plane's fix-ups for a glide's frames in motion, a part of the steps view
+  ['src/app/19-steps-fixq.js', ui('views', 'desktop', 'phone', 'layout', 'glide')],                           // the whole plane's fix-ups for a glide's frames in motion, a part of the steps view
   ['src/app/19-steps-pre.js', ui('views', 'desktop', 'phone', 'layout')],                           // the preimage grids of the frames between planes, past clipWin, a part of the steps view
   ['src/app/19-steps-prelp.js', ui('views', 'desktop', 'phone', 'layout')],                         // the preimage grids beside a singular point of the frame's map, log-polar about it
   ['src/app/19-steps-ring.js', ui('views', 'desktop', 'phone', 'layout')],                          // the outer ring's size about the whole plane's mesh, a part of the steps view
