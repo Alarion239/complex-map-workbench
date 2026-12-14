@@ -210,10 +210,10 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
-  // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
+  // the carried colour shades each candidate on admission; setLazyShade(true) (tests) shades it only where the composite
+  // reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not staged. The key and the source carry the choice, so a
   // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
-  let lazyShade = true, lazyDraws = 0;
+  let lazyShade = false, lazyDraws = 0;
   const lazyOf = (extra) => lazyShade && !extra.staged;
   const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
   const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + ':' + cur.key : '');

@@ -382,6 +382,7 @@ for (const t of TYPES) {
   // (the carried variant shaded on admission, as GLR.setLazyShade(false) links it: its one call site is ixShadeAdm's)
   GLR.setLazyShade(false);
   const eager = prog(8, false, CARRY);
+  // (the carried programs from here on are the lazy variant's, IX_LAZY: GLR.setLazyShade(true), off by default)
   GLR.setLazyShade(true);
   const CASES = [
     ['the carried program', prog(5, false, CARRY), { chainRange: 1, dcolorD: 1 }],
@@ -602,5 +603,6 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   check('the REV program declares at most 16 samplers in each variant (the fragment stage\'s least MAX_TEXTURE_IMAGE_UNITS)', Object.values(samplers).every((n) => n > 0 && n <= 16), samplers);
   check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
+GLR.setLazyShade(false);
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
