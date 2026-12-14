@@ -5,6 +5,8 @@
   // record, never a guess), and a draw that does not admit it takes the full program, whose preprocessed text has no IX_LEAN in it and is
   // the program before the variant existed.
   const LEAN_DEF = '#define IX_LEAN 1\n';
+  // the switch back to full: false, and every draw takes the full variant (no lean program is asked for, none noted, no twin to link)
+  const LEAN_VARIANT = true;
   // the dashed edge a draw strokes in place of its shape (uShape.x 16), or null: drawInverse's uShape and leanAdmits read the same
   const shapeEdge = (st, rec) => (rec.stage > 0 && st.edge && st.edge.dash && !(st.edge.tint && st.edge.tint[3] > 0) && rec.edge ? rec.edge : null);
   // why a draw does not admit the lean variant, or null when it does: no usable record, a shape other than a formula (or its dashed edge),
@@ -35,7 +37,7 @@
   function leanExtra(st, rec, extra, B, globe) {
     if (!leanKind(extra)) return extra;
     const r = rec || (pack && pack.recs.get(st.shapeId ?? (st.shape && st.shape.id)));
-    if (st.full || leanForceFull || leanRefusal(st, r)) return extra;
+    if (!LEAN_VARIANT || st.full || leanForceFull || leanRefusal(st, r)) return extra;
     leanNote(st, B, globe, extra);
     return leanTwin(extra);
   }
@@ -44,7 +46,7 @@
     if (!leanKind(extra)) return;
     if (extra.lean) { leanTally.lean++; return; }
     leanTally.full++;
-    leanTally.refused[st.full || leanForceFull ? 'forced' : leanRefusal(st, rec) || 'forced']++;
+    leanTally.refused[!LEAN_VARIANT || st.full || leanForceFull ? 'forced' : leanRefusal(st, rec) || 'forced']++;
   }
   // ---- the full twins of the lean programs, linked last ----
   // A lean program stands in for its full twin only for the draws that admit it; a draw that does not (a box range kind, another shape) finds the

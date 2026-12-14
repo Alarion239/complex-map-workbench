@@ -67,5 +67,12 @@ for (const [name, extra] of [['the carried colour', CARRY], ['the whole plane\'s
   const kl = fns.get('ixKindLevel').body, tail = kl.slice(kl.lastIndexOf('return'));
   ok('ixKindLevel\'s last return is the one a kind 7 reaches, and IX_LEAN\'s whole body', /return vec3\(-1\.0, 0\.0, 0\.0\);\s*\}?\s*$/.test(tail) && !/kind == 7/.test(kl));
 }
+// the switch back to full (LEAN_VARIANT, 06-inverse-lean.js): with it false every draw takes the full variant, the plan the predicate admits among them
+{
+  const off = require('./lib/gl_vm').loadGL([{ file: 'gl.js', from: 'const LEAN_VARIANT = true;', to: 'const LEAN_VARIANT = false;' }]).GLR.leanProbe;
+  const on = GLR.leanProbe, st = { prep: { rspec: [] } }, rec = { ok: true, kind: 7, stage: 0 };
+  ok('the switch on: a draw the predicate admits asks for the lean twin', on.extra(st, rec, CARRY, 1, false) !== CARRY && on.key(on.extra(st, rec, CARRY, 1, false)) !== on.key(CARRY));
+  ok('the switch off: the same draw asks for the full program (the extra itself, its key the full one\'s)', off.extra(st, rec, CARRY, 1, false) === CARRY && off.key(off.extra(st, rec, CARRY, 1, false)) === off.key(CARRY));
+}
 console.log(fails ? `${fails} of ${rows} checks FAILED` : `t_lean_inverse: ${rows} passed, 0 failed`);
 process.exit(fails ? 1 : 0);

@@ -18,11 +18,13 @@ await view(1200, 800, false, false);
 // the page's own start (the steps view's default example and shape), in a fresh profile
 await go(`http://localhost:${PORT}/test.html?ns=lw${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
+// (a sample every 25 ms from the page's start of what stands ahead of the twins and of the thread: [twin links begun, gauge full, the carried
+// colour's warm draw made, the colour plots' made, half pipelines cold, thread moving]; read below)
+const WATCH = `window.__lw = []; window.__lwT = setInterval(() => { try { const w = __cmwSvWarm(), q = __cmwSteps(); __lw.push([GLR.leanStats().starts.length, q.ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold(), !!q.moving]); } catch (e) { /* a page between states */ } }, 25); 1`;
+await ev(WATCH);
 // the gauge's first full moment, not after the twins
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
 const gauge = () => ev(`(() => { const r = __cmwSteps().ready; return { ready: r.ready, done: r.done, total: r.total, parts: Object.keys(r.parts || {}).sort().join() }; })()`);
-// (a sample every 25 ms of what stands ahead of the twins: the first one that sees a twin's link begun is checked below)
-await ev(`window.__lw = []; window.__lwT = setInterval(() => { try { const w = __cmwSvWarm(); __lw.push([GLR.leanStats().starts.length, __cmwSteps().ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold()]); } catch (e) { /* a page between states */ } }, 25); 1`);
 const g0 = await gauge(), t0 = Date.now(), s0 = await ev('GLR.leanStats()');
 info.gauge = g0; info.statsAtReady = s0;
 ok('the gauge is full', g0.ready === true, g0);
@@ -41,7 +43,8 @@ for (;;) {
 }
 info.twinsAfter = { ms: Date.now() - t0, stats: s, maxPending };
 const lw = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
-const firstStart = lw.find((x) => x[0] > 0);
+const firstStart = lw.find((x) => x[0] > 0), firstReady = lw.findIndex((x) => x[1]);
+ok('no twin link began before the gauge was first full (no full warm before ready)', firstReady >= 0 && lw.slice(0, firstReady).every((x) => x[0] === 0), { samples: lw.length, firstReady });
 info.firstStart = firstStart || null;
 ok('a twin link began, and the samples saw it', !!firstStart && (s.starts || []).length > 0, { samples: lw.length, starts: (s.starts || []).length });
 ok('when the first twin link was seen, the gauge was full, the carried colour\'s warm draw and the colour plots\' were made, and no half pipeline was cold', !!firstStart && firstStart[1] === true && firstStart[2] === true && firstStart[3] === true && firstStart[4] === 0, firstStart);
@@ -64,4 +67,19 @@ info.forced = { before: before.full, after: after.full, g };
 ok('the frames drew the full programs', after.full > before.full && after.refused.forced > before.refused.forced, { before: before.refused, after: after.refused });
 ok('no program linked for them', g.links === 0 && g.progs === progs0, { progs0, g });
 ok('the glide\'s frame is the inverse pass\'s, not a stand-in', g.path === 'inverse', g);
+// a press before ready: a fresh page whose glide is asked for as soon as the renderer is up. The press waits for the gauge, and no twin link begins
+// before it, nor while the glide moves
+await go(`http://localhost:${PORT}/test.html?ns=lwp${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!__cmwSteps().ready` });
+await ev(WATCH);
+const stGate = await ev('({ ready: __cmwSteps().ready.ready })');
+await ev(`__cmwSteps({ x: 0.5 }); 1`);
+// (x 0.5 is a frozen glide frame: the thread stays between planes, moving)
+await settled({ max: 240000, until: `Math.abs(__cmwSvX() - 0.5) < 0.01 && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && !!__cmwSteps().glide` });
+const lp = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const mv = lp.map((x, i) => (x[5] ? i : -1)).filter((i) => i >= 0), fr = lp.findIndex((x) => x[1]);
+info.press = { beforeReady: stGate.ready === false, samples: lp.length, firstReady: fr, moving: mv.length };
+ok('the press came before the gauge was full', stGate.ready === false && fr > 0, info.press);
+ok('no twin link began before the gauge was full, with the press waiting for it', fr > 0 && lp.slice(0, fr).every((x) => x[0] === 0), info.press);
+ok('no twin link began while the thread was between planes (the glide frozen at x 0.5)', mv.length > 0 && lp.slice(mv[0], mv[mv.length - 1] + 1).every((x) => x[0] === lp[mv[0]][0]), info.press);
 return { pass: fails.length === 0, fails, info };
