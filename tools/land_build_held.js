@@ -16,11 +16,12 @@
 //   node tools/land_build_held.js [--dist DIR | --url URL] [--base DIR] [--views V] [--u U] [--stops N] [--dpr N]
 //   [--out FILE]
 //
-// --dist, --url, --dpr: as tools/glide_perf.js (default the checkout's dist/); --base: a dist/ built from the base
-// commit --views  scene:tag@cx,cy,s separated by ';', the scene one of tools/glide_perf.js's (default the land scene at
-// x1
+// --dist, --url, --dpr: as tools/glide_perf.js (default the checkout's dist/)
+// --base:  a dist/ built from the base commit
+// --views: scene:tag@cx,cy,s separated by ';', the scene one of tools/glide_perf.js's (default the land scene at x1
 //          (s 52) and x1/4 (s 13), and √ then log, a cut and a branch point in view, at s 75)
-// --u      the glide place held (default 0.5); --stops: stops a view and build (default 3)
+// --u:     the glide place held (default 0.5)
+// --stops: stops a view and build (default 3)
 // One line per view and build: stop → refined, the longest task and drawLandscape call, input → frame (p50/max over the
 // stops), and the steps of the build (06-carry-build.js's, [passes, rows] each) where there are; then the hashes.
 const fs = require('fs');

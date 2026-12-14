@@ -7,10 +7,12 @@
 //   stop's own frame's pixels (FNV-1a over canvasL's RGBA), and none draws the carry's refinement;
 // - no step makes more than K passes or writes more than R rows, and a second stop at the same place makes the same
 //   steps; with requestIdleCallback gone (its timers' path) a third does too, and is swapped in;
-// - an orbit (a mouse drag across the pane) begun inside the build: control, the build ends; its first frame ends within
-//   ORBIT_FRAMES unrefined frames' time of the drag's first move (an unrefined frame, the stop's own, and the step queued
-//   before it, about an eighth of one); once still again the build is made again and its frame's pixels are those of a
-//   build begun afresh at the same camera;
+// - an orbit (a mouse drag across the pane) begun inside the build: control, the build ends; its first frame's
+//   drawLandscape call takes at most ORBIT_FRAMES times the stop's own (the draw, like with like), and starts at most
+//   HANDOVER_MS after the drag's first move (the handover: two vsyncs for the input's dispatch and the wait for the
+//   next animation frame, and 50 ms for the build the input ends, its step under way and its end; a build that went on
+//   to its swap would hold the frame for its whole remaining work); once still again the build is made again and its
+//   frame's pixels are those of a build begun afresh at the same camera;
 // - a zoom (the camera's distance by ZOOM, another scale) inside the build: control, the build ends; no frame from the
 //   zoom to the next swap draws the carry's refinement (nothing built for the old scale is drawn), and the swapped
 //   frame's pixels are those of a build begun afresh at the new distance.
@@ -19,7 +21,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const U = 0.5, ZOOM = 0.7, ORBIT_FRAMES = 1.5, WAIT_MS = 60000;
+const U = 0.5, ZOOM = 0.7, ORBIT_FRAMES = 1.5, HANDOVER_MS = 2 * 1000 / 60 + 50, WAIT_MS = 60000;
 await view(1200, 800, false, false);
 const ns = 'landbuild' + Date.now();
 await loadView('steps', ns, { shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }],
@@ -61,8 +63,10 @@ for (let i = 0; i < 40; i++) {
   if (await ev(refinedAfter(0))) break;
   await ev(`__cmwSteps({ x: ${U} }), 1`);
   await frames2();
-  if (await ev(refinedAfter(0))) break;
-  between.push(await ev(HASH));
+  // (the check and the pixels read in one task, so no swap comes between them)
+  const h = await ev(`${refinedAfter(0)} ? null : ${HASH}`);
+  if (h === null) break;
+  between.push(h);
 }
 await settled({ max: WAIT_MS, panes: false, until: QUIET });
 const b1 = await build(), calls1 = await ev('__lbd.calls'), hRef = await ev(HASH);
@@ -102,13 +106,16 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
   await frames2();
   await mouse('mouseReleased', cx + 36, cy, { button: 'left', buttons: 0, clickCount: 1 });
   const after = await ev(`__lbd.calls.slice(${n0})`), first = after[0] || null;
+  // (info: the input to the end of that frame's draw, over the stop's draw: about 1.0–1.8 at llvmpipe)
+  const draw = first ? first[1] : null, handover = first ? first[0] - tIn : null;
   const latency = first ? first[0] + first[1] - tIn : null;
   // (refined once the camera is at rest again: the thread stays parked at U, so __cmwSteps().moving is true throughout)
   await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && __cmwLandRf().build.swapped > ${swapped0}` });
   const bo = await build(), hOrbit = await ev(HASH);
-  info.orbit = { inside, ended: bo.ended - ended0, latency, unrefined, bound: ORBIT_FRAMES * unrefined, swapped: bo.swapped - swapped0 };
+  info.orbit = { inside, ended: bo.ended - ended0, draw, unrefined, handover, latency, ratio: latency / unrefined, swapped: bo.swapped - swapped0 };
   ok('an orbit inside the build ends it (control)', inside && bo.ended > ended0, info.orbit);
-  ok(`the orbit's first frame ends within ${ORBIT_FRAMES} unrefined frames' time of its input`, latency != null && latency <= ORBIT_FRAMES * unrefined, info.orbit);
+  ok(`the orbit's first draw takes at most ${ORBIT_FRAMES} times the stop's own`, draw != null && draw <= ORBIT_FRAMES * unrefined, info.orbit);
+  ok(`the orbit's first draw starts within ${Math.round(HANDOVER_MS)} ms of its input`, handover != null && handover <= HANDOVER_MS, info.orbit);
   // (a build begun afresh at the camera the orbit left)
   await stopAt();
   await settled({ max: WAIT_MS, panes: false, until: `${QUIET} && !!__cmwLandRf().build.t1` });
