@@ -1074,8 +1074,9 @@
     placeToasts();
   }
   // The layers drawn over a message (page.html: the menus and popovers, the palette among them, the sound pop-up, the phone's header
-  // menu, the steps view's Playback sheet): one whose box meets the message's covers it. A covered message keeps its time, so it is
-  // not gone unseen when what covered it closes; it is checked every TOAST_COVER_MS while the message shows, and when its time runs out
+  // menu, the steps view's Playback sheet): one whose box meets the message's covers it. (page.html's .err-bubble, z 30, is a style
+  // no element carries.) A covered message keeps its time, so it is not gone unseen when what covered it closes; it is checked every
+  // TOAST_COVER_MS while the message shows, and when its time runs out
   const TOAST_COVERS = '#popHost > *, .snd-pop:not([hidden]), .sv-sheet:not([hidden]), .hdr-menu:popover-open', TOAST_COVER_MS = 200;
   function toastCovered(t) {
     const a = t.getBoundingClientRect();

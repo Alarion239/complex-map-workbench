@@ -1417,13 +1417,15 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
 
 /* toasts */
 #toastHost {
-  /* under every menu and popover (30 and up: the palette, the sound pop-up, a field's error), over the page, its panels and the
-     phone's sheets (up to 28): a toast never hides what the user opened. Under the steps view's Playback sheet (56) too, which
-     raises no toast */
-  position: fixed; z-index: 29; left: 50%; translate: -50% 0;
+  /* with a dialog open, over the dialog (50) and under a menu opened from it (55): what the dialog says shows over the dialog */
+  position: fixed; z-index: 54; left: 50%; translate: -50% 0;
   bottom: calc(var(--chain-h, 272px) + max(8px, env(safe-area-inset-bottom, 0px)) + 12px);
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; width: max-content; max-width: calc(100vw - 24px);
 }
+/* with no dialog open, under every menu and popover (30 and up: the palette, the sound pop-up), over the page, its panels and the
+   phone's sheets (up to 28): a toast never hides what the user opened. Under the steps view's Playback sheet (56) too, which raises
+   no toast. (A browser without :has() keeps the layer over a dialog, 54) */
+:root:not(:has(.modal-bg)) #toastHost { z-index: 29; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 36px; max-width: 100%; padding: 0 4px 0 12px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-4); box-shadow: var(--shadow-3);
@@ -1433,8 +1435,6 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
 .toast.toast-out { animation: toast-out 150ms var(--ease-out) forwards; pointer-events: none; }
 /* over a dialog a message never takes a click meant for the dialog under it (a phone's lies across the dialog's footer, over
    More formats): only its own action buttons (Undo) stay live; its × does not, and a timed message goes by itself */
-/* with a dialog open, a toast is over it (50), under a menu opened from it (55): what the dialog says shows over the dialog */
-:root:has(.modal-bg) #toastHost { z-index: 54; }
 :root:has(.modal-bg) #toastHost .toast { pointer-events: none; }
 :root:has(.modal-bg) #toastHost .toast button { pointer-events: auto; }
 :root:has(.modal-bg) #toastHost .toast .toast-x { pointer-events: none; }
