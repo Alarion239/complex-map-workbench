@@ -33,10 +33,10 @@ const TIE_U = [0.37];
 // (the roots, whose sheets past the second have lips that border other copies: such a lip is stripped in a frame that is not coarse
 // (svStripFine), where the meshes' chords leave a sliver the sheet behind shows through, 2 to 4 px wide for z^(1/4) at u 0.7 and
 // 0.8 and 18 specks for z^(1/3) at u 0.8 with no strip there. Read at ×1 on both views, and at ×4 and ×1/4 about the cut's image on the
-// desk's: the frame is the strips' (its gate open, copy lips drawn), and the pixels within ROOT_R CSS px of the image of w = 0 (a wedge along the lips that grows with the zoom: 80 px at ×4 and dpr 1, 145 at dpr 2), where the
+// desk's: the frame is the strips' (its gate open, copy lips drawn), and the pixels within ROOT_R(z) CSS px of the image of w = 0 (a wedge along the lips that grows with the zoom: 80 px at ×4 and dpr 1; ×1 and ×1/4 have none at dpr 1 and at dpr 2 one 15 px deep), where the
 // sheets meet and the cells stretch (steps_cut_read's branch rows), are not counted: z^(1/4) at ×4 has some there, which are not the strips'. At dpr 2 the ×1 frames keep 17, 81 and 10 specks, all within 15 CSS px of w = 0 and none beyond 100)
 const ROOT = (n) => ({ name: `z^(1/${n})`, state: { steps: [{ type: 'root', params: { n, cut: 180 }, on: true }] }, cut: 180 });
-const ROOT_R = 160;
+const ROOT_R = (z) => (z > 1 ? 160 : 20);
 const ROOTS = [[ROOT(4), 0.7], [ROOT(4), 0.8], [ROOT(3), 0.8]];
 // (the strips' constants are read from the source: STRIP_MITER_MAX and STRIP_OFF, the lips' offset from the cut's ray in
 // radians, from src/gl/03-carry-strip.js; SV_STRIP_N, the segments of a lip, SV_STRIP_R, their |z| range over the pane's
@@ -200,19 +200,20 @@ for (const u of TIE_U) {
 for (const [vp, vw, vh, touch] of VIEWS) {
   await view(vw, vh, false, touch);
   for (const z of vp === 'desk' ? [1, ZOOM, 1 / ZOOM] : [1]) for (const [c, u] of ROOTS.filter(([x]) => z === 1 || x.name === 'z^(1/4)')) {
-    const tag = `${c.name} ×${z === 1 ? 1 : z > 1 ? z : '1/' + 1 / z} (${vp}), u = ${u}`, r = await count(c, tag, z, 1, u, ROOT_R);
+    const tag = `${c.name} ×${z === 1 ? 1 : z > 1 ? z : '1/' + 1 / z} (${vp}), u = ${u}`, r = await count(c, tag, z, 1, u, ROOT_R(z));
     info[tag] = { n: r.n, path: r.path, strips: r.strips, at: r.at.slice(0, 3) };
-    ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them, beyond ${ROOT_R} px of w = 0)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
+    ok(`${tag}: the carried meshes' frame has at most ${SPECK_MAX} specks (pixels more than ${SPECK_LEVELS} levels off the exact frame where it is smooth about them, beyond ${ROOT_R(z)} px of w = 0)`, r.path === 'mesh' && r.n <= SPECK_MAX, r);
     ok(`${tag}: the strips along the copies' lips that border copies are drawn (the frame is not coarse)`, r.strips.fine === true && r.strips.copyLips > 0, r.strips);
   }
 }
 // The logarithm's lens at the desk's ×1, u = 0.7 (the small lens whose right end is at LENS_BOX of the left canvas, dpr 1): the lips
 // of two copies meet there at a point, and the copies' meshes yield at those lips (their strips draw the lips whole) where the strip
 // draws nothing at the tip, so a few pixels show the sheet behind: a small chevron at the lens's right end, 1 px wide strokes about
-// 5 px long, up to 91 levels off. The window's pixels more than SPECK_LEVELS off are bounded at the count the frame without the
-// copies' strips has there (LENS_MAX, 100, some of them the lens's own ragged cross) and at the levels it reaches (LENS_LEVELS, 92):
+// 5 px long, up to 91 levels off. The window's pixels more than SPECK_LEVELS off are bounded at a tenth over what this frame has
+// there, 80 (LENS_MAX, 88; the frame without the copies' strips has 100, some of them the lens's own ragged cross), and at the
+// levels it reaches (LENS_LEVELS, 92):
 // the chevron is no larger than what the strips replace. Follow-up: #3596, the yield only where the strip draws
-const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 100, LENS_LEVELS = 92, LENS_MIN = 40;
+const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN = 40;
 {
   await view(1440, 900, false, false);
   const c = SCENES[0], tag = `${c.name} ×1 (desk), u = 0.7, the lens`, r = await count(c, tag, 1, 1, 0.7, 0, LENS_BOX);
