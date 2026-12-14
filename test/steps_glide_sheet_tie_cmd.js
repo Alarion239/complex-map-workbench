@@ -12,7 +12,8 @@
 // seeded once at the pane's centre (SEED radii from 0.01 to 100, log-spaced, by SEED angles, Newton's method), then
 // continued down the first column and along each row with the step halved until each point moves less than a third of
 // their least distance apart. At CHECK pixels a row a seeding of 2 SEED x 2 SEED finds no other point. The points are
-// ordered by the key, KEY_STEPS ln(1 + log2(1 + |z - c| / R)) (the meshes' own, __cmwSvKey). A pixel is an either pixel
+// ordered by the key, KEY_STEPS ln(1 + log2(1 + |z - c| / R)) in the page's own steps (KEY_STEPS = 1 / Inverse.ORDER_D, the
+// meshes' key, __cmwSvKey). A pixel is an either pixel
 // where the front two keys are within KEY_Q steps (the depth's quantisation and its float32 error) plus the key gap's
 // change over RES_PX + SAMPLE_PX px (the interpolation's residual, and the multisampled frame's samples, up to half a pixel
 // from its centre, whose resolve may take the other side's colour): there either point is right. The frame's colour at a pixel tells
@@ -26,9 +27,9 @@
 //   polar ring interpolates the key across its log-polar cells, which moves the order boundary by a fraction of a pixel.
 //   At x1/4 the row reads the pixels whose front point the polar ring alone draws (outside the box the whole plane's mesh
 //   keeps, __cmwSvRing().kept); the others, where the glide's twentieths' fix-ups leave the boundary off (#3645), info
-//   counts (residual). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
-//   interpolated source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info
-//   lists (holes) and this row leaves out;
+//   counts (residual). A pixel that shows a point TIE_GAP key steps (2^-6 of ln(1 + D)) or more behind the front one is
+//   no near-tie's (the interpolated source point is off by at most a few hundred steps): the front sheet's mesh has a
+//   hole there, which info lists (holes) and this row leaves out;
 // - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the
 //   other (sampled every RAG_STEP px out to RAG_REACH px along the key gap's gradient, at each px for RAG_HALF px
 //   either way along the boundary), and no pixel within that stretch whose centre lies farther than RAG_PX from the fit
@@ -68,12 +69,16 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 // control with the ring sent FAR_BEHIND steps behind)
 const ZOOMS = [[0.25, 0, 0, { wrong: true, cap: 16, ringOnly: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true, far: true, cap: 16 }], [4, -0.45, 1.75, { cap: 8 }]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
-const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, PAST_PX = 1, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
+const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, PAST_PX = 1, TIE_GAP = 2048, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
 const KEYS = 21, FAR_BEHIND = 532, TWENTIETH_MS = 600000;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+// (after a change made in the page at t0: a frame of the left pane drawn after it (its status' time, performance.now's,
+// past t0) and done; drawn alone would pass on the frame before the change)
+const stamp = () => ev("(() => { const g = __cmwPaneStatus('L'); return g ? g.t : 0; })()");
+const redrawn = (t0) => `((() => { const g = __cmwPaneStatus('L'); return !!g && g.t > ${t0}; })() && ${drawn})`;
 // (the twentieths: made by the idle job at rest, one after another. Each of xs: the twentieth an All at once glide's frame
 // at x draws, by the page's own rounding (__cmwSvFixQ(x).at, svFixQFor's), waited for until it is made; a timer in the page
 // notes how long that took and how long all KEYS took, which the waits do not, for info (twentieths))
@@ -114,12 +119,12 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`(() => { const T = ${JSON.stringify(argT)}; window.__argCol = (z) => { let a = Math.atan2(z[1], z[0]); if (a < 0) a += 2 * Math.PI; return T[Math.min(719, Math.floor(a / (2 * Math.PI) * 720))]; }; return 1; })()`);
   await ev(`(() => { const L = window.__tie = { done: false, at: null };
     const tick = () => { if (L.done) return; const x = __cmwSvX();
-      if (x >= ${X}) { __cmwSteps({ clock: 1e-9 }); L.done = true; L.at = x; return; }
+      if (x >= ${X}) { __cmwSteps({ clock: 1e-9 }); L.done = true; L.at = x; L.t = performance.now(); return; }
       if (x >= ${X} - 0.02) __cmwSteps({ clock: ${SLOW} });
       requestAnimationFrame(tick); };
     __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: 180000, until: 'window.__tie.done', only: true });
-  await sleep(300); await settled({ max: 180000, until: drawn });
+  await settled({ max: 180000, until: redrawn(await ev('window.__tie.t')) });
   const rec = await ev('(() => { const g = __cmwSteps().glide; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b }; })()');
   // (on the x1 page: a critical value of the frame's map in view, nearest the pane's centre, for the fold's page:
   // F'(z) = 0 by Newton's method from a SEED x SEED grid, F' and F'' by central differences)
@@ -141,13 +146,14 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   // (the frame as drawn, once its fix-up is made, then with the fix-ups off: the glide stays frozen, each drawn again)
   const grab = `(() => { const c = document.getElementById('canvasL'); window.__imgs.push(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); return window.__imgs.length; })()`;
   // (fix 'motion': the frame drawn as a moving one, from the nearest twentieth's fix-up)
-  await ev(`__cmwSteps({ fix: 'motion' }), 1`); await sleep(300); await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` });
+  let t0 = await stamp(); await ev(`__cmwSteps({ fix: 'motion' }), 1`); await settled({ max: 180000, until: `__cmwSvFixed() && ${redrawn(t0)}` });
   await ev('window.__imgs = [], 1'); await ev(grab);
-  await ev('__cmwSteps({ fix: false }), 1'); await sleep(300); await settled({ max: 180000, until: drawn }); await ev(grab);
-  // (far: the frame as drawn with the polar ring sent FAR_BEHIND key steps behind the whole plane's mesh, a polygonOffset
-  // of 16384 units on a 24-bit depth buffer: 16384 (KEY_SMAX + 1) / 2^24)
+  t0 = await stamp(); await ev('__cmwSteps({ fix: false }), 1'); await settled({ max: 180000, until: redrawn(t0) }); await ev(grab);
+  // (far: the frame as drawn with the polar ring sent FAR_BEHIND key steps behind the whole plane's mesh: 532 / 2^17, about
+  // 0.004 of ln(1 + D), far past the ring's interpolation error, so where the ring alone draws a sheet nearer than that to
+  // the whole plane's, the whole plane's sheet is shown)
   if (bites.far) {
-    await ev(`__cmwSteps({ fix: 'motion', polarBehind: ${FAR_BEHIND} }), 1`); await sleep(300); await settled({ max: 180000, until: `__cmwSvFixed() && ${drawn}` }); await ev(grab);
+    t0 = await stamp(); await ev(`__cmwSteps({ fix: 'motion', polarBehind: ${FAR_BEHIND} }), 1`); await settled({ max: 180000, until: `__cmwSvFixed() && ${redrawn(t0)}` }); await ev(grab);
     await ev('__cmwSteps({ polarBehind: null }), 1');
   }
   await ev('__cmwSteps({ fix: true }), 1');
@@ -156,7 +162,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     const c = document.getElementById('canvasL'), W = c.width, H = c.height, imgs = window.__imgs;
     const v = __cmwSteps().win, s = v[2] * (W / c.clientWidth), F = __cmwSteps().glideMap, key = __cmwSvKey(${rec.b || 2});
     const cx = 0.5 * (key.win.x0 + key.win.x1), cy = 0.5 * (key.win.y0 + key.win.y1), R = key.R;
-    const KEY = (z) => 16384 * Math.log(1 + Math.min(63, Math.log2(1 + Math.hypot(z[0] - cx, z[1] - cy) / R)));
+    const STEPS = 1 / Inverse.ORDER_D, KEY = (z) => STEPS * Math.log(1 + Math.min(63, Math.log2(1 + Math.hypot(z[0] - cx, z[1] - cy) / R)));
     const wOf = (px, py) => [v[0] + (px + 0.5 - W / 2) / s, v[1] - (py + 0.5 - H / 2) / s];
     const newton = (z, w) => { let x = z[0], y = z[1];
       for (let i = 0; i < 120; i++) { const f = F(x, y), e = 1e-7 * (1 + Math.hypot(x, y)), fx = F(x + e, y), gx = F(x - e, y);
@@ -172,7 +178,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     const dF = (z) => { const e = 1e-6 * (1 + Math.hypot(z[0], z[1])), p = F(z[0] + e, z[1]), m = F(z[0] - e, z[1]); return [(p[0] - m[0]) / (2 * e), (p[1] - m[1]) / (2 * e)]; };
     const KG = (z) => { const dx = z[0] - cx, dy = z[1] - cy, r = Math.hypot(dx, dy), D = Math.log2(1 + r / R), d = dF(z), dd = d[0] * d[0] + d[1] * d[1];
       if (!(r > 0) || D >= 63 || !(dd > 0)) return [0, 0];
-      const k = 16384 / (1 + D) / ((R + r) * Math.LN2), ur = dx / r, ui = -dy / r;
+      const k = STEPS / (1 + D) / ((R + r) * Math.LN2), ur = dx / r, ui = -dy / r;
       return [k * (ur * d[0] + ui * d[1]) / dd / s, k * (ui * d[0] - ur * d[1]) / dd / s]; };
     const col = (im, px, py) => { const i = 4 * (py * W + px); return [im[i], im[i + 1], im[i + 2]]; };
     const dist = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2]));
@@ -255,7 +261,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
           if (bi === f) continue;
           if (dist(cols[q][bi], cols[q][f]) <= ${LEVELS}) { o.alike++; continue; }
           if (bi === g && either[q]) { o.either++; continue; }
-          // (a point TIE_GAP steps or more behind the front one is no near-tie's: the front sheet has a hole there)
+          // (a point TIE_GAP steps or more behind the front one, 2^-6 of ln(1 + D), is no near-tie's: the front sheet has a hole there)
           if (KEY(rows[q][bi]) - KEY(rows[q][f]) >= ${TIE_GAP}) { o.holes++; if (o.holeAt.length < 8) o.holeAt.push([q, py, +(KEY(rows[q][bi]) - KEY(rows[q][f])).toFixed(1)]); continue; }
           // (how far in px past the either band the pixel lies: its key gap less the band, over the gap's change a px; and
           // whether the front point is in the polar ring's share alone, outside the box the whole plane's mesh keeps)
@@ -322,7 +328,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   const grab = `(() => { const c = document.getElementById('canvasL'); window.__imgs.push(c.getContext('2d').getImageData(0, 0, c.width, c.height).data); return window.__imgs.length; })()`;
   const fill0 = await ev('GLR.fillPointsStats().frames.points');
   await ev('window.__imgs = [], 1'); await ev(grab);
-  await ev('__cmwSteps({ fix: false }), 1'); await settled({ max: 60000, until: drawn }); await sleep(300); await ev('__cmwHideStrokes(false), 1'); await settled({ max: 60000, until: drawn }); await ev(grab);
+  const t0 = await stamp(); await ev('__cmwSteps({ fix: false }), 1'); await settled({ max: 60000, until: redrawn(t0) }); await ev('__cmwHideStrokes(false), 1'); await settled({ max: 60000, until: drawn }); await ev(grab);
   await ev('__cmwSteps({ fix: true }), 1');
   const k = await ev(`(() => { const [A, B] = window.__imgs, n = A.length / 4, p = GLR.hexRGB(__cmwLook(__cmwShapes().shapes[0].id).plane);
     const D = (I, i, q) => Math.max(Math.abs(I[i] - q[0]), Math.abs(I[i + 1] - q[1]), Math.abs(I[i + 2] - q[2]));

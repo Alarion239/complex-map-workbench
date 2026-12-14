@@ -40,16 +40,6 @@
   const svFixQKeys = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q' && r.fix[k].meshKey === r.meshKey).length : 0; };
   const svFixQPieces = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q').reduce((n, k) => n + (r.fix[k].res ? r.fix[k].res.extra.length / 6 : 0), 0) : 0; };
   const svFixQHeld = () => SV.fix !== 'motion' || SV.fixQAsk == null;
-  // (a test hook's) the twentieth a frame of an All at once glide at x draws (svFixQFor's rounding), of the spans whose
-  // twentieths are made: {role, q, done}, done when its fix-up is made for the mesh and the view kept now; null off them
-  function svFixQAt(x) {
-    for (const s of svFixQSpans()) {
-      if (!(x > s.x0 && x < s.x1)) continue;
-      const g = svBetween(x, { x0: s.x0, x1: s.x1, stepT: s.stepT }), q = g.all ? Math.round(g.map.t * SV_RING_Q) : -1;
-      if (q >= 0) return { role: svFixQRole(g.map, q), q, done: !!carryFixQ(g.map, q) };
-    }
-    return null;
-  }
   // the All at once glides whose twentieths the idle job makes, as svBetween gives them: the one under way (SV.span), else
   // those a press from the plane at rest would start (svGo's svSpanOf), to the first plane and to the last
   function svFixQSpans() {

@@ -1289,6 +1289,16 @@
   /** @type {any} */ (window).__cmwSvKey = (b, t, whole, src = 0) => { const P = t == null ? null : svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src); if (P && whole && !src) svPoleMake(P, Infinity, whole === 'raw' ? 'frame' : null); const k = t == null ? svSheetKey(b == null ? svStage() : b) : svSheetKeyAt(b, t, src); return { win: Object.assign({}, k.win), R: k.R, rs: k.rs, sing: (k.sing || []).map((p) => [p.re, p.im, Inverse.keyW(p)]), per: k.per ? [k.per.re, k.per.im] : null, tracks: P ? { k: P.k, of: SV_POLE_K + 1, seed: P.found ? P.found.j : null, raw: P.tr.reduce((n, r) => n + r.filter((p) => p && p.raw).length, 0) } : null, busy: svPoleBusy, read: svCarryRead }; };   // (the steps view's sheet key for plane b (default: shown), as svSheetKey (per: its period, [re, im] or null); with t, the glide's (svSheetKeyAt), tracks {k, of, seed, raw}: its pole tracks' next step of t (whole: made whole first; 'raw': as a frame's slice makes them, its points left for the idle job to polish) and the seed step a frame's search finished last; src: the key of the frames read on plane src (svCarrySrc), its tracks those of the glide's poles on that plane; busy: the idle job runs; read: the plane the last frame drawn from the carried meshes was read on, svCarrySrc's)
   /** @type {any} */ (window).__cmwStripFrame = () => ({ fine: svStripFine, copies: svStripCopies, copyLips: svStripCopy, grids: svStripGrids.calls > 0 && svStripGrids.full, fixedAtDraw: svStripGrids.fixed, want: svPreWant.size, fixed: svFixDone(), ready: svReady(null, true) });
   /** @type {any} */ (window).__cmwSvFixed = () => svFixDone() && svFixQHeld();
+  // the twentieth a frame of an All at once glide at x draws (svFixQFor's rounding), of the spans whose
+  // twentieths are made: {role, q, done}, done when its fix-up is made for the mesh and the view kept now; null off them
+  function svFixQAt(x) {
+    for (const s of svFixQSpans()) {
+      if (!(x > s.x0 && x < s.x1)) continue;
+      const g = svBetween(x, { x0: s.x0, x1: s.x1, stepT: s.stepT }), q = g.all ? Math.round(g.map.t * SV_RING_Q) : -1;
+      if (q >= 0) return { role: svFixQRole(g.map, q), q, done: !!carryFixQ(g.map, q) };
+    }
+    return null;
+  }
   // the twentieths of a glide whose fix-up for frames in motion the whole plane's mesh holds (svFixQLand), whether the last frame had the one it asked for, and
   // given x, the twentieth an All at once glide's frame at x draws and whether it is made (svFixQAt)
   /** @type {any} */ (window).__cmwSvFixQ = (x) => ({ keys: svFixQKeys(), held: svFixQHeld(), pieces: svFixQPieces(), at: x == null ? null : svFixQAt(x) }); /** @type {any} */ (window).__cmwSvWarm = () => ({ sig: svWarmSig, at: svWarmAt, now: chainSig[nSteps()] }); /** @type {any} */ (window).__cmwSvX = () => SV.g.x;   // (__cmwSvFixed: the carried colour has the tiling's fix-up under its parked map, true with none asked; __cmwSvWarm: svWarmCarry's chain its warm draw was last made for, and when; __cmwSvX: the thread's place alone, cheap enough for a per-frame poll)
