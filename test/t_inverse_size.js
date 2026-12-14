@@ -56,8 +56,8 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // and a rise under 6 KB)
 // (the plain programs' pins, nc: the walk's text with a copy drawn alone that skips the shape where its share is none
 // (#3560); with it sin(z)/z's plane row rose 42.36 to 42.83 KB, +1.1 %, under the 5 % line)
-// (the carried programs are the default's, shaded on admission: the lazy variant, GLR.setLazyShade(true), links about 0.65 KB
-// larger)
+// (the carried programs are the default's, which shades each candidate on admission: they hold no IX_LAZY block, so each
+// links 0.5 to 0.9 % (about 0.65 KB) smaller than the lazy variant's, GLR.setLazyShade(true), at the same ops)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '34d26242fef4', globe: 'd7c439e51166' }, kb: { plane: 52.87, globe: 55.99 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '34d26242fef4', globe: 'd7c439e51166' }, kb: { plane: 47.83, globe: 50.95 } },

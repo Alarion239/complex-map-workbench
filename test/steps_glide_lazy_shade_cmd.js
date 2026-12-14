@@ -1,10 +1,10 @@
-// A glide's carried colour shades only the candidates its composite reads (#3420): the pass keeps each admitted
+// A glide's carried colour shades each candidate on admission (the default, GLR.setLazyShade(false)) or, in the lazy
+// variant (IX_LAZY, GLR.setLazyShade(true)), only the candidates its composite reads (#3420): the pass keeps each admitted
 // candidate's shading arguments (its point, finiteness and footprints) and shades, after the walk, the entries in front
-// of the point where the composite's transmittance falls under 1/255, or all of them where the tail's mean is read
-// (IX_LAZY, GLR.setLazyShade(true); off by default). The transmittance is the entries' cover alone, so the picture is the one a pass that shades
-// every candidate on admission draws (GLR.setLazyShade(false)). Per case of CASES, at each window of WINDOWS (×1, ×1/4,
-// ×4 about the case's centre), at full Opacity and at ALPHA (more entries, and the tail's mean), the glide held at each x
-// of the case:
+// of the point where the composite's transmittance falls under 1/255, or all of them where the tail's mean is read. The
+// transmittance is the entries' cover alone, so the two draw the same picture. Per case of CASES, at each window of
+// WINDOWS (×1, ×1/4, ×4 about the case's centre), at full Opacity and at ALPHA (more entries, and the tail's mean), the
+// glide held at each x of the case:
 //   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'
 //     compare);
 //   - control: the frames are the inverse pass's, the first drawn by the lazy variant (GLR.lazyDraws grows) and the
@@ -14,8 +14,8 @@
 // (z² - 1)/(z² + 1) about its pole i, where candidates at infinity (no finite point: the colour of infinity) reach the
 // composite.
 // The default is eager: a page nothing has called setLazyShade on draws its first glide with no frame by the lazy variant.
-// The switch relinks: on the last case's page, flipped to eager mid-session, the held frame is the one a fresh page set to
-// eager before its glide draws (the two pages' frames compared out of them: held_frames' keep).
+// The switch relinks: on the last case's page, flipped to eager mid-session, the held frame is the one a fresh page, which
+// draws eager as it is, holds (the two pages' frames compared out of them: held_frames' keep).
 // The colour pass's ms each way go in info (lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
