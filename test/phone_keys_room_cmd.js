@@ -25,6 +25,7 @@ const SIZES = [[568, 320], [600, 320], [640, 360], [740, 360]];
 const STATES = [['start', false, ''], ['example 1', true, ''], ['Edit bar', false, 'edit'], ['example 1, Edit bar', true, 'edit'], ['example 1, tall bar', true, 'tall']];
 const SLACK = 0.5;            // layout rounding, px
 const SETTLE_MAX = 20000;     // how long the page may take to start, the example to load and the bar to slide in, ms
+const READY_MS = 60000;       // how long the chain's programs may take to link on a loaded or cold machine (the wait that includes ready.ready, as the link budget of #3541's suite), ms
 // the plane's keys, the plane, the bar and the folded colour key
 const geometry = () => ev(`(() => {
   const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; }, shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -80,7 +81,7 @@ for (const [w, h, lang] of [[568, 320, 'en'], [600, 320, 'en'], [640, 360, 'en']
   const ns = 'pkrs' + w + (Date.now() % 1000000);
   await load(ns, { shapes: [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], steps: M3, srcView: { cx: 1.1, cy: 0, s: 70 } });
   await go(`${U}?ns=${ns}&view=steps&lang=${lang}`);
-  await settled({ max: SETTLE_MAX, until: `typeof __cmwSteps === 'function' && !!window.Phone && Phone.isOn() && __cmwSteps().ready.ready` });
+  await settled({ max: READY_MS, until: `typeof __cmwSteps === 'function' && !!window.Phone && Phone.isOn() && __cmwSteps().ready.ready` });
   await ev(`(__cmwSelect('d'), 1)`);
   await settled({ max: SETTLE_MAX, until: `typeof __cmwLookDown === 'function' && !!__cmwLookDown() && !!document.querySelector('.ph-ctx.in')` });
   await ev(`(__cmwSteps({ surf: 'stack' }), 1)`);
@@ -157,7 +158,7 @@ for (const [w, h] of [[568, 320], [600, 320], [640, 360], [667, 375]]) {
   const ns = 'pkrt' + w + (Date.now() % 1000000);
   await load(ns, { shapes: [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], steps: M3, srcView: { cx: 1.1, cy: 0, s: 70 } });
   await go(`${U}?ns=${ns}&view=steps`);
-  await settled({ max: SETTLE_MAX, until: `typeof __cmwSteps === 'function' && !!window.Phone && Phone.isOn() && __cmwSteps().ready.ready` });
+  await settled({ max: READY_MS, until: `typeof __cmwSteps === 'function' && !!window.Phone && Phone.isOn() && __cmwSteps().ready.ready` });
   await ev(`(__cmwSelect('d'), 1)`);
   await settled({ max: SETTLE_MAX, until: `typeof __cmwLookDown === 'function' && !!__cmwLookDown() && !!document.querySelector('.ph-ctx.in')` });
   await ev(`(__cmwSteps({ surf: 'stack' }), 1)`);
