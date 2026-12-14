@@ -67,7 +67,7 @@ for (const [name, extra] of [['the carried colour', CARRY], ['the whole plane\'s
   const kl = fns.get('ixKindLevel').body, tail = kl.slice(kl.lastIndexOf('return'));
   ok('ixKindLevel\'s last return is the one a kind 7 reaches, and IX_LEAN\'s whole body', /return vec3\(-1\.0, 0\.0, 0\.0\);\s*\}?\s*$/.test(tail) && !/kind == 7/.test(kl));
 }
-// the switch back to full (LEAN_VARIANT, 06-inverse-lean.js): with it false every draw takes the full variant, the plan the predicate admits among them
+// the switch back to full (LEAN_VARIANT, 06-inverse-lean.js), read from a build whose constant is edited (the edits argument of test/lib/gl_vm.js): with it false every draw takes the full variant, the plan the predicate admits among them
 {
   const off = require('./lib/gl_vm').loadGL([{ file: 'gl.js', from: 'const LEAN_VARIANT = true;', to: 'const LEAN_VARIANT = false;' }]).GLR.leanProbe;
   const on = GLR.leanProbe, st = { prep: { rspec: [] } }, rec = { ok: true, kind: 7, stage: 0 };
