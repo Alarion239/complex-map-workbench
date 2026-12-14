@@ -20,7 +20,7 @@ const LINK_MS = 600;
 await installLateLinks(send, LINK_MS);
 await view(1200, 800, false, false);
 // the page's own start (the steps view's default example and shape), in a fresh profile
-await go(`http://localhost:${PORT}/test.html?ns=lw${Date.now()}&lang=en&view=steps`);
+await go(`http://localhost:${PORT}/test.html?glprof&ns=lw${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
 // (a sample every 25 ms from the page's start of what stands ahead of the twins and of the thread: [twin links begun, gauge full, the carried
 // colour's warm draw made, the colour plots' made, half pipelines cold, thread moving, programs linking]; read below)
