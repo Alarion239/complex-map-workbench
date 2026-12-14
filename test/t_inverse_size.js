@@ -31,16 +31,16 @@ const UNIFORM_VECS = 1024;
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
 // its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
-// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
-// stage's source
-const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src;
+// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope), in its lazy
+// variant (IX_LAZY, the larger: the one a glide draws once GLR.warmLazy has made it) -> the fragment stage's source
+const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src, lazy = (extra) => Object.assign({ lazy: true }, extra);
 function glideProgram(steps, k, t, globe, whole) {
   const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
   const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
   bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
   const inverse = GLChain.buildInverse(steps, bh);
   const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
-  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(whole ? CARRY_WHOLE : CARRY), plain: src(undefined) };
+  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(lazy(whole ? CARRY_WHOLE : CARRY)), plain: src(undefined) };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
 // within MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
