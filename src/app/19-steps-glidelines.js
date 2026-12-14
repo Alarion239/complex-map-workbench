@@ -62,11 +62,13 @@
     const qs = ring.map((F, q) => q).filter((q) => q % 2 === 0);
     const far = (q) => Math.min(...ends.map((e) => Math.abs(q - e)));
     qs.sort((x, y) => far(x) - far(y) || x - y);
-    const rounds = ends.map((e, i) => ({ scan: ring.length + i, judge: [ring.length + i] }))
-      .concat(qs.map((q) => ({ scan: q, judge: [q - 1, q, q + 1].filter((x) => x >= 0 && x < ring.length) })));
+    const rounds = ends.map((e, i) => ({ i: ring.length + i, u: e / SV_RING_Q - GLIDE_END_DT }))
+      .concat(qs.map((q) => ({ i: q, u: svPreT(q) })));
     const P = svPlanes(), budget = BEND_CAP / 2;
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
-    return { Fs, bend: Object.assign(bend, { cut: { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds } }) };
+    const at = (u) => cpuMap(svShapeMap(s, svBetween(j + u, null).map));
+    const cut = { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds, at, view: bend.views[0] };
+    return { Fs, bend: Object.assign(bend, { cut }) };
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
   function svGlideBend(s, Fs, j) {
