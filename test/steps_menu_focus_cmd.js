@@ -8,11 +8,11 @@
 // A command file for a CDP daemon; prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const FOUR = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
+const ONE_STEP = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
 const smfNames = async () => ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
 const smfCauchy = async (tag) => {
   await view(1200, 800, false, false);
-  await loadView(null, 'smf' + tag + Date.now(), FOUR, { lang: 'en' });
+  await loadView(null, 'smf' + tag + Date.now(), ONE_STEP, { lang: 'en' });
   await settled({ until: `typeof __cmwExample === 'function' && I18N.lang === 'en'` });
   const ns = await smfNames();
   const ir = ns.findIndex((n) => /^Cauchy: one circle, three functions/.test(n));
@@ -61,7 +61,7 @@ f = await smfFocus();
 ok("desk: removing the first of 3 steps leaves focus on the next step's chip, now the first", f.cls === 'sv-fchip' && f.k === '1', f);
 // Remove: the only step
 await view(1200, 800, false, false);
-await loadView(null, 'smfonly' + Date.now(), FOUR, { lang: 'en' });
+await loadView(null, 'smfonly' + Date.now(), ONE_STEP, { lang: 'en' });
 await settled({ until: `typeof __cmwSteps === 'function' && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length === 1`, max: 30000 });
 await smfChoose(1, 'chip', '/^Remove/');
 f = await smfFocus();

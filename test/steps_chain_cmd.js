@@ -81,7 +81,7 @@ let t = await types(), s1 = await sv();
 const chip = await ev(`(() => { const w = document.querySelector('#svStrip .sv-step[data-k="2"] .sv-fwrap'), c = w.querySelector('.sv-fchip'); return { off: w.classList.contains('off'), label: c.getAttribute('aria-label'), dash: getComputedStyle(w).borderStyle, strike: getComputedStyle(w.querySelector('.sv-fn')).textDecorationLine }; })()`);
 ok('Bypass: the step is off, its chip dashed and struck through, named "bypassed"', t.join() === 'mobius,pown-' && chip.off && /bypassed/.test(chip.label) && /dashed/.test(chip.dash) && /line-through/.test(chip.strike), [t, chip]);
 ok('… the plane after it is gone from the thread and the view is on w₁', s1.planes.join() === '0,1' && s1.i === 1, s1);
-ok('… the focus is on its chip, whose name says "bypassed"', (await where()) === 'chip2', await where());
+ok('… the focus is on its chip', (await where()) === 'chip2', await where());
 await quiet('Bypass', /Bypassed f₂ \(.*\)/);
 await zcycle('Bypass');
 await undo();
