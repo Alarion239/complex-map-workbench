@@ -282,6 +282,13 @@ const InvPatterns = (() => {
     const k = Math.round((d.re * per.re + d.im * per.im) / (per.re * per.re + per.im * per.im));
     return k === 0 ? d : C(d.re - k * per.re, d.im - k * per.im);
   }
+  // keyRamp(t): the sheet key's pole term (Inverse.sheetKey) of t = log2(rs / |z - p|): 0 for t <= -h, (t + h)^2 / 4h
+  // for |t| < h, t for t >= h (h, KEY_RAMP_H, in log2 units of the radius ratio). It is C¹, so the key's switch between
+  // two sheets turns no corner where a point crosses a pole's circle |z - p| = rs or two circles overlap (#3423); it
+  // is max(0, t) outside the annulus rs 2^-h < |z - p| < rs 2^h and above it inside, so every lower bound the walk
+  // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-state-glsl-2d.js)
+  const KEY_RAMP_H = 0.125;
+  const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
   // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
   // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
   // |d| |e| (a branch's boundary along a family's step)
@@ -453,7 +460,7 @@ const InvPatterns = (() => {
     return dimB && ent.length >= dimB ? ent[dimB - 1].D : Infinity;
   }
 
-  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce,
+  return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H,
     sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';

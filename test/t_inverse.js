@@ -1690,6 +1690,17 @@ section('sheet key weights');
   // a point's penalty scales with its weight: at w = 0.5 the key is midway between w = 0 and w = 1
   const p0 = C(0.4, -0.2), at = (w) => Inverse.sheetKey(prepOf([Object.assign(C(p0.re, p0.im), { w })]), C(0.45, -0.18));
   check('sheetKey: a point of weight 0.5 adds half its penalty', Math.abs(at(0.5) - (at(0) + at(1)) / 2) < 1e-12 && at(1) - at(0) > 1, [at(0), at(0.5), at(1)]);
+  // the pole term's ramp (#3423): max(0, t) outside |t| < h, bit for bit; at least it inside; C¹ at t = +-h; so the key
+  // of a point outside every annulus rs 2^-h < |z - p| < rs 2^h is the old form's, and the key turns no corner at a rim
+  {
+    const h = Inverse.KEY_RAMP_H, ramp = (t) => Inverse.sheetKey(prepOf([C(0, 0)]), C(prepOf([]).rs * 2 ** -t, 0)) - Inverse.sheetKey(prepOf([]), C(prepOf([]).rs * 2 ** -t, 0));
+    const out = [-3, -1, -h * 1.0001, h * 1.0001, 0.7, 2].map((t) => [t, ramp(t), Math.max(0, t)]);
+    check('keyRamp: max(0, t) outside |t| < h (the key of a point outside the annulus is the old form\'s)', out.every(([, a, b]) => Math.abs(a - b) < 1e-12), out);
+    const ins = [-0.99, -0.5, 0, 0.5, 0.99].map((f) => [f * h, ramp(f * h), Math.max(0, f * h)]);
+    check('keyRamp: at least max(0, t) inside (|t| < h), and (t + h)^2 / 4h', ins.every(([t, a, b]) => a >= b - 1e-12 && Math.abs(a - (t + h) ** 2 / (4 * h)) < 1e-9), ins);
+    const e = 1e-6, d = (t) => (ramp(t + e) - ramp(t - e)) / (2 * e);
+    check('keyRamp: C¹ at t = -h and t = h (slopes 0 and 1, values 0 and h)', Math.abs(ramp(-h)) < 1e-9 && Math.abs(ramp(h) - h) < 1e-9 && Math.abs(d(-h)) < 1e-5 && Math.abs(d(h) - 1) < 1e-5, [ramp(-h), ramp(h), d(-h), d(h)]);
+  }
   // keyClasses keeps one point of each class modulo the period, with the class's largest weight
   const per = C(0, TAU), kc = Inverse.keyClasses([Object.assign(C(0.5, 1), { w: 0.2 }), Object.assign(C(0.5, 1 + TAU), { w: 0.7 })], per);
   check("keyClasses: one point of the class, the first's place, the class's largest weight", kc.length === 1 && kc[0].re === 0.5 && kc[0].im === 1 && kc[0].w === 0.7, ps(kc));

@@ -469,7 +469,7 @@
     peelFrame++; peelNow += peelClock;
     if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }
   }
-  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._src is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
+  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._srcRead is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
@@ -845,13 +845,13 @@
   }
   // (prep: carryPrep's for res and st, made here when not given)
   // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_carry_src_cmd.js, #3423) api._src = {on: true, clear: true}: while on, the carried draws (drawRegionCarry)
+  // (test/steps_carry_src_cmd.js, #3423) api._srcRead = {on: true, clear: true}: while on, the carried draws (drawRegionCarry)
   // draw into the readback's own RGBA32F target (srcTarget: the drawing buffer's size, its own depth and stencil, cleared
   // to 0 at each frame's first carried draw: one more than SRC_FRAME_GAP ms after the last one ended, as a frame prepares
   // all of its meshes before it draws any; or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
   // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
-  // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._src.f (RGBA
-  // floats, row 0 the bottom) and the draw's record pushed to api._src.draws ({i, L, behind, n, key, progs}); miss counts
+  // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.f (RGBA
+  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs}); miss counts
   // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
   const srcVars = new Map(), SRC_FRAME_GAP = 30;
   function srcVariant(Q, map) {
@@ -878,7 +878,7 @@
     if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.draws = []; }
   }
   function srcPrep(prep, st) {
-    const s = api._src;
+    const s = api._srcRead;
     srcOn = s && s.on ? 1 : 0;
     if (!srcOn || !prep || typeof prep !== 'object') return prep;
     s.prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -901,7 +901,7 @@
     return out;
   }
   function srcDone(res) {
-    const s = api._src;
+    const s = api._srcRead;
     if (!srcOn || !s || !s.fb) return;
     s.draws[s.draws.length - 1].n = res.n;
     s.f = new Float32Array(s.W * s.H * 4);

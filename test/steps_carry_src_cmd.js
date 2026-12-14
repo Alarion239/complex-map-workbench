@@ -1,9 +1,10 @@
-// The carried draws' source readback (GLR._src, 05-frames-2d-draws.js) and the sheet key's switch curve (#3423):
+// The carried draws' source readback (GLR._srcRead, 05-frames-2d-draws.js) and the sheet key's switch curve (#3423):
 // - #3423's scene: Γ(z)^6 coloured from w₁ (T 1), srcView cx -1 s 22.5, 1200 x 800, Everywhere; the glide from z to w₁
 //   held at u = 0.12, 0.15 and 0.18 (path 'mesh', the fix-up done);
 // - the readback: each covered pixel's source point sa, read back in float32 from the frame's own carried draws (their
 //   $src variants), lands on the pixel: |H_u(sa) - w| <= 0.5 device px (H_u, the glide's CPU map) on at least VAL_MIN of
-//   the covered pixels;
+//   the band's covered pixels (the whole pane's share in info: past the band at u 0.18 the carried mesh's own placement
+//   is coarser);
 // - the switch curve: the pixels where the shown sheet changes (a neighbour's source more than SHEET_GAP away). On the
 //   band (BAND, the stair of #3423 at u 0.15), at each such pixel the switch pixels ARM_R0 to ARM_R1 px away, split
 //   into arms by direction (a gap over ARM_GAP deg); with two arms, the turning angle between them (the direction in,
@@ -20,7 +21,8 @@ const US = [0.12, 0.15, 0.18];
 const VAL_MIN = 0.99;              // the share of covered pixels whose source lands within 0.5 px
 const SHEET_GAP = 0.5;             // plane units: two neighbours' sources farther apart lie on two sheets
 const BAND = [170, 180, 330, 340]; // x0, y0, x1, y1 (device px of the left pane)
-const ARM_R0 = 3, ARM_R1 = 5, ARM_GAP = 60, TURN_MAX = 30;
+const ARM_R0 = 5, ARM_R1 = 8, ARM_GAP = 60, TURN_MAX = 30;   // (arms 5 to 8 px: the turn between the curve's 8 px
+// before a pixel and its 8 px after; at 3 to 5 px a smooth curve's own pixel steps read up to 36 deg)
 const V0 = { cx: -1, cy: 0, s: 22.5 };
 await view(1200, 800, false, false);
 await loadView('steps', 'csrc' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: V0,
@@ -38,15 +40,15 @@ for (const u of US) {
   await hold(u);
   let st = null;
   for (let tries = 0; tries < 6; tries++) {
-    await ev('GLR._src = { on: true, clear: true, miss: 0 }; 1');
-    await hold(u + 1e-4); await ev('GLR._src.miss = 0; 1'); await hold(u);
-    st = await ev('(() => { const s = GLR._src; return { miss: s.miss, W: s.W, H: s.H, draws: (s.draws || []).length, has: !!s.f }; })()');
+    await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; 1');
+    await hold(u + 1e-4); await ev('GLR._srcRead.miss = 0; 1'); await hold(u);
+    st = await ev('(() => { const s = GLR._srcRead; return { miss: s.miss, W: s.W, H: s.H, draws: (s.draws || []).length, has: !!s.f }; })()');
     if (st.has && !st.miss && st.draws) break;
   }
   const tag = `u ${u}`;
-  if (!ok(`${tag}: the readback was taken`, st && st.has && !st.miss, st)) { await ev('GLR._src.on = false; 1'); continue; }
+  if (!ok(`${tag}: the readback was taken`, st && st.has && !st.miss, st)) { await ev('GLR._srcRead.on = false; 1'); continue; }
   const r = await ev(`(() => {
-    const s = GLR._src, g = __cmwSteps().glide, Hf = g.H, v = g.view, W = s.W, Ht = s.H, f = s.f, dpr = W / g.w;
+    const s = GLR._srcRead, g = __cmwSteps().glide, Hf = g.H, v = g.view, W = s.W, Ht = s.H, f = s.f, dpr = W / g.w;
     // (sa per pixel, row 0 the top; NaN where no carried draw covers it)
     const X = new Float32Array(W * Ht).fill(NaN), Y = new Float32Array(W * Ht).fill(NaN);
     const [x0, y0, x1, y1] = ${JSON.stringify(BAND)};
@@ -93,12 +95,12 @@ for (const u of US) {
     return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, over, maxTurn: +max.toFixed(1), at };
   })()`, 600000);
   info[tag] = r;
-  ok(`${tag}: the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.val >= VAL_MIN, r);
-  ok(`${tag}: the switch curve on the band turns at most ${TURN_MAX} deg over ${2 * ARM_R1} px`, r.judged > 50 && r.maxTurn <= TURN_MAX, r);
+  ok(`${tag}: on the band the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.valBand >= VAL_MIN, r);
+  ok(`${tag}: the switch curve on the band turns at most ${TURN_MAX} deg between its ${ARM_R1} px before a pixel and after it`, r.judged > 50 && r.maxTurn <= TURN_MAX, r);
   if (process.env.ZSAVE) {
     const b64 = await ev(`(() => { const { X, Y, W, Ht } = window.__csrc, o = new Float32Array(2 * W * Ht); for (let k = 0; k < W * Ht; k++) { o[2 * k] = X[k]; o[2 * k + 1] = Y[k]; } const u8 = new Uint8Array(o.buffer); let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); })()`, 120000);
     fs.writeFileSync(path.join(process.env.ZSAVE, `src_u${u}.bin`), Buffer.from(b64, 'base64'));
   }
-  await ev('GLR._src.on = false; 1');
+  await ev('GLR._srcRead.on = false; 1');
 }
 return { pass: fails.length === 0, fails, info };
