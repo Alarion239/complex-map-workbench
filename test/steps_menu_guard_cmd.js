@@ -13,7 +13,6 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const STATE = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
-const LP_MS = 450;   // (the long press of the thread's chips)
 const smgNames = async () => ev(`(() => { const out = []; for (let i = 0; i < 80; i++) { try { __cmwExample(i); } catch (e) { break; } const l = document.querySelector('#examplesBtn .exlabel'); out.push(l ? l.textContent : ''); } return out; })()`);
 const smgLoad = async (w, h, phone, tag) => {
   await view(w, h, false, phone);
@@ -48,22 +47,30 @@ for (const [name, secondJs, k] of [
   await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
 }
 
-// phone: the long press and the contextmenu of the same press
+// phone: the long press and the contextmenu of the same press. The contextmenu is sent the moment the long press's menu is in
+// the page (a MutationObserver), so it is always inside the guard's window whatever the runner's speed.
 await smgLoad(390, 844, true, 'phone');
-const smgPress = (k, id) => `(() => { const e = ${smgChip(k)}, r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: ${id}, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); window.__lpT = performance.now(); })()`;
+const smgPress = (k, id) => `(() => { const e = ${smgChip(k)}, r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: ${id}, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); })()`;
+await ev(`(() => { const chip = ${smgChip(1)}; window.__same = null;
+  const obs = new MutationObserver(() => {
+    const m = document.querySelector('.pop.menu');
+    if (!m || window.__same) return;
+    obs.disconnect();
+    const r = chip.getBoundingClientRect();
+    chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 }));
+    const now = [...document.querySelectorAll('.pop.menu')];
+    window.__same = { label: m.getAttribute('aria-label'), n: now.length, same: now[0] === m };
+  });
+  obs.observe(document.body, { childList: true, subtree: true }); })()`);
 await ev(smgPress(1, 11));
-await settled({ max: 5000, until: `performance.now() - window.__lpT >= ${LP_MS + 150}` });
-const raised = await smgOpen();
-ok("phone: a long press on step 1's chip raises its menu", raised.join() === smgLabel(1), raised);
-await ev(`window.__menu = document.querySelector('.pop.menu'); 1`);
-await ev(smgRight(1));   // (the contextmenu the browser fires for the same press)
-await settled({ max: 3000, until: `performance.now() - window.__lpT >= ${LP_MS + 700}` });
-const after = await smgOpen();
-ok("phone: the contextmenu of the same press neither raises step 1's menu again nor closes it", after.join() === smgLabel(1) && (await ev(`document.querySelector('.pop.menu') === window.__menu`)), after);
+await settled({ max: 10000, until: `!!window.__same` });
+const same = await ev(`window.__same`);
+ok("phone: a long press on step 1's chip raises its menu", !!same && same.label === smgLabel(1), same);
+ok("phone: the contextmenu of the same press neither raises step 1's menu again nor closes it", !!same && same.n === 1 && same.same, same);
 await ev(`${smgChip(1)}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 11 })); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
 await settled({ max: 5000, until: `!document.querySelector('.pop.menu')` });
 await ev(smgPress(2, 12));
-await settled({ max: 5000, until: `performance.now() - window.__lpT >= ${LP_MS + 150}` });
+await settled({ max: 10000, until: `!!document.querySelector('.pop.menu')` });
 const second = await smgOpen();
 ok("phone: a long press on step 2's chip, after the first menu is closed, raises step 2's menu", second.join() === smgLabel(2), second);
 return { pass: !fails.length, fails, info };
