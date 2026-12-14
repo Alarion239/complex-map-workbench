@@ -40,10 +40,13 @@
   // (the boxes jobs svPreAhead ran, the last SV_PRE_JOBS: { q: the twentieth, ms: what the job took, slow: whether svPreAhead judged it against
   // SV_PRE_AHEAD_MS, cut: whether it was marked slow, done: whether it made its boxes })
   const svPreJobs = [], SV_PRE_JOBS = 60;
-  const svPreJobsAdd = (job, cut, done) => { svPreJobs.push({ q: +job.key.split('|')[2], ms: Math.round(job.ms), slow: !!job.slow, cut, done }); if (svPreJobs.length > SV_PRE_JOBS) svPreJobs.shift(); };
+  const svPreJobsAdd = (job, cut, done) => {
+    svPreJobs.push({ q: +job.key.split('|')[2], ms: Math.round(job.ms), slow: !!job.slow, cut, done });
+    if (svPreJobs.length > SV_PRE_JOBS) svPreJobs.shift();
+  };
   // (the glides made ahead no more (svPreSlow) and the limit, the jobs run, the job under way, the grids that failed to build and, for
-  // ids, whether each is given up (svPreFailed): what to read from a failing check of the boxes made ahead, __cmwSvPreSlow)
-  /** @type {any} */ (window).__cmwSvPreSlow = (ids = []) => ({ limit: SV_PRE_AHEAD_MS, slow: [...svPreSlow], jobs: svPreJobs.slice(), job: svPreJob ? { q: +svPreJob.key.split('|')[2], ms: Math.round(svPreJob.ms), slow: !!svPreJob.slow } : null, failed: [...svPreFail], given: ids.map(svPreFailed), wants: svPreWant.size });
+  // ids, whether each is given up (svPreFailed): what to read from a failing check of the boxes made ahead, __cmwSvPreAhead)
+  /** @type {any} */ (window).__cmwSvPreAhead = (ids = []) => ({ limit: SV_PRE_AHEAD_MS, slow: [...svPreSlow], jobs: svPreJobs.slice(), job: svPreJob ? { q: +svPreJob.key.split('|')[2], ms: Math.round(svPreJob.ms), slow: !!svPreJob.slow } : null, failed: [...svPreFail], given: ids.map(svPreFailed), wants: svPreWant.size });
   // TEST-HOOK
   // (svPreFail: the builds of a grid that came to no mesh, by id; after SV_PRE_TRIES it is asked for no more)
   const svPreFail = new Map(), SV_PRE_TRIES = 3, svPreFailed = (id) => (svPreFail.get(id) || 0) >= SV_PRE_TRIES;

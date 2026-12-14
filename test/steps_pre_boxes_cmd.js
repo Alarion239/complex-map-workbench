@@ -37,7 +37,7 @@ const compare = async (tag) => {
   // their times against its limit (a contiguous tail of missing twentieths after a job cut as slow), the job under way, the idle job's
   // state, and how many of the missing twentieths' grids are given up after failed builds)
   const why = async () => {
-    const ids = [...new Set(missing.flatMap((m) => m.ids || []))], pre = await ev(`__cmwSvPreSlow(${JSON.stringify(ids)})`), idle = await ev('__cmwSvIdle()');
+    const ids = [...new Set(missing.flatMap((m) => m.ids || []))], pre = await ev(`__cmwSvPreAhead(${JSON.stringify(ids)})`), idle = await ev('__cmwSvIdle()');
     return { made, missing: missing.map((m) => m.q), slow: pre.slow.length, limit: pre.limit, jobs: pre.jobs.slice(-12), job: pre.job, wants: pre.wants, gridsFailed: pre.failed.length, gridsGivenUp: pre.given.filter(Boolean).length, idle: { busy: idle.busy, left: idle.left } };
   };
   ok(`${tag}: every twentieth's boxes are made (control)`, made === Q + 1, made === Q + 1 ? { made } : await why());

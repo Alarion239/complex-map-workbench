@@ -64,7 +64,7 @@ for (const name of EXAMPLES) {
   const made = idle.ok && !r.left && r.pre.res > 0 && r.built === r.pre.res;
   const madeRow = 'the idle job ends with nothing left, having made every grid the window holds since the page opened';
   // (a failing control also says why: the glides svPreAhead gave up on as slow, the jobs it ran with their times, the job under way, the idle job's state)
-  if (!made) Object.assign(r, { slow: await ev('__cmwSvPreSlow()'), idleNow: await ev('__cmwSvIdle()') });
+  if (!made) Object.assign(r, { slow: await ev('__cmwSvPreAhead()'), idleNow: await ev('__cmwSvIdle()') });
   ok(`${name}: ${madeRow}`, made, r);
   ok(`${name}: at rest, the grids made ahead ask for no left frame`, r.raf === 0, r);
   // (info: a press of Play at rest, and the grids its first frame on the move asked for against those it drew)
