@@ -10,7 +10,7 @@
   // decisions, so the swap changes only the pixels under the first mesh's pending leaves. Motion stops it: a slice after
   // the view moves, or its slot wants another mesh, it is cancelled, and it never publishes then. Under the live nodes'
   // bound it is the first job dropped. 02-gpu-regions.js's smFor, smRequest, smPump and smFinish call these.
-  const SM_DEEP_KEY = '*', SM_DEEP_WORK = 4, SM_DEEP_NODES = 2;
+  const SM_DEEP_KEY = '*', SM_DEEP_WORK = 4, SM_DEEP_NODES = 1.5;
   // the deeper mesh's key for smFor's draw of shape s (content key ck, need why; linkOf: smFor's), or null
   const smDeepKey = (s, role, ck, why, linkOf) => (s.id === SV_ALL.id && role === 'SV' && why !== 'linking' && !linkOf && !offRender && !svGliding() ? ck + SM_DEEP_KEY : null);
   // whether smFor's published mesh e, drawn for the deeper key dk, asks for its deeper mesh: a partial mesh that is not one

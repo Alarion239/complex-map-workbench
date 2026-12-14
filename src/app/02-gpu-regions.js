@@ -1059,7 +1059,7 @@
           if (job && !job.fine) break;
         }
         if (!job) break;
-        while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
+        while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
         // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
         let liveN = 0;
@@ -1092,7 +1092,7 @@
     job.mesh.dispose();
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), peak, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), peak, bytes, deep: !!job.deep } };
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
