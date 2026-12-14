@@ -3,7 +3,9 @@
 // inverse plan, so its glide is drawn by the carried meshes), coloured from z, Everywhere, opened with the chain's
 // programs held linking (?glhold, GLR.holdLinks) and the Play gate off (__cmwSteps({ gate: false }): a glide pressed
 // starts at once, so the frames read are those of the hold under the gate).
-// - Plane, plane z at rest (the reference): not the bare paper (its mean luminance under PAPER_LUM);
+// - Plane, plane z at rest (the reference), grabbed once its colour stand-in (colourStandIn, __cmwStandIn), the picture
+//   the held programs leave it, has a level (within STANDIN_MS, else that row fails: a page whose plane at rest stays the
+//   bare paper is caught, not grabbed early): not the bare paper (its mean luminance under PAPER_LUM);
 // - plane, a scrub held at x = 0.05, 0.5 and 0.95 (__cmwSteps({ x })): the frame is plane z's at rest (at most HOLD_OFF
 //   of its pixels more than DIFF_TOL apart, held_frames' compare, with the corner notes either frame drew left out:
 //   the "Compiling…" note and the REPT cue, each its own box, notes(); a held frame's note stands clear of the glide's
@@ -65,12 +67,19 @@ const chrome = () => ev(`(() => {
   return { rx: h('rulerLX'), ry: h('rulerLY'), scale: t('leftReadout'), corner: t('cornerL') };
 })()`);
 const sameChrome = (a, b) => !!a && !!b && !!a.rx && ['rx', 'ry', 'scale', 'corner'].every((k) => a[k] === b[k]);
-// plane j at rest grabbed as 'rest', with its chrome
+// (STANDIN_MS: the longest restOf waits for the colour stand-in to have a level; a slow machine's first level takes
+// seconds, #3412)
+const STANDIN_MS = 60000;
+// plane j at rest grabbed as 'rest', with its chrome, once the colour stand-in has a level (its nodes, or its job ended):
+// wait, {ok, ms, standIn}, the wait, its ms and the stand-in then (__cmwStandIn)
 const restOf = async (j) => {
   await ev(`__cmwSteps({ go: ${j}, now: true }); 1`);
+  const t0 = await ev('performance.now()');
+  const w = await settled({ only: true, max: STANDIN_MS, panes: false, until: "(() => { const s = __cmwStandIn(); return !!s && (s.nodes > 0 || !!s.end); })()" });
+  const wait = { ok: !!w && w.ok, ms: Math.round(await ev('performance.now()') - t0), standIn: await ev('__cmwStandIn()') };
   await frames(2);
   const grabbed = await grab('rest');
-  return { grabbed, chrome: await chrome(), notes: grabbed ? await notes() : [] };
+  return { grabbed, wait, chrome: await chrome(), notes: grabbed ? await notes() : [] };
 };
 // the page opened on the chain with its programs held linking, the colour plots' opacities and the globes drawn
 // recorded (window.__plotAlphas, window.__spheres; not the no-value pass, drawColorPlot's noValue, which draws only the
@@ -125,6 +134,7 @@ info['plane rest'] = await restOf(0);
 {
   const d = await compare('rest', 'rest');
   info['plane rest'].lum = d && d.lum[0];
+  ok(`plane, links held: plane z's colour stand-in has a level within ${STANDIN_MS} ms (its picture while the programs link)`, info['plane rest'].wait.ok, info['plane rest'].wait);
   ok('plane, links held: plane z at rest is drawn, not the bare paper', info['plane rest'].grabbed && !!d && d.lum[0] < PAPER_LUM, info['plane rest']);
 }
 for (const x of [0.05, 0.5, 0.95]) {
