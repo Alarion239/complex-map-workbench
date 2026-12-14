@@ -23,6 +23,7 @@ global.Expr = require('../src/parse.js');
 global.Funcs = require('../src/funcs.js');
 global.Region = require('../src/region.js');
 const Inverse = require('../src/inverse.js');
+const { InvPatterns } = require('../src/invpatterns.js');
 const { C } = CX;
 let bad = 0, n = 0;
 const check = (name, ok, info) => {
@@ -96,6 +97,8 @@ for (const [name, nr, fn, want] of CASES) for (const s of [S0, 4 * S0, S0 / 4]) 
 // (b): every scene with a range has pixels whose walk without it spends its whole budget, compared above
 for (const [name, , , want] of CASES) if (want.length) check(`${name}: (b) pixels whose walk spends its whole budget, compared`, exhausted[name] > 0, exhausted[name]);
 check('(a) the ramps were sampled', rampN > 0, rampN);
+
+check('SEC_K_MAX is four times the walk\'s leaf budget', InvPatterns.SEC_K_MAX === 4 * Inverse.LEAF_CAP, InvPatterns.SEC_K_MAX);
 
 // (c) no range
 const pn = paneOf(S0);

@@ -3242,14 +3242,11 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         `${i2}int ${s('turn')} = 0, ${s('cU')} = 0, ${s('cD')} = 0, ${s('nmax')} = ${s('act')} ? uIxN[${j}] : 1;`,
         `${i2}bool ${s('goUp')} = true;`,
         `${i2}for (int ${s('t')} = 0; ${s('t')} < 64; ${s('t')}++) {`,
-        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`,
-        // (the draw's member range, uIxKOp and uIxK, on a sector's family, the outermost family loop, whose last leaf and
-        // counts no enclosing loop reads: once every side still running is past it, the members left cover nothing, so
-        // the full walk would reset each side's count of covering members on its next member, which each side reaches
-        // with two members of the budget left, and end with no tail; the walk ends there with both counts 0)
-        ...(fams.length === 0 && !isLog ? [`#ifdef IX_SEC`,
-          `${i4}if (uIxKOp == ${j} && ${s('t')} + 2 <= ${s('nmax')} && (!${s('aU')} || ${s('up')} > uIxK.y) && (!${s('aD')} || ${s('dn')} < uIxK.x)) { ${s('cU')} = 0; ${s('cD')} = 0; break; }`,
-          `#endif`] : []),
+        // (then the draw's member range, uIxKOp and uIxK, on a sector's family, the outermost family loop, whose last leaf
+        // and counts no enclosing loop reads: once every side still running is past it, the members left cover nothing,
+        // so the full walk would reset each side's count of covering members on its next member, which each side
+        // reaches with two members of the budget left, and end with no tail; the walk ends there with both counts 0)
+        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`, ...(fams.length === 0 && !isLog ? ['#ifdef IX_SEC', `${i4}if (uIxKOp == ${j} && ${s('t')} + 2 <= ${s('nmax')} && (!${s('aU')} || ${s('up')} > uIxK.y) && (!${s('aD')} || ${s('dn')} < uIxK.x)) { ${s('cU')} = 0; ${s('cD')} = 0; break; }`, '#endif'] : []),
         `${i4}if (${s('aU')} && ${s('aD')}) { ${s('goUp')} = (${s('turn')} & 1) == 0; ${s('turn')}++; } else ${s('goUp')} = ${s('aU')};`,
         `${i4}float ${s('m')} = ${s('goUp')} ? ${s('up')} : ${s('dn')};`,
         `${i4}if (${s('goUp')}) { ${s('up')} += 1.0; if (${s('up')} >= ${s('hl')} && ${s('up')} <= ${s('hh')}) ${s('up')} = ${s('hh')} + 1.0; if (${s('up')} > ${s('hi')}) ${s('aU')} = false; }`,

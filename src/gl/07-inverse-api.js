@@ -1109,10 +1109,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u2f(P, 'uCenterLo', v.cx - hi32(v.cx), v.cy - hi32(v.cy));
     u2f(P, 'uInvScale', inv1, inv2);
     // the colour pass of a copy drawn alone: the members outside which none has a share of a pixel of this draw
-    // (Inverse.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass, a coarse
+    // (InvPatterns.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass, a coarse
     // draw and every other draw walk every member
     if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(rec.stage > 0 && st.edge) && !cmake) {
-      const kr = Inverse.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
+      const kr = InvPatterns.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
       if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
       if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half });
     }

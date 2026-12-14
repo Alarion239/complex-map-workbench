@@ -2,8 +2,8 @@
 // colour draw of a copy of a root's sector drawn alone, from its own pixels): ∛z then exp, a disc of plane 2 (the first of
 // steps_glide_sector_alone's scenes with a range), Inside regions, the colour alone (bare), paths off, each draw's range
 // kept with the thread's place (GLR.setKRangeLog):
-// - in use: held at x = 1.5, the frame's colour draws of the root's copies: copy 0's with a range, copies 1 and 2's
-//   without (their cones hold the member line's direction);
+// - in use: held at x = 1.5, a colour draw of a copy of the root drawn alone has a range (copy 0's; copies 1 and 2 have none
+//   at any u, test/t_member_range.js (c));
 // - an ahead frame's range is the live frame's: the render-ahead probe after a glide to plane 2 draws frames off-screen
 //   at its own places, each colour draw's range kept with its place; held live at each such place on the glide's second
 //   step (1 < x < 2), the frame's draws have the same ranges, draw for draw.
@@ -32,8 +32,7 @@ try {
   await hold(1.5);
   const live = await ev('window.__kl.filter((e) => e.tag === 1.5)');
   info.heldAt15 = live;
-  ok('held at x 1.5: a colour draw of a copy alone with a range (copy 0)', live.some((e) => e.op >= 0 && e.lo <= e.hi), live);
-  ok('held at x 1.5: colour draws of a copy alone without one (copies 1 and 2)', live.filter((e) => e.op < 0).length >= 2, live);
+  ok('held at x 1.5: a colour draw of a copy alone has a range', live.some((e) => e.op >= 0 && e.lo <= e.hi), live);
   // an ahead frame's range is the live frame's
   await ev('__cmwSteps({ x: 0 }); 1');
   await settled({ max: WAIT, until: `__cmwSteps().x === 0 && ${DRAWN}` });
