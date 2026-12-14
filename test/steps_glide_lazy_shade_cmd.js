@@ -7,10 +7,10 @@
 // of the case:
 //   - the two are the same picture: at most MAX_APART of the pane's pixels more than DIFF_TOL apart (held_frames'
 //     compare);
-//   - and the same pixels: the largest channel difference (compare's max) is 0 on a software renderer (llvmpipe,
-//     SwiftShader: the renderer string), at most GPU_MAX levels on any other, the renderer named in the row and the
-//     difference measured in info (#3623: the lazy variant is an upgrade made at rest, so a key's pictures before and
-//     after it are these two);
+//   - and the same pixels: the largest channel difference (compare's max) is 0 on a software renderer (test/lib/
+//     software_gl.js's list, read by gpu_probe.js's rendererSource), at most GPU_MAX levels on any other, the renderer
+//     named in the row and the difference measured in info (#3623: the lazy variant is an upgrade made at rest, so a
+//     key's pictures before and after it are these two);
 //   - control: the frames are the inverse pass's, the first drawn by the lazy variant (GLR.lazyDraws grows; its programs
 //     made first, GLR.warmLazy, as the app makes them at rest after ready) and the second by the eager one (it does not).
 // The cases: the perf suite's pull-back scene (shapes on planes 1-3 of z² -> +1 -> exp), the default example (exp ->
@@ -27,6 +27,7 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const ALPHA = 0.85, MAX_APART = 0, WINDOWS = [1, 0.25, 4];
 const GPU_MAX = 4;   // the largest channel difference, in levels, on a renderer that is not a software one
 const RAT = [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 }, on: true }];
@@ -81,14 +82,13 @@ const open = async (cs, k, alpha) => {
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
   await ev(WATCH);
 };
-// the renderer, read once from a page of the suite's, and whether it is a software one
+// the renderer, read once from a page of the suite's, and whether it is a software one (rendererSource)
 let RENDERER = null, SOFT = false;
 for (const cs of CASES) for (const k of WINDOWS) for (const alpha of [1, ALPHA]) {
   await open(cs, k, alpha);
   if (RENDERER === null) {
-    RENDERER = await ev(`(() => { const g = GLR.gl, x = g.getExtension('WEBGL_debug_renderer_info');
-      return String(x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); })()`);
-    SOFT = /llvmpipe|swiftshader/i.test(RENDERER); info.renderer = { RENDERER, SOFT };
+    const gpu = info.renderer = await ev(rendererSource);
+    RENDERER = gpu.renderer; SOFT = !!gpu.software;
   }
   for (const x of cs.xs) {
     const at = `${cs.name}, ×${k}, Opacity ${alpha * 100} %, x ${x}`, r = info[at] = {};
