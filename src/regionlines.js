@@ -495,15 +495,17 @@ const RegionLines = (host) => {
     // stages: one whose image cannot reach the window (its ends and midpoint grown by caps.bend.bent and
     // caps.bend.segK, as outlineM grows them) is not walked, nor one whose image at its own 1/4, 1/2 and 3/4 points is
     // within FLAT_PX of its chord, nor one bent as a parabola is (its midpoint within BEND_PX x M^2 / 4 of the chord,
-    // and with caps.bend.guard both quarter points on the same side and within a factor of 2 of 3/4 of it, so an
-    // inflection or a lopsided bend is walked). A loop wholly between two quarter points of a segment that passes these
-    // is not seen: aliasing at the segment's own scale. The rest are queued, ranked by their quarter points' largest
-    // offset as a parabola's stray, and walked as they come up. bendSplit splits the segment of largest stray of all of
-    // a curve's polylines at its middle, worst first, while one strays more than BEND_PX. It leaves a segment shorter
-    // than LEAST x (|z| + R) as it is (a pole on the curve, past what float32 can place). The curve's budget is
-    // caps.bend.maxCost; near a singular point (bySing, or a short segment, hasShort) twice its first pass where it is
-    // more, at most caps.bend.maxCap, else maxCost is its cap too, so a smooth curve sampled too coarsely for a pass
-    // within it stays as sampled. It stops, and the curve counts in tally.capped, once it has spent that (the
+    // and with caps.bend.guard both quarter points on the same side and within a factor of 2 of 3/4 of it, and the
+    // offsets' second differences at the quarter points within half of that bound, so an inflection, a lopsided bend
+    // or one at an end is walked). A loop wholly between two quarter points of a segment that passes these is not
+    // seen: aliasing at the segment's own scale. The rest are queued, ranked by the larger of their quarter points'
+    // largest offset and twice their largest second difference as a parabola's stray, and walked as they come up.
+    // bendSplit splits the segment of largest stray of all of a curve's polylines at its middle, worst first, while
+    // one strays more than BEND_PX. It leaves a segment shorter than LEAST x (|z| + R) as it is (a pole on the curve,
+    // past what float32 can place). The curve's budget is caps.bend.maxCost; near a singular point (bySing, or a
+    // short segment, hasShort) twice its first pass where it is more, at most caps.bend.maxCap, else maxCost is its cap
+    // too, so a smooth curve sampled too coarsely for a pass within it stays as sampled. It stops, and the curve
+    // counts in tally.capped, once it has spent that (the
     // evaluations' costs summed, the loops' passes counted by caps.bend.work), its shape's pool, caps.bend.maxTotal, or
     // near a singular point caps.bend.maxSing, a pool apart (its tally, caps.tally, holds what the shape's curves
     // before it spent, tally.singCost of it near one) or caps.maxInsert new samples, or once its worst stray has not
@@ -635,8 +637,12 @@ const RegionLines = (host) => {
           if (fin(wa) && fin(wb) && wq.every(fin)) {
             const d = wq.map((x) => side(x, wa, wb) * v.px), dmax = Math.max(...d.map(Math.abs));
             if (dmax <= FLAT_PX) continue;
-            if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || (quad(d[0], d[1]) && quad(d[2], d[1])))) continue;
-            r = dmax / (M * M);
+            // (the offsets' second differences at the quarter points, the ends' offsets 0: |f''| / 16 there, the
+            // bend's local size, which a parabola holds at half its midpoint's offset all along)
+            const dd = Math.max(Math.abs(d[1] - 2 * d[0]), Math.abs(d[0] - 2 * d[1] + d[2]), Math.abs(d[1] - 2 * d[2]));
+            const bent = quad(d[0], d[1]) && quad(d[2], d[1]) && dd <= QUAD_PX / 2;
+            if (Math.abs(d[1]) <= QUAD_PX && (!bd.guard || bent)) continue;
+            r = Math.max(dmax, 2 * dd) / (M * M);
           }
           a.fail.push(i); w = Math.max(w, r);
         }

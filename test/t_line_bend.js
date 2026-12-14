@@ -233,6 +233,20 @@ check('the median is over all of a curve\'s polylines: a short one beside an eve
   typeof Region.Lines.hasShort === 'function' && Region.Lines.hasShort([chainOf(even), chainOf([0.1, 0.02, 0.1])]),
   null);
 
+// (a segment whose image bends at one end, offsets at its quarter points within a factor of 2 of a parabola's yet a
+// curvature at its end a parabola of that midpoint does not reach, is walked and split: the image of [0, 1] under
+// z + i a z^8, a units a px, strays 1.16 px as one segment; one bent as a parabola, under z + i a z^2, is passed
+// unwalked, its first pass its only cost)
+const powerMap = (k) => (z) => CX.add(z,
+  CX.mul(C(0, 16 / PX), Array.from({ length: k }).reduce((w) => CX.mul(w, z), C(1, 0))));
+const unit = () => [Object.assign([0, 0, 1, 0], { at: null })];
+const lopsided = Region.Lines.bendPolys(unit(), [powerMap(8)], { R: 2.5, maxInsert: 8192, bend: bend(1 << 16) });
+const parabola = Region.Lines.bendPolys(unit(), [powerMap(2)], { R: 2.5, maxInsert: 8192, bend: bend(1 << 16) });
+check('a segment bent at one end is walked and split to within BEND_PX; one bent as a parabola is passed unwalked',
+  stray(unit(), powerMap(8)) > 1 && lopsided.bend.added > 0 && stray(lopsided, powerMap(8)) <= 0.5
+    && parabola.bend.added === 0 && parabola.bend.cost === 5,
+  [stray(unit(), powerMap(8)), lopsided.bend, stray(lopsided, powerMap(8)), parabola.bend]);
+
 // (the GPU's jump test, LINE_VS, and the splits' copy of it are one rule)
 const vs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
 const jm = vs.match(/len2\(qm - 0\.5 \* q0 - 0\.5 \* q1\) <= ([\d.]+) \* len \+ ([\d.]+) \* uDpr/);
