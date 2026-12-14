@@ -20,6 +20,9 @@
 //     (GLR.coarseCold, GLR.wantHalf): control, GLR.inverseHalfCold counts them; ready is false, the inverse part's half unit
 //     the one not done; then ready again, built by a warm-up at rest; in no frame at rest is ready true while one of them is
 //     not built (each frame's ready and GLR.inverseHalfCold read together);
+//   - while the half job that builds them waits for the GPU (GLR.gpuDone, held), the queue is made again (svPrestartInv,
+//     the next svInvGen): control, it waited and the queue was made again; the earlier queue's half step goes no further,
+//     so at most one of the queue's steps (svInvWarmNext's idle callbacks) waits at a time;
 //   - the glide from w₁ to z started before they are built (dropped at rest, GLR.coarseCold, which asks for none, with the
 //     steps view's idle queue empty: a queued layer job's band would ask for them, and the queue build them, at rest): control,
 //     its refused coarse draws asked for them while it moved (each refusal asks for the warm-up, scheduleWarm); no
@@ -126,11 +129,42 @@ await openScene('band', { v3: true, v4: true, v5: true, v6: true,
 await settled({ max: READY_MS, until: rested(0) });
 await ev(`__hw.press(1); __cmwSteps({ go: 1 }); 1`);
 await settled({ max: READY_MS, until: rested(1) });
+// (the queue's steps waiting at once, each an idle callback of svInvWarmNext's, told by its test hook's line; the half
+// pipelines built by the queue's half job alone until then, a GLR.warmInverse(true) call outside its steps (the app's
+// warm-up, scheduleWarm) building none; and the GPU fence that job waits for after its build, GLR.gpuDone, held once until
+// the test lets it go)
+await ev(`(() => {
+  const H = window.__hq = { pend: 0, max: 0, held: 0, armed: true, inStep: false, stepHalf: false, release: null };
+  const ric = window.requestIdleCallback;
+  window.requestIdleCallback = function (f, o) {
+    if (!String(f).includes('svInvStepGens')) return ric.call(this, f, o);
+    H.pend++; H.max = Math.max(H.max, H.pend);
+    return ric.call(this, function () { H.pend--; H.inStep = true; H.stepHalf = false; try { return f.apply(this, arguments); } finally { H.inStep = false; } }, o);
+  };
+  const w = GLR.warmInverse;
+  GLR.warmInverse = function (half) { if (half && H.armed && !H.inStep) return 0; if (half && H.inStep) H.stepHalf = true; return w.apply(this, arguments); };
+  const gd = GLR.gpuDone;
+  GLR.gpuDone = function () {
+    const p = gd.apply(this, arguments);
+    if (!H.armed || !H.inStep || !H.stepHalf) return p;
+    H.armed = false; H.held++; H.max = H.pend;
+    return new Promise((res) => { H.release = () => p.then(res); });
+  };
+  return 1;
+})()`);
 // ready waits for the half pipelines
 const asked = info.asked = await ev(`(() => { GLR.coarseCold(); GLR.wantHalf(); const r = __cmwSteps().ready; return { n: GLR.inverseHalfCold(), ready: r.ready, inv: r.parts.inverse || null }; })()`);
 ok('control: at rest, the half pipelines asked for again are counted (GLR.inverseHalfCold)', asked.n > 0, asked);
 ok('ready is false while they are not built', asked.ready === false, asked);
 ok("the inverse part's half unit is the one not done", !!asked.inv && asked.inv.half === 1 && asked.inv.done < asked.inv.total, asked.inv);
+// the half job's step of a queue made again while it waits for the GPU: that step's chain ends there (svInvGen), the new
+// queue's own goes on alone
+await settled({ max: READY_MS, only: true, until: '__hq.held > 0' });
+const requeued = info.requeued = await ev(`(() => { const g0 = __cmwSteps().invGens.gen; __cmwSteps({ prestartInv: 1 }); __hq.release(); return { held: __hq.held, gen0: g0, gen: __cmwSteps().invGens.gen, maxBefore: __hq.max }; })()`);
+ok('control: the half job waited for the GPU, and the queue was made again meanwhile', requeued.held === 1 && requeued.gen === requeued.gen0 + 1, requeued);
+await settled({ max: READY_MS, until: `${rested(1)} && __cmwSteps().invWarm` });
+const oneQueue = info.oneQueue = await ev('({ max: __hq.max, pend: __hq.pend })');
+ok("the half step of the earlier queue goes no further: one of the queue's steps waits at a time", oneQueue.max <= 1, oneQueue);
 await settled({ max: READY_MS, until: rested(1) });
 const built = info.built = await ev(`({ warm: __hw.warm.slice() })`);
 ok('ready again, built by a warm-up at rest', built.warm.some((w) => w.half && !w.anim), built);
