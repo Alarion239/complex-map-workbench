@@ -149,7 +149,7 @@ try {
   // (a long task's startTime and a call's start are rounded to ms and read at different ticks of performance.now(): a call that begins at its task's start
   // can read a few ms before it, so a copy inside a task is taken within this slack of the task's edges)
   const CLOCK_SLACK_MS = 5;
-  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 8, NEWT_QUEUE_SHARE = 0.6;
+  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 8, NEWT_QUEUE_SHARE = 0.6;   // (NEWT_QUEUE_SHARE: the least share of the queued draws the copy waits for; measured 0.97 to 1.42, and 0.34 at most for a plain press)
   // (the page's own work allowed in a press: NEWT_WORK_MS at the GPU's quiet speed, scaled by its probe over the quiet one where the machine is busier)
   const workBound = (x) => NEWT_WORK_MS * Math.max(1, x.probe / PROBE_QUIET_MS);
   {
@@ -219,10 +219,10 @@ try {
     const gpu = qd.renderer = await ev(rendererSource);
     if (gpu.software) {
       // (the queue's own cost sets the expectation: the copy waits behind NEWT_QUEUED probe draws, each a probe of the GPU's time, so
-      // its wait is about that many probes (0.97 to 1.42 of them in 20 presses, quiet and with busy processes). Not the plain press's
-      // wait plus some probes: that is another press's, whose own wait is the GPU's share of its first frame, one probe or two and a half
-      // from one press to the next, so the difference of two presses falls under any bound on a busy machine. The plain press's wait is
-      // at most 0.34 of the queue's)
+      // its wait is about that many probes (0.97 to 1.42 of them in 40 presses, quiet and with busy processes). Not the plain press's
+      // wait plus some probes: that is another press's, and the plain press's wait is the GPU's share of its first frame, one probe or
+      // two and a half from one press to the next, so the difference of two presses falls under any bound on a busy machine. The plain
+      // press's wait is at most 0.34 of the queue's)
       ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least ${NEWT_QUEUE_SHARE} of them (control)`,
         qd.wait >= NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe, { queued: qd, plain: k, floor: NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe });
     }
