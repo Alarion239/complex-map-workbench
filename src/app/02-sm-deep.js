@@ -28,10 +28,8 @@
   // whether smFor's published mesh e, drawn for the deeper key dk, asks for its deeper mesh: a partial mesh that is not
   // one, whose deeper mesh has not ended already
   const smDeepWanted = (e, dk) => !!dk && e.ck + SM_DEEP_KEY === dk && !smDeepEnded.has(dk) && !!e.info.partial && (e.info.budgetWhy === 'work' || e.info.budgetWhy === 'nodes');
-  // a job's budget factors (work, nodes): the deeper mesh's, else 1
-  const smDeepScale = (fine) => (fine === 'deep' ? [SM_DEEP_WORK, SM_DEEP_NODES] : [1, 1]);
-  // whether smRequest's new job is a deeper one, counted in sm.stats.deep
-  const smDeepJob = (fine) => fine === 'deep' && ++sm.stats.deep > 0;
+  // a job's budget factors (work, nodes) for smRequest's late: the deeper mesh's, else 1
+  const smDeepScale = (late) => (late === 'deep' ? [SM_DEEP_WORK, SM_DEEP_NODES] : [1, 1]);
   // whether a deeper job stops (smPump, before each slice and in place of its wait for the motion to end) or does not
   // publish (smFinish): the view has moved, or its slot wants another mesh
   const smDeepStale = (job) => !!job.deep && (svGliding() || interacting() || sm.want.get(job.slot) !== job.key);

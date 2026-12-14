@@ -28,6 +28,10 @@
 // - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
 //   end 'gpu'), the partial mesh stays drawn and on the GPU, three settled frames upload none, and plane 0 and back to
 //   plane 2 makes no other deeper job;
+// - dpr 2 (a ratchet: #3592, the front-first refinement, lowers its bounds): on the desk at dpr 2, once the deeper
+//   mesh has published, the device pixels off the exact rest frame (the same page at plane 2 not forced forward, read
+//   after its fix-up; a pixel is off when a channel differs by more than OFF_LEVELS, eyes' measure) are at most
+//   DPR2_TIP_MAX in the tip box and DPR2_PANE_MAX over the pane;
 // - the switch: with SM_DEEP_ON's switch off (__cmwDeep({ on: false })), parking at plane 2 makes no deeper job, and
 //   the whole plane's partial mesh is the one drawn and on the GPU;
 // - the phone (390 x 844, dpr 3): the deeper mesh publishes, its published bytes within SM_CPU_BYTES (32 MB) and its
@@ -44,12 +48,21 @@ const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the 
 const FRONT_MIN = 0.98;            // the share of the box's points that show the front sheet
 const CPU_BYTES = 32 * 1024 * 1024;   // SM_CPU_BYTES
 const PEAK_CAP = 135e6;            // bytes: the deeper job's transient peak, at most, so the ratio cannot drift up with the ring
-const SLICE_CEIL = 50;             // ms (three frames): no slice longer, the deeper job's or the base jobs'
+const SLICE_CEIL = 50;             // ms (three frames): no slice longer, the deeper job's or the base jobs' (measured on
+                                   // lavapipe: at most 23.3 ms in five runs, three of them beside other suites)
 const PEAK_RATIO = 2.5;            // the deeper job's transient peak against the ring's, at most (the mesher's arrays grow by doubling)
-const FIRST_SLACK = 1.25;          // the glide's first frame with the job held, against the control's (a share of it)
+const FIRST_SLACK = 1.25;          // the glide's first frame with the job held, against the control's (a share of it; the
+                                   // medians measured on lavapipe 0.26 to 1.04 of it in four runs)
+const FIRST_FLOOR_MS = 20;         // added to it: about a frame at 60 Hz, as a first frame lands on one animation frame
+                                   // or the next
 const TRIALS = 3;                  // glides of each kind; a single first frame under load moves by 2x either way
 const OVER_SHARE = 0.01;           // the deeper job's share of slices over 2 * SM_SLICE, at most
+const OFF_LEVELS = 24;             // a device pixel off the exact frame: a channel apart by more than this (eyes' measure)
+const DPR2_TIP_MAX = 11650;        // dpr 2, the tip box's device px off exact, at most (10,586 measured + 10 %; #3592 lowers it)
+const DPR2_PANE_MAX = 251000;      // dpr 2, the pane's device px off exact, at most (228,096 measured + 10 %; #3592 lowers it)
 const MESH_WAIT = 240000;          // ms for the pre-mapped meshes, and the deeper one, to land
+// (the SphereMesh state when a wait for MESHED ends without it: the guard's ended meshes, the jobs and wants, the entries)
+const SM_DIAG = `(() => { const q = __cmwSphere(); return { ended: __cmwDeep().ended.map((x) => ({ end: x.end, n: x.n, gpu: x.gpu })), preBytes: q.preBytes, running: q.running, kick: q.kick, jobs: q.jobs.map((j) => [j.slot, j.key.includes('*|'), j.slices]), want: q.want.map(([s]) => s), entries: q.entries.map((e) => [e.slot, e.deep, e.partial, e.gpu, e.n]), stage: __cmwSteps().stage, fixed: __cmwSvFixed() }; })()`;
 const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }];
 const DEEP = `__cmwSphere().entries.find((e) => e.slot.startsWith('__svAll|') && e.deep)`;
 const DEEP_JOB = `__cmwSphere().jobs.find((j) => j.slot.startsWith('__svAll|') && j.key.includes('*|'))`;
@@ -201,6 +214,7 @@ await view(1200, 800, false, false);
     await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
     const m = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
     meshed = { ok: meshed.ok && m.ok };
+    if (!m.ok) (info.meshedDiag = info.meshedDiag || []).push(Object.assign({ trial: i }, await ev(SM_DIAG)));
     controls.push(await ev(FIRST));
     await settled({ max: MESH_WAIT, until: ARRIVED });
   }
@@ -208,7 +222,7 @@ await view(1200, 800, false, false);
   info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
-  ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + 20, info.motion);
+  ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
 }
 
 // ---- the GPU (desk, dpr 1 and 2): the deeper mesh is on the GPU and settled frames upload none ----
@@ -254,6 +268,28 @@ await view(1200, 800, false, false);
   g.again = { settled: back.ok, made: await ev('__cmwSphere().stats.deep') };
   ok('the guard: plane 0 and back to plane 2 makes no other deeper job', back.ok && g.again.made === 1, g.again);
   await ev('__cmwDeep({ budget: null, reset: true }); 1');
+}
+
+// ---- dpr 2 (desk): off the exact rest frame, a ratchet that #3592 lowers ----
+{
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await toPlane(2, { fixedMs: 60000 });
+  const exact = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${DRAWN}` });
+  await keep('exact');
+  await ev(`__cmwForceForward(['__svAll']); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 0 && __cmwSvFixed() && ${DRAWN}` });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+  const meshed = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && __cmwSteps().carryPre > 0 && ${MESHED} && ${DRAWN}` });
+  await keep('B');
+  const off = await ev(`(() => { const m = __cmwCards().main, v = m.view, c = document.getElementById('canvasL'), W = c.width, H = c.height, k = v.s * m.dpr, A = window.__pk.exact, B = window.__pk.B;
+    const X0 = Math.max(0, Math.floor(W / 2 + (${TIP.x0} - v.cx) * k)), X1 = Math.min(W, Math.ceil(W / 2 + (${TIP.x1} - v.cx) * k)), Y0 = Math.max(0, Math.floor(H / 2 - (${TIP.y1} - v.cy) * k)), Y1 = Math.min(H, Math.ceil(H / 2 - (${TIP.y0} - v.cy) * k));
+    let pane = 0, tip = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) <= ${OFF_LEVELS}) continue; pane++; if (x >= X0 && x < X1 && y >= Y0 && y < Y1) tip++; }
+    return { W, H, dpr: m.dpr, box: [X0, Y0, X1, Y1], pane, tip }; })()`);
+  info.dpr2 = Object.assign({ exact: exact.ok, meshed: meshed.ok }, off);
+  ok(`dpr 2 (a ratchet, #3592 lowers it): the tip box's device px off the exact rest frame are at most ${DPR2_TIP_MAX}, the pane's at most ${DPR2_PANE_MAX}`, exact.ok && meshed.ok && off.dpr === 2 && off.tip <= DPR2_TIP_MAX && off.pane <= DPR2_PANE_MAX, info.dpr2);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
 }
 
 // ---- the switch (desk): off, the parked whole plane draws its partial mesh alone ----

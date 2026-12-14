@@ -335,6 +335,7 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   ok('maths: reversion.js adds steps_glide_rev', has(P('src/reversion.js'), 'steps_glide_rev_cmd.js') && !has(P('src/reversion.js'), 'steps_glide_inverse_cmd.js'));
   ok('maths: glslrev.js and revworker.js too', has(P('src/glslrev.js'), 'steps_glide_rev_cmd.js') && has(P('src/revworker.js'), 'steps_glide_rev_cmd.js'));
   ok('app: 03-glide-rev.js reaches steps_glide_rev', has(P('src/app/03-glide-rev.js'), 'steps_glide_rev_cmd.js'));
+  ok('app: 02-sm-deep.js reaches steps_rest_front', has(P('src/app/02-sm-deep.js'), 'steps_rest_front_cmd.js'));
   ok('app: 03-exact-images.js stays core only', P('src/app/03-exact-images.js').suites.length === 0);
   // (a named suite a selected shard already runs is not named again)
   const both = Object.assign({ suites: [] }, select(['src/reversion.js', 'test/steps_glide_rev_cmd.js']));

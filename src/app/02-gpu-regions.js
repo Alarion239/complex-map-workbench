@@ -1007,10 +1007,10 @@
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
   }
-  // the finer stand-in mesh wanted for slot, cancelled
+  // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled
   function smDropFine(slot) {
     const w = sm.want.get(slot), j = w && sm.jobs.get(w);
-    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
+    if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -1019,8 +1019,8 @@
     sm.stats.cancelled++;
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  // (fine: the finer mesh of a linking stand-in, smFor's fk, or 'deep', a deeper one, dk: both after every other job)
-  function smRequest(slot, ck, s, role, kind, m, v, why, fine = /** @type {boolean|string} */ (false)) {
+  // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -1028,7 +1028,7 @@
     if (prev && prev !== key) { const j = sm.jobs.get(prev); if (j) smCancel(j); }
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
-      const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(fine);
+      const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
@@ -1042,8 +1042,9 @@
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
-      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine: !!fine, deep: smDeepJob(fine), cfg, mesh: null, ms: 0, slices: 0,
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
+      if (late === 'deep') sm.stats.deep++;
     }
     smPumpLater();
   }
@@ -1061,12 +1062,13 @@
     sm.running = true; updateLeds();
     try {
       for (;;) {
-        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
+        // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
+        // stand-in comes first)
         let job = null;
         for (const key of sm.want.values()) {
           const j = sm.jobs.get(key);
-          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
-          if (job && !job.fine) break;
+          if (j && !j.cancelled && (!job || (job.late && !j.late))) job = j;
+          if (job && !job.late) break;
         }
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
@@ -1086,7 +1088,10 @@
           else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
-        job.ms += dt; job.slices++; job.max = Math.max(job.max || 0, dt); job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
+        job.ms += dt;
+        job.slices++;
+        job.max = Math.max(job.max || 0, dt);
+        job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
@@ -1095,11 +1100,13 @@
     } finally { sm.running = false; updateLeds(); }
   }
   function smFinish(job, st) {
-    const stale = smDeepStale(job); sm.jobs.delete(job.key);
+    const stale = smDeepStale(job);
+    sm.jobs.delete(job.key);
     if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot);
     if (st.failed || !job.mesh || stale) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
-    job.mesh.dispose(); if (job.deep && !smDeepFits(job, data, stats, peak)) return;
+    job.mesh.dispose();
+    if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
