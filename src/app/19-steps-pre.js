@@ -243,6 +243,9 @@
       return true;
     });
     took.set(key, { n: shapes.length, drawn });
+    // TEST-HOOK (dropped from the published page by build.py)
+    svStripGrids.calls++; svStripGrids.full = svStripGrids.full && drawn.length === shapes.length && !!made;
+    // TEST-HOOK
     svPreLpLast = svPreLpCount(drawn, lpMap);
     svPreLast = used + shapes.length;
     svPreDrawn = 0;
