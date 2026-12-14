@@ -1,0 +1,1157 @@
+{
+ "pass": true,
+ "fails": [],
+ "info": {
+  "runs": [
+   {
+    "done": 18191,
+    "end": 19789,
+    "ch": [
+     [
+      1,
+      "stage",
+      0
+     ],
+     [
+      1,
+      "moving",
+      false
+     ],
+     [
+      1,
+      "gating",
+      false
+     ],
+     [
+      1,
+      "anim",
+      false
+     ],
+     [
+      1,
+      "play",
+      null
+     ],
+     [
+      1,
+      "x",
+      0
+     ],
+     [
+      1,
+      "fixed",
+      true
+     ],
+     [
+      1,
+      "ready",
+      false
+     ],
+     [
+      1,
+      "invWarm",
+      false
+     ],
+     [
+      1,
+      "invJobs",
+      6
+     ],
+     [
+      1,
+      "pend",
+      false
+     ],
+     [
+      1,
+      "comp",
+      false
+     ],
+     [
+      1,
+      "led",
+      "led ok"
+     ],
+     [
+      1,
+      "parts",
+      "programs 4/15, warm 0/1, inverse 0/6"
+     ],
+     [
+      140,
+      "moving",
+      true
+     ],
+     [
+      140,
+      "gating",
+      true
+     ],
+     [
+      2230,
+      "parts",
+      "programs 8/15, warm 0/1, inverse 0/6"
+     ],
+     [
+      2264,
+      "parts",
+      "programs 9/15, inverse 0/6"
+     ],
+     [
+      2301,
+      "parts",
+      "programs 10/15, inverse 0/6"
+     ],
+     [
+      2351,
+      "parts",
+      "programs 12/15, inverse 0/6"
+     ],
+     [
+      2401,
+      "parts",
+      "programs 14/15, inverse 0/6"
+     ],
+     [
+      2451,
+      "parts",
+      "inverse 0/6"
+     ],
+     [
+      2511,
+      "parts",
+      "redraw 0/1, inverse 2/6"
+     ],
+     [
+      2639,
+      "parts",
+      "inverse 2/6"
+     ],
+     [
+      9417,
+      "parts",
+      "inverse 4/6"
+     ],
+     [
+      11473,
+      "ready",
+      true
+     ],
+     [
+      11473,
+      "parts",
+      ""
+     ],
+     [
+      11684,
+      "gating",
+      false
+     ],
+     [
+      11684,
+      "anim",
+      true
+     ],
+     [
+      11684,
+      "x",
+      0.011
+     ],
+     [
+      18191,
+      "stage",
+      1
+     ],
+     [
+      18191,
+      "moving",
+      false
+     ],
+     [
+      18191,
+      "anim",
+      false
+     ],
+     [
+      18191,
+      "x",
+      1
+     ],
+     [
+      18191,
+      "pend",
+      true
+     ],
+     [
+      19465,
+      "invJobs",
+      5
+     ],
+     [
+      19465,
+      "pend",
+      false
+     ]
+    ],
+    "long": [
+     [
+      5,
+      133
+     ],
+     [
+      164,
+      2063
+     ],
+     [
+      2512,
+      125
+     ],
+     [
+      2656,
+      2106
+     ],
+     [
+      4794,
+      4533
+     ],
+     [
+      9328,
+      88
+     ],
+     [
+      9418,
+      2026
+     ],
+     [
+      11475,
+      117
+     ],
+     [
+      11599,
+      84
+     ],
+     [
+      11684,
+      4932
+     ],
+     [
+      16616,
+      1568
+     ],
+     [
+      18193,
+      639
+     ],
+     [
+      18832,
+      624
+     ],
+     [
+      19467,
+      65
+     ],
+     [
+      19540,
+      78
+     ],
+     [
+      19629,
+      82
+     ],
+     [
+      19712,
+      76
+     ],
+     [
+      19803,
+      78
+     ]
+    ],
+    "slow": [
+     [
+      "drawRegion",
+      166,
+      2062
+     ],
+     [
+      "drawInverse",
+      2657,
+      1749
+     ],
+     [
+      "drawLines",
+      4421,
+      331
+     ],
+     [
+      "warmInverse",
+      4794,
+      4534
+     ],
+     [
+      "drawInverse",
+      9418,
+      1985
+     ],
+     [
+      "warmInverse",
+      11684,
+      4932
+     ],
+     [
+      "drawRegion",
+      16661,
+      362
+     ],
+     [
+      "drawInverse",
+      17147,
+      867
+     ],
+     [
+      "warmInverse",
+      18193,
+      639
+     ],
+     [
+      "drawInverse",
+      18833,
+      547
+     ]
+    ],
+    "draws": [
+     [
+      8,
+      44,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      73,
+      34,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      176,
+      60,
+      "drawArrays",
+      "kcvb2u",
+      "2oth",
+      "off",
+      false,
+      false,
+      false,
+      "1111",
+      "4096x1",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:30123:14 < at intoTex (test.html?ns=svpr1797213162654&lang=en&view=steps:30077:7) < at runPts (test.html?ns=svpr1797213162654&lang=en&view=steps:30119:9) < at tmpEntry (test.html?ns=svpr1797213162654&lang=en&view=steps:29731:19)"
+     ],
+     [
+      276,
+      101,
+      "drawArrays",
+      "1d9ql0h",
+      "2oth",
+      "off",
+      false,
+      false,
+      false,
+      "1111",
+      "4096x1",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:30155:14 < at intoTex (test.html?ns=svpr1797213162654&lang=en&view=steps:30077:7) < at runFill (test.html?ns=svpr1797213162654&lang=en&view=steps:30150:9) < at fillPoints (test.html?ns=svpr1797213162654&lang=en&view=steps:29856:7)"
+     ],
+     [
+      378,
+      1196,
+      "drawArraysInstanced",
+      "1brkpqd",
+      "screen",
+      "off",
+      true,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawRegion",
+      "at drawAll (test.html?ns=svpr1797213162654&lang=en&view=steps:31118:32) < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at test.html?ns=svpr1797213162654&lang=en&view=steps:31146:49 < at carryDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:31195:9)"
+     ],
+     [
+      1576,
+      303,
+      "drawArraysInstanced",
+      "lvlddi",
+      "screen",
+      "off",
+      true,
+      false,
+      false,
+      "0000",
+      "848x620",
+      "drawRegion",
+      "at drawAll (test.html?ns=svpr1797213162654&lang=en&view=steps:31118:32) < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at sheetPass (test.html?ns=svpr1797213162654&lang=en&view=steps:31134:9) < at test.html?ns=svpr1797213162654&lang=en&view=steps:31148:11"
+     ],
+     [
+      1880,
+      336,
+      "drawArraysInstanced",
+      "1hbolzf",
+      "screen",
+      "off",
+      true,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawRegion",
+      "at drawAll (test.html?ns=svpr1797213162654&lang=en&view=steps:31118:32) < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at sheetPass (test.html?ns=svpr1797213162654&lang=en&view=steps:31138:9) < at test.html?ns=svpr1797213162654&lang=en&view=steps:31148:11"
+     ],
+     [
+      2513,
+      38,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      2551,
+      45,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      2659,
+      1745,
+      "drawArrays",
+      "9d04r3",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawInverse",
+      "at Object.drawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36221:12) < at Object.w [as drawInverse] (<anonymous>:21:89) < at svDrawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:102516:21) < at test.html?ns=svpr1797213162654&lang=en&view=steps:105512:47"
+     ],
+     [
+      4447,
+      299,
+      "drawElementsInstanced",
+      "u2ldge",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawLines",
+      "at pass (test.html?ns=svpr1797213162654&lang=en&view=steps:31293:14) < at Object.drawLines (test.html?ns=svpr1797213162654&lang=en&view=steps:31296:56) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18) < at Object.w [as drawLines] (<anonymous>:21:89)"
+     ],
+     [
+      4796,
+      50,
+      "drawArrays",
+      "11e8ogq",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "warmInverse",
+      "at upDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:35743:10) < at warmUpsample (test.html?ns=svpr1797213162654&lang=en&view=steps:36712:7) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36692:56) < at Object.w [as warmInverse] (<anonymous>:21:89)"
+     ],
+     [
+      4847,
+      1540,
+      "drawArrays",
+      "9d04r3",
+      "a3ug",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "1x1",
+      "warmInverse",
+      "at warmDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:36252:12) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36693:11) < at Object.w [as warmInverse] (<anonymous>:21:89) < at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      6388,
+      2940,
+      "drawArrays",
+      "9d04r3",
+      "a3ug",
+      "off",
+      false,
+      false,
+      false,
+      "1111",
+      "1x1",
+      "warmInverse",
+      "at warmDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:36255:14) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36693:11) < at Object.w [as warmInverse] (<anonymous>:21:89) < at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      9358,
+      33,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      9418,
+      1982,
+      "drawArrays",
+      "ol4c8d",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawInverse",
+      "at Object.drawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36221:12) < at Object.w [as drawInverse] (<anonymous>:21:89) < at svDrawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:102516:21) < at test.html?ns=svpr1797213162654&lang=en&view=steps:105512:47"
+     ],
+     [
+      11477,
+      34,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      11513,
+      44,
+      "drawArraysInstanced",
+      "1t4ztki",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      11684,
+      1673,
+      "drawArrays",
+      "ol4c8d",
+      "a3ug",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "1x1",
+      "warmInverse",
+      "at warmDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:36252:12) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36693:11) < at Object.w [as warmInverse] (<anonymous>:21:89) < at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      13358,
+      3258,
+      "drawArrays",
+      "ol4c8d",
+      "a3ug",
+      "off",
+      false,
+      false,
+      false,
+      "1111",
+      "1x1",
+      "warmInverse",
+      "at warmDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:36255:14) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36693:11) < at Object.w [as warmInverse] (<anonymous>:21:89) < at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      16672,
+      350,
+      "drawArraysInstanced",
+      "n1qsgz",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      17026,
+      40,
+      "drawArraysInstanced",
+      "n1qsgz",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawRegion",
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:31225:41 < at scissored (test.html?ns=svpr1797213162654&lang=en&view=steps:30646:9) < at Object.drawRegion (test.html?ns=svpr1797213162654&lang=en&view=steps:31225:9) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18)"
+     ],
+     [
+      17071,
+      74,
+      "drawArrays",
+      "1ac34zx",
+      "screen",
+      "off",
+      false,
+      false,
+      false,
+      "1110",
+      "848x620",
+      "drawGrid",
+      "at Object.drawGrid (test.html?ns=svpr1797213162654&lang=en&view=steps:30538:10) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18) < at Object.w [as drawGrid] (<anonymous>:21:89) < at grid (test.html?ns=svpr1797213162654&lang=en&view=steps:103218:91)"
+     ],
+     [
+      17147,
+      855,
+      "drawArrays",
+      "1yvduh",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1110",
+      "848x620",
+      "drawInverse",
+      "at Object.drawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36221:12) < at Object.w [as drawInverse] (<anonymous>:21:89) < at svDrawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:102516:21) < at svCarryExact (test.html?ns=svpr1797213162654&lang=en&view=steps:102496:98)"
+     ],
+     [
+      18037,
+      84,
+      "drawArrays",
+      "1ac34zx",
+      "screen",
+      "773,1,773,1,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawGrid",
+      "at Object.drawGrid (test.html?ns=svpr1797213162654&lang=en&view=steps:30538:10) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18) < at Object.w [as drawGrid] (<anonymous>:21:89) < at grid (test.html?ns=svpr1797213162654&lang=en&view=steps:103218:91)"
+     ],
+     [
+      18127,
+      32,
+      "drawElementsInstanced",
+      "u2ldge",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "drawLines",
+      "at pass (test.html?ns=svpr1797213162654&lang=en&view=steps:31293:14) < at Object.drawLines (test.html?ns=svpr1797213162654&lang=en&view=steps:31296:56) < at api.<computed> (test.html?ns=svpr1797213162654&lang=en&view=steps:37460:18) < at Object.w [as drawLines] (<anonymous>:21:89)"
+     ],
+     [
+      18193,
+      637,
+      "drawArrays",
+      "1r7y9l7",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "1111",
+      "848x620",
+      "warmInverse",
+      "at warmDraw (test.html?ns=svpr1797213162654&lang=en&view=steps:36252:12) < at Object.warmInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36688:11) < at Object.w [as warmInverse] (<anonymous>:21:89) < at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      18833,
+      546,
+      "drawArrays",
+      "1r7y9l7",
+      "screen",
+      "1,771,1,771,32774",
+      false,
+      false,
+      false,
+      "0001",
+      "848x620",
+      "drawInverse",
+      "at Object.drawInverse (test.html?ns=svpr1797213162654&lang=en&view=steps:36221:12) < at Object.w [as drawInverse] (<anonymous>:21:89) < at drawScene (test.html?ns=svpr1797213162654&lang=en&view=steps:78760:25) < at test.html?ns=svpr1797213162654&lang=en&view=steps:103490:32"
+     ]
+    ],
+    "progs": {
+     "1t4ztki": {
+      "len": 11819,
+      "uni": [
+       "uCenter",
+       "uCenterLo",
+       "uScale",
+       "uRel",
+       "uSrcOff",
+       "uMVP",
+       "uOrgHi",
+       "uOrgLo",
+       "uLut",
+       "uFade",
+       "uFadeMode",
+       "uFadeW"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU"
+      ]
+     },
+     "kcvb2u": {
+      "len": 23485,
+      "uni": [
+       "sets",
+       "int",
+       "uChain",
+       "uA",
+       "uB",
+       "uHi",
+       "uT",
+       "uBase",
+       "uPost",
+       "sampler2D",
+       "uP",
+       "uRtW"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     },
+     "1d9ql0h": {
+      "len": 27258,
+      "uni": [
+       "sets",
+       "int",
+       "uChain",
+       "uA",
+       "uB",
+       "uHi",
+       "uT",
+       "uBase",
+       "uPost",
+       "sampler2D",
+       "uCount",
+       "uSub"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     },
+     "1brkpqd": {
+      "len": 64530,
+      "uni": [
+       "sets",
+       "int",
+       "uChain",
+       "uA",
+       "uB",
+       "uHi",
+       "uT",
+       "uBase",
+       "uPost",
+       "uLipYield",
+       "uKPx",
+       "uKLim"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     },
+     "lvlddi": {
+      "len": 61217,
+      "uni": [
+       "sets",
+       "int",
+       "uChain",
+       "uA",
+       "uB",
+       "uHi",
+       "uT",
+       "uBase",
+       "uPost",
+       "uLipYield",
+       "uKPx",
+       "uKLim"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     },
+     "1hbolzf": {
+      "len": 69163,
+      "uni": [
+       "sets",
+       "int",
+       "uChain",
+       "uA",
+       "uB",
+       "uHi",
+       "uT",
+       "uBase",
+       "uPost",
+       "uLipYield",
+       "uKPx",
+       "uKLim"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     },
+     "9d04r3": {
+      "len": 115805,
+      "uni": [
+       "sets",
+       "int",
+       "uInv",
+       "uIxRef",
+       "uIxN",
+       "uIxRK",
+       "uIxAB",
+       "uIxBox",
+       "uIxStopOp",
+       "uIxStopMob",
+       "uIxStopT",
+       "uIxStopMobOn"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP",
+       "#define CX_KEEP_DYN",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW"
+      ]
+     },
+     "u2ldge": {
+      "len": 9786,
+      "uni": [
+       "uCenter",
+       "uCenterLo",
+       "uScale",
+       "uRel",
+       "uPx",
+       "uWidth",
+       "uDpr",
+       "uMVP",
+       "uBox",
+       "uAspect",
+       "uFloorZ",
+       "uClip"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU"
+      ]
+     },
+     "11e8ogq": {
+      "len": 711,
+      "uni": [
+       "uHalf",
+       "uVp",
+       "uHalfSz",
+       "uMixW"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU"
+      ]
+     },
+     "ol4c8d": {
+      "len": 117631,
+      "uni": [
+       "sets",
+       "int",
+       "uInv",
+       "uIxRef",
+       "uIxN",
+       "uIxRK",
+       "uIxAB",
+       "uIxBox",
+       "uIxStopOp",
+       "uIxStopMob",
+       "uIxStopT",
+       "uIxStopMobOn"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP",
+       "#define CX_KEEP_DYN",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW"
+      ]
+     },
+     "n1qsgz": {
+      "len": 11952,
+      "uni": [
+       "uCenter",
+       "uCenterLo",
+       "uScale",
+       "uRel",
+       "uSrcOff",
+       "uMVP",
+       "uOrgHi",
+       "uOrgLo",
+       "sampler2D",
+       "uTexW",
+       "uP",
+       "uLut"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU"
+      ]
+     },
+     "1ac34zx": {
+      "len": 4089,
+      "uni": [
+       "uVp",
+       "uDpr",
+       "uBg",
+       "uTier",
+       "uTierCol",
+       "uAxis",
+       "uAxisCol",
+       "uCasing",
+       "uTickX",
+       "uTickY",
+       "uUnit",
+       "uUnitCol"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU"
+      ]
+     },
+     "1yvduh": {
+      "len": 114544,
+      "uni": [
+       "sets",
+       "int",
+       "uInv",
+       "uIxRef",
+       "uIxN",
+       "uIxRK",
+       "uIxAB",
+       "uIxBox",
+       "uIxStopOp",
+       "uIxStopMob",
+       "uIxStopT",
+       "uIxStopMobOn"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP",
+       "#define CX_KEEP_DYN",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW"
+      ]
+     },
+     "1r7y9l7": {
+      "len": 104572,
+      "uni": [
+       "sets",
+       "int",
+       "uInv",
+       "uIxRef",
+       "uIxN",
+       "uIxRK",
+       "uIxAB",
+       "uIxBox",
+       "uIxStopOp",
+       "uIxStopMob",
+       "uIxStopT",
+       "uIxStopMobOn"
+      ],
+      "defs": [
+       "#define PI",
+       "#define TAU",
+       "#define CX_KEEP_BAND",
+       "#define CX_KEEP_LN_FLOOR",
+       "#define CX_KEEP_LN_TOP",
+       "#define CX_EXP_LOW",
+       "#define CX_EXP_UNDER",
+       "#define CX_KEEP_IF"
+      ]
+     }
+    },
+    "own": [
+     "drawArrays",
+     "drawElements",
+     "drawArraysInstanced",
+     "drawElementsInstanced",
+     "drawRangeElements"
+    ],
+    "d2": [],
+    "warm": [
+     [
+      "wantHalfSince",
+      4420,
+      0,
+      "136",
+      true,
+      false,
+      true,
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:105517:21"
+     ],
+     [
+      "warmInverse",
+      4794,
+      4534,
+      "true",
+      true,
+      false,
+      true,
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      "wantHalfSince",
+      11423,
+      0,
+      "212",
+      true,
+      false,
+      true,
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:105517:21"
+     ],
+     [
+      "warmInverse",
+      11684,
+      4932,
+      "true",
+      true,
+      true,
+      false,
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ],
+     [
+      "warmInverse",
+      18193,
+      639,
+      "false",
+      false,
+      false,
+      false,
+      "at test.html?ns=svpr1797213162654&lang=en&view=steps:77995:17"
+     ]
+    ],
+    "glCanvas": [
+     848,
+     620,
+     null,
+     "function",
+     "function finish() { [native code] }"
+    ],
+    "noLong": null
+   }
+  ]
+ }
+}
