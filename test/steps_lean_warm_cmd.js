@@ -24,7 +24,9 @@ await go(`http://localhost:${PORT}/test.html?glprof&ns=lw${Date.now()}&lang=en&v
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
 // (a sample every 25 ms from the page's start of what stands ahead of the twins and of the thread: [twin links begun, gauge full, the carried
 // colour's warm draw made, the colour plots' made, half pipelines cold, thread moving, programs linking]; read below)
-const WATCH = `window.__lw = []; window.__lwT = setInterval(() => { try { const w = __cmwSvWarm(), q = __cmwSteps(); __lw.push([GLR.leanStats().starts.length, q.ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold(), !!q.moving, GLR.pendingLinks]); } catch (e) { /* a page between states */ } }, 25); 1`;
+const WATCH = `window.__lw = []; window.__lwTick = () => { try { const w = __cmwSvWarm(), q = __cmwSteps(); __lw.push([GLR.leanStats().starts.length, q.ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold(), !!q.moving, GLR.pendingLinks]); } catch (e) { /* a page between states */ } }; window.__lwT = setInterval(__lwTick, 25); 1`;
+// (read: the sampler stopped and one more sample taken, as a busy page may run its timer far apart)
+const READ = '(clearInterval(window.__lwT), window.__lwTick(), window.__lw)';
 await ev(WATCH);
 // the gauge's first full moment, not after the twins
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
@@ -46,7 +48,7 @@ for (;;) {
   await sleep(250);
 }
 info.twinsAfter = { ms: Date.now() - t0, stats: s, maxPending };
-const lw = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const lw = (await ev(READ)) || [];
 const firstStart = lw.find((x) => x[0] > 0), firstReady = lw.findIndex((x) => x[1]);
 ok('no twin link began before the gauge was first full (no full warm before ready)', firstReady >= 0 && lw.slice(0, firstReady).every((x) => x[0] === 0), { samples: lw.length, firstReady });
 info.firstStart = firstStart || null;
@@ -82,7 +84,7 @@ const stGate = await ev('({ ready: __cmwSteps().ready.ready })');
 await ev(`__cmwSteps({ x: 0.5 }); 1`);
 // (x 0.5 is a frozen glide frame: the thread stays between planes, moving)
 await settled({ max: 240000, until: `Math.abs(__cmwSvX() - 0.5) < 0.01 && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && !!__cmwSteps().glide` });
-const lp = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const lp = (await ev(READ)) || [];
 const mv = lp.map((x, i) => (x[5] ? i : -1)).filter((i) => i >= 0), fr = lp.findIndex((x) => x[1]);
 info.press = { beforeReady: stGate.ready === false, samples: lp.length, firstReady: fr, moving: mv.length };
 ok('the press came before the gauge was full', stGate.ready === false && fr > 0, info.press);
