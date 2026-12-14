@@ -26,6 +26,9 @@
 // pixel for pixel; controls: the whole outline strays more, and the frame without it differs. That pixel row holds
 // while the curve is left undrawn there: #3559 is to draw it, refined, and its coverage rows (against a
 // double-precision reference) then replace the pixel row, whose red is by design.
+// Example 15 (the Mountain King) on its last plane, on the desk and the phone: its circle's outline, which the branch
+// cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
+// singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -38,6 +41,9 @@ const CAPPED_COST = 3000;
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 // (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
 const ZETA_CUT = 150;
+// (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
+// 1.11 px unwalked)
+const KING_CSS = 1.2;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
@@ -220,6 +226,18 @@ for (const d of DEVICES) {
   ok(`the ζ example, ${d.name}, at rest: the pieces above |Im z| ${ZETA_CUT} draw nothing (the frame is the same without them; #3559's coverage rows replace this row)`,
     cut > 0 && lessCut.n === 0 && back.n === 0, { lessCut, back });
   ok(`control: the ζ example, ${d.name}, without its whole outline: the frame differs`, lessAll.n > 0, lessAll);
+  // (example 15 on its last plane, its outline refined for it; the pieces the GPU drops as jumps not drawn)
+  await ev('__cmwExample(15), 1');
+  await settled({ max: 60000, until: DRAWN });
+  await ev('__cmwSteps({ go: 99, now: true }), 1');
+  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+  const kr = await rest(), kl = await ev(LINES), kdpr = await ev('devicePixelRatio');
+  info[`${d.name} example 15, at rest`] = { stray: kr, lines: kl, dpr: kdpr };
+  ok(`example 15, ${d.name}, at rest on its last plane: its outline's pieces drawn stray at most ${KING_CSS} css px`,
+    kr.length > 0 && worst(kr) <= KING_CSS * kdpr, { stray: kr, lines: kl, dpr: kdpr });
+  ok(`control: example 15, ${d.name}: the GPU drops pieces of its outline as jumps; its lines refined for the plane`,
+    kr.length > 0 && kr.every((r) => r.drop > 0) && kl.length > 0 && kl.every((l) => l.refined && l.current),
+    { stray: kr, lines: kl });
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;
