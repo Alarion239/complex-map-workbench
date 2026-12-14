@@ -1,23 +1,24 @@
 // The Landscape glide's seams draw the seamed patches about the cut (#3471, 06-carry-copies.js SEAM_PATCH_COLS): √ then
-// log on the Landscape, Everywhere, Im heights, the glide from plane 1 to plane 2, whose sheets tear along log's cut, the
-// ray from 0 at 180 degrees, out of log's branch point at 0. Each sheet's branch point patch ends at the cut on its own
-// side, and where two sheets' edges meet at a narrow angle they leave a notch of the background, which the seams'
+// log on the Landscape, Everywhere, Im heights, the glide from plane 1 to plane 2, whose sheets tear along log's cut,
+// the ray from 0 at 180 degrees, out of log's branch point at 0. Each sheet's branch point patch ends at the cut on its
+// own side, and where two sheets' edges meet at a narrow angle they leave a notch of the background, which the seams'
 // patches, continuous across the cut, close. Rows, at the views ×¼ (s 75) and ×1 (s 300), 1440 × 900, the copies opaque
 // (glideFade 1), the glide held unrefined (GLR._lw.noCarryRf, as played), on the relief's coverage (__cmwLandRelief): a
-// hole is a pixel under half covered that lies within HOLE_R px of covered ones on both sides along a row or a column and
-// is more than HOLE_OPEN px from the open background (uncovered pixels HOLE_R px clear of the relief that reach the
+// hole is a pixel under half covered that lies within HOLE_R px of covered ones on both sides along a row or a column
+// and is more than HOLE_OPEN px from the open background (uncovered pixels HOLE_R px clear of the relief that reach the
 // frame's edge):
 // - at x 1.25, 1.5 and 1.9, and at every frame of the played glide's x sequence (the fixed glide clock, CLOCK_MS a
 //   frame), no hole, but at ×¼ within NOTCH_DX of x 1.649, at most NOTCH_MAX: there a wedge of the background stands
 //   between the upper sheet and the steep wall about the branch point, seen edge on (none from straight above), which
 //   the seams do not reach (#3574); control: without the seams' patches (GLR._lw.noSeamPatch) x 1.649 has
 //   more than NOTCH_MAX;
-// - no step or edge where the seams' patches meet the sheets (their surface is the sheets' own, continued across the
-//   cut), at ×¼, x 1.649 and x 1.5: against the frame without them, each pixel more than STEP_LEVELS apart in a channel
-//   is within CONT_TOL in every channel of a pixel of the frame's surface they leave as it was, within CONT_R px (8
-//   columns: 45 and 22; the whole patch: 76 and 50, with 360 pixels at x 1.649 that have no such pixel near; at x 1.5
-//   they close a notch over a farther sheet).
-// In two parts (PART, ci/browser_suites.js): quarter (×¼) and one (×1); all of it without one.
+// - the seams' patches change the frame, with no step or edge where they meet the sheets (their surface is the
+//   sheets' own, continued across the cut), at ×¼, x 1.649 and x 1.5 (where they close a notch over a farther sheet):
+//   against the frame without them, some pixels are more than STEP_LEVELS apart in a channel, and each of those is
+//   within CONT_TOL in every channel of a pixel of the frame's surface they leave as it was, within CONT_R px.
+// In two parts (PART, ci/browser_suites.js): quarter (×¼) and one (×1); all of it without one. ×1 has no notch, with
+// or without the seams' patches: its part holds the hole row there, that the patches open none where the copies'
+// patches are finer on the screen.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -26,7 +27,8 @@ const { wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_fram
 const XS = [1.25, 1.5, 1.9];
 const VIEWS = [[75, 'x¼', 'quarter'], [300, 'x1', 'one']].filter((v) => typeof PART === 'undefined' || v[2] === PART);
 const HOLE_R = 3, HOLE_OPEN = 12, CLOCK_MS = 20;
-const NOTCH_X = 1.649, NOTCH_DX = 0.01, NOTCH_MAX = 20;   // (18 here; 41 without the seams' patches)
+// (the notch: 18 px of holes at x 1.649 and the played 1.6488, ×¼, dpr 1, on llvmpipe; 41 without the seams' patches)
+const NOTCH_X = 1.649, NOTCH_DX = 0.01, NOTCH_MAX = 20;
 const STEP_LEVELS = 8, CONT_R = 6, CONT_TOL = 60;
 const HELD = { noCarryRf: true };
 const step = (type, params) => ({ type, params: params || {}, on: true });
@@ -126,7 +128,7 @@ for (const [scale, tag] of VIEWS) {
       await hold(x, Object.assign({ noSeamPatch: true }, HELD)); await keep('c'); p.control = await holes('c');
       p.against = await against('a', 'c');
       if (x === NOTCH_X) ok(`${tag}, x ${x}: the notch at most ${NOTCH_MAX} px of holes (control: without the seams' patches, more)`, !!p.holes && !!p.control && p.holes.n <= NOTCH_MAX && p.control.n > NOTCH_MAX, p);
-      ok(`${tag}, x ${x}: each pixel the seams' patches change is within ${CONT_TOL} in every channel of the frame's surface they leave as it was, within ${CONT_R} px`, !!p.against && p.against.far === 0 && p.against.cont <= CONT_TOL, p.against);
+      ok(`${tag}, x ${x}: the seams' patches change some pixels, each within ${CONT_TOL} in every channel of the frame's surface they leave as it was, within ${CONT_R} px`, !!p.against && p.against.changed > 0 && p.against.far === 0 && p.against.cont <= CONT_TOL, p.against);
     }
   }
   await ev('__cmwSteps({ glideFade: null }); GLR._lw = {}; 1');
