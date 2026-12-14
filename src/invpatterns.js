@@ -476,16 +476,20 @@ const InvPatterns = (() => {
   // footprint, |dy/dw| times the pixel; the members whose box comes within that slice's c (twice the ramp's arc, for
   // float32's rounding) of the cone's two sides are an interval of m, and the range is their union, one more each
   // side. None (null) as well: an op after the family not affine, a family SEC_BASE does not hold, a pixel centre on a
-  // critical or an asymptotic value of the family (within float32's rounding), or a range wider than SEC_K_MAX members
-  // (SEC_K_MAX: four times the walk's leaf budget, Inverse.LEAF_CAP)
+  // critical or an asymptotic value of the family (within float32's rounding), exp's slices of |v - point| short of the
+  // pane's farthest v after 64 doublings (logSlices), or a range wider than SEC_K_MAX members (SEC_K_MAX: four times the
+  // walk's leaf budget, Inverse.LEAF_CAP)
   const SEC_K_MAX = 256, SEC_F32 = 2 ** -20;
   // kind: [the points whose distances from v bound |du/dv| (1 / d, or 1 / sqrt(d_1 d_2)), boxes(R, d, D): each base's box
   // as [Re u interval, Im u interval, d] (its principal branch; d the least distance in that slice), from v's largest
   // modulus R and its least and largest distances d, D from the first point; exp's in slices of |v - point| doubling
   // from d, the footprint's growth near its asymptotic value]
+  // (null where 64 slices do not reach D: no range)
   const logSlices = (d, D) => {
     const out = [];
-    for (let r = d; r < D && out.length < 64; r *= 2) out.push([[Math.log(r), Math.log(Math.min(2 * r, D))], [-PI, PI], r]);
+    let r = d;
+    for (; r < D && out.length < 64; r *= 2) out.push([[Math.log(r), Math.log(Math.min(2 * r, D))], [-PI, PI], r]);
+    if (r < D) return null;
     if (!out.length) out.push([[Math.log(d), Math.log(D)], [-PI, PI], d]);
     return out;
   };
@@ -541,7 +545,9 @@ const InvPatterns = (() => {
     const n1 = C(-Math.sin(t1), Math.cos(t1)), n2 = C(Math.sin(t2), -Math.cos(t2)), dot = (a, b) => a.re * b.re + a.im * b.im;
     const k1 = dot(n1, dy), k2 = dot(n2, dy), hx = Math.abs(p.re) / 2, hy = Math.abs(p.im) / 2;
     let lo = Infinity, hi = -Infinity;
-    for (const [ix, iy, dl] of tab[1](R, ds[0], Math.max(D, ds[0]))) {
+    const slices = tab[1](R, ds[0], Math.max(D, ds[0]));
+    if (!slices) return null;
+    for (const [ix, iy, dl] of slices) {
       // the slice's box in u, half a period more each side along p (p along an axis in every SEC_BASE family), and c,
       // twice the ramp's arc at the slice's largest footprint (for float32's rounding)
       const box = [C(ix[0] - hx, iy[0] - hy), C(ix[1] + hx, iy[0] - hy), C(ix[1] + hx, iy[1] + hy), C(ix[0] - hx, iy[1] + hy)];
@@ -558,7 +564,7 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, powStopSet, PER_EPS, addStopSet, addStopLB, mobStopLB, opFeatures, perReduce,
-    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange, SEC_K_MAX, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
+    sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange, SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';
 import { GLR } from './gl.js';

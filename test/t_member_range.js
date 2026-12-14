@@ -13,7 +13,8 @@
 //     walk ends at the stop), no range: every copy of ∛z then sin and √z then sin, ∛z then exp's copies 1 and 2; and
 //     none for a family without its box (tan), a pixel centre on the family's asymptotic value (exp's) or critical value
 //     (sin's), a region that is not the whole plane (a disc's complement, a half-plane: no sector plan), and the ranges
-//     ∛z then exp's copy 0 has at every u;
+//     ∛z then exp's copy 0 has at every u; and none where exp's slices of |v - point| do not reach the pane's
+//     farthest v within 64 doublings;
 // (d) the members it saves: the walks of the grid's pixels, with the range against without it, for the copy that has one.
 // (a) and (b) are also checked at every pixel of a block about exp's asymptotic value v = -1, a fraction of a pixel off
 // a pixel centre.
@@ -101,6 +102,12 @@ check('(a) the ramps were sampled', rampN > 0, rampN);
 check('SEC_K_MAX is four times the walk\'s leaf budget', InvPatterns.SEC_K_MAX === 4 * Inverse.LEAF_CAP, InvPatterns.SEC_K_MAX);
 
 // (c) no range
+// (exp's slices of |v - point|, doubling from d: they reach D within 64 slices, or give none)
+{
+  const sl = InvPatterns.logSlices(1, 2 ** 10), far = InvPatterns.logSlices(1, 2 ** 70);
+  check('(c) exp\'s slices reach D within 64 doublings: [1, 2^10] in 10 slices', !!sl && sl.length === 10 && Math.exp(sl[9][0][1]) >= 2 ** 10 * (1 - 1e-12), sl && sl.length);
+  check('(c) exp\'s slices: D past 2^64 d: none (so no range)', far === null, far && far.length);
+}
 const pn = paneOf(S0);
 {
   // (the member line along a side of the cone: ∛z's copy 1 into sin, whose members run along the real axis, the copy's
