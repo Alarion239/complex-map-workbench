@@ -519,6 +519,8 @@ const RegionLines = (host) => {
     // (a curve with a segment shorter than 1/NEAR_SHORT of its polylines' median segment, one its sampler shortened
     // where the image stretches (by a pole, a branch point, a log's zero just off the curve), is near a singular point)
     const NEAR_SHORT = 3;
+    // (a dropped segment bisected once whose halves' chords are both under CUT_HALF of its own is continuous)
+    const CUT_HALF = 0.6;
     const hasShort = (chains) => {
       const hs = chains.flatMap(({ nodes }) => nodes.slice(1)
         .map((e, i) => Math.hypot(e.z.re - nodes[i].z.re, e.z.im - nodes[i].z.im)));
@@ -650,13 +652,11 @@ const RegionLines = (host) => {
       // (the curve's budget: bd.maxCost, or, near a singular point (counted in tally.sing), twice its first pass's least
       // cost (an end and the three quarter points of each segment, under every judged map) where that is more, at most
       // bd.maxCap; a first pass that cannot fit the curve's cap leaves it as sampled at no cost, tally.skipped)
-      // (with bd.stretch, its least is the scan's: an end of each segment under each map it scans)
+      // (with bd.cut, its least is the scan's: an end of each segment under every judged map)
       const segs = chains.reduce((t, ch) => t + ch.nodes.length - 1, 0);
       const cost = bd.views.reduce((t, v) => t + (v ? v.cost : 0), 0);
-      const scans = bd.stretch ? bd.views.map((v, i) => i).filter((i) => bd.views[i] && (!bd.scan || bd.scan.includes(i))) : [];
       if (bySing) tally.sing++;
-      const pass = bd.stretch ? (segs + chains.length) * scans.reduce((t, i) => t + bd.views[i].cost, 0)
-        : segs * (1 + BEND_Q.length) * cost;
+      const pass = (bd.cut ? segs + chains.length : segs * (1 + BEND_Q.length)) * cost;
       const cap = bySing ? bd.maxCap ?? bd.maxCost : bd.maxCost;
       if (pass > cap) {
         tally.skipped++;
@@ -669,26 +669,44 @@ const RegionLines = (host) => {
       const sing = bd.maxSing ?? bd.maxTotal;
       const pool = () => (bySing ? s0 + tally.cost - c0 >= sing : tally.cost - s0 >= bd.maxTotal);
       const spent = () => tally.cost - c0 >= maxCost || pool();
-      // (bd.stretch: the first pass looks only at the segments near a stretch, whose image under a map it scans (bd.scan,
-      // the judged maps' indices; all of them without it) has a chord longer than bd.stretch css px with an end on the
-      // pane (or an end not finite), and bd.reach segments each side of one; the scan's evaluations, the segments' ends,
-      // are the ones the first pass would make first)
+      // (bd.cut {bar, K}: the first pass looks only at the segments by a cut. Under each judged map, a segment whose
+      // image the GPU's jump test drops (GPU_JUMP: its midpoint's image off its chord's), bisected once: one whose halves'
+      // chords are both under CUT_HALF of its own is continuous and sampled too coarsely, and is looked at; any other is
+      // a jump, and is not. From each, the segments either side whose image's chord on the pane is over bar css px, up
+      // to K a side, are looked at too (tally.cutK: the most a side reached). The scan's evaluations, the segments'
+      // ends, are the ones the first pass would make first)
       let only = null;
-      if (bd.stretch) {
+      if (bd.cut) {
         only = new Set();
-        for (const i of scans) {
+        const { bar, K } = bd.cut;
+        for (let i = 0; i < Fs.length; i++) {
           const v = bd.views[i];
-          const ls = chains.map(({ nodes }) => nodes.slice(1).map((b, k) => {
-            const wa = img(nodes[k], i), wb = img(b, i);
-            if (!fin(wa) || !fin(wb)) return Infinity;
-            return inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0;
-          }));
-          chains.forEach(({ nodes }, c) => ls[c].forEach((l, k) => {
-            if (l > bd.stretch * v.dpr) {
-              for (let m = Math.max(0, k - bd.reach); m <= Math.min(ls[c].length - 1, k + bd.reach); m++) only.add(nodes[m]);
+          if (!v) continue;
+          for (const { nodes } of chains) {
+            const ch = nodes.slice(1).map((b, k) => {
+              const wa = img(nodes[k], i), wb = img(b, i);
+              if (!fin(wa) || !fin(wb)) return Infinity;
+              return inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0;
+            });
+            const long = (k) => !(ch[k] <= bar * v.dpr);
+            for (let k = 0; k < ch.length; k++) {
+              if (!(ch[k] > GPU_JUMP_PX * v.dpr)) continue;
+              const a = nodes[k], b = nodes[k + 1], wa = img(a, i), wb = img(b, i), k0 = bd.work();
+              const wm = Fs[i](a.at(a, b, 0.5).z);
+              count(i, 1, k0);
+              if (!fin(wa) || !fin(wb) || !fin(wm)) continue;
+              const gap = Math.hypot(wm.re - (wa.re + wb.re) / 2, wm.im - (wa.im + wb.im) / 2) * v.px;
+              if (!(gap > GPU_JUMP * ch[k] + GPU_JUMP_PX * v.dpr)) continue;
+              const half = Math.max(Math.hypot(wm.re - wa.re, wm.im - wa.im), Math.hypot(wb.re - wm.re, wb.im - wm.im)) * v.px;
+              if (half < CUT_HALF * ch[k]) only.add(a);
+              for (const d of [-1, 1]) {
+                let m = k + d, n = 0;
+                for (; n < K && m >= 0 && m < ch.length && long(m); m += d, n++) only.add(nodes[m]);
+                tally.cutK = Math.max(tally.cutK || 0, n);
+              }
             }
-          }));
-          if (pc.due()) yield;
+            if (pc.due()) yield;
+          }
         }
       }
       let added = 0, capped = spent();
