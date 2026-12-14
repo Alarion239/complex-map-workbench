@@ -116,6 +116,7 @@ const VIEWS = {
   'steps_land_glide_warm_rest_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
   'steps_land_still_redraw_cmd.js': steps(),
+  'steps_warm_rest_requeue_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
@@ -126,6 +127,7 @@ const VIEWS = {
   'steps_stage_lines_cmd.js': steps({ pin: true }),
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_half_warm_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)

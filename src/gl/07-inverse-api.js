@@ -1579,6 +1579,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return s;
   };
   const inverseColdWaiting = () => inverseColdState() > 0;
+  // how many programs asked for their half-resolution pipelines (wantHalf, wantHalfSince, a refused half draw) and do
+  // not have them yet: warmInverse(true) builds them; 0 while the upsample fails to link, as then nothing builds them
+  const inverseHalfCold = () => {
+    let n = 0;
+    if (!ok || lost) return 0;
+    for (const e of progs.values()) { if (e.name === 'invUp' && e.state === 'error') return 0; if (coarseHalfWanted(e)) n++; }
+    return n;
+  };
   // the app predicts half resolution in motion for a pane (app.js predictLevel): the current chain's programs get their
   // half-resolution pipelines at the same quiet moment as their first draw, not when the first half draw is refused
   function wantHalf() {
@@ -1749,7 +1757,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
-    inverseColdState,
+    inverseColdState, inverseHalfCold,
     // the colour plot's pipelines for the states a glide draws it in, built at a quiet moment (the steps view's svWarmPlots)
     warmColorPlot,
     // the current chain's inverse program for shapes of own (undimmed) alpha alphaOwn and a view kind, with the
