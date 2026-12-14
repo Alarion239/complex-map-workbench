@@ -155,7 +155,11 @@ for (const s of SCALES) {
   ok(`${at}: control: the second restore runs on the browser's own getExtension and getProgramParameter`, r.own === true, r.own);
   r.pcApp = await ev('GLR.parallelCompile');
   ok(`${at}: control: the app reads the browser's own extension again (its parallel compile as before the loss)`, r.pcApp === r.pcBefore, { app: r.pcApp, before: r.pcBefore });
-  await settled({ max: 120000, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+  // (the steps' gauge reads ready on the restored context: the static programs the lost context's prestarts asked for are
+  // not counted on it, #3591)
+  const rdy = await settled({ max: 120000, only: true, until: 'GLR.ok && __cmwSteps().ready.ready === true' });
+  r.ready = { ok: !!(rdy && rdy.ok), ms: rdy && rdy.ms, gauge: await ev('__cmwSteps().ready') };
+  ok(`${at}: the steps' gauge reads ready after the second restore`, r.ready.ok, r.ready);
   await ev(`__cmwSteps({ span: null, go: 0, now: true }); ${hold}; 1`);
   await settled({ max: 120000 });
   ok(`${at}: the held frame is still`, (r.still = await still()) > 0, r.still);
