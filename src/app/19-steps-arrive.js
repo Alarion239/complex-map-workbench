@@ -128,8 +128,12 @@
   // falls by at most SV_HAND_STEP a frame (smoothstep's steepest slope is 3/2), so no frame moves a pixel by more than
   // 1/16 of the two pictures' difference there, under 8 levels wherever they differ by under 128. That holds for the
   // jumps measured, 98 at most (steps_glide_handover prints each scene's); a jump past 128 would show steps of 8 or more.
-  // The fade so takes 400 ms or 24 frames, whichever is longer, and it runs over the frames at rest, which are
-  // cheap even where the glide's frames are slow. On the left pane over the flat plane alone, on the plane the motion
+  // The fade so takes 400 ms or 24 frames, whichever is longer. The plane's own picture under it is drawn on the fade's
+  // first frame and kept (svHandPlane: canvasL right after draw(), before the fade paints over it): each later fade frame
+  // puts it back in place of drawing the plane, so the fade's frames cost two 2D copies even where the plane's frame at
+  // rest is slow (#3641: over half a second on a software renderer). The plane is drawn and kept again when anything but
+  // the fade has asked for the left pane since (renderAsks: a landing, GLR.onReady, asks too); the fade's key covers the
+  // rest of what the picture shows (the view, the pane's size and DPR among it). On the left pane over the flat plane alone, on the plane the motion
   // was going to (svHandTo); any change of the picture it covers ends it (svHandKey: the plane, so a move off it;
   // the camera, the pane, the chain, the style, the opacity, the scope; svAheadKey's inputs). Under a test's fixed glide
   // clock (SV.clock) its time advances that many ms a frame, as the glide's does.
@@ -138,6 +142,8 @@
   // svHand: the fade under way, { key, t: when its first frame began, n: its frames drawn, s }, or null; svHandAlphas: the
   // weights the fade since the last glide frame drew, in order (the test hook's)
   let svHandOff = null, svHand = null, svHandCv = null;
+  // svHandPlane: the plane's picture the fade is drawn over, kept, and svHandAsks: renderAsks after the fade's own ask
+  let svHandPlane = null, svHandAsks = -1;
   const svHandAlphas = [];
   // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
   const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
@@ -147,6 +153,11 @@
   // the left pane's frame drawn by draw() (renderLeft's svDrawPlane), with the carried picture faded over it when the frame
   // is on the plane a carried glide frame was going to. A frame drawn off the screen (an export, renderOff; a visit,
   // SV.offscreen) is drawn alone: the fade and its state are the screen's
+  // svHandPlane put on the pane in place of its pixels
+  function svHandPut(pane) {
+    const c = pane.ctx;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'copy'; c.drawImage(svHandPlane, 0, 0); c.restore();
+  }
   function svHandOver(pane, draw) {
     if (offRender || SV.offscreen) { draw(); return; }
     const now = performance.now(), onPlane = Math.abs(SV.g.x - Math.round(SV.g.x)) <= SV_REST_U;
@@ -154,17 +165,24 @@
       svHandCv = svCanvas(svHandCv, pane);
       svHandCv.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
       svHand = { key: svHandKey(pane), t: now, n: 0, s: 0 };
+      svHandPlane = null;
     }
-    draw();
+    // (the plane's picture kept from an earlier fade frame while nothing else has asked for the pane, else drawn and kept)
+    if (svHand && svHandPlane && renderAsks === svHandAsks && svHand.key === svHandKey(pane)) svHandPut(pane);
+    else {
+      draw();
+      if (svHand) { svHandPlane = svCanvas(svHandPlane, pane); svHandPlane.getContext('2d').drawImage(pane.ctx.canvas, 0, 0); }
+    }
     const off = svGliding() && !onPlane;
     if (off) svHandAlphas.length = 0;
     svHandOff = off && SV.core === 'carry' && svFlatSurf() && lFlat() && !!svGlideRec && svGlideRec.path === 'mesh' ? svHandTo() : null;
     if (!svHand) return;
     const h = svHand, el = SV.clock ? h.n * SV.clock : now - h.t;
     h.s = Math.min(el / SV_HAND_FADE_MS, h.s + SV_HAND_S_STEP); h.n++;
-    if (h.s >= 1 || h.key !== svHandKey(pane)) { svHand = null; svHandCv = null; return; }
+    if (h.s >= 1 || h.key !== svHandKey(pane)) { svHand = null; svHandCv = null; svHandPlane = null; return; }
     const a = 1 - smoothstep(0, 1, h.s);
     svFadeOver(pane, svHandCv, a);
     svHandAlphas.push(a);
     requestRender('L');
+    svHandAsks = renderAsks;
   }
