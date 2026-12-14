@@ -44,6 +44,9 @@ const PAIRED = +opt('paired', '0') || 0;
 // profile: the paired differences of "Play ready" (A minus B), their median and how many pairs B wins (the gate of a change to the first visit's
 // programs: a median of at least 500 ms and 9 of 12 pairs); B's carried draws by program variant (GLR.leanStats) are printed per pair
 const VS = opt('vs', '');
+// --need-renderer TEXT (with --vs): a pass whose renderer string does not hold TEXT ("Vulkan 1.4.318") ends the run, so no pair is timed on another driver; a pair in which a pass
+// timed out is run again in its own slot (once)
+const NEED = opt('need-renderer', '');
 let CUR_STUB = STUB;
 let STRIP = argv.includes('--strip') || STUB.length > 0;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
@@ -167,7 +170,9 @@ async function pass(base, profile, label) {
       const diffs = [], arms = { A: [], B: [] };
       try {
         for (let i = 0; i < PAIRED; i++) {
-          const got = {};
+          let got = {};
+          for (let attempt = 0; attempt < 2; attempt++) {
+          got = {};
           for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
             STRIP = false;
             if (CLEAR_METAL) clearMetal();
@@ -175,9 +180,13 @@ async function pass(base, profile, label) {
             process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
             const r = await pass(bases[v], profileV, `pair ${i + 1} ${v}`);
             res.push(r);
+            if (NEED && !String(r.renderer).includes(NEED)) throw new Error(`pair ${i + 1} ${v}: drawn by "${r.renderer}", not "${NEED}": the run is void`);
             got[v] = r.startTimedOut ? null : r.start.marks.gauge;
             if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
-            console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge}${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''}`);
+            console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge}${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''} | ${r.renderer}`);
+          }
+          if (got.A != null && got.B != null) break;
+          console.log(`[first_visit] pair ${i + 1}${attempt ? '' : ': a pass did not reach a full gauge; the pair is run again in its slot'}`);
           }
           if (got.A != null && got.B != null) { diffs.push(got.A - got.B); arms.A.push(got.A); arms.B.push(got.B); }
           else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
