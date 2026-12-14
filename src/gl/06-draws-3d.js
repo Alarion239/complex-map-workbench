@@ -1060,11 +1060,15 @@
     // a canvas with a stencil, where a fragment's cover by the box is its alpha and alpha to coverage draws it in that
     // share of the pixel's samples, each kept or not by its own depth, as the surface at rest's own edge is drawn; the
     // stencil's bit 7 (carryMark) marks those samples, and carryOpaqueA sets their alpha to 1 after the relief, as the
-    // canvas is premultiplied. 0, a fragment kept or dropped, in the passes that blend (the front surface over the
-    // peeled layers at opacity below 1, the fading copies: a blended edge over a part of the surface drawn after it
-    // would leave the background showing), the peeled layers' own, the depth passes, and on a canvas with no stencil.
+    // canvas is premultiplied. 3 in the fading copies' passes when the relief drew by cover: a fragment that covers
+    // nothing is dropped and the colour pass blends the rest times their cover, so a copy at alpha a is a times the
+    // same copy opaque, at its edge too (the copies are drawn last: no surface drawn after one shows the background
+    // through its blended edge). 0, a fragment kept or dropped, in the front surface's pass over the peeled layers at
+    // opacity below 1 (a blended edge over a part of the surface drawn after it would leave the background showing),
+    // the peeled layers' own, the other depth passes, and on a canvas with no stencil.
     // info.stencil, info.clipCover: the canvas's stencil and whether the relief drew by cover, for the tests. A test's
-    // _lw.noClipCov: 0 throughout; _lw.clipShow: 2, the fragments the box covers in part)
+    // _lw.noClipCov: 0 throughout; _lw.clipShow: 2 in the relief and the fading copies, the fragments the box covers in
+    // part)
     let clipCov = 0;
     const carryUniforms = (P, c, sb, info) => {
       common(P);
@@ -1232,17 +1236,22 @@
           const kz = Pz ? kitOf(Pz) : kit;
           info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
           info.copyFaint = faint; info.copyCoarse = coarse; info.copyN = { depth: [], colour: [] };
+          const fadeCov = dbg.clipShow ? 2 : Qa ? 3 : 0;
           fadeCopies = () => {
+            clipCov = fadeCov;
             if (!faint) for (const [cp, i] of fading) drawCopy(cp, i, 'depth', kz, coarse);
             gl.enable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.clearStencil(0); gl.clear(gl.STENCIL_BUFFER_BIT);
             gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-            gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            // (clipShow: added, so that a copy's black keeps the marks of the relief seen through it)
+            gl.depthMask(false); gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, fadeCov === 2 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
             fading.forEach(([cp, i], k) => {
               if (dbg.copyFlat) { const id = (k % 7) + 1; gl.blendFunc(gl.ZERO, gl.ZERO); colorMask(id & 1, id & 2, id & 4, false); }
               drawCopy(cp, i, 'colour', kit, coarse);
             });
             if (dbg.copyFlat) colorMask(...lay.cm);
             gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.STENCIL_TEST);
+            clipCov = 0;
           };
         }
         info.copyAlpha = copies.length ? Math.min(...copies.map((cp) => (cp.alpha == null ? 1 : cp.alpha))) : null;
