@@ -160,14 +160,19 @@ for (const sc of SCENES) {
 }
 // The plane's picture under the fade is drawn once and kept (svHandPlane, #3641): Γ at the desk, fixed-clock glides 0 -> 1,
 // each fade frame read with the GL frames begun in it (GLR.begin counted, read after the frame's callbacks):
-// - no GL frame is begun in any fade frame after the first;
+// - no GL frame is begun in any fade frame after the first, nor in the AFTER_END_MS after the fade's end, with the
+//   steps view's background jobs held and the preimage grids off (__cmwSteps({ holdJobs, preGrids }): nothing else
+//   asks for the pane meanwhile);
 // - a landing mid-fade (the app's GLR.onReady, called as a link that lands calls it, once the fade has drawn LAND_AT
-//   frames) has the next fade frame draw the plane afresh (a GL frame begun in it);
-// - the window resized mid-fade (CDP's device metrics, RESIZE_W css px narrower: the pane's size changes) ends the fade,
-//   and the pane then shows a frame drawn afresh at its new size, every pixel.
+//   frames) has the next fade frame draw the plane afresh (a GL frame begun in it), and in that fade, whose preimage
+//   grids made ahead ask for the pane as they land (svPreAhead), no other fade frame begins one: those asks wait for the
+//   fade's end;
+// - the window resized mid-fade (CDP's device metrics, RESIZE_W css px narrower: the pane's size changes) ends the fade:
+//   the first frame drawn on the resized pane is the plane drawn at its new size, not the kept picture: the same as a
+//   frame drawn afresh then, every pixel.
 // The cached picture is draw()'s exactly: the fade's last frame puts it back alone, and a frame drawn afresh after the
 // fade is the same picture, every pixel (the rows above, each scene).
-const LAND_AT = 4, RESIZE_W = 120;
+const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000;
 const FADE_REC = (land) => `(() => {
   const F = window.__hf = { fr: [], on: true, n: 0, landed: -1 }, b = GLR.begin;
   GLR.begin = function () { F.n++; return b.apply(this, arguments); };
@@ -176,7 +181,8 @@ const FADE_REC = (land) => `(() => {
     const h = __cmwSteps().hand, fading = !!(__cmwPaneStatus('L') || {}).fading;
     if (h.length > seen) { F.fr.push([h.length, F.n]); seen = h.length; F.n = 0;
       if (${land} && h.length === ${LAND_AT} && F.landed < 0) { F.landed = h.length; GLR.onReady({ main: true, side: false }); } }
-    if (seen > 0 && !fading) { F.on = false; GLR.begin = b; return; }
+    if (seen > 0 && !fading && F.end == null) { F.end = performance.now(); F.n = 0; }
+    if (F.end != null && performance.now() - F.end >= ${AFTER_END_MS}) { F.after = F.n; F.on = false; GLR.begin = b; return; }
     requestAnimationFrame(() => setTimeout(read, 0));
   };
   requestAnimationFrame(() => setTimeout(read, 0));
@@ -192,9 +198,10 @@ const FADE_REC = (land) => `(() => {
   await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
   const fade = async (land) => {
     await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
-    await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); ${FADE_REC(land)}`);
+    await ev(`__cmwSteps({ holdJobs: ${!land}, preGrids: ${land}, clock: ${CLOCK}, go: ${sc.to} }); ${FADE_REC(land)}`);
     const w = await settled({ max: 120000, only: true, panes: false, until: '!window.__hf.on' });
-    const r = await ev('(__cmwSteps({ clock: 0 }), { fr: __hf.fr, landed: __hf.landed })');
+    const r = await ev(`(__cmwSteps({ clock: 0, holdJobs: false, preGrids: true }),
+      { fr: __hf.fr, landed: __hf.landed, after: __hf.after })`);
     await settled({ max: 120000, until: READY });
     return Object.assign(r, { ok: w.ok });
   };
@@ -204,16 +211,33 @@ const FADE_REC = (land) => `(() => {
   ok('the fade draws the plane once: no GL frame is begun in a fade frame after the first',
     quiet.ok && quiet.fr.length >= 20 && quiet.fr[0][1] > 0 && later.length === 0,
     { n: quiet.fr.length, first: quiet.fr[0], later });
+  ok(`a fade nothing else asked over ends without drawing the plane again (no GL frame begun in the ${AFTER_END_MS} ms after it)`,
+    quiet.ok && quiet.after === 0, { after: quiet.after });
   const land = info.cacheLand = await fade(true), after = land.fr.find((f) => f[0] === LAND_AT + 1);
   ok('a landing mid-fade has the next fade frame draw the plane afresh (a GL frame begun in it)',
     land.ok && land.landed === LAND_AT && !!after && after[1] > 0,
     { landed: land.landed, after, fr: land.fr.slice(0, LAND_AT + 3) });
+  const others = land.fr.slice(1).filter((f) => f[0] !== LAND_AT + 1 && f[1] > 0);
+  ok('in that fade no other fade frame draws the plane (the preimage grids\' asks wait for its end)',
+    land.ok && land.fr.length >= 20 && others.length === 0, { others });
   // (the window resized once the fade has drawn LAND_AT frames, then set back)
   await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
   await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
   const mid = await settled({ max: 120000, only: true,
     until: `__cmwSteps().x === ${sc.to} && __cmwSteps().hand.length >= ${LAND_AT}` });
   const was = await ev(`(() => { const c = document.getElementById('canvasL'); return [c.width, c.height]; })()`);
+  // (the first frame on the resized pane that shows a picture, read after each frame's callbacks: canvasL's pixels)
+  await ev(`(() => {
+    const R = window.__hr = { px: null, n: 0 }, was = document.getElementById('canvasL').width;
+    const t = () => {
+      const c = document.getElementById('canvasL');
+      const d = c.width !== was && c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      if (d && d.some((v, i) => i % 4 === 3 && v > 0)) { R.px = d; return; }
+      if (++R.n < 60) requestAnimationFrame(() => setTimeout(t, 0));
+    };
+    requestAnimationFrame(() => setTimeout(t, 0));
+    return 1;
+  })()`);
   await send('Emulation.setDeviceMetricsOverride', { width: sc.w - RESIZE_W, height: sc.h, deviceScaleFactor: 1, mobile: false });
   let dpr;
   try {
@@ -228,15 +252,20 @@ const FADE_REC = (land) => `(() => {
     await settled({ max: 60000, until: READY });
     const fresh = await ev(`(() => {
       const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      if (d.length !== __hfPx.length) return { size: [c.width, c.height] };
-      let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - __hfPx[i]));
-      return { max: m };
+      const diff = (a) => {
+        if (!a || a.length !== d.length) return null;
+        let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - a[i]));
+        return m;
+      };
+      return { max: diff(__hfPx), first: diff(__hr.px) };
     })()`);
     dpr = info.cacheResize = { mid: mid.ok, ended: end.ok, was, size: now, fresh };
   } finally {
     await send('Emulation.setDeviceMetricsOverride', { width: sc.w, height: sc.h, deviceScaleFactor: 1, mobile: false });
   }
-  ok('the window resized mid-fade ends the fade, and the pane then shows a frame drawn afresh at its new size, every pixel',
-    dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] !== dpr.was[0], dpr);
+  ok('the window resized mid-fade ends the fade: its first frame on the resized pane and the pane at rest after it are a '
+    + 'frame drawn afresh, every pixel',
+    dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] !== dpr.was[0]
+    && dpr.fresh.first === 0, dpr);
 }
 return { pass: fails.length === 0, fails, info };

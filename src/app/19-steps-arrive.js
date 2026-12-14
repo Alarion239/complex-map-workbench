@@ -134,7 +134,8 @@
   // rest is slow (#3641: over half a second on a software renderer). The plane is drawn and kept again after a landing
   // (GLR.onReady's svRedrawDue: a program the picture waited for) and whenever the fade's key changes (the view, the
   // pane's size and DPR among it); what else asks for the left pane meanwhile (renderAsks: a preimage grid made ahead,
-  // a refinement) waits for the fade's end, whose next frame draws the plane anew. On the left pane over the flat
+  // a refinement) waits for the fade's end, whose next frame draws the plane anew; a fade nothing else asked over ends
+  // without drawing the plane again. On the left pane over the flat
   // plane alone, on the plane the motion was going to (svHandTo); any change of the picture it covers ends it
   // (svHandKey: the plane, so a move off it; the camera, the pane, the chain, the style, the opacity, the scope;
   // svAheadKey's inputs). Under a test's fixed glide clock (SV.clock) its time advances that many ms a frame, as the
@@ -171,7 +172,7 @@
       svHandPlane = null;
     }
     // (the plane's picture kept from an earlier fade frame, else drawn and kept)
-    if (svHand && renderAsks !== svHandAsks) svHand.late = true;
+    if (svHand && svHand.n > 0 && renderAsks !== svHandAsks) svHand.late = true;
     if (svHand && svHandPlane && !svRedrawDue && svHand.key === svHandKey(pane)) svHandPut(pane);
     else {
       draw();
