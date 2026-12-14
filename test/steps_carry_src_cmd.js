@@ -11,8 +11,8 @@
 //   to the pixel, against the direction out) is at most TURN_MAX deg. Pole terms cut off hard at 0 (max(0, t)) turn
 //   the curve through corners at their rims and overlaps; the key's C¹ ramp (InvPatterns.keyRamp) keeps it smooth.
 //   A pixel with three arms or more (a crossing: the real axis's tie line) is counted in info, not judged, and so is
-//   one within ARM_R1 of a branch point of the map (at u 0.12, on the real axis), where the source's own gradient
-//   passes SHEET_GAP and the switch set is a patch.
+//   one within ARM_R1 of the image of a branch point of H_u (a zero of H_u'), a genuine discontinuity: at u 0.12, on
+//   the real axis, the source's own gradient there passes SHEET_GAP and the switch set is a patch.
 // ZSAVE=<dir>: each u's readback (sa, as float32 x, y per pixel; NaN uncovered) is written to <dir>/src_u<u>.bin, for a
 // before/after comparison of the sheets chosen (the fix's off-band row).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -70,23 +70,32 @@ for (const u of US) {
       const k = y * W + x; if (X[k] !== X[k]) continue;
       for (const n of [k + 1, k + W]) if (X[n] === X[n] && two(k, n)) { sw[k] = 1; sw[n] = 1; }
     }
-    // (near a branch point the source's own gradient passes SHEET_GAP: there the switch set is a patch, a 3 x 3 block
-    // all switch pixels, and the pixels within ARM_R1 of one are left out)
-    const bp = new Uint8Array(W * Ht);
-    for (let y = 1; y < Ht - 1; y++) for (let x = 1; x < W - 1; x++) {
-      let all = 1;
-      for (let dy = -1; dy <= 1 && all; dy++) for (let dx = -1; dx <= 1; dx++) if (!sw[(y + dy) * W + x + dx]) { all = 0; break; }
-      if (!all) continue;
-      for (let dy = -${ARM_R1}; dy <= ${ARM_R1}; dy++) for (let dx = -${ARM_R1}; dx <= ${ARM_R1}; dx++) {
-        const xx = x + dx, yy = y + dy;
-        if (Math.hypot(dx, dy) <= ${ARM_R1} && xx >= 0 && yy >= 0 && xx < W && yy < Ht) bp[yy * W + xx] = 1;
+    // (the branch points' images: the zeros of H_u' (Newton on H_u's central differences from a grid over the source
+    // plane), each carried by H_u to device px; a switch pixel within ARM_R1 of one is left out. Γ⁶'s inverse is a
+    // NEWT op, which names no branch point to Inverse.singular, so they are found here)
+    const C2 = (re, im) => ({ re, im }), sub = (p, q) => C2(p.re - q.re, p.im - q.im), ab = (p) => Math.hypot(p.re, p.im);
+    const dH = (z, e) => { const p = Hf(C2(z.re + e, z.im)), m = Hf(C2(z.re - e, z.im)); return p && m ? C2((p.re - m.re) / (2 * e), (p.im - m.im) / (2 * e)) : null; };
+    const bimg = [];
+    for (let i = 0; i <= 40; i++) for (let j = 0; j <= 30; j++) {
+      let z = C2(-24 + 46 * i / 40, -17 + 34 * j / 30), conv = false;
+      for (let it = 0; it < 60 && !conv; it++) {
+        const e = 1e-4 * (1 + ab(z)), f = dH(z, e), fp = dH(C2(z.re + e, z.im), e), fm = dH(C2(z.re - e, z.im), e);
+        if (!f || !fp || !fm) break;
+        const f2 = C2((fp.re - fm.re) / (2 * e), (fp.im - fm.im) / (2 * e)), q = f2.re * f2.re + f2.im * f2.im;
+        if (!q) break;
+        let st = C2((f.re * f2.re + f.im * f2.im) / q, (f.im * f2.re - f.re * f2.im) / q);
+        if (ab(st) > 2) st = C2(st.re * 2 / ab(st), st.im * 2 / ab(st));
+        z = sub(z, st); conv = ab(st) < 1e-10 * (1 + ab(z));
       }
+      const w = conv && Hf(z);
+      if (w && isFinite(w.re)) bimg.push([((w.re - v.cx) * v.s + g.w / 2) * dpr, ((v.cy - w.im) * v.s + g.h / 2) * dpr]);
     }
+    const nearB = (x, y) => bimg.some(([bx, by]) => Math.hypot(x + 0.5 - bx, y + 0.5 - by) <= ${ARM_R1});
     let n = 0, judged = 0, cross = 0, branch = 0, max = 0, at = null, over = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       if (!sw[y * W + x]) continue;
       n++;
-      if (bp[y * W + x]) { branch++; continue; }
+      if (nearB(x, y)) { branch++; continue; }
       const a = [];
       for (let dy = -${ARM_R1}; dy <= ${ARM_R1}; dy++) for (let dx = -${ARM_R1}; dx <= ${ARM_R1}; dx++) {
         const d = Math.hypot(dx, dy), xx = x + dx, yy = y + dy;
@@ -107,7 +116,7 @@ for (const u of US) {
       if (t > ${TURN_MAX}) over++;
       if (t > max) { max = t; at = [x, y]; }
     }
-    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, branch, over, maxTurn: +max.toFixed(1), at };
+    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, branch, bimg: bimg.length, over, maxTurn: +max.toFixed(1), at };
   })()`, 600000);
   info[tag] = r;
   ok(`${tag}: on the band the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.valBand >= VAL_MIN, r);
