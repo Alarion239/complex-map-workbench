@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "f6623613f0f5bed68acd99d50d8d7fda2ef60abd",
+   "made": "e47dcbb2c4ce2930ef434a6b09a7dbcb154b5d5c",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -194,7 +194,7 @@
       "landGeom": 0.9722,
       "onReady": 0.0417,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.3056
+      "warmBarStep": 0.2708
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -262,6 +262,32 @@
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
       "layerDraw": 0.875
+     }
+    },
+    "spanlogland": {
+     "frames": 144,
+     "draws": 94.8542,
+     "draws50": 63,
+     "verts": 2375257.1111,
+     "mpx": 19.8341,
+     "full": 30.0208,
+     "uni": 345.0208,
+     "gp": 0,
+     "err": 0,
+     "fbs": 0,
+     "pass": {
+      "bareMs": 0.0278,
+      "begin": 0.9722,
+      "blit": 0.9722,
+      "drawLandscape": 0.9722,
+      "fitDist": 0.9722,
+      "landGeom": 0.9722,
+      "onReady": 0.1181,
+      "reptPendingTake": 0.9722,
+      "warmBarStep": 0.4375
+     },
+     "passDraws": {
+      "drawLandscape": 94.8542
      }
     }
    },
