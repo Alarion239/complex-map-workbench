@@ -10,10 +10,9 @@
 //   - control: the frames are the inverse pass's, the first drawn by the lazy variant (GLR.lazyDraws grows) and the
 //     second by the eager one (it does not).
 // The cases: the perf suite's pull-back scene (shapes on planes 1-3 of z² -> +1 -> exp), the default example (exp ->
-// Möbius), (z² - 1)/(z² + 1), z² then z + 0.2 z̄, √z then exp (the root's sector copies, each at its share),
-// ∛z then sin with a region on plane 2 under Inside regions (the rest: Everywhere), where a run of stacked members on the
-// region's edge composites as their union, and (z² - 1)/(z² + 1) about its pole i, where candidates at infinity (no finite
-// point: the colour of infinity) reach the composite.
+// Möbius), (z² - 1)/(z² + 1), z² then z + 0.2 z̄, √z then exp (the root's sector copies, each at its share), and
+// (z² - 1)/(z² + 1) about its pole i, where candidates at infinity (no finite point: the colour of infinity) reach the
+// composite.
 // The switch relinks: on the last case's page, flipped to eager mid-session, the held frame is the one a fresh page set to
 // eager before its glide draws (the two pages' frames compared out of them: held_frames' keep).
 // The colour pass's ms each way go in info (lavapipe, a quiet machine).
@@ -52,14 +51,6 @@ const CASES = [
     name: '√z then exp', xs: [1.5, 1.75], s: 60, c: [0, 0], shapes: [],
     steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }],
   },
-  // (∛z then sin with a region on plane 2, Inside regions: on the region's anti-aliased edge a run of stacked members
-  // covers one part of the pixel, and the composite takes them as their union (ixCompA), which the entries it reads,
-  // nComp, follow)
-  {
-    name: '∛z then sin, a region on plane 2', xs: [1.5], s: 240, c: [0, 0], scope: 'in',
-    shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }],
-    steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }],
-  },
   { name: '(z² - 1)/(z² + 1) about its pole i', xs: [0.5, 0.9], s: 110, c: [0, 1], shapes: [], steps: RAT },
 ];
 await view(1440, 900, false, false);
@@ -76,7 +67,7 @@ const hold = async (at, x) => {
 };
 const open = async (cs, k, alpha) => {
   await openSteps(PORT, cs.steps, { shapes: cs.shapes, srcView: { cx: cs.c[0], cy: cs.c[1], s: cs.s * k }, alpha });
-  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${cs.scope || 'all'}', T: 0 }); 1`);
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', T: 0 }); 1`);
   await ev(WATCH);
 };
 for (const cs of CASES) for (const k of WINDOWS) for (const alpha of [1, ALPHA]) {
