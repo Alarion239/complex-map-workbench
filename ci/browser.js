@@ -163,7 +163,7 @@ async function runOne(file, run, port) {
 }
 const readIf = (f) => (fs.existsSync(f) ? '\n' + fs.readFileSync(f, 'utf8') : '');
 // (a run's coverage file under CMW_COVERAGE)
-const coverageOf = (file, run) => path.join(path.resolve(process.env.CMW_COVERAGE), require('./suite_reach').coverageName(file, run.label));
+const coverageOf = (file, r) => path.join(path.resolve(process.env.CMW_COVERAGE), require('./suite_reach').coverageName(file, r.label));
 const shotsDir = (file, run) => path.join(OUT, 'shots', file.replace(/\.js$/, '') + (run.label ? '-' + run.label.replace(/[^\w.-]+/g, '_') : ''));
 function keepShots(file, run) {
   const s = path.join(COPY, 'shots');
