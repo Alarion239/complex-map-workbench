@@ -40,6 +40,10 @@ const VARIANT = STUB.length ? 'stub' : 'strip';
 // profiles), then the paired differences of "Play ready" (strip-only minus stub), their median and how many pairs the stub wins: the gate of rvC's ruling
 // on #3065 is a median of at least 500 ms with at least 3 of every 4 pairs (9 of 12) won
 const PAIRED = +opt('paired', '0') || 0;
+// --paired N --vs DIST2: N pairs of cold passes of the plain page in --dist (A) and in DIST2 (B), the order flipping from pair to pair, each a fresh
+// profile: the paired differences of "Play ready" (A minus B), their median and how many pairs B wins (the gate of a change to the first visit's
+// programs: a median of at least 500 ms and 9 of 12 pairs); B's carried draws by program variant (GLR.leanStats) are printed per pair
+const VS = opt('vs', '');
 let CUR_STUB = STUB;
 let STRIP = argv.includes('--strip') || STUB.length > 0;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
@@ -128,6 +132,7 @@ async function pass(base, profile, label) {
       stripped: await B.ev('window.__stripped || null'),
       gl: glSum(await B.ev('__fvGl()')), long: longSum(await B.ev('__fv.lt.slice()')), longList: await B.ev('__fv.lt.slice()'), nav: await B.ev("(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { rs: Math.round(n.responseStart || 0), re: Math.round(n.responseEnd || 0), di: Math.round(n.domInteractive || 0), dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0) }; })()"), metrics: Object.fromEntries(((await B.send('Performance.getMetrics')).metrics || []).filter((m) => /Duration|Count|Layout|Script/.test(m.name)).map((m) => [m.name, +(+m.value).toFixed(3)])), cpu: await prof(false), links: await B.ev(LINKS), tl: await B.ev('__fv.tl.slice()'), ctx: await B.ev('__fv.ctx'), worker: await B.ev('__fv.worker'),
     };
+    r.lean = await B.ev('window.GLR && GLR.leanStats ? GLR.leanStats() : null');
     // Play from the first plane, at rest: the press to motion, to the first glide frame and to the first exact one
     await sleep(1500);
     const nLong = (await B.ev('__fv.lt.length')), nLinks = r.start.links.length;
@@ -157,6 +162,37 @@ async function pass(base, profile, label) {
   const { server, base } = await serve(DIST);
   const res = [];
   try {
+    if (PAIRED && VS) {
+      const other = await serve(path.resolve(VS)), bases = { A: base, B: other.base };
+      const diffs = [], arms = { A: [], B: [] };
+      try {
+        for (let i = 0; i < PAIRED; i++) {
+          const got = {};
+          for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+            STRIP = false;
+            if (CLEAR_METAL) clearMetal();
+            const profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
+            process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
+            const r = await pass(bases[v], profileV, `pair ${i + 1} ${v}`);
+            res.push(r);
+            got[v] = r.startTimedOut ? null : r.start.marks.gauge;
+            if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
+            console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge}${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''}`);
+          }
+          if (got.A != null && got.B != null) { diffs.push(got.A - got.B); arms.A.push(got.A); arms.B.push(got.B); }
+          else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
+        }
+      } finally { other.server.close(); }
+      const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
+      const n = diffs.length, median = med(diffs), wins = diffs.filter((d) => d > 0).length, need = Math.ceil(0.75 * PAIRED);
+      console.log(`[first_visit] paired differences (A minus B), ms: ${diffs.join(' ')}`);
+      const ma = med(arms.A), mb = med(arms.B);
+      console.log(`[first_visit] Play ready medians over ${n} pairs: A ${ma} ms, B ${mb} ms${ma ? ` (${((ma - mb) / ma * 100).toFixed(1)} % of A)` : ''}`);
+      console.log(`[first_visit] B against A: median paired difference ${median} ms, B wins ${wins} of ${n} pairs (the gate: at least 500 ms and ${need} of ${PAIRED}): ${n === PAIRED && median != null && median >= 500 && wins >= need ? 'PASS' : 'FAIL'}`);
+      fs.mkdirSync(path.dirname(OUT), { recursive: true });
+      fs.writeFileSync(OUT, JSON.stringify({ vs: { A: path.resolve(DIST), B: path.resolve(VS) }, diffs, arms, passes: res }, null, 1));
+      return;
+    }
     if (PAIRED) {
       if (!STUB.length) throw new Error('--paired needs --stub NAMES');
       const diffs = [], arms = { base: [], stub: [] }, hookFail = [];
