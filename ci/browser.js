@@ -212,7 +212,7 @@ async function main() {
   const srv = await serve(dist, Number(opt('--port', 0)));
   const port = srv.server.address().port;
   console.log(`dist/ at ${srv.base}; ${runs.length} run(s)${shard ? ` of shard ${shard}` : ''}`);
-  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [];
+  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [], hungLoads = [];
   let failed = 0, n = 0;
   const t00 = Date.now();
   try {
@@ -242,6 +242,9 @@ async function main() {
       for (const f of sw) soft.push({ name, f, why: matches(SOFTWARE[file], f).why });
       for (const f of k) known.push({ name, f, why: matches(KNOWN[file], f).why });
       const nc = noCheckOf(res.out);
+      // (a wait that went on the page's own state with its document still loading: H.settled's hung, the command file's kitHung)
+      const hungOf = res.out && Array.isArray(res.out.kitHung) ? res.out.kitHung.map(String) : [];
+      for (const h of hungOf) hungLoads.push({ name, h });
       for (const row of nc) noCheck.push({ name, row });
       const ok = !hard.length;
       if (!ok) failed++;
@@ -260,6 +263,7 @@ async function main() {
       for (const f of sw) console.log(`  software renderer (not gated here) ${f.name}: ${short(f.detail, 600)}`);
       for (const f of k) console.log(`  known ${f.name}: ${short(f.detail, 600)}`);
       for (const row of nc) console.log(`  no check (the runner was late for it, not a failure) ${row}`);
+      for (const h of hungOf) console.log(`  document still loading (not gated): ${h}`);
       if (!ok && res.log) console.log('-- daemon log --\n' + res.log.slice(-4000));
       if (!ok && res.out && res.out.logs) console.log('-- page console --\n' + short(res.out.logs, 4000));
       if (gh) console.log('::endgroup::');
@@ -284,6 +288,7 @@ async function main() {
   const ex = all.filter((f) => EXCLUDED[f]);
   if (notes.length) md.push(...notes, '');
   md.push(`<details><summary>Not run here (${ex.length} files: ci/browser_suites.js EXCLUDED)</summary>`, '', ...ex.map((f) => `- \`${f}\`: ${esc(EXCLUDED[f])}`), '', '</details>', '');
+  if (hungLoads.length) md.push(`**Suites whose run waited with the document still loading (${hungLoads.length}; not gated: the wait went on the page's own state):**`, '', ...hungLoads.map((x) => `- \`${x.name}\`: ${esc(short(x.h, 300))}`), '');
   summary(md.join('\n'));
   return failed ? 1 : 0;
 }
