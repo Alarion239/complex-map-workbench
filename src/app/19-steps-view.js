@@ -592,13 +592,14 @@
   }
   // The carried grid's patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each, from a ten-thousandth of a cell of
   // the box's N x N grid to eight cells: one about each pole of the carry's map (from plane s) in plane s's carried box
-  // src, nearest the box's centre first, at most 4; one about each of the map's branch points (svLandBranches) not within
-  // a cell of one of them, out to svLandBranchReach and marked hole; and with hF, one about each pole of the height map in
-  // the far patches' ring (svLandHeightPoles). Near a pole the map carries a small disc over the far plane, where the
-  // box's cells stretch past the tear limit and are left out; about a branch point the sheets meet and the cells stretch
-  // the same way. On the principal surface's carry a branch point's patch (hole) draws only where the box's cells and
-  // the pole patches leave a hole (GLR.drawLandscape): its coarse outer cells would otherwise lie over finer ones that
-  // draw the surface well. All sheets' carry draws it as it draws a pole's patch.
+  // src or within a patch's reach of it (svLandPoles), nearest the box's centre first, at most 4; one about each of the
+  // map's branch points (svLandBranches) not within a cell of one of them, out to svLandBranchReach and marked hole; and
+  // with hF, one about each pole of the height map in the far patches' ring (svLandHeightPoles). Near a pole the map
+  // carries a small disc over the far plane, where the box's cells stretch past the tear limit and are left out; about a
+  // branch point the sheets meet and the cells stretch the same way. On the principal surface's carry a branch point's
+  // patch (hole) draws only where the box's cells and the pole patches leave a hole (GLR.drawLandscape): its coarse outer
+  // cells would otherwise lie over finer ones that draw the surface well. All sheets' carry draws it as it draws a pole's
+  // patch.
   // The glide map's poles and branch points take the map's seam (svPatchSeam): a patch's rings start at the cut out of
   // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
   // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
@@ -612,14 +613,14 @@
   function svLandPatches(map, src, N, hF, hKey, win = src) {
     const F = cpuMap(map);
     if (!F) return [];
-    const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 };
+    const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 }, box = svLandPoleBox(src, N);
     let poles;
-    if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, src, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, src)) || p);
-    else poles = svDrain(svPolesIn(F, src, 16, src, E, true));
+    if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
+    else poles = svDrain(svLandPoles(F, src, N, E));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
     const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
+    const R0 = 1e-4, R1 = LAND_PATCH_R1, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
     // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
     // svLandPoleMemo says)

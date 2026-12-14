@@ -579,6 +579,14 @@
   // the seams svPatchSeam has measured (svLandPoleMemo.runs: a seam is measured again only for a new map or box, or a pole or
   // branch point that moved); with redraw, a frame of both panes is asked for first
   window.__cmwLandSeams = (redraw) => { if (redraw) requestRender('L', 'R'); return { runs: svLandPoleMemo.runs }; };
+  // the last Landscape carry's pole search run again, once as svLandPatches runs it (found) and once over the box alone (before: svPolesIn,
+  // its poles as an earlier carry found them), { src, cells, before: { poles: [[re, im]], ms }, found }; null with no carry
+  window.__cmwLandPoles = () => {
+    const c = render3D.carried, F = c && c.map ? cpuMap(c.map) : null;
+    if (!F || !c.src) return null;
+    const run = (before) => { const t0 = performance.now(), poles = svDrain(svLandPoles(F, c.src, c.cells, { n: 0, at: 0 }, before)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0 }; };
+    return { src: Object.assign({}, c.src), cells: c.cells, before: run(true), found: run(false) };
+  };
   // TEST-HOOK
 
   // TEST-HOOK (dropped from the published page by build.py)

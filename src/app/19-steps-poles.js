@@ -292,6 +292,39 @@
     }
     return out;
   }
+  // The poles of F in box that a Newton start at each interior point of an n x n grid over it finds (svPoleFound, kept within lim),
+  // nearest the box's centre first, for a pole the starts of svPolesIn miss: its starts are the grid's maxima, dips and its largest
+  // SV_POLE_TOP ratios, which a grid coarser than the poles' spacing (period 2 pi, a cell 4.2) leaves without one beside half of
+  // them. A find counts only within SV_POLE_HOP cells of its start (Newton's method on 1 / F is not local: from a start between the
+  // poles of a map with many it hops to another's), and not if it is one of known's; the search stops when known and its finds
+  // are SV_POLE_ALL poles (a map with hundreds, a series' natural boundary, costs about 100 ms otherwise, for a carry that draws a
+  // patch about at most CARRY_POLES of them)
+  const SV_POLE_HOP = 1.5, SV_POLE_ALL = 16;
+  function* svPolesAll(F, box, n, lim, E, known) {
+    const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, starts = [], out = [];
+    for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) starts.push([Math.hypot(box.x0 + i * dx - cx, box.y0 + j * dy - cy), C(box.x0 + i * dx, box.y0 + j * dy)]);
+    starts.sort((u, v) => u[0] - v[0]);
+    for (const [, z] of starts) {
+      if (known.length + out.length >= SV_POLE_ALL) break;
+      const p = yield* svPoleFound(F, z, lim, E);
+      if (p && CX.abs(CX.sub(p, z)) <= SV_POLE_HOP * Math.max(dx, dy) && !known.some((q) => svSamePole(p, q)) && !out.some((q) => svSamePole(p, q))) out.push(p);
+    }
+    return out;
+  }
+  // The poles of a carry's map F from plane s, for svLandPatches: those svPolesIn finds in plane s's carried box src, and, unless
+  // before (the search without the rest, for a test), those svPolesAll finds over svLandPoleBox. The patch about a pole reaches
+  // LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws over it
+  const LAND_PATCH_R1 = 8;
+  function svLandPoleBox(src, N) {
+    const g = (LAND_PATCH_R1 * Math.max(src.x1 - src.x0, src.y1 - src.y0)) / (N - 1);
+    return { x0: src.x0 - g, x1: src.x1 + g, y0: src.y0 - g, y1: src.y1 + g };
+  }
+  function* svLandPoles(F, src, N, E, before = false) {
+    const out = yield* svPolesIn(F, src, 16, src, E, true);
+    if (before) return out;
+    const box = svLandPoleBox(src, N);
+    return out.concat(yield* svPolesAll(F, box, 16, box, E, out));
+  }
   // how many of the four directions along the axes |F| grows towards p from as a pole's does: at least 3 times from 10 d to
   // d off it (a simple pole's 10 times)
   function* svPoleGrowDirs(F, p, E, d) {
