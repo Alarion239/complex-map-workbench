@@ -37,14 +37,18 @@
   // svSheetMemo.full) and hold every sheet of each root (0 … n − 1 with the chain's own): then every copy of a root's
   // sector (InvPatterns.sectorSpec) that the frame's whole-plane colour draws has each of its partners, and the copies
   // add up to the one walk over all its sectors; else each copy is drawn alone and covers by its own share (svInvArg's
-  // secAll). svSecAll is frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
+  // secAll), and svSecCopies, whether it draws any copies (svInvArg's secAll for a shape's band and tint). svSecAll and
+  // svSecCopies are frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
   // only: a draw outside a frame (the warm draws, svInvWarm, the gate's ready parts) reads the last frame's, harmlessly,
   // as uIxSecAlone is a uniform that neither the program nor its pass data keys on
-  let svSecAll = false;
+  let svSecAll = false, svSecCopies = false;
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
     const every = (d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n;
     svSecAll = list.length > 0 && svSheetMemo.full && R.every(every);
+    // (svSecCopies: the frame draws copies, every one of the root's sectors or not: a shape's band and tint, drawn once,
+    // then stand for each copy's, unshared, svInvArg's secAll)
+    svSecCopies = list.length > 0;
     return list;
   }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
@@ -59,7 +63,7 @@
   // (sheets −3 … 3, not +4 without −4). W.sig: the range, for svGlideSheets' memo key (a pan or zoom that keeps it keeps
   // the copies); W.max: the farther end of step b's
   function svSheetWins(b, win) {
-    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = SV_GLIDE_SHEETS_MAX - 1;
+    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = (SV.sheetsMax || SV_GLIDE_SHEETS_MAX) - 1;
     let kLo = -W0, kHi = W0;
     if (win && st && st.type === 'log') {
       const th = svCut(st) * Math.PI / 180, k = st.params.k || 0, sheet = (y) => Math.ceil((y - th) / (2 * Math.PI)) - k;
