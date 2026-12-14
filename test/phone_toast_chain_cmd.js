@@ -100,7 +100,8 @@ for (const lang of ['en', 'ru', 'it']) for (const [w, h] of [[360, 640], [390, 8
     await ev(`(() => { const sb = document.querySelector('.ph-sheet[data-k="more"] .ph-link').closest('.ph-sb'); sb.scrollTop = sb.scrollHeight; return 1; })()`);
     const end = await measureMore();
     ok(`${tag}: at the end of its list no control is under the message`, !!end && end.under.length === 0, end && { under: end.under });
-    await settled({ max: TOAST_GONE_MS, panes: false, until: `!document.querySelector('#toastHost .toast')` });
+    const gone = await settled({ max: TOAST_GONE_MS, panes: false, until: `!document.querySelector('#toastHost .toast')` });
+    ok(`${tag}: the message goes within its timer, its exit and the margin (${TOAST_GONE_MS} ms)`, gone.ok, gone);
     ok(`${tag}: the list's inset goes with the message`, await ev(`getComputedStyle(document.querySelector('.ph-sheet[data-k="more"] .ph-link').closest('.ph-sb')).paddingBottom === ${JSON.stringify(LIST_BASE_PAD)}`), null);
   } else ok(`${tag}: the toast covers none of its controls`, m.under.length === 0, { under: m.under, sheet: m.sheet, toast: m.toast });
   ok(`${tag}: the toast is inside the window`, m.win, { toast: m.toast });
