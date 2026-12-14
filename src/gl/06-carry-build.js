@@ -7,7 +7,9 @@
   // frame that draws them, already split. A step makes at most CARRY_BUILD_K passes (levels or split, the box's grid
   // first, then the far rings, then the pole patches) and writes at most CARRY_BUILD_R rows of vertex records, so a
   // step's work is the same on every machine and under the test clock. The first step comes when the wait is over (a
-  // timer: no frame is drawn for it); the others are idle tasks with a timeout, or timers where there are none, so a
+  // timer: no frame is drawn for it), at the next animation frame, after any frame the page has asked for, whose other
+  // state ends the build first (a glide or a scrub whose frames are slower than the wait); the others are idle tasks
+  // with a timeout, or timers where there are none, so a
   // page that never idles still finishes; a step that has only reads to wait for asks for a timer. A screen frame of
   // another carried state or scale, or a moving one, ends the build (carryBuildEnd); what each grid's build had made
   // stays with it under its key, and a build of that key later takes it up again (the levels; the plan and records
@@ -49,13 +51,17 @@
     cb = null;
     for (const o of [landC, ...landPP]) if (o) o.bd = null;
   }
+  // (idle: an idle task; 'frame': the next animation frame, where there are frames; else a timer of ms)
   function buildLater(ms, idle) {
     if (cbT || typeof setTimeout !== 'function') return;
-    if (idle && typeof requestIdleCallback === 'function') cbT = { idle: true, id: requestIdleCallback(carryBuildStep, { timeout: CARRY_BUILD_IDLE_MS }) };
+    if (idle === 'frame' && typeof requestAnimationFrame === 'function') cbT = { raf: true, id: requestAnimationFrame(carryBuildStep) };
+    else if (idle === true && typeof requestIdleCallback === 'function') cbT = { idle: true, id: requestIdleCallback(carryBuildStep, { timeout: CARRY_BUILD_IDLE_MS }) };
     else cbT = { idle: false, id: setTimeout(carryBuildStep, ms) };
   }
   function buildCancel() {
-    if (cbT && cbT.idle) cancelIdleCallback(cbT.id); else if (cbT) clearTimeout(cbT.id);
+    if (cbT && cbT.raf) cancelAnimationFrame(cbT.id);
+    else if (cbT && cbT.idle) cancelIdleCallback(cbT.id);
+    else if (cbT) clearTimeout(cbT.id);
     cbT = null;
   }
   // (the first step: the jobs' keys, in the chain's program, and the builds kept of those keys taken up; then the step)
@@ -115,6 +121,8 @@
     cbT = null;
     const b = cb;
     if (!b || !gl || lost) return;
+    // (the wait over: the first step at the next animation frame, after the frames already asked for)
+    if (!b.list && !b.framed) { b.framed = true; buildLater(0, 'frame'); return; }
     if (!b.list && !buildStart(b)) return;
     const P = b.P, slots = new Set([landC, ...landPP]);
     if (!gl.isProgram(P.p) || b.list.some((j) => !slots.has(j.o) || !j.o.bd || j.o.bd.key !== j.key)) { carryBuildEnd(); return; }
