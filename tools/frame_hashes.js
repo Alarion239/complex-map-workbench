@@ -86,10 +86,12 @@ const sizes = (opt('sizes', 'desk,phone')).split(',');
         r.glideRec = await ready(`${AT} && !!__cmwSteps().glide`, 20000);
         r.readyGlide = r.glideRec || await ready(AT);
         r.glide = await still(); await png('glide');
+        // (the draws of the carried inverse programs by variant, where the build has the lean variant: GLR.leanStats)
+        r.lean = await B.ev('window.GLR && GLR.leanStats ? GLR.leanStats() : null');
       } catch (e) { r.error = String(e.message || e).slice(0, 200); }
       await B.close();
       frames.push(r);
-      console.log(`[frame_hashes] ${scene} ${size}: rest ${r.rest ? r.rest.slice(0, 12) : 'unsettled'}, glide ${r.glide ? r.glide.slice(0, 12) : 'unsettled'}${r.ready ? '' : ' (not ready)'}${r.error ? ' ' + r.error : ''}`);
+      console.log(`[frame_hashes] ${scene} ${size}: rest ${r.rest ? r.rest.slice(0, 12) : 'unsettled'}, glide ${r.glide ? r.glide.slice(0, 12) : 'unsettled'}${r.ready ? '' : ' (not ready)'}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full} (refused: ${Object.entries(r.lean.refused).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'})` : ''}${r.error ? ' ' + r.error : ''}`);
     }
   } finally { server.close(); }
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
