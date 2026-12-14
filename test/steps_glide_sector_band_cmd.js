@@ -26,8 +26,8 @@
 //   the side): in the copy's regions on the right half of the pane (Re w > 0, the disc the side's image cuts; on the left
 //   half other sectors' bands cross the copy's regions, where its own D is rightly the smaller) D either at most D_TOL
 //   or within D_TOL of that frame's (the band whole up to the side, not faded), and more than END_GAP px from them D at
-//   most D_TOL (none past it; within END_GAP px of the pane's edge left out). Red with a band times the share (15 px in
-//   between, 9 of them at the side), and before #3565;
+//   most D_TOL (none past it; within END_GAP px of the pane's edge left out). Red with a band times the share (9 px in
+//   between, at the side) and before #3565 (2033 px past the side);
 // - a frame that draws some copies of the colour but not all, ∛z then sin Everywhere T 2 at x 1.5 with the copies' cap at
 //   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint, drawn once, stand for each copy's unshared (the frame's
 //   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but PART_MAX of the pixels either
