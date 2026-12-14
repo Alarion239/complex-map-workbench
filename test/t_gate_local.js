@@ -24,6 +24,16 @@ ok('unit: the snapshots, the unit tests and the gates\' own tests, as the Unit t
 ok('standards: against the reference, blocking, as the plan job', args(S, 'standards')[0] === `ci/standards.js --ref ${REF} --block`);
 ok('lint: ESLint and tsc to files, the ratchet over them, then ruff', /eslint\.js -f json -o \.ci\/gate\/eslint\.json/.test(args(S, 'lint')[0]) && args(S, 'lint').includes('ci/lint_ratchet.js check .ci/gate/eslint.json .ci/gate/tsc.txt') && args(S, 'lint').includes('check'), args(S, 'lint'));
 ok('a browser shard runs on the one build', args(S, 'browser:tour')[0] === 'ci/browser.js --no-build --shard tour');
+// (a plan's named suites, #3577: one step after the shards that runs exactly them, on the same build)
+{
+  const NAMED = Object.assign({}, T0, { tier: 'T1', suites: ['steps_glide_rev_cmd.js', 'steps_sphere_glide_cmd.js'] });
+  const N = steps(NAMED, opts({ lint: false }));
+  const only = args(N, 'browser:suites')[0] || '';
+  ok('named suites: one step, on the build', ids(N).includes('build') && ids(N).includes('browser:suites') && /^ci\/browser\.js --no-build --only /.test(only), ids(N));
+  const re = new RegExp(only.replace(/^ci\/browser\.js --no-build --only /, ''));
+  ok('named suites: the --only expression takes each suite and its runs, nothing else', re.test('steps_glide_rev_cmd.js') && re.test('steps_sphere_glide_cmd.js#2') && !re.test('steps_glide_rev2_cmd.js') && !re.test('xsteps_glide_rev_cmd.js'));
+  ok('no named suites: no step', !ids(steps(T0, opts({ lint: false }))).includes('browser:suites'));
+}
 ok('a GLSL page is paired with the reference, in the given tier', args(S, 'glsl:glsl')[0] === `ci/glsl.js --only glsl --tier core --ref ${REF}`, args(S, 'glsl:glsl'));
 ok('quality is paired with the reference, every shard in one run', args(S, 'quality')[0] === `ci/quality.js --ref ${REF} --no-build`, args(S, 'quality'));
 ok('perf is left out unless asked (the GPU machines gate speed)', !ids(S).some((id) => id.startsWith('perf')));

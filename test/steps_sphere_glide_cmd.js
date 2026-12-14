@@ -8,7 +8,7 @@
 //  - the arrival on √'s plane (#2391, 'Square root and its sheets', Everywhere): the glide frame just short of plane w1
 //    draws every sheet, so it is the parked globe; the control, the principal sheet alone, is not; the same on the
 //    carried mesh's path, z⁵ − 5z (no inverse plan) then √, onto √'s plane w2; at u = 1/2 the principal sheet is in front:
-//    wherever it alone colours the globe, the frame with every sheet shows its colour (standards-ok: the stencil cut is gone, #2406)
+//    wherever it alone colours the globe, the frame with every sheet shows its colour
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, results}.
 const fails = [], R = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };

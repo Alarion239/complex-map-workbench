@@ -184,7 +184,8 @@
   // plane uGs is shaded with the colour plane's colour of it, dcolor(G(z)), G the stages (uGs, uGt] (the forward
   // chain's chainRange, compiled in beside the walker), its footprints from the walk's dz across and down a pixel
   // (dcolorD: the screen's derivatives mean nothing inside the walk). G at z and z + dX; with uGan (G analytic) the
-  // footprint down is G'(z) dY from the one across, else G at z + dY too (ixChain3, one chain call site). One dcolorD
+  // footprint down is the one across times dY / dX (G'(z) dY, with no G' that float32 could overflow), else G at z + dY too
+  // (ixChain3, one chain call site). One dcolorD
   // call site: z and its footprints themselves when G is the identity (uGs >= uGt)
   const INV_CARRY = { carry: true, pre: '', main: '' };
   // (its variant for a shape of a later plane, uShStage and the boundary draw compiled in: the chain's range evaluations the
@@ -209,11 +210,18 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  const carryKey = (extra) => (extra && extra.carry ? (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '') + ':' + cur.key : '');
+  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
+  // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
+  // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
+  let lazyShade = true, lazyDraws = 0;
+  const lazyOf = (extra) => lazyShade && !extra.staged;
+  const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
+  const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
   // which calls it; dcolor after it, which declares uDpr)
-  function invCarrySrc(info) {
-    return '#define IX_CARRY 1\nuniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+  function invCarrySrc(info, extra) {
+    const lazy = lazyOf(extra) ? '#define IX_LAZY 1\n' : '';
+    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
@@ -228,7 +236,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   if (ixRepOwn && uGs <= uIxA && uGt >= uIxB) {
     if (uIxB >= uGt) return dcolorD(ixRepW, ixDwX, ixDwY);
     vec2 v = chainRange(ixRepW, uIxB, uGt), vx = chainRange(ixRepW + ixDwX, uIxB, uGt) - v;
-    return dcolorD(v, vx, uGan ? cmul(cdiv(vx, ixDwX), ixDwY) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
+    return dcolorD(v, vx, uGan ? cmul(vx, cdiv(ixDwY, ixDwX)) : chainRange(ixRepW + ixDwY, uIxB, uGt) - v);
   }
 #endif
   if (!zf) return vec3(0.96078);   // a point at infinity: dcolor's +-infinity
@@ -237,7 +245,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     bool an = uGan && dot(dX, dX) > 0.0;
     vec2 wbx, wby;
     ixChain3(z, dX, dY, uGs, uGt, an, 2, w, wx, wy, wbx, wby);
-    if (an) wy = cmul(cdiv(wx, dX), dY);
+    if (an) wy = cmul(wx, cdiv(dY, dX));
   }
   return dcolorD(w, wx, wy);
 }
@@ -257,9 +265,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!cauchyShown(wn) || !cauchyVal(z, zr, wn, w, c0)) return cauchyGrey();
     if (!cauchyVal(z + dX, zr + dX, wn, w + wx, c1)) c1 = c0;
     vec2 cx = c1 - c0;
-    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cdiv(cx, dX), dY) : vec2(0.0));
+    return dcolorD(c0, cx, dot(dX, dX) > 0.0 ? cmul(cx, cdiv(dY, dX)) : vec2(0.0));
   }
-  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(cdiv(wx, dX), dY) : chainRange(z + dY, uGs, uGt) - w);
+  return dcolorD(w, wx, uGan && dot(dX, dX) > 0.0 ? cmul(wx, cdiv(dY, dX)) : chainRange(z + dY, uGs, uGt) - w);
 }
 `;
   }
@@ -286,7 +294,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function invSources(info, B, globe, forms, extra) {
     const vs = globe ? SPHERE_VS : QUAD_VS;
     const L = GLChain.LIB;
-    let main = extra && extra.main ? extra.main : INV_MAIN(globe), pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + (extra && extra.pre || '');
+    const keep = extra && extra.carry ? '#define CX_KEEP\n#define CX_KEEP_DYN\n' : '';
+    let main = extra && extra.main ? extra.main : INV_MAIN(globe);
+    let pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + keep + (extra && extra.pre || '');
     if (coldNonce && !extra) {
       const tag = `uIxNonce${coldNonce++}_${Math.floor(Math.random() * 1e9)}`;
       pre += `uniform float ${tag};\n`;
@@ -294,7 +304,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -1148,6 +1158,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (sat) gl.blendFuncSeparate(gl.SRC_ALPHA_SATURATE, gl.ONE, gl.ONE, gl.ONE);
     try { gl.drawArrays(gl.TRIANGLES, 0, 3); } finally { if (sat) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); if (fromDist) distDone(); }
     invDraws++;
+    if (extra && extra.carry && lazyOf(extra)) lazyDraws++;
     if (cmake) coarseDone(fw, fh, hw, hh, scOn, prevSc); else if (half) invHalfDraws++;   // the batch stays open: flushHalf upsamples it
     else if (sc) {
       if (scOn) setScissor(...prevSc); else gl.disable(gl.SCISSOR_TEST);
@@ -1742,11 +1753,17 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // read, reset by it)
     setReptTileSolves: (n) => { reptTileSolves = n > 0 ? n : 0; }, setReptFastNodes: (n) => { reptFastNodes = n > 0 ? n : 0; },
     holdReptB: (on) => { reptHoldB = !!on; },
+    // the Sphere's hole mask for a glide's sheet copies (drawSphere's sphereHoles, #3501): off until a GPU's row shows it
+    // pays; globeHolesWhy: why the last globe frame's regions were not masked (null: they were)
+    globeHoles: false,
+    get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
+    // the colour plot's pipelines for the states a glide draws it in, built at a quiet moment (the steps view's svWarmPlots)
+    warmColorPlot,
     // the current chain's inverse program for shapes of own (undimmed) alpha alphaOwn and a view kind, with the
     // frame's formula bundle (packShapes), without starting a compile: 'ready' | 'pending' | 'error' | 'none' (no
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
@@ -1912,6 +1929,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
+    // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)
+    staticWanted: () => [...staticWanted],
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

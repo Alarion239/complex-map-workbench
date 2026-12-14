@@ -294,26 +294,41 @@
   }
   // how many of the four directions along the axes |F| grows towards p from as a pole's does: at least 3 times from 10 d to
   // d off it (a simple pole's 10 times)
-  function* svPoleGrowDirs(F, p, E) {
+  function* svPoleGrowDirs(F, p, E, d) {
     yield* svPoleTick(E);
-    const d = 1e-4 * (1 + CX.abs(p)), at = (r, u) => { try { const w = F(CX.add(p, CX.mul(C(r, 0), u))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
+    const at = (r, u) => { try { const w = F(CX.add(p, CX.mul(C(r, 0), u))); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
     return [C(1, 0), C(-1, 0), C(0, 1), C(0, -1)].filter((u) => { const a = at(d, u), b = at(10 * d, u); return a === Infinity || a > 3 * b; }).length;
   }
-  // whether |F| grows towards p as a pole's does, from at least three of the four directions. A pole's |F| falls away on
-  // every side, but a step of d may cross a branch cut beside it (the pole of 1 / (sqrt z - w0) 2e-5 off the negative axis),
-  // onto a branch with no pole there, so one direction may fail. Where |F| is huge and smooth (zeta's towards Re z ->
-  // -infinity, cos(z^3) past |F| = 1e8 away from the axes), log |F| is near linear, so |F| grows towards p from one side of
-  // each axis at most, and 2 directions pass at most: 1 / F is under Newton's tolerance there with no pole
+  // the steps d of svPoleGrows' reads, as shares of 1 + |p|, the widest first: a pole's |F| falls away only within the
+  // distance to the next feature of the map (a zero beside it, as in (z - delta) / z, or the next pole: tan(z^3) at |z| 10
+  // has them 0.01 apart, and the widest step, 1.1e-3 there, puts the read at 10 d on the next one)
+  const SV_GROW_D = [1e-4, 1e-5, 1e-6, 1e-7];
+  // whether |F| grows towards p as a pole's does, from at least three of the four directions at one of the steps
+  // SV_GROW_D. A pole's |F| falls away on every side, but a step of d may cross a branch cut beside it (the pole of
+  // 1 / (sqrt z - w0) 2e-5 off the negative axis), onto a branch with no pole there, so one direction may fail. Where |F| is
+  // huge and smooth (zeta's towards Re z -> -infinity, cos(z^3) past |F| = 1e8 away from the axes), log |F| is near
+  // linear at every step, so |F| grows towards p from one side of each axis at most, and 2 directions pass at most:
+  // 1 / F is under Newton's tolerance there with no pole
   function* svPoleGrows(F, p, E) {
-    return (yield* svPoleGrowDirs(F, p, E)) >= 3;
+    for (const k of SV_GROW_D) if ((yield* svPoleGrowDirs(F, p, E, k * (1 + CX.abs(p)))) >= 3) return true;
+    return false;
   }
   // a seed step's search for P's map F: svPolesIn over the camera's window and the coarse box, the SV_POLE_MAX nearest
   // the key's window's centre. Its grids start searches at the dips of log |F| too, and read a point where F is not
   // finite again beside it: a pole next to a stronger one (a glide's pole of the step's degree, 1 / z^5 about infinity
   // for z^5 - 2z + 1) is no maximum of |F|, and one next to a point where F fails (0 under a Joukowski step) is the
-  // maximum of no start
+  // maximum of no start. A cell of the base grid is at most about rs across (its 24 cells over the camera's window,
+  // rs the key's radius, R / 8: a share of the key window's half diagonal, both follow the view's scale; E.rhoMax, the
+  // merge distance, is rs / 32) and the key tells two points apart at rs / 4, so two poles in one cell share one maximum
+  // and one start, and the key would have told them apart: the grid is read again over the window shrunk to
+  // 1 / SV_POLE_INNER about the key window's centre, a cell of rs / SV_POLE_INNER. That inner window is where nearby
+  // pairs get the finer cells; a pair outside it keeps the base resolution
+  const SV_POLE_INNER = 4;
   function* svPolesNear(F, P) {
     const fine = yield* svPolesIn(F, P.win, SV_POLE_GRID, P.box, P.E, false, true, true), coarse = yield* svPolesIn(F, P.box, SV_POLE_GRID / 2, P.box, P.E, false, true, true);
+    const sh = (a0, a1, c) => [c + (a0 - c) / SV_POLE_INNER, c + (a1 - c) / SV_POLE_INNER];
+    const [ix0, ix1] = sh(P.win.x0, P.win.x1, P.cz.re), [iy0, iy1] = sh(P.win.y0, P.win.y1, P.cz.im);
+    const inner = yield* svPolesIn(F, { x0: ix0, x1: ix1, y0: iy0, y1: iy1 }, SV_POLE_GRID, P.box, P.E, false, true, true);
     // (read on the plane before the step (P.src = b - 1): and Newton's method from beside each pole the step declares (its
     // map's own, on that plane), so a pole next to a zero is found whatever the grid: a straight line's poles are its
     // map's at every t > 0, a zoom path's start there and move. Wherever it is, not only in the grids' box: the frame
@@ -337,7 +352,8 @@
       at.set(k, p);
       own.push(p);
     }
-    return own.concat(fine, coarse).filter((p, i, a) => a.findIndex((q) => svSamePole(p, q)) === i).sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
+    return own.concat(fine, coarse, inner).filter((p, i, a) => a.findIndex((q) => svPoleOne(F, q, p, P.E)) === i)
+      .sort((p, q) => CX.abs(CX.sub(p, P.cz)) - CX.abs(CX.sub(q, P.cz))).slice(0, SV_POLE_MAX);
   }
   // the tracks of the glide's poles to plane b for the window w: {tr: [[z or null] x (SV_POLE_K + 1)], k: the next
   // step of t to make}, made by svPoleGen. Keyed by the chain up to plane b (the glide's map is h_{b,t} after the steps
