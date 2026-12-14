@@ -28,7 +28,7 @@
   const GLOBE_STANDIN_NODES = [[33, 17], [65, 33], [129, 65], [257, 129]];
   // the Landscape's levels: the nodes across and up the block's box
   const LAND_STANDIN_NODES = [[33, 33], [65, 65], [129, 129], [257, 257]];
-  const STANDIN_SLICE = 3, STANDIN_BUDGET = 250;
+  const STANDIN_SLICE = 3, STANDIN_BUDGET = 250, STANDIN_VISIBLE_SLICES = 12, STANDIN_YIELDS_KEPT = 16;
   // the stand-in of the plot's map in its view: {key, vkey, name (the plot's program; names: the programs the job waits on,
   // else [name]), map, F, globe (the globe's: no view in it), land (the Landscape's: the box), x0, y0, s, w, h, next (the level being evaluated), grid (the finest level done, drawn), prev (the same map's
   // grid in an earlier view, drawn until this one has a level), ms, n (evaluations), slices, firstSlice and maxSlice (ms:
@@ -83,6 +83,7 @@
       const prev = j && j.key === key && j.name === o.name ? j.grid || j.prev : null;
       standInStop();
       j = standInJob = Object.assign({ key, F: cpuMap(o.map), H: o.hmap ? cpuMap(o.hmap) : null, next: null, grid: null, prev, ms: 0, n: 0, slices: 0, firstSlice: 0, maxSlice: 0, end: null, dead: false,
+        t0: performance.now(), firstMs: 0, yields: [], blank: () => !j.grid && !j.prev,
         check: () => (standInKey(o) !== key ? 'dead' : !(GLR.bareMs(o.map, o.names || [o.name]) > 0) ? 'linked' : null), slice: (t0) => standInSlice(j, t0) }, o);
       standInLevel(j, standInFirst(j));
       j.first = { cell: j.next.cell, nodes: j.next.nx * j.next.ny };
@@ -154,12 +155,25 @@
   // the nodes of level L still to evaluate from node k on: all of them on the first level, three in four on the others
   // (those that take every other node from the level before, L.reuse)
   const standInLeft = (L, k) => (L.nx * L.ny - k) * (L.reuse ? 0.75 : 1);
+  // nothing moves: no interaction (a drag, a tween, a wheel, a slider), no fix-up's motion (fixBusy: the steps view's
+  // glide, scrub or play among it), no parked or moving thread (svMoving) and no formula being typed (typingHold)
+  const standInStill = () => !(interacting() || fixBusy() || svMoving() || typingHold() > 0);
+  // a yield ahead of the background idle work but behind input and rendering (scheduler.postTask's 'user-visible'),
+  // else yieldTask's
+  const yieldVisible = () => (typeof scheduler !== 'undefined' && scheduler && typeof scheduler.postTask === 'function'
+    ? scheduler.postTask(() => {}, { priority: 'user-visible' }) : yieldTask());
   // a stand-in job's idle driver: a slice at a time (j.slice(t0) -> why the job stops, null to go on, or 'rest' to go on
   // after j.rest ms), waiting out any motion between them; j.check() -> why it stops before its next slice ('linked', or
-  // 'dead': what it was for is gone, the job then dead with no end), or null
+  // 'dead': what it was for is gone, the job then dead with no end), or null. While a colour stand-in's pane has nothing
+  // to draw (j.blank: no level, none from an earlier view) and nothing moves, its slices wait at 'user-visible', the
+  // first-tier work of a blank pane, so the first level does not queue behind the page's other idle work; at most
+  // STANDIN_VISIBLE_SLICES of them, then, and once a level is drawn, at background (j.yields: the priorities, 'v' or 'b',
+  // of the first STANDIN_YIELDS_KEPT)
   async function standInRun(j) {
     for (;;) {
-      await yieldTask();
+      const visible = j.slices < STANDIN_VISIBLE_SLICES && !!j.blank && j.blank() && standInStill();
+      if (j.yields && j.yields.length < STANDIN_YIELDS_KEPT) j.yields.push(visible ? 'v' : 'b');
+      await (visible ? yieldVisible() : yieldTask());
       while (!j.dead && (interacting() || fixBusy())) await yieldNow(60);
       if (j.dead) return;
       const stop = j.check();
@@ -208,6 +222,7 @@
         te = t;
         if (due !== undefined) return due;
       }
+      if (!j.grid) j.firstMs = performance.now() - j.t0;
       j.grid = L; j.prev = null;
       requestRender('L');
       if (L.li === standInNodes(j).length - 1) return 'done';
@@ -217,6 +232,11 @@
       if (j.slices && standInNeed(j, spent, standInLeft(j.next, 0)) > STANDIN_BUDGET) return 'budget';
     }
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/link_standin_slow_cmd.js) the colour stand-in job's times: t0 (its start, performance.now()), firstMs (from it to
+  // its first level, 0 before) and yields (its slices' priorities, standInRun's j.yields)
+  /** @type {any} */ (window).__cmwStandInTimes = () => (standInJob ? { t0: standInJob.t0, firstMs: standInJob.firstMs, yields: standInJob.yields.join('') } : null);
+  // TEST-HOOK
   // ---------------- the carried colour's stand-in past a colour plane T > 0 ----------------
   // While the carried colour's programs link, a plane at rest past a colour plane T > 0 is drawn from its regions'
   // SphereMeshes (smNeed's 'linking'), each vertex coloured by its source point z's point of plane T, G(z) (cpuMap of the
