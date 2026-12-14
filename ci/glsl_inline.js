@@ -3,10 +3,14 @@
 // every function call inlined, and FXC's compile time grows about as the 2.9th power of that inlined size (#238), so a
 // stage is sized by expanding every call site reached from its main. The input is a stage's source as the app passes
 // it to shaderSource; nothing here needs a browser.
-//   preprocess(src) -> { text, defines }
+//   preprocess(src, { expand } = {}) -> { text, defines }
 //     comments removed; #if, #ifdef, #ifndef, #elif, #else and #endif resolved with the source's own #define and
 //     #undef, as the compiler does before it parses; the directive lines dropped. defines: name -> value (null for a
-//     function-like macro). Macro uses in the code are left as they are (the app's function-like macros call nothing).
+//     function-like macro). Macro uses in the code are left as they are (the app's function-like macros call nothing),
+//     unless expand: then each code line's macro uses are expanded with the macros defined at that line, as the
+//     compiler's preprocessor does (a use whose arguments run onto the next line throws: the app's programs have none).
+//   expanded(src) -> the stage's tokens as the compiler parses them: preprocessed, every macro expanded, one space
+//     between tokens, so a change of layout, of a comment or of a macro's name alone leaves it as it is
 //   functions(text) -> Map: name -> { text (header and body), body }, the top-level function definitions of a
 //     preprocessed text
 //   inline(src, root = 'main') -> { size, own, copies, loops }
@@ -44,8 +48,39 @@ function evaluate(expr, value, depth = 0) {
   try { return Number(Function(`return (${s});`)()); } catch (e) { return null; }
 }
 
-function preprocess(src) {
-  const defines = new Map(), out = [], open = [];   // open: one { on, taken, outer } per #if level
+// a line of GLSL as tokens: names, numbers (with a suffix and an exponent) and operators, a two-character one whole
+const TOKEN = new RegExp(['[A-Za-z_]\\w*', '\\d+\\.\\d*(?:[eE][-+]?\\d+)?[uUfF]?', '\\.\\d+(?:[eE][-+]?\\d+)?[fF]?', '\\d+[uU]?',
+  '<<=', '>>=', '&&', '\\|\\|', '[-+*/%&|^<>=!]=', '<<', '>>', '\\+\\+', '--', '\\S'].join('|'), 'g');
+const tokensOf = (s) => s.match(TOKEN) || [];
+// tokens with each use of a macro of macros (name -> { params (null for an object-like macro), body (tokens) })
+// expanded, its arguments first, a macro not expanded again inside its own expansion (C's rule)
+function expandTokens(toks, macros, off = new Set()) {
+  const out = [];
+  for (let i = 0; i < toks.length; i++) {
+    const m = macros.get(toks[i]);
+    if (!m || off.has(toks[i])) { out.push(toks[i]); continue; }
+    const inner = new Set(off).add(toks[i]);
+    if (!m.params) { out.push(...expandTokens(m.body, macros, inner)); continue; }
+    if (toks[i + 1] !== '(') { out.push(toks[i]); continue; }
+    const args = [[]];
+    let depth = 0, j = i + 2;
+    for (; j < toks.length; j++) {
+      const t = toks[j];
+      if (t === ')' && depth === 0) break;
+      if (t === '(') depth++;
+      if (t === ')') depth--;
+      if (t === ',' && depth === 0) args.push([]); else args[args.length - 1].push(t);
+    }
+    if (j === toks.length) throw new Error(`the use of ${toks[i]} runs past its line`);
+    const vals = new Map(m.params.map((p, k) => [p, expandTokens(args[k] || [], macros, off)]));
+    out.push(...expandTokens(m.body.flatMap((t) => vals.get(t) || [t]), macros, inner));
+    i = j;
+  }
+  return out;
+}
+
+function preprocess(src, { expand = false } = {}) {
+  const defines = new Map(), macros = new Map(), out = [], open = [];   // open: one { on, taken, outer } per #if level
   const live = () => open.every((f) => f.on);
   // (#if's rules: defined(X) is 1 or 0, an undefined name is 0, an empty macro is 1)
   const truth = (expr) => {
@@ -56,7 +91,7 @@ function preprocess(src) {
   };
   for (const line of stripComments(src).split('\n')) {
     const d = /^\s*#\s*(\w+)\s*(.*?)\s*$/.exec(line);
-    if (!d) { if (live()) out.push(line); continue; }
+    if (!d) { if (live()) out.push(expand ? expandTokens(tokensOf(line), macros).join(' ') : line); continue; }
     const [, word, rest] = d;
     if (word === 'if' || word === 'ifdef' || word === 'ifndef') {
       const outer = live();
@@ -72,7 +107,10 @@ function preprocess(src) {
     } else if (live() && word === 'define') {
       const m = /^(\w+)(\()?\s*(.*)$/.exec(rest);
       defines.set(m[1], m[2] ? null : m[3]);
-    } else if (live() && word === 'undef') defines.delete(rest);
+      const f = m[2] ? /^([^)]*)\)\s*(.*)$/.exec(m[3]) : null;
+      const params = f ? tokensOf(f[1]).filter((t) => t !== ',') : null;
+      macros.set(m[1], { params, body: tokensOf(f ? f[2] : m[3]) });
+    } else if (live() && word === 'undef') { defines.delete(rest); macros.delete(rest); }
     // (#version, #extension, #pragma and #line are not code)
   }
   if (open.length) throw new Error('#if without #endif');
@@ -193,4 +231,6 @@ function constantLoops(text, defines, fns, calls, sizeOf, copies) {
   return loops;
 }
 
-module.exports = { preprocess, functions, inline };
+const expanded = (src) => tokensOf(preprocess(src, { expand: true }).text).join(' ');
+
+module.exports = { preprocess, expanded, functions, inline };

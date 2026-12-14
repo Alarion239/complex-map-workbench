@@ -22,7 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY, run, summary, reEscape } = require('./lib');
-const { SHARDS, suitesOf } = require('./browser_shards');
+const { SHARDS, suitesOf, onlyOf } = require('./browser_shards');
 const { EXCLUDED } = require('./browser_suites');
 const GLSL = require('./glsl');
 
@@ -56,7 +56,9 @@ const AREAS = {
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
 // row matches is T3. Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
 // glsl/quality/perf (that job; glsl: 'all' for every page, otherwise the pages whose inputs the path is),
-// suite (the shards of test/<suite>_cmd.js), uses (a test helper: whatever uses it), hooks (the test hooks: the shards
+// suite (the shards of test/<suite>_cmd.js), named (these browser suites by name, x_cmd.js, run beside the shards with
+// ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses
+// it), hooks (the test hooks: the shards
 // of the suites that call a hook the diff changes; T3 when the diff's hooks cannot be named, no suite calls them, or a
 // hook is called outside the browser suites and unit tests), lines (the areas of the changed lines that match a pattern:
 // [[RegExp, ...areas]]; without a diff, every one of them), runs (a JSON file of runs, ci/layout_baseline.json: the
@@ -74,6 +76,10 @@ const CHIP = /\b(?:draft-chip|empty-chip|draftChip[LR]?|cm-(?:chip|on|tiny|under
 const GL_UNIFORM = /\buniform(?:[1-4](?:i|f|ui)v?|Matrix[2-4](?:x[2-4])?fv)?\b|\bSAMPLER_UNITS\b|\bu(?:[1-4][if]v?|3|M4)\(/;
 const chipLines = (effect) => Object.assign(effect, { lines: [...(effect.lines || []), [CHIP, 'chip']] });
 const HARNESS = { harness: true };
+// (the maths rows' named suites: the exp after √z, a power's float32 underflow and overflow, the glide on the Sphere, and
+// far preimages through √'s cut; the exact shard, which the core rows select, holds the negative powers, the trigonometric
+// zoom paths, NEWT's warm-up and the exact look)
+const MATHS_SENTINELS = ['steps_glide_root_exp_cmd.js', 'steps_glide_pow_flat_cmd.js', 'steps_sphere_glide_cmd.js', 'steps_glide_preimage_cmd.js'];
 const MAP = [
   // the app
   // the app (src/app/: app.js in parts, joined in name order by build.py; a part not listed here is T3)
@@ -118,7 +124,8 @@ const MAP = [
   ['src/app/20-init.js', full('the app\'s start-up')],                                     // (its area wiring is in the areas' parts: #385)
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
-  ['src/app/{02-gpu-regions,02-sm-deep,03-exact-images,03-glide-rev,03-glide-revwait,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, glides by series reversion and their tables' wait, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
+  ['src/app/{03-glide-rev,03-glide-revwait}.js', { core: true, named: ['steps_glide_rev_cmd.js'] }],   // glides by series reversion and their tables' wait, and their suite
+  ['src/app/{02-gpu-regions,02-sm-deep,03-exact-images,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
   ['src/app/06-deformation.js', ui('deform')],                                             // the deformation
@@ -167,7 +174,11 @@ const MAP = [
   ['src/page.html', chipLines(Object.assign(ui('desktop', 'phone', 'layout'), { lines: [[EXPORT_DIALOG, 'export']] }))],
   ['src/desk.css', chipLines(ui('desktop', 'phone', 'layout'))],             // the desktop styles, and the Inspector's in the phone's sheet (#385); the chip's lines
   // the maths and the renderer: T2, and the shards that draw or compute exactly
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,invops,invpatterns,inverse,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glslroots,glslrev,reversion,revworker,glsl}.js', { core: true }],
+  // (the maths' sentinels: glides that draw through the complex arithmetic, the roots and the cuts, a few minutes in all;
+  // the inverse pass's files add its suite, the series reversion's its, #3577)
+  ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
+  ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],
@@ -365,7 +376,7 @@ function suitesOfDiff(from, head, f) {
 // -> the plan
 function select(files, opts = {}) {
   const reasons = [];   // { path, rule, effect: text }
-  const browser = new Set(), glsl = new Set();
+  const browser = new Set(), glsl = new Set(), named = new Set();
   let core = false, quality = false, perf = false, unknown = false, wantSmoke = false;
   // a paired job chosen by a path outside the app (its runner, its scenes) runs even when the app is the same as the
   // reference's (--force: an A/A run), or it would only report "nothing to compare" and never run the change
@@ -411,6 +422,7 @@ function select(files, opts = {}) {
       for (const id of ids) browser.add(id);
       wantSmoke = true; got.push(`the shards of the suites ${diff ? 'whose entry changed' : 'listed (no diff, or unreadable)'}: ${[...ids].join(', ') || 'none'}`);
     }
+    if (e.named) { for (const s of e.named) named.add(s); wantSmoke = true; got.push(`the suites ${e.named.map((s) => s.replace(/_cmd\.js$/, '')).join(', ')}`); }
     if (e.harness) { wantSmoke = true; got.push('the smoke shard'); }
     if (e.suite) {
       const base = path.basename(f);
@@ -449,11 +461,14 @@ function select(files, opts = {}) {
   if (isFull) { allShards.forEach((id) => browser.add(id)); GLSL.PAGES.forEach((p) => glsl.add(p.id)); quality = perf = true; }
   if (wantSmoke) browser.add('smoke');
   const shards = allShards.filter((id) => browser.has(id));
+  // (the named suites that no selected shard runs; each by itself, every run of it)
+  const inShards = new Set(shards.flatMap((id) => suitesOf(id)).map((r) => r.replace(/#.*/, '')));
+  const suites = [...named].filter((s) => !EXCLUDED[s] && !inShards.has(s)).sort();
   const glslJobs = (opts.glslDeep ? GLSL_JOBS : GLSL_CORE_JOBS).filter((j) => glsl.has(j.page));
-  const tier = isFull ? 'T3' : core || quality || perf || glslJobs.length ? 'T2' : shards.length ? 'T1' : 'T0';
+  const tier = isFull ? 'T3' : core || quality || perf || glslJobs.length ? 'T2' : shards.length || suites.length ? 'T1' : 'T0';
   const plan = {
     tier, full: isFull, why: fullWhy, unknown, sameBuild: opts.sameBuild ?? null, reasons, glslDeep: opts.glslDeep || null,
-    browser: shards, glsl: glslJobs, quality: quality ? (isFull ? QUALITY_OS : ['ubuntu-latest']) : [], perf,
+    browser: shards, suites, glsl: glslJobs, quality: quality ? (isFull ? QUALITY_OS : ['ubuntu-latest']) : [], perf,
     forceQuality: quality && forceQuality, forcePerf: perf && forcePerf,
   };
   plan.skipped = [
@@ -493,6 +508,7 @@ function format(plan, md) {
   const runs = [
     ['unit tests', 'yes'],
     ['browser shards', plan.browser.length ? plan.browser.map(code).join(', ') : 'none'],
+    ['browser suites', (plan.suites || []).length ? plan.suites.map(code).join(', ') : 'none'],
     ['GLSL', glslJobs.length ? glslJobs.join(', ') : 'none'],
     ['quality', plan.quality.length ? plan.quality.join(', ') + (plan.forceQuality ? ' (--force)' : '') : 'none'],
     ['perf', plan.perf ? `yes (Windows; skipped when the GPU machines gate speed)${plan.forcePerf ? ' (--force)' : ''}` : 'none'],
@@ -503,8 +519,8 @@ function format(plan, md) {
   return L.join('\n') + '\n';
 }
 
-// the browser suites of a plan's shards (ci/browser_shards.js's runs, file[#label]), sorted, each once
-const suitesOfPlan = (plan) => [...new Set(plan.browser.flatMap((id) => suitesOf(id)))].sort();
+// the browser suites of a plan: its shards' runs (ci/browser_shards.js's, file[#label]) and its named suites, sorted, each once
+const suitesOfPlan = (plan) => [...new Set([...plan.browser.flatMap((id) => suitesOf(id)), ...(plan.suites || [])])].sort();
 // the plan of the diff from commit from to head, read from git (its files, and its hooks, lines, runs and suites' entries);
 // o: select's options besides those (full, glslDeep, sameBuild)
 const planOf = (from, head, o = {}) => select(changedFiles(from, head), Object.assign({ hooksOf: (f) => hooksOfDiff(from, head, f), linesOf: (f) => linesOfDiff(from, head, f), runsOf: (f) => runsOfDiff(from, head, f), suitesOf: (f) => suitesOfDiff(from, head, f) }, o));
@@ -536,7 +552,7 @@ if (require.main === module) {
   else if (argv.includes('--github')) {
     // (why: one line, for whoever reads the plan's outputs: the reason of the whole gate, or what each path selected)
     const why = plan.full ? plan.why.join('; ') : plan.reasons.map((r) => `${r.path}: ${r.effect}`).join('; ');
-    const out = [`tier=${plan.tier}`, `why=${why.replace(/[\r\n]+/g, ' ').slice(0, 4000)}`, `browser=${JSON.stringify(plan.browser)}`, `glsl=${JSON.stringify(plan.glsl)}`, `quality=${JSON.stringify(plan.quality)}`, `perf=${plan.perf}`,
+    const out = [`tier=${plan.tier}`, `why=${why.replace(/[\r\n]+/g, ' ').slice(0, 4000)}`, `browser=${JSON.stringify(plan.browser)}`, `suites=${JSON.stringify(plan.suites)}`, `glsl=${JSON.stringify(plan.glsl)}`, `quality=${JSON.stringify(plan.quality)}`, `perf=${plan.perf}`,
       `quality_force=${plan.forceQuality ? '--force' : ''}`, `perf_force=${plan.forcePerf ? '--force' : ''}`];
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, out.join('\n') + '\n');
     console.log(out.join('\n'));
@@ -545,7 +561,8 @@ if (require.main === module) {
   } else console.log(format(plan, false));
   if (argv.includes('--run')) {
     const steps = [[process.execPath, ['ci/snapshots.js']], [process.execPath, ['ci/unit.js']]];
-    if (plan.browser.length) steps.push([PY, ['build.py']], ...plan.browser.map((id) => [process.execPath, ['ci/browser.js', '--no-build', '--shard', id]]));
+    if (plan.browser.length || plan.suites.length) steps.push([PY, ['build.py']], ...plan.browser.map((id) => [process.execPath, ['ci/browser.js', '--no-build', '--shard', id]]));
+    if (plan.suites.length) steps.push([process.execPath, ['ci/browser.js', '--no-build', '--only', onlyOf(plan.suites)]]);
     let rc = 0;
     for (const [cmd, a] of steps) { console.log(`\n== ${path.basename(cmd)} ${a.join(' ')}`); if (run(cmd, a) !== 0) rc = 1; }
     if (plan.glsl.length || plan.quality.length || plan.perf) console.log('\n(GLSL, quality and perf too: node ci/gate.js --tier, or node ci/gate.js for the whole gate)');
