@@ -34,7 +34,9 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { hold, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const ready = () => settled({ max: SETTLE_MAX_MS, until: 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
 // (at rest on plane i, its frame drawn)
-const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: SETTLE_MAX_MS, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
+// (and its glides made ready, the seed check among them: a glide held before its check is known is the carried
+// meshes' to its end, #3478)
+const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: SETTLE_MAX_MS, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && __cmwSteps().ready.ready && __cmwSteps().invWarm` }); };
 // (no SphereMesh job left to run and none still to be asked for: no frame is due to ask for the jobs a moving frame
 // could not (kick), and every job a frame asked for has been built; settled() reads it on two animation frames, so a
 // frame the kick asked for has drawn, and asked, before it holds)
