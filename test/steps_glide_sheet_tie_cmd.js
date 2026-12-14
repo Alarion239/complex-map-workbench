@@ -3,9 +3,11 @@
 // at x1/4, x1 and x4, in the Phase style (a point's colour its argument's alone, whatever the frame's footprints), bare
 // (no grid or outlines over the colour: SV.bare). Where two of a pixel's points lie at nearly the same distance from
 // the key's centre (z^5 + z is nearly symmetric under z -> iz), their keys differ by little along a long curve, and the
-// frame must show the nearer one up to that curve, not along its triangles' edges (the carried meshes' fix-up refines a
-// cell whose interpolated key strays from its points' own where another sheet's key is near). The frame is taken twice:
-// as drawn, and with the fix-ups off (the hook's fix: false), the control that the scene shows the fault at x1/4 and x1. The reference is a CPU twin in double precision
+// frame must show the nearer one up to that curve, not along its triangles' edges. The frame is drawn as a moving one
+// (the hook's fix: 'motion'), from the glide's twentieth's fix-up, which the page waits for at rest (the twentieth its
+// rounding of X gives, __cmwSvFixQ(X).at, made before the frame is read; how long that and all KEYS took, info). It is
+// taken twice: as drawn, and with the fix-ups off (fix: false), the control that the scene shows the fault at x1/4 and x1;
+// at x1 a third time, with the polar ring far behind (below). The reference is a CPU twin in double precision
 // (__cmwSteps().glideMap, the frame's map). Along every ROW_STEP-th row of the pane it has the pixel's NROOTS points:
 // seeded once at the pane's centre (SEED radii from 0.01 to 100, log-spaced, by SEED angles, Newton's method), then
 // continued down the first column and along each row with the step halved until each point moves less than a third of
@@ -24,7 +26,7 @@
 //   polar ring interpolates the key across its log-polar cells, which moves the order boundary by a fraction of a pixel.
 //   At x1/4 the row reads the pixels whose front point the polar ring alone draws (outside the box the whole plane's mesh
 //   keeps, __cmwSvRing().kept); the others, where the glide's twentieths' fix-ups leave the boundary off (#3645), info
-//   counts (twentieths). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
+//   counts (residual). A pixel that shows a point TIE_GAP key steps or more behind the front one is no near-tie's (the
 //   interpolated source point is off by at most tens of steps): the front sheet's mesh has a hole there, which info
 //   lists (holes) and this row leaves out;
 // - the boundary is smooth: at every such place, a quadratic is fitted to the frame's change from one point to the
@@ -50,7 +52,8 @@
 //   between the two kinds of triangle), and the two frames differ in at most SEAM_MAX of the pane's pixels.
 // The arrival's flicker: [z^5 + z, Cayley] at x1, glided from plane 0 to its last on the fixed clock (1000 / 60 ms a
 // frame), every frame from x FLIP_FROM to rest, bare:
-// - control: at least FLIP_MIN_FRAMES frames, and the map's critical values in view found (at rest, as for the fold);
+// - control: the twentieths the frames from x FLIP_FROM draw made at rest first, at least FLIP_MIN_FRAMES frames, and the
+//   map's critical values in view found (at rest, as for the fold);
 // - at most FLIP_MAX pixels go A -> B -> A over three frames (more than FLIP_LEVELS each way, back within FLIP_BACK) farther
 //   than FLIP_BRANCH_PX px from a critical value: a near tie's pixels keep their order as the frame comes to rest. By a
 //   critical value two sheets meet and their keys tie over a widening patch; info lists those pixels (byBranch).
@@ -66,11 +69,25 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const ZOOMS = [[0.25, 0, 0, { wrong: true, cap: 16, ringOnly: true }], [1, 0, 0, { wrong: true, rag: true, findFold: true, far: true, cap: 16 }], [4, -0.45, 1.75, { cap: 8 }]];
 const X = 0.5014, CLK = 8, SLOW = 0.5, LEVELS = 60, MATCH = 12, NROOTS = 5, SEED = 24, CHECK = 4, ROW_STEP = 8, MIN_CROSS = 8;
 const KEY_Q = 1, RES_PX = 0.5, SAMPLE_PX = 0.5, PAST_PX = 1, TIE_GAP = 256, SEAM_MAX = 0.002, RAG_PX = 1, RAG_STEP = 0.5, RAG_HALF = 8, RAG_REACH = 12, RAG_EDGE = 20, RAG_MIN = 9, NEAR = 0.05, FOLD_SEP = 0.2;
-const KEYS = 21, FAR_BEHIND = 532;
+const KEYS = 21, FAR_BEHIND = 532, TWENTIETH_MS = 600000;
 const FLIP_FROM = 1.94, FLIP_LEVELS = 40, FLIP_BACK = 20, FLIP_BRANCH_PX = 48, FLIP_MAX = 2, FLIP_MIN_FRAMES = 10;
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+// (the twentieths: made by the idle job at rest, one after another. Each of xs: the twentieth an All at once glide's frame
+// at x draws, by the page's own rounding (__cmwSvFixQ(x).at, svFixQFor's), waited for until it is made; a timer in the page
+// notes how long that took and how long all KEYS took, which the waits do not, for info (twentieths))
+const twentieths = async (xs) => {
+  await ev(`(() => { const R = window.__fq = { t0: performance.now(), at: null, all: null }, xs = ${JSON.stringify(xs)};
+    const tick = () => { const t = performance.now() - R.t0;
+      if (R.at === null && xs.every((x) => { const a = __cmwSvFixQ(x).at; return !!a && a.done; })) R.at = Math.round(t);
+      if (R.all === null && __cmwSvFixQ().keys >= ${KEYS}) R.all = Math.round(t);
+      if (R.all === null) setTimeout(tick, 250); };
+    tick(); return 1; })()`);
+  await settled({ max: TWENTIETH_MS, until: `${JSON.stringify(xs)}.every((x) => { const a = __cmwSvFixQ(x).at; return !!a && a.done; })` });
+  return ev(`(${JSON.stringify(xs)}).map((x) => __cmwSvFixQ(x).at)`);
+};
+const twentiethTimes = () => ev('(() => { const R = window.__fq; return { atMs: R.at, allMs: R.all, keys: __cmwSvFixQ().keys }; })()');
 await view(1200, 800, false, false);
 let argT = null;
 for (const [zoom, wx, wy, bites] of ZOOMS) {
@@ -84,8 +101,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
-  // (the glide's twentieths' fix-ups, which its frames in motion draw, made at rest first: the idle job makes them)
-  await settled({ max: 300000, until: `__cmwSvFixQ().keys >= ${KEYS}` });
+  // (the twentieth the frozen frame draws, made at rest first)
+  const tw = await twentieths([X]);
   // (the colour of each argument: plane z at rest, the median of the pixels on radii 0.4 to 0.6 of the pane's half height
   // about 0, read on the first page, whose view is centred there; the Phase style's colour is the argument's alone)
   if (!argT) argT = await ev(`(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
@@ -103,7 +120,7 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
     __cmwSteps({ clock: ${CLK} }); __cmwSteps({ go: __cmwSteps().planes.length - 1 }); requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: 180000, until: 'window.__tie.done', only: true });
   await sleep(300); await settled({ max: 180000, until: drawn });
-  const rec = await ev('(() => { const g = __cmwSteps().glide, k = __cmwSvFixQ().key; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b, fixKey: k && k.q["S0-2#" + Math.round(__cmwSteps().x / 2 * 20)], keyPieces: window.__keyPieces || null }; })()');
+  const rec = await ev('(() => { const g = __cmwSteps().glide; return { x: __cmwSteps().x, path: g && g.path, b: g && g.b }; })()');
   // (on the x1 page: a critical value of the frame's map in view, nearest the pane's centre, for the fold's page:
   // F'(z) = 0 by Newton's method from a SEED x SEED grid, F' and F'' by central differences)
   if (bites.findFold) {
@@ -276,11 +293,12 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   if (bites.fold) { PYS.push(TH >> 1); PYS.sort((a, b) => a - b); }
   for (const py of PYS) if (!(await ev(`window.__twin.row(${py})`))) break;
   const k = await ev('window.__twin.end()');
-  const tag = `x${zoom}${bites.fold ? ' fold' : ''}`, r = info[tag] = Object.assign({ rec }, k);
+  const tag = `x${zoom}${bites.fold ? ' fold' : ''}`, r = info[tag] = Object.assign({ rec, twentieths: Object.assign({ at: tw }, await twentiethTimes()) }, k);
+  ok(`${tag}: control: the twentieth the frame draws (${tw.map((a) => a && a.role).join(', ')}) is made before its pixels are read`, tw.every((a) => a && a.done), r.twentieths);
   ok(`${tag}: control: the frame is the carried meshes' at x ${X}; the twin finds ${NROOTS} points at every pixel and the check no more; at least ${MIN_CROSS} places where the front point changes`, rec.path === 'mesh' && Math.abs(rec.x - X) < 0.002 && k.short === 0 && k.extra === 0 && (bites.fold || k.cross >= MIN_CROSS), r);
   const cap = bites.cap || 0, n = bites.ringOnly ? k.on.ring : k.on.wrong, past = bites.ringOnly ? k.on.ringPast : k.on.past;
   // (the twentieths' residual outside the ring's share, #3645: info, not this row's)
-  if (bites.ringOnly) r.twentieths = k.on.wrong - k.on.ring;
+  if (bites.ringOnly) r.residual = k.on.wrong - k.on.ring;
   ok(`${tag}: every pixel read${bites.ringOnly ? ' in the polar ring\'s share' : ''} shows the twin's front point, or either front point within the key's band, but for at most ${cap}, each within ${PAST_PX} px past the band`, n <= cap && (n === 0 || past <= PAST_PX), r);
   if (!bites.fold) ok(`${tag}: the boundary is smooth: within ${RAG_PX} px of a quadratic over ${2 * RAG_HALF + 1} px along it, at every place`, k.on.ragN > 0 && k.on.rag <= RAG_PX, r);
   if (bites.wrong) ok(`${tag}: control: with the fix-ups off the frame has wrong pixels (the row above sees the fault)`, k.off.wrong > 0, r);
@@ -327,7 +345,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && __cmwSvFixed() && ${drawn}` });
-  await settled({ max: 300000, until: `__cmwSvFixQ().keys >= ${KEYS}` });
+  // (the twentieths the arrival's frames from x FLIP_FROM draw, made at rest first)
+  const tw = await twentieths([FLIP_FROM, 1.99]);
   await ev(`(() => { const c = document.getElementById('canvasL'), g = c.getContext('2d'), R = window.__fr = { frames: [], done: false }, last = __cmwSteps().planes.length - 1;
     const tick = () => { const x = __cmwSteps().x; if (x >= ${FLIP_FROM}) R.frames.push(g.getImageData(0, 0, c.width, c.height).data);
       if (!__cmwSteps().moving && x >= last) { R.done = true; return; } requestAnimationFrame(tick); };
@@ -353,7 +372,8 @@ for (const [zoom, wx, wy, bites] of ZOOMS) {
         if (crit.some((q) => Math.hypot(q[0] - x, q[1] - y) < ${FLIP_BRANCH_PX})) n++; else { o++; if (at.length < 8) at.push([x, y, f]); } }
       out.push(o); inside.push(n); }
     return { frames: Fr.length, crit: crit.map((q) => q.map((u) => +u.toFixed(1))), flips: out, total: out.reduce((a, b) => a + b, 0), byBranch: inside, byBranchTotal: inside.reduce((a, b) => a + b, 0), at }; })()`);
-  const r = info.flip = k;
+  const r = info.flip = Object.assign(k, { twentieths: Object.assign({ at: tw }, await twentiethTimes()) });
+  ok(`flicker: control: the twentieths the arrival's frames draw (${tw.map((a) => a && a.role).join(', ')}) are made before the glide`, tw.every((a) => a && a.done), r.twentieths);
   ok(`flicker: control: the arrival's frames from x ${FLIP_FROM} recorded (at least ${FLIP_MIN_FRAMES}), and the map's critical values in view found`, k.frames >= FLIP_MIN_FRAMES && k.crit.length > 0, r);
   ok(`flicker: over the arrival at x1, at most ${FLIP_MAX} pixels farther than ${FLIP_BRANCH_PX} px from a critical value go A -> B -> A`, k.total <= FLIP_MAX, r);
 }

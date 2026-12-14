@@ -4,10 +4,8 @@
   // are source triangles that the GPU maps under the frame's own u, so no frame waits for one and none is made in a frame: a
   // frame whose twentieth has none yet is drawn without, as before. A cell that fails the midpoint test, or has a corner
   // without a finite image, is left whole (fixGen's motion). Only glides whose frames the whole plane's mesh reads on
-  // plane z (no plane src, no homography): a step's (ζ alone, Γ alone) or an All at once span's. Each twentieth's cut also
-  // refines where the frame's sheet key, interpolated across a cell, strays from its points' own beside another sheet's
-  // (fixGen's key, svFixQKey). SV.fix 'motion' (a test hook's) draws a parked frame the same way, from the nearest
-  // twentieth's fix-up and not the exact one at its u.
+  // plane z (no plane src, no homography): a step's (ζ alone, Γ alone) or an All at once span's. SV.fix 'motion' (a test
+  // hook's) draws a parked frame the same way, from the nearest twentieth's fix-up and not the exact one at its u.
   // the twentieths' tolerance (fixGen's tolV): SV_FIX_PX_MOTION px nominal (the rest fix-up's SV_FIX_PX is 0.5; the octave
   // rounding makes either 0.5 to 1 times that many device px), and the pane's own box (a few px over), not the rest fix-up's
   // 1.25 times it, which keeps the rest fix-up over a pan: a glide does not move the view, and a pan makes the twentieths
@@ -26,8 +24,6 @@
   // (the glide's own name, which its twentieths' roles carry: 'Q' + it + '#' + q)
   const svFixQGlide = (m) => (m.mode === 3 ? 'S' + m.a + '-' + m.b : 'G' + m.hi);
   const svFixQRole = (m, q) => 'Q' + svFixQGlide(m) + '#' + q;
-  // (its sheet key: a step's at u, a span's plane b's, as svCarryRegions keys their frames)
-  const svFixQKey = (spec) => (spec.mode === 3 ? svSheetKey(spec.b) : svSheetKeyAt(spec.hi, spec.t));
   // the whole plane's fix-up at twentieth q of the glide of map m for the view kept now, or null
   function carryFixQ(m, q) {
     const r = gpu.get(SV_ALL.id), f = r && r.fix[svFixQRole(m, q)];
@@ -44,9 +40,16 @@
   const svFixQKeys = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q' && r.fix[k].meshKey === r.meshKey).length : 0; };
   const svFixQPieces = () => { const r = gpu.get(SV_ALL.id); return r ? Object.keys(r.fix).filter((k) => k[0] === 'Q').reduce((n, k) => n + (r.fix[k].res ? r.fix[k].res.extra.length / 6 : 0), 0) : 0; };
   const svFixQHeld = () => SV.fix !== 'motion' || SV.fixQAsk == null;
-  // (a test hook's) what the key's part found in each twentieth's fix-up (fixKeyPlan: cells, ties, taken, pieces), by
-  // twentieth, and in the fix-up at rest
-  const svFixQKeyStats = () => { const r = gpu.get(SV_ALL.id); if (!r) return null; const q = {}; for (const k of Object.keys(r.fix)) if (k[0] === 'Q' && r.fix[k].res) q[k.slice(1)] = r.fix[k].res.key; return { q, rest: r.fix.SV && r.fix.SV.res ? r.fix.SV.res.key : null }; };
+  // (a test hook's) the twentieth a frame of an All at once glide at x draws (svFixQFor's rounding), of the spans whose
+  // twentieths are made: {role, q, done}, done when its fix-up is made for the mesh and the view kept now; null off them
+  function svFixQAt(x) {
+    for (const s of svFixQSpans()) {
+      if (!(x > s.x0 && x < s.x1)) continue;
+      const g = svBetween(x, { x0: s.x0, x1: s.x1, stepT: s.stepT }), q = g.all ? Math.round(g.map.t * SV_RING_Q) : -1;
+      if (q >= 0) return { role: svFixQRole(g.map, q), q, done: !!carryFixQ(g.map, q) };
+    }
+    return null;
+  }
   // the All at once glides whose twentieths the idle job makes, as svBetween gives them: the one under way (SV.span), else
   // those a press from the plane at rest would start (svGo's svSpanOf), to the first plane and to the last
   function svFixQSpans() {
@@ -70,8 +73,8 @@
   }
   // the job for n.fixq (svPreAhead's): a generator of the cut, and what it was made for, to check at its end
   function svFixQJob(n) {
-    const r = gpu.get(SV_ALL.id), spec = svFixQSpec(n.m, n.q), tolV = n.tolV && Object.assign({}, n.tolV, { key: svFixQKey(spec) });
-    return { key: null, fixq: { q: n.q, role: svFixQRole(n.m, n.q), spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, tolV, true) };
+    const r = gpu.get(SV_ALL.id), spec = svFixQSpec(n.m, n.q);
+    return { key: null, fixq: { q: n.q, role: svFixQRole(n.m, n.q), spec, meshKey: r.meshKey, tolKey: svFixQTolKey() }, ms: 0, gen: fixGen(r.mesh, cpuMap(spec), { ms: 5 }, true, n.tolV, true) };
   }
   // a finished job's fix-up res installed, if the mesh and the view are still those it was made for: the role's skip flags
   // (one buffer a role, as long as the mesh stands) and its pieces' mesh
