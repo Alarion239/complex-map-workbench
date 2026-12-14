@@ -14,9 +14,13 @@
 // (h) expanded(): a stage's tokens with every macro expanded as the compiler's preprocessor does (object-like, function-like
 //     with nested uses and parentheses in an argument, in the branch of #ifdef, #ifndef and #else taken), a name that only
 //     holds a macro's name, a function-like macro's name with no arguments and a macro's own name in its expansion left
-//     as they are; one layout's and another's, and a comment's, the same; a use that runs onto the next line refused.
+//     as they are; one layout's and another's, and a comment's, the same; a use that runs onto the next line refused;
+//     a macro, object-like or function-like, expanded up to its #undef and left as it is after; two programs that differ
+//     in the code they give the compiler (an operator, a constant, a macro's body) give different strings, and different
+//     sha1s as t_inverse_size's pins take them, and two that differ only in a macro's name and their layout the same.
 // Run: node test/t_fxc_size.js
 const { preprocess, inline, expanded } = require('../ci/glsl_inline.js');
+const crypto = require('crypto');
 const { compare, programs, LIMITS } = require('../ci/fxc_size.js');
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
@@ -154,6 +158,25 @@ void main() {
     '(h) a comment and a layout change nothing');
   ok(/^threw: the use of A runs past its line/.test(X('#define A(x) x\nfloat f = A(1,\n2);')),
     '(h) a use that runs onto the next line is refused');
+  eq(X('#define V 1\nint a = V;\n#undef V\nint b = V;'), 'int a = 1 ; int b = V ;',
+    '(h) an object-like macro up to its #undef, not after');
+  eq(X('#define F(x) (x)\nint c = F(2);\n#undef F\nint d = F(2);'), 'int c = ( 2 ) ; int d = F ( 2 ) ;',
+    '(h) a function-like macro up to its #undef, not after');
+  // (the pins' hash: t_inverse_size's, the expanded text's sha1, 12 hex)
+  const pin = (src) => crypto.createHash('sha1').update(expanded(src)).digest('hex').slice(0, 12);
+  const PAIRS = [
+    ['an operator', 'float f(float x) { return x + 1.0; }', 'float f(float x) { return x - 1.0; }'],
+    ['a constant', 'float f(float x) { return x * 2.0; }', 'float f(float x) { return x * 3.0; }'],
+    ['a macro\'s body', '#define K 1.0\nfloat f = K;', '#define K 2.0\nfloat f = K;'],
+  ];
+  for (const [what, a, b] of PAIRS) {
+    ok(X(a) !== X(b) && pin(a) !== pin(b),
+      `(h) two programs that differ in ${what} give different strings and pins: ${X(a)} | ${X(b)}`);
+  }
+  const SAME = ['#define K 1.0\nfloat f(float x) { return x + K; }',
+    '#define ONE 1.0\nfloat f(float x)\n{\n  return x + ONE;\n}'];
+  ok(X(SAME[0]) === X(SAME[1]) && pin(SAME[0]) === pin(SAME[1]),
+    `(h) two programs that differ only in a macro's name and their layout give the same string and pin: ${X(SAME[0])}`);
 }
 
 console.log(`${n - fails} of ${n} checks pass`);
