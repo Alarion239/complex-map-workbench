@@ -8,6 +8,7 @@
 // Every comparison has a control: the same state loaded twice draws the same frame (at most INERT_MAX pixels differ by more than
 // TOL), so a difference is the key's. A command file for a CDP daemon (test/cdp_kit README); CI runs it in the misc-3 shard (ci/browser_shards.js). Prints { pass, fails, info }.
 const fails = [], info = {};
+const READY_MS = 90000;     // the longest the page takes to be ready on plane z (a cold shader cache on lavapipe: about 25 s)
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const TOL = 8;              // a channel's difference (of 255) from which two pixels differ
 const MIN_CHANGED = 50;     // pixels of the pane a key that changes the frame changes at least
@@ -28,6 +29,9 @@ const open = async (extra, surf) => {
     await settled({ max: 60000 });
   } else {
     await ev(`document.querySelector('.sv-cp').click(); 1`); await settled({});
+    // (the press once the glide's programs and warm-ups are ready, svReady: a press before it waits behind the Play gate,
+    // svplay_gate_cmd.js's case, and with a cold shader cache that wait runs past the bound below)
+    await settled({ max: READY_MS, until: '__cmwSteps().ready.ready' });
     await ev(`document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); 1`);
     await settled({ max: 15000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed()` });
     await ev(`document.querySelector('#svHead .sv-scope [data-v="in"]').click(); 1`);
