@@ -1,0 +1,72 @@
+// The shots for #3634's eyes review (rvE's list on #3634): desk 1200 × 800 and phone 390 × 844, light and dark, the Cauchy example's
+// message with Undo up. PHASE (before | after) is set by the line prepended to this file; shots go to <kit>/shots/3634-<PHASE>-*.png.
+// A command file for a CDP daemon (test/cdp_kit README).
+const STATE = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
+const MSG = 'Opened Cauchy: one circle, three functions.';
+const raise = (ms) => ev(`(__cmwToast(${JSON.stringify(MSG)}, 'Undo', { ms: ${ms} }), 1)`);
+const closeAll = () => ev(`(() => {
+  if (document.querySelector('#popHost > *')) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const s = document.getElementById('sndPop'); if (s && !s.hidden) document.getElementById('soundMore').click();
+  const sc = document.querySelector('.sv-scrim:not([hidden])'); if (sc) sc.click();
+  return 1; })()`);
+const chip = (k) => `document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')`;
+const rc = (x, y) => ev(`(() => { const x = ${x}, y = ${y}; (document.elementFromPoint(x, y) || document.body).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); return 1; })()`);
+const press = async (k, id) => {
+  await ev(`(() => { const e = ${chip(k)}, r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: ${id}, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); return 1; })()`);
+  await settled({ max: 5000, panes: false, until: `!!document.querySelector('.pop.menu')` });
+  await ev(`${chip(k)}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: ${id} })), 1`);
+};
+const done = [];
+const snap = async (name) => { await sleep(450); await shot(`3634-${PHASE}-${name}`); done.push(name); };
+let id = 60;
+for (const dark of [false, true]) for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
+  const tag = `${phone ? 'phone' : 'desk'}-${dark ? 'dark' : 'light'}`;
+  await view(w, h, dark, phone);
+  await loadView('steps', 'tus' + w + (dark ? 'd' : 'l') + Date.now(), STATE, { lang: 'en' });
+  await settled({ until: `typeof __cmwExample === 'function' && typeof __cmwToast === 'function' && I18N.lang === 'en'` });
+  await ev(`__cmwExample(${exampleNames().findIndex((n) => /^Cauchy: one circle, three functions/.test(n))})`);
+  await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
+  await closeAll(); await raise(600000);
+  await snap(`${tag}-0-toast`);
+  if (phone) await press(2, id++); else { const r = await ev(`(() => { const r = ${chip(2)}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await rc(r[0], r[1]); }
+  await snap(`${tag}-1-chip2-menu`);
+  await closeAll(); await raise(600000);
+  await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-more').click(), 1`);
+  await snap(`${tag}-2-more1-menu`);
+  if (!phone) {
+    await closeAll(); await raise(600000);
+    await rc(`(() => { const t = document.querySelector('#toastHost .toast').getBoundingClientRect(); return (t.left + t.right) / 2; })()`, `document.querySelector('#toastHost .toast').getBoundingClientRect().top - 40`);
+    await snap(`${tag}-3-plane-menu`);
+  }
+  await closeAll(); await raise(600000);
+  await ev(`document.getElementById('cmdBtn').click(), 1`);
+  await snap(`${tag}-4-palette`);
+  await closeAll(); await raise(600000);
+  await ev(`document.getElementById('soundMore').click(), 1`);
+  await snap(`${tag}-5-sound`);
+  // a timed message covered by a menu past its time, then the menu closed (the pause; before it, the message is gone)
+  await closeAll(); await sleep(300); await raise(1500);
+  if (phone) await press(2, id++); else { const r = await ev(`(() => { const r = ${chip(2)}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await rc(r[0], r[1]); }
+  await sleep(2500);
+  await closeAll();
+  await snap(`${tag}-6-closed-after-2.5s`);
+  if (phone) {
+    await closeAll(); await raise(600000);
+    await ev(`document.querySelector('.sv-playback').click(), 1`);
+    await settled({ max: 5000, panes: false, until: `!!document.querySelector('.sv-sheet:not([hidden])')` });
+    await snap(`${tag}-7-playback-sheet`);
+    await closeAll();
+  } else {
+    await closeAll(); await sleep(300);
+    await key('e', 2);
+    await settled({ max: 20000, panes: false, until: `!!document.querySelector('.modal-bg #xfSize')` });
+    await raise(600000);
+    await snap(`${tag}-7-export-toast`);
+    await ev(`document.getElementById('xfSize').click(), 1`);
+    await snap(`${tag}-8-export-size-menu`);
+    await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+    await sleep(300);
+    await ev(`(() => { const x = document.querySelector('.modal-bg .xf-x'); if (x) x.click(); return 1; })()`);
+  }
+}
+return { pass: true, fails: [], info: { done } };
