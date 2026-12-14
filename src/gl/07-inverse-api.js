@@ -1792,15 +1792,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
-    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same),
-    // and how many carried keys draw lazily
+    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same)
     warmLazy,
-    get lazyOn() { return lazyOn.size; },
-    // (tests) the lazy variants dropped, each carried key drawing eagerly again until the next warmLazy
-    dropLazy: () => {
-      lazyOn.clear();
-      for (const e of [...progs.values()]) if (e.lz && e.lz.lazy) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
-    },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
@@ -1970,6 +1963,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)
     staticWanted: () => [...staticWanted],
+    // (steps_lazy_idle) how many carried keys draw lazily; the lazy variants dropped, each carried key drawing eagerly
+    // again until the next warmLazy
+    get lazyOn() { return lazyOn.size; },
+    dropLazy: () => {
+      lazyOn.clear();
+      for (const e of [...progs.values()]) if (e.lz && e.lz.lazy) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
+    },
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },
