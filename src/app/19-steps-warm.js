@@ -524,7 +524,7 @@
   };
   // the queue ahead of the full variants, by what holds them back (all false: they may go on)
   const svFullWarmAhead = () => ({
-    jobs: svInvJobs.length > 0 || svInvFlushing, linking: svInvLinking(), warm: svWarmDrawsWait(), probe: !!svAheadProbing,
+    jobs: svInvJobs.length > 0 || svInvFlushing, linking: svInvLinking() || GLR.pendingLinks > 0, warm: svWarmDrawsWait(), probe: !!svAheadProbing,
     busy: interacting() || svMoving() || svGliding() || typingHold() > 0, ready: svReady(null, true).ready,
   });
   function svFullWarm() {
