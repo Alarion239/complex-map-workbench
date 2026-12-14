@@ -1076,7 +1076,7 @@
           else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
-        job.ms += dt; job.slices++; job.max = Math.max(job.max || 0, dt);
+        job.ms += dt; job.slices++; job.max = Math.max(job.max || 0, dt); job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
@@ -1092,7 +1092,7 @@
     job.mesh.dispose(); if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);

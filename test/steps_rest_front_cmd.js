@@ -8,10 +8,11 @@
 //   by Inverse.order under the steps view's sheet key of plane 2 (__cmwSvKey(2)); the sheet a pixel shows is the
 //   candidate whose colour on plane z (read from plane z's own frame) is nearest the pixel's, the frontmost on a tie. Once
 //   the deeper mesh has published and no SphereMesh job is left (MESHED), at least FRONT_MIN of the points show rank 0;
-// - the deeper mesh: one, made after the first ended partial, its own end recorded; its longest slice no longer than
-//   the longest of the meshes the page made before it (the partial one and the ring's, read in the swap's leg); park to
-//   swap (toPlane's return to its publication) reported; its transient peak (the mesher's bytes at publication) at most
-//   PEAK_RATIO times the ring's in the same run;
+// - the deeper mesh: one, made after the first ended partial, its own end recorded; at most OVER_SHARE of its slices
+//   over twice SM_SLICE (10 ms), in the job of this leg, which runs unheld (its longest slice, a single sample that
+//   load and garbage collection move, is reported beside the base jobs': the partial mesh's and the ring's, read in the
+//   swap's leg); park to swap (toPlane's return to its publication) reported; its transient peak (the mesher's bytes at
+//   publication) at most PEAK_RATIO times the ring's in the same run;
 // - once: plane 0 and back to plane 2 (the same parked state) reuses the deeper mesh and makes no other;
 // - the swap: with the deeper job held (DEEP_HOLD: SphereMesh.create wrapped in the page, its step not run while held),
 //   the frame with the first mesh, then the frame once the deeper one has published: every pixel that changes lies in the
@@ -20,7 +21,7 @@
 // - motion: after a glide to plane 1 and back (the page's first, unmeasured), with the deeper job held and running, a
 //   glide to plane 1 cancels it before its first frame, and the deeper mesh never publishes after the glide starts; the
 //   glide's first frame comes within FIRST_SLACK of the control's (the same glide from plane 2 once the deeper mesh has
-//   published, so no job runs);
+//   published, so no job runs), the median of TRIALS glides each;
 // - the GPU: on this scene and on exp, Möbius, square, sin (steps_carry_exact's, plane 4), at dpr 1 and 2, the
 //   deeper mesh is on the GPU and three settled frames upload no pre-mapped mesh (GLR.createPreMesh counted);
 // - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
@@ -40,6 +41,8 @@ const FRONT_MIN = 0.98;            // the share of the box's points that show th
 const CPU_BYTES = 32 * 1024 * 1024;   // SM_CPU_BYTES
 const PEAK_RATIO = 2.5;            // the deeper job's transient peak against the ring's, at most (the mesher's arrays grow by doubling)
 const FIRST_SLACK = 1.25;          // the glide's first frame with the job held, against the control's (a share of it)
+const TRIALS = 3;                  // glides of each kind; a single first frame under load moves by 2x either way
+const OVER_SHARE = 0.01;           // the deeper job's share of slices over 2 * SM_SLICE, at most
 const MESH_WAIT = 240000;          // ms for the pre-mapped meshes, and the deeper one, to land
 const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }];
 const DEEP = `__cmwSphere().entries.find((e) => e.slot.startsWith('__svAll|') && e.deep)`;
@@ -104,7 +107,7 @@ const rankTally = async () => {
   const back = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
   return { of: pts.length, n, front, share: n ? +(front / n).toFixed(3) : 0, rank, ex, candidates: lists[0].length, zFrame: zFrame.ok, back: back.ok };
 };
-const meshes = () => ev(`__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)).map((e) => ({ slot: e.slot, deep: !!e.deep, partial: e.partial, end: e.end, n: e.n, work: e.work, nodes: e.nodes, ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, peak: e.peak, bytes: e.bytes, gpu: e.gpu, settleMs: e.settleMs }))`);
+const meshes = () => ev(`__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)).map((e) => ({ slot: e.slot, deep: !!e.deep, partial: e.partial, end: e.end, n: e.n, work: e.work, nodes: e.nodes, ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, over: e.over, peak: e.peak, bytes: e.bytes, gpu: e.gpu, settleMs: e.settleMs }))`);
 // (the left pane's pixels, kept under k in the page; and the pixels apart between two kept reads, those outside mask m)
 const keep = (k) => ev(`(() => { const c = document.getElementById('canvasL'), s = document.createElement('canvas'); s.width = c.width; s.height = c.height; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0); (window.__pk = window.__pk || {})['${k}'] = g.getImageData(0, 0, s.width, s.height).data; return [s.width, s.height]; })()`);
 
@@ -118,6 +121,9 @@ await view(1200, 800, false, false);
   const stats0 = await ev('__cmwSphere().stats.deep');
   info.deep = { parkToSwapMs: swapMs, made: stats0, end: deep && deep.end, partial: deep && deep.partial, nodes: deep && deep.nodes, work: deep && deep.work, ms: deep && deep.ms, slices: deep && deep.slices, maxSlice: deep && deep.maxSlice, peak: deep && deep.peak };
   ok('plane 2 at rest: the whole plane\'s deeper mesh has published (one made) and no SphereMesh job is left', meshed.ok && !!deep && stats0 === 1 && all.length === 1, { meshed: meshed.ok, meshes: m, made: stats0 });
+  // (this deeper job ran unheld; the swap's leg holds its own, whose held slices run no step)
+  info.slices = { deep: deep && deep.maxSlice, over: deep && deep.over, of: deep && deep.slices };
+  ok(`at most ${OVER_SHARE * 100}% of the deeper job's slices are over twice SM_SLICE`, !!deep && deep.slices > 0 && deep.over <= OVER_SHARE * deep.slices, info.slices);
   const tip = info.tip = await rankTally();
   ok('plane z\'s own frame, which gives the candidates\' colours, is drawn, and plane 2 again after it', tip.zFrame && tip.back, tip);
   ok('the page reads the tip box\'s points', tip.n >= 0.9 * tip.of, tip);
@@ -154,9 +160,8 @@ await view(1200, 800, false, false);
   ok('the swap changes pixels, all of them inside the footprint of the triangles the two meshes do not share (dilated by 1 px)', !!r && r.diff > 0 && r.out === 0, info.swap);
   const after = await meshes(), deep = after.find((e) => e.deep), ring = info.base.find((e) => e.slot.startsWith('__svRing|'));
   const baseMax = Math.max(...info.base.map((e) => e.maxSlice || 0));
-  info.slices = { deep: deep && deep.maxSlice, base: info.base.map((e) => [e.slot, e.maxSlice]), baseMax };
+  Object.assign(info.slices, { base: info.base.map((e) => [e.slot, e.maxSlice, e.over, e.slices]), baseMax });
   info.peak = { deep: deep && deep.peak, ring: ring && ring.peak, ratio: deep && ring ? +(deep.peak / ring.peak).toFixed(2) : null };
-  ok('the deeper mesh\'s longest slice is no longer than the longest of the partial mesh\'s and the ring\'s', !!deep && baseMax > 0 && deep.maxSlice <= baseMax, info.slices);
   ok(`the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.peak.ratio && info.peak.ratio <= PEAK_RATIO, info.peak);
 }
 
@@ -169,18 +174,29 @@ await view(1200, 800, false, false);
   await settled({ max: MESH_WAIT, until: `!!${DEEP_JOB} && window.__deep.held > 0 && ${DRAWN}` });
   // (the page's first glide, to plane 1 and back, unmeasured: its programs and pole tracks are made for the glides after it)
   await ev(FIRST); await settled({ max: MESH_WAIT, until: ARRIVED });
-  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
-  const held = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && !!${DEEP_JOB} && ${DRAWN}` });
+  const median = (xs) => xs.slice().sort((x, y) => x - y)[xs.length >> 1];
   const deepBefore = await ev('window.__deep.data.filter((x) => x.deep).length');
-  const first = await ev(FIRST);
+  const firsts = []; let held = { ok: true }, arrived = { ok: true };
+  for (let i = 0; i < TRIALS; i++) {
+    await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+    const h = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && !!${DEEP_JOB} && ${DRAWN}` });
+    firsts.push(await ev(FIRST));
+    const a = await settled({ max: MESH_WAIT, until: ARRIVED });
+    held = { ok: held.ok && h.ok }; arrived = { ok: arrived.ok && a.ok };
+  }
+  const first = { ms: median(firsts.map((f) => f.ms)), job: firsts.some((f) => f.job), all: firsts.map((f) => +f.ms.toFixed(1)) };
   await ev('window.__deep.hold = false; 1');
-  const arrived = await settled({ max: MESH_WAIT, until: ARRIVED });
   const after = { deepPub: await ev('window.__deep.data.filter((x) => x.deep).length') - deepBefore, job: !!(await ev(DEEP_JOB)) };
   // (the control: back to plane 2, the deeper mesh let publish, then the same glide)
-  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
-  const meshed = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
-  const control = await ev(FIRST);
-  await settled({ max: MESH_WAIT, until: ARRIVED });
+  const controls = []; let meshed = { ok: true };
+  for (let i = 0; i < TRIALS; i++) {
+    await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+    const m = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
+    meshed = { ok: meshed.ok && m.ok };
+    controls.push(await ev(FIRST));
+    await settled({ max: MESH_WAIT, until: ARRIVED });
+  }
+  const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
   info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
