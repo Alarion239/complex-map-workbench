@@ -9,7 +9,8 @@
 //   plane first, plane w₁ pressed at once, before the page is ready (control: ready is false at the press; the press waits
 //   behind the Play gate): the glide arrives on w₁; no half pipeline is asked for from the page's start to the rest on w₁;
 //   no main-thread task over LONG_MS starts while the glide moves towards w₁ (PerformanceObserver's long tasks, each by its
-//   startTime, from the glide's first animation frame to its last one before w₁; this is the row a cold shader cache tests:
+//   startTime and duration: each that holds one of the glide's frames before w₁ or starts from its first to its last; the
+//   arrival frame's own is not one of them; this is the row a cold shader cache tests:
 //   MESA_SHADER_CACHE_DIR of an empty directory on Mesa, where the base's half build was a 4.9-5.2 s task there); the time
 //   from the press to the glide's first frame and the longest task starting in it, and the arrival's tasks, are in info, not
 //   rows (#3623);
@@ -50,8 +51,9 @@ const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready &
 // while one waited (readyCold); the long tasks, each with its start (PerformanceObserver's startTime); each press's glide
 // (__hw.press(i), before the press): the press's time, the first animation frame of the glide towards i (anim), its last
 // frame before i (last) and the first frame on i (arrive), performance.now() read in the frame; __hw.span(g) reads its long
-// tasks: the longest starting from the press to the glide's first frame (pre), those starting in the glide (in, from its
-// first frame to its last) and those of its arrival (arrival, from its last frame to 500 ms after its first frame on i)
+// tasks: the longest starting from the press to the glide's first frame (pre), those of the glide (in: each that holds one
+// of its frames before i, the moving ticks, or starts from its first to its last) and those of its arrival (arrival, the
+// others starting from its last frame to 500 ms after its first frame on i)
 const openScene = async (tag, st) => {
   const ns = 'svhw' + tag + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
@@ -60,12 +62,15 @@ const openScene = async (tag, st) => {
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.GLR && typeof GLR.inverseHalfCold === 'function'` });
   await ev(`(() => {
     const R = window.__hw = { warm: [], asked: 0, askedMoving: 0, readyCold: [], long: [], to: null, g: null, glides: [] };
-    R.press = (i) => { R.to = i; R.g = { to: i, press: performance.now(), anim: null, last: null, arrive: null }; R.glides.push(R.g); };
+    R.press = (i) => { R.to = i; R.g = { to: i, press: performance.now(), anim: null, last: null, arrive: null, ticks: [] }; R.glides.push(R.g); };
+    const rl = (l) => ({ start: Math.round(l.start), ms: Math.round(l.ms) });
     R.span = (g) => {
-      const at = (a, b) => R.long.filter((l) => a != null && l.start >= a && (b == null || l.start < b));
+      const at = (a, b) => R.long.filter((l) => a != null && l.start >= a && (b == null || l.start < b)).map(rl);
+      // (in the glide: a task that holds one of its moving frames, or starts from its first to its last one)
+      const moving = (l) => g.ticks.some((tk) => l.start <= tk && tk <= l.start + l.ms) || (g.anim != null && g.last != null && l.start >= g.anim && l.start <= g.last);
       const pre = at(g.press, g.anim), r = (v) => (v == null ? null : Math.round(v));
       return { press: r(g.press), anim: r(g.anim), last: r(g.last), arrive: r(g.arrive), pre: pre.length ? Math.max(...pre.map((l) => l.ms)) : 0,
-        in: at(g.anim, g.last), arrival: g.last == null || g.arrive == null ? [] : at(g.last, g.arrive + 500) };
+        in: R.long.filter(moving).map(rl), arrival: g.last == null || g.arrive == null ? [] : R.long.filter((l) => l.start >= g.last && l.start < g.arrive + 500 && !moving(l)).map(rl) };
     };
     const f = GLR.warmInverse;
     GLR.warmInverse = function (half) {
@@ -79,14 +84,14 @@ const openScene = async (tag, st) => {
     const tick = () => {
       const s = __cmwSteps(), n = GLR.inverseHalfCold(), g = R.g, now = performance.now();
       if (g && g.anim == null && s.anim && s.stage !== g.to) g.anim = now;
-      if (g && g.anim != null && g.arrive == null) { if (s.stage === g.to) g.arrive = now; else g.last = now; }
+      if (g && g.anim != null && g.arrive == null) { if (s.stage === g.to) g.arrive = now; else { g.last = now; g.ticks.push(now); } }
       R.asked = Math.max(R.asked, n);
       if (s.anim) R.askedMoving = Math.max(R.askedMoving, n);
       else if (!s.moving && n > 0 && s.ready.ready && R.readyCold.length < 20) R.readyCold.push({ n, stage: s.stage, x: +(+s.x).toFixed(3) });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push({ start: Math.round(e.startTime), ms: Math.round(e.duration) }); }).observe({ type: 'longtask' }); } catch (e) { R.noLong = String(e); }
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push({ start: e.startTime, ms: e.duration }); }).observe({ type: 'longtask' }); } catch (e) { R.noLong = String(e); }
     return 1;
   })()`);
 };
