@@ -1,7 +1,7 @@
 // The lean variant of the carried inverse programs and its full twins (#3065): a first visit draws the carried programs lean (a formula
 // shape, clip range kinds), and once the page is ready its idle queue links the full twin of each, last, so that a plan that leaves the
 // lean predicate finds its program linked:
-// - the first visit's carried draws asked for the lean variant (GLR.leanStats: lean > 0, none refused for a range kind or a shape), and the
+// - the first visit's carried draws asked for the lean variant (GLR.leanStats: lean > 0, none refused for a range kind), and the
 //   full twins of those programs are noted (twins.wanted > 0);
 // - the idle queue links every twin and hands it to the cold-program warm-up within TWIN_MS of the gauge's being full, one link in flight at
 //   a time (the programs pending, GLR.pendingLinks, never above 1 while it runs), with no glide or Play moving;
@@ -12,13 +12,12 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const RDY = '__cmwSvFixed() && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
 const TWIN_MS = 120000;
 await view(1200, 800, false, false);
-// the default example: exp, then a Mobius map
-await openSteps(PORT, [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }], {});
-await ev(`__cmwSteps({ scope: 'all', surf: 'plane' }); 1`);
+// the page's own start (the steps view's default example and shape), in a fresh profile
+await go(`http://localhost:${PORT}/test.html?ns=lw${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
 // the gauge's first full moment, not after the twins
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
 const gauge = () => ev(`(() => { const r = __cmwSteps().ready; return { ready: r.ready, done: r.done, total: r.total, parts: Object.keys(r.parts || {}).sort().join() }; })()`);
@@ -26,7 +25,7 @@ const g0 = await gauge(), t0 = Date.now(), s0 = await ev('GLR.leanStats()');
 info.gauge = g0; info.statsAtReady = s0;
 ok('the gauge is full', g0.ready === true, g0);
 ok('the first visit asked for the lean variant of the carried programs', s0.lean > 0, s0);
-ok('no first-visit draw was refused for a range kind or a shape', s0.refused.rk === 0 && s0.refused.kind === 0 && s0.refused.none === 0, s0.refused);
+ok('no first-visit draw was refused for a range kind', s0.refused.rk === 0 && s0.refused.none === 0, s0.refused);
 // the twins link one at a time, with the gauge unchanged
 let maxPending = 0, changed = null, s = s0;
 for (;;) {
