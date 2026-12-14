@@ -1,0 +1,99 @@
+{
+ "pass": true,
+ "fails": [],
+ "info": {
+  "press": {
+   "ready": false,
+   "gating": true
+  },
+  "op": {
+   "warmAll": [
+    {
+     "half": false,
+     "anim": false,
+     "x": 1,
+     "linking": false
+    }
+   ],
+   "plotsAt": {
+    "done": true,
+    "warm": 0,
+    "t": 9949
+   },
+   "stage": 1,
+   "asked": 0,
+   "long": [
+    {
+     "ms": 94,
+     "moving": false
+    },
+    {
+     "ms": 89,
+     "moving": false
+    },
+    {
+     "ms": 69,
+     "moving": false
+    },
+    {
+     "ms": 121,
+     "moving": false
+    },
+    {
+     "ms": 312,
+     "moving": false
+    },
+    {
+     "ms": 415,
+     "moving": false
+    },
+    {
+     "ms": 2326,
+     "moving": false
+    },
+    {
+     "ms": 90,
+     "moving": false
+    },
+    {
+     "ms": 516,
+     "moving": false
+    },
+    {
+     "ms": 2006,
+     "moving": false
+    },
+    {
+     "ms": 57,
+     "moving": true
+    },
+    {
+     "ms": 51,
+     "moving": true
+    },
+    {
+     "ms": 85,
+     "moving": true
+    },
+    {
+     "ms": 152,
+     "moving": false
+    },
+    {
+     "ms": 59,
+     "moving": false
+    },
+    {
+     "ms": 1575,
+     "moving": false
+    },
+    {
+     "ms": 1295,
+     "moving": false
+    }
+   ],
+   "noLong": null
+  },
+  "opacity warm": []
+ }
+}

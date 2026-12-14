@@ -1,0 +1,164 @@
+{
+ "pass": false,
+ "fails": [
+  {
+   "name": "no main-thread task over 1000 ms starts while the glide moves",
+   "got": [
+    {
+     "ms": 106,
+     "moving": false
+    },
+    {
+     "ms": 141,
+     "moving": false
+    },
+    {
+     "ms": 129,
+     "moving": false
+    },
+    {
+     "ms": 372,
+     "moving": false
+    },
+    {
+     "ms": 2455,
+     "moving": false
+    },
+    {
+     "ms": 52,
+     "moving": false
+    },
+    {
+     "ms": 126,
+     "moving": false
+    },
+    {
+     "ms": 666,
+     "moving": false
+    },
+    {
+     "ms": 2531,
+     "moving": false
+    },
+    {
+     "ms": 2851,
+     "moving": false
+    },
+    {
+     "ms": 94,
+     "moving": false
+    },
+    {
+     "ms": 1446,
+     "moving": true
+    },
+    {
+     "ms": 1758,
+     "moving": true
+    },
+    {
+     "ms": 1570,
+     "moving": false
+    },
+    {
+     "ms": 65,
+     "moving": false
+    },
+    {
+     "ms": 76,
+     "moving": false
+    },
+    {
+     "ms": 75,
+     "moving": false
+    }
+   ]
+  }
+ ],
+ "info": {
+  "press": {
+   "ready": false,
+   "gating": true
+  },
+  "op": {
+   "plotsAt": {
+    "done": true,
+    "t": 11931
+   },
+   "stage": 1,
+   "asked": 0,
+   "long": [
+    {
+     "ms": 106,
+     "moving": false
+    },
+    {
+     "ms": 141,
+     "moving": false
+    },
+    {
+     "ms": 129,
+     "moving": false
+    },
+    {
+     "ms": 372,
+     "moving": false
+    },
+    {
+     "ms": 2455,
+     "moving": false
+    },
+    {
+     "ms": 52,
+     "moving": false
+    },
+    {
+     "ms": 126,
+     "moving": false
+    },
+    {
+     "ms": 666,
+     "moving": false
+    },
+    {
+     "ms": 2531,
+     "moving": false
+    },
+    {
+     "ms": 2851,
+     "moving": false
+    },
+    {
+     "ms": 94,
+     "moving": false
+    },
+    {
+     "ms": 1446,
+     "moving": true
+    },
+    {
+     "ms": 1758,
+     "moving": true
+    },
+    {
+     "ms": 1570,
+     "moving": false
+    },
+    {
+     "ms": 65,
+     "moving": false
+    },
+    {
+     "ms": 76,
+     "moving": false
+    },
+    {
+     "ms": 75,
+     "moving": false
+    }
+   ],
+   "noLong": null
+  },
+  "opacity warm": []
+ }
+}

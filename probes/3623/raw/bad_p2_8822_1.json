@@ -1,0 +1,205 @@
+{
+ "pass": false,
+ "fails": [
+  {
+   "name": "no main-thread task over 1000 ms starts while the glide moves",
+   "got": [
+    {
+     "ms": 95,
+     "moving": false
+    },
+    {
+     "ms": 94,
+     "moving": false
+    },
+    {
+     "ms": 62,
+     "moving": false
+    },
+    {
+     "ms": 139,
+     "moving": false
+    },
+    {
+     "ms": 313,
+     "moving": false
+    },
+    {
+     "ms": 244,
+     "moving": false
+    },
+    {
+     "ms": 483,
+     "moving": false
+    },
+    {
+     "ms": 2210,
+     "moving": false
+    },
+    {
+     "ms": 448,
+     "moving": false
+    },
+    {
+     "ms": 2169,
+     "moving": true
+    },
+    {
+     "ms": 78,
+     "moving": true
+    },
+    {
+     "ms": 57,
+     "moving": true
+    },
+    {
+     "ms": 56,
+     "moving": true
+    },
+    {
+     "ms": 60,
+     "moving": true
+    },
+    {
+     "ms": 96,
+     "moving": true
+    },
+    {
+     "ms": 160,
+     "moving": false
+    },
+    {
+     "ms": 58,
+     "moving": false
+    },
+    {
+     "ms": 1774,
+     "moving": false
+    },
+    {
+     "ms": 1406,
+     "moving": false
+    },
+    {
+     "ms": 52,
+     "moving": false
+    },
+    {
+     "ms": 58,
+     "moving": false
+    }
+   ]
+  }
+ ],
+ "info": {
+  "press": {
+   "ready": false,
+   "gating": true
+  },
+  "op": {
+   "warmAll": [
+    {
+     "half": false,
+     "anim": false,
+     "x": 1,
+     "linking": false
+    }
+   ],
+   "plotsAt": {
+    "done": true,
+    "warm": 0,
+    "t": 10467
+   },
+   "stage": 1,
+   "asked": 0,
+   "long": [
+    {
+     "ms": 95,
+     "moving": false
+    },
+    {
+     "ms": 94,
+     "moving": false
+    },
+    {
+     "ms": 62,
+     "moving": false
+    },
+    {
+     "ms": 139,
+     "moving": false
+    },
+    {
+     "ms": 313,
+     "moving": false
+    },
+    {
+     "ms": 244,
+     "moving": false
+    },
+    {
+     "ms": 483,
+     "moving": false
+    },
+    {
+     "ms": 2210,
+     "moving": false
+    },
+    {
+     "ms": 448,
+     "moving": false
+    },
+    {
+     "ms": 2169,
+     "moving": true
+    },
+    {
+     "ms": 78,
+     "moving": true
+    },
+    {
+     "ms": 57,
+     "moving": true
+    },
+    {
+     "ms": 56,
+     "moving": true
+    },
+    {
+     "ms": 60,
+     "moving": true
+    },
+    {
+     "ms": 96,
+     "moving": true
+    },
+    {
+     "ms": 160,
+     "moving": false
+    },
+    {
+     "ms": 58,
+     "moving": false
+    },
+    {
+     "ms": 1774,
+     "moving": false
+    },
+    {
+     "ms": 1406,
+     "moving": false
+    },
+    {
+     "ms": 52,
+     "moving": false
+    },
+    {
+     "ms": 58,
+     "moving": false
+    }
+   ],
+   "noLong": null
+  },
+  "opacity warm": []
+ }
+}
