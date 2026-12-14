@@ -351,13 +351,6 @@
   // is committed (typingHold). A job whose programs still link is looked at again every SV_INV_WARM_AGAIN_MS for as long
   // as they take
   const SV_INV_WARM_AGAIN_MS = 250;
-  // the warm draw of chain sig made (svWarmCarry, once the GPU has run it): the gauge's warm part done while the chain
-  // is still sig, and the idle job started again if it waits for the gauge, which this may have made ready (svPreGateWake)
-  function svWarmMade(sig) {
-    svWarmFlushing = null;
-    if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); }
-    svPreGateWake();
-  }
   // a layer job for a glide job's place (svInvWarmNext's job.layer), queued after the glides' jobs, ahead of those a press
   // waiting behind the gate puts off
   function svLayerJob(job) {
@@ -372,12 +365,7 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    // (its end: the idle job started again if it waits for the gauge, which this may have made ready, svPreGateWake)
-    if (!svInvJobs.length) {
-      glideRevWarmed();
-      svPreGateWake();
-      return;
-    }
+    if (!svInvJobs.length) { glideRevWarmed(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;

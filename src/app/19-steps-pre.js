@@ -295,34 +295,17 @@
   // (wantsOnly: the work frames asked for alone, what svReady waits for; the glides near the thread are made ahead when
   // the idle job has time, not waited for)
   const svPreLeft = (wantsOnly = false) => !!(svPreJob && (!wantsOnly || !svPreJob.slow)) || !!svPreNext(wantsOnly);
-  // The gate on the grids ahead (svPreAhead): open once the gauge reads ready, and where it never will (a program of the
-  // chain failed, no GL, nothing counted), so they never wait for good. Read once an idle callback of the idle job
-  // (svPolesAhead), as svReady counts the inverse programs. During a glide or a held frame the gauge counts that frame's
-  // programs alone, so grids ahead are made then too, for the glides the thread reaches next
-  const svPreGateOf = (r) => r.ready || r.failed || r.total === 0;
-  const svPreGateOpen = () => svPreGateOf(svReady(null, true));
-  // (the idle job ended with grids ahead left behind the gate: the gate's opening starts it again, once, svPreGateWake)
-  let svPreWaiting = false;
-  // the idle job started again when the gate opens after it ended waiting for it; looked at where the gauge can turn
-  // ready: each frame of the steps view (glideRevRest) and the warm-up's end (svInvWarmNext)
-  function svPreGateWake() {
-    if (!svPreWaiting || !svPreGateOpen()) return;
-    svPreWaiting = false;
-    svPolesWatch();
-  }
   // a job of svPreNext's (or the boxes it makes, svPreJob) is one the frame shown draws: one a frame asked for. A grid
   // the frame shown lacks, a parked one's too, is one it asks for (svPreFor); those made ahead for the glides near the
   // thread are drawn when their glide is reached
   const svPreShown = (n) => !!n.want || svPreWant.has(n.key);
   // the idle job's share of the preimage grids for at most ms: a twentieth's boxes made, or a grid's mesh built with its
   // skip flags and the carried colour's scratch reserved; a left frame asked for when the frame shown draws it
-  // (svPreShown). With the gate shut (open: svPreGateOpen's, read by the idle job) only the grids frames asked for, which
-  // the gauge itself waits for (svPreLeft(true)): the steps view's idle work by rank, ready's first. false when none is
-  // left to make now
-  function svPreAhead(ms, open = true) {
+  // (svPreShown). false when none is left
+  function svPreAhead(ms) {
     const t0 = performance.now();
     if (!svPreJob) {
-      const n = svPreNext(!open);
+      const n = svPreNext();
       if (!n) return false;
       if (n.build) {
         // (room for it: the grids drawn longest ago dropped)

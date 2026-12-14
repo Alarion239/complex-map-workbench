@@ -226,13 +226,11 @@
   // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
   // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
   // taken in once nothing does; then the steps view's warm-up queued again where its key moved on (svInvRequeue), Inside
-  // regions as after a view that leaves or enters a table's cover or a table that lands, whose plans then ask for a table;
-  // and the idle job started again if it waits for the gauge, which may read ready now (svPreGateWake))
+  // regions as after a view that leaves or enters a table's cover or a table that lands, whose plans then ask for a table)
   function glideRevRest(pane) {
     if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
     svInvRequeue();
-    svPreGateWake();
   }
   // whether built step b's glide is one REV draws: a step REV_STEPS names whose homotopy is a zoom (with REV off, the
   // hook's, Newton's method draws it instead, as REV's reference)
