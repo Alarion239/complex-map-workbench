@@ -163,11 +163,11 @@ for (const sc of SCENES) {
 // - no GL frame is begun in any fade frame after the first;
 // - a landing mid-fade (the app's GLR.onReady, called as a link that lands calls it, once the fade has drawn LAND_AT
 //   frames) has the next fade frame draw the plane afresh (a GL frame begun in it);
-// - the pane's DPR changed mid-fade (CDP's device metrics) ends the fade, and the pane then shows a frame drawn afresh,
-//   every pixel.
+// - the window resized mid-fade (CDP's device metrics, RESIZE_W css px narrower: the pane's size changes) ends the fade,
+//   and the pane then shows a frame drawn afresh at its new size, every pixel.
 // The cached picture is draw()'s exactly: the fade's last frame puts it back alone, and a frame drawn afresh after the
 // fade is the same picture, every pixel (the rows above, each scene).
-const LAND_AT = 4;
+const LAND_AT = 4, RESIZE_W = 120;
 const FADE_REC = (land) => `(() => {
   const F = window.__hf = { fr: [], on: true, n: 0, landed: -1 }, b = GLR.begin;
   GLR.begin = function () { F.n++; return b.apply(this, arguments); };
@@ -208,12 +208,13 @@ const FADE_REC = (land) => `(() => {
   ok('a landing mid-fade has the next fade frame draw the plane afresh (a GL frame begun in it)',
     land.ok && land.landed === LAND_AT && !!after && after[1] > 0,
     { landed: land.landed, after, fr: land.fr.slice(0, LAND_AT + 3) });
-  // (the DPR changed once the fade has drawn LAND_AT frames, then set back)
+  // (the window resized once the fade has drawn LAND_AT frames, then set back)
   await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
   await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
   const mid = await settled({ max: 120000, only: true,
     until: `__cmwSteps().x === ${sc.to} && __cmwSteps().hand.length >= ${LAND_AT}` });
-  await send('Emulation.setDeviceMetricsOverride', { width: sc.w, height: sc.h, deviceScaleFactor: 2, mobile: false });
+  const was = await ev(`(() => { const c = document.getElementById('canvasL'); return [c.width, c.height]; })()`);
+  await send('Emulation.setDeviceMetricsOverride', { width: sc.w - RESIZE_W, height: sc.h, deviceScaleFactor: 1, mobile: false });
   let dpr;
   try {
     const end = await settled({ max: 20000, only: true, until: `!__cmwPaneStatus('L').fading` });
@@ -231,11 +232,11 @@ const FADE_REC = (land) => `(() => {
       let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i] - __hfPx[i]));
       return { max: m };
     })()`);
-    dpr = info.cacheDpr = { mid: mid.ok, ended: end.ok, size: now, fresh };
+    dpr = info.cacheResize = { mid: mid.ok, ended: end.ok, was, size: now, fresh };
   } finally {
     await send('Emulation.setDeviceMetricsOverride', { width: sc.w, height: sc.h, deviceScaleFactor: 1, mobile: false });
   }
-  ok('the pane\'s DPR changed mid-fade ends the fade, and the pane then shows a frame drawn afresh, every pixel',
-    dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] > sc.w, dpr);
+  ok('the window resized mid-fade ends the fade, and the pane then shows a frame drawn afresh at its new size, every pixel',
+    dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] !== dpr.was[0], dpr);
 }
 return { pass: fails.length === 0, fails, info };

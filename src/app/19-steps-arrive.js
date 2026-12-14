@@ -131,18 +131,21 @@
   // The fade so takes 400 ms or 24 frames, whichever is longer. The plane's own picture under it is drawn on the fade's
   // first frame and kept (svHandPlane: canvasL right after draw(), before the fade paints over it): each later fade frame
   // puts it back in place of drawing the plane, so the fade's frames cost two 2D copies even where the plane's frame at
-  // rest is slow (#3641: over half a second on a software renderer). The plane is drawn and kept again when anything but
-  // the fade has asked for the left pane since (renderAsks: a landing, GLR.onReady, asks too); the fade's key covers the
-  // rest of what the picture shows (the view, the pane's size and DPR among it). On the left pane over the flat plane alone, on the plane the motion
-  // was going to (svHandTo); any change of the picture it covers ends it (svHandKey: the plane, so a move off it;
-  // the camera, the pane, the chain, the style, the opacity, the scope; svAheadKey's inputs). Under a test's fixed glide
-  // clock (SV.clock) its time advances that many ms a frame, as the glide's does.
+  // rest is slow (#3641: over half a second on a software renderer). The plane is drawn and kept again after a landing
+  // (GLR.onReady's svRedrawDue: a program the picture waited for) and whenever the fade's key changes (the view, the
+  // pane's size and DPR among it); what else asks for the left pane meanwhile (renderAsks: a preimage grid made ahead,
+  // a refinement) waits for the fade's end, whose next frame draws the plane anew. On the left pane over the flat
+  // plane alone, on the plane the motion was going to (svHandTo); any change of the picture it covers ends it
+  // (svHandKey: the plane, so a move off it; the camera, the pane, the chain, the style, the opacity, the scope;
+  // svAheadKey's inputs). Under a test's fixed glide clock (SV.clock) its time advances that many ms a frame, as the
+  // glide's does.
   const SV_HAND_FADE_MS = 400, SV_HAND_STEP = 1 / 16, SV_HAND_S_STEP = SV_HAND_STEP / 1.5;
   // svHandOff: the last frame drawn was a carried glide frame off a plane, the plane its motion was going to, else null;
   // svHand: the fade under way, { key, t: when its first frame began, n: its frames drawn, s }, or null; svHandAlphas: the
   // weights the fade since the last glide frame drew, in order (the test hook's)
   let svHandOff = null, svHand = null, svHandCv = null;
   // svHandPlane: the plane's picture the fade is drawn over, kept, and svHandAsks: renderAsks after the fade's own ask
+  // (svHand.late: something else asked meanwhile)
   let svHandPlane = null, svHandAsks = -1;
   const svHandAlphas = [];
   // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
@@ -167,8 +170,9 @@
       svHand = { key: svHandKey(pane), t: now, n: 0, s: 0 };
       svHandPlane = null;
     }
-    // (the plane's picture kept from an earlier fade frame while nothing else has asked for the pane, else drawn and kept)
-    if (svHand && svHandPlane && renderAsks === svHandAsks && svHand.key === svHandKey(pane)) svHandPut(pane);
+    // (the plane's picture kept from an earlier fade frame, else drawn and kept)
+    if (svHand && renderAsks !== svHandAsks) svHand.late = true;
+    if (svHand && svHandPlane && !svRedrawDue && svHand.key === svHandKey(pane)) svHandPut(pane);
     else {
       draw();
       if (svHand) { svHandPlane = svCanvas(svHandPlane, pane); svHandPlane.getContext('2d').drawImage(pane.ctx.canvas, 0, 0); }
@@ -179,7 +183,11 @@
     if (!svHand) return;
     const h = svHand, el = SV.clock ? h.n * SV.clock : now - h.t;
     h.s = Math.min(el / SV_HAND_FADE_MS, h.s + SV_HAND_S_STEP); h.n++;
-    if (h.s >= 1 || h.key !== svHandKey(pane)) { svHand = null; svHandCv = null; svHandPlane = null; return; }
+    if (h.s >= 1 || h.key !== svHandKey(pane)) {
+      svHand = null; svHandCv = null; svHandPlane = null;
+      if (h.late) requestRender('L');
+      return;
+    }
     const a = 1 - smoothstep(0, 1, h.s);
     svFadeOver(pane, svHandCv, a);
     svHandAlphas.push(a);
