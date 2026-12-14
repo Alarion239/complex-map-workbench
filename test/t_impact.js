@@ -328,7 +328,18 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   const VIEWS = AREAS.views.filter((id) => id !== 'formulas');
   const P = (f) => Object.assign({ suites: [] }, select([f]));
   const has = (p, s) => p.suites.includes(s) || suitesOfPlan(p).includes(s);
-  ok('maths: cx.js runs the core shards and the four sentinels, no views shard (99 runs)', JSON.stringify(P('src/cx.js').suites) === JSON.stringify(FOUR) && !P('src/cx.js').browser.some((id) => VIEWS.includes(id)) && suitesOfPlan(P('src/cx.js')).length === 99, [P('src/cx.js').suites, P('src/cx.js').browser, suitesOfPlan(P('src/cx.js')).length]);
+  // (the cost the maths rows were decided on, derived rather than counted, so that a suite joining a core shard moves both
+  // sides: the shards are the T2 core set and smoke, and the four sentinels add four runs, none already in a core shard)
+  const T2_CORE = [...AREAS.core, 'smoke'].sort();
+  const coreShards = (p) => JSON.stringify([...p.browser].sort()) === JSON.stringify(T2_CORE);
+  const fourOnTop = (p) => suitesOfPlan(p).length === suitesOfPlan(Object.assign({}, p, { suites: [] })).length + suitesOfPlan({ browser: [], suites: FOUR }).length;
+  const cxPlan = P('src/cx.js');
+  ok('maths: cx.js runs the core shards and smoke, no views shard', coreShards(cxPlan) && !cxPlan.browser.some((id) => VIEWS.includes(id)), cxPlan.browser);
+  ok('maths: cx.js names the four sentinels, none in a core shard: its runs are its shards\' and four more', JSON.stringify(cxPlan.suites) === JSON.stringify(FOUR) && fourOnTop(cxPlan), [cxPlan.suites, suitesOfPlan(cxPlan).length]);
+  // (each check fails on what it guards: a views shard among the shards; a named suite a core shard already runs)
+  const inCore = AREAS.core.flatMap((id) => suitesOf(id)).find((r) => !r.includes('#') && !FOUR.includes(r));
+  ok('control: a views shard among cx.js\'s shards fails the shards check', !coreShards(Object.assign({}, cxPlan, { browser: cxPlan.browser.concat('views-1') })));
+  ok('control: a named suite a core shard runs fails the runs check', !!inCore && !fourOnTop(Object.assign({}, cxPlan, { suites: FOUR.slice(1).concat(inCore) })), inCore);
   ok('maths: glsl.js the same four, nothing more', JSON.stringify(P('src/glsl.js').suites) === JSON.stringify(FOUR));
   ok('maths: inverse.js adds steps_glide_inverse', has(P('src/inverse.js'), 'steps_glide_inverse_cmd.js') && FOUR.every((s) => has(P('src/inverse.js'), s)));
   ok('maths: invops.js too', has(P('src/invops.js'), 'steps_glide_inverse_cmd.js'));
