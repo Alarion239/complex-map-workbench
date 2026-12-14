@@ -1778,6 +1778,11 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // and how many carried keys draw lazily
     warmLazy,
     get lazyOn() { return lazyOn.size; },
+    // (tests) the lazy variants dropped, each carried key drawing eagerly again until the next warmLazy
+    dropLazy: () => {
+      lazyOn.clear();
+      for (const e of [...progs.values()]) if (e.lz && e.lz.lazy) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
+    },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState,
