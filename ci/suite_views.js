@@ -94,6 +94,7 @@ const VIEWS = {
   'steps_glide_closed_cmd.js': steps(),
   'steps_ahead_cmd.js': steps(),
   'steps_pole_seed_cmd.js': steps(),
+  'steps_key_memo_cmd.js': steps(),
   'steps_stack_ahead_cmd.js': steps(),
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),

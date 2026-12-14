@@ -979,7 +979,7 @@
   // out by t = 1 (svPolesOn's weight, which an All-at-once span's key gives its own too), where the key meets plane b's
   // the key of the glide's frame at t in (0, 1) to plane b (svSheetKey(b) at rest); given: the glide's poles at t
   // to key with (svKeyShort's), in place of those its tracks or a seed step find
-  function svSheetKeyAt(b, t, src = 0, given = null) {
+  function svSheetKeyRun(b, t, src = 0, given = null) {
     const k = src ? svSrcKey(svSheetKey(b, src), b) : svSheetKey(b);
     if (!(t > 0 && t < 1)) return k;
     const acc = svKeyAcc(b, src, k.win);
