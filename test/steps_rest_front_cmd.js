@@ -12,7 +12,8 @@
 //   over twice SM_SLICE (10 ms), in the job of this leg, which runs unheld (its longest slice, a single sample that
 //   load and garbage collection move, is reported beside the base jobs': the partial mesh's and the ring's, read in the
 //   swap's leg); park to swap (toPlane's return to its publication) reported; its transient peak (the mesher's bytes at
-//   publication) at most PEAK_RATIO times the ring's in the same run;
+//   publication) at most PEAK_RATIO times the ring's in the same run and at most PEAK_CAP; no slice of it or of the
+//   base jobs over SLICE_CEIL;
 // - once: plane 0 and back to plane 2 (the same parked state) reuses the deeper mesh and makes no other;
 // - the swap: with the deeper job held (DEEP_HOLD: SphereMesh.create wrapped in the page, its step not run while held),
 //   the frame with the first mesh, then the frame once the deeper one has published: every pixel that changes lies in the
@@ -28,7 +29,8 @@
 //   end 'gpu'), the partial mesh stays drawn and on the GPU, three settled frames upload none, and plane 0 and back to
 //   plane 2 makes no other deeper job;
 // - the phone (390 x 844, dpr 3): the deeper mesh publishes, its published bytes within SM_CPU_BYTES (32 MB) and its
-//   transient peak at most PEAK_RATIO times the ring's.
+//   transient peak at most PEAK_RATIO times the ring's and at most PEAK_CAP; no slice of it or of the ring's job over
+//   SLICE_CEIL.
 // The page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints { pass, fails, info }.
@@ -39,6 +41,8 @@ const { DRAWN, openSteps, toPlane, lpx } = eval(fs.readFileSync(path.join(DIR, '
 const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the box behind the arc's tip (w near -1)
 const FRONT_MIN = 0.98;            // the share of the box's points that show the front sheet
 const CPU_BYTES = 32 * 1024 * 1024;   // SM_CPU_BYTES
+const PEAK_CAP = 135e6;            // bytes: the deeper job's transient peak, at most, so the ratio cannot drift up with the ring
+const SLICE_CEIL = 50;             // ms (three frames): no slice longer, the deeper job's or the base jobs'
 const PEAK_RATIO = 2.5;            // the deeper job's transient peak against the ring's, at most (the mesher's arrays grow by doubling)
 const FIRST_SLACK = 1.25;          // the glide's first frame with the job held, against the control's (a share of it)
 const TRIALS = 3;                  // glides of each kind; a single first frame under load moves by 2x either way
@@ -163,6 +167,8 @@ await view(1200, 800, false, false);
   Object.assign(info.slices, { base: info.base.map((e) => [e.slot, e.maxSlice, e.over, e.slices]), baseMax });
   info.peak = { deep: deep && deep.peak, ring: ring && ring.peak, ratio: deep && ring ? +(deep.peak / ring.peak).toFixed(2) : null };
   ok(`the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.peak.ratio && info.peak.ratio <= PEAK_RATIO, info.peak);
+  ok(`the deeper job's transient peak is at most ${PEAK_CAP / 1e6} MB`, !!deep && deep.peak > 0 && deep.peak <= PEAK_CAP, info.peak);
+  ok(`no slice of the deeper jobs or the base jobs is over ${SLICE_CEIL} ms`, !!deep && Math.max(info.slices.deep || 0, deep.maxSlice || 0, baseMax) <= SLICE_CEIL, info.slices);
 }
 
 // ---- motion (desk): a glide cancels the deeper job before its first frame, and it never publishes after ----
@@ -259,5 +265,8 @@ await view(1200, 800, false, false);
   info.phone.peak = { deep: deep && deep.peak, ring: ring && ring.peak, ratio: deep && ring && ring.peak ? +(deep.peak / ring.peak).toFixed(2) : null };
   ok(`the phone: the deeper mesh publishes, its published bytes within SM_CPU_BYTES (${CPU_BYTES})`, meshed.ok && !!deep && deep.bytes > 0 && deep.bytes <= CPU_BYTES, info.phone);
   ok(`the phone: the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.phone.peak.ratio && info.phone.peak.ratio <= PEAK_RATIO, info.phone.peak);
+  ok(`the phone: the deeper job's transient peak is at most ${PEAK_CAP / 1e6} MB`, !!deep && deep.peak > 0 && deep.peak <= PEAK_CAP, info.phone.peak);
+  info.phone.slices = { deep: deep && deep.maxSlice, ring: ring && ring.maxSlice };
+  ok(`the phone: no slice of the deeper job or the ring's is over ${SLICE_CEIL} ms`, !!deep && !!ring && Math.max(deep.maxSlice || 0, ring.maxSlice || 0) <= SLICE_CEIL, info.phone.slices);
 }
 return { pass: fails.length === 0, fails, info };
