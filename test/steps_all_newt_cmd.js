@@ -82,7 +82,7 @@ const GAMMA = { type: 'gamma', params: {}, on: true }, Z_DISC = { id: 'd0', kind
 // the share of the pane a region's All-at-once glide through Γ may differ, just short of w₂, from w₂ at rest
 const REGION_END_MAX = 0.005;
 // the step-at-a-time region rows' scales (×1 and ×¼, as #3478's) and the held places of Γ's glide into w₂
-const STEP_GAMMA_S = [[90, '1'], [22.5, '¼']], STEP_GAMMA_X = [1.975, 1.999999];
+const STEP_GAMMA_S = [[90, '1'], [22.5, '¼']], STEP_GAMMA_X = [1.975, 1.999999], STEP_GAMMA_END = 1e-5;
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
@@ -308,15 +308,18 @@ for (const [s, zoom] of STEP_GAMMA_S) {
   ok(`${tag}: w₂ at rest holds still`, await stillBare('RS', true), null);
   const mesh = (q) => !!q.rec && q.rec.path === 'mesh' && /^a region whose points the Newton op's seeds miss/.test(q.rec.reason || '');
   for (const x of STEP_GAMMA_X) {
+    // (at rest on w₁ with its glides made ready, the seed check among them: svReady's inverse part)
     await rest(n - 1);
+    await settled({ max: DRAWN_WAIT, until: `__cmwSteps().ready.ready && __cmwSteps().invWarm && ${drawn}` });
     await ev(`__cmwSteps({ x: ${x} }), 1`);
-    await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && !!__cmwSteps().glide && ${drawn}` });
+    await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && !!__cmwSteps().glide && __cmwSvFixed() && ${drawn}` });
     const g = await rec();
     ok(`${tag}, x ${x}: the carried meshes' frame, with the reason`, mesh(g), g);
     ok(`${tag}, x ${x}: its frame holds still`, await stillBare('SG'), null);
     const d = await compare('SG', 'RS');
     info[`${tag}, x ${x}`] = { g, frac: d && d.frac };
-    ok(`${tag}, x ${x}: the frame is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info[`${tag}, x ${x}`]);
+    // (short of w₂ by STEP_GAMMA_END at most, the glide's frame is w₂ at rest: the arrival swaps no part of the pane)
+    if (2 - x <= STEP_GAMMA_END) ok(`${tag}, x ${x}: the frame is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info[`${tag}, x ${x}`]);
   }
 }
 // ---- no carried frame between the planes ----

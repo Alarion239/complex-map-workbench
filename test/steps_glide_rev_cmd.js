@@ -43,7 +43,9 @@
 //   swap); the table's S holds the disc's box grown by at least a pixel's preimage spread (√(2/s) + 4/s), not a share of
 //   the disc, so its rim keeps its coverage, and the glide is REV's;
 // - z + 3 then Γ, with the disc, Inside regions: Γ is the second step, whose input plane is not z, where the regions'
-//   box is: its glide keeps Newton's method, and no table is asked for;
+//   box is: its glide keeps Newton's method (its seeds find the disc's points: the seed check, #3478), and no table is
+//   asked for; pressed before that check is done (the warm-up at rest off), its glide is the carried meshes', and stays
+//   so to its end once the check ends mid-glide (__cmwSteps({ seedRun })); pressed again after, Newton's method;
 // - Γ with the disc of radius 0.9, Inside regions, on a page of its own: the first glide after the page's load (its
 //   table in use) and the first after a zoom in 10 times about 0.5i (pressed as the view changes: the press waits for
 //   the view's table) each draw at least two frames strictly between the planes, none taking more than FIRST_FRAME_MS
@@ -520,6 +522,33 @@ const IDLE = '(() => { const p = __cmwSteps().paths, q = __cmwRenderQueued(); re
   await park(1);
   const t = info.secondTable = await ev('__cmwGlideRev()');
   ok('z + 3 then Γ: no table is asked for, warmed or in use', !t.cur && !t.warm && !t.busy && !t.failed.length, t);
+}
+// ---- z + 3 then Γ, pressed before its seed check is done: the carried meshes through the whole glide (#3478) ----
+{
+  const ns = 'grevP' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } });
+  await ready();
+  // (the warm-up at rest off: no job makes the glide ready, its seed check among them)
+  await ev(`__cmwSteps({ bare: true, scope: 'in', warmInv: false }), 1`);
+  await ev(`__cmwSteps({ park: 1 }), 1`);
+  await settled({ max: 120000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && ${DRAWN}` });
+  // (the frame at thread place x, held, by whichever path, and its record)
+  const held = async (x) => {
+    await ev(`__cmwSteps({ x: ${x} }), 1`);
+    await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(1 + g.u - ${x}) < 1e-9; })() && ${DRAWN}` });
+    return ev('(() => { const g = __cmwSteps().glide; return g ? { b: g.b, u: g.u, path: g.path, reason: g.reason, ops: g.ops } : null; })()');
+  };
+  const wait = (g) => !!g && g.b === 2 && g.path === 'mesh' && /^a region whose points the Newton op's seeds are not yet checked/.test(g.reason || '');
+  const a = info['pressed early x 1.5'] = await held(1.5);
+  ok('z + 3 then Γ, pressed before its seed check is done, at u = 0.5: the carried meshes, with the reason', wait(a), a);
+  // (the check run to its end while the glide is held: its answer, Newton's method, waits for the thread to rest)
+  await ev(`__cmwSteps({ seedRun: 2 }), 1`);
+  const b = info['pressed early x 1.9'] = await held(1.9);
+  ok('z + 3 then Γ, the same glide at u = 0.9 after its check ended: still the carried meshes (no change of path inside one glide)', wait(b), b);
+  await ev(`__cmwSteps({ warmInv: true }), 1`);
+  await park(1);
+  const c = info['pressed after x 1.5'] = await at(1.5);
+  ok('z + 3 then Γ, pressed again once its check is done: Newton\'s method (a NEWT op)', !!c && c.b === 2 && c.path === 'inverse' && (c.ops || []).includes('NEWT'), c);
 }
 // ---- the first glide after the page's load and after a zoom in 10 times: frames between the planes, none held long ----
 {

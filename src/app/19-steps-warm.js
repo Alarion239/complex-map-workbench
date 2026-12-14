@@ -276,7 +276,7 @@
   // unit not done (svInvCount). With G, the glides through G and the planes they land on, and the regions' mask, which
   // every glide's frames draw on the way to the colour plane
   let svInvStates = null, svInvStatesKey = null, svInvLate = [];
-  const svInvListKey = () => `${svInvKey()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
+  const svInvListKey = () => `${svInvKey()}|${glideSeedGen()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
   function svInvList(G = null) {
     const key = svInvListKey();
     if (!svInvStates || svInvStatesKey !== key) {
@@ -296,13 +296,15 @@
     return (G ? svInvStates.filter((x) => G.includes(x.b) || x.st === SV_INV_MASK) : svInvStates).map((x) => x.st);
   }
   // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
-  // each plane they land on that is still late (svInvLate)
+  // each plane they land on that is still late (svInvLate) and for each of their steps whose seed check is not done
+  // (glideSeedLeft)
   // M: the glide a press from rest starts: when it lands on a plane that draws the regions' mask (svMaskLanding), and that
   // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
   // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
   // with nothing counted inside it, which the Play gate's ring shows as unknown (svGateFill) once it is all that is left
   function svInvCount(G, M = null) {
-    const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
+    const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length
+      + glideSeedLeft(svInvGlides().map((g) => g.b).filter((b) => !G || G.includes(b)));
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     return late || mask ? { done: inv.done, total: inv.total + late + (landing ? mask : 0), mask } : inv;
@@ -406,6 +408,8 @@
         svInvWarmNext();
         return;
       }
+      // (step b's seed check first, a t an idle slot (glideSeedStep): its answer picks the frame's paths)
+      if (!job.scope && glideSeedStep(job.b) === 'pending') { svInvWarmNext(); return; }
       const f = glideRevWarmJob(() => svInvFrame(job.b, job.u, globe, job.scope)), h = f && f.h;
       let next = 0;
       if (!f) {
