@@ -54,7 +54,7 @@ ok('no twin link began before the gauge was first full (no full warm before read
 info.firstStart = firstStart || null;
 ok('a twin link began, and the samples saw it', !!firstStart && (s.starts || []).length > 0, { samples: lw.length, starts: (s.starts || []).length });
 ok('when the first twin link was seen, the gauge was full, the carried colour\'s warm draw and the colour plots\' were made, and no half pipeline was cold', !!firstStart && firstStart[1] === true && firstStart[2] === true && firstStart[3] === true && firstStart[4] === 0, firstStart);
-ok('every twin link began with nothing ahead of it: no queue job or fence, no program svReady counts linking, no warm draw or probe frame to make, no motion or input, the gauge full', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.warm && !q.probe && !q.busy && q.ready === true), s.starts);
+ok('every twin link began with nothing ahead of it: no queue job or fence, no program linking (one svReady counts, or any other), no warm draw or probe frame to make, no motion or input, the gauge full', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.pending && !q.warm && !q.probe && !q.busy && q.ready === true), s.starts);
 ok('the full twins of the lean programs were noted', s.twins.wanted > 0, s.twins);
 ok(`every full twin linked and was handed to the warm-up within ${TWIN_MS / 1000} s of the gauge's being full`, s.twins.wanted > 0 && s.twins.handed === s.twins.wanted, s.twins);
 const afterFirst = firstStart ? lw.slice(lw.indexOf(firstStart)) : [];
@@ -90,4 +90,18 @@ info.press = { beforeReady: stGate.ready === false, samples: lp.length, firstRea
 ok('the press came before the gauge was full', stGate.ready === false && fr > 0, info.press);
 ok('no twin link began before the gauge was full, with the press waiting for it', fr > 0 && lp.slice(0, fr).every((x) => x[0] === 0), info.press);
 ok('no twin link began while the thread was between planes (the glide frozen at x 0.5)', mv.length > 0 && lp.slice(mv[0], mv[mv.length - 1] + 1).every((x) => x[0] === lp[mv[0]][0]), info.press);
+// a link that never lands (GLR.pendingLinks stubbed to 1): the full warm holds back for what the gauge does not count at most CAP_MS (the
+// app's SV_FULL_WARM_WAIT_MS), then links the twins. The program svReady counts have all linked, as the gauge is full
+const CAP_MS = 30000;
+await go(`http://localhost:${PORT}/test.html?glprof&ns=lws${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
+await ev(`Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); ${WATCH}`);
+await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
+const tR = Date.now();
+await settled({ max: 4 * CAP_MS, until: 'GLR.leanStats().starts.length > 0' });
+const tStart = Date.now() - tR, ls = (await ev(READ)) || [];
+info.stuck = { ms: tStart, samples: ls.length, snap: (await ev('GLR.leanStats().starts[0]')) };
+ok('with a link that never lands, no twin link began for most of the wait (CAP_MS less 5 s)', tStart >= CAP_MS - 5000, info.stuck);
+ok('and it began once the wait was over, not later than CAP_MS and 15 s', tStart <= CAP_MS + 15000, info.stuck);
+ok('what held it back at the start was the link and nothing else (the snapshot: pending, no job, no svReady program linking, the gauge full)', !!info.stuck.snap && info.stuck.snap.pending === true && !info.stuck.snap.jobs && !info.stuck.snap.linking && info.stuck.snap.ready === true, info.stuck.snap);
 return { pass: fails.length === 0, fails, info };

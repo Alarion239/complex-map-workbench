@@ -2,8 +2,8 @@
   // IX_LEAN (02-glsl-inverse.js) compiles out what a draw never reaches when its plan's range kinds are none or clip and its shape is a
   // formula (uShape.x 7): the box range kind (rk == 2) and ixKindLevel's other shape kinds. A program is built lean when the draw it is
   // asked for admits it (leanRefusal reads what the draw is about to set: the range kinds of the plan's prep, the kind of the shape's
-  // record, never a guess), and a draw that does not admit it takes the full program, whose preprocessed text has no IX_LEAN in it and is
-  // the program before the variant existed.
+  // record, never a guess), and a draw that does not admit it takes the full program, whose preprocessed text holds no IX_LEAN and so computes
+  // every range kind and every shape kind's level.
   const LEAN_DEF = '#define IX_LEAN 1\n';
   // the switch back to full: false, and every draw takes the full variant (no lean program is asked for, none noted, no twin to link)
   const LEAN_VARIANT = true;
@@ -17,11 +17,13 @@
     const rs = st.prep && st.prep.rspec;
     return rs && rs.some((sp) => sp && sp.kind !== 'clip') ? 'rk' : null;
   }
-  // the draws made, by the variant they asked for and, for the full one, why the draw did not admit the lean one (tests: GLR.leanStats)
   // (a test's setLeanFull(true): every carried draw asks for its full program, as a plan that leaves the predicate does)
   let leanForceFull = false;
-  // (starts: what the app said of its queue (warmFullVariants' argument) each time a twin's link began, the last 50)
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the draws made, by the variant they asked for and, for the full one, why the draw did not admit the lean one (GLR.leanStats); starts: what
+  // the app said of its queue (warmFullVariants' argument) each time a twin's link began, the last 50
   const leanTally = { lean: 0, full: 0, refused: { none: 0, kind: 0, rk: 0, forced: 0 }, starts: [] };
+  // TEST-HOOK
   // the lean twin of a carried program's extra, made once per extra so that its key is stable
   const leanOf = new WeakMap();
   const leanTwin = (extra) => {
@@ -41,6 +43,7 @@
     leanNote(st, B, globe, extra);
     return leanTwin(extra);
   }
+  // TEST-HOOK (dropped from the published page by build.py)
   // a draw made with extra (drawInverse's) counted by the variant it asked for, and the reason for the full one (carried draws only)
   function leanDrawn(st, rec, extra) {
     if (!leanKind(extra)) return;
@@ -48,6 +51,7 @@
     leanTally.full++;
     leanTally.refused[!LEAN_VARIANT || st.full || leanForceFull ? 'forced' : leanRefusal(st, rec) || 'forced']++;
   }
+  // TEST-HOOK
   // ---- the full twins of the lean programs, linked last ----
   // A lean program stands in for its full twin only for the draws that admit it; a draw that does not (a box range kind, another shape) finds the
   // full program missing and shows the stand-in until it has linked. leanNote records each lean ask, and warmFullVariants (the app calls it once its
@@ -75,14 +79,18 @@
     }
     if (next && !linking) {
       invProgram(next.B, next.globe, true, next.extra, next.inv, true);
+      // TEST-HOOK (dropped from the published page by build.py)
       leanTally.starts.push(queue || null);
       if (leanTally.starts.length > 50) leanTally.starts.shift();
+      // TEST-HOOK
     }
     return left;
   }
-  // the counts of leanTally and the full twins' progress (tests)
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the counts of leanTally and the full twins' progress
   function leanStatsOf() {
     const tw = { wanted: leanWant.size, linked: 0, handed: 0 };
     for (const w of leanWant.values()) { const e = progs.get(w.id); if (e && e.state === 'ready') tw.linked++; if (w.handed) tw.handed++; }
     return Object.assign(JSON.parse(JSON.stringify(leanTally)), { twins: tw });
   }
+  // TEST-HOOK

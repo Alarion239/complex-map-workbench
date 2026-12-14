@@ -902,7 +902,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (st.carry: {s, T, style, sectors, grid, plane, ink, dark}: the carried colour's variant, on the plane and the
     // globe; st.offView: a draw no pane shows (a warm-up's), which asks for its program as invProgram's offView does)
     const args = invArgs(st, rec), { globe, extra } = args, look = st.look || {};
+    // TEST-HOOK (dropped from the published page by build.py)
     leanDrawn(st, rec, extra);
+    // TEST-HOOK
     let B = args.B;
     let pr = /** @type {any} */ (invProgram(B, globe, true, extra, st.inv, !!st.offView));
     // A program that is still compiling, or ready but never drawn (cold: its first draw builds the Metal pipeline, a
