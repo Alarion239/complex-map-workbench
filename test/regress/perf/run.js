@@ -18,6 +18,7 @@ const path = require('path');
 const { launch, sleep } = require('./cdp');
 const { SCENES, sceneState, wState, MESH_SHAPES, mobiusHalfplanePole } = require('./scenes');
 const SV = require('../../../ci/steps_scenes');
+const { isSoftwareGL } = require('../../lib/software_gl');
 // (the runner's parts: options.js, its options; ctx.js, its state as its modules read it; report.js, the statistics and
 // the results; page.js, the page and the inputs measured; meta.js, the run's meta; units_pointer.js and units_phone.js,
 // two families of units)
@@ -582,10 +583,11 @@ function svAttrFrames(drawn, prev, snaps) {
   });
   return out;
 }
-// whether a software renderer (SwiftShader, llvmpipe and lavapipe, WARP) draws the page: the steps view's GPU units are skipped
-// there, said in the details, unless CMW_SV_SOFT=1
+// whether a software renderer (test/lib/software_gl.js: SwiftShader, llvmpipe and lavapipe, WARP, ...) draws the page, by its
+// renderer and vendor: the steps view's GPU units are skipped there, said in the details, unless CMW_SV_SOFT=1
 async function svSoftGL() {
-  return /swiftshader|llvmpipe|software|basic render|warp/i.test(String(await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()`)));
+  const [renderer, vendor] = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? [g.getParameter(e.UNMASKED_RENDERER_WEBGL), g.getParameter(e.UNMASKED_VENDOR_WEBGL)] : ['', '']; })()`) || ['', ''];
+  return isSoftwareGL(String(renderer), String(vendor));
 }
 async function svInteractUnit(scene) {
   const soft = await svSoftGL();
@@ -697,7 +699,8 @@ async function svInteractUnit(scene) {
 // no frames fails the unit. The reference lacks the view (no __cmwSteps): the unit is NEW there (refCannot). o: {id: the
 // unit's id and its rows' prefix (default sv.glide.<scene>), surf: the steps view's surface ('plane' | 'sphere' | 'land'),
 // scope ('all': Everywhere | 'in': Inside regions), planes: [a, b] the glide's two planes (default [0, 1]), info: its rows
-// are info, state: the saved page to open instead of the default one}. On a build whose Landscape changes plane at once, with no frames between (surf 'land'), the unit fails, so a
+// are info, state: the saved page to open instead of the default one, setup: a page expression evaluated once the view
+// is on plane a, before the glides}. On a build whose Landscape changes plane at once, with no frames between (surf 'land'), the unit fails, so a
 // reference without the Landscape's glide makes it NEW (refCannot)
 const SV_GLIDE_JANK_MS = 25;
 // A glide unit with o.ready waits for its chain to be prepared (__cmwSteps().ready: the Play gate holds a glide until it
@@ -756,6 +759,7 @@ async function svGlideUnit(scene, o = {}) {
         if (OPENED) OPENED.push(Object.assign({ exc: [], settled: true }, await sceneHealth()));
         dprOk.push(Math.abs((await B.ev('devicePixelRatio')) - dpr) < 1e-9);
         await B.ev(`__cmwSteps({ scope: '${scope}', surf: '${surf}', go: ${pa}, now: true }), 1`);
+        if (o.setup) await B.ev(o.setup);
         // (o.ready: the chain prepared first, its wait an info row: the Play gate holds a glide until the chain's jobs are
         // done, and a chain whose carried meshes are built on the CPU can take longer than a settle to prepare. A build
         // without the gate has no ready state and waits for nothing)
@@ -1404,6 +1408,7 @@ unit('sv.glide.cut_globe', 'the steps view on the globe (Surface: Sphere, on a G
 // SV_GLIDE_SHEETS_MAX combos, by the inverse pass (#2391))
 const SV_LOG_STATE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, shapes: [], steps: [{ type: 'log', params: { cut: 180, k: 0 }, on: true }] };
 unit('sv.glide.globe_sheets', 'the steps view on the globe (Surface: Sphere, on a GPU), the logarithm alone: a warm glide there and back between z and w₁, Everywhere, every sheet\'s copy drawn (#2391); info rows', () => svGlideUnit('log', { id: 'sv.glide.globe_sheets', surf: 'sphere', state: SV_LOG_STATE, info: true, ready: true }));
+unit('sv.glide.globe_sheets_holes', 'the steps view on the globe (Surface: Sphere, on a GPU), the same glide with the copies shaded only under the principal sheet\'s holes (the hole mask, GLR.globeHoles, #3501): against sv.glide.globe_sheets, the mask\'s gain; info rows', () => svGlideUnit('log', { id: 'sv.glide.globe_sheets_holes', surf: 'sphere', state: SV_LOG_STATE, info: true, ready: true, setup: 'GLR.globeHoles = true, 1' }));
 unit('sv.cut_drag', 'the steps view (on a GPU), √z (cut 180°) then z + 2: the cut\'s handle dragged 40 x 30 px and back on w₁ and on w₂, where the cut is carried (#1159): frame p95, latency, fps and the settle\'s jank per plane (info)', svCutDragUnit);
 unit('sv.glide.jouk', 'the steps view (on a GPU), the Joukowski airfoil: a warm glide there and back between z and w₁, Everywhere on the plane, at dpr 1 and 2, its homotopy inverted by Newton seeded from the step\'s own ops (#870); info rows only (its cost is measured, the look decides)', () => svGlideUnit('jouk', { info: true }));
 // (z³ then cos about 0: z³'s three sheets tie over every w, so the carried meshes resolve the ties per pixel, two draws a
