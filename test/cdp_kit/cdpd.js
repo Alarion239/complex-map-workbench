@@ -251,6 +251,8 @@ H.nav = async (url) => {
 // o.until (polled without animation frames, so on a hidden page too): the wait for one condition to come true. o.poll:
 // the ms between two looks (default 50), finer for a wait read as a time. o.faces: also until the page's font faces have landed
 // (the layout is flushed first, since a face is requested when its text is first laid out, and document.fonts says it is loaded).
+// (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
+// such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
 const LOAD_GRACE_MS = 5000;
 H.LOAD_GRACE_MS = LOAD_GRACE_MS;   // (for a suite that holds a request back past it)
 const HUNG = new Map();   // (what the settled calls of the running command file went on with the document still loading: its kitHung)
@@ -261,7 +263,8 @@ H.settled = async (o = {}) => {
   const max = o.max || 8000, until = conds.length ? `() => (${conds.map((c) => `(${c})`).join(' && ')})` : 'null', poll = o.poll || 50;
   const r = await H.ev(`await (async (until, max, panes, only, grace) => {
     const t0 = performance.now(), frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up: what it waits on (the scripts and sheets with no resource entry yet)
+    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up: what it waits on (the scripts and sheets with no resource entry
+    // yet; Resource Timing keeps 250 entries, so on a page past that an answered request can be named here: the message's text only, not the wait's decision)
     const hungLoad = () => {
       const n = performance.getEntriesByType('navigation')[0];
       if (!n || !(n.domContentLoadedEventEnd > 0) || typeof window.__cmwPaneStatus !== 'function') return null;

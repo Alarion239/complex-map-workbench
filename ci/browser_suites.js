@@ -16,6 +16,8 @@
 //             check's detail can show it, a `measured` predicate that holds only for that cause: printed, not gated
 //             here (the GPU machines run the suites at full speed)
 //   KNOWN     per suite, failures that are understood and open, each with its reason: printed, not gated
+//   HUNG_EXPECTED  per suite, why its run holds a request on purpose, so that a wait sees the document still loading (H.settled's
+//             hung, the result's kitHung): ci/browser.js lists those in one collapsed line, and every other suite's under its own heading
 //   PAGES     how the extra pages are made
 const fs = require('fs');
 const path = require('path');
@@ -196,6 +198,11 @@ const SOFTWARE = {
 const KNOWN = {
 };
 
+const HUNG_EXPECTED = {
+  'kit_settled_cmd.js': 'its rows hold the CDN and the Google Fonts sheet (H.holdCdn, H.holdSheet) to see settled go on the page\'s own state',
+  'kit_load_wait_cmd.js': 'its rows hold the Google Fonts sheet (H.holdSheet) to see load wait for a slow page',
+};
+
 // an old version's page, from the build of its commit (ci/reference.js: a git worktree under .ci/; needs the history)
 const old = (commit) => (dist, name) => {
   const { buildReference } = require('./reference');
@@ -243,4 +250,4 @@ const PAGES = {
 // made for every run
 const ALWAYS = ['gl-helpers.html', 'blank.html', 'favicon.ico'];
 
-module.exports = { EXCLUDED, SUITES, TIMING, SOFTWARE, KNOWN, PAGES, ALWAYS };
+module.exports = { EXCLUDED, SUITES, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS };
