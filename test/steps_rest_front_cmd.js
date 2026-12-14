@@ -223,13 +223,14 @@ await view(1200, 800, false, false);
   const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
   // (the jobs left: one plane 1's draw asked for, unfinished when the jump back to plane 2 came, is kept, wanted by no
   // slot; none may be of the shown plane's whole plane: a job key is its content key and the view's, so a job of the
-  // content of the drawn __svAll mesh (its key's content, less the deeper mesh's '*') starts with that content)
+  // content of the drawn __svAll mesh (its key's content, less the deeper mesh's '*') starts with that content; with
+  // no such mesh drawn, the row fails)
   const kept = await ev(`(() => { const q = __cmwSphere(), e = q.entries.find((x) => x.slot.startsWith('__svAll|')), k = e ? e.key : '', i = k.lastIndexOf('*|'), ck = i >= 0 ? k.slice(0, i) : k.slice(0, k.lastIndexOf('|'));
-    return q.jobs.map((j) => [j.slot, !!ck && (j.key.startsWith(ck + '|') || j.key.startsWith(ck + '*|')), j.slices]); })()`);
+    return { ck, jobs: q.jobs.map((j) => [j.slot, !!ck && (j.key.startsWith(ck + '|') || j.key.startsWith(ck + '*|')), j.slices]) }; })()`);
   info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control, kept };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
-  ok('no SphereMesh job of the shown plane\'s content is left once its deeper mesh is drawn (another plane\'s kept job aside)', !kept.some(([, shown]) => shown), info.motion);
+  ok('no SphereMesh job of the shown plane\'s content is left once its deeper mesh is drawn (another plane\'s kept job aside)', meshed.ok && !!kept.ck && !kept.jobs.some(([, shown]) => shown), info.motion);
   ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
 }
 
