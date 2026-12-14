@@ -197,6 +197,7 @@
       again = true;
     } else spinT = null;
     if (tweens.length) { stepTweens(ts); again = true; }
+    svKeyOpen();
     if (svFrame(ts)) again = true;
     if (trans.glide && stepPeek(ts)) again = true;
     // overlays and marker rulers once per frame, after whichever planes were redrawn
