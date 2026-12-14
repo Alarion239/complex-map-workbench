@@ -57,6 +57,14 @@ const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
+// what the page reads when that wait runs out, none of it changing the page: the idle job's state without starting it (busy: running,
+// mesh: its meshes still to make, left: whether it has work left), the ready gauge, whether the view moves or animates, the programs still
+// linking, the frame's status and the left pane's, each read on its own so one that fails does not hide the others
+const IDLE_READ = `(() => {
+  const at = (f) => { try { return f(); } catch (e) { return 'unreadable: ' + String(e).slice(0, 60); } };
+  const s = at(() => __cmwSteps());
+  return JSON.stringify({ idle: at(() => __cmwSvIdle()), ready: s && s.ready, moving: s && s.moving, anim: s && !!s.anim, pendingLinks: at(() => GLR.pendingLinks), frame: at(() => GLR.frameStatus()), pane: at(() => __cmwPaneStatus('L')) }).slice(0, 1500);
+})()`;
 // a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
 const ABOUT = 'ci/glide_ratchet.js: per WebGL renderer, per glide scene, the work of a steps-view glide frame at a fixed clock (frames, draws, vertices, megapixels, full-screen draws, uniform calls, getParameter reads that go to the GPU process, getError and checkFramebufferStatus calls, and each GLR pass\'s calls and draws per frame); it only goes down';
@@ -242,8 +250,16 @@ async function measure(o) {
         // start it: what it makes ahead for the glides near the thread (the preimage grids, ring sizes and meshes, which
         // the ready gauge does not wait for) is made before the warm glides, and what the warm glides left to it before
         // the measured ones, not inside them on a machine that gave it less time; a job that has not ended after IDLE_MS
-        // fails the scene)
-        const idleEnded = (when) => B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250).catch(() => { throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when}`); });
+        // fails the scene, its error saying which scene, how long the wait took and what the page read last, IDLE_READ)
+        const idleEnded = async (when) => {
+          const t0 = Date.now();
+          try {
+            await B.until('(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()', IDLE_MS, 250);
+          } catch (e) {
+            const read = await B.ev(IDLE_READ).catch((x) => 'unreadable: ' + String(x).slice(0, 80));
+            throw new Error(`the steps view's idle job did not end in ${IDLE_MS} ms ${when} (scene ${key}, waited ${Date.now() - t0} ms; the page read last: ${read})`);
+          }
+        };
         await idleEnded('before the warm glides');
         const glide = async (to) => { await go(to); await B.until(`!(${P.MOVING})`, 120000, 16); await P.settle(B, 10000); };
         await glide('last'); await glide(0);
