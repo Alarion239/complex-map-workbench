@@ -12,7 +12,9 @@
 //   draws with the lazy programs.
 // Then, at rest on z (the last page, scope 'all'):
 // - the lazy variants dropped (GLR.dropLazy) and made again by hand (GLR.warmLazy until it is done; control: a key draws
-//   lazily again): no inverse pass is drawn from before the warm until IDLE_REST_MS after it (GLR.inverseDraws);
+//   lazily again), once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn
+//   for QUIET_MS: no pane frame is drawn from before the warm until
+//   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too);
 // - dropped again, their links held (GLR.holdInverse, the lazy variants' ids) and started (GLR.warmLazy; control: a key
 //   waits for its link), plane w₁ pressed with the glide on a fixed clock (CLOCK_MS a frame) and the links released
 //   RELEASE_MS after the press, so they land while it moves (control: the glide has frames after the release): no frame of
@@ -26,6 +28,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const IDLE_MS = 30000;      // the longest the lazy upgrade may take once the view rests after ready
 const IDLE_REST_MS = 1500;  // how long the view is watched at rest after a warm, for a redraw
+const QUIET_MS = 1000;      // how long the view has drawn no frame before that warm (at most QUIET_WAIT_MS waited)
+const QUIET_WAIT_MS = 15000;
 const CLOCK_MS = 15;        // the in-flight glide's fixed clock: ms of glide time a frame
 const RELEASE_MS = 300;     // when the held lazy links are released, after the press
 const LAZY_ID = /carry(?:whole)?(?:cz)?L:/;   // a lazy variant's program id (07-inverse-api.js carryKey)
@@ -90,14 +94,26 @@ for (const scope of ['in', 'all']) {
 // ---- the upgrade redraws nothing (scope 'all', at rest on z) ----
 const rest = info.rest = await ev(`(async () => {
   GLR.dropLazy();
-  const d = GLR.inverseDraws;
-  let n = 0; while (GLR.warmLazy() > 0 && n++ < 200) await new Promise((r) => setTimeout(r, 50));
-  const on = GLR.lazyOn;
-  await new Promise((r) => setTimeout(r, ${IDLE_REST_MS}));
-  return { on, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving };
+  const begin = GLR.begin, c = { n: 0, t: performance.now() }, t0 = c.t, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  GLR.begin = function () {
+    c.n++; c.t = performance.now();
+    if (c.n <= 4) (c.s = c.s || []).push((new Error().stack || '').split('\\n').slice(2, 8).map((l) => l.trim().replace(/https?:[^ )]*\\//, '')).join(' < '));
+    return begin.apply(this, arguments);
+  };
+  try {
+    const calm = () => performance.now() - c.t >= ${QUIET_MS} && __cmwSteps().invWarm;
+    while (!calm() && performance.now() - t0 < ${QUIET_WAIT_MS}) await wait(100);
+    const quiet = calm(), d = GLR.inverseDraws;
+    c.n = 0; c.s = [];
+    let n = 0; while (GLR.warmLazy() > 0 && n++ < 200) await wait(50);
+    const on = GLR.lazyOn;
+    await wait(${IDLE_REST_MS});
+    return { on, quiet, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving, stacks: c.s };
+  } finally { GLR.begin = begin; }
 })()`);
-ok('control: the lazy variants made again by hand, a key draws lazily', rest.on > 0 && !rest.moving, rest);
-ok(`no inverse pass is drawn from before that warm until ${IDLE_REST_MS} ms after it`, rest.drawn === 0, rest);
+ok('control: the lazy variants made again by hand, after a quiet view, a key draws lazily',
+  rest.on > 0 && rest.quiet && !rest.moving, rest);
+ok(`no pane frame is drawn from before that warm until ${IDLE_REST_MS} ms after it`, rest.frames === 0 && rest.drawn === 0, rest);
 // ---- a glide pressed while the lazy links are in flight ----
 const fl = info.inflight = await ev(`(() => {
   GLR.dropLazy(); GLR.holdInverse(true, (id) => ${LAZY_ID}.test(id));
