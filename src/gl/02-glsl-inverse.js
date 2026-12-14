@@ -1096,7 +1096,23 @@ float invLeaf(Lf L, out bool cov) {
     }
   }
 #endif
-  if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
+  // (a copy drawn alone where its share is none, ixOwn 0, in the colour pass: its coverage, the shape's times ixOwn,
+  // is 0 whatever the shape answers, so the shape and its chain are not evaluated, s the out answer. Its key and its
+  // record (ixSheetKey, ixLast*) are the leaf's as before. The edge passes read the shape's level, the coarse draw's
+  // ixNearAll among them, and a REPT leaf (ixRepDel >= 0) the shape's distance to its edge for its unresolved mark, so
+  // those evaluate it)
+  bool noShare = false;
+#ifdef IX_SEC
+  noShare = uIxSecOp >= 0 && uIxSecAlone == 1 && ixOwn == 0.0;
+#ifdef IX_STAGED
+  noShare = noShare && uEdgeOnly == 0;
+#endif
+#ifdef IX_REPT
+  noShare = noShare && ixRepDel < 0.0;
+#endif
+#endif
+  if (noShare) { s = -1e38; n = vec2(0.0); }
+  else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
 #ifdef IX_STAGED
   // (|s| >= 1e37 is the in / out answer ixFromGrad gives at +-1e38: those stay as they are, only a finite level is grown)
   if (uShStage > 0 && s > -1e37 && s < 1e37) s += uStageGrow;
