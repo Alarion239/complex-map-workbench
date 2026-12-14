@@ -25,7 +25,7 @@ const { hold, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib',
 const STEPS = [{ type: 'joukowski', params: {}, on: true }, K.MOB, { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true }];
 const READS = 6, T = 0.25, SLICE_MS = 0.5;   // (a read that ran no slice adds under SLICE_MS to the search's time; a slice adds about 2)
 const MAKE_BY_U = 0.5, CLOCK_MS = 20, WAIT_MS = 120000, HELD = [0.25, 0.5, 0.75];
-const HOLD_NOISE = 2;   // (levels: a frame held twice differs by up to this much in a few pixels)
+const HOLD_NOISE = 2;   // (levels: a measured readback floor: a frame held twice jitters one or two levels from hold to hold in a few pixels, while a wrong key is a sheet swap far above it)
 // (a thread let go between planes is moving for good: back on plane i)
 const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: 60000, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
 const open = async (s) => {
@@ -76,7 +76,7 @@ for (const sc of [{ tag: 'x1/4', s: 22.5 }, { tag: 'x1', s: 90 }]) {
     const d = await compare(`mtrueu${u}`, `mfalseu${u}`), again = await compare(`mtrueu${u}`, `magainu${u}`);
     info[sc.tag]['u' + u] = { off: d && d.max, again: again && again.max };
     ok(`${sc.tag}: u ${u}, tracks whole: both frames are held and still`, state.true[i].held && state.false[i].held && state.true[i].still && state.false[i].still, [state.true[i].held, state.false[i].held, state.true[i].still, state.false[i].still]);
-    ok(`${sc.tag}: u ${u}, tracks whole: the left canvas with the memo off is as near the memo on as the memo on is to itself held again`, !!d && !!again && d.max <= Math.max(again.max, HOLD_NOISE) && d.frac === 0, [d, again]);
+    ok(`${sc.tag}: u ${u}, tracks whole: the left canvas with the memo off is as near the memo on as the memo on is to itself held again, or within HOLD_NOISE levels`, !!d && !!again && d.max <= Math.max(again.max, HOLD_NOISE) && d.frac === 0, [d, again]);
     ok(`${sc.tag}: u ${u}, tracks whole: the key's points, period and window are the same with the memo off and on`, state.true[i].key === state.false[i].key, [state.true[i].key, state.false[i].key]);
   }
 }
