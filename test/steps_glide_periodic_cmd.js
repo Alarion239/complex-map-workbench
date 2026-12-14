@@ -81,9 +81,10 @@ for (const [cy, exact] of [[0, true], [3, false]]) {
   const same = recs.every((g) => !!g && g.b === 2 && (exact ? g.path === 'inverse' : g.path === 'mesh' && g.reason === AT_REST));
   ok(`${at}: every frame of the glide ${exact ? 'the inverse pass\'s' : 'the carried meshes\', refused at rest'} (no grant changes within the glide)`, same, recs);
   // (the arrival: plane 2 at rest takes the same grant as the glide. Refused, plane 2 at rest is drawn carried and the
-  // carried glide's last frame fades into it over 24 frames or more (svHandOver), each of them about 4 s on lavapipe)
+  // carried glide's last frame fades into it over 25 frames (svHandOver), up to 1.6 s each on lavapipe about 3i: 40 s
+  // alone, so 120 s leaves a loaded shard three times that)
   need(await ev('(__cmwSteps({ park: 2 }), 1)'), 'the park at plane 2');
-  const rest = await settled({ max: exact ? 60000 : 240000, until: "(() => { const r = __cmwSteps().rest; return !__cmwSteps().moving && !!r && r.a === 2; })()" });
+  const rest = await settled({ max: exact ? 60000 : 120000, until: "(() => { const r = __cmwSteps().rest; return !__cmwSteps().moving && !!r && r.a === 2; })()" });
   const r = info[at + ', plane 2 at rest'] = await ev('__cmwSteps().rest');
   ok(`${at}: plane 2 at rest ${exact ? 'is' : 'is not'} the inverse pass's, as its glide`, rest.ok && !!r && r.a === 2 && (r.path === 'inverse') === exact, { rest, r });
   need(await ev('(__cmwSteps({ park: 0 }), 1)'), 'the park at plane 0');
