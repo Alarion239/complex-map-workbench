@@ -44,9 +44,9 @@
   // where the ring maps' pass cannot fit. Shape s's ring maps ring and its maps just before each such end, i / n -
   // GLIDE_END_DT, and their splits' scale: a pass of its own over the segments by a cut (Lines' bd.cut: the jump test's
   // segments under a map and their neighbours whose chords pass GLIDE_CUT_CSS css px, at most GLIDE_CUT_K a side, found
-  // on runs of GLIDE_CUT_STRIDE segments first), at most BEND_CAP / 2 a curve, a round a map: the end maps first, then
-  // every second ring map, those nearest an end first, a ring map's segments judged under it and the ring maps either
-  // side; null for any other glide)
+  // on runs of GLIDE_CUT_STRIDE segments first, and followed in u between them), at most BEND_CAP / 2 a curve, a round
+  // a map: an end's map, then every second ring map nearer that end than any other, nearest first, then the next end;
+  // null for any other glide)
   const GLIDE_END_DT = 0.005, GLIDE_CUT_CSS = 2, GLIDE_CUT_K = 16, GLIDE_CUT_STRIDE = 16;
   function svGlideEnds(s, j, ring) {
     const g = svBetween(j + 0.5, null), k = g.map.mode === 1 ? g.map.hi : 0, b = k ? built[k - 1] : null;
@@ -59,11 +59,12 @@
       ends.push(i / n * SV_RING_Q);
       Fs.push(cpuMap(m));
     }
+    // (each end's map, then the ring maps nearer it than any other end, nearest first; the next end's after)
     const qs = ring.map((F, q) => q).filter((q) => q % 2 === 0);
-    const far = (q) => Math.min(...ends.map((e) => Math.abs(q - e)));
-    qs.sort((x, y) => far(x) - far(y) || x - y);
-    const rounds = ends.map((e, i) => ({ i: ring.length + i, u: e / SV_RING_Q - GLIDE_END_DT }))
-      .concat(qs.map((q) => ({ i: q, u: svPreT(q) })));
+    const own = (q) => ends.reduce((b, e, i) => (Math.abs(q - e) < Math.abs(q - ends[b]) ? i : b), 0);
+    const rounds = ends.flatMap((e, i) => [{ i: ring.length + i, u: e / SV_RING_Q - GLIDE_END_DT }]
+      .concat(qs.filter((q) => own(q) === i).sort((x, y) => Math.abs(x - e) - Math.abs(y - e) || x - y)
+        .map((q) => ({ i: q, u: svPreT(q) }))));
     const P = svPlanes(), budget = BEND_CAP / 2;
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
     const at = (u) => cpuMap(svShapeMap(s, svBetween(j + u, null).map));
