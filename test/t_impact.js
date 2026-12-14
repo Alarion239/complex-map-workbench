@@ -321,6 +321,27 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   const orphans = ALL.filter((id) => !named.has(id) && !['smoke', 'newt-ab', 'newt-ab-2'].includes(id));
   ok('floor: every shard with suites is in an area (smoke and the NEWT A/B runs aside)', orphans.length === 0, orphans);
 }
+// the maths rows (#3577): the core shards and a few named suites, never a views shard; the inverse pass's and the series
+// reversion's files add their suites, and so do the app's glides by series reversion
+{
+  const FOUR = ['steps_glide_pow_flat_cmd.js', 'steps_glide_preimage_cmd.js', 'steps_glide_root_exp_cmd.js', 'steps_sphere_glide_cmd.js'];
+  const VIEWS = AREAS.views.filter((id) => id !== 'formulas');
+  const P = (f) => Object.assign({ suites: [] }, select([f]));
+  const has = (p, s) => p.suites.includes(s) || suitesOfPlan(p).includes(s);
+  ok('maths: cx.js runs the core shards and the four sentinels, no views shard (97 runs)', JSON.stringify(P('src/cx.js').suites) === JSON.stringify(FOUR) && !P('src/cx.js').browser.some((id) => VIEWS.includes(id)) && suitesOfPlan(P('src/cx.js')).length === 97, [P('src/cx.js').suites, P('src/cx.js').browser, suitesOfPlan(P('src/cx.js')).length]);
+  ok('maths: glsl.js the same four, nothing more', JSON.stringify(P('src/glsl.js').suites) === JSON.stringify(FOUR));
+  ok('maths: inverse.js adds steps_glide_inverse', has(P('src/inverse.js'), 'steps_glide_inverse_cmd.js') && FOUR.every((s) => has(P('src/inverse.js'), s)));
+  ok('maths: invops.js too', has(P('src/invops.js'), 'steps_glide_inverse_cmd.js'));
+  ok('maths: reversion.js adds steps_glide_rev', has(P('src/reversion.js'), 'steps_glide_rev_cmd.js') && !has(P('src/reversion.js'), 'steps_glide_inverse_cmd.js'));
+  ok('maths: glslrev.js and revworker.js too', has(P('src/glslrev.js'), 'steps_glide_rev_cmd.js') && has(P('src/revworker.js'), 'steps_glide_rev_cmd.js'));
+  ok('app: 03-glide-rev.js reaches steps_glide_rev', has(P('src/app/03-glide-rev.js'), 'steps_glide_rev_cmd.js'));
+  ok('app: 03-exact-images.js stays core only', P('src/app/03-exact-images.js').suites.length === 0);
+  // (a named suite a selected shard already runs is not named again)
+  const both = Object.assign({ suites: [] }, select(['src/reversion.js', 'test/steps_glide_rev_cmd.js']));
+  ok('a named suite that a selected shard runs is left to the shard', both.browser.includes('views-2') && !both.suites.includes('steps_glide_rev_cmd.js'), both.suites);
+  ok('a core row with named suites stays T2, its suites beside its shards', P('src/app/03-glide-rev.js').tier === 'T2' && P('src/cx.js').tier === 'T2');
+  ok('every named suite exists and runs in the browser jobs', MAP.flatMap(([, e]) => e.named || []).every((s) => require('fs').existsSync(require('path').join(__dirname, s)) && !require('../ci/browser_suites').EXCLUDED[s]));
+}
 // the tools: each has a row of its own, and only the published page's strippers, the build's helpers and the bundler force
 // the whole gate; a tool a unit test names runs the unit tests, one the glide ratchet runs adds the smoke shard
 {

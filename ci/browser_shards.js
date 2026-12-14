@@ -10,6 +10,7 @@
 //   node ci/browser_shards.js check                    every suite in exactly one shard, and with a view
 const fs = require('fs');
 const path = require('path');
+const { reEscape } = require('./lib');
 
 // (a suite's runs, SUITES[f].runs in ci/browser_suites.js, may go to different shards: 'file#label')
 const SHARDS = [
@@ -119,4 +120,6 @@ if (require.main === module) {
     console.log(JSON.stringify(SHARDS.filter((s) => (!only || only.includes(s.id)) && suitesOf(s.id).length).map((s) => s.id)));
   } else { console.error('usage: node ci/browser_shards.js matrix|list ID|check'); process.exit(2); }
 }
-module.exports = { SHARDS, suitesOf, check };
+// suite files (x_cmd.js) -> ci/browser.js's --only expression that runs exactly them, every run of each (x_cmd.js#label)
+const onlyOf = (files) => `^(?:${files.map(reEscape).join('|')})(?:#|$)`;
+module.exports = { SHARDS, suitesOf, check, onlyOf };
