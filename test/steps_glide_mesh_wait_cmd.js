@@ -70,12 +70,13 @@ const sameChrome = (a, b) => !!a && !!b && !!a.rx && ['rx', 'ry', 'scale', 'corn
 // (STANDIN_MS: the longest restOf waits for the colour stand-in to have a level; a slow machine's first level takes
 // seconds, #3412)
 const STANDIN_MS = 60000;
-// plane j at rest grabbed as 'rest', with its chrome, once the colour stand-in has a level (its nodes, or its job ended):
+// plane j at rest grabbed as 'rest', with its chrome, once the colour stand-in has a level (its nodes, or its job's end
+// 'done' or 'budget', which come only after its first level; not 'error', which leaves none):
 // wait, {ok, ms, standIn}, the wait, its ms and the stand-in then (__cmwStandIn)
 const restOf = async (j) => {
   await ev(`__cmwSteps({ go: ${j}, now: true }); 1`);
   const t0 = await ev('performance.now()');
-  const w = await settled({ only: true, max: STANDIN_MS, panes: false, until: "(() => { const s = __cmwStandIn(); return !!s && (s.nodes > 0 || !!s.end); })()" });
+  const w = await settled({ only: true, max: STANDIN_MS, panes: false, until: "(() => { const s = __cmwStandIn(); return !!s && (s.nodes > 0 || s.end === 'done' || s.end === 'budget'); })()" });
   const wait = { ok: !!w && w.ok, ms: Math.round(await ev('performance.now()') - t0), standIn: await ev('__cmwStandIn()') };
   await frames(2);
   const grabbed = await grab('rest');
