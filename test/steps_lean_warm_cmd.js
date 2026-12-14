@@ -14,10 +14,18 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const RDY = '__cmwSvFixed() && __cmwSteps().ready.ready && GLR.pendingLinks === 0';
 const TWIN_MS = 120000;
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+// (every link lands LINK_MS after its linkProgram, as a GPU's background link does, so a link in flight is there to be seen)
+const LINK_MS = 600;
+await installLateLinks(send, LINK_MS);
 await view(1200, 800, false, false);
 // the page's own start (the steps view's default example and shape), in a fresh profile
-await go(`http://localhost:${PORT}/test.html?ns=lw${Date.now()}&lang=en&view=steps`);
+await go(`http://localhost:${PORT}/test.html?glprof&ns=lw${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
+// (a sample every 25 ms from the page's start of what stands ahead of the twins and of the thread: [twin links begun, gauge full, the carried
+// colour's warm draw made, the colour plots' made, half pipelines cold, thread moving, programs linking]; read below)
+const WATCH = `window.__lw = []; window.__lwT = setInterval(() => { try { const w = __cmwSvWarm(), q = __cmwSteps(); __lw.push([GLR.leanStats().starts.length, q.ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold(), !!q.moving, GLR.pendingLinks]); } catch (e) { /* a page between states */ } }, 25); 1`;
+await ev(WATCH);
 // the gauge's first full moment, not after the twins
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
 const gauge = () => ev(`(() => { const r = __cmwSteps().ready; return { ready: r.ready, done: r.done, total: r.total, parts: Object.keys(r.parts || {}).sort().join() }; })()`);
@@ -38,9 +46,18 @@ for (;;) {
   await sleep(250);
 }
 info.twinsAfter = { ms: Date.now() - t0, stats: s, maxPending };
+const lw = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const firstStart = lw.find((x) => x[0] > 0), firstReady = lw.findIndex((x) => x[1]);
+ok('no twin link began before the gauge was first full (no full warm before ready)', firstReady >= 0 && lw.slice(0, firstReady).every((x) => x[0] === 0), { samples: lw.length, firstReady });
+info.firstStart = firstStart || null;
+ok('a twin link began, and the samples saw it', !!firstStart && (s.starts || []).length > 0, { samples: lw.length, starts: (s.starts || []).length });
+ok('when the first twin link was seen, the gauge was full, the carried colour\'s warm draw and the colour plots\' were made, and no half pipeline was cold', !!firstStart && firstStart[1] === true && firstStart[2] === true && firstStart[3] === true && firstStart[4] === 0, firstStart);
+ok('every twin link began with nothing ahead of it: no queue job or fence, no program svReady counts linking, no warm draw or probe frame to make, no motion or input, the gauge full', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.warm && !q.probe && !q.busy && q.ready === true), s.starts);
 ok('the full twins of the lean programs were noted', s.twins.wanted > 0, s.twins);
 ok(`every full twin linked and was handed to the warm-up within ${TWIN_MS / 1000} s of the gauge's being full`, s.twins.wanted > 0 && s.twins.handed === s.twins.wanted, s.twins);
-ok('at most one program was linking while the twins were (one link in flight)', maxPending <= 1, maxPending);
+const afterFirst = firstStart ? lw.slice(lw.indexOf(firstStart)) : [];
+ok('at most one program was linking from the first twin link on (one link in flight, with each link landing LINK_MS late)', afterFirst.length > 0 && afterFirst.every((x) => x[6] <= 1), { maxPending, samples: afterFirst.length, most: Math.max(0, ...afterFirst.map((x) => x[6])) });
+ok('a twin link was seen in flight (the rows above are not about links that land at once)', afterFirst.some((x) => x[6] === 1), { most: Math.max(0, ...afterFirst.map((x) => x[6])) });
 ok('the gauge stayed full, with the same parts and counts, while the twins linked', changed === null, changed);
 // the cold-program warm-up draws what was handed on: nothing is left waiting for its first draw
 await settled({ max: 180000, until: `GLR.pendingLinks === 0 && !GLR.inverseColdWaiting` });
@@ -56,4 +73,19 @@ info.forced = { before: before.full, after: after.full, g };
 ok('the frames drew the full programs', after.full > before.full && after.refused.forced > before.refused.forced, { before: before.refused, after: after.refused });
 ok('no program linked for them', g.links === 0 && g.progs === progs0, { progs0, g });
 ok('the glide\'s frame is the inverse pass\'s, not a stand-in', g.path === 'inverse', g);
+// a press before ready: a fresh page whose glide is asked for as soon as the renderer is up. The press waits for the gauge, and no twin link begins
+// before it, nor while the glide moves
+await go(`http://localhost:${PORT}/test.html?ns=lwp${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!__cmwSteps().ready` });
+await ev(WATCH);
+const stGate = await ev('({ ready: __cmwSteps().ready.ready })');
+await ev(`__cmwSteps({ x: 0.5 }); 1`);
+// (x 0.5 is a frozen glide frame: the thread stays between planes, moving)
+await settled({ max: 240000, until: `Math.abs(__cmwSvX() - 0.5) < 0.01 && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && !!__cmwSteps().glide` });
+const lp = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const mv = lp.map((x, i) => (x[5] ? i : -1)).filter((i) => i >= 0), fr = lp.findIndex((x) => x[1]);
+info.press = { beforeReady: stGate.ready === false, samples: lp.length, firstReady: fr, moving: mv.length };
+ok('the press came before the gauge was full', stGate.ready === false && fr > 0, info.press);
+ok('no twin link began before the gauge was full, with the press waiting for it', fr > 0 && lp.slice(0, fr).every((x) => x[0] === 0), info.press);
+ok('no twin link began while the thread was between planes (the glide frozen at x 0.5)', mv.length > 0 && lp.slice(mv[0], mv[mv.length - 1] + 1).every((x) => x[0] === lp[mv[0]][0]), info.press);
 return { pass: fails.length === 0, fails, info };
