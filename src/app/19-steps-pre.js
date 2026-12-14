@@ -36,6 +36,15 @@
   // (the grid's share of the layers, keyUniforms' own: clipWin alone, every point past it farther than r from its centre)
   const SV_PRE_OWN = { side: 1, r: 1e30 }, SV_PRE_BAND = 0.03;
   const svPreRes = new Set(), svPreSlow = new Set(), SV_PRE_AHEAD_MS = 200;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the boxes jobs svPreAhead ran, the last SV_PRE_JOBS: { q: the twentieth, ms: what the job took, slow: whether svPreAhead judged it against
+  // SV_PRE_AHEAD_MS, cut: whether it was marked slow, done: whether it made its boxes })
+  const svPreJobs = [], SV_PRE_JOBS = 60;
+  const svPreJobsAdd = (job, cut, done) => { svPreJobs.push({ q: +job.key.split('|')[2], ms: Math.round(job.ms), slow: !!job.slow, cut, done }); if (svPreJobs.length > SV_PRE_JOBS) svPreJobs.shift(); };
+  // (the glides made ahead no more (svPreSlow) and the limit, the jobs run, the job under way, the grids that failed to build and, for
+  // ids, whether each is given up (svPreFailed): what to read from a failing check of the boxes made ahead, __cmwSvPreSlow)
+  /** @type {any} */ (window).__cmwSvPreSlow = (ids = []) => ({ limit: SV_PRE_AHEAD_MS, slow: [...svPreSlow], jobs: svPreJobs.slice(), job: svPreJob ? { q: +svPreJob.key.split('|')[2], ms: Math.round(svPreJob.ms), slow: !!svPreJob.slow } : null, failed: [...svPreFail], given: ids.map(svPreFailed), wants: svPreWant.size });
+  // TEST-HOOK
   // (svPreFail: the builds of a grid that came to no mesh, by id; after SV_PRE_TRIES it is asked for no more)
   const svPreFail = new Map(), SV_PRE_TRIES = 3, svPreFailed = (id) => (svPreFail.get(id) || 0) >= SV_PRE_TRIES;
   const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
@@ -329,10 +338,16 @@
       if (job.slow && !SV.clock && job.ms > SV_PRE_AHEAD_MS) {
         if (svPreSlow.size >= SV_PRE_KEEP) svPreSlow.clear();
         svPreSlow.add(job.slow);
+        // TEST-HOOK (dropped from the published page by build.py)
+        svPreJobsAdd(job, true, false);
+        // TEST-HOOK
         svPreJob = null;
         return true;
       }
       if (r.done) {
+        // TEST-HOOK (dropped from the published page by build.py)
+        svPreJobsAdd(job, false, true);
+        // TEST-HOOK
         if (svPreMemo.size >= SV_PRE_KEEP) { svPreMemo.clear(); svPreStand.clear(); }
         svPreMemo.set(svPreJob.key, r.value || []);
         svPreStand.set(svPreBase(svPreJob.key), r.value || []);

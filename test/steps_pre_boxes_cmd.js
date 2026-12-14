@@ -25,15 +25,22 @@ const compare = async (tag) => {
   ok(`${tag}: the idle job ends with no work left (control)`, done.ok, done);
   const tracks = await ev('__cmwSvKey(1, 0.5, false).tracks');
   ok(`${tag}: plane 1's pole tracks are whole (control)`, !!tracks && tracks.k >= tracks.of, tracks);
-  const off = [];
+  const off = [], missing = [];
   let made = 0;
   for (let q = 0; q <= Q; q++) {
     const r = await ev(`__cmwSvPreBoxes(${q})`);
-    if (r.made) made++;
+    if (r.made) made++; else missing.push({ q, ids: r.now });
     if (!r.made || JSON.stringify(r.made) !== JSON.stringify(r.now)) off.push({ q, made: r.made && r.made.length, now: r.now.length });
   }
   info[tag] = { made, off };
-  ok(`${tag}: every twentieth's boxes are made (control)`, made === Q + 1, { made });
+  // (what a failing control says about why: the twentieths not made (q), the glides svPreAhead gave up on and the jobs it ran with
+  // their times against its limit (a contiguous tail of missing twentieths after a job cut as slow), the job under way, the idle job's
+  // state, and how many of the missing twentieths' grids are given up after failed builds)
+  const why = async () => {
+    const ids = [...new Set(missing.flatMap((m) => m.ids || []))], pre = await ev(`__cmwSvPreSlow(${JSON.stringify(ids)})`), idle = await ev('__cmwSvIdle()');
+    return { made, missing: missing.map((m) => m.q), slow: pre.slow.length, limit: pre.limit, jobs: pre.jobs.slice(-12), job: pre.job, wants: pre.wants, gridsFailed: pre.failed.length, gridsGivenUp: pre.given.filter(Boolean).length, idle: { busy: idle.busy, left: idle.left } };
+  };
+  ok(`${tag}: every twentieth's boxes are made (control)`, made === Q + 1, made === Q + 1 ? { made } : await why());
   ok(`${tag}: each twentieth's boxes are those its inputs give now`, off.length === 0, off);
 };
 await compare('as the page opened');

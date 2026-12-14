@@ -57,6 +57,8 @@ for (const name of EXAMPLES) {
   r.all = await ev('window.__preRafAll');
   Object.assign(r, { built: await ev('window.__preBuilt'), pre: await ev('__cmwSteps().pre') });
   ok(`${name}: the plane rests with its fix-up landed, its gauge ready and its frame drawn`, rest.ok, r);
+  // (a failing control also says why: the glides svPreAhead gave up on as slow, the jobs it ran with their times, the job under way, the idle job's state)
+  if (!(idle.ok && r.built > 0)) Object.assign(r, { slow: await ev('__cmwSvPreSlow()'), idleNow: await ev('__cmwSvIdle()') });
   ok(`${name}: at rest, the idle job ends, having made grids ahead (control)`, idle.ok && r.built > 0, r);
   ok(`${name}: at rest, the grids made ahead ask for no left frame`, r.raf === 0, r);
 }
