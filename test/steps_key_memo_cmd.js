@@ -1,12 +1,15 @@
 // One glide key per frame (#3451): the steps view's sheet key mid-glide (svSheetKeyAt) is read about five times a frame by the
-// inverse paths (svInvPaths' singAt through invHomPath), and each read that finds the pole tracks not whole ran a slice of
-// their search of its own (about 2 ms on llvmpipe), so a frame ran up to six slices and its reads gave different keys (0 points
-// by the first read, 2 by the fifth). Now a frame's first read runs the seed step's search to its end, and the rest of its frame
-// gets its key. The chain [Joukowski, Cayley, z^5 - 2z + 1] on plane 3, colour from z, Everywhere, the Plane, at a desk's
-// 1200 x 800, s 22.5 (x1/4) and 90 (x1), on a cold page (the tracks not made):
+// inverse paths (svInvPaths' singAt through invHomPath). A frame's first read runs the seed step's search to its end and the rest
+// of its frame gets its key: a read that finds the pole tracks not whole would otherwise run a slice of their search of its own
+// (about 2 ms on llvmpipe), and the reads of a frame would differ (0 points by the first, both poles by the fifth). The chain
+// [Joukowski, Cayley, z^5 - 2z + 1] on plane 3, colour from z, Everywhere, the Plane, at a desk's 1200 x 800, s 22.5 (x1/4)
+// and 90 (x1), on a cold page (the tracks not made):
 // - in one frame (__cmwSvKeyReads) six reads of the key at t 0.25 of the glide into plane 3: the first has a point within rs / 4
 //   of each pole of the tracks (it runs the seed step's search to its end); the second to sixth run no pole slice (the first read
 //   changed the pole state, which the memo's entry took after it) and give the first read's key;
+// - in one frame, the keys of three ids on different tracks ([plane 3, t 0.25] on plane 0's view and on plane 1's, and [plane 2,
+//   t 0.25]) read in turn over three rounds: after the first round no read runs a pole slice (a slice of one id's tracks leaves
+//   the other ids' entries valid);
 // - a glide from plane 2 to plane 3 at a fixed clock, the tracks dropped before it: the tracks are whole before u 0.5 of the
 //   glide into plane 3 (MAKE_BY_U);
 // - with the tracks whole, the frames held at u 0.25, 0.5 and 0.75 are the same with the memo off as on (the key's points, period
@@ -37,6 +40,10 @@ for (const sc of [{ tag: 'x1/4', s: 22.5 }, { tag: 'x1', s: 90 }]) {
   ok(`${sc.tag}: the second to sixth reads of the key in one frame run no pole slice`, rows.slice(1).every((r) => r.syncMs < SLICE_MS), info[sc.tag].reads);
   ok(`${sc.tag}: the six reads of the key in one frame give the first read's key`, rows.every((r) => r.key === rows[0].key), rows.map((r) => r.key));
   ok(`${sc.tag}: the first read of the key in one frame has a point within rs / 4 of each pole of the tracks`, ref.tracks.length === 2 && ref.tracks.every((p) => rows[0].pts.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= ref.rs / 4)), [rows[0].pts, ref.tracks, ref.rs]);
+  await open(sc.s);
+  const ids = await ev(`__cmwSvKeyIds([[3, ${T}, 0], [3, ${T}, 1], [2, ${T}, 0]], 3)`);
+  info[sc.tag].ids = ids.map((r) => `${r.r}:${r.id} ${r.syncMs.toFixed(1)}ms`);
+  ok(`${sc.tag}: the keys of three ids on different tracks read in turn in one frame: no read after the first round runs a pole slice`, ids.filter((r) => r.r > 0).every((r) => r.syncMs < SLICE_MS), info[sc.tag].ids);
   // a glide from plane 2 to plane 3 at a fixed clock, every frame's share of the pole search read
   await open(sc.s);
   await rest(2);
