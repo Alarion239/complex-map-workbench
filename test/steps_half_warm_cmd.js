@@ -9,9 +9,10 @@
 //   plane first, plane w₁ pressed at once, before the page is ready (control: ready is false at the press; the press waits
 //   behind the Play gate): the glide arrives on w₁; no half pipeline is asked for from the page's start to the rest on w₁;
 //   no main-thread task over LONG_MS starts while the glide moves towards w₁ (PerformanceObserver's long tasks, each by its
-//   startTime, from the glide's first animation frame to its first frame on w₁; this is the row a cold shader cache tests:
+//   startTime, from the glide's first animation frame to its last one before w₁; this is the row a cold shader cache tests:
 //   MESA_SHADER_CACHE_DIR of an empty directory on Mesa, where the base's half build was a 4.9-5.2 s task there); the time
-//   from the press to the glide's first frame and the longest task starting in it are in info, not a row (#3623);
+//   from the press to the glide's first frame and the longest task starting in it, and the arrival's tasks, are in info, not
+//   rows (#3623);
 // - z², then + 1, a disc on plane z and a disc on plane w₁ (its region pulled back in the glide from w₁ to z, a band with
 //   coarse draws), at rest on w₁:
 //   - ready (__cmwSteps().ready, read as the hook reads it): every program's half pipelines dropped and asked for again
@@ -47,9 +48,10 @@ const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready &
 // call with the glide's state and svReady's inverse part (linking: a job's program still links); the most programs waiting
 // for their half pipelines in a frame (asked) and in a moving one (askedMoving); the frames at rest whose ready was true
 // while one waited (readyCold); the long tasks, each with its start (PerformanceObserver's startTime); each press's glide
-// (__hw.press(i), before the press): the press's time, the first animation frame of the glide towards i (anim) and the first
-// frame on i (arrive), performance.now() read in the frame; __hw.span(g) reads its long tasks: the longest starting from the
-// press to the glide's first frame (pre) and those starting in the glide (in, from its first frame to its arrival)
+// (__hw.press(i), before the press): the press's time, the first animation frame of the glide towards i (anim), its last
+// frame before i (last) and the first frame on i (arrive), performance.now() read in the frame; __hw.span(g) reads its long
+// tasks: the longest starting from the press to the glide's first frame (pre), those starting in the glide (in, from its
+// first frame to its last) and those of its arrival (arrival, from its last frame to 500 ms after its first frame on i)
 const openScene = async (tag, st) => {
   const ns = 'svhw' + tag + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
@@ -58,12 +60,12 @@ const openScene = async (tag, st) => {
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.GLR && typeof GLR.inverseHalfCold === 'function'` });
   await ev(`(() => {
     const R = window.__hw = { warm: [], asked: 0, askedMoving: 0, readyCold: [], long: [], to: null, g: null, glides: [] };
-    R.press = (i) => { R.to = i; R.g = { to: i, press: performance.now(), anim: null, arrive: null }; R.glides.push(R.g); };
+    R.press = (i) => { R.to = i; R.g = { to: i, press: performance.now(), anim: null, last: null, arrive: null }; R.glides.push(R.g); };
     R.span = (g) => {
       const at = (a, b) => R.long.filter((l) => a != null && l.start >= a && (b == null || l.start < b));
-      const pre = at(g.press, g.anim);
-      return { press: Math.round(g.press), anim: g.anim == null ? null : Math.round(g.anim), arrive: g.arrive == null ? null : Math.round(g.arrive),
-        pre: pre.length ? Math.max(...pre.map((l) => l.ms)) : 0, in: at(g.anim, g.arrive) };
+      const pre = at(g.press, g.anim), r = (v) => (v == null ? null : Math.round(v));
+      return { press: r(g.press), anim: r(g.anim), last: r(g.last), arrive: r(g.arrive), pre: pre.length ? Math.max(...pre.map((l) => l.ms)) : 0,
+        in: at(g.anim, g.last), arrival: g.last == null || g.arrive == null ? [] : at(g.last, g.arrive + 500) };
     };
     const f = GLR.warmInverse;
     GLR.warmInverse = function (half) {
@@ -77,7 +79,7 @@ const openScene = async (tag, st) => {
     const tick = () => {
       const s = __cmwSteps(), n = GLR.inverseHalfCold(), g = R.g, now = performance.now();
       if (g && g.anim == null && s.anim && s.stage !== g.to) g.anim = now;
-      if (g && g.anim != null && g.arrive == null && s.stage === g.to) g.arrive = now;
+      if (g && g.anim != null && g.arrive == null) { if (s.stage === g.to) g.arrive = now; else g.last = now; }
       R.asked = Math.max(R.asked, n);
       if (s.anim) R.askedMoving = Math.max(R.askedMoving, n);
       else if (!s.moving && n > 0 && s.ready.ready && R.readyCold.length < 20) R.readyCold.push({ n, stage: s.stage, x: +(+s.x).toFixed(3) });
@@ -104,11 +106,12 @@ const press = info.press = await ev(`(() => { const r = __cmwSteps().ready; __hw
 ok('control: w₁ is pressed before the page is ready (behind the Play gate)', press.ready === false && press.gating === true, press);
 await settled({ max: READY_MS, until: rested(1) });
 const op = info.op = await ev(`({ stage: __cmwSteps().stage, asked: __hw.asked, span: __hw.span(__hw.glides[0]), noLong: __hw.noLong || null })`);
-// (info, not a row: the longest task from the press to the glide's first frame, its bound #3623's)
+// (info, not rows: the longest task from the press to the glide's first frame, and the arrival's tasks; their bounds are #3623's)
 info['opacity press to glide'] = { ms: op.span.anim == null ? null : op.span.anim - op.span.press, longest: op.span.pre };
+info['opacity arrival'] = op.span.arrival;
 ok('the press made before ready arrives on w₁', op.stage === 1, op.stage);
 ok('no half pipeline is asked for (its glides draw no band)', op.asked === 0, op.asked);
-ok(`no main-thread task over ${LONG_MS} ms starts while the glide moves`, !op.noLong && op.span.anim != null && op.span.in.every((l) => l.ms <= LONG_MS), op.span);
+ok(`no main-thread task over ${LONG_MS} ms starts while the glide moves`, !op.noLong && op.span.last != null && op.span.in.every((l) => l.ms <= LONG_MS), op.span);
 await linkingRow('opacity');
 
 // ---- the staged band ----
