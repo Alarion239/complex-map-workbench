@@ -25,13 +25,6 @@
   const smDeepEnded = new Map(), SM_DEEP_ENDED = 64;
   // the deeper mesh's key for smFor's draw of shape s (content key ck, need why; linkOf: smFor's), or null
   const smDeepKey = (s, role, ck, why, linkOf) => (smDeepOn && s.id === SV_ALL.id && role === 'SV' && why !== 'linking' && !linkOf && !offRender && !svGliding() ? ck + SM_DEEP_KEY : null);
-  // the deeper mesh's key of content ck, whatever the draw (null with the switch off): smFor draws a published one by
-  // it also where the draw keys none, as the first still frame after a glide (svGliding() still true) does, and does not
-  // ask for the first mesh again there
-  const smDeepOf = (ck) => (smDeepOn ? ck + SM_DEEP_KEY : null);
-  // whether smFor's drawn mesh e is the deeper mesh of job j's content: j, a first mesh of it, is not needed, and is
-  // cancelled with the slot's want (else it would stay in sm.jobs, wanted by no slot, its mesh held)
-  const smDeepCovers = (e, j) => j.ck + SM_DEEP_KEY === e.ck;
   // whether smFor's published mesh e, drawn for the deeper key dk, asks for its deeper mesh: a partial mesh that is not
   // one, whose deeper mesh has not ended already
   const smDeepWanted = (e, dk) => !!dk && e.ck + SM_DEEP_KEY === dk && !smDeepEnded.has(dk) && !!e.info.partial && (e.info.budgetWhy === 'work' || e.info.budgetWhy === 'nodes');
