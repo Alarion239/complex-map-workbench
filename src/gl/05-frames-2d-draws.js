@@ -469,7 +469,7 @@
     peelFrame++; peelNow += peelClock;
     if (peelKeptAt < peelFrame - 1) { peelCut = false; peelFadeT = peelOutT = 0; }
   }
-  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0];   // carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
+  let resOn = 0, resBand = 0, resOrd = 0, resKeep = [0, 0], srcOn = 0;   // srcOn: the source readback's hook mode (1 while a test's api._src is on: drawRegionCarry orders by the key in its target; 0 on the published page); carryResolve's pass (1, 2; 0 outside it), its band in units of the key's s, the rotation's order its last frame tested the orbit of (0: none; the tests read it: carryResolveOrd), and a glide's keep band and orbit tolerance ([0, 0]: none)
   let kposBad = false;   // the source points' float target cannot be drawn into here: the resolve ties by the band alone
   // EXT_color_buffer_half_float: the source points' target is RG16F where RG32F cannot be drawn into. Asked for there
   // alone, the first time (null: not yet), so a context that draws into RG32F enables no extension for it
@@ -844,12 +844,82 @@
     return P ? { L, e, P, fill, fp, full, clip, mask } : false;
   }
   // (prep: carryPrep's for res and st, made here when not given)
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_carry_src_cmd.js, #3423) api._src = {on: true, clear: true}: while on, the carried draws (drawRegionCarry)
+  // draw into the readback's own RGBA32F target (srcTarget: the drawing buffer's size, its own depth and stencil, cleared
+  // to 0 at each frame's first carried draw: one more than SRC_FRAME_GAP ms after the last one ended, as a frame prepares
+  // all of its meshes before it draws any; or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
+  // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
+  // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._src.f (RGBA
+  // floats, row 0 the bottom) and the draw's record pushed to api._src.draws ({i, L, behind, n, key, progs}); miss counts
+  // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
+  const srcVars = new Map(), SRC_FRAME_GAP = 30;
+  function srcVariant(Q, map) {
+    if (!Q || !Q.name || !DEFS[Q.name]) return null;
+    const name = Q.name + '$src', d = DEFS[Q.name];
+    if (!DEFS[name]) {
+      if (!/vec2 sa = /.test(d.fs())) return Q;
+      DEFS[name] = Object.assign({}, d, { fs: () => { const t = d.fs().replace('out vec4 o;', 'out vec4 o; ' + CARRY_SRC_DECL), i = t.lastIndexOf('}'); return t.slice(0, i) + CARRY_SRC_OUT + t.slice(i); } });
+    }
+    return program(name, map, true);
+  }
+  function srcTarget(s) {
+    const W = gl.drawingBufferWidth, H = gl.drawingBufferHeight;
+    if (!s.fb || s.W !== W || s.H !== H) {
+      gl.getExtension('EXT_color_buffer_float');
+      s.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, s.tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, W, H);
+      s.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, s.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, W, H);
+      s.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.tex, 0);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, s.rb);
+      s.status = gl.checkFramebufferStatus(gl.FRAMEBUFFER); s.W = W; s.H = H; s.clear = true;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
+    if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.draws = []; }
+  }
+  function srcPrep(prep, st) {
+    const s = api._src;
+    srcOn = s && s.on ? 1 : 0;
+    if (!srcOn || !prep || typeof prep !== 'object') return prep;
+    s.prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    if (!(performance.now() - (s.endT || 0) < SRC_FRAME_GAP)) s.clear = true;
+    srcTarget(s);
+    const i = s.draws.length, out = Object.assign({}, prep), names = [];
+    srcVars.clear();
+    for (const key of ['P', 'fill', 'full']) {
+      const Q = prep[key];
+      if (!Q) continue;
+      if (!srcVars.has(Q)) {
+        const V = srcVariant(Q, st.map);
+        if (!V || V === Q) s.miss = (s.miss || 0) + 1;
+        else { gl.useProgram(V.p); const l = gl.getUniformLocation(V.p, 'uSrcI'); if (l) gl.uniform1f(l, i + 1); }
+        srcVars.set(Q, V || Q);
+      }
+      out[key] = srcVars.get(Q); names.push(out[key].name);
+    }
+    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null });
+    return out;
+  }
+  function srcDone(res) {
+    const s = api._src;
+    if (!srcOn || !s || !s.fb) return;
+    s.draws[s.draws.length - 1].n = res.n;
+    s.f = new Float32Array(s.W * s.H * 4);
+    gl.readPixels(0, 0, s.W, s.H, gl.RGBA, gl.FLOAT, s.f);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.prevFb);
+    s.endT = performance.now();
+  }
+  // TEST-HOOK
   function drawRegionCarry(res, st, prep) {
     if (prep == null) prep = carryPrep(res, st);
     if (typeof prep === 'boolean') return prep;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the source readback: srcPrep)
+    prep = srcPrep(prep, st);
+    // TEST-HOOK
     const { L, e, P, fill, fp, full, clip, mask } = prep;
     // (the sheet key, st.key {win, R, rs, sing}: the default framebuffer has a depth buffer)
-    const k = st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
+    const k = st.key && st.key.win && (peelOn || resOn || srcOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
     const sheet = fill || full;
     const set = (Q) => {
       use(Q, st.map);
@@ -901,6 +971,10 @@
       if (st.behind) gl.disable(gl.POLYGON_OFFSET_FILL);
     });
     gl.bindVertexArray(null);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the source readback: srcDone)
+    srcDone(res);
+    // TEST-HOOK
     return true;
   }
   // the sheet key's uniforms (PRE_KEY_DECL) of program Q: k {win, R, rs, sing, per}, or null (uKeyOn 0); own, the
