@@ -1,16 +1,18 @@
 // The carried draws' source readback (GLR._srcRead, 05-frames-2d-draws.js) and the sheet key's switch curve (#3423):
 // - #3423's scene: Γ(z)^6 coloured from w₁ (T 1), srcView cx -1 s 22.5, 1200 x 800, Everywhere; the glide from z to w₁
 //   held at u = 0.12, 0.15 and 0.18 (path 'mesh', the fix-up done);
-// - the readback: each covered pixel's source point sa, read back in float32 from the frame's own carried draws (their
-//   $src variants), lands on the pixel: |H_u(sa) - w| <= 0.5 device px (H_u, the glide's CPU map) on at least VAL_MIN of
-//   the band's covered pixels (the whole pane's share in info: past the band at u 0.18 the carried mesh's own placement
-//   is coarser);
+// - the readback: each covered pixel's source point sa, read back in float32 from the frame's own carried draws
+//   (their $src variants), lands on the pixel: |H_u(sa) - w| <= 0.5 device px (H_u, the glide's CPU map) on at least
+//   VAL_MIN of the band's covered pixels (the whole pane's share in info: past the band at u 0.18 the carried mesh's
+//   own placement is coarser);
 // - the switch curve: the pixels where the shown sheet changes (a neighbour's source more than SHEET_GAP away). On the
 //   band (BAND, the stair of #3423 at u 0.15), at each such pixel the switch pixels ARM_R0 to ARM_R1 px away, split
 //   into arms by direction (a gap over ARM_GAP deg); with two arms, the turning angle between them (the direction in,
-//   to the pixel, against the direction out) is at most TURN_MAX deg. The key's pole terms were max(0, t), whose rims
-//   and overlaps turned the curve through corners; a C¹ ramp (InvPatterns.keyRamp) leaves it smooth. A pixel with three
-//   arms or more (a crossing: the real axis's tie line) is counted in info, not judged.
+//   to the pixel, against the direction out) is at most TURN_MAX deg. Pole terms cut off hard at 0 (max(0, t)) turn
+//   the curve through corners at their rims and overlaps; the key's C¹ ramp (InvPatterns.keyRamp) keeps it smooth.
+//   A pixel with three arms or more (a crossing: the real axis's tie line) is counted in info, not judged, and so is
+//   one within ARM_R1 of a branch point of the map (at u 0.12, on the real axis), where the source's own gradient
+//   passes SHEET_GAP and the switch set is a patch.
 // ZSAVE=<dir>: each u's readback (sa, as float32 x, y per pixel; NaN uncovered) is written to <dir>/src_u<u>.bin, for a
 // before/after comparison of the sheets chosen (the fix's off-band row).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -68,10 +70,23 @@ for (const u of US) {
       const k = y * W + x; if (X[k] !== X[k]) continue;
       for (const n of [k + 1, k + W]) if (X[n] === X[n] && two(k, n)) { sw[k] = 1; sw[n] = 1; }
     }
-    let n = 0, judged = 0, cross = 0, max = 0, at = null, over = 0;
+    // (near a branch point the source's own gradient passes SHEET_GAP: there the switch set is a patch, a 3 x 3 block
+    // all switch pixels, and the pixels within ARM_R1 of one are left out)
+    const bp = new Uint8Array(W * Ht);
+    for (let y = 1; y < Ht - 1; y++) for (let x = 1; x < W - 1; x++) {
+      let all = 1;
+      for (let dy = -1; dy <= 1 && all; dy++) for (let dx = -1; dx <= 1; dx++) if (!sw[(y + dy) * W + x + dx]) { all = 0; break; }
+      if (!all) continue;
+      for (let dy = -${ARM_R1}; dy <= ${ARM_R1}; dy++) for (let dx = -${ARM_R1}; dx <= ${ARM_R1}; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (Math.hypot(dx, dy) <= ${ARM_R1} && xx >= 0 && yy >= 0 && xx < W && yy < Ht) bp[yy * W + xx] = 1;
+      }
+    }
+    let n = 0, judged = 0, cross = 0, branch = 0, max = 0, at = null, over = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       if (!sw[y * W + x]) continue;
       n++;
+      if (bp[y * W + x]) { branch++; continue; }
       const a = [];
       for (let dy = -${ARM_R1}; dy <= ${ARM_R1}; dy++) for (let dx = -${ARM_R1}; dx <= ${ARM_R1}; dx++) {
         const d = Math.hypot(dx, dy), xx = x + dx, yy = y + dy;
@@ -92,7 +107,7 @@ for (const u of US) {
       if (t > ${TURN_MAX}) over++;
       if (t > max) { max = t; at = [x, y]; }
     }
-    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, over, maxTurn: +max.toFixed(1), at };
+    return { cov, val: +(near / Math.max(1, cov)).toFixed(5), valBand: +(bnear / Math.max(1, bcov)).toFixed(5), sw: n, judged, cross, branch, over, maxTurn: +max.toFixed(1), at };
   })()`, 600000);
   info[tag] = r;
   ok(`${tag}: on the band the readback's sources land on their pixels (|H_u(sa) - w| <= 0.5 px on >= ${VAL_MIN})`, r.cov > 100000 && r.valBand >= VAL_MIN, r);
