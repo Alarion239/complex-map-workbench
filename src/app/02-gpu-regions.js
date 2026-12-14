@@ -1089,7 +1089,7 @@
     if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot);
     if (st.failed || !job.mesh || stale) { if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
-    job.mesh.dispose();
+    job.mesh.dispose(); if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), peak, bytes, deep: !!job.deep } };
@@ -1117,8 +1117,8 @@
   }
   // SPEC 10.6: the meshes an export's flat panels draw with, at the export's resolution (prepareExport): every
   // forward shape that needs one, sliced and cancellable (alive), stored like the screen's (slot '...|x', flagged exp)
-  // until the figure is drawn (smDropExport). Budget: the deeper mesh's (02-sm-deep.js; deterministic); a mesh that
-  // still ends on a budget is reported (sm.exportPartial -> the figure's partial flag and the dialog's note).
+  // until the figure is drawn (smDropExport). Budget: 4x the screen's work and 2x its nodes (deterministic); a mesh
+  // that still ends on a budget is reported (sm.exportPartial -> the figure's partial flag and the dialog's note).
   // Its slices count in sm.stats (maxSlice, long) like the screen's.
   async function smPrepareExport(panes, alive, gen = 0) {
     sm.exportPartial = 0; sm.lastExport = [];
@@ -1136,7 +1136,7 @@
           steps: smSteps(m), F: cpuMap(m), injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
           left: smLeft(),
           view: v, Kmax: SphereMesh.kOf(S.alpha), pattern: { id: (GLR.PATTERNS || {})[S.pattern] ?? 1, cell: patternCell(), lines: !!S.lines },
-          maxWork: smWork() * SM_DEEP_WORK, budgetMs: SM_MS_CAP * 3, maxNodes: SM_NODES * SM_DEEP_NODES,
+          maxWork: smWork() * 4, budgetMs: SM_MS_CAP * 3, maxNodes: SM_NODES * 2,
         });
         const t0 = performance.now();
         let cpu = 0, slices = 0, st;
