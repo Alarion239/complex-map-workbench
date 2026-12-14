@@ -210,10 +210,10 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
-  // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
+  // the carried colour shades each candidate on admission; setLazyShade(true) (tests) shades it only where the composite
+  // reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not staged. The key and the source carry the choice, so a
   // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
-  let lazyShade = true, lazyDraws = 0;
+  let lazyShade = false, lazyDraws = 0;
   const lazyOf = (extra) => lazyShade && !extra.staged;
   const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
   const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + ':' + cur.key : '');
@@ -1577,6 +1577,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     return s;
   };
   const inverseColdWaiting = () => inverseColdState() > 0;
+  // how many programs asked for their half-resolution pipelines (wantHalf, wantHalfSince, a refused half draw) and do
+  // not have them yet: warmInverse(true) builds them; 0 while the upsample fails to link, as then nothing builds them
+  const inverseHalfCold = () => {
+    let n = 0;
+    if (!ok || lost) return 0;
+    for (const e of progs.values()) { if (e.name === 'invUp' && e.state === 'error') return 0; if (coarseHalfWanted(e)) n++; }
+    return n;
+  };
   // the app predicts half resolution in motion for a pane (app.js predictLevel): the current chain's programs get their
   // half-resolution pipelines at the same quiet moment as their first draw, not when the first half draw is refused
   function wantHalf() {
@@ -1747,7 +1755,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
-    inverseColdState,
+    inverseColdState, inverseHalfCold,
     // the colour plot's pipelines for the states a glide draws it in, built at a quiet moment (the steps view's svWarmPlots)
     warmColorPlot,
     // the current chain's inverse program for shapes of own (undimmed) alpha alphaOwn and a view kind, with the

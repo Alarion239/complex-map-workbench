@@ -328,7 +328,7 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   const VIEWS = AREAS.views.filter((id) => id !== 'formulas');
   const P = (f) => Object.assign({ suites: [] }, select([f]));
   const has = (p, s) => p.suites.includes(s) || suitesOfPlan(p).includes(s);
-  ok('maths: cx.js runs the core shards and the four sentinels, no views shard (98 runs)', JSON.stringify(P('src/cx.js').suites) === JSON.stringify(FOUR) && !P('src/cx.js').browser.some((id) => VIEWS.includes(id)) && suitesOfPlan(P('src/cx.js')).length === 98, [P('src/cx.js').suites, P('src/cx.js').browser, suitesOfPlan(P('src/cx.js')).length]);
+  ok('maths: cx.js runs the core shards and the four sentinels, no views shard (99 runs)', JSON.stringify(P('src/cx.js').suites) === JSON.stringify(FOUR) && !P('src/cx.js').browser.some((id) => VIEWS.includes(id)) && suitesOfPlan(P('src/cx.js')).length === 99, [P('src/cx.js').suites, P('src/cx.js').browser, suitesOfPlan(P('src/cx.js')).length]);
   ok('maths: glsl.js the same four, nothing more', JSON.stringify(P('src/glsl.js').suites) === JSON.stringify(FOUR));
   ok('maths: inverse.js adds steps_glide_inverse', has(P('src/inverse.js'), 'steps_glide_inverse_cmd.js') && FOUR.every((s) => has(P('src/inverse.js'), s)));
   ok('maths: invops.js too', has(P('src/invops.js'), 'steps_glide_inverse_cmd.js'));
