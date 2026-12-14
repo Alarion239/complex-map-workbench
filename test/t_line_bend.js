@@ -115,8 +115,9 @@ const fsegs = flat.reduce((t, p) => t + p.length / 2 - 1, 0);
 check('a flat curve: its first pass only, an end and three quarter points a segment, nothing walked',
   flat.bend.added === 0 && flat.bend.cost === 4 * fsegs + flat.length, [flat.bend, fsegs]);
 
-// (the cap 2^23 is for a curve near a singular point the sampler found: the same flat curve with no such point, its
-// first pass past the page's budget 2^16, keeps that cap and is skipped; with the pole at 0 by it, it is judged)
+// (the cap 2^23 is for a curve near a singular point, one the sampler found or a short segment of it (Lines.hasShort):
+// the same flat curve, evenly sampled with no such point, its first pass past the page's budget 2^16, keeps that cap
+// and is skipped; with the pole at 0 by it, it is judged)
 const dear = Math.floor(BUDGET / (4 * fsegs)) + 1, wideBend = () => Object.assign(bend(BUDGET, TOTAL),
   { maxCap: CAP, views: [Object.assign({}, bend(1).views[0], { cost: dear })] });
 const flatRun = (sing) => Region.Lines.refine(curve(), (z) => CX.mul(z, C(2, 1)), sing,
