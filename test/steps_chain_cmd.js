@@ -81,7 +81,7 @@ let t = await types(), s1 = await sv();
 const chip = await ev(`(() => { const w = document.querySelector('#svStrip .sv-step[data-k="2"] .sv-fwrap'), c = w.querySelector('.sv-fchip'); return { off: w.classList.contains('off'), label: c.getAttribute('aria-label'), dash: getComputedStyle(w).borderStyle, strike: getComputedStyle(w.querySelector('.sv-fn')).textDecorationLine }; })()`);
 ok('Bypass: the step is off, its chip dashed and struck through, named "bypassed"', t.join() === 'mobius,pown-' && chip.off && /bypassed/.test(chip.label) && /dashed/.test(chip.dash) && /line-through/.test(chip.strike), [t, chip]);
 ok('… the plane after it is gone from the thread and the view is on w₁', s1.planes.join() === '0,1' && s1.i === 1, s1);
-ok('… the focus stays on the ⋯', (await where()) === 'more2', await where());
+ok('… the focus is on its chip, whose name says "bypassed"', (await where()) === 'chip2', await where());
 await quiet('Bypass', /Bypassed f₂ \(.*\)/);
 await zcycle('Bypass');
 await undo();
@@ -155,7 +155,7 @@ ok('the Whole chain chip does the same', (await sv()).planes.length === 3 && (aw
 // remove down to the empty chain: focus after each
 await ev(`document.querySelector('#svStrip .sv-step[data-k="2"] .sv-fchip').focus(); 1`);
 await kb('Delete'); await settle(400);
-ok('Delete on f₂: removed, the keyboard on f₁\'s ⋯', (await types()).join() === 'mobius' && (await where()) === 'more1' && /Removed f₂/.test(await say()), [await types(), await where(), await say()]);
+ok('Delete on f₂: removed, the keyboard on f₁\'s chip', (await types()).join() === 'mobius' && (await where()) === 'chip1' && /Removed f₂/.test(await say()), [await types(), await where(), await say()]);
 await quiet('Remove', /Removed f₂/);
 await zcycle('Remove');
 await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-fchip').focus(); 1`);
