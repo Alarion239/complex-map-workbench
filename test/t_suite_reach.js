@@ -117,6 +117,26 @@ ok('a function before the bundle (another script\'s part) is left out', at([[-5,
   ok('plan: a file outside src/app and src/gl does not read the map', select(['src/cx.js'], { reach: { cap: 60, files: { 'src/cx.js': ['steps_mesh_tie_cmd.js'] } } }).suites.every((s) => s !== 'steps_mesh_tie_cmd.js'));
 }
 
+// a run's coverage once its verdict is known: a failed run leaves none, so run --missing runs its suite again; a suite
+// counts as done only when each of its runs has a file
+{
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'suite-reach-'));
+  const put = (n) => fs.writeFileSync(path.join(dir, n), '{"scripts":[]}');
+  put('a_cmd.json.part'); R.settleCoverage(path.join(dir, 'a_cmd.json'), false);
+  put('b_cmd.json.part'); R.settleCoverage(path.join(dir, 'b_cmd.json'), true);
+  ok('a failed run leaves no coverage file', !fs.existsSync(path.join(dir, 'a_cmd.json')) && !fs.existsSync(path.join(dir, 'a_cmd.json.part')));
+  ok('a passing run keeps its coverage under its own name', fs.existsSync(path.join(dir, 'b_cmd.json')) && !fs.existsSync(path.join(dir, 'b_cmd.json.part')));
+  put('y_cmd#one.json');
+  const runs = { 'a_cmd.js': ['a_cmd.json'], 'b_cmd.js': ['b_cmd.json'], 'y_cmd.js': ['y_cmd#one.json', 'y_cmd#two.json'] };
+  ok('--missing: the failed suite runs again, and so does a suite one of whose runs has no file', JSON.stringify(R.missingSuites(dir, runs)) === JSON.stringify(['a_cmd.js', 'y_cmd.js']), R.missingSuites(dir, runs));
+  fs.rmSync(dir, { recursive: true, force: true });
+  ok('a run\'s coverage name carries its label', R.coverageName('steps_glide_look_cmd.js', 'dpr 2') === 'steps_glide_look_cmd#dpr_2.json' && R.coverageName('zp_cmd.js') === 'zp_cmd.json');
+  const look = R.viewsRuns()['steps_glide_look_cmd.js'] || [];
+  ok('the views runs: a suite with labelled runs has a name for each', look.length >= 2 && look.every((n) => /^steps_glide_look_cmd#[\w.-]+\.json$/.test(n)), look);
+  const src = fs.readFileSync(path.join(ROOT, 'ci', 'browser.js'), 'utf8');
+  ok('browser.js has the daemon write <name>.part and settles it on the run\'s verdict', /CMW_COVERAGE_OUT = coverageOf\(file, run\) \+ '\.part'/.test(src) && /const ok = !hard\.length;[\s\S]{0,160}settleCoverage\(coverageOf\(file, r\), ok\)/.test(src));
+}
+
 // the map checked in
 {
   const m = R.load();

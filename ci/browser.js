@@ -117,8 +117,9 @@ async function runOne(file, run, port) {
     // ci/suite_views.js, which stay on the classic views until the steps view has what they test
     CMW_VIEW: VIEWS[file] && VIEWS[file].view !== 'steps' ? 'classic' : (process.env.CMW_VIEW || ''),
   }, run.env || {});
-  // (CMW_COVERAGE: a directory where each run's daemon writes the functions it ran, <file>[#label].json: ci/suite_reach.js)
-  if (process.env.CMW_COVERAGE) env.CMW_COVERAGE_OUT = path.join(path.resolve(process.env.CMW_COVERAGE), file.replace(/\.js$/, '') + (run.label ? '#' + run.label.replace(/[^\w.-]+/g, '_') : '') + '.json');
+  // (CMW_COVERAGE: a directory where each run's daemon writes the functions it ran, as <file>[#label].json.part, which the
+  // run's verdict keeps or removes: ci/suite_reach.js)
+  if (process.env.CMW_COVERAGE) env.CMW_COVERAGE_OUT = coverageOf(file, run) + '.part';
   const t0 = Date.now();
   const child = spawn(process.execPath, [daemon], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   if (HELD) HELD.daemon(child.pid, daemon);
@@ -161,6 +162,8 @@ async function runOne(file, run, port) {
   }
 }
 const readIf = (f) => (fs.existsSync(f) ? '\n' + fs.readFileSync(f, 'utf8') : '');
+// (a run's coverage file under CMW_COVERAGE)
+const coverageOf = (file, run) => path.join(path.resolve(process.env.CMW_COVERAGE), require('./suite_reach').coverageName(file, run.label));
 const shotsDir = (file, run) => path.join(OUT, 'shots', file.replace(/\.js$/, '') + (run.label ? '-' + run.label.replace(/[^\w.-]+/g, '_') : ''));
 function keepShots(file, run) {
   const s = path.join(COPY, 'shots');
@@ -247,6 +250,7 @@ async function main() {
       for (const row of nc) noCheck.push({ name, row });
       const ok = !hard.length;
       if (!ok) failed++;
+      if (process.env.CMW_COVERAGE) require('./suite_reach').settleCoverage(coverageOf(file, r), ok);
       // (a passing suite's screenshots are not kept, unless it reports with them: SUITES[f].keepShots)
       if (ok && !(SUITES[file] && SUITES[file].keepShots)) fs.rmSync(shotsDir(file, r), { recursive: true, force: true });
       fs.writeFileSync(path.join(OUT, name.replace(/[^\w.-]+/g, '_') + '.json'), JSON.stringify({ file, run: r.label, ms: res.ms, error: res.error, out: res.out }, null, 1));

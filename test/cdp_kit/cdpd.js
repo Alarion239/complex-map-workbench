@@ -439,14 +439,15 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
 // end), each function once, by its character offsets in the script
 const COVERAGE = process.env.CMW_COVERAGE_OUT || null, RAN = new Map();
 // (a command file that stops the coverage itself, as steps_glide_cost does to count its own calls: which functions it ran
-// is not known, so no file is written for it, and the coverage starts again)
+// is not known, so its file is removed and this daemon writes none from then on)
+let coverageLost = false;
 async function coverageTaken(keep) {
+  if (coverageLost) return;
   let r;
   try { r = await send('Profiler.takePreciseCoverage', {}, S); } catch (e) {
     LOG.push({ t: 'info', m: `CMW_COVERAGE_OUT: ${e.message}: no coverage written` });
-    RAN.clear();
+    coverageLost = true;
     fs.rmSync(COVERAGE, { force: true });
-    await send('Profiler.startPreciseCoverage', { callCount: false, detailed: false }, S);
     return;
   }
   if (!keep) return;

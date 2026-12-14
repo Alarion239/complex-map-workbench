@@ -25,6 +25,9 @@ const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY } = require('./lib');
 
 const MAP_FILE = path.join(ROOT, 'ci', 'suite_reach.json');
+// (a file more suites reach than this is broad: about one views shard's worth of named suites, views-2 running 72 and
+// views-2b 66, is the most a map entry adds. ci/suite_reach.json's counts at its head run 1 to 59 under it, 67 to 71 just
+// over it, then 101 to 337)
 const CAP = 60;
 // (the files the map covers: the app's and the GL's parts)
 const COVERED = /^src\/(?:app|gl)\/\d\d-[^/]+\.js$/;
@@ -137,6 +140,33 @@ function viewsSuites() {
   return [...new Set(AREAS.views.flatMap((id) => suitesOf(id)).map((r) => r.replace(/#.*/, '')))].sort();
 }
 
+// a suite's run -> its coverage file's name, <file>[#label].json (ci/browser.js has the daemon write it)
+const coverageName = (file, label) => file.replace(/\.js$/, '') + (label ? '#' + label.replace(/[^\w.-]+/g, '_') : '') + '.json';
+
+// a run's coverage once its verdict is known: the daemon wrote it as <name>.part, which a passing run renames to <name>
+// and a failing one removes, so that a failed run leaves no coverage and run --missing runs its suite again
+function settleCoverage(file, passed) {
+  if (passed && fs.existsSync(file + '.part')) fs.renameSync(file + '.part', file);
+  else fs.rmSync(file + '.part', { force: true });
+}
+
+// the views suites -> their runs' coverage names, { suite: [names] } (a suite whose SUITES entry lists runs has one each;
+// a shard entry 'file#label' takes that run alone)
+function viewsRuns() {
+  const { AREAS } = require('./impact');
+  const { suitesOf } = require('./browser_shards');
+  const { SUITES } = require('./browser_suites');
+  const out = {};
+  for (const e of AREAS.views.flatMap((id) => suitesOf(id))) {
+    const [file, label] = e.split('#');
+    for (const r of (SUITES[file] && SUITES[file].runs) || [{}]) if (!label || r.label === label) (out[file] || (out[file] = new Set())).add(coverageName(file, r.label));
+  }
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v].sort()]));
+}
+
+// the coverage directory and { suite: [names] } -> the suites some run of which has no coverage file there, sorted
+const missingSuites = (dir, runs) => Object.keys(runs).filter((s) => runs[s].some((n) => !fs.existsSync(path.join(dir, n)))).sort();
+
 // a map -> its problems: a file that is not one of the covered files on disk, a suite that does not exist (in a file's list
 // or the unrun list), a head that is not an ancestor of HEAD (not checked when git cannot tell: a shallow clone)
 function problems(m, root = ROOT) {
@@ -185,8 +215,8 @@ function prep() {
 // the views suites with coverage on (a failed suite throws: no partial map); their renderer, from browser.js's line
 function runSuites(only, missing) {
   const { onlyOf } = require('./browser_shards');
-  const done = new Set(fs.readdirSync(COV).map((f) => f.replace(/(#[^.]*)?\.json$/, '') + '.js'));
-  const suites = viewsSuites().filter((s) => (!only || new RegExp(only).test(s)) && (!missing || !done.has(s)));
+  const lacking = new Set(missingSuites(COV, viewsRuns()));
+  const suites = viewsSuites().filter((s) => (!only || new RegExp(only).test(s)) && (!missing || lacking.has(s)));
   if (!suites.length) { console.log('every views suite has its coverage'); return; }
   if (!fs.existsSync(PAGE) || !fs.readFileSync(PAGE).equals(fs.readFileSync(path.join(ROOT, 'dist', 'test.html')))) throw new Error('dist/test.html is not the page prep built (a build since?): run prep');
   const r = spawnSync(process.execPath, ['ci/browser.js', '--no-build', '--only', onlyOf(suites)], { cwd: ROOT, env: Object.assign({}, process.env, COV_ENV), encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -212,13 +242,13 @@ function derive(out, unrun = []) {
   const loaded = reachedFiles(base, offset.offset, loc, files);
   const perSuite = {};
   for (const f of fs.readdirSync(COV)) {
-    if (f === loadFile) continue;
+    if (f === loadFile || !f.endsWith('.json')) continue;
     const suite = f.replace(/(#[^.]*)?\.json$/, '') + '.js';
     const got = perSuite[suite] || (perSuite[suite] = new Set());
     for (const x of reachedFiles(ranOf(f).filter((r) => !baseSet.has(String(r))), offset.offset, loc, files)) got.add(x);
   }
   const suites = viewsSuites();
-  const missing = suites.filter((s) => !perSuite[s] && !unrun.includes(s));
+  const missing = missingSuites(COV, viewsRuns()).filter((s) => !unrun.includes(s));
   if (missing.length) throw new Error(`no coverage from ${missing.length} suites (${missing.slice(0, 5).join(', ')}): no map is written`);
   const odd = unrun.filter((s) => !suites.includes(s) || perSuite[s]);
   if (odd.length) throw new Error(`--unrun names ${odd.join(', ')}: not a views suite, or one with coverage`);
@@ -242,7 +272,7 @@ function entryOf(m, f) { return m && m.files && Object.prototype.hasOwnProperty.
 const load = (file = MAP_FILE) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return null; } };
 
 // (exported before the commands run: ci/impact.js, which viewsSuites reads, reads this module too)
-module.exports = { MAP_FILE, CAP, COVERED, LOAD, decodeMappings, locator, fileOfLine, reachedFiles, invert, viewsSuites, problems, entryOf, load };
+module.exports = { MAP_FILE, CAP, COVERED, LOAD, decodeMappings, locator, fileOfLine, reachedFiles, invert, viewsSuites, viewsRuns, coverageName, settleCoverage, missingSuites, problems, entryOf, load };
 
 if (require.main === module) {
   const argv = process.argv.slice(2), opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
