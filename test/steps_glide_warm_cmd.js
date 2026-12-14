@@ -259,19 +259,22 @@ try {
     await rest(1);
     const r = await settled({ max: 120000, until: '__cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0' });
     const p0 = await invProgs();
-    // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's, and its mask's, an
-    // inverse program with no carried colour)
-    const other = (x) => /\|carry(cz)?:/.test(x) || !/\|carry/.test(x);
+    // (the scope not shown's: Inside regions' carried programs, carry… without the whole plane's (an L after the variant: its
+    // lazy shade), and its mask's, an inverse program with no carried colour)
+    const other = (x) => /\|carry(cz)?L?:/.test(x) || !/\|carry/.test(x);
+    const carried = (x) => /\|carryL?:/.test(x);   // (Inside regions' carried colour, not its Cauchy variant)
     const k0 = info['slow links: at rest'] = { forced, settled: r.ok, other: p0.filter((x) => other(x) && !before.includes(x)), preLinked: p0.filter((x) => other(x) && before.includes(x)) };   // (preLinked: what the row does not count, so a long list reads as a row that checked less)
     ok('slow links: plane w1 rests with its jobs done (control: slow links forced)', forced === true && r.ok, k0);
     ok('slow links: no program of the scope not shown links at rest', k0.other.length === 0, k0);
-    ok('slow links: none of Inside regions\' carried programs was linked before the switch (control: the switch below has them to link)', !k0.preLinked.some((x) => /\|carry:/.test(x)) && !k0.other.some((x) => /\|carry:/.test(x)), k0);
+    ok('slow links: none of Inside regions\' carried programs was linked before the switch '
+      + '(control: the switch below has them to link)', !k0.preLinked.some(carried) && !k0.other.some(carried), k0);
     ok('slow links: the page is in Everywhere at rest (control: the row above counts the scope not shown)', (await ev('__cmwSteps().scope')) === 'all', k0);
     await ev("__cmwSteps({ scope: 'in' }), 1");
     const s = await settled({ max: 120000, until: "__cmwSteps().scope === 'in' && !!__cmwSteps().rest && !__cmwSteps().rest.end && GLR.pendingLinks === 0" });
     const p1 = await invProgs(), rec = await ev('__cmwSteps().rest');
     const k1 = info['slow links: switch to Inside regions'] = { settled: s.ok, rest: rec, made: p1.filter((x) => !p0.includes(x)) };
-    ok('slow links: a switch to Inside regions links its programs and draws plane w1 by its own inverse pass', s.ok && !!rec && rec.path === 'inverse' && !rec.end && k1.made.some((x) => /\|carry:/.test(x)), k1);
+    ok('slow links: a switch to Inside regions links its programs and draws plane w1 by its own inverse pass',
+      s.ok && !!rec && rec.path === 'inverse' && !rec.end && k1.made.some(carried), k1);
   }
 
   // ---- Inside regions: the mask's program of the plane the first glide lands on, linked at rest

@@ -51,9 +51,12 @@ function steps(plan, o) {
   add('shards', [NODE, ['ci/perf_shards.js', 'check']], [NODE, ['ci/browser_shards.js', 'check']]);
   add('unit', [NODE, ['ci/snapshots.js']], [NODE, ['ci/unit.js']], [PY, ['test/regress/test_compare.py']]);
   const glslPages = [...new Set((plan.glsl || []).map((j) => j.page))];
-  const needsBuild = plan.browser.length || glslPages.length || plan.quality.length || (o.perf && plan.perf);
+  const named = plan.suites || [];
+  const needsBuild = plan.browser.length || named.length || glslPages.length || plan.quality.length || (o.perf && plan.perf);
   if (needsBuild) add('build', [PY, ['build.py']]);
   for (const id of plan.browser) add(`browser:${id}`, [NODE, ['ci/browser.js', '--no-build', '--shard', id]]);
+  // (the plan's named suites, outside its shards: one step that runs exactly them)
+  if (named.length) add('browser:suites', [NODE, ['ci/browser.js', '--no-build', '--only', require('./browser_shards').onlyOf(named)]]);
   // (the smoke shard's GLSL chain that crashed Mesa 25's lavapipe: on lavapipe only, as the Gate's browser job runs it)
   if (plan.browser.includes('smoke') && o.lavapipe) {
     add('glsl:lavapipe-chain', [NODE, ['ci/glsl.js', '--only', 'glsl', '--filter', 'sheets sqrt d d', '--expect-compared', '7172'], { env: { CMW_ANGLE: 'vulkan' } }]);

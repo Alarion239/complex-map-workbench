@@ -19,8 +19,16 @@
 // The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
 // axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) takes splits with
 // the check on and none with it off, and meets the bound with it on.
-// Info: the ζ example's outlines, whose splits end capped (the pieces beside ζ's pole on Re z = 1); each outline's
-// segments, points and splits.
+// The ζ example on its last plane, on the desk and the phone: its strip's outline strays more than STRAY_PX on the
+// strip's left edge, Re z = 0, far up (|Im z| ≈ 168 to 1,728: that curve's splits are skipped, its first pass over
+// the cap), and those pieces draw nothing: GLR.drawLines' jump test drops them. Without the points above |Im z| =
+// ZETA_CUT (__cmwRept({ cutIm })) the rest stray at most STRAY_PX, and the frame, its chrome hidden, is the same
+// pixel for pixel; controls: the whole outline strays more, and the frame without it differs. That pixel row holds
+// while the curve is left undrawn there: #3559 is to draw it, refined, and its coverage rows (against a
+// double-precision reference) then replace the pixel row, whose red is by design.
+// Example 15 (the Mountain King) on its last plane, on the desk and the phone: its circle's outline, which the branch
+// cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
+// singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -31,6 +39,11 @@ const CAPPED_COST = 3000;
 // (a budget less than the poles segment's first pass, one the grid's curves with no singular point by them cannot
 // all fit together, and the shape's pools in budgets, 03-exact-images.js's BEND_TOTAL)
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
+// (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
+const ZETA_CUT = 150;
+// (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
+// 1.11 px unwalked)
+const KING_CSS = 1.2;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
@@ -74,6 +87,25 @@ const rest = async () => {
 const budget = async (b) => {
   await ev(`__cmwRept({ bendBudget: ${b} })`);
   await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
+};
+// (the steps view's plane in css px, and the chrome over it shown or hidden: the toasts, tooltips, LEDs, busy hairlines
+// and the phone's view buttons, which move up while a toast is shown, change between two screenshots of the same frame)
+const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
+const CHROME = '#toastHost, .tip, [role=tooltip], .led, #hairL, #hairR, .viewstack';
+const chrome = (on) => ev(`(() => { let s = document.getElementById('qaNoChrome');
+  if (!s) { s = document.createElement('style'); s.id = 'qaNoChrome'; document.head.append(s); }
+  s.textContent = ${on} ? '' : '${CHROME} { visibility: hidden !important }'; return 1; })()`);
+// (the pixels two screenshots differ in, and their box [x0, y0, x1, y1])
+const differ = (a, b) => {
+  let n = 0;
+  const bb = [Infinity, Infinity, -1, -1];
+  for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+    const i = (y * a.w + x) * a.ch;
+    if (a.data[i] === b.data[i] && a.data[i + 1] === b.data[i + 1] && a.data[i + 2] === b.data[i + 2]) continue;
+    n++; bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y);
+  }
+  return { n, bb: n ? bb : null };
 };
 const LINES = '__cmwLines().filter((l) => !l.id.startsWith("__"))';
 // (a reading the hook could not make is no pass: atMOn is a number for every outline drawn)
@@ -168,13 +200,44 @@ for (const d of DEVICES) {
     ok(`a wave inside one segment, desk: with the staged judge's parabola check the outline takes splits and strays at most ${STRAY_PX} px`,
       on.length > 0 && worst(on) <= STRAY_PX && lOn[0].bend.added > 0, { on, lOn });
     ok('control: the same without the check takes none (the inflections inside a segment go unwalked)', lOff[0].bend.added === 0, lOff);
-    // (the ζ example, its last plane: information only)
-    await ev('__cmwExample(16), 1');
-    await settled({ max: 60000, until: DRAWN });
-    await ev('__cmwSteps({ go: 99, now: true }), 1');
-    await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
-    info['desk ζ zeros, at rest'] = { stray: await rest(), lines: await ev('__cmwLines().map((l) => ({ id: l.id, segs: l.segs, refMs: l.refMs, bend: l.bend }))') };
   }
+  // (the ζ example on its last plane: the strip's outline above |Im z| = ZETA_CUT, the pieces that stray there, draws
+  // no pixel; the chrome hidden, the frame compared with the same frame without them, and without the whole outline)
+  await ev('__cmwExample(16), 1');
+  await settled({ max: 60000, until: DRAWN });
+  await ev('__cmwSteps({ go: 99, now: true }), 1');
+  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+  const zr = await rest(), zl = await ev(LINES), box = await ev(PANE);
+  await chrome(false);
+  const full = await img(box), cut = await ev(`__cmwRept({ cutIm: ${ZETA_CUT} })`);
+  await settled({ max: 30000, until: DRAWN });
+  const zc = await ev('__cmwRept({ outlineRest: true })'), lessCut = differ(full, await img(box));
+  await ev('__cmwRept({ cutIm: -1 })');
+  await settled({ max: 30000, until: DRAWN });
+  const lessAll = differ(full, await img(box));
+  await ev('__cmwRept({ cutIm: null })');
+  await settled({ max: 30000, until: DRAWN });
+  const back = differ(full, await img(box));
+  await chrome(true);
+  info[`${d.name} ζ zeros, at rest`] = { stray: zr, lines: zl, cut, strayCut: zc, lessCut, lessAll, back };
+  ok(`control: the ζ example, ${d.name}, at rest: its strip's outline strays more than ${STRAY_PX} px`, worst(zr) > STRAY_PX, zr);
+  ok(`the ζ example, ${d.name}, at rest: its strip's outline without its points above |Im z| ${ZETA_CUT} strays at most ${STRAY_PX} px`,
+    cut > 0 && zc.length > 0 && worst(zc) <= STRAY_PX, { stray: zr, strayCut: zc, cut });
+  ok(`the ζ example, ${d.name}, at rest: the pieces above |Im z| ${ZETA_CUT} draw nothing (the frame is the same without them; #3559's coverage rows replace this row)`,
+    cut > 0 && lessCut.n === 0 && back.n === 0, { lessCut, back });
+  ok(`control: the ζ example, ${d.name}, without its whole outline: the frame differs`, lessAll.n > 0, lessAll);
+  // (example 15 on its last plane, its outline refined for it; the pieces the GPU drops as jumps not drawn)
+  await ev('__cmwExample(15), 1');
+  await settled({ max: 60000, until: DRAWN });
+  await ev('__cmwSteps({ go: 99, now: true }), 1');
+  await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+  const kr = await rest(), kl = await ev(LINES), kdpr = await ev('devicePixelRatio');
+  info[`${d.name} example 15, at rest`] = { stray: kr, lines: kl, dpr: kdpr };
+  ok(`example 15, ${d.name}, at rest on its last plane: its outline's pieces drawn stray at most ${KING_CSS} css px`,
+    kr.length > 0 && worst(kr) <= KING_CSS * kdpr, { stray: kr, lines: kl, dpr: kdpr });
+  ok(`control: example 15, ${d.name}: the GPU drops pieces of its outline as jumps; its lines refined for the plane`,
+    kr.length > 0 && kr.every((r) => r.drop > 0) && kl.length > 0 && kl.every((l) => l.refined && l.current),
+    { stray: kr, lines: kl });
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;

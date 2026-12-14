@@ -80,6 +80,7 @@ const VIEWS = {
   'steps_keeptime_cmd.js': steps(),
   'steps_glide_negpow_cmd.js': steps(),
   'steps_glide_warm_cmd.js': steps(),
+  'steps_glide_first_key_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
@@ -93,6 +94,7 @@ const VIEWS = {
   'steps_glide_closed_cmd.js': steps(),
   'steps_ahead_cmd.js': steps(),
   'steps_pole_seed_cmd.js': steps(),
+  'steps_key_memo_cmd.js': steps(),
   'steps_stack_ahead_cmd.js': steps(),
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),
@@ -117,6 +119,7 @@ const VIEWS = {
   'steps_land_still_redraw_cmd.js': steps(),
   'steps_land_split_cmd.js': steps(),
   'steps_land_build_cmd.js': steps(),
+  'steps_warm_rest_requeue_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
@@ -127,6 +130,7 @@ const VIEWS = {
   'steps_stage_lines_cmd.js': steps({ pin: true }),
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_half_warm_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -150,6 +154,7 @@ const VIEWS = {
   'steps_glide_pow_flat_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_keep_band_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_dcolor_top_cmd.js': steps({ pin: true }),   // (its page, openSteps, asks ?view=steps itself)
+  'steps_inv_keep_cmd.js': steps({ pin: true }),
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -237,6 +242,7 @@ const VIEWS = {
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
   'steps_pull_wash_cmd.js': steps(),
+  'steps_pull_rim_cmd.js': steps(),
   'steps_readout_card_cmd.js': steps(),
   'steps_lookdown_cmd.js': steps(),
   'steps_lookdown_phone_cmd.js': steps(),
@@ -321,8 +327,10 @@ const VIEWS = {
   'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_glide_sector_band_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
+  'steps_glide_lazy_shade_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
@@ -406,6 +414,7 @@ const VIEWS = {
   'sv_globe_draw_cmd.js': steps(),
   'steps_stage_handles_cmd.js': steps(),
   'steps_sphere_glide_cmd.js': steps(),
+  'steps_sphere_holes_cmd.js': steps(),
   'steps_sphere_depth_cmd.js': steps(),
   'steps_globe_paths_still_cmd.js': steps(),
   'steps_paths_pan_keep_cmd.js': steps(),
@@ -488,6 +497,7 @@ const VIEWS = {
   // to port: words (the tour, the Try lines left and the chapters' retargeting)
   'example_cauchy_cmd.js': steps({ pin: true }),
   'steps_foot_note_order_cmd.js': steps({ pin: true }),
+  'steps_menu_guard_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
   'example_params_cmd.js': steps({ pin: true }),
   'example_try_events_cmd.js': steps({ pin: true }),
   'example_try_repeat_cmd.js': steps({ pin: true }),

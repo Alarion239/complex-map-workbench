@@ -12,7 +12,9 @@
 //   part's;
 // - formulas whose first part is a logarithm (sin(log z), log(z)^2), whose end form is log's own op, a program none of its
 //   frames has: a few ulps and 1e-10 past that part's end, the next part's program (its middle's key), its ops composing
-//   to H_t.
+//   to H_t;
+// - a step in two phases (z^-1, z^-2, z^-1.5: a power path, then a Möbius path): at t = 1/2, where the phases meet, the
+//   first phase at its end, the program of its frames at 0.25, its ops composing to H_t.
 // Run: node test/t_glide_part_ends.js
 const ctx = require('./lib/gl_vm').loadGL();
 const { Funcs, Inverse, GLChain, CX } = ctx;
@@ -60,6 +62,11 @@ for (const expr of ['sin(log(z))', 'log(z)^2']) {
     const toH = h.ok ? Math.max(...ZS.map((z) => rel(fwd(h.ops, z), H(z)))) : Infinity;
     check(`${expr} at ${s} (just past the logarithm's end): the program of the next part, its ops composing to H_t`, keyAt(st, b, s) === right && toH < 1e-12, { at: keyAt(st, b, s), right, toH });
   }
+}
+for (const [name, st] of [['z^-1', St('pown', { n: -1 })], ['z^-2', St('pown', { n: -2 })], ['z^-1.5', St('powa', { alpha: '-1.5' })]]) {
+  const b = Funcs.build(st), h = Inverse.homOps(b, 0.5), H = b.hom(0.5);
+  const toH = h.ok ? Math.max(...ZS.map((z) => rel(fwd(h.ops, z), H(z)))) : Infinity;
+  check(`${name} at t = 1/2 (its phase switch): the program of its first phase's frames, its ops composing to H_t`, keyAt(st, b, 0.5) === keyAt(st, b, 0.25) && toH < 1e-12, { at: keyAt(st, b, 0.5), first: keyAt(st, b, 0.25), toH });
 }
 console.log(`t_glide_part_ends: ${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);
