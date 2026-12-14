@@ -485,7 +485,9 @@
   // and the key window a glide took (svSrcKeyWin). A slice of one glide's tracks leaves the entries of the others valid, so
   // a frame runs one slice for each tracks it reads and keys all its passes alike. A frame's first read also runs the seed
   // step's search to its end (svSeedAll), so the one key every pass reads has the poles that search finds, not the points a
-  // slice reached. A read given poles (svKeyShort's) or outside a frame (the idle job, the hooks) is not memoised
+  // slice reached. A tracks object the pole memo evicts in mid-frame leaves its entries valid: they give the key made from
+  // the old tracks object, which is consistent for that frame. A read given poles (svKeyShort's) or outside a frame (the
+  // idle job, the hooks) is not memoised
   let svPoleVer = 0, svKeyLive = false, svKeyFirst = false, svSeedAll = false, svKeyDeps = null;   // (svKeyDeps: the tracks the running svSheetKeyRun has read)
   // TEST-HOOK (dropped from the published page by build.py)
   // (a test's, __cmwSteps({ keyMemo }): false reads every key as before the memo, for the identity of the frames)
