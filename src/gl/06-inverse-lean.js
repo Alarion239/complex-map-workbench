@@ -18,7 +18,8 @@
   // the draws made, by the variant they asked for and, for the full one, why the draw did not admit the lean one (tests: GLR.leanStats)
   // (a test's setLeanFull(true): every carried draw asks for its full program, as a plan that leaves the predicate does)
   let leanForceFull = false;
-  const leanTally = { lean: 0, full: 0, refused: { none: 0, kind: 0, rk: 0, forced: 0 } };
+  // (starts: what the app said of its queue (warmFullVariants' argument) each time a twin's link began, the last 50)
+  const leanTally = { lean: 0, full: 0, refused: { none: 0, kind: 0, rk: 0, forced: 0 }, starts: [] };
   // the lean twin of a carried program's extra, made once per extra so that its key is stable
   const leanOf = new WeakMap();
   const leanTwin = (extra) => {
@@ -58,7 +59,8 @@
     if (!leanWant.has(id)) leanWant.set(id, { id, B, globe, extra, inv: st.inv, chain: cur.key, handed: false });
   }
   // links the next full twin that is missing (offView: it holds back no picture) and hands the linked ones on -> how many are not yet handed on
-  function warmFullVariants() {
+  // (queue: the app's view of its own queue at this call, kept with each link it starts)
+  function warmFullVariants(queue) {
     let left = 0, linking = false, next = null;
     for (const [id, w] of leanWant) {
       if (w.chain !== cur.key) { leanWant.delete(id); continue; }
@@ -69,7 +71,11 @@
       left++;
       if (pr.state === 'pending') linking = true; else if (!next) next = w;
     }
-    if (next && !linking) invProgram(next.B, next.globe, true, next.extra, next.inv, true);
+    if (next && !linking) {
+      invProgram(next.B, next.globe, true, next.extra, next.inv, true);
+      leanTally.starts.push(queue || null);
+      if (leanTally.starts.length > 50) leanTally.starts.shift();
+    }
     return left;
   }
   // the counts of leanTally and the full twins' progress (tests)

@@ -21,6 +21,8 @@ await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window
 // the gauge's first full moment, not after the twins
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
 const gauge = () => ev(`(() => { const r = __cmwSteps().ready; return { ready: r.ready, done: r.done, total: r.total, parts: Object.keys(r.parts || {}).sort().join() }; })()`);
+// (a sample every 25 ms of what stands ahead of the twins: the first one that sees a twin's link begun is checked below)
+await ev(`window.__lw = []; window.__lwT = setInterval(() => { try { const w = __cmwSvWarm(); __lw.push([GLR.leanStats().starts.length, __cmwSteps().ready.ready, w.sig === w.now, __cmwSvWarmPlots().done, GLR.inverseHalfCold()]); } catch (e) { /* a page between states */ } }, 25); 1`);
 const g0 = await gauge(), t0 = Date.now(), s0 = await ev('GLR.leanStats()');
 info.gauge = g0; info.statsAtReady = s0;
 ok('the gauge is full', g0.ready === true, g0);
@@ -38,6 +40,12 @@ for (;;) {
   await sleep(250);
 }
 info.twinsAfter = { ms: Date.now() - t0, stats: s, maxPending };
+const lw = (await ev('(clearInterval(window.__lwT), window.__lw)')) || [];
+const firstStart = lw.find((x) => x[0] > 0);
+info.firstStart = firstStart || null;
+ok('a twin link began, and the samples saw it', !!firstStart && (s.starts || []).length > 0, { samples: lw.length, starts: (s.starts || []).length });
+ok('when the first twin link was seen, the gauge was full, the carried colour\'s warm draw and the colour plots\' were made, and no half pipeline was cold', !!firstStart && firstStart[1] === true && firstStart[2] === true && firstStart[3] === true && firstStart[4] === 0, firstStart);
+ok('every twin link began with nothing ahead of it: no queue job or fence, no program svReady counts linking, no warm draw or probe frame to make, no motion or input, the gauge full', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.warm && !q.probe && !q.busy && q.ready === true), s.starts);
 ok('the full twins of the lean programs were noted', s.twins.wanted > 0, s.twins);
 ok(`every full twin linked and was handed to the warm-up within ${TWIN_MS / 1000} s of the gauge's being full`, s.twins.wanted > 0 && s.twins.handed === s.twins.wanted, s.twins);
 ok('at most one program was linking while the twins were (one link in flight)', maxPending <= 1, maxPending);

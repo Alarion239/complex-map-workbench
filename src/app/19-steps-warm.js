@@ -507,17 +507,40 @@
   }
   // The full variants of the carried inverse programs (#3065): the lean variant draws for the plans it admits (GLR.leanExtra), and a plan that
   // leaves it (a box range kind, a shape other than a formula) would find the full program missing and draw the stand-in until it has linked.
-  // Once the queue above has nothing left and the gauge is full, an idle moment at a time asks GLR.warmFullVariants for the next full twin (one
-  // link in flight, none while the thread moves, a glide runs, input is coming or a formula is typed); a linked one is handed to the cold-program
-  // warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it.
+  // They are the idle work's last tier: one idle moment at a time asks GLR.warmFullVariants for the next full twin, one link in flight, and only
+  // once everything ahead of them is done: the queue's jobs (svInvJobs, the half job among them, and a frame's fence, svInvFlushing), the
+  // programs svReady counts (svInvLinking), the first-press warm draws (svWarmCarry, svWarmLand, svWarmPlots, svWarmDrawsWait), a probe's
+  // frames (svAheadProbing), and the gauge full. Nothing runs while the thread moves, a glide or a Play runs, input is coming or a formula
+  // is typed. A warm draw that has given up (SV_WARM_TRIES) does not hold them back past SV_FULL_WARM_WAIT_MS. A linked twin is handed to
+  // the cold-program warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it
+  const SV_FULL_WARM_WAIT_MS = 30000;
   let svFullWarmOn = false;
+  // whether a warm draw svPrestart asks for is still to be made for the chain, place and pane shown (each one's own early return)
+  const svWarmDrawsWait = () => {
+    const sig = chainSig[nSteps()];
+    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
+      || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
+      || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
+  };
+  // the queue ahead of the full variants, by what holds them back (all false: they may go on)
+  const svFullWarmAhead = () => ({
+    jobs: svInvJobs.length > 0 || svInvFlushing, linking: svInvLinking(), warm: svWarmDrawsWait(), probe: !!svAheadProbing,
+    busy: interacting() || svMoving() || svGliding() || typingHold() > 0, ready: svReady(null, true).ready,
+  });
   function svFullWarm() {
     if (svFullWarmOn || !GLR.warmFullVariants) return;
     svFullWarmOn = true;
+    let since = 0;
     const step = () => svIdle(() => {
-      if (svInvJobs.length) { svFullWarmOn = false; return; }
-      if (interacting() || svMoving() || svGliding() || typingHold() > 0 || !svReady(null, true).ready) { setTimeout(step, SV_INV_WARM_AGAIN_MS); return; }
-      const left = GLR.warmFullVariants();
+      const q = svFullWarmAhead(), now = performance.now();
+      // (the queue's own steps have not ended: it calls svFullWarm again when its jobs are done)
+      if (q.jobs) { svFullWarmOn = false; return; }
+      if (!q.ready || q.busy || q.linking || q.probe) { since = 0; setTimeout(step, SV_INV_WARM_AGAIN_MS); return; }
+      if (q.warm) {
+        if (!since) since = now;
+        if (now - since < SV_FULL_WARM_WAIT_MS) { setTimeout(step, SV_INV_WARM_AGAIN_MS); return; }
+      }
+      const left = GLR.warmFullVariants(q);
       if (GLR.inverseColdWaiting) scheduleWarm(0);
       if (left > 0) setTimeout(step, SV_INV_WARM_AGAIN_MS); else svFullWarmOn = false;
     });
