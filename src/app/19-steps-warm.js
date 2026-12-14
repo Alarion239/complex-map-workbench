@@ -324,9 +324,15 @@
   // own programs and ahead of the rest (the scope not shown's, the layer jobs, the frames at rest no glide lands on); queued
   // once, and the queue started when it was idle (one job in flight)
   // (whether a program svReady's inverse part counts still links, its half unit aside: the half job waits, the jobs behind it
-  // going on meanwhile)
-  const svInvLinking = () => { const inv = svReady(null, true).parts.inverse; return !!inv && inv.done + (inv.half || 0) < inv.total; };
+  // going on meanwhile; while a press waits behind the gate, the part the gate counts, its glides' alone (SV.gate.G), as the
+  // jobs it puts off, svInvPutOff, wait for it)
+  const svInvLinking = () => {
+    const inv = svReady(null, true, SV.gate && SV.gate.G ? SV.gate.G : null).parts.inverse;
+    return !!inv && inv.done + (inv.half || 0) < inv.total;
+  };
+  // (jobs of another key than svInvKey's are dropped by the queue: the jobs of the current one queued first, svPrestartInv)
   function svHalfJob() {
+    if (svInvWarmKey !== svInvKey()) { svPrestartInv(); return; }
     if (svInvJobs.some((j) => j.half)) return;
     const idle = !svInvJobs.length && !svInvFlushing;
     const i = svInvJobs.findIndex((j) => j.scope || j.layer || (j.u == null && !j.land && !j.mask));
