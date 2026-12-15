@@ -48,9 +48,9 @@ await ev(`${BTN}.click(), 1`);
 const g = await settled({ max: 8000, until: `!document.querySelector('.disp-pop') && ${BTN}.getAttribute('aria-expanded') === 'false'`, only: true });
 ok('a second press closes it and the button reads unpressed', g.ok, g);
 // Escape, then the head lays its row out again (#3690): a width change fits the head (svFitHead), which builds the row and a new ⋯ in
-// place of the one Escape focused, and the new ⋯ takes the focus, shown as the old one's was (:focus-visible). Twice: an Escape
-// dispatched in the page (the kit's escIn), with the page not focused, so no focusin reaches the app's focus keeper; then a key
-// Escape, which focuses the page, the old ⋯ shown as the keyboard's
+// place of the one Escape focused, and the new ⋯ takes the focus, shown as the old one's was (:focus-visible). Twice: first with an
+// Escape dispatched in the page (the kit's escIn) on a page that is not focused, the suites' case: no focus events, so the app's focus
+// keeper hears no focusin; then, with focus emulated (below), a key Escape, a user's page: the old ⋯ shown as the keyboard's
 const escThenRebuild = async (how, width) => {
   await ev(`${BTN}.click(), 1`);
   const re = await settled({ max: 8000, until: `${STATE}.pop`, only: true });
@@ -67,9 +67,13 @@ const escThenRebuild = async (how, width) => {
   ok(`${how}: Escape, then the head lays its row out again: the head's new ⋯ has the focus, shown as the old one was`, now.onNew && now.visible === was.visible, { was, now });
 };
 await escThenRebuild('in-page', 1340);
+// (from here the page is focused, as a user's is: focus events, and so :focus-visible and the focus keeper's focusin, reach it, until
+// the rows end)
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 // Opened by the keyboard, the focus on a control inside it, the head lays its row out again (a width change): the pop-up is built again
 // around the same controls, and the control keeps the focus; then a key Escape gives it to the head's ⋯, shown as the keyboard's
-// (#3690). Three widths, each must hold
+// (#3690). On the focused page, a user's case: the keeper hears the focusin, and a moved control is still lost without the fix. Three
+// widths, each must hold
 const keptInside = [];
 for (const width of [1330, 1315, 1300]) {
   await ev(`(${BTN}.focus(), 1)`);
@@ -88,4 +92,5 @@ for (const width of [1330, 1315, 1300]) {
 ok("opened by the keyboard, the head laid out again around it: the focused control keeps the focus in the pop-up built again, and a key Escape gives it to the head's ⋯, shown as the keyboard's (at 1330, 1315 and 1300 px)",
   keptInside.every((r) => r.op && r.again && r.inside.same && r.out && r.vis), keptInside);
 await escThenRebuild('key', 1290);
+await send('Emulation.setFocusEmulationEnabled', { enabled: false });
 return { pass: fails.length === 0, fails, info };
