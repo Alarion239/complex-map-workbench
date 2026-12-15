@@ -27,9 +27,9 @@
   // 800). The planes Play lands on are part of svReady with their glides (Play's landing on a plane draws it at rest,
   // the step's own ops: other programs than its glide's frames, #3072); the plane before the one shown is not, and while
   // a press waits behind the gate (SV.gate) its job is put off, but for the plane that press lands on (svInvRestOf), whose
-  // job its wait counts. Under Inside regions the job draws that plane's frame as the regions' mask's pass draws it too
-  // (svRestMaskWarm: the states no other frame draws in), and a coloured plane next to the one shown has a job of its own
-  // for it (svRestPlotPlanes). Before those, under Inside regions, the regions' mask's
+  // job its wait counts. Then the job draws the pipeline variants that frame draws in and no earlier frame makes, one at
+  // a time (svRestVariants, GLR.warmVariant), and under Inside regions a coloured plane next to the one shown has a job
+  // of its own for them (svRestPlotPlanes). Before those, under Inside regions, the regions' mask's
   // program of the planes a press lands on (svMaskJobs), which the landing's frame draws its regions with and the
   // glide's frames do not: part of svReady when Play lands on the colour plane (svInvMaskLand), else put off behind the
   // gate. A job's links and draw that started just before a press are still ahead of that press's frame in the GPU's
@@ -190,7 +190,7 @@
   const svLandingOf = (M, G = null) => { const P = svPlanes(); return P[G && G.length && M.to >= M.from ? P.indexOf(G[G.length - 1]) : Math.round(M.to)]; };
   // under Inside regions, the coloured planes either side of the one shown (the colour plane and those before it, no d/dz
   // step), whose frame at rest is the regions' mask over their colour plot: each a job of its own after the planes
-  // svRestWarmPlanes gives, whose frame svRestMaskWarm draws; [] where those jobs are off
+  // svRestWarmPlanes gives, which warms that frame's variants (svRestVariants); [] where those jobs are off
   function svRestPlotPlanes() {
     if (svInvWarmOff || !svMaskOn() || SV.surf !== 'plane' || !lFlat() || !paneL || nSteps() < 1) return [];
     const P = svPlanes(), j = svPlaneShown(P);
@@ -307,50 +307,25 @@
   // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
   // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
   // the colour was drawn
-  // A pane's frame drawn by svMask's pass on the GPU into a frame no pane shows: the left pane, its 2D context swapped for one
-  // whose drawImage takes nothing (a 1 px canvas's), so the frame's one copy to the page (GLR.blit) reads nothing back and
-  // the frame's commands are left to the GPU, which the job's fence waits on (GLR.gpuDone), not the main thread
-  let svNoCopyCtx = null;
-  function svNoCopyPane() {
-    if (!svNoCopyCtx) {
-      const cv = document.createElement('canvas');
-      cv.width = cv.height = 1;
-      svNoCopyCtx = cv.getContext('2d');
-      if (svNoCopyCtx) svNoCopyCtx.drawImage = () => {};
-    }
-    return svNoCopyCtx && Object.create(paneL, { ctx: { value: svNoCopyCtx } });
-  }
-  // Under Inside regions plane b's frame at rest is the regions' mask's pass (svMask, as svRenderMoving draws it): the
-  // regions' fills write the alpha alone, the paper, the graph paper and the colour then the colour alone, and the grid over
-  // it both. A renderer that makes a draw's machine code at its first use in a state (llvmpipe: a fragment shader variant
-  // for each program, write mask and blending; Metal: a render pipeline) holds the landing's frame for each state no frame
-  // drew before: 1.5-2 s on lavapipe with a cold shader cache (#3627). That frame drawn once here into a frame no pane shows
-  // (svNoCopyPane), with the inverse programs ready and never drawn drawn first (GLR.warmInverse: the mask's pass in a live
-  // pane leaves a cold one out, and draws it once the app has warmed it). f: svRestWarmFrame's for a plane past the colour
-  // plane, whose colour is the carried colour by the inverse pass; null for a coloured plane, whose colour is its plot ->
-  // whether it was drawn
-  function svRestMaskWarm(b, f) {
-    if (!svMaskOn() || !GLR.writeMask || !GLR.keepInAlpha || !GLR.drawGrid) return false;
-    const pane = svNoCopyPane();
-    if (!pane) return false;
-    const map = svBetween(svPlanes().indexOf(b)).map, T = svT(), col = svColoured(b), into = { open: false, offView: false };
-    const grid = (under) => !col && !SV.bare && GLR.drawGrid({ view: pane.view, dpr: pane.dpr, plane: TH.planeRGB, minor: GLR.hexRGB(TH.gridMinor), medium: GLR.hexRGB(TH.gridMedium), major: GLR.hexRGB(TH.gridMajor), axis: TH.axisRGB, unit: S.unit, unitAlpha: 0.55, under });
-    GLR.warmInverse(false);
-    try {
-      return svMask(pane, map, b, {
-        paint: () => {
-          GLR.clearRGB(TH.planeRGB);
-          if (col) { GLR.drawColorPlot(svPlotSt(pane, svColourMap(b))); return; }
-          grid(false);
-          into.open = true;
-          if (f && f.h) svDrawInverse(pane, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, b);
-        },
-        after: () => { grid(true); into.open = false; },
-      });
-    } catch (e) {
-      // (the landing's own frame draws it)
-      return false;
-    }
+  // The pipeline variants plane b's frame at rest draws that no frame drawn before its landing makes: a renderer that
+  // makes a draw's machine code at its first use in a state (llvmpipe: a fragment shader variant for each program, write
+  // mask and blending; Metal: a render pipeline) holds the landing's frame for each one, in its copy to the pane: 1.5-2 s
+  // on lavapipe with a cold shader cache (#3627). The carried colour's inverse programs (f: svRestWarmFrame's) in the
+  // frames' own state, which leaves them warm (a live frame leaves a cold one out, drawInverse). Under Inside regions the
+  // frame is the regions' mask's pass (svMask): the colour (those programs; a coloured plane's plot) and the graph paper
+  // with the colour alone written, and the regions' mask's program (the tiling's inverse program at opacity 1) in both
+  // states, the alpha alone written for the fills. -> [{ prog, st }], GLR.warmVariant's, of the programs that have linked
+  function svRestVariants(b, f) {
+    if (!GLR.warmProg || !GLR.warmVariant) return [];
+    const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn(), out = [];
+    const add = (what, st) => { const prog = GLR.warmProg(what); if (prog) out.push({ prog, st }); };
+    for (const st of (f && f.sts) || []) { add({ inv: st }, { blend: true }); if (mask) add({ inv: st }, { mask: RGB, blend: true }); }
+    if (!mask) return out;
+    if (svColoured(b)) add({ plot: svPlotSt(paneL, svColourMap(b)) }, { mask: RGB, blend: false });
+    else if (!SV.bare) add({ name: 'grid' }, { mask: RGB, blend: false });
+    add({ mask: 1 }, { blend: true });
+    add({ mask: 1 }, { mask: A, blend: true });
+    return out;
   }
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
@@ -579,23 +554,27 @@
         again();
         return;
       }
-      // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed; under
-      // Inside regions the regions' mask's frame too, svRestMaskWarm, which alone draws a coloured plane's, job.plot)
+      // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed; then its
+      // pipeline variants (svRestVariants, a coloured plane's alone under Inside regions, job.plot), one at a time, each
+      // submitted once the GPU has run the one before (GLR.warmVariant's fence): a frame that has to wait for the GPU, an
+      // input's, waits for one compile at most. Under Inside regions, once the regions' mask's program has linked)
       if (job.u == null) {
         const r = job.plot ? null : glideRevWarmJob(() => svRestWarmFrame(job.b, job.scope));
         if (r && !job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; again(); return; }
         if (r && r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-        const drawn = !job.drew && !!r && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope));
-        job.drew = true;
-        // (the mask's pass leaves out a program of the regions it draws that still links or was never drawn, and asks for
-        // it, which the app then warms (scheduleWarm): the job stays, and its mask's frame is drawn again until it leaves out
-        // none, at most SV_WARM_TRIES times)
-        const masked = !job.scope && glideRevWarmJob(() => svRestMaskWarm(job.b, r));
-        const later = masked && GLR.frameStatus().pending && (job.tries = (job.tries || 0) + 1) < SV_WARM_TRIES;
-        if (!later) done();
-        const next = () => { if (later) setTimeout(again, SV_INV_WARM_AGAIN_MS); else again(); };
-        if ((drawn || masked) && GLR.gpuDone) { svInvFlushing = true; svInvFlushRest = job; GLR.gpuDone().then(() => { svInvFlushing = false; svInvFlushRest = null; next(); }); return; }
-        next();
+        const flush = (p) => { svInvFlushing = true; svInvFlushRest = job; p.then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); };
+        if (!job.drew) {
+          job.drew = true;
+          if (r && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+        }
+        if (!job.scope && !job.vars) {
+          if (svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat') === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+          job.vars = svRestVariants(job.b, r);
+        }
+        const v = job.vars && job.vars.shift();
+        if (v) { flush(GLR.warmVariant(v.prog, v.st)); return; }
+        done();
+        again();
         return;
       }
       const f = glideRevWarmJob(() => svInvFrame(job.b, job.u, globe, job.scope)), h = f && f.h;

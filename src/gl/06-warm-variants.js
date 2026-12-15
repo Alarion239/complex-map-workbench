@@ -39,7 +39,25 @@
       gl.viewport(vpX, vpY, fw, fh);
     }
     warmVariants++;
+    // (an inverse entry drawn in the frames' own state, its drawing buffer, all four channels and their blending, is warm
+    // as warmInverse's draw leaves it: a live frame no longer leaves it out as cold, drawInverse)
+    if (p !== prog && prog.inv && !st.target && (!st.mask || st.mask.every(Boolean)) && st.blend !== false && !Array.isArray(st.blend)) prog.warm = true;
     return warmFence();
+  }
+  // the linked program a frame draws with, for warmVariant, or null while it has not linked:
+  // what.inv, an inverse path's state (inverseWarmup's st): its entry; what.mask, the tiling's inverse program at opacity
+  // what.mask on the flat plane (inverseRequest's, the regions' mask's): its entry; what.plot, a colour plot's state
+  // (drawColorPlot's st): the plot's own program; what.name, a static program's (drawGrid's 'grid'), which no frame may
+  // have drawn yet: asked for here, as its first draw would (a link in the background with KHR_parallel_shader_compile,
+  // and null until it lands; else linked now)
+  function warmProg(what) {
+    if (!ok || lost || !what) return null;
+    let r = null;
+    if (what.inv) { const { B, globe, extra } = invArgs(what.inv, null); r = invProgram(B, globe, false, extra, what.inv.inv, !!what.inv.offView); }
+    else if (what.mask) r = invProgram(invB(what.mask), false, false, undefined, null, false);
+    else if (what.plot) return getProg(colorPlotOf(what.plot).pname, cur, false, what.plot.map) || null;
+    else if (what.name) return getProg(what.name, cur, true) || null;
+    return r && r.state === 'ready' ? r.P : null;
   }
   // a fence after the commands issued so far, polled between tasks (gpuDone's), never waited on: -> a promise of whether
   // the GPU ran them. A lost context settles it at once (the poll reads isContextLost); a fence still unsignalled after
