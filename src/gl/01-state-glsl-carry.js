@@ -34,6 +34,12 @@ ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x =
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }
 `;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (05-frames-2d-draws.js' source readback, srcVariant) a $src variant of a CARRY_FS program: CARRY_SRC_DECL after its
+  // output's declaration, CARRY_SRC_OUT the last line of its main: the fragment's source point sa (plane s), its depth and
+  // the draw's index (uSrcI, from 1) in place of the colour
+  const CARRY_SRC_DECL = 'uniform float uSrcI;', CARRY_SRC_OUT = '  o = vec4(sa, gl_FragCoord.z, uSrcI);\n';
+  // TEST-HOOK
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
   // tan(theta / 2) e^(i phi) from z = 0 (theta 0) to |z| = 1 / uPole (theta near pi; infinity itself has no finite
   // point), each cell two triangles, drawn without buffers. A vertex places its triangle's three corners by mapPoint
