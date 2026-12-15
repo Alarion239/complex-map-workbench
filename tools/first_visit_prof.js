@@ -115,6 +115,8 @@ async function pass(base, profile, label) {
       if (Date.now() - t0 > START_MS) { r.startTimedOut = true; break; }
       await sleep(100);
     }
+    // (the loop above reads the gauge itself, which the in-page poll, every 50 ms, may not have marked yet: a pass that ends there has no mark)
+    if (!r.startTimedOut) await B.until('!!__fv.marks.gauge', 3000, 20);
     r.start = {
       dcl: await B.ev("Math.round((performance.getEntriesByType('navigation')[0] || {}).domContentLoadedEventEnd || 0)"),
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
