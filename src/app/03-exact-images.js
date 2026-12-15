@@ -797,7 +797,7 @@
     let c = seedChecks.get(key);
     if (c === undefined) {
       if (seedChecks.size >= SEED_CHECKS_MAX) seedChecks.clear();
-      c = seedPaths(list, b, SEED_TS[0]).length ? { b, list, i: 0, miss: false, done: false, lock: false } : null;
+      c = seedPaths(list, b, SEED_TS[0]).length ? { b, list, i: 0, miss: false, most: 0, done: false, lock: false } : null;
       seedChecks.set(key, c);
     }
     return c;
@@ -819,11 +819,15 @@
     const t = SEED_TS[c.i++];
     for (const q of seedPaths(c.list, b, t)) {
       const m = seedMisses(q.p.plan, q.s);
+      if (m != null) c.most = Math.max(c.most, m);
       if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
     }
     if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
     return !c.done;
   }
+  // (test hook) step b's check: {done, miss, most: a region's most misses at a t looked at, n: the t's looked at}, or
+  // null where there is none to make
+  const glideSeedHook = (b) => { const c = seedCheck(b); return c && { done: c.done, miss: c.miss, most: c.most, n: c.i }; };
   // how many of the steps bs have a check not done
   const glideSeedLeft = (bs) => [...new Set(bs)].filter((b) => { const c = seedCheck(b); return !!c && !c.done; }).length;
   function invHomPath(s, a, k, t, singAt, end) {
