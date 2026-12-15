@@ -83,6 +83,7 @@ const VIEWS = {
   'steps_glide_first_key_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
+  'steps_glide_sheet_tie_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
   'steps_warm_requeue_cmd.js': steps(),
   'steps_inv_up_cmd.js': steps(),
@@ -312,6 +313,10 @@ const VIEWS = {
   'steps_glide_root_sector_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
+  'steps_glide_zeta_shards_cmd.js': steps(),
+  'steps_glide_gamma_shards_cmd.js': steps(),
+  'steps_glide_fixq_cmd.js': steps(),
+  'steps_glide_fixq_quarter_cmd.js': steps(),
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_pre_boxes_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),

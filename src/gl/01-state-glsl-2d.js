@@ -459,7 +459,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nflat out float vLipS; uniform vec4 uLipYield;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nflat out float vLipS; uniform vec4 uLipYield;\nuniform float uKPx; uniform float uKLim; uniform float uKBehind;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -574,7 +574,7 @@ ${o.carry ? `  float ke = longest(w0, w1, w2);
   good = good && (midOk(w0, w1, w2, wm) || ke < uKPx) && (ke < uKLim || inKWin(srcOf(s0), srcOf(s1), srcOf(s2)));` : '  good = good && midOk(w0, w1, w2, wm);'}
   vec2 w = c == 0 ? w0 : (c == 1 ? w1 : w2);
   if (!good) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0' : '0.0'}, 1.0);`}
+  gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? min(2.0 * (preKeyDepth(vP, false) + uKBehind / (KEY_SMAX + 1.0)) - 1.0, 1.0) : 0.0' : '0.0'}, 1.0);`}
 }
 `;
   // ---- region patterns (SPEC 6.1): one template, two footprint modes ----
@@ -826,14 +826,19 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   //   step apart are one unit of s apart, and the tie order, in [0, 1) and scaled by 0.999 to stay below a unit, decides
   //   only between keys within a step. A constant that stands for a range of ln(1 + D) is that range times KEY_STEPS
   //   (KEY_BAND_WIDE, the resolve's behind order KEY_BEHIND); one that is a quantum of the key stays in steps (the
-  //   resolve's floor of one step, the steps view's SV_TIE_BAND); a depth fraction is a range of ln(1 + D) by itself
-  //   (OWN_DUP; the steps view's SV_POLAR_BEHIND). A map symmetric about the centre gives its sheets equal D, which the
+  //   resolve's floor of one step, the steps view's SV_TIE_BAND and SV_POLAR_BEHIND); a depth fraction is a range of ln(1 + D) by itself
+  //   (OWN_DUP). A map symmetric about the centre gives its sheets equal D, which the
   //   mesh's placement (1e-3 of |z|) would otherwise order fragment by fragment.
   // - stepped (a fragment stage: PRE_KEY, after PAT_PRE.pre or CARRY_FS): s rounded to its step, so two sheets in one
   //   step are ordered by the tie order alone (a depth is one number per fragment, so the mesh's tie is a rounding step;
   //   the inverse pass's tie is a band under the smallest key, Inverse.order). Not stepped (a vertex stage: REGION_VS's carry option): s itself, since a
   //   depth interpolated across a triangle whose vertices straddle a step would order the sheets wrongly over the whole
   //   triangle.
+  // - uKBehind (REGION_VS's carry option): that many steps of s added to the vertex stage's depth, so that where two
+  //   meshes draw the same points the one sent behind loses to the other by that much at every depth. A fixed depth
+  //   offset (polygonOffset) would not do: on a float depth buffer its unit grows with the depth, so near the window's
+  //   centre, where the key's depths are small, it is a small part of a step. The depth is kept at most the far
+  //   plane's (1), where the capped D's s and the offset would pass it.
   // - The tie order: larger Im z in front, then larger Re z, by the atan of the offset from the centre (the whole
   //   plane into a bounded range; Re z weighted 1e-3, normalised by 1.001).
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX

@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, strip: 1, preGrids: true, fix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), as a glide's frames in motion draw them
+    bare: false, strip: 1, preGrids: true, fixKey: null, fix: /** @type {boolean | string} */ (true),   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix) nor a glide's twentieth's (svFixQFor), 'motion': a parked frame draws the nearest twentieth's and no exact one, as a frame in motion does; fixKey q: the twentieth q's, whatever the frame's u (svFixQFor)
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0, sheetsMax: 0, polarKept: 1,  // (a test hook's) sheetsMax above 0: SV_GLIDE_SHEETS_MAX's place (svGlideSheets' cap); glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
@@ -1296,7 +1296,7 @@
   const SV_CARRY_L = 2;
   // the ring's mesh (shapeGPU at the ring's base, over its own box; no strokes: the ring has no edge drawn); a polar
   // ring's, svPolarGPU
-  const svRingGPU = (ring) => (ring.polar ? svPolarGPU(ring) : shapeGPU(ring, { base: SV_RING_BASE, lines: false, win: { x0: ring.c[0] - ring.r2, x1: ring.c[0] + ring.r2, y0: ring.c[1] - ring.r2, y1: ring.c[1] + ring.r2 } }));
+  const svRingGPU = (ring) => (ring.polar ? svPolarGPU(ring) : shapeGPU(ring, { base: SV_RING_BASE * svMeshScale, lines: false, win: { x0: ring.c[0] - ring.r2, x1: ring.c[0] + ring.r2, y0: ring.c[1] - ring.r2, y1: ring.c[1] + ring.r2 } }));
   // The polar annulus's mesh: cells uniform in log r and in angle about its centre c (SV_POLAR_NT a turn, as many a
   // radian of log r), the points the view needs from where the map pulls in what lies very near c or very far from it
   // (a logarithm's points down to e^-|w| / u, a glide's straight line's out to |w| / (1 - u)): every cell is about as
@@ -1306,11 +1306,11 @@
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
   // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-10 of the depth, about 0.004 of
-  // the sheet key's ln(1 + D), a range of it whatever its steps:
-  // where the ring and the whole plane's mesh overlap along their shares' edge, the whole plane's finer cells are in
-  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge)
-  const SV_POLAR_BEHIND = 16384;
+  // (SV_POLAR_BEHIND: the ring's depth offset, one step of the sheet key (uKBehind): where it and the whole plane's mesh
+  // overlap, the whole plane's finer cells are in front, not whichever placement lands nearer (a speckled band edge), and
+  // a sheet a step in front, which the ring alone draws there, still shows. A quantum of the key, not a range of
+  // ln(1 + D): it breaks the tie past the key's rounding and does not scale with D. The pre-mapped grids go half as far)
+  const SV_POLAR_BEHIND = 1;   // (a test hook's to change: __cmwSteps({ polarBehind }), SV.polarBehind)
   const SV_POLAR_NT = 48, SV_POLAR_EPS = 1e-6, SV_POLAR_KOUT = 40, SV_POLAR_KQ = 4, SV_POLAR_KEEP = 12;
   const svPolarRes = new Map();
   let svPolarBuilds = 0;
@@ -1326,7 +1326,7 @@
   // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
   // svPolarShare: the radius rho about the ring's centre (0: none)
   function svPolarShare(ring) {
-    const h = svAllCell(), rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
+    const h = svAllCell() / svMeshScale, rho = h * SV_POLAR_NT * svMeshScale / (2 * Math.PI) - h;
     return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
   }
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
@@ -1371,7 +1371,7 @@
     let r = svPolarRes.get(ring.id);
     if (r) { svPolarRes.delete(ring.id); svPolarRes.set(ring.id, r); return r; }
     if (!GLR.ok) return null;
-    const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d));
+    const NT = SV_POLAR_NT * svMeshScale, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d));
     const dl = Math.log(ring.r2 / rg) / NG, NR = NG + Math.max(0, Math.ceil(Math.log(rg / ring.r1) / dl - 1e-9)), r0 = rg * Math.exp((NG - NR) * dl);
     const out = svPolarMesh(ring.c, r0, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
     r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0 };
@@ -1498,7 +1498,7 @@
   }
   // a carried shape's tessellated mesh (shapeGPU; the whole plane's at 80 base cells a side, not 140: it has no edge
   // to draw)
-  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: SV_ALL_BASE } : undefined);
+  const svCarryGPU = (x) => shapeGPU(x, x === SV_ALL ? { base: SV_ALL_BASE * svMeshScale } : undefined);
   // The carried meshes of a chain with a step whose glide has no inverse plan (Inverse.homOps of its homotopy fails:
   // its frames, and those of the glides after it, draw svCarryRegions): built, and their carried colour's textures
   // reserved, by the idle job, so the first frame of such a glide builds and allocates nothing. svMeshNext: the key of
@@ -1637,13 +1637,13 @@
       const r = x === ring ? svRingGPU(ring) : x.pre ? svPreGPU(x) : svCarryGPU(x), own = share && (x === ring || x === SV_ALL) ? Object.assign({ side: x === ring ? -1 : 1 }, share) : null;
       if (!r || !r.meshRes) return false;
       // (the polar ring's cells and a log-polar preimage grid's are already the map's own: no fix-up, no pre-mapped mesh)
-      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV_POLAR_BEHIND, own }); continue; }
+      if (x.polar || x.lp) { draws.push(x.lp ? svPreLpDraw(r, key) : { res: r.meshRes, L: SV_CARRY_L, skip: svPolarOwnSkip(r, x), stand: null, behind: SV.polarBehind != null ? SV.polarBehind : SV_POLAR_BEHIND, own }); continue; }
       const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
       fixed.push(x);
-      const fx = F && !src && SV.fix ? carryFix(x, map) : null;
+      const fx = F && !src && SV.fix ? carryFix(x, map) : svFixQFor(x, map, src);
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
       draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: x.pre ? ps && ps.skip : src && x === SV_ALL && ring ? (svPolarSkip(r, ring, null) || {}).skip : ps ? ps.skip : fx ? fx.skip : null, stand }, pb));
       if (fx && fx.extraRes) draws.push(Object.assign({ res: fx.extraRes, L: 1, skip: ps ? ps.extra : null, stand }, pb));
@@ -2109,7 +2109,7 @@
       // (and while gliding, a step at a time or all at once, or at rest while the exact pass compiles: the tessellated
       // meshes the tiling's patterns travel on, each fragment its point's colour; Everywhere with the outer meshes, they
       // cover the pane, so no plane's colour is drawn under them or blended over them)
-      if ((still ? !svColoured(a) : !isDeriv(b)) && svCarryRegions(pane, map, T, still ? a : b, frame, rest ? F : null)) return;
+      if ((still ? !svColoured(a) : !isDeriv(b)) && svCarryRegions(pane, map, T, still ? a : b, frame, rest && SV.fix !== 'motion' ? F : null)) return;
       // (at rest while the programs at rest link: the glide's own to plane a at its end, t = 1, the same places, with
       // the programs the glide there linked)
       if (still && !svColoured(a) && a > 0 && !isDeriv(a) && svCarryRegions(pane, { mode: 1, hi: a, t: 1 }, T, a, frame, null)) return;

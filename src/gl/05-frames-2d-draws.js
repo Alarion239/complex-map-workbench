@@ -858,6 +858,9 @@
       regionUniforms(Q, st, res.org);
       u1f(Q, 'uKPx', 4 / ((st.view.s || 1) * (st.dpr || 1)));   // (4 device px, in plane units)
       u1f(Q, 'uKLim', st.lim || 1e30);
+      // (st.behind: steps of the sheet key its depth is sent behind, uKBehind, in every program that draws its depth,
+      // so the colour's pass meets its mask's depth (EQUAL) and another mesh drawing the same points is in front)
+      u1f(Q, 'uKBehind', st.behind || 0);
       keyUniforms(Q, k, st.own); lipUniforms(Q, st.lip);
       u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
       if (Q !== mask) carryCauchy(Q, st.carry);
@@ -891,14 +894,10 @@
       scissored(st.scissors, drawAll);
       gl.depthFunc(gl.LEQUAL);
     };
-    // (st.behind: its depth pushed back that many units (polygonOffset), so where another mesh in the same depth draws
-    // the same points, that mesh's are in front, not whichever placement lands a hair nearer)
     carryDraw(k, st.depth, () => {
-      if (st.behind) { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, st.behind); }
       // (the map cache's pass; without the cache, P is the sheet program itself, drawn by its passes)
       if (!carryProbe.noKCDraw && P !== full) scissored(st.scissors, drawAll);
       if (sheet) { sheetPass(0); sheetPass(1); }
-      if (st.behind) gl.disable(gl.POLYGON_OFFSET_FILL);
     });
     gl.bindVertexArray(null);
     return true;
