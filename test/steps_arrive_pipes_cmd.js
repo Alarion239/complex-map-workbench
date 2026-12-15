@@ -11,12 +11,12 @@
 // and stencil tests, and tells a draw of an animation frame (requestAnimationFrame's callbacks: the panes' frames) from
 // the others (the warm-up's idle steps and timers). From the page's start: each key with the time of its first draw.
 // - z³ on a disc about 0 and a small disc about 1.4 (steps_opacity_cmd.js's scene), plane w₁ pressed before the page is
-//   ready (control: ready false, the press behind the Play gate), Inside regions and Everywhere: every key the animation
-//   frames draw from the first frame on w₁ to 1.5 s after the thread rests there was drawn before the glide's first
-//   moving frame;
+//   ready (control: ready false, the press behind the Play gate), Inside regions and Everywhere: every key the glide's
+//   moving frames draw (#3630: its carried colour's and inverse programs), and every key the animation frames draw from
+//   the first frame on w₁ to 1.5 s after the thread rests there, was drawn before the glide's first moving frame;
 // - z³ then z + 1 (planes z, w₁, w₂), the thread at rest on w₁, Inside regions, no press: once the warm-up's jobs are done
-//   (__cmwSteps().invWarm), a press to each plane next to the thread (w₂; on a page of its own, z) lands with every key
-//   its animation frames draw from the first frame there to 1.5 s after rest drawn before the press.
+//   (__cmwSteps().invWarm), a press to each plane next to the thread (w₂; on a page of its own, z) glides and lands with
+//   every key its moving frames, and its frames from the first there to 1.5 s after rest, draw drawn before the press.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -88,13 +88,13 @@ const openScene = async (tag, st) => {
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!window.__pk` });
 };
-// the glide's landing: keys its animation frames drew first from the arrival to REST_MS after rest, none of which may be
-// new since t0 (-> { g, fresh: [key, ...], n })
+// the glide and its landing: the keys its animation frames drew first, from its first moving frame to its first frame on
+// the plane (moving) and from there to REST_MS after rest (fresh), each of them not drawn before t0 (-> { g, moving, fresh, n })
 const landing = async (to, t0expr) => {
   await settled({ max: READY_MS, until: `!!(__pk.g && __pk.g.rest != null)` });
   await ev(`window.__pkT = performance.now(), 1`);
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__pkT > ${REST_MS}` });
-  return ev(`(() => { const g = __pk.g, t0 = ${t0expr}; return { g: { to: g.to, ready: g.ready, gating: g.gating, press: Math.round(g.press), anim: g.anim && Math.round(g.anim), arrive: g.arrive && Math.round(g.arrive), rest: g.rest && Math.round(g.rest) }, fresh: __pk.newIn(g.arrive, g.rest + ${REST_MS}, t0), n: __pk.keys.size }; })()`);
+  return ev(`(() => { const g = __pk.g, t0 = ${t0expr}; return { g: { to: g.to, ready: g.ready, gating: g.gating, press: Math.round(g.press), anim: g.anim && Math.round(g.anim), arrive: g.arrive && Math.round(g.arrive), rest: g.rest && Math.round(g.rest) }, moving: __pk.newIn(g.anim, g.arrive, t0), fresh: __pk.newIn(g.arrive, g.rest + ${REST_MS}, t0), n: __pk.keys.size }; })()`);
 };
 const opacityScene = { v3: true, v4: true, v5: true, v6: true,
   shapes: [{ id: 's2', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }, { id: 's3', kind: 'disc', c: [1.4, 0], r: 0.3, ci: 1, visible: true }],
@@ -111,6 +111,7 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: control: the scope is the scene's`, sc === scope, sc);
   ok(`${scope}: control: w₁ is pressed before the page is ready (behind the Play gate)`, r.g.ready === false && r.g.gating === true, r.g);
   ok(`${scope}: control: the glide moves before it lands (a first moving frame, then the first frame on w₁)`, r.g.anim != null && r.g.arrive > r.g.anim, r.g);
+  ok(`${scope}: every pipeline state the glide's moving frames draw in was drawn before its first moving frame`, r.moving.length === 0, r.moving);
   ok(`${scope}: every pipeline state the landing's frames on w₁ draw in was drawn before the glide's first moving frame`, r.fresh.length === 0, r.fresh);
 }
 
@@ -124,6 +125,7 @@ for (const to of [2, 0]) {
   ok(`next to w₁ (${to}): control: at rest on w₁ of three planes, Inside regions, the warm-up's jobs done`, w.ok && at.stage === 1 && at.scope === 'in' && at.invWarm && at.planes === 3, at);
   await ev(`(window.__pkPress = performance.now(), __pk.press(${to}), document.querySelector('#svStrip .sv-plane[data-i="${to}"]').click(), 1)`);
   const r = info['next ' + to] = await landing(to, 'window.__pkPress');
+  ok(`next to w₁ (${to}): with no press until the warm-up is done, every pipeline state the glide's moving frames draw in was drawn before the press`, r.moving.length === 0, r.moving);
   ok(`next to w₁ (${to}): with no press until the warm-up is done, every pipeline state the landing's frames draw in was drawn before the press`, r.fresh.length === 0, r.fresh);
 }
 
