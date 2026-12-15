@@ -74,7 +74,8 @@ await settled({ only: true, max: 60000, until: `typeof window.__cmwPaneStatus ==
 await ev(`Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'interactive' }), 1`);
 const pin = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0], ans = new Set(performance.getEntriesByType('resource').map((e) => e.name));
   return { rs: document.readyState, hooks: typeof window.__cmwPaneStatus === 'function', sinceDcl: Math.round(performance.now() - n.domContentLoadedEventEnd),
-    unanswered: [...document.querySelectorAll('script[src], link[rel=stylesheet][href]')].map((e) => e.src || e.href).filter((u) => !ans.has(u)) }; })()`);
+    unanswered: [...document.querySelectorAll('script[src], link[rel=stylesheet][href], link[rel=preload][href], link[rel=modulepreload][href], img[src]:not([loading=lazy]), iframe[src], object[data], embed[src]')]
+      .filter((e) => !(e.tagName === 'IMG' && e.complete)).map((e) => e.src || e.href || e.data).filter((u) => u && !/^(data|blob|about|javascript):/.test(u) && !ans.has(u)) }; })()`);
 const pinned = await settled({ max: 1500 });
 await ev('delete document.readyState, 1');
 const unpinned = await settled({ max: 5000 });
@@ -87,7 +88,7 @@ await holdCdn(false);
 info.heldImg = heldImg;
 ok('a document held by an unanswered image: settled goes on the page\'s own state, naming the image', heldImg.ok && /unanswered: .*kit-held\.png/.test(heldImg.hung || ''), heldImg);
 info.pin = { pin, pinned, unpinned };
-ok('(control: the document reads interactive past the grace, the app up, every script and sheet answered)', pin.rs === 'interactive' && pin.hooks && pin.sinceDcl > GRACE && pin.unanswered.length === 0, info.pin);
+ok('(control: the document reads interactive past the grace, the app up, every listed load-holder answered)', pin.rs === 'interactive' && pin.hooks && pin.sinceDcl > GRACE && pin.unanswered.length === 0, info.pin);
 ok('a document interactive past the grace with every request answered: settled waits for the load, with no hung', !pinned.ok && pinned.busy.includes('loading') && pinned.hung === undefined, info.pin);
 ok('(control: once its readyState is the real one, the same page settles)', unpinned.ok && unpinned.hung === undefined, info.pin);
 info.times = { yes: yes.at, took, quick: quick.ms, plain: plain.ms };
