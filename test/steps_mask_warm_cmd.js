@@ -46,4 +46,20 @@ info.done = done;
 const vs = done.seq.filter((x) => x.startsWith('variant'));
 ok('the gauge is full once the variants ran', done.ready === true, done);
 ok('the colour-alone grid variant and the alpha-alone mask variant were asked for', vs.includes('variant 1110 -') && vs.includes('variant 0001 B'), vs);
+// not held: a sample every 25 ms from the page's start, [gauge full, variants asked, variants whose fence ran]; the gauge is never full with
+// a variant asked and its fence not run, nor before the variants were asked for once the mask's program has linked
+await go(`http://localhost:${PORT}/test.html?glprof&ns=mw2${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!GLR.warmVariant` });
+await ev(`(() => {
+  const wv = GLR.warmVariant, M = window.__mv = { asked: 0, ran: 0, s: [] };
+  GLR.warmVariant = (prog, st) => { M.asked++; const p = wv(prog, st); return Promise.resolve(p).then((r) => { M.ran++; return r; }); };
+  const tick = () => { try { M.s.push([__cmwSteps().ready.ready, M.asked, M.ran]); } catch (e) { /* (before the view's state) */ } };
+  window.__mvT = setInterval(tick, 25); window.__mvTick = tick; return 1;
+})()`);
+await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
+const sm = (await ev('(clearInterval(window.__mvT), window.__mvTick(), window.__mv)')) || { s: [], asked: 0, ran: 0 };
+info.samples = { n: sm.s.length, asked: sm.asked, ran: sm.ran };
+const full = sm.s.filter((x) => x[0] === true);
+ok('variants of the mask frame were asked for before the gauge was first full', sm.asked >= 2 && full.length > 0 && full[0][1] >= 2, info.samples);
+ok('every sample with the gauge full had all the variants asked for run (no fence pending)', full.length > 0 && full.every((x) => x[1] === x[2]), full.slice(0, 3));
 return { pass: fails.length === 0, fails, info };

@@ -435,18 +435,14 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // first: 1 while a job of tier 2 (svInvTier: what the press of M draws first) is queued or its frame still runs on the GPU,
-  // which the gauge with no M (Play's ready) does not count; and, for every gauge, while the job of tier 1 that warms the
-  // shown plane's mask frame is queued or its variant still runs (its program has linked): one unit with nothing counted inside it
+  // first: 1 while a job of tier 2 (svInvTier: what the press of M draws first) is queued or its frame still runs on the GPU:
+  // one unit with nothing counted inside it, which the press waits for and the gauge with no M (Play's ready) does not count
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    // (first counts the jobs of tier 2 for M, and for every gauge the shown plane's mask job (tier 1: the frame its program lands in draws
-    // the states svMaskVariants warms) once its program has linked: the gauge's ready then means that frame costs the main thread no compile)
-    const warming = (j) => !!j && (j.mask ? !j.scope && listed && !mask : !!M && svInvTier(j) === 2);
-    const first = [svInvFlushJob, ...svInvJobs].some(warming) ? 1 : 0;
+    const first = M && [svInvFlushJob, ...svInvJobs].some((j) => !!j && svInvTier(j) === 2) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
     return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
