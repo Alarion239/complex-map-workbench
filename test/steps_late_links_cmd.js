@@ -39,6 +39,10 @@
 //   callbacks are given time and the left pane draws at most a tenth of the animation frames (the held frame stays on
 //   the pane), the frame kept there is the one a frame asked for with no change draws afresh, and once the budget is
 //   given back the play reaches plane 2;
+// - z + 3 then Γ, its tracks dropped while a play at a fixed clock is past plane 1 with no idle moment, as the clock moves
+//   and with the next frame taking no time (as a frame the idle job asks for during a hold): the play is held at a glide
+//   frame, and the frame whose own slice makes the tracks whole again, drawn there, has their whole key, as every inverse
+//   frame after it (that frame's paths prepared again from the tracks);
 // - z + 1/z, then z⁴ + z, on a fresh page whose links land seconds late, ▶ pressed from plane 0: the play goes through the
 //   first glide and is held a second time, for the programs of the glide into plane 2; while that hold lasts with
 //   nothing changed (the play waiting where it is), the browser's idle callbacks are given time and the left pane draws
@@ -116,6 +120,9 @@ const NO_IDLE = 'window.__browserIdle = window.requestIdleCallback.bind(window);
 // gate off, at rest on plane 1, its glide into plane 2's seed check run to its end there (#3478): that check's answer
 // (__cmwSteps().seedOf(2)). SEED_TS_N: the t's the check looks at
 const G2 = 'z + 3 then Γ', SEED_TS_N = 5, KEYED_CLOCK_MS = 50;
+// (the memo row: the play's place past which plane 2's tracks are dropped, and the seed search's opening, at the tracks'
+// steps a frame's slice has made: SV_POLE_K + 1, whole)
+const MEMO_X = 1.25, MEMO_OPEN = 65;
 const G2_STATE = { v3: true, v4: true, nextId: 50, focus: 0, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'mobius', params: { a: '1', b: '3', c: '0', d: '1' }, on: true }, { type: 'gamma', params: {}, on: true }], srcView: { cx: 2.5, cy: 0, s: 90 } };
 const gammaSecond = async (ns) => {
   await loadView('steps', ns + Date.now(), G2_STATE);
@@ -343,6 +350,39 @@ try {
       ok(`${G2}, ▶ at once with no idle moment, control: the frames that held the play made its pole tracks`, st.frame > 0, got);
       ok(`${G2}, ▶ at once with no idle moment: every glide frame the inverse pass draws after the hold has the whole tracks' key`, keys.n > 0 && keys.off.length === 0, got);
       info.play = got;
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
+    }
+  }
+  // z + 3 then Γ, its pole tracks made whole at rest on plane 1, ▶ with no idle moment at KEYED_CLOCK_MS a frame and a
+  // frame's pole budget of HELD_POLE_MS; once the play is past MEMO_X its tracks are dropped (__cmwSteps({ dropTracks })),
+  // so a frame holds the play at a glide place until frames' own slices make the tracks whole again, the frame's own seed
+  // search held shut until then (__cmwSteps({ seedHold: [2, MEMO_OPEN] }): paths prepared before that have no stand-in
+  // poles). Twice: as the clock moves (the hold begins a step past the last frame drawn, where the play is held), and with
+  // the frame after the drop taking no time (__cmwSteps({ frameStill })), so the hold begins where the last frame was drawn,
+  // as a frame the idle job asks for during a hold does: the paths the hold prepares there are the held frames' own, and
+  // the frame whose own slice makes the tracks whole draws from them only once they are prepared again from the tracks
+  // (71e05ee29's reset of svHomMemo). Either way that frame, at the held place, and every inverse frame after it have the
+  // whole tracks' key at their place
+  for (const still of [false, true]) {
+    const noIdle = await send('Page.addScriptToEvaluateOnNewDocument', { source: NO_IDLE });
+    try {
+      await gammaSecond(still ? 'llms' : 'llm');
+      await ev('__cmwSvKey(2, 0.5, true), 1');
+      await ev(`(() => { const draw = GLR.drawInverse, rec = window.__llMemo = [];
+        GLR.drawInverse = function (o) { const x = __cmwSvX(); if (window.__llDropped && x > 1 && x < 2) rec.push({ x, h: __cmwSteps().hold, sing: o && o.prep ? o.prep.sing.map((p) => [p.re, p.im]) : null }); return draw.apply(this, arguments); };
+        return 1; })()`);
+      await ev(`__cmwSteps({ clock: ${KEYED_CLOCK_MS}, poleFrameMs: ${HELD_POLE_MS} }), __cmwSteps({ play: true }), 1`);
+      const w0 = await settled({ only: true, max: PLAY_MS, until: `__cmwSvX() > ${MEMO_X}` });
+      await ev(`window.__llDropped = true, __cmwSteps({ seedHold: [2, ${MEMO_OPEN}], dropTracks: true${still ? ', frameStill: true' : ''} }), 1`);
+      const w = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 2' });
+      const f = await ev(`(() => { const near = (p, q) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) <= 1e-9 * (1 + Math.hypot(q[0], q[1]));
+        const out = window.__llMemo.map((f) => { const k = __cmwSvKey(2, f.x - 1); return { x: f.x, h: f.h, n: f.sing ? f.sing.length : -1, nk: k.sing.length, same: !!f.sing && f.sing.length === k.sing.length && f.sing.every((p) => k.sing.some((q) => near(p, q))) }; });
+        const held = out.filter((q) => q.h), drawn = out.filter((q) => !q.h);
+        return { held: held.length, at: held.length ? held[0].x : null, first: drawn[0] || null, n: drawn.length, off: drawn.filter((q) => !q.same).slice(0, 3) }; })()`);
+      const got = { waits: { w0, w }, frames: f };
+      ok(`${G2}, its tracks dropped mid-glide with no idle moment${still ? ', the next frame taking no time' : ''}: the play is held at a glide frame (u > 0), and the frame whose own slice makes them whole, drawn there, and every inverse frame after it have the whole tracks' key`, w0.ok && w.ok && f.held > 0 && f.at > 1 && !!f.first && f.first.x === f.at && f.off.length === 0, got);
+      info[still ? 'memoStill' : 'memo'] = got;
     } finally {
       await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: noIdle.identifier });
     }
