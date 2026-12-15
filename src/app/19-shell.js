@@ -192,7 +192,6 @@
     $('popHost').append(pop);
     popEl = pop;
     markOpener(pop, btn);
-    btn.setAttribute('aria-expanded', 'true');
     // (under the button, its right edge on the button's, inside the window)
     const r = btn.getBoundingClientRect(), pw = pop.offsetWidth;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.right - pw)) + 'px';
