@@ -1,5 +1,5 @@
 // tools/probes/press_3630_now.js: the #3630 cold press at rest, timed from the input (scratch, not a suite). Run from any checkout:
-//   node tools/probes/press_3630_now.js --root WORKTREE --runs N [--flush] [--delay MS] [--label NAME] [--example I]
+//   node tools/probes/press_3630_now.js --root WORKTREE --runs N [--flush] [--stacks] [--steps JSON] [--delay MS] [--label NAME] [--example I]
 // with the standard lavapipe renderer (Vulkan 1.4.318, mesa-vulkan-drivers 25.2.8) set by:
 //   env CHROMIUM_WEBGL_RENDERER= CHROMIUM_WEBGL_RENDERER_FIRST= \
 //     VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
@@ -9,10 +9,11 @@
 // lavapipe; each run's "drawn" field says which drew)
 'use strict';
 // The Mountain King's cold press at rest, steps view, Everywhere, on the plane (__cmwExample(15)), a real CDP click on .sv-play.
-// The page's watcher is armed before the rest event (its capture pointerdown keeps the event's timeStamp, when the input
+// The pointer rests over Play before the rest event. The page's watcher is armed before the rest event (its capture pointerdown keeps the event's timeStamp, when the input
 // reached the page, and its handler's now), and the rest poll itself answers the button's centre, so no page call comes
 // between the rest event and the click (a page busy at rest would hold that call, and the click with it). rest = open ->
 // fix-up landed (__cmwSvFixed), gauge ready, not moving, as the page saw it (its performance.now() in the same poll).
+// --steps JSON: more of __cmwSteps' options in the call that opens the view (a diagnosis: { "warmInv": false }).
 // --delay MS: the click that many ms after the rest event (a Node sleep, no page call).
 // Per run (page clock, ms): restToInput (the rest event to the input's timeStamp), inputToHandler (to the capture handler:
 // the main thread's delay), inputToMoved (to the first rAF whose __cmwSvX() > 0.001 and not gating: what a user waits),
@@ -20,31 +21,43 @@
 // now (a run the measure cannot read). No page-side GL call: the page is read through its JS-state hooks only.
 // --flush: a slim trace from before the rest event (a browser call, not the page's), from which flush = the GPU main
 // thread's WebGL CommandBuffer::Flush events between the page's marks cmw-press and cmw-moved (max, sum, n ms).
+// long: the page's long animation frames (PerformanceObserver 'long-animation-frame', armed with the watcher) that
+// overlap the rest event to the handler, each with its scripts' entry points (invoker, function, source position, ms):
+// what held the input. --stacks: the trace (as --flush) also samples the page's JS (V8's CPU profiler, 1 ms), and stacks =
+// the samples of the page's process between the page's marks cmw-rest and cmw-press, grouped by their 8 innermost frames,
+// the 6 most sampled with their ms, and busy = all such samples' ms (idle and GC samples left out of the groups).
 // cache: lavapipe's shader-cache files and KB in the run's MESA_SHADER_CACHE_DIR just after the click, at the first moving frame
 // and 1 s later. Each run: a fresh Chrome profile (test/regress/perf/cdp.js) and an empty MESA_SHADER_CACHE_DIR.
 const fs = require('fs'), path = require('path'), os = require('os');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
 const ROOT = path.resolve(opt('root', '.')), RUNS = +opt('runs', '4'), DELAY = +opt('delay', '0');
-const FLUSH = argv.includes('--flush'), LABEL = opt('label', path.basename(ROOT)), MK = +opt('example', '15');
+const STACKS = argv.includes('--stacks'), FLUSH = STACKS || argv.includes('--flush'), LABEL = opt('label', path.basename(ROOT)), MK = +opt('example', '15');
+const STEPS = Object.assign({ scope: 'all', surf: 'plane', go: 0, now: true }, JSON.parse(opt('steps', '{}')));
 const FAST_MS = 1500;
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 
 // (the in-page watcher, armed before the rest event: the input's timeStamp and the handler's now at the first pointerdown,
 // then one rAF loop to the first moving frame, JS state only)
-const ARM = `(() => { const w = window.__pw = { ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0 };
+const ARM = `(() => { const w = window.__pw = { ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0, loaf: [] };
+  try {
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.loaf.push({ start: Math.round(e.startTime), dur: Math.round(e.duration), block: Math.round(e.blockingDuration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0),
+      scripts: e.scripts.map((x) => ({ invoker: x.invoker, fn: x.sourceFunctionName, src: String(x.sourceURL).split('/').pop() + ':' + x.sourceCharPosition, ms: Math.round(x.duration), forced: Math.round(x.forcedStyleAndLayoutDuration) })) }); })
+      .observe({ type: 'long-animation-frame', buffered: false });
+  } catch (e) { w.loaf = null; }
   const tick = () => { w.frames++; if (__cmwSvX() > 0.001) { if (__cmwSteps().gating) w.gating++; else { w.t1 = performance.now(); performance.mark('cmw-moved'); return; } }
     if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick); };
   addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; performance.mark('cmw-press'); requestAnimationFrame(tick); } }, { capture: true, once: true });
   return 1; })()`;
 // (the rest poll: once at rest, the page's now kept as the rest event and the Play button's centre answered)
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
-  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__pw.rest = performance.now();
+  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__pw.rest = performance.now(); performance.mark('cmw-rest');
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
 
 async function traceStart(B) {
   const cats = ['gpu', 'toplevel', 'toplevel.flow', 'blink.user_timing', 'devtools.timeline', 'disabled-by-default-devtools.timeline'];
+  if (STACKS) cats.push('v8.execute', 'disabled-by-default-v8.cpu_profiler');
   const events = [];
   events.off = B.on((m) => { if (m.method === 'Tracing.dataCollected') for (const e of m.params.value) events.push(e); else if (m.method === 'Tracing.tracingComplete' && events.done) events.done(); });
   await B.browser('Tracing.start', { traceConfig: { recordMode: 'recordContinuously', includedCategories: cats, enableArgumentFilter: false }, transferMode: 'ReportEvents' });
@@ -75,6 +88,50 @@ function flushOf(EV) {
   const F = EV.filter((e) => e.ph === 'X' && e.name === 'CommandBuffer::Flush' && tn.get(e.pid + ':' + e.tid) === 'CrGpuMain' && e.ts < m['cmw-moved'] && e.ts + e.dur > m['cmw-press']);
   return { max: Math.round(Math.max(0, ...F.map((e) => e.dur)) / 1000), sum: Math.round(F.reduce((a, e) => a + e.dur, 0) / 1000), n: F.length };
 }
+// the page process's sampled JS stacks between its marks cmw-rest and cmw-press (V8's CPU profiler in the trace):
+// { busy, stacks: [{ ms, stack }] }, busy the ms of every sample there that is not idle, stack its 8 innermost frames
+function stacksOf(EV) {
+  const m = {};
+  for (const e of EV) if ((e.name === 'cmw-rest' || e.name === 'cmw-press') && !(e.name in m)) m[e.name] = e;
+  if (!m['cmw-rest'] || !m['cmw-press']) return null;
+  const pid = m['cmw-press'].pid, t0 = m['cmw-rest'].ts, t1 = m['cmw-press'].ts;
+  const profs = new Map();
+  for (const e of EV) {
+    if (e.pid !== pid || (e.name !== 'Profile' && e.name !== 'ProfileChunk')) continue;
+    const P = profs.get(e.id) || { start: 0, nodes: new Map(), samples: [] };
+    profs.set(e.id, P);
+    const d = e.args.data || {};
+    if (e.name === 'Profile') { P.start = d.startTime; continue; }
+    const cp = d.cpuProfile || {};
+    for (const n of cp.nodes || []) P.nodes.set(n.id, n);
+    const ids = cp.samples || [], dts = d.timeDeltas || [];
+    for (let k = 0; k < ids.length; k++) P.samples.push([ids[k], dts[k] || 0]);
+  }
+  const groups = new Map();
+  let busy = 0;
+  for (const P of profs.values()) {
+    let t = P.start;
+    for (let k = 0; k < P.samples.length; k++) {
+      const [id, dt] = P.samples[k];
+      t += dt;
+      if (t < t0 || t > t1) continue;
+      const next = P.samples[k + 1];
+      const ms = Math.min(next ? next[1] : 1000, 20000) / 1000;
+      const names = [];
+      for (let n = P.nodes.get(id); n && names.length < 8; n = P.nodes.get(n.parent)) {
+        const f = n.callFrame || {};
+        if (f.functionName === '(root)') break;
+        names.push((f.functionName || '(anon)') + (f.url ? '@' + String(f.url).split('/').pop() + ':' + (f.lineNumber + 1) : ''));
+      }
+      if (!names.length || names[0] === '(idle)') continue;
+      busy += ms;
+      const key = names.join(' < ');
+      groups.set(key, (groups.get(key) || 0) + ms);
+    }
+  }
+  const stacks = [...groups].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([stack, ms]) => ({ ms: Math.round(ms), stack }));
+  return { busy: Math.round(busy), stacks };
+}
 async function one(base, i) {
   const cache = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-mesa-'));
   process.env.MESA_SHADER_CACHE_DIR = cache;
@@ -87,31 +144,36 @@ async function one(base, i) {
     await B.nav(`${base}test.html?ns=pressnow${process.pid}_${i}`);
     await B.until('typeof __cmwSteps === "function" && typeof __cmwExample === "function"', 60000, 50);
     const ok = await B.ev(`__cmwExample(${MK})`);
-    await B.ev(`(__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)`);
+    await B.ev(`(__cmwSteps(${JSON.stringify(STEPS)}), 1)`);
     await B.ev(ARM);
+    // (the pointer over Play before the rest event, as a user's waiting to press: a move at rest would be the first input
+    // after it, and CDP answers a move only once the page has handled it, so the press would be timed after any block)
+    const pre = await B.until(`(() => { const e = document.querySelector('.sv-play'); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`, 60000, 50);
+    await B.mouse('mouseMoved', pre.x, pre.y);
     if (FLUSH) events = await traceStart(B);
     const at = await B.until(REST, 240000, 50);
     const rest = Date.now() - tNav;
     if (DELAY) await sleep(DELAY);
-    await B.mouse('mouseMoved', at.x, at.y);
     await B.mouse('mousePressed', at.x, at.y, { button: 'left', buttons: 1, clickCount: 1 });
     await B.mouse('mouseReleased', at.x, at.y, { button: 'left', buttons: 0, clickCount: 1 });
     const c0 = cacheStat(cache);
     const w = await B.until('window.__pw && window.__pw.t1 !== null && window.__pw', 180000, 50).catch(() => B.ev('window.__pw'));
     const c1 = cacheStat(cache);
-    let flush = null;
+    let flush = null, stacks = null;
     if (FLUSH) {
       await sleep(300);
       const done = new Promise((r) => { events.done = r; });
       await B.browser('Tracing.end');
       await Promise.race([done, sleep(30000)]);
       flush = flushOf(events);
+      if (STACKS) stacks = stacksOf(events);
       events.off();
     }
     await sleep(1000);
     const c2 = cacheStat(cache);
     const r = (a, b) => (a == null || b == null ? null : Math.round(b - a));
-    return { i, ok, rest, restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
+    const long = w.loaf && w.rest != null && w.t0 != null ? w.loaf.filter((e) => e.start < w.t0 && e.start + e.dur > w.rest) : null;
+    return { i, ok, rest, restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
   } finally {
     await B.close().catch(() => {});
     fs.rmSync(cache, { recursive: true, force: true });
