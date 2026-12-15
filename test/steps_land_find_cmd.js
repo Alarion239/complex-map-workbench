@@ -62,8 +62,8 @@ const first = await scene('default', Array.from({ length: 10 }, (_, i) => [1.427
 if (first) ok('default: the box alone finds fewer of its poles than the search does (the control)', first.beforeMissed > 0, { beforeMissed: first.beforeMissed, inBox: first.inBox });
 await scene('ring', Array.from({ length: 12 }, (_, k) => [5 * Math.cos(k * Math.PI / 6), 5 * Math.sin(k * Math.PI / 6)]),
   [{ type: 'custom', params: { expr: '\\frac{48828125}{z^{12}-244140625}' }, on: true }], 1, 0, 1);
-await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5]],
-  [{ type: 'custom', params: { expr: '\\frac{300000}{(z-3)(z+4)(z-5i)(z+6i)(z-6-4i)(z+6+3i)(z-5+5i)}' }, on: true }], 1, 0, 1);
+const SEVEN = [{ type: 'custom', params: { expr: '\\frac{300000}{(z-3)(z+4)(z-5i)(z+6i)(z-6-4i)(z+6+3i)(z-5+5i)}' }, on: true }];
+await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5]], SEVEN, 1, 0, 1);
 // the pole that comes in (1 / z from plane 0): its place -i cot(pi x / 2); the grown box is the carried box and the patch's reach (8 cells of the mesh).
 // Frames held mid-glide (hold: a glide's own frames, the extra search stopping after 2 ms) from x = ENTER_X0 in steps of ENTER_DX
 await page('enter', [{ type: 'custom', params: { expr: '\\frac{1}{z}' }, on: true }]);
@@ -94,7 +94,7 @@ for (const [tag, turn] of [['turned', true], ['fixed', false]]) {
   let from = 0;
   for (let k = 0; k < ENTER_FRAMES + 1; k++) {
     const r = await evJson(`JSON.stringify(__cmwLandPoles(1e9, ${LAND_STARTS}, ${from}))`);
-    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next, starts: r.found.starts, all: r.found.all });
+    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next, starts: r.found.starts, all: r.all });
     if (turn) from = r.found.next;
   }
 }
@@ -108,10 +108,51 @@ ok('cap: and not by frames that start from the centre each time (the control)', 
 const chain = [];
 for (let k = 0, from = 0; k < CHAIN; k++) {
   const r = await evJson(`JSON.stringify(__cmwLandPoles(-1, null, ${from}))`);
-  chain.push({ from, next: r.found.next, all: r.found.all, whole: r.found.whole });
+  chain.push({ from, next: r.found.next, all: r.all, whole: r.found.whole });
   from = r.found.next;
 }
 info.chain = chain;
 ok(`cap: a search with no time left still advances: ${CHAIN} chained calls each end at a start after the one they began at`, chain.every((c) => c.all > 1 && !c.whole && (c.next - c.from + c.all) % c.all >= 1), chain);
 await ev('window.__svScrubUp(), 1');
+// the idle slices: a landing frame's search is cut (2 ms and the first start, or SLICE_STARTS starts) and the rest goes on while the page is
+// idle. __cmwLandDrop runs the searches and the slices in one task, so the idle job cannot run between them. On seven (the pole [0, -6] is
+// the 4th nearest the centre and is missed by the old search and by the first starts), the poles the slices end with are the whole
+// search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
+// and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
+// idle job
+const SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
+const NOPOLE = [{ type: 'custom', params: { expr: '\\sum_{n=1}^{100} \\frac{\\sin\\left(\\frac{z}{n}\\right)}{n}' }, on: true }];
+const same = (a, b) => a.every((p) => b.some((q) => near(p, q))) && b.every((p) => a.some((q) => near(q, p)));
+const drop = async (tag, steps, starts) => {
+  await page(tag, steps);
+  await park(1, 0, 1);
+  const d = await evJson(`JSON.stringify(__cmwLandDrop(${starts}, ${DROP_DX}))`), whole = await evJson('JSON.stringify(__cmwLandPoles())');
+  return info['slices ' + tag] = Object.assign({ found: whole && whole.found.poles, all: whole && whole.all }, d);
+};
+const sv = await drop('seven', SEVEN, SLICE_STARTS);
+ok(`slices: seven: the landing frame's search is cut at ${SLICE_STARTS} starts, with slices pending, and has not found [0, -6]`, sv.landing.first === SLICE_STARTS && sv.landing.pending && !sv.landing.whole && !sv.landing.pool.some((p) => near(p, MISSED)), sv);
+ok('slices: seven: the slices end it, with the whole search\'s poles', sv.drained.whole && !sv.drained.pending && same(sv.drained.pool, sv.found), sv);
+ok('slices: a search for a new key drops the slices of the one before: nothing pending after the next, whole, one', sv.capped.pending && !sv.newer.pending && sv.newer.whole, sv);
+ok('slices: and running them afterwards adds nothing to the newer key\'s poles', sv.end.whole && !sv.end.pending && same(sv.end.pool, sv.newer.pool), sv);
+const np = await drop('nopole', NOPOLE, 0);
+ok(`slices: no pole: the landing frame's search takes at most ${SHARE_MS} ms, is cut short of the ${np.all} starts, and the slices end it`, np.landing.took <= SHARE_MS && np.landing.first < np.all && np.landing.pending && np.drained.whole && np.drained.pool.length === 0, np);
+// (the page's own idle job, with the warm-up frame that follows a landing, which keeps no search of its own: after a real landing, the
+// displayed key's search ends by itself with the whole search's poles, and the pole a slice found is drawn on a next frame)
+const real = async (tag, steps, starts) => {
+  await page(tag, steps);
+  await ev(`__cmwSteps({ landPoleStarts: ${starts} }), 1`);
+  await park(1, 0, 1);
+  const r = info['slices real ' + tag] = { end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok };
+  await ev(rAF2);
+  r.state = await evJson('JSON.stringify(__cmwLandPoleState())');
+  r.found = (await evJson('JSON.stringify(__cmwLandPoles())')).found.poles;
+  r.drawn = (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).map((p) => [p[0], p[1]]);
+  return r;
+};
+const rs = await real('seven', SEVEN, SLICE_STARTS);
+ok('slices: seven, a real landing: the displayed key\'s search ends by itself, with the whole search\'s poles', rs.end && rs.state.whole && !rs.state.pending && same(rs.state.pool, rs.found), rs);
+ok('slices: seven, a real landing: the pole a slice found, [0, -6], is drawn', rs.drawn.some((p) => near(p, MISSED)), rs);
+ok('slices: a find asks a frame (the slices of the cut search asked for one)', sv.drained.asks >= 1, sv);
+const rn = await real('nopole', NOPOLE, 0);
+ok('slices: no pole, a real landing: the displayed key\'s search ends by itself, and finds none', rn.end && rn.state.whole && !rn.state.pending && same(rn.state.pool, rn.found) && rn.state.pool.length === 0, rn);
 return { pass: fails.length === 0, fails, info };

@@ -603,22 +603,25 @@
   // The glide map's poles and branch points take the map's seam (svPatchSeam): a patch's rings start at the cut out of
   // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
   // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
-  // The poles are searched for (svLandPoles) for each new key, the map with its t and src, so on each frame of a glide, where the
-  // extra search stops after SV.landPoleMs (2 ms, once its first start is done, at the next pause: up to one chunk of map
-  // evaluations over; the following of the last poles is not timed). A frame at the same key follows the last frame's poles by
-  // Newton's method (svPoleAt; one that does not settle stays where it is), unless that search is cut short: then it searches again, whole when not gliding
+  // The poles are searched for (svLandPoles) for each new key, the map with its t and src, so on each frame of a glide; the extra
+  // search stops after SV.landPoleMs (2 ms, once its first start is done, at the next pause: up to one chunk of map evaluations
+  // over; the following of the last poles is not cut short by the time), and at rest the search a frame cut short goes on in idle
+  // slices (svLandKeep), a frame at the same key following the poles meanwhile. A frame at the same key follows the last frame's
+  // poles by Newton's method (svPoleAt; one that does not settle stays where it is), unless a glide's search is cut short:
+  // then it searches again. A warm-up frame (warm: svWarmLand's, never shown) searches under the same cap and keeps nothing, so it
+  // does not replace the job of the frame that is shown
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
-  const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0 };
-  function svLandPatches(map, src, N, hF, hKey, win = src) {
+  const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0, job: null, pool: [], took: 0, first: 0 };
+  function svLandPatches(map, src, N, hF, hKey, win = src, warm = false) {
     const F = cpuMap(map);
     if (!F) return [];
     const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 }, box = svLandPoleBox(src, N);
     let poles;
-    if (svLandPoleMemo.key === key && svLandPoleMemo.whole) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
-    else poles = svDrain(svLandPoles(F, src, N, E, svGliding() ? SV.landPoleMs : Infinity, SV.landPoleStarts || Infinity, svLandPoleMemo.poles, svLandPoleMemo.turn));
+    if (svLandPoleMemo.key === key && (svLandPoleMemo.whole || svLandPoleMemo.job)) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
+    else poles = svDrain(svLandPoles(F, src, N, E, SV.landPoleMs, SV.landPoleStarts || Infinity, svGliding() ? svLandPoleMemo.poles : [], svLandPoleMemo.turn));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
-    const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
+    const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, SV_LAND_KEPT);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
     const R0 = 1e-4, R1 = LAND_PATCH_R1, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
@@ -635,7 +638,7 @@
     // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
     const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, svLandF32(b)), r1 / 2), q = svLandReachPatch(map, win, patch(b, r1, r0), step, GLR.CARRY_POLE_N); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(svLandReachPatch(map, win, patch(p), step, 0))).concat(branches.map(branch));
-    Object.assign(svLandPoleMemo, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams });
+    if (!warm) svLandKeep(key, E, poles, [cx, cy], near, seams);
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
   }
   // The reach of a branch point b's patch (svLandPatches) over plane s's carried box src of cells cell wide: eight cells,

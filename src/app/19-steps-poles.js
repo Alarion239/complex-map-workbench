@@ -304,7 +304,6 @@
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, starts = [];
     for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) starts.push([Math.hypot(box.x0 + i * dx - cx, box.y0 + j * dy - cy), C(box.x0 + i * dx, box.y0 + j * dy)]);
     starts.sort((u, v) => u[0] - v[0]);
-    E.all = starts.length;
     for (let k = 0; k < starts.length && known.length + out.length < SV_POLE_ALL; k++) {
       const at = (from + k) % starts.length, z = starts[at][1];
       E.next = at;
@@ -315,15 +314,16 @@
     }
   }
   // The poles of a carry's map F from plane s, for svLandPatches: those svPolesIn finds in plane s's carried box src, on a grid of
-  // LAND_POLE_GRID cells a side, and those svPolesAll finds over svLandPoleBox. In motion (a glide's frame: ms is its time, most the starts
-  // it makes) the last frame's poles prev are followed by Newton's method first (not time-checked), and the extra search starts at the
-  // start from where the last frame's stopped (E.next, for the next call's from): its starts are taken nearest the box's centre first,
-  // so what a few frames' cut-short searches cover together is every start, and a pole the box's far edge has is not left to the last.
-  // The search always finishes its first start, then stops at the next pause after ms (the time is read once per SV_POLE_CHUNK of
-  // map evaluations, so it overshoots by up to one chunk), so each call advances by at least one start. E.whole says whether the
-  // search ran whole or is cut short (the carry searches again, whole, once the glide has stopped). The patch about a pole reaches
-  // LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws over it. SV_POLE_ALL is more than the 4
-  // poles svLandPatches keeps, the nearest to the box's centre, so those are chosen from the poles found over the whole grown box
+  // LAND_POLE_GRID cells a side, and those svPolesAll finds over svLandPoleBox. The extra search of a frame stops after ms (the time
+  // is read once per SV_POLE_CHUNK of map evaluations, so it overshoots by up to one chunk) or after most starts, but it always
+  // finishes its first start, so each call advances by at least one. E.whole says whether it ran whole or is cut short; a cut
+  // search is paused in E.rest (with its finds, E.more), and E.took is the ms the call took after the svPolesIn search. In motion (a glide's frame) the last
+  // frame's poles prev are followed by Newton's method first (not time-checked), and the extra search starts at the start from
+  // where the last frame's stopped (E.next, for the next call's from): its starts are taken nearest the box's centre first, so what
+  // a few frames' cut-short searches cover together is every start, and a pole the box's far edge has is not left to the last.
+  // The patch about a pole reaches LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws over it.
+  // SV_POLE_ALL is more than the 4 poles svLandPatches keeps, the nearest to the box's centre, so those are chosen from the poles
+  // found over the whole grown box
   const LAND_PATCH_R1 = 8, LAND_POLE_GRID = 16, SV_LAND_POLE_MS = 2;
   function svLandPoleBox(src, N) {
     const g = (LAND_PATCH_R1 * Math.max(src.x1 - src.x0, src.y1 - src.y0)) / (N - 1);
@@ -331,15 +331,48 @@
   }
   function* svLandPoles(F, src, N, E, ms = Infinity, most = Infinity, prev = [], from = 0) {
     const out = yield* svPolesIn(F, src, LAND_POLE_GRID, src, E, true), box = svLandPoleBox(src, N), more = [], t0 = performance.now();
-    for (const p of ms === Infinity ? [] : prev) {
+    for (const p of prev) {
       const q = yield* svPoleAt(F, p, box, E);
       if (q && !out.some((o) => svSamePole(q, o))) out.push(q);
     }
     // (E counts the map's evaluations, which pause a search every SV_POLE_CHUNK of them: the time is read at a pause, once the first
     // start of the call is done, so that each call goes on from where the last one's stopped by at least one start)
     const counted = (z) => { E.n++; return F(z); };
-    for (const step = svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, from); !step.next().done;) if (E.starts > 1 && (performance.now() - t0 > ms || E.starts >= most)) { E.whole = false; break; }
+    const step = svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, from);
+    while (!step.next().done) if (E.starts > 1 && (performance.now() - t0 > ms || E.starts >= most)) { E.whole = false; E.rest = step; E.more = more; break; }
+    E.took = performance.now() - t0;
     return out.concat(more);
+  }
+  // The search a landing frame cut short at rest goes on in idle slices (svLandSliceAhead, one of the idle job's, svPolesAhead): the
+  // paused svPolesAll (E.rest) is the memo's job, with the poles found so far (pool) and how many of the search's finds those hold
+  // (seen). A slice's finds join the pool, the nearest SV_LAND_KEPT to the box's centre c are the ones svLandPatches draws a patch
+  // about, and a frame is asked for. The memo's whole turns true when the job ends. A new key replaces the job (svLandKeep),
+  // so a search for another map never ends into the frame of a newer one
+  const SV_LAND_KEPT = 4;
+  function svLandKeep(key, E, poles, c, near, seams) {
+    const M = svLandPoleMemo;
+    if (E.took === undefined) return Object.assign(M, { key, poles: near, seams });
+    const job = E.rest && !svGliding() ? { step: E.rest, more: E.more, seen: E.more.length, c } : null;
+    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice(), took: E.took, first: E.starts || 0 });
+    if (job) svPolesWatch();
+  }
+  const svLandSliceLeft = () => !!svLandPoleMemo.job;
+  function svLandSliceAhead(ms) {
+    const M = svLandPoleMemo, J = M.job;
+    if (!J) return false;
+    const t0 = performance.now();
+    try {
+      let r;
+      do r = J.step.next(); while (!r.done && performance.now() - t0 < ms);
+      if (r.done) { M.job = null; M.whole = true; }
+    } catch (e) { M.job = null; M.whole = true; }
+    if (J.more.length > J.seen) {
+      M.pool.push(...J.more.slice(J.seen));
+      J.seen = J.more.length;
+      M.poles = M.pool.slice().sort((p, q) => Math.hypot(p.re - J.c[0], p.im - J.c[1]) - Math.hypot(q.re - J.c[0], q.im - J.c[1])).slice(0, SV_LAND_KEPT);
+      requestRender('L');
+    }
+    return true;
   }
   // how many of the four directions along the axes |F| grows towards p from as a pole's does: at least 3 times from 10 d to
   // d off it (a simple pole's 10 times)
@@ -879,16 +912,16 @@
           // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
           // far)
           if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
+          else if (!svLandSliceAhead(left()) && !svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
+        if (svPolesLeft() || svLandSliceLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
     idle(next);
   }
   // whether the idle job has work left: pole tracks, ring sizes, meshes, preimage grids or glide polylines to make
-  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
+  const svIdleLeft = () => !!(svPolesLeft() || svLandSliceLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
     if (!svPoleBusy && svIdleLeft()) svPolesAhead();

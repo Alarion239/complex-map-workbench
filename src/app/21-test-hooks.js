@@ -586,8 +586,27 @@
   window.__cmwLandPoles = (ms, most, from) => {
     const c = render3D.carried, F = c && c.map ? cpuMap(c.map) : null;
     if (!F || !c.src) return null;
-    const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0, all: E.all || 0 }; };
-    return { src: Object.assign({}, c.src), cells: c.cells, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, [], from || 0)) };
+    const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0 }; };
+    return { src: Object.assign({}, c.src), cells: c.cells, all: (LAND_POLE_GRID - 1) ** 2, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, [], from || 0)) };
+  };
+  // the pole search as svLandPatches keeps it: whole (the search ran to its end), pending (idle slices are searching on), took (the ms the
+  // last search took in a frame, after svPolesIn's), first (the starts it made), pool (the poles found so far, [[re, im]])
+  const landState = () => ({ whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
+  window.__cmwLandPoleState = landState;
+  // A landing frame's search of the last carry's map over its box moved by dx (capped at most starts, or at SV.landPoleMs with no most), the idle slices run
+  // to their end (drained), then a search for another key (the box moved by 2 dx: capped as the first, with its slices pending) and a whole
+  // one for a third (3 dx), then the slices again, all in one task (the idle job cannot run between): the state after each, { landing,
+  // drained, capped, newer, end } (asks: the frames the slices asked for). A slice's search of an earlier key must not end into a later one's
+  window.__cmwLandDrop = (most, dx) => {
+    const c = render3D.carried;
+    if (!c || !c.map || !c.src) return null;
+    const keep = [SV.landPoleMs, SV.landPoleStarts], search = (d, ms, n) => {
+      SV.landPoleMs = ms; SV.landPoleStarts = n;
+      try { svLandPatches(c.map, Object.assign({}, c.src, { x0: c.src.x0 + d, x1: c.src.x1 + d }), c.cells); } finally { [SV.landPoleMs, SV.landPoleStarts] = keep; }
+      return landState();
+    }, drain = () => { const asks = renderAsks; while (svLandSliceAhead(1e9)); return Object.assign(landState(), { asks: renderAsks - asks }); };
+    const ms = most ? Infinity : SV_LAND_POLE_MS, landing = search(dx, ms, most), drained = drain(), capped = search(2 * dx, ms, most), newer = search(3 * dx, Infinity, 0);
+    return { landing, drained, capped, newer, end: drain() };
   };
   // TEST-HOOK
 
