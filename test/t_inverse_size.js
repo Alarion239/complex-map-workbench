@@ -34,13 +34,17 @@ const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(
 // tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
 // stage's source
 const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src;
+// the carried program's lean twin (IX_LEAN: the box range kind and ixKindLevel's other kinds out), as the draw of a formula shape with clip range
+// kinds is asked for it (GLR.leanExtra, from the plan's range kinds and the shape's record)
+const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
 function glideProgram(steps, k, t, globe, whole) {
   const built = steps.map(Funcs.build), info = GLChain.build(steps, built, UNIFORM_VECS);
   const hom = Inverse.homOps(built[k - 1], t), bh = built.slice();
   bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
   const inverse = GLChain.buildInverse(steps, bh);
   const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
-  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(whole ? CARRY_WHOLE : CARRY), plain: src(undefined) };
+  const carried = whole ? CARRY_WHOLE : CARRY;
+  return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(carried), lean: src(leanOf(carried)), plain: src(undefined) };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
 // within MARGIN of it. exp(sin z): the program its first exact frame waits for (t = 0.25: the
@@ -69,13 +73,13 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // (every row: the sheet key's C¹ ramp on its pole terms (keyRamp, #3423) in place of a hard max(0, t), in ixSheetKey
 // and ixKeyExp; the walk alone changes with it (its pin). Each row +0.27 KB, at most +0.6 %, under the 5 % line)
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '11b4821c04b2', globe: '16dae16c2fd8' }, kb: { plane: 56.76, globe: 59.88 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '11b4821c04b2', globe: '16dae16c2fd8' }, kb: { plane: 51.73, globe: 54.85 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: 'edc6e356901d', globe: '22135b950258' }, kb: { plane: 60.88, globe: 64.56 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'a888582b5165', globe: '2e04253fbcbd' }, kb: { plane: 127.32, globe: 129.31 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'c4e88f3de980', globe: '68788c7bd7e2' }, kb: { plane: 68.34, globe: 70.33 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'c4e88f3de980', globe: '68788c7bd7e2' }, kb: { plane: 45.77, globe: 47.76 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'c505c8e92aea', globe: '3352a6409f1e' }, kb: { plane: 69.77, globe: 71.76 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '11b4821c04b2', globe: '16dae16c2fd8' }, kb: { plane: 56.76, globe: 59.88 }, lean: { plane: 52.96, globe: 56.08 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '11b4821c04b2', globe: '16dae16c2fd8' }, kb: { plane: 51.73, globe: 54.85 }, lean: { plane: 51.73, globe: 54.85 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: 'edc6e356901d', globe: '22135b950258' }, kb: { plane: 60.88, globe: 64.56 }, lean: { plane: 57.07, globe: 60.75 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'a888582b5165', globe: '2e04253fbcbd' }, kb: { plane: 127.32, globe: 129.31 }, lean: { plane: 123.95, globe: 125.95 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'c4e88f3de980', globe: '68788c7bd7e2' }, kb: { plane: 68.34, globe: 70.33 }, lean: { plane: 64.98, globe: 66.97 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'c4e88f3de980', globe: '68788c7bd7e2' }, kb: { plane: 45.77, globe: 47.76 }, lean: { plane: 42.40, globe: 44.40 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'c505c8e92aea', globe: '3352a6409f1e' }, kb: { plane: 69.77, globe: 71.76 }, lean: { plane: 66.40, globe: 68.40 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
@@ -85,9 +89,12 @@ for (const p of PROGRAMS) {
     ok(`${p.name} (${view}): the program inverts ${p.ops}`, g.ops === p.ops, g.ops);
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, within its budget of ${budget.toFixed(2)} KB`, kb <= budget, { kb: +kb.toFixed(2), set: p.kb[view] });
     ok(`${p.name} (${view}): ${kb.toFixed(2)} KB inlined, under its recorded ${p.kb[view]} KB by more than ${MARGIN * 100} %: lower its recorded size to ${kb.toFixed(2)}`, kb >= floor, { kb: +kb.toFixed(2), set: p.kb[view] });
+    const kl = inline(g.lean).size / 1024, lbudget = p.lean[view] * (1 + MARGIN), lfloor = p.lean[view] * (1 - MARGIN);
+    ok(`${p.name} (${view}), lean: ${kl.toFixed(2)} KB inlined, within its budget of ${lbudget.toFixed(2)} KB`, kl <= lbudget, { kb: +kl.toFixed(2), set: p.lean[view] });
+    ok(`${p.name} (${view}), lean: ${kl.toFixed(2)} KB inlined, under its recorded ${p.lean[view]} KB by more than ${MARGIN * 100} %: lower its recorded size to ${kl.toFixed(2)}`, kl >= lfloor, { kb: +kl.toFixed(2), set: p.lean[view] });
     const h = crypto.createHash('sha1').update(expanded(g.plain)).digest('hex').slice(0, 12);
     ok(`${p.name} (${view}): the program without a carried colour is unchanged (expanded text sha1 ${p.nc[view]})`, h === p.nc[view], { sha1: h });
-    rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB`);
+    rows.push(`${p.name} (${view}) ${kb.toFixed(2)} KB, lean ${kl.toFixed(2)} KB`);
   }
 }
 console.log(rows.join('\n'));
