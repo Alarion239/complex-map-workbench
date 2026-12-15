@@ -57,13 +57,15 @@ const SCENES = ['poly', 'rat', 'def', 'defin', 'pull', 'land', 'gamma', 'zeta'];
 const CLOCK = 50, REPS = 2, PLACES = 4;
 // how long the steps view's idle job may take to end before the warm glides, and again before the measured ones, ms
 const IDLE_MS = 600000;
+// how much of a scene's error is kept in its result and printed, characters: room for a failed idle wait's reading (IDLE_READ)
+const ERROR_CHARS = 2000;
 // what the page reads when that wait runs out, none of it changing the page: the idle job's state without starting it (busy: running,
 // mesh: its meshes still to make, left: whether it has work left), the ready gauge, whether the view moves or animates, the programs still
 // linking, the frame's status and the left pane's, each read on its own so one that fails does not hide the others
 const IDLE_READ = `(() => {
   const at = (f) => { try { return f(); } catch (e) { return 'unreadable: ' + String(e).slice(0, 60); } };
   const s = at(() => __cmwSteps());
-  return JSON.stringify({ idle: at(() => __cmwSvIdle()), ready: s && s.ready, moving: s && s.moving, anim: s && !!s.anim, pendingLinks: at(() => GLR.pendingLinks), frame: at(() => GLR.frameStatus()), pane: at(() => __cmwPaneStatus('L')) }).slice(0, 1500);
+  return JSON.stringify({ idle: at(() => __cmwSvIdle()), moving: s && s.moving, anim: s && !!s.anim, pendingLinks: at(() => GLR.pendingLinks), ready: s && s.ready, frame: at(() => GLR.frameStatus()), pane: at(() => __cmwPaneStatus('L')) }).slice(0, 1500);
 })()`;
 // a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
@@ -278,8 +280,8 @@ async function measure(o) {
         const m = res.scenes[key];
         console.log(`${key}: ${m.frames} frames; draws ${m.draws} (median ${m.draws50}), verts ${m.verts}, ${m.mpx} Mpx, full ${m.full}, uniforms ${m.uni}, GPU-process reads ${m.gp}, getError ${m.err}, checkFramebufferStatus ${m.fbs}; passes ${Object.entries(m.pass).map(([k, v]) => `${k} ${v}`).join(', ')}`);
       } catch (e) {
-        res.scenes[key] = { error: String(e).slice(0, 300) };
-        console.log(`${key}: ERROR ${String(e).slice(0, 300)}`);
+        res.scenes[key] = { error: String(e).slice(0, ERROR_CHARS) };
+        console.log(`${key}: ERROR ${String(e).slice(0, ERROR_CHARS)}`);
       }
     }
   } finally {
