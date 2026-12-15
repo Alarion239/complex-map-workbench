@@ -348,10 +348,14 @@ ok('rowOf: the first matching row wins', rowOf('src/app/wrap.js').effect.full &&
   ok('app: 03-glide-rev.js reaches steps_glide_rev', has(P('src/app/03-glide-rev.js'), 'steps_glide_rev_cmd.js'));
   ok('app: 02-sm-deep.js reaches steps_rest_front', has(P('src/app/02-sm-deep.js'), 'steps_rest_front_cmd.js'));
   ok('app: 03-exact-images.js stays core only', P('src/app/03-exact-images.js').suites.length === 0);
+  ok('gl: 01-state-glsl-2d.js names steps_cut_specks (#3419 broke it)', P('src/gl/01-state-glsl-2d.js').suites.includes('steps_cut_specks_cmd.js'), P('src/gl/01-state-glsl-2d.js').suites);
+  ok('gl: 04-tex-pass.js does not', !has(P('src/gl/04-tex-pass.js'), 'steps_cut_specks_cmd.js'));
   // (a named suite a selected shard already runs is not named again)
   const both = Object.assign({ suites: [] }, select(['src/reversion.js', 'test/steps_glide_rev_cmd.js']));
   ok('a named suite that a selected shard runs is left to the shard', both.browser.includes('views-2') && !both.suites.includes('steps_glide_rev_cmd.js'), both.suites);
   ok('a core row with named suites stays T2, its suites beside its shards', P('src/app/03-glide-rev.js').tier === 'T2' && P('src/cx.js').tier === 'T2');
+  // (gate.yml runs every plan with --full: each named suite is then in a selected shard, so its suites output is [])
+  ok('a full plan names no suites: every shard runs, the named suites with them', select(['src/cx.js'], { full: 'a run by hand' }).suites.length === 0 && select(['src/inverse.js'], { full: 'x' }).suites.length === 0);
   ok('every named suite exists and runs in the browser jobs', MAP.flatMap(([, e]) => e.named || []).every((s) => require('fs').existsSync(require('path').join(__dirname, s)) && !require('../ci/browser_suites').EXCLUDED[s]));
 }
 // the tools: each has a row of its own, and only the published page's strippers, the build's helpers and the bundler force

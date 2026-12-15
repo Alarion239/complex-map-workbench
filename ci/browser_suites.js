@@ -24,6 +24,7 @@ const path = require('path');
 
 const EXCLUDED = {
   // not pass/fail suites
+  'suite_reach_load_cmd.js': 'the plain load ci/suite_reach.js subtracts: run by its builder (prep), with coverage on',
   'inv_bench_cmd.js': 'a benchmark of the inverse renderer: writes test/inv_bench_results/, no verdict',
   'steps_sphere_holes_mac_cmd.js': 'the Mac row of the Sphere\'s hole mask (#3501): painter\'s order against the mask, frame ms by copies, no verdict',
   'sound_clicks_cmd.js': 'a recorder: real-time audio for test/sound_clicks.py, which gives the verdict (an underrun on a shared machine would be a click)',

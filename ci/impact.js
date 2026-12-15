@@ -23,6 +23,7 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY, run, summary, reEscape } = require('./lib');
 const { SHARDS, suitesOf, onlyOf } = require('./browser_shards');
+const { COVERED, CAP, entryOf, load: loadReach } = require('./suite_reach');
 const { EXCLUDED } = require('./browser_suites');
 const GLSL = require('./glsl');
 
@@ -54,7 +55,9 @@ const AREAS = {
 };
 
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
-// row matches is T3. Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
+// row matches is T3. A part of the app or the GL (src/app/NN-*.js, src/gl/NN-*.js) also runs, by name, the suites that
+// ci/suite_reach.json says reach it (a map of coverage; a broad file, one only the page's load runs, or one with no entry,
+// only its row's). Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
 // glsl/quality/perf (that job; glsl: 'all' for every page, otherwise the pages whose inputs the path is),
 // suite (the shards of test/<suite>_cmd.js), named (these browser suites by name, x_cmd.js, run beside the shards with
 // ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses
@@ -142,7 +145,10 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
-  ['src/gl/{01-colorplot,01-state-glsl-2d,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
+  // here because ci/suite_reach.json gives this file as broad)
+  ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
+  ['src/gl/{01-colorplot,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
@@ -385,6 +391,8 @@ function select(files, opts = {}) {
   const fullWhy = [];
   if (opts.full) fullWhy.push(opts.full);
   const say = (p, rule, effect) => reasons.push({ path: p, rule, effect });
+  // (the suite map: opts.reach, a map object or null for none; ci/suite_reach.json when not given)
+  const reach = opts.reach !== undefined ? opts.reach : loadReach();
   for (const f of files) {
     const row = rowOf(f);
     if (isApp(f) && opts.sameBuild === true) { say(f, row ? row.glob : '(none)', 'nothing: the build is the same as the reference\'s'); continue; }
@@ -422,6 +430,13 @@ function select(files, opts = {}) {
       for (const t of diff || Object.keys(require('./suite_views').VIEWS)) if (!EXCLUDED[t]) for (const id of shardsOfSuite(t)) ids.add(id);
       for (const id of ids) browser.add(id);
       wantSmoke = true; got.push(`the shards of the suites ${diff ? 'whose entry changed' : 'listed (no diff, or unreadable)'}: ${[...ids].join(', ') || 'none'}`);
+    }
+    if (COVERED.test(f) && reach !== null) {
+      // (a part of the app or the GL: the suites ci/suite_reach.json says reach it, by name; a broad file or one with no
+      // entry has its row's areas only)
+      const v = entryOf(reach, f);
+      if (Array.isArray(v)) { for (const s of v) named.add(s); wantSmoke = true; got.push(`ci/suite_reach.json: ${v.length} suites`); }
+      else got.push(v === 'broad' ? `ci/suite_reach.json: broad (more than ${reach.cap || CAP} suites): its row's areas` : v === 'load' ? 'ci/suite_reach.json: load (only what every page runs as it loads): its row\'s areas' : 'no entry in ci/suite_reach.json: its row\'s areas');
     }
     if (e.named) { for (const s of e.named) named.add(s); wantSmoke = true; got.push(`the suites ${e.named.map((s) => s.replace(/_cmd\.js$/, '')).join(', ')}`); }
     if (e.harness) { wantSmoke = true; got.push('the smoke shard'); }
