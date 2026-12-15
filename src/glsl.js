@@ -1660,21 +1660,6 @@ vec2 cx_binom(vec2 a, vec2 b) {
     return { fo, ho };
   }
 
-  // ---- d/dz: derivative of one step (for the exact chain rule) ----
-  // {f: body of vec2 P_df(vec2 z), write} from Funcs.derivAst (exact numbers, the step's cut), or null
-  function derivPlan(P, b, A) {
-    if (typeof Funcs.derivAst !== 'function') return null;
-    const d = Funcs.derivAst(b, { stable: true });
-    if (!d || d.error) return null;
-    const cut = A.cell();
-    const writers = [], lines = [];
-    const res = genCustom(d.ast, `${P}_d`, A, cut.x, writers, lines);
-    return {
-      f: `${lines.join('\n').trimStart()}\n  return ${res};`,
-      write(put) { const th = d.cut * DEG; put(cut.c, th, 0); for (const w of writers) w(put, th); },
-    };
-  }
-
   // ---- whole Riemann surfaces (chainSheet): pair evaluation (cell centre zc, point z) with local cuts ----
   // Mirrors Funcs.sheetEval: every multivalued piece takes the cut opposite its input at zc and the sheet read from
   // the digits of combo (cxs0_dig). Sheet counts (radices) are uniforms, so no parameter value is baked in.
@@ -1906,7 +1891,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       for (const x of maps) {
         if (x.k > dks[0]) break;
         let dp = null;
-        try { dp = derivPlan(x.P, built[x.k - 1], A); } catch (e) { dp = null; }
+        try { dp = ChainJ.derivPlan(x.P, built[x.k - 1], A, genCustom); } catch (e) { dp = null; }
         if (!dp) { exact = false; break; }
         dpl.push({ x, dp });
       }
@@ -1924,6 +1909,11 @@ vec2 cx_binom(vec2 a, vec2 b) {
       try { sp = sheetPlan(x.P, built[x.k - 1], A); } catch (e) { sp = null; }
       if (sp) spl.set(x.k, sp);
     }
+    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no d/dz
+    // whose plans fit under the cap with its own cells, counted first on an allocator of their own)
+    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.derivPlan(x.P, built[x.k - 1], B, genCustom)));
+    const jA = makeAlloc(), jpl = jOf(jA) && A.slots + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
+    if (jpl) maps.forEach((x, i) => { sigs[x.k - 1] = [sigs[x.k - 1], 'j', jpl[i].f]; });
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
@@ -1986,6 +1976,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       + '  if (j == 0) return vec2(1.0, 0.0);\n  if (j == 1) return vec2(h, h);\n  if (j == 2) return vec2(0.0, 1.0);\n  if (j == 3) return vec2(-h, h);\n'
       + '  if (j == 4) return vec2(-1.0, 0.0);\n  if (j == 5) return vec2(-h, -h);\n  if (j == 6) return vec2(0.0, -1.0);\n  return vec2(h, -h);\n}\n';
     if (!dks.length) src += 'vec2 chainStage(int k, vec2 z) {\n  return chainRange(z, 0, k);\n}\n';
+    if (jpl) src += ChainJ.source(maps, jpl);
     else {
       for (const { x, dp } of dpl) src += `vec2 ${x.P}_df(vec2 z) {\n  ${dp.f}\n}\n`;
       src += u8;
@@ -2144,6 +2135,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       const put = (c, re, im) => { vals[2 * c] = re; vals[2 * c + 1] = im; };
       for (const { plan } of maps) plan.write(put);
       for (const { dp } of dpl) dp.write(put);
+      if (jpl) for (const dp of jpl) dp.write(put);
       for (const sp of spl.values()) sp.write(put);
       return (cache = vals);
     }
@@ -3412,4 +3404,5 @@ import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
+import { ChainJ } from './glslchainj.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

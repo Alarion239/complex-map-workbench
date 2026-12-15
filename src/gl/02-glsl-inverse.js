@@ -495,8 +495,25 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 // compiler inlines every call, so five calls would hold five copies of the chain (the carried colour's and a later
 // plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
 // SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
-// difference is taken (two more copies of the chain would add their link time)
+// difference is taken (two more copies of the chain would add their link time). With bk 0 in a chain with its
+// derivative (CHAIN_J, GLChain's chainRangeJ): g0 and the derivative d in one evaluation, the same steps in the same
+// order as chainRange, and gx = d dX, gy = d dY (0 with an) in place of the differences (uIxChainJ: 1 but in a test's
+// A / B, GLR.setChainJ(false))
+#ifdef CHAIN_J
+uniform int uIxChainJ;
+#endif
 void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
+#ifdef CHAIN_J
+  if (bk == 0 && uIxChainJ == 1) {
+    vec2 d;
+    g0 = chainRangeJ(z, a, b, d);
+    gx = cmul(d, dX);
+    gy = an ? vec2(0.0) : cmul(d, dY);
+    gbx = gx;
+    gby = gy;
+    return;
+  }
+#endif
 #ifdef IX_CHAIN3_CALLS
   g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
   gbx = gx; gby = gy;
