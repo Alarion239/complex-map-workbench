@@ -16,6 +16,9 @@
 // contentful paint), start.metrics (Performance.getMetrics: script, compile and layout seconds), start.longList (each long task's start
 // and length), start.ctx (each getContext: type, start, ms) and start.tl (the 50 ms poll: the left pane's frame status, the links
 // pending, the glide).
+// The page's side wraps every WebGL2 method and the 2D drawImage to time it: that adds JS time to each call (the paired differences of two
+// builds are unaffected, the absolute times of a build are a little longer than unwrapped ones). --need-renderer and --mark act only with
+// --paired N --vs DIST2.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -65,8 +68,8 @@ const INJECT = `(() => {
     try { const f = GLR.frameStatus(); F = (f.pending ? 1 : 0) + (f.compiling ? 2 : 0) + (f.waiting ? 4 : 0) + (f.refining ? 8 : 0); } catch (e) { F = -1; }
     const pend = window.GLR && typeof GLR.pendingLinks === 'number' ? GLR.pendingLinks : -1, g = q && q.glide;
     if (L && L[0] && !T.marks.firstL) { T.marks.firstL = now; T.marks.firstLDrawn = L[0]; }
-    // (the picture complete: nothing pending, compiling or inexact for what is on screen, whatever links are still pending; doneL, the old
-    // mark, also waits for every link, the Play set's too)
+    // (the picture complete: nothing pending, compiling or inexact for what is on screen, whatever links are still pending; doneL: that, and
+    // every link landed, the Play set's too)
     if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && !T.marks.pictureL) { T.marks.pictureL = now; T.marks.pictureLDrawn = L[0]; }
     if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && pend === 0 && !T.marks.doneL) { T.marks.doneL = now; T.marks.doneLDrawn = L[0]; }
     if (q && q.ready) {
@@ -117,15 +120,20 @@ async function pass(base, profile, label) {
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
       gl: glSum(await B.ev('__fvGl()')), long: longSum(await B.ev('__fv.lt.slice()')), longList: await B.ev('__fv.lt.slice()'), nav: await B.ev("(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { rs: Math.round(n.responseStart || 0), re: Math.round(n.responseEnd || 0), di: Math.round(n.domInteractive || 0), dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0) }; })()"), metrics: Object.fromEntries(((await B.send('Performance.getMetrics')).metrics || []).filter((m) => /Duration|Count|Layout|Script/.test(m.name)).map((m) => [m.name, +(+m.value).toFixed(3)])), cpu: await prof(false), links: await B.ev(LINKS), tl: await B.ev('__fv.tl.slice()'), ctx: await B.ev('__fv.ctx'), worker: await B.ev('__fv.worker'),
     };
-    r.start.marks.responsive = responsiveAt(r.start.marks.gauge, r.start.longList);
-    r.start.marks.tailLong = tailLong(r.start.marks.responsive, r.start.longList);
     r.lean = await B.ev('window.GLR && GLR.leanStats ? GLR.leanStats() : null');
-    // Play from the first plane, at rest: the press to motion, to the first glide frame and to the first exact one
+    // Play from the first plane, at rest: the press to motion, to the first glide frame and to the first exact one. The page rests first (1.5 s,
+    // the long tasks of what it still finishes are reported by the observer asynchronously), then the long tasks are read once more, just before
+    // the press, for the marks: a freeze that came after the loop above broke is in them, and the press's own stalls are not
     await sleep(1500);
     const nLong = (await B.ev('__fv.lt.length')), nLinks = r.start.links.length;
     await B.ev('__fv.tl.length = 0, 1');
     await prof(true);
+    const lt = await B.ev('__fv.lt.slice()');
     const tp = await B.ev('Math.round(performance.now())');
+    r.start.longList = lt;
+    r.start.marks.responsive = responsiveAt(r.start.marks.gauge, lt);
+    const tail = tailLong(r.start.marks.responsive, lt, tp);
+    r.start.marks.tailLong = tail.ms; r.start.marks.tailCovered = tail.covered;
     await B.ev(SC.glide('last'));
     const tg = Date.now();
     for (;;) {
@@ -149,6 +157,7 @@ async function pass(base, profile, label) {
   const { server, base } = await serve(DIST);
   const res = [];
   try {
+    if (PAIRED && !VS) throw new Error('--paired N needs --vs DIST2 (--need-renderer and --mark act only with --vs)');
     if (PAIRED && VS) {
       const other = await serve(path.resolve(VS)), bases = { A: base, B: other.base };
       const diffs = [], arms = { A: [], B: [] };
@@ -156,20 +165,20 @@ async function pass(base, profile, label) {
         for (let i = 0; i < PAIRED; i++) {
           let got = {};
           for (let attempt = 0; attempt < 2; attempt++) {
-          got = {};
-          for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
-            if (CLEAR_METAL) clearMetal();
-            const profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
-            process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
-            const r = await pass(bases[v], profileV, `pair ${i + 1} ${v}`);
-            res.push(r);
-            if (NEED && !String(r.renderer).includes(NEED)) throw new Error(`pair ${i + 1} ${v}: drawn by "${r.renderer}", not "${NEED}": the run is void`);
-            got[v] = r.startTimedOut ? null : r.start.marks[MARK];
-            if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
-            console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge} (main thread free ${r.start.marks.responsive}, longest task in the 2 s after it ${r.start.marks.tailLong} ms)${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''} | ${r.renderer}`);
-          }
-          if (got.A != null && got.B != null) break;
-          console.log(`[first_visit] pair ${i + 1}${attempt ? '' : ': a pass did not reach a full gauge; the pair is run again in its slot'}`);
+            got = {};
+            for (const v of (i % 2 ? ['B', 'A'] : ['A', 'B'])) {
+              if (CLEAR_METAL) clearMetal();
+              const profileV = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-'));
+              process.env.MESA_SHADER_CACHE_DIR = path.join(profileV, 'mesa');
+              const r = await pass(bases[v], profileV, `pair ${i + 1} ${v}`);
+              res.push(r);
+              if (NEED && !String(r.renderer).includes(NEED)) throw new Error(`pair ${i + 1} ${v}: drawn by "${r.renderer}", not "${NEED}": the run is void`);
+              got[v] = r.startTimedOut ? null : r.start.marks[MARK];
+              if (i === 0 && v === 'A') console.log(`[first_visit] drawn by: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
+              console.log(`[first_visit] pair ${i + 1} ${v}: first picture ${r.start.marks.firstLDrawn}, Play ready ${r.start.marks.gauge} (main thread free ${r.start.marks.responsive}, longest task in the ${r.start.marks.tailCovered} ms after it ${r.start.marks.tailLong} ms)${r.startTimedOut ? ' (timed out)' : ''}${r.lean ? ` | carried draws: lean ${r.lean.lean}, full ${r.lean.full}` : ''} | ${r.renderer}`);
+            }
+            if (got.A != null && got.B != null) break;
+            if (!attempt) console.log(`[first_visit] pair ${i + 1}: a pass did not reach a full gauge; the pair is run again in its slot`);
           }
           if (got.A != null && got.B != null) { diffs.push(got.A - got.B); arms.A.push(got.A); arms.B.push(got.B); }
           else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
@@ -195,7 +204,7 @@ async function pass(base, profile, label) {
         res.push(r);
         const s = r.start, g = r.glide, mk = s.marks;
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
-        console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}, main thread free ${mk.responsive}, longest task in the 2 s after it ${mk.tailLong} ms${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
+        console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}, main thread free ${mk.responsive}, longest task in the ${mk.tailCovered} ms after it ${mk.tailLong} ms${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
         console.log(`  Play: motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }

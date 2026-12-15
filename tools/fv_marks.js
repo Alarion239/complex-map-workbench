@@ -18,13 +18,15 @@ function responsiveAt(gauge, longTasks, back = BACK, gap = GAP) {
   }
   return end;
 }
-// the longest long task that starts in the TAIL ms after t (responsive): a block past the chain (more than GAP after it) is not in
-// responsive and is still seen here; 0 for none
+// the longest long task that starts in the TAIL ms after t (responsive), and not after until (the press: its own stalls are not the first
+// visit's): a block past the chain (more than GAP after it) is not in responsive and is still seen here -> { ms: 0 for none, covered: the
+// length of the window, ms: it may be cut short by until, and is 0 when until is not past t }
 const TAIL = 2000;
-function tailLong(t, longTasks, tail = TAIL) {
-  if (t == null) return null;
+function tailLong(t, longTasks, until = Infinity, tail = TAIL) {
+  if (t == null) return { ms: null, covered: 0 };
+  const end = Math.min(t + tail, until);
   let m = 0;
-  for (const [s, d] of longTasks) if (s > t && s <= t + tail && d > m) m = d;
-  return m;
+  for (const [s, d] of longTasks) if (s > t && s <= end && d > m) m = d;
+  return { ms: m, covered: Math.max(0, end - t) };
 }
 module.exports = { responsiveAt, tailLong, BACK, GAP, TAIL };
