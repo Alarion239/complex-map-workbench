@@ -586,7 +586,7 @@
   window.__cmwLandPoles = (ms, most, from) => {
     const c = render3D.carried, F = c && c.map ? cpuMap(c.map) : null;
     if (!F || !c.src) return null;
-    const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0 }; };
+    const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0, all: E.all || 0 }; };
     return { src: Object.assign({}, c.src), cells: c.cells, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, [], from || 0)) };
   };
   // TEST-HOOK

@@ -26,7 +26,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, GRID_STARTS = 225;
+const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, CHAIN = 8;
 await view(1440, 900, false, false);
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= TOL * (1 + Math.hypot(b[0], b[1]));
 const park = async (at, x, scale) => {
@@ -94,14 +94,24 @@ for (const [tag, turn] of [['turned', true], ['fixed', false]]) {
   let from = 0;
   for (let k = 0; k < ENTER_FRAMES + 1; k++) {
     const r = await evJson(`JSON.stringify(__cmwLandPoles(1e9, ${LAND_STARTS}, ${from}))`);
-    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next, starts: r.found.starts });
+    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next, starts: r.found.starts, all: r.found.all });
     if (turn) from = r.found.next;
   }
 }
 info.cap = cap;
 ok(`cap: the search cut short at ${LAND_STARTS} starts is not whole, and from the centre does not find the far pole`, !cap.turned[0].whole && !cap.turned[0].found && cap.fixed.every((f) => !f.whole), cap);
 ok(`cap: the far pole is found within ${ENTER_FRAMES} frames that take up where the last stopped`, cap.turned.slice(0, ENTER_FRAMES).some((f) => f.found), cap);
-ok('cap: a start cut short is the next frame\'s first (next is the start last begun), not skipped', !cap.turned[0].whole && cap.turned[0].next === (cap.turned[0].from + cap.turned[0].starts - 1) % GRID_STARTS, cap);
+ok('cap: a start cut short is the next frame\'s first (next is the start last begun), not skipped', !cap.turned[0].whole && cap.turned[0].next === (cap.turned[0].from + cap.turned[0].starts - 1) % cap.turned[0].all, cap);
 ok('cap: and not by frames that start from the centre each time (the control)', cap.fixed.every((f) => !f.found), cap);
+// a frame whose time is gone at once (ms -1: the time is over at the first check) still searches the call's first start, so the next
+// call's start is a later one: calls chained on each other's next (the starts' order, from the centre) advance by at least one each
+const chain = [];
+for (let k = 0, from = 0; k < CHAIN; k++) {
+  const r = await evJson(`JSON.stringify(__cmwLandPoles(-1, null, ${from}))`);
+  chain.push({ from, next: r.found.next, all: r.found.all, whole: r.found.whole });
+  from = r.found.next;
+}
+info.chain = chain;
+ok(`cap: a search with no time left still advances: ${CHAIN} chained calls each end at a start after the one they began at`, chain.every((c) => c.all > 1 && !c.whole && (c.next - c.from + c.all) % c.all >= 1), chain);
 await ev('window.__svScrubUp(), 1');
 return { pass: fails.length === 0, fails, info };
