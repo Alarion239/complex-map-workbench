@@ -775,7 +775,8 @@ const RegionLines = (host) => {
         // a seed is, under its map; where a bisection finds no drop between the two (the cut reverses or
         // leaves), the run's segments are looked at under CUT_EVEN maps evenly between them (tally.cutEven). Each round
         // is walked before the next, so a budget spent leaves the later rounds unjudged (tally.cutMaps: the rounds done;
-        // tally.cutAt: the maps the bisections added))
+        // tally.cutAt: the maps the bisections added); the segments more than one from their seed are judged last, after
+        // every round)
         const { bar, K } = bd.cut, st = bd.cut.stride || 1, h = Math.max(1, st >> 1);
         const chord = (wa, wb, v) => (fin(wa) && fin(wb)
           ? (inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0) : Infinity);
@@ -839,7 +840,19 @@ const RegionLines = (host) => {
           lookNear(nodes, pm, i);
           return (yield* follow(nodes, ua, pa, um, pm, d + 1)) && (yield* follow(nodes, um, pm, ub, pb, d + 1));
         };
-        const seeds = new Map(), done = [];
+        const seeds = new Map(), done = [], later = [];
+        // (segment e glanced under the maps fresh it was not judged under before)
+        const lookAt = function* (e, fresh) {
+          if (capped || !e.next) return;
+          const old = e.done || (e.done = new Set()), maps = [...fresh].filter((x) => !old.has(x));
+          tally.cutSaved = (tally.cutSaved || 0) + fresh.size - maps.length;
+          if (!maps.length) return;
+          e.maps = new Set(maps);
+          for (const x of maps) old.add(x);
+          glance(e);
+          capped = spent();
+          if (pc.due()) yield;
+        };
         tally.cutRounds = [];
         for (const { i, u } of bd.cut.rounds) {
           const v = bd.views[i];
@@ -886,25 +899,22 @@ const RegionLines = (host) => {
           done.push({ i, u });
           const c2 = tally.cost;
           mark = -1; last = -1; next = c2 + maxCost / 4;
-          // (a segment is judged once under a map: the maps it was judged under before are not looked at again)
+          // (a segment is judged once under a map: the maps it was judged under before are not looked at again; one
+          // more than a segment from its seed waits for every round's nearer ones, later)
           const j0 = tally.cutJudges || 0, p0 = tally.cutPass || 0, a0 = added, nl = look.size;
           for (const e of look) {
-            if (capped) break;
-            const done = e.done || (e.done = new Set()), fresh = [...e.fresh].filter((x) => !done.has(x));
-            tally.cutSaved = (tally.cutSaved || 0) + e.fresh.size - fresh.length;
+            if (e.sd > 1) { later.push([e, e.fresh]); e.fresh = null; continue; }
+            yield* lookAt(e, e.fresh);
             e.fresh = null;
-            if (!fresh.length || !e.next) continue;
-            e.maps = new Set(fresh);
-            for (const x of fresh) done.add(x);
-            glance(e);
-            capped = spent();
-            if (pc.due()) yield;
           }
           look.clear();
           yield* walk();
           tally.cutRounds.push([i, c2 - c1, tally.cost - c2, nl, (tally.cutJudges || 0) - j0, (tally.cutPass || 0) - p0, added - a0]);
         }
         tally.cutMaps = tally.cutRounds.length;
+        mark = -1; last = -1; next = tally.cost + maxCost / 4;
+        for (const [e, fresh] of later) yield* lookAt(e, fresh);
+        yield* walk();
       }
       if (capped) tally.capped++;
       if (bySing) tally.singCost = s0 + tally.cost - c0;
@@ -1001,7 +1011,7 @@ const RegionLines = (host) => {
     }
     const bendPolys = (polys, F, caps) => drain(bendPolysGen(polys, F, caps));
     return { refine, refineGen, bendPolys, bendPolysGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP,
-      GPU_JUMP_PX, hasShort };
+      GPU_JUMP_PX, CUT_HALF, hasShort };
   })();
 
   function defaultsFor(kind, z0, z1) {
