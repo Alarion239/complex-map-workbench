@@ -121,14 +121,15 @@ async function pass(base, profile, label) {
       gl: glSum(await B.ev('__fvGl()')), long: longSum(await B.ev('__fv.lt.slice()')), longList: await B.ev('__fv.lt.slice()'), nav: await B.ev("(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { rs: Math.round(n.responseStart || 0), re: Math.round(n.responseEnd || 0), di: Math.round(n.domInteractive || 0), dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0) }; })()"), metrics: Object.fromEntries(((await B.send('Performance.getMetrics')).metrics || []).filter((m) => /Duration|Count|Layout|Script/.test(m.name)).map((m) => [m.name, +(+m.value).toFixed(3)])), cpu: await prof(false), links: await B.ev(LINKS), tl: await B.ev('__fv.tl.slice()'), ctx: await B.ev('__fv.ctx'), worker: await B.ev('__fv.worker'),
     };
     r.lean = await B.ev('window.GLR && GLR.leanStats ? GLR.leanStats() : null');
-    // Play from the first plane, at rest: the press to motion, to the first glide frame and to the first exact one. The page rests first (1.5 s,
-    // the long tasks of what it still finishes are reported by the observer asynchronously), then the long tasks are read once more, just before
-    // the press, for the marks: a freeze that came after the loop above broke is in them, and the press's own stalls are not
+    // Play from the first plane, at rest, pressed by the hook (SC.glide): its times are hook-timed, from the evaluation that calls it, not an
+    // input's timeStamp, so they are no press bar (the input-timed press is tools/press_3630_now.js's). The page rests first (1.5 s, the long
+    // tasks of what it still finishes are reported by the observer asynchronously), then the long tasks are read once more, before the profiler
+    // starts (its own start is no tail), for the marks: a freeze that came after the loop above broke is in them, and the press's own stalls are not
     await sleep(1500);
-    const nLong = (await B.ev('__fv.lt.length')), nLinks = r.start.links.length;
+    const nLinks = r.start.links.length;
     await B.ev('__fv.tl.length = 0, 1');
+    const lt = await B.ev('__fv.lt.slice()'), nLong = lt.length;
     await prof(true);
-    const lt = await B.ev('__fv.lt.slice()');
     const tp = await B.ev('Math.round(performance.now())');
     r.start.longList = lt;
     r.start.marks.responsive = responsiveAt(r.start.marks.gauge, lt);
@@ -206,7 +207,7 @@ async function pass(base, profile, label) {
         console.log(`[first_visit] ${r.label}: ${r.renderer}${r.parallelCompile ? '' : ' (no parallel compile)'}`);
         console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}, main thread free ${mk.responsive}, longest task in the ${mk.tailCovered} ms after it ${mk.tailLong} ms${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
-        console.log(`  Play: motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
+        console.log(`  Play (hook-timed): motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }
     }
   } finally {
