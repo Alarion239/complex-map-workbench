@@ -557,12 +557,13 @@
       if (job.mask) {
         const kind = globe ? 'globe' : 'flat';
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-        if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
-        // (and the states the shown plane's mask frame draws in, one at a time, each submitted once the GPU has run the one before: that
-        // frame's copy to the pane would wait for their compiles otherwise, svMaskVariants)
-        if (!job.scope && !globe && !job.vars) job.vars = svMaskVariants();
+        // (the states the shown plane's mask frame draws in first, one at a time, each submitted once the GPU has run the one before: that
+        // frame's copy to the pane would wait for their compiles otherwise, svMaskVariants; a program warmed in a state is warm, so the
+        // warm-up draw after them leaves the mask's program out)
+        if (!job.scope && !globe && !job.vars && GLR.inverseRequest(1, kind) === 'ready') job.vars = svMaskVariants();
         const v = job.vars && job.vars.shift();
         if (v) { svInvFlushing = true; svInvFlushRest = job; GLR.warmVariant(v.prog, v.st).then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); return; }
+        if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
         again();
         return;
