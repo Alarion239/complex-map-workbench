@@ -31,6 +31,8 @@
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
+//   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too where the
+//          view is still bare: each whose samples in the view (a 3 px grid) are mostly not covered by the leaves drawn
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
@@ -902,7 +904,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- leaf processing ----------
-    const counts = { cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
+    const counts = { filled: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
     const S3 = () => [0, 0, 0];
     function sizeFloor(t) {
       const v = [TA[t], TB[t], TC[t]];
@@ -1243,11 +1245,43 @@ const SphereMesh = (() => {
     // tri: the area scale 0.5 log2 |dw / dz| per triangle; cart: 1 for a triangle whose P is its source points z, 2 for
     // one whose P is u = 1/z, 0 where P is their polar coordinates.
     let pubCache = null, pub = null;
+    // (cfg.fillPending: the pending leaves past DEV_EXPIRY at a budget's expiry, pub.over, each drawn where the view is
+    // still bare: on a FILL_G px grid over the view, the samples the drawn leaves cover are marked, and a leaf whose own
+    // samples in the view are at least half unmarked is drawn and marks its own. A leaf that far from its chord is
+    // placed coarsely, so it is drawn only where nothing else is; counts.filled: how many)
+    const FILL = !!cfg.fillPending && flat, FILL_G = 3;
+    function fillBare() {
+      const NX = Math.ceil(VW / FILL_G), NY = Math.ceil(VH / FILL_G), cov = new Uint8Array(NX * NY);
+      // (the samples in the view inside triangle tri: -> [how many, how many unmarked]; mark: marks them)
+      const scan = (tri, mark) => {
+        let n = 0, bare = 0;
+        const x0 = Math.max(0, Math.floor(Math.min(tri[0][0], tri[1][0], tri[2][0]) / FILL_G)), x1 = Math.min(NX - 1, Math.floor(Math.max(tri[0][0], tri[1][0], tri[2][0]) / FILL_G));
+        const y0 = Math.max(0, Math.floor(Math.min(tri[0][1], tri[1][1], tri[2][1]) / FILL_G)), y1 = Math.min(NY - 1, Math.floor(Math.max(tri[0][1], tri[1][1], tri[2][1]) / FILL_G));
+        for (let gy = y0; gy <= y1; gy++) {
+          for (let gx = x0; gx <= x1; gx++) {
+            if (!inTri(tri, (gx + 0.5) * FILL_G, (gy + 0.5) * FILL_G)) continue;
+            n++;
+            if (!cov[gy * NX + gx]) bare++;
+            if (mark) cov[gy * NX + gx] = 1;
+          }
+        }
+        return [n, bare];
+      };
+      for (const t of pub.leaves) for (const tri of trisOf(t)) scan(tri, true);
+      for (const t of pub.over) {
+        const T = trisOf(t);
+        let n = 0, bare = 0;
+        for (const tri of T) { const r = scan(tri, false); n += r[0]; bare += r[1]; }
+        if (!n || bare * 2 < n) continue;
+        TST[t] = FINAL; pub.leaves.push(t); counts.filled++;
+        for (const tri of T) scan(tri, true);
+      }
+    }
     // the publication in phases (leaves, their clipped triangles, the order, the arrays), each resumable: -> true when
     // the data is ready (deadline: a time in ms on the performance clock)
     function pubStep(deadline) {
       if (pubCache) return true;
-      if (!pub) pub = { phase: 0, t: 0, leaves: [], k: 0, tris: [] };
+      if (!pub) pub = { phase: 0, t: 0, leaves: [], over: [], k: 0, tris: [] };
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
         for (let i = 0; pub.t < nt; pub.t++, i++) {
@@ -1258,9 +1292,12 @@ const SphereMesh = (() => {
           else if (TST[t] === PENDING && budgetHit) {
             let ok = true;
             for (const j of [TA[t], TB[t], TC[t]]) { evalL(j); if (LS[j] === UNDEF) ok = false; }
-            if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0) && leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); }
+            if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0)) {
+              if (leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); } else if (FILL) pub.over.push(t);
+            }
           }
         }
+        if (FILL && pub.over.length) fillBare();
         pub.phase = 1; pub.k = 0;
       }
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts
