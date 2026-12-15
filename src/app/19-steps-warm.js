@@ -351,12 +351,14 @@
   // not ready when the list was built, which its job will read again) keeps the list from being kept, and counts as one
   // unit not done (svInvCount). With G, the glides through G and the planes they land on, and the regions' mask, which
   // every glide's frames draw on the way to the colour plane
-  let svInvStates = null, svInvStatesKey = null, svInvLate = [];
+  // (svInvSteps: the steps of the jobs' glides the list was built for, whose seed checks svInvCount counts)
+  let svInvStates = null, svInvStatesKey = null, svInvLate = [], svInvSteps = [];
   const svInvListKey = () => `${svInvKey()}|${glideSeedGen()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}`;
   function svInvList(G = null) {
     const key = svInvListKey();
     if (!svInvStates || svInvStatesKey !== key) {
       const globe = SV.surf === 'sphere', all = [], P = svPlanes(), G = svInvGlides();
+      svInvSteps = [...new Set(G.map((g) => g.b))];
       for (const g of G) { const f = svInvFrame(g.b, g.u, globe); if (f) for (const st of f.sts) all.push({ b: g.b, st }); }
       const late = [], queued = (k) => svInvJobs.some((j) => j.land && j.u == null && !j.scope && j.b === k);
       for (const k of svRestWarmPlanes(svInvLandOffsets(G))) {
@@ -384,7 +386,7 @@
   // that started before they were built draws full resolution, and they are built once it ends)
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
-    const seed = glideSeedLeft(svInvGlides().map((g) => g.b).filter((b) => !G || G.includes(b)));
+    const seed = glideSeedLeft(svInvSteps.filter((b) => !G || G.includes(b)));
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
