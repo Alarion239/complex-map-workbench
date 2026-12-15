@@ -43,8 +43,8 @@ const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 const ZETA_CUT = 150;
 // (css px: example 15's outline in its last glide, the pieces drawn (atMDrawn) against the frame's own map, where a
 // branch cut crosses the outline as the chain homotopy of step 2 ends its first catalog step: at KING_GREEN at most
-// GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, measured 3.81 desk and
-// 2.78 phone, its target GLIDE_KING_CSS (#3598); at KING_INFO measured only, the loop of #3651; the control KING_CLEAN)
+// GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, the measured 3.81 desk
+// and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_INFO measured only, the loop of #3651; the control KING_CLEAN)
 const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4;
 const KING_INFO = [0.325, 0.3275, 0.33];
 const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];

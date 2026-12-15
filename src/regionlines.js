@@ -523,6 +523,17 @@ const RegionLines = (host) => {
     const NEAR_SHORT = 3;
     // (a dropped segment bisected once whose halves' chords are both under CUT_HALF of its own is continuous)
     const CUT_HALF = 0.6;
+    // (how GLR.drawLines draws a piece whose ends' images are p0 and p1 and its midpoint's pm, at px a unit and device
+    // pixel ratio dpr: 0, drawn; else dropped by its jump test, LINE_VS's, the midpoint's image off the chord's by more
+    // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1: 1 where it is continuous, both halves' chords
+    // under CUT_HALF of its own, 2 where it is a jump)
+    const cutJump = (p0, pm, p1, px, dpr) => {
+      const ch = Math.hypot(p1.re - p0.re, p1.im - p0.im) * px;
+      const gap = Math.hypot(pm.re - (p0.re + p1.re) / 2, pm.im - (p0.im + p1.im) / 2) * px;
+      if (gap <= GPU_JUMP * ch + GPU_JUMP_PX * dpr) return 0;
+      const half = Math.max(Math.hypot(pm.re - p0.re, pm.im - p0.im), Math.hypot(p1.re - pm.re, p1.im - pm.im)) * px;
+      return half < CUT_HALF * ch ? 1 : 2;
+    };
     const hasShort = (chains) => {
       const hs = chains.flatMap(({ nodes }) => nodes.slice(1)
         .map((e, i) => Math.hypot(e.z.re - nodes[i].z.re, e.z.im - nodes[i].z.im)));
@@ -589,16 +600,14 @@ const RegionLines = (host) => {
             // midpoint's image off its chord's by more than GPU_JUMP of its length and GPU_JUMP_PX: its chord on the
             // pane)
             if (!p.every(fin)) { worst = Infinity; continue; }
-            const ch = Math.hypot(p[P].re - p[0].re, p[P].im - p[0].im) * v.px;
-            const gap = Math.hypot(p[P / 2].re - (p[0].re + p[P].re) / 2, p[P / 2].im - (p[0].im + p[P].im) / 2) * v.px;
-            // (by a cut, a.maps, a dropped piece bisected once: a jump where a half's chord is CUT_HALF of its own or more,
-            // left out as the GPU leaves it; else continuous, and its stray counts)
-            if (gap > GPU_JUMP * ch + GPU_JUMP_PX * v.dpr) {
-              if (!a.maps) { worst = Math.max(worst, clipped(p[0], p[P], v) * v.px); continue; }
-              const half = Math.max(Math.hypot(p[P / 2].re - p[0].re, p[P / 2].im - p[0].im),
-                Math.hypot(p[P].re - p[P / 2].re, p[P].im - p[P / 2].im)) * v.px;
-              if (!(half < CUT_HALF * ch)) continue;
+            // (by a cut, a.maps, a dropped piece bisected once (cutJump): a jump left out as the GPU leaves it, a
+            // continuous one judged as any other)
+            const kind = cutJump(p[0], p[P / 2], p[P], v.px, v.dpr);
+            if (kind && !a.maps) {
+              worst = Math.max(worst, clipped(p[0], p[P], v) * v.px);
+              continue;
             }
+            if (kind === 2) continue;
             for (let q = 1; q < P; q++) worst = Math.max(worst, off(p[q], p[0], p[P]) * v.px);
           }
         }
@@ -623,12 +632,7 @@ const RegionLines = (host) => {
             const p0 = ws[j], p1 = ws[j + P], pm = at(j + P / 2);
             if (![p0, pm, p1].some((w) => fin(w) && inView(v, w))) continue;
             if (![p0, pm, p1].every(fin)) return Infinity;
-            const ch = Math.hypot(p1.re - p0.re, p1.im - p0.im) * v.px;
-            const gap = Math.hypot(pm.re - (p0.re + p1.re) / 2, pm.im - (p0.im + p1.im) / 2) * v.px;
-            if (gap > GPU_JUMP * ch + GPU_JUMP_PX * v.dpr) {
-              const half = Math.max(Math.hypot(pm.re - p0.re, pm.im - p0.im), Math.hypot(p1.re - pm.re, p1.im - pm.im)) * v.px;
-              if (!(half < CUT_HALF * ch)) continue;
-            }
+            if (cutJump(p0, pm, p1, v.px, v.dpr) === 2) continue;
             worst = Math.max(worst, off(pm, p0, p1) * v.px);
             if (worst > BEND_PX) return worst;
             live.push(j);
@@ -739,7 +743,13 @@ const RegionLines = (host) => {
           last = aw; if (mark < 0) mark = aw;
           // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
           const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
-          m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; a.next = m; added++; took.add(a.c);
+          m.at = a.at;
+          m.c = a.c;
+          m.next = b;
+          m.maps = a.maps;
+          a.next = m;
+          added++;
+          took.add(a.c);
           m.w = wq.map((q) => q[1]);
           glance(a, wq.map((q) => q[0])); glance(m, wq.map((q) => q[2]));
           if (pc.due()) yield;
@@ -941,7 +951,7 @@ const RegionLines = (host) => {
     }
     const bendPolys = (polys, F, caps) => drain(bendPolysGen(polys, F, caps));
     return { refine, refineGen, bendPolys, bendPolysGen, REACH, TAIL_LIM, jumpScan, arcs, unresolved, GPU_JUMP,
-      GPU_JUMP_PX, CUT_HALF, hasShort };
+      GPU_JUMP_PX, CUT_HALF, cutJump, hasShort };
   })();
 
   function defaultsFor(kind, z0, z1) {
