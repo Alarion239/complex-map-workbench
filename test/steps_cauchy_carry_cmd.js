@@ -225,8 +225,10 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
   ok(`no-press switch from ${prev}: while the picture is held the LED's tip says the previous picture is shown, never a quick preview`, held.every((f) => f.tip !== QUICK) && held.some((f) => f.tip === PREV), info['hold ' + prev]);
 }
 // A Cauchy compile that fails does not leave the held picture on the plane for good: the programs linked after the switch fail (a shim
-// over LINK_STATUS, for programs whose link began after window.__failLinks), the frame says why (GLR.frameStatus().error), and plane z
-// shows something other than the picture it held while the link was pending.
+// over LINK_STATUS, for programs whose link began after window.__failLinks), the pane says why (__cmwPaneStatus('L').error: the left pane's
+// own last frame, which is also what its LED and tip read; GLR.frameStatus().error is the one context's last begin, which any draw off the
+// pane clears, as the colour plots' warm draw does once its links have landed), and plane z shows something other than the picture it
+// held while the link was pending.
 {
   const fail = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const P = WebGL2RenderingContext.prototype, lp = P.linkProgram, gp = P.getProgramParameter, bad = new WeakSet(); P.linkProgram = function (p) { if (window.__failLinks) bad.add(p); return lp.call(this, p); }; P.getProgramParameter = function (p, k) { return k === 0x8B82 && bad.has(p) ? false : gp.call(this, p, k); }; })();` });
   try {
@@ -237,11 +239,14 @@ for (const prev of ['phase', 'classic', 'grid', 'enhanced']) {
     await ev('(window.__failLinks = true, 1)');
     await ev(`(() => { let b = document.querySelector('[id="dcSeg"] [data-v="cauchy"]'); if (!b || !b.getClientRects().length) { document.querySelector('#leftFoot .opts-btn').click(); b = document.querySelector('.opts-pop [data-v="cauchy"]'); } b.click(); return 1; })()`);
     await settled({ until: '!GLR.pendingLinks', max: SWITCH_MS });
-    const w = await settled({ until: '!!GLR.frameStatus().error', max: SWITCH_MS });
-    const gone = await pixels(SWITCH_PTS), err = await ev('String(GLR.frameStatus().error || "")');
+    const w = await settled({ until: "!!__cmwPaneStatus('L').error", max: SWITCH_MS });
+    // (the off-pane draw svWarmPlots makes once the links have failed: its GLR.begin clears the context's one frame error, at any moment of the reads below)
+    await ev('(GLR.begin(canvasL.width, canvasL.height), GLR.warmColorPlot(__cmwSvWarmPlots().st(0)), 1)');
+    const gone = await pixels(SWITCH_PTS), err = await ev(`String(__cmwPaneStatus('L').error || "")`), ctxErr = await ev('String(GLR.frameStatus().error || "")');
     const tip = await ev("document.getElementById('leftLed').getAttribute('data-tip')"), ledErr = await ev("/\\berr\\b/.test(document.getElementById('leftLed').className)"), noteBox = await ev("__cmwNoteBox('L')");
-    info.failed = { before, gone, err: err.slice(0, 200), wait: w, tip, ledErr, noteBox: !!noteBox };
-    ok('failed Cauchy compile: the frame says it failed (the control: the link did fail)', w.ok && err.length > 0, info.failed);
+    info.failed = { before, gone, err: err.slice(0, 200), ctxErr: ctxErr.slice(0, 200), wait: w, tip, ledErr, noteBox: !!noteBox };
+    ok('failed Cauchy compile: the pane says it failed (the control: the link did fail)', w.ok && err.length > 0, info.failed);
+    ok('failed Cauchy compile: the off-pane draw cleared the context\'s one frame error, and the pane\'s status and tip did not move (the control for the reads above)', ctxErr === '' && err.length > 0 && tip.startsWith(err), info.failed);
     ok('failed Cauchy compile: the note, the red LED and its tip say why and what to do: choose another colour style', !!noteBox && ledErr && tip === `${err} Choose another colour style.`, info.failed);
     ok('failed Cauchy compile: plane z does not show the picture it held while the link was pending', !gone.every((p, i) => far(p, before[i]) <= HOLD_TOL), info.failed);
   } finally {
