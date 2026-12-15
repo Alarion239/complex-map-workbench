@@ -407,6 +407,8 @@ void main() {
   // random stream of its own (the other cases stay the same cases); the GPU packs it at the window's centre, as the app does
   let gSaved = null, gLeft = GDISC ? (opts.gChains ?? 60) : 0;
   R.gWalk = { cases: 0 };
+  const LEAN_CASES = opts.leanCases ?? 24;
+  R.leanParity = GLR.leanProbe ? { cases: 0, equal: 0, diff: 0, errors: 0, sameProgram: 0 } : null;   // (a build without the lean variant: none)
   // (test/glsl_tiers.js: the whole page, tier all, walks every chain on one random stream, as it always did; a tier or a
   // part walks the chains it keeps, each on a stream seeded by its name, so a chain's cases do not depend on which
   // other chains run; the clip test after the walk starts from the page's seed either way, so its sample does not depend
@@ -472,6 +474,23 @@ void main() {
       const g = await gpuRun(st, data, NP, ROWS);
       if (g.error) { gpuFailed(ch.name, g); continue; }
       R.programs.add(GLR.inverseInfo && GLR.inverseInfo.key);
+      // the lean variant (IX_LEAN) of the same program on the same points, where the app would draw it (GLR.leanProbe.refusal: no
+      // plan piece but clips, a formula shape): the output is equal to the full program's, bit for bit
+      if (R.leanParity && R.leanParity.cases < LEAN_CASES && !GLR.leanProbe.refusal(st, pk.recs.get(shape.id))) {
+        const leanExtra = Object.assign({}, EXTRA_WALK, { pre: PRE + '#define IX_LEAN 1\n' });
+        const gl2 = await gpuRun(Object.assign({}, st, { extra: leanExtra }), data, NP, ROWS);
+        const LP = R.leanParity;
+        LP.cases++;
+        if (gl2.error) { gpuFailed(ch.name + ' (lean)', gl2); LP.errors++; }
+        else {
+          const a32 = new Uint32Array(g.out.buffer), b32 = new Uint32Array(gl2.out.buffer);
+          let diff = 0;
+          for (let k = 0; k < a32.length; k++) if (a32[k] !== b32[k]) diff++;
+          if (GLR.leanProbe.key(leanExtra) === GLR.leanProbe.key(EXTRA_WALK)) { LP.sameProgram++; R.errors.push(`${ch.name}: the lean twin is the full program`); }
+          if (diff) { LP.diff++; R.failCount++; R.fails.unshift({ chain: ch.name + ' (lean)', bad: [`${diff} of ${a32.length} output values differ from the full program's`] }); }
+          else LP.equal++;
+        }
+      }
       const px32 = Math.fround(pix);
       // (at the walk's alpha: the early stops' front is the entries whose transmittance falls below half a level, #3496)
       const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, alpha, paths: true });

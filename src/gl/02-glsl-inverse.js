@@ -344,6 +344,9 @@ ${CURVE_GEOM}#endif
 // the pass's boundary draw strokes the curve itself. Kind 16, polylines: n vertices (x, y, 1 where a polyline starts)
 // after the boxes of their groups of ${CURVE_GROUP} segments; a group whose box is no nearer than the point found is skipped)
 vec3 ixKindLevel(vec2 z) {
+#ifdef IX_LEAN
+  return vec3(-1.0, 0.0, 0.0);
+#else
   int kind = uShape.x;
 #ifdef IX_STAGED
   if (kind >= 11 && kind <= 18) {
@@ -444,6 +447,7 @@ vec3 ixKindLevel(vec2 z) {
     return res;
   }
   return vec3(-1.0, 0.0, 0.0);
+#endif
 }
 // IX_FORMS (a program whose formula bundle is not empty: programs are built per bundle, and a formula shape, kind 7,
 // is drawn only by one whose bundle holds its level): the formula shapes' path, ixFormLevel and ixCentral
@@ -719,12 +723,16 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
     if (!ixShapeClip(z0, q, mt * qa, tl, th, tl2, th2)) { lo = 1.0; hi = 0.0; return; }
     lo = max(lo, ceil(tl) - 1.0); hi = min(hi, floor(th) + 1.0);
     if (tl2 <= th2) { hlo = floor(tl2) + 2.0; hhi = ceil(th2) - 2.0; }
+#ifdef IX_LEAN
+  }
+#else
   } else if (rk == 2) {
     vec4 bx = uIxBox[j];
     float pa = cx_abs(p), t0 = dot(base, p) / pa;
     if (bx.z > -IX_INF) lo = max(lo, ceil((bx.z - t0) / pa) - 1.0);
     if (bx.w < IX_INF) hi = min(hi, floor((bx.w - t0) / pa) + 1.0);
   }
+#endif
 #if IX_POW
   else if (rk == 4) {
     // a root's sector (InvPatterns.sectorRange; compiled with the power prefix's stop, IX_POW, whose ops hold every
@@ -772,6 +780,9 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
       float ha = rhl > 0.0 ? ixToM(rhl, L0, S) : (S.x > 0.0 ? -IX_INF : IX_INF), hb = ixToM(rhh, L0, S);
       hlo = floor(min(ha, hb)) + 2.0; hhi = ceil(max(ha, hb)) - 2.0;
     }
+#ifdef IX_LEAN
+  }
+#else
   } else if (rk == 2) {
     vec4 bx = uIxBox[j];
     float a = bx.z > -IX_INF ? (bx.z - L0.x) / S.x : (S.x > 0.0 ? -IX_INF : IX_INF);
@@ -780,6 +791,7 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
     if (mn > -IX_INF) lo = max(lo, ceil(mn) - 1.0);
     if (mx < IX_INF) hi = min(hi, floor(mx) + 1.0);
   }
+#endif
   ixRangeFinish(lo, hi, hlo, hhi, ms);
 }
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
