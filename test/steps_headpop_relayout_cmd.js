@@ -67,5 +67,25 @@ const escThenRebuild = async (how, width) => {
   ok(`${how}: Escape, then the head lays its row out again: the head's new ⋯ has the focus, shown as the old one was`, now.onNew && now.visible === was.visible, { was, now });
 };
 await escThenRebuild('in-page', 1340);
-await escThenRebuild('key', 1300);
+// Opened by the keyboard, the focus on a control inside it, the head lays its row out again (a width change): the pop-up is built again
+// around the same controls, and the control keeps the focus; then a key Escape gives it to the head's ⋯, shown as the keyboard's
+// (#3690). Three widths, each must hold
+const keptInside = [];
+for (const width of [1330, 1315, 1300]) {
+  await ev(`(${BTN}.focus(), 1)`);
+  await key('Enter');
+  const op = await settled({ max: 8000, until: `${STATE}.pop && !!document.activeElement && document.querySelector('.disp-pop').contains(document.activeElement)`, only: true });
+  await ev(`(window.__hpPop = document.querySelector('.disp-pop'), window.__hpIn = document.activeElement, 1)`);
+  const w2 = await ev(HEADW);
+  await view(width, 900, false, false);
+  const again = await settled({ max: 8000, until: `${HEADW} < ${w2} - 1 && !!document.querySelector('.disp-pop') && document.querySelector('.disp-pop') !== window.__hpPop`, only: true });
+  const inside = await ev(`(() => { const a = document.activeElement, p = document.querySelector('.disp-pop'); return { same: a === window.__hpIn, inPop: !!p && p.contains(a), active: a ? a.tagName + (a.id ? '#' + a.id : '.' + String(a.className).slice(0, 30)) : null }; })()`);
+  await key('Escape');
+  const out = await settled({ max: 8000, until: `!document.querySelector('.disp-pop') && document.activeElement === ${BTN}`, only: true });
+  const vis = await ev(`${BTN}.matches(':focus-visible')`);
+  keptInside.push({ width, op: op.ok, again: again.ok, w: [w2, await ev(HEADW)], inside, out: out.ok, vis });
+}
+ok("opened by the keyboard, the head laid out again around it: the focused control keeps the focus in the pop-up built again, and a key Escape gives it to the head's ⋯, shown as the keyboard's (at 1330, 1315 and 1300 px)",
+  keptInside.every((r) => r.op && r.again && r.inside.same && r.out && r.vis), keptInside);
+await escThenRebuild('key', 1290);
 return { pass: fails.length === 0, fails, info };
