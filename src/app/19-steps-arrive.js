@@ -133,9 +133,11 @@
   // puts it back in place of drawing the plane, so the fade's frames cost two 2D copies even where the plane's frame at
   // rest is slow (#3641: over half a second on a software renderer). The plane is drawn and kept again after a landing
   // (GLR.onReady's svRedrawDue: a program the picture waited for) and whenever the fade's key changes (the view, the
-  // pane's size and DPR among it); what else asks for the left pane meanwhile (renderAsks: a preimage grid made ahead,
-  // a refinement) waits for the fade's end, whose next frame draws the plane anew; a fade nothing else asked over ends
-  // without drawing the plane again. On the left pane over the flat
+  // pane's size and DPR among it). A frame drawn while the motion is still under way (svGliding: a glide's last frame
+  // within SV_REST_U of the plane, which the fade starts on and the carried meshes draw) is not kept: the next frame, the
+  // plane's at rest, draws it and is kept. What else asks for the left pane meanwhile (renderAsks: a preimage grid made
+  // ahead, a refinement) waits for the fade's end, whose next frame draws the plane anew; a fade nothing else asked over
+  // ends without drawing the plane again. On the left pane over the flat
   // plane alone, on the plane the motion was going to (svHandTo); any change of the picture it covers ends it
   // (svHandKey: the plane, so a move off it; the camera, the pane, the chain, the style, the opacity, the scope;
   // svAheadKey's inputs). Under a test's fixed glide clock (SV.clock) its time advances that many ms a frame, as the
@@ -149,6 +151,8 @@
   // (svHand.late: something else asked meanwhile)
   let svHandPlane = null, svHandAsks = -1;
   const svHandAlphas = [];
+  // whether a hand-over fade is under way (idle work, svAheadProbe's, waits for its end)
+  const svHandFading = () => !!svHand;
   // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
   const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
   // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which
@@ -176,7 +180,11 @@
     if (svHand && svHandPlane && !svRedrawDue && svHand.key === svHandKey(pane)) svHandPut(pane);
     else {
       draw();
-      if (svHand) { svHandPlane = svCanvas(svHandPlane, pane); svHandPlane.getContext('2d').drawImage(pane.ctx.canvas, 0, 0); }
+      if (svHand && svGliding()) svHandPlane = null;
+      else if (svHand) {
+        svHandPlane = svCanvas(svHandPlane, pane);
+        svHandPlane.getContext('2d').drawImage(pane.ctx.canvas, 0, 0);
+      }
     }
     const off = svGliding() && !onPlane;
     if (off) svHandAlphas.length = 0;

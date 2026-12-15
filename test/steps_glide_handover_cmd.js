@@ -17,6 +17,9 @@
 //   to the bar;
 // - the fade ran (__cmwSteps().hand: its first weight 1, each next at most HAND_STEP below the one before) and is over:
 //   the last STILL_END frames read change no pixel, and a frame drawn afresh then is the same picture, every pixel.
+// - at rest's edge: the ζ phone scene's fixed-clock glide timed (SETTLE_CLOCK) so that its last frame off the plane lies
+//   within SV_REST_U of it, short of it: the fade starts on that frame, which the carried meshes draw, and the rows above
+//   hold (control: where that frame lies).
 // And the Stack taking the pane mid-fade ends the fade at its next frame (Γ at the desk); an export drawn mid-fade
 // (renderOff) leaves the fade to the screen's frames, which go on to its end.
 // Scenes:
@@ -41,6 +44,9 @@ const CLOCK = 1000 / 60, SLOW = 4;
 const ZOOMS = [0.25, 1, 4];
 // the frames read on the plane, and the last of them, which change no pixel
 const AFTER = 40, STILL_END = 10;
+// the glide's 900 ms (a plane at the normal speed) over 54 frames, less 3 ms: its last frame off the plane lies about
+// 1.5e-7 short of it (the ease's cubic end), within SV_REST_U (3e-7)
+const SETTLE_CLOCK = (900 - 3) / 54, SV_REST_U = 3e-7;
 const GAMMA = [{ type: 'gamma', params: {}, on: true }];
 const ZETA = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
 const SCENES = [
@@ -106,6 +112,7 @@ async function glide(sc, tag, clock, rate) {
   ok(`${tag}: the fade ran, from the carried frame at weight 1 down by at most 1/16 a frame`, hand.length > 0 && hand[0] === 1 && steps.every((d) => d >= 0 && d <= HAND_STEP), info[tag].hand);
   ok(`${tag}: the picture on the plane is still by its last ${STILL_END} frames read`, on.length >= STILL_END && on.slice(-STILL_END).every((f) => f.max === 0), on.slice(-STILL_END));
   ok(`${tag}: a frame drawn afresh at rest then is the same picture, every pixel (the fade is over)`, !!afresh && afresh.max === 0, afresh);
+  return last;
 }
 for (const sc of SCENES) {
   await K.openChain({ ns: 'svho' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h, mobile: sc.mobile, max: 60000 });
@@ -119,6 +126,12 @@ for (const sc of SCENES) {
     await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
     await glide(sc, `${sc.tag} x${z}, fixed clock`, CLOCK, 1);
     if (z === 1) await glide(sc, `${sc.tag} x${z}, wall clock, CPU slowed ${SLOW} times`, 0, SLOW);
+    if (z === 1 && sc.tag === 'zeta phone') {
+      const last = await glide(sc, `${sc.tag} x${z}, its last glide frame within SV_REST_U of the plane`, SETTLE_CLOCK, 1);
+      const d = last ? sc.to - last.x : null;
+      ok(`${sc.tag}: control: that glide's last frame off the plane lies within SV_REST_U of it, short of it`,
+        d != null && d > 0 && d <= SV_REST_U, d);
+    }
   }
 }
 // The Stack taking the pane mid-fade ends the fade: Γ at the desk, a fixed-clock glide 0 -> 1, the surface switched to the
@@ -267,5 +280,46 @@ const FADE_REC = (land) => `(() => {
     + 'frame drawn afresh, every pixel',
     dpr.mid && dpr.ended && !!dpr.fresh && dpr.fresh.max === 0 && dpr.size[0] !== dpr.was[0]
     && dpr.fresh.first === 0, dpr);
+}
+// The render-ahead cost probe waits for the fade (svAheadProbe, svHandFading): Γ at the desk on a page just opened, so the
+// chain's frame cost is not known and its first glide, a fixed-clock glide 0 -> 1, is probed once it ends, as its fade
+// starts (with no preimage grids made ahead, __cmwSteps({ preGrids: false }), the chain is ready then: the fade is all
+// the probe waits for). After each frame (its callbacks run) the pane's fade and the probe's frames drawn (aheadProbe's
+// drawn, the page's count) are read, until the fade is over and the probe has ended:
+// - the probe draws no frame while the fade runs: the count read on the fade's last frame is the count on its first;
+// - it then draws its frames: it ends (done, or gave up after AHEAD_TRIES frames not exact: the glide is forced onto the
+//   carried meshes) having drawn at least AHEAD_PROBE frames, all after the fade's last frame.
+const AHEAD_PROBE = 3, PROBE_READS = 1500;
+const PROBE_REC = `(() => {
+  const P = window.__hp = { fr: [], on: true };
+  const read = () => {
+    const fading = !!(__cmwPaneStatus('L') || {}).fading, a = __cmwSteps().aheadProbe;
+    P.fr.push([fading ? 1 : 0, a ? a.drawn : 0, a ? a.state : null]);
+    const ended = !!a && ['done', 'gave up', 'stopped'].includes(a.state);
+    if ((ended && !fading && P.fr.some((f) => f[0])) || P.fr.length >= ${PROBE_READS}) { P.on = false; return; }
+    requestAnimationFrame(() => setTimeout(read, 0));
+  };
+  requestAnimationFrame(() => setTimeout(read, 0));
+  return 1;
+})()`;
+{
+  const sc = SCENES[0];
+  await K.openChain({ ns: 'svhp' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h,
+    mobile: sc.mobile, max: 60000 });
+  await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']);
+    __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
+  await settled({ max: 120000, until: READY });
+  const d0 = await ev('(__cmwSteps().aheadProbe || { drawn: 0 }).drawn');
+  await ev(`__cmwSteps({ preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); ${PROBE_REC}`);
+  const w = await settled({ max: 180000, only: true, panes: false, until: '!window.__hp.on' });
+  const fr = await ev('(__cmwSteps({ clock: 0, preGrids: true }), __hp.fr)');
+  await settled({ max: 120000, until: READY });
+  const fading = fr.filter((f) => f[0]), lastFade = fr.lastIndexOf(fading[fading.length - 1]), end = fr[fr.length - 1];
+  const p = info.probe = { ok: w.ok, d0, reads: fr.length, fade: fading.length,
+    onFade: fading.length ? [fading[0][1], fading[fading.length - 1][1]] : null, end };
+  ok('the render-ahead probe draws no frame while the fade runs (its count on the fade\'s last frame is that on its first)',
+    w.ok && fading.length >= 20 && fading[0][1] === d0 && fading[fading.length - 1][1] === d0, p);
+  ok(`then it draws its frames: it ends having drawn at least ${AHEAD_PROBE}, all after the fade's last frame`,
+    w.ok && lastFade >= 0 && !!end && ['done', 'gave up'].includes(end[2]) && end[1] - d0 >= AHEAD_PROBE, p);
 }
 return { pass: fails.length === 0, fails, info };
