@@ -523,8 +523,6 @@ const RegionLines = (host) => {
     const NEAR_SHORT = 3;
     // (a dropped segment bisected once whose halves' chords are both under CUT_HALF of its own is continuous)
     const CUT_HALF = 0.6;
-    // (a run of seeds followed to another map's only within CUT_SWEEP times K segments: a farther one is another cut)
-    const CUT_SWEEP = 6;
     const hasShort = (chains) => {
       const hs = chains.flatMap(({ nodes }) => nodes.slice(1)
         .map((e, i) => Math.hypot(e.z.re - nodes[i].z.re, e.z.im - nodes[i].z.im)));
@@ -532,8 +530,7 @@ const RegionLines = (host) => {
       return med > 0 && hs.some((h) => h < med / NEAR_SHORT);
     };
     function* bendSplit(chains, Fs, caps, tally, bySing) {
-      // (a cut's pass adds maps as it follows the cut: its own copy of the views)
-      const bd = caps.bend.cut ? Object.assign({}, caps.bend, { views: caps.bend.views.slice() }) : caps.bend, M = bd.M, P = BEND_Q.length + 1, K = P * M, pc = caps.pc || NOPACE, QUAD_PX = BEND_PX * M * M / 4;
+      const bd = caps.bend, M = bd.M, P = BEND_Q.length + 1, K = P * M, pc = caps.pc || NOPACE, QUAD_PX = BEND_PX * M * M / 4;
       const inView = (v, w) => w.re >= v.x0 && w.re <= v.x1 && w.im >= v.y0 && w.im <= v.y1;
       // (the length of the chord a b within view v's window: Liang-Barsky)
       const clipped = (a, b, v) => {
@@ -608,12 +605,10 @@ const RegionLines = (host) => {
         return worst;
       };
       // (a segment by a cut walked, a.maps: stray's judge, coarse to fine, the M pieces' ends first, then their
-      // midpoints, then their quarter points, and done at the first point past BEND_PX (tally.cutJudges, tally.cutPass:
-      // the judges, and those that pass, at every point))
+      // midpoints, then their quarter points, and done at the first point past BEND_PX)
       const strayCut = (a) => {
         const b = a.next, zs = [];
         let worst = 0;
-        tally.cutJudges = (tally.cutJudges || 0) + 1;
         for (const i of a.fail) {
           const v = bd.views[i], ws = [], wq = a.wq[i];
           ws[0] = img(a, i); ws[K] = img(b, i);
@@ -647,8 +642,6 @@ const RegionLines = (host) => {
             }
           }
         }
-        tally.cutPass = (tally.cutPass || 0) + 1;
-        if (a.sd !== undefined) { const hp = tally.cutPassDist || (tally.cutPassDist = []); hp[a.sd] = (hp[a.sd] || 0) + 1; }
         return worst;
       };
       const least = (a, b) => Math.hypot(b.z.re - a.z.re, b.z.im - a.z.im) <= LEAST * (Math.hypot(a.z.re, a.z.im) + caps.R);
@@ -746,8 +739,7 @@ const RegionLines = (host) => {
           last = aw; if (mark < 0) mark = aw;
           // (the halves' midpoints are a's quarter points, and m its midpoint: their images kept)
           const b = a.next, m = a.at(a, b, 0.5), wq = a.wq;
-          m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; m.sd = a.sd; a.next = m; added++; took.add(a.c);
-          if (a.sd !== undefined) { const hd = tally.cutDist || (tally.cutDist = []); hd[a.sd] = (hd[a.sd] || 0) + 1; }
+          m.at = a.at; m.c = a.c; m.next = b; m.maps = a.maps; a.next = m; added++; took.add(a.c);
           m.w = wq.map((q) => q[1]);
           glance(a, wq.map((q) => q[0])); glance(m, wq.map((q) => q[2]));
           if (pc.due()) yield;
@@ -763,20 +755,15 @@ const RegionLines = (host) => {
         }
         yield* walk();
       } else {
-        // (bd.cut {bar, K, stride, rounds, at, view}: the pass looks only at the segments by a cut. A round scans one map,
-        // rounds[r] {i, u} (Fs[i], the map at u), for the segments its image the GPU's jump test drops (GPU_JUMP: a
-        // midpoint's image off its chord's), on runs of stride segments first, their middle node as the midpoint, and on
-        // a run's own segments where the test drops the run or the run detours, its halves' chords more than twice its
-        // own and bar css px (tally.cutDetour: the runs only that finds; tally.cutSeeds: the segments). Each is looked at
-        // under that map, its .maps, and so are the next either side and those past it whose image's chord is over bar
-        // css px, up to K a side (tally.cutK: the most reached). Between two scanned maps the cut moves: each of
-        // the first map's runs of seeds is followed to the nearest of the second's by bisecting u (bd.cut.at(u), a map
-        // judged in bd.cut.view) until the crossings either side are within K of each other, each crossing looked at, as
-        // a seed is, under its map; where a bisection finds no drop between the two (the cut reverses or
-        // leaves), the run's segments are looked at under CUT_EVEN maps evenly between them (tally.cutEven). Each round
-        // is walked before the next, so a budget spent leaves the later rounds unjudged (tally.cutMaps: the rounds done;
-        // tally.cutAt: the maps the bisections added); the segments more than one from their seed are judged last, after
-        // every round)
+        // (bd.cut {bar, K, stride, rounds}: the pass looks only at the segments by a cut. A round scans one map,
+        // rounds[r].i, for the segments whose image the GPU's jump test drops (GPU_JUMP: a midpoint's image off its
+        // chord's), on runs of stride segments first, their middle node as the midpoint, and on a run's own segments where
+        // the test drops the run or the run detours, its halves' chords more than twice its own and bar css px
+        // (tally.cutSeeds: the segments; tally.cutDetour: the runs only the detour finds). Each is looked at under that
+        // map, its .maps, and so are the next either side and those past them whose image's chord is over bar css px, up
+        // to K a side (tally.cutK: the most reached). A segment is judged once under a map. Each round's segments within
+        // one of their seed are walked before the next round; those farther wait for every round's (tally.cutMaps: the
+        // rounds done, a budget spent leaving the later ones unjudged)
         const { bar, K } = bd.cut, st = bd.cut.stride || 1, h = Math.max(1, st >> 1);
         const chord = (wa, wb, v) => (fin(wa) && fin(wb)
           ? (inView(v, wa) || inView(v, wb) ? Math.hypot(wb.re - wa.re, wb.im - wa.im) * v.px : 0) : Infinity);
@@ -797,7 +784,7 @@ const RegionLines = (host) => {
           }
           return out;
         };
-        // (the segments within K of k, and the long ones past them, looked at under map i)
+        // (seed k, and its neighbours as above, to be looked at under map i: e.fresh, e.sd its distance from a seed)
         const look = new Set();
         const lookNear = (nodes, k, i) => {
           const v = bd.views[i];
@@ -809,52 +796,16 @@ const RegionLines = (host) => {
           if (k >= 0 && k + 1 < nodes.length) add(k);
           for (const d of [-1, 1]) {
             let q = k + d, n = 0;
-            for (; n < K && q >= 0 && q + 1 < nodes.length && (n === 0 || !(chord(img(nodes[q], i), img(nodes[q + 1], i), v) <= bar * v.dpr)); q += d, n++) add(q);
+            const long = (x) => !(chord(img(nodes[x], i), img(nodes[x + 1], i), v) <= bar * v.dpr);
+            for (; n < K && q >= 0 && q + 1 < nodes.length && (n === 0 || long(q)); q += d, n++) add(q);
             tally.cutK = Math.max(tally.cutK || 0, n);
           }
         };
-        // (a map at u for the bisections, kept by u)
-        const atU = new Map();
-        const mapAt = (u) => {
-          if (!atU.has(u)) { Fs.push(bd.cut.at(u)); bd.views.push(bd.cut.view); atU.set(u, Fs.length - 1); tally.cutAt = (tally.cutAt || 0) + 1; }
-          return atU.get(u);
-        };
-        // (runs of seed positions within K of each other, each as its middle)
-        const runsOf = (ks) => {
-          const out = [];
-          for (const k of ks.slice().sort((x, y) => x - y)) {
-            const r = out[out.length - 1];
-            if (r && k - r[1] <= K) r[1] = k; else out.push([k, k]);
-          }
-          return out.map(([lo, hi]) => (lo + hi) >> 1);
-        };
-        // (the u either side of each of bd.cut.bounds, where a step of the glide begins: an interval ends just before
-        // one; their maps scanned for seeds only, when an interval needs them)
-        const bounds = bd.cut.bounds || [], ends = [], swept = new Set();
-        for (const b of bounds) ends.push({ u: b - 1e-6, edge: true }, { u: b, edge: true });
-        const nodes0 = chains.reduce((t, ch) => t + ch.nodes.length, 0);
-        // (the segments of nodes in [lo, hi) each cut in bd.cut.sub pieces along the curve, no more than half the curve's
-        // first nodes in all (tally.cutSub: the nodes added))
-        const subdivide = (nodes, lo, hi) => {
-          const F = bd.cut.sub;
-          for (let k = Math.max(0, lo); k < Math.min(nodes.length - 1, hi); k++) {
-            if ((tally.cutSub || 0) + F - 1 > nodes0 / 2 || added + F - 1 > caps.maxInsert) { tally.cutSubCapped = 1; return; }
-            const a = nodes[k], b = nodes[k + 1];
-            let prev = a;
-            for (let f = 1; f < F; f++) {
-              const m = a.at(a, b, f / F);
-              m.at = a.at; m.c = a.c; prev.next = m; prev = m;
-            }
-            prev.next = b; added += F - 1; took.add(a.c);
-            tally.cutSub = (tally.cutSub || 0) + F - 1;
-          }
-        };
-        const seeds = new Map(), done = [], later = [];
-        // (segment e glanced under the maps fresh it was not judged under before)
+        const later = [];
+        // (segment e glanced under the maps of fresh it was not judged under before)
         const lookAt = function* (e, fresh) {
           if (capped || !e.next) return;
           const old = e.done || (e.done = new Set()), maps = [...fresh].filter((x) => !old.has(x));
-          tally.cutSaved = (tally.cutSaved || 0) + fresh.size - maps.length;
           if (!maps.length) return;
           e.maps = new Set(maps);
           for (const x of maps) old.add(x);
@@ -862,11 +813,10 @@ const RegionLines = (host) => {
           capped = spent();
           if (pc.due()) yield;
         };
-        tally.cutRounds = [];
-        for (const { i, u } of bd.cut.rounds) {
+        tally.cutMaps = 0;
+        for (const { i } of bd.cut.rounds) {
           const v = bd.views[i];
           if (capped || !v) break;
-          const c1 = tally.cost, mine = [];
           for (let c = 0; c < chains.length && !capped; c++) {
             const nodes = listOf(c), ks = [];
             for (let r = 0; r + 1 < nodes.length; r += st) {
@@ -882,72 +832,16 @@ const RegionLines = (host) => {
             }
             tally.cutSeeds = (tally.cutSeeds || 0) + ks.length;
             for (const k of ks) lookNear(nodes, k, i);
-            mine.push(ks.map((k) => nodes[k]));
           }
-          seeds.set(i, mine);
-          done.push({ i, u });
-          const c2 = tally.cost;
-          mark = -1; last = -1; next = c2 + maxCost / 4;
-          // (a segment is judged once under a map: the maps it was judged under before are not looked at again; one
-          // more than a segment from its seed waits for every round's nearer ones, later)
-          const j0 = tally.cutJudges || 0, p0 = tally.cutPass || 0, a0 = added, nl = look.size;
+          mark = -1; last = -1; next = tally.cost + maxCost / 4;
           for (const e of look) {
-            if (e.sd > 1) { later.push([e, e.fresh]); e.fresh = null; continue; }
-            yield* lookAt(e, e.fresh);
+            if (e.sd > 1) later.push([e, e.fresh]); else yield* lookAt(e, e.fresh);
             e.fresh = null;
           }
           look.clear();
           yield* walk();
-          // (each interval this map ends and whose other end is scanned or a step's edge: where a run of seeds moves more
-          // than K segments to the other end's nearest, the segments it sweeps, and K either side, are subdivided, not
-          // judged: the cut's crossing moves across them faster than a map in u can follow)
-          if (bd.cut.sub > 1) {
-            const pts = done.map((x) => ({ u: x.u, i: x.i })).concat(ends).sort((x, y) => x.u - y.u);
-            const at0 = pts.findIndex((x) => x.u === u && x.i === i);
-            for (const q of [at0 - 1, at0 + 1]) {
-              const o = pts[q];
-              if (capped || !o) continue;
-              const key = Math.min(o.u, u) + ',' + Math.max(o.u, u);
-              if (swept.has(key)) continue;
-              swept.add(key);
-              for (let c = 0; c < chains.length; c++) {
-                const nodes = listOf(c), at = new Map(nodes.map((e, k) => [e, k]));
-                const posOf = (list) => list.map((e) => at.get(e)).filter((k) => k !== undefined);
-                const mine = posOf(seeds.get(i)[c]);
-                let theirs;
-                if (o.edge) {
-                  const j = mapAt(o.u), ks = [];
-                  for (let r = 0; r + 1 < nodes.length; r += st) {
-                    const e = Math.min(nodes.length - 1, r + st), m = Math.min(e, r + h), w = bd.views[j];
-                    const wa = img(nodes[r], j), wm = img(nodes[m], j), wb = img(nodes[e], j);
-                    const hs = chord(wa, wm, w) + chord(wm, wb, w);
-                    if (e - r >= 2 && !drops(wa, wm, wb, w) && (hs <= 2 * chord(wa, wb, w) || hs <= bar * w.dpr)) continue;
-                    ks.push(...dropsIn(nodes, r, e, j));
-                  }
-                  theirs = ks;
-                } else theirs = posOf(seeds.get(o.i)[c]);
-                const rb = runsOf(theirs), cuts = [];
-                for (const pa of runsOf(mine)) {
-                  if (!rb.length) continue;
-                  const pb = rb.reduce((x, y) => (Math.abs(y - pa) < Math.abs(x - pa) ? y : x));
-                  if (Math.abs(pa - pb) > K && Math.abs(pa - pb) <= CUT_SWEEP * K) cuts.push([Math.min(pa, pb) - K, Math.max(pa, pb) + K + 1]);
-                }
-                // (the shortest first, within the nodes allowed; then the latest first, so the earlier ranges' positions hold)
-                const kept = [];
-                let room = nodes0 / 2 - (tally.cutSub || 0);
-                for (const r of cuts.sort((x, y) => (x[1] - x[0]) - (y[1] - y[0]))) {
-                  const n = (r[1] - r[0]) * (bd.cut.sub - 1);
-                  if (n <= room) { kept.push(r); room -= n; } else tally.cutSubCapped = (tally.cutSubCapped || 0) + 1;
-                }
-                for (const [lo, hi] of kept.sort((x, y) => y[0] - x[0])) subdivide(nodes, lo, hi);
-                if (cuts.length) tally.cutSweeps = (tally.cutSweeps || 0) + cuts.length;
-              }
-              capped = capped || spent();
-            }
-          }
-          tally.cutRounds.push([i, c2 - c1, tally.cost - c2, nl, (tally.cutJudges || 0) - j0, (tally.cutPass || 0) - p0, added - a0]);
+          if (!capped) tally.cutMaps++;
         }
-        tally.cutMaps = tally.cutRounds.length;
         mark = -1; last = -1; next = tally.cost + maxCost / 4;
         for (const [e, fresh] of later) yield* lookAt(e, fresh);
         yield* walk();
