@@ -21,7 +21,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const RATES = [1, 5, 16, 32, 64];
 const loaded = "typeof __cmwSteps === 'function' && !!window.GLR";
-const first = "(() => { if (typeof __cmwStandIn !== 'function') return false; const s = __cmwStandIn(); return !!s && (s.nodes > 0 || s.end === 'budget' || s.end === 'error'); })()";
+// (the wait for the first level: a level (STANDIN_LEVEL), or the job ended with none, which its row then fails at once)
+const { STANDIN_LEVEL, STANDIN_ENDED } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_kit.js'), 'utf8'));
+const first = `${STANDIN_LEVEL} || ${STANDIN_ENDED()}`;
 await view(1200, 800, false, false);
 try {
   for (const rate of RATES) {
@@ -65,7 +67,7 @@ try {
     try {
       await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
       await settled({ max: 60000, panes: false, until: loaded });
-      const stopped = "typeof __cmwStandIn === 'function' && !!__cmwStandIn() && !!__cmwStandIn().end";
+      const stopped = STANDIN_ENDED();
       w = await settled({ only: true, max: 60000, panes: false, until: stopped });
       await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
       si = await ev('__cmwStandIn()');

@@ -233,9 +233,19 @@
   // parts, its first and second), its first phase's middle; extra, its second phase's middle, and the end of a logarithm
   // before the last sub-step (its end form is its own op, which homOps draws there and in the sub-step's own 1e-6 before
   // it, 1e-6/n of the glide, a program none of its frames has). Else first the first half and the second (z^-n's two
-  // phases), and no extra place. svInvGlides puts the extra places after every glide's first places
+  // phases), and no extra place. svInvGlides puts the extra places after every glide's first places. Kept per built step
+  // (svGlidePartsOf), whose places they are alone: the prestart and svReady's list ask for them on every arrival, where
+  // homOps would decompose a formula's sub-steps again
+  const svGlidePartsOf = new WeakMap();
   function svGlideParts(b) {
-    const r = built[b - 1] && built[b - 1].rec, n = r ? r.built.length : 0;
+    const st = built[b - 1];
+    if (st && svGlidePartsOf.has(st)) return svGlidePartsOf.get(st);
+    const p = svGlidePartsNew(st);
+    if (st) svGlidePartsOf.set(st, p);
+    return p;
+  }
+  function svGlidePartsNew(st) {
+    const r = st && st.rec, n = r ? r.built.length : 0;
     if (n <= 1) return { first: [0.25, 0.75], extra: [] };
     const kinds = (s, t) => {
       const h = Inverse.homOps(s, t);

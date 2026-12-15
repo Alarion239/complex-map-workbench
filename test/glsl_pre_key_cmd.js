@@ -2,12 +2,14 @@
 // shader) gives s = KEY_STEPS ln(1 + min(D, KEY_DMAX)) for D = Inverse.sheetKey(prep, z), each of the key's points
 // weighted by its w (Inverse.keyW, uKSing's third component). One key a row, its points z read back as float32:
 // - keys of two and four points, with weights 1, 0.3 and 0 (a glide's poles fading, 1 − smoothstep(0, 1, t)),
-//   with and without a period, z on rings about the points (from 10⁻⁴ to 2 times rs from them) and across the
+//   with and without a period, z on rings about the points (from 10⁻⁴ to 2 times rs from them, inside, on and outside the
+//   pole term's ramp, rs 2^±h, Inverse.KEY_RAMP_H) and across the
 //   window: within REL of the CPU's s (relative to 1 + s);
 // - a point of weight 0 adds exactly nothing: each key with a point at w = 0 gives, bit for bit, the s of the same key
 //   without that point, so a faded pole drops out of the key as t -> 1 with no step;
 // - control: the weights read as 1 (the third component left at 1) is not the CPU's key where a weight is under 1;
-// - the pass's KEY_STEPS is 1 / Inverse.ORDER_D (the CPU's key above is that many steps a unit of ln(1 + D));
+// - the pass's KEY_STEPS is 1 / Inverse.ORDER_D (the CPU's key above is that many steps a unit of ln(1 + D)), and its
+//   KEY_RAMP_H (the pole term's C¹ ramp, keyRamp) Inverse.KEY_RAMP_H;
 // - the stepped depth (preKeyDepth(z, true), with no singular point) puts in front the nearer of two keys 2^-16 of
 //   ln(1 + D) apart, in one step of 2^-14 but two of ORDER_D, whose farther one the tie rule (larger Im z) favours
 //   (PAIRS: D from 0.06 to 6), as Inverse.order does past its band; and of two equal keys (z and its conjugate) the
@@ -39,7 +41,9 @@ R.out = await ev(`(() => {
   ];
   // (the points z read: rings about each key's points and a grid over the window, the same for every key)
   const all = [P(1, 0), P(-0.5, 0.8), P(-1.2, -0.4), P(0.3, 1.1), P(-0.2, -1.3), P(0.4, 0.2), P(-0.7, -0.6)], zs = [];
-  for (const p of all) for (const r of [1e-4, 1e-3, 1e-2, 0.1, 0.5, 1, 2]) for (let k = 0; k < 6; k++) {
+  // (and on and about the rims of the pole term's ramp, rs 2^-h and rs 2^h, Inverse.KEY_RAMP_H: inside, on and outside)
+  const hr = Inverse.KEY_RAMP_H;
+  for (const p of all) for (const r of [1e-4, 1e-3, 1e-2, 0.1, 0.5, 2 ** (-1.5 * hr), 2 ** -hr, 2 ** (-hr / 2), 1, 2 ** (hr / 2), 2 ** hr, 2 ** (1.5 * hr), 2]) for (let k = 0; k < 6; k++) {
     const a = (k + 0.3) * Math.PI / 3; zs.push(C(f32(p.re + r * rs * Math.cos(a)), f32(p.im + r * rs * Math.sin(a))));
   }
   for (let i = 0; i < 16; i++) for (let j = 0; j < 12; j++) zs.push(C(f32(-3 + 6 * (i + 0.5) / 16), f32(-2.2 + 4.4 * (j + 0.5) / 12)));
@@ -100,6 +104,8 @@ R.out = await ev(`(() => {
   // (the pairs' stepped depths, under a key of no singular point; the pass's KEY_STEPS read from its text)
   const dep = run([], null, false).map((v) => v[1]), m = /KEY_STEPS = ([0-9.]+)/.exec(GLR._src.PRE_KEY_DECL);
   out.keySteps = { pass: m ? +m[1] : null, inverse: KEY_STEPS };
+  const mh = /KEY_RAMP_H = ([0-9.]+)/.exec(GLR._src.PRE_KEY_DECL);
+  out.ramp = { pass: mh ? +mh[1] : null, inverse: Inverse.KEY_RAMP_H };
   out.pairs = pairs.map((q) => ({ k: q.k, near: dep[q.near], far: dep[q.far], up: dep[q.up], down: dep[q.down], nearFront: dep[q.near] < dep[q.far], upFront: dep[q.up] < dep[q.down] }));
   return out;
 })()`);
@@ -114,6 +120,7 @@ if (o && !o.error) {
   ok('a point of weight 0 adds nothing, bit for bit: four points (with one of 0.3)', o.zeroFour === true, o.zeroFour);
   ok('a point of weight 0 adds nothing, bit for bit: with a period', o.zero.periodic === true, o.zero);
   ok('the pass\'s KEY_STEPS is 1 / Inverse.ORDER_D', o.keySteps.pass === o.keySteps.inverse, o.keySteps);
+  ok('the pass\'s pole-term ramp is the CPU\'s: KEY_RAMP_H is Inverse.KEY_RAMP_H', o.ramp.pass === o.ramp.inverse, o.ramp);
   ok('the stepped depth puts the nearer of two keys 2^-16 of ln(1 + D) apart in front, though the tie rule favours the farther (one step of 2^-14, two of ORDER_D)', o.pairs.every((q) => q.nearFront), o.pairs);
   ok('of two equal keys (z and its conjugate) the stepped depth puts the larger Im z in front (the tie rule)', o.pairs.every((q) => q.upFront), o.pairs);
 }

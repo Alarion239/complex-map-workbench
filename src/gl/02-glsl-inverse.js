@@ -131,8 +131,19 @@ void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout 
   lo = max(lo, -0.5 * sa * cx_abs(w) / k);
 }
 #define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
+// uIxKOp, uIxK: a copy drawn alone's member range of the sector's family in its colour pass (drawInverse's, from
+// InvPatterns.secRange: op uIxKOp, members uIxK.x to uIxK.y), outside which no member has a share of a pixel of the
+// draw. uIxKOp -1: none
+uniform int uIxKOp;
+uniform vec2 uIxK;
+// IX_K_END: the walk of op j's family (invWalkerSrc's outermost family loop, member t of the budget nmax, its cursors up
+// and dn, each side still running aU and aD, their counts of covering members cU and cD) ends once every side still
+// running is past the range: the members left cover nothing, so the full walk would reset each side's count on its next
+// member, which each side reaches with two members of the budget left, and end with no tail; it ends there with both
+// counts 0
+#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
-  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n';
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -598,9 +609,9 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   ixFromGrad(cs * r.x, dot(g, dX), dot(g, dY), s, n);
 #endif
 }
-// ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p max(0, log2(rs / |z - p|_T)), c W's centre;
+// ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p s_h(log2(rs / |z - p|_T)), c W's centre;
 // uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
-float ixBoxDist(vec2 z) { return ixBoxDistTo(z, uWin); }
+${KEY_RAMP}float ixBoxDist(vec2 z) { return ixBoxDistTo(z, uWin); }
 // z - p reduced modulo the key's period uSingT (0: none), Inverse's perReduce
 vec2 ixSingD(vec2 z, vec2 p) {
   vec2 d = z - p;
@@ -610,13 +621,14 @@ vec2 ixSingD(vec2 z, vec2 p) {
 float ixSheetKey(vec2 z, bool zf, Lf L) {
   if (IX_HASLAM(L) && L.lam.x > 60.0) return (L.lam.x - log(uWinR)) / IX_LN2;
   if (!zf) return 1e38;
-  // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold)
+  // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold; each pole's
+  // term through keyRamp, which is at least max(0, t), so the bounds' max(0, t) stays below it)
   float D = log2(1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
     vec2 p = uSing[i].xy;
-    if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * max(0.0, log2(uWinRs) - L.lam.x / IX_LN2);
-    else D += uSing[i].z * max(0.0, log2(uWinRs / cx_abs(ixSingD(z, p))));
+    if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * keyRamp(log2(uWinRs) - L.lam.x / IX_LN2);
+    else D += uSing[i].z * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, p))));
   }
   return D;
 }
@@ -634,13 +646,12 @@ vec2 ixMobT(vec2 u) {
   vec2 num = cmul(uIxStopT[0].xy, u) + uIxStopT[0].zw, den = cmul(uIxStopT[1].xy, u) + uIxStopT[1].zw;
   return vec2(num.x * den.x + num.y * den.y, num.y * den.x - num.x * den.y) / dot(den, den);
 }
-// 2^D of a finite point without the logs (the same order as ixSheetKey; a point of weight w raises its factor to w)
+// 2^D of a finite point (the same order as ixSheetKey: each point's factor 2^(w s_h(t)), its weight w at most 1)
 float ixKeyExp(vec2 z) {
   float K = 1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR;
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
-    float f = max(1.0, uWinRs / cx_abs(ixSingD(z, uSing[i].xy)));
-    K *= uSing[i].z >= 1.0 ? f : pow(f, uSing[i].z);
+    K *= exp2(min(uSing[i].z, 1.0) * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, uSing[i].xy)))));
   }
   return K;
 }
