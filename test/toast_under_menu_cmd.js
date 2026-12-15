@@ -152,7 +152,8 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     const sz = await meets('.pop.over-modal');
     over(tag, "the export dialog's Size menu", sz, false);
     ok(`${tag}: the Size menu's layer is over the message's`, await ev(`(() => { const m = document.querySelector('.pop.over-modal'); return !!m && +getComputedStyle(m).zIndex > +getComputedStyle(document.getElementById('toastHost')).zIndex; })()`), null);
-    await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+    // (Esc where the key goes, the focused item: the menu takes it on itself, and the dialog's own Escape handling lies under it)
+    await ev(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
     await settled({ max: 5000, panes: false, until: `!document.querySelector('.pop.over-modal')` });
     await ev(`(() => { const x = document.querySelector('.modal-bg .xf-x'); if (x) x.click(); return 1; })()`);
   }
