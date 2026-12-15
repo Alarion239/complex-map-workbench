@@ -6,8 +6,8 @@
 // plane w1 at once (go 1, now) and its frame drawn:
 // - no program is made from the rest to that frame (GLR.landProgs, every name);
 // - the longest main-thread task from the move to the frame (a PerformanceObserver's long tasks) is at most LAND_K times
-//   the second landing's in the same page, plus LAND_ADD_MS (the second landing is back on plane z and on w1 again, every
-//   program made): on lavapipe at 1200 x 800 without the warm-up the first is 382-431 ms against 55-148 ms;
+//   the second landing's in the same page, plus LAND_ADD_MS, and at least LAND_FLOOR_MS (the second landing is back on plane z and
+//   on w1 again, every program made): on lavapipe at 1200 x 800 without the warm-up the first is 382-431 ms against 55-148 ms;
 // - Douady–Hubbard only: the frame settled on plane w₁ after the first landing is the same with and without the warm-
 //   up (__cmwSteps({ warmInv: false }) in a page of its own), at most SAME_MAX levels apart in any pixel, as the warm
 //   job for a NEWT plane draws the roots pass the landing seeds from; in both pages that frame is the inverse pass's
@@ -22,7 +22,14 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const { wordsOff, UNHELD, grab, snap, keep, compare, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 // (SAME_MAX: the levels apart in any pixel that the settled frames may be; the measurement is 0, so a non-zero shows in
 // info first)
-const LAND_K = 2, LAND_ADD_MS = 60, SAME_MAX = 2;
+// (LONGTASK_MS: the page's long task observer reports no task shorter than this, so a landing with none reads 0 and the second
+// landing's longest task cannot be seen below it. LAND_FLOOR_MS, twice that line, is the least bound the first landing's longest
+// task has: with no task reported by the second, LAND_K * 0 + LAND_ADD_MS, 60 ms, lay inside the observer's own bin and a first
+// landing with one task just past the line (62 and 64 ms were seen, about one run in five) failed it. A warm first landing's longest
+// task was 0 in 19 of 20 quiet runs and 51 ms in one, and 69 to 160 ms in 20 runs with 3 busy processes, where the second's was 61 to
+// 119 ms and the bound LAND_K * second + LAND_ADD_MS, 182 ms and more, not the floor; the unwarmed landing is 382-431 ms and a
+// landing that makes a program or spins is over the floor. A warm task of 100 ms or more is a finding, not a reason to raise it)
+const LONGTASK_MS = 50, LAND_K = 2, LAND_ADD_MS = 60, LAND_FLOOR_MS = 2 * LONGTASK_MS, SAME_MAX = 2;
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
 const open = async (step, tag) => {
@@ -64,9 +71,11 @@ for (const [name, step] of [['z^2', { type: 'pown', params: { n: 2 } }], ['Douad
   await jump(0);
   await settled({ max: 120000, until: READY });
   const second = await jump(1);
-  const k = info[name] = { first, second, made, warmMs: r.ms };
+  const bound = Math.max(LAND_K * second.max + LAND_ADD_MS, LAND_FLOOR_MS);
+  // (info: the longest tasks and the bound; floored: the row ran on the floor, the second landing showing no long task)
+  const k = info[name] = { first, second, made, warmMs: r.ms, firstMax: first.max, secondMax: second.max, bound, floored: LAND_K * second.max + LAND_ADD_MS < LAND_FLOOR_MS };
   ok(`${name}: the first landing on plane w1 makes no program`, first.ok && made.length === 0, k);
-  ok(`${name}: the first landing's longest task is at most ${LAND_K} times the second's plus ${LAND_ADD_MS} ms`, first.ok && second.ok && first.max <= LAND_K * second.max + LAND_ADD_MS, k);
+  ok(`${name}: the first landing's longest task is at most ${LAND_K} times the second's plus ${LAND_ADD_MS} ms, and at least ${LAND_FLOOR_MS} ms (twice the long task observer's line) where the second shows none`, first.ok && second.ok && first.max <= bound, k);
   if (DH) {
     const warm0 = await compare('warm0', 'warm');
     await open(step, 'cold');
