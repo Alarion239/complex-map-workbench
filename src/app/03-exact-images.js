@@ -764,13 +764,24 @@
   const glideSeedGen = () => seedGen;
   // (op o's members over u, the walk's point, from the pixel's w, as points: none where its pre throws)
   const SEED_J = [1, 0, 0, 1];
-  const seedPre = (o, u, w) => { try { return (o.kind === 'NEWT' ? o.pre(u) : o.pre(u, w, SEED_J)).map((m) => m.u).filter((q) => q && CX.isFin(q)); } catch (e) { return []; } };
+  function seedPre(o, u, w) {
+    try {
+      return (o.kind === 'NEWT' ? o.pre(u) : o.pre(u, w, SEED_J)).map((m) => m.u).filter((q) => q && CX.isFin(q));
+    } catch (e) {
+      return [];
+    }
+  }
   // how many of region s's grid points inside it the walk back through plan's ops misses, or null where it is not walked
   function seedMisses(plan, s) {
     const ops = plan.ops;
     if (ops.some((o) => o.kind === 'REPT' || (o.kind !== 'NEWT' && o.fam && o.fam.type !== 'fin'))) return null;
     let L, bb;
-    try { L = Region.levelOf(s); bb = Region.bboxOf(s); } catch (e) { return null; }
+    try {
+      L = Region.levelOf(s);
+      bb = Region.bboxOf(s);
+    } catch (e) {
+      return null;
+    }
     const W = clipWin, x0 = bb ? Math.max(bb.x0, W.x0) : W.x0, x1 = bb ? Math.min(bb.x1, W.x1) : W.x1;
     const y0 = bb ? Math.max(bb.y0, W.y0) : W.y0, y1 = bb ? Math.min(bb.y1, W.y1) : W.y1;
     let miss = 0;
@@ -825,9 +836,11 @@
     if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
     return !c.done;
   }
-  // (test hook) step b's check: {done, miss, most: a region's most misses at a t looked at, n: the t's looked at}, or
-  // null where there is none to make
+  // TEST-HOOK (dropped from the published page by build.py)
+  // step b's check: {done, miss, most: a region's most misses at a t looked at, n: the t's looked at}, or null where there
+  // is none to make (__cmwSteps().seedOf)
   const glideSeedHook = (b) => { const c = seedCheck(b); return c && { done: c.done, miss: c.miss, most: c.most, n: c.i }; };
+  // TEST-HOOK
   // how many of the steps bs have a check not done
   const glideSeedLeft = (bs) => [...new Set(bs)].filter((b) => { const c = seedCheck(b); return !!c && !c.done; }).length;
   function invHomPath(s, a, k, t, singAt, end) {
