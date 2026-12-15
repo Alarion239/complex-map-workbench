@@ -172,10 +172,12 @@ for (const sc of SCENES) {
   ok('an export drawn mid-fade keeps the fade: the screen goes on fading, each weight at most HAND_STEP below the one before, to the fade\'s end', mid.ok && end.ok && kept && hand.length > n0 + 1 && fall.every((d) => d >= 0 && d <= HAND_STEP) && hand[hand.length - 1] <= HAND_STEP, info.export);
 }
 // The plane's picture under the fade is drawn once and kept (svHandPlane, #3641): Γ at the desk, fixed-clock glides 0 -> 1,
-// each fade frame read with the GL frames begun in it (GLR.begin counted, read after the frame's callbacks):
-// - no GL frame is begun in any fade frame after the first, nor in the AFTER_END_MS after the fade's end, with the
-//   steps view's background jobs held and the preimage grids off (__cmwSteps({ holdJobs, preGrids }): nothing else
-//   asks for the pane meanwhile);
+// each fade frame read with the GL frames begun in it (GLR.begin counted, read after the frame's callbacks), the colour
+// plots' warm-up's apart (svWarmPlots: a GL frame begun, then GLR.warmColorPlot; it warms a plot, it draws no plane):
+// - no GL frame is begun in any fade frame after the first, a warm-up's included (the idle warm-ups wait for the fade's
+//   end, svWarmWhenIdle), nor, other than a warm-up's, in the AFTER_END_MS after the fade's end, with the steps view's
+//   background jobs held and the preimage grids off (__cmwSteps({ holdJobs, preGrids }): nothing else asks for the
+//   pane meanwhile);
 // - a landing mid-fade (the app's GLR.onReady, called as a link that lands calls it, once the fade has drawn LAND_AT
 //   frames) has the next fade frame draw the plane afresh (a GL frame begun in it), and in that fade, whose preimage
 //   grids made ahead ask for the pane as they land (svPreAhead), no other fade frame begins one: those asks wait for the
@@ -187,15 +189,17 @@ for (const sc of SCENES) {
 // fade is the same picture, every pixel (the rows above, each scene).
 const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000;
 const FADE_REC = (land) => `(() => {
-  const F = window.__hf = { fr: [], on: true, n: 0, landed: -1 }, b = GLR.begin;
-  GLR.begin = function () { F.n++; return b.apply(this, arguments); };
+  const F = window.__hf = { fr: [], on: true, n: 0, w: 0, open: false, landed: -1 }, b = GLR.begin, wp = GLR.warmColorPlot;
+  GLR.begin = function () { F.n++; F.open = true; return b.apply(this, arguments); };
+  GLR.warmColorPlot = function () { if (F.open) { F.n--; F.w++; F.open = false; } return wp.apply(this, arguments); };
   let seen = 0;
   const read = () => {
     const h = __cmwSteps().hand, fading = !!(__cmwPaneStatus('L') || {}).fading;
-    if (h.length > seen) { F.fr.push([h.length, F.n]); seen = h.length; F.n = 0;
+    if (h.length > seen) { F.fr.push([h.length, F.n, F.w]); seen = h.length; F.n = 0; F.w = 0;
       if (${land} && h.length === ${LAND_AT} && F.landed < 0) { F.landed = h.length; GLR.onReady({ main: true, side: false }); } }
-    if (seen > 0 && !fading && F.end == null) { F.end = performance.now(); F.n = 0; }
-    if (F.end != null && performance.now() - F.end >= ${AFTER_END_MS}) { F.after = F.n; F.on = false; GLR.begin = b; return; }
+    if (seen > 0 && !fading && F.end == null) { F.end = performance.now(); F.n = 0; F.w = 0; }
+    if (F.end != null && performance.now() - F.end >= ${AFTER_END_MS}) {
+      F.after = F.n; F.afterWarm = F.w; F.on = false; GLR.begin = b; GLR.warmColorPlot = wp; return; }
     requestAnimationFrame(() => setTimeout(read, 0));
   };
   requestAnimationFrame(() => setTimeout(read, 0));
@@ -214,18 +218,18 @@ const FADE_REC = (land) => `(() => {
     await ev(`__cmwSteps({ holdJobs: ${!land}, preGrids: ${land}, clock: ${CLOCK}, go: ${sc.to} }); ${FADE_REC(land)}`);
     const w = await settled({ max: 120000, only: true, panes: false, until: '!window.__hf.on' });
     const r = await ev(`(__cmwSteps({ clock: 0, holdJobs: false, preGrids: true }),
-      { fr: __hf.fr, landed: __hf.landed, after: __hf.after })`);
+      { fr: __hf.fr, landed: __hf.landed, after: __hf.after, afterWarm: __hf.afterWarm })`);
     await settled({ max: 120000, until: READY });
     return Object.assign(r, { ok: w.ok });
   };
-  // ([hand weights drawn, GL frames begun] per fade frame read)
+  // ([hand weights drawn, GL frames begun, warm-ups' GL frames begun] per fade frame read)
   const quiet = info.cacheQuiet = await fade(false);
-  const later = quiet.fr.slice(1).filter((f) => f[1] > 0);
-  ok('the fade draws the plane once: no GL frame is begun in a fade frame after the first',
+  const later = quiet.fr.slice(1).filter((f) => f[1] > 0 || f[2] > 0);
+  ok('the fade draws the plane once: no GL frame is begun in a fade frame after the first, a warm-up\'s included',
     quiet.ok && quiet.fr.length >= 20 && quiet.fr[0][1] > 0 && later.length === 0,
     { n: quiet.fr.length, first: quiet.fr[0], later });
-  ok(`a fade nothing else asked over ends without drawing the plane again (no GL frame begun in the ${AFTER_END_MS} ms after it)`,
-    quiet.ok && quiet.after === 0, { after: quiet.after });
+  ok(`a fade nothing else asked over ends without drawing the plane again (no GL frame begun in the ${AFTER_END_MS} ms after it` +
+    ', a warm-up\'s aside)', quiet.ok && quiet.after === 0, { after: quiet.after, afterWarm: quiet.afterWarm });
   const land = info.cacheLand = await fade(true), after = land.fr.find((f) => f[0] === LAND_AT + 1);
   ok('a landing mid-fade has the next fade frame draw the plane afresh (a GL frame begun in it)',
     land.ok && land.landed === LAND_AT && !!after && after[1] > 0,

@@ -338,8 +338,9 @@
     };
     const stepOn = async () => {
       if (busy() || svAheadKey(paneL, null) !== key || !svAheadCan(M)) { stop(); return; }
-      // (the hand-over fade under way, svHandOver's: its frames come first, and the probe goes on once it has ended)
-      if (svHandFading()) { svAheadIdle(step); return; }
+      // (the hand-over fade under way, svHandOver's: its frames come first; the probe looks again once a frame, after the
+      // next one is drawn, and goes on once the fade has ended)
+      if (svHandFading()) { requestAnimationFrame(() => svAheadIdle(step)); return; }
       if (log.state === 'waiting') {
         log.waited = Math.round(performance.now() - t0);
         // (and while a series-reversion table for the view is built: its frames would be timed by Newton's method in its place)
