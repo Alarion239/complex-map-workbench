@@ -176,7 +176,7 @@
   let warmDeferT = 0;
   function warmDefers() {
     const now = performance.now();
-    const wait = !!GLR.warmPending && GLR.warmPending() && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
+    const wait = ((!!GLR.warmPending && GLR.warmPending()) || svMaskWarmWaits()) && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
     if (!wait) { warmDeferT = 0; return false; }
     if (!warmDeferT) warmDeferT = now;
     if (now - warmDeferT < WARM_DEFER_MAX_MS) return true;

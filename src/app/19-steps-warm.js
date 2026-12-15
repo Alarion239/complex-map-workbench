@@ -327,6 +327,20 @@
     add({ mask: 1 }, { mask: A, blend: true });
     return out;
   }
+  // the pipeline variants the frame at rest of the plane shown draws in under Inside regions (svRestVariants), for the job that links the
+  // regions' mask's program: the frame that program landing draws is the first to draw them
+  function svMaskVariants() {
+    const P = svPlanes(), b = P[svPlaneShown(P)];
+    if (!svMaskOn() || b == null || isDeriv(b)) return [];
+    return svRestVariants(b, glideRevWarmJob(() => svRestWarmFrame(b)));
+  }
+  // whether the mask frame of the plane shown would draw states not warmed yet: its job (the scope shown's) has not ended and its program
+  // has landed, so a frame nothing asked for (the landing's) waits for the job's variants (08-thumbnails-render.js's warmDefers)
+  function svMaskWarmWaits() {
+    if (!svInvJobs.some((j) => j.mask && !j.scope) || !GLR.inverseWarmup) return false;
+    const w = GLR.inverseWarmup([SV_INV_MASK]);
+    return w.total > 0 && w.done === w.total;
+  }
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
@@ -423,9 +437,12 @@
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
+    // (maskWarm: 1 while the job that warms the shown plane's mask frame's states (svMaskVariants) is queued or its variant still runs on the GPU,
+    // once the mask's program has linked: the gauge's ready then means that frame costs the main thread no compile)
+    const maskWarm = listed && !mask && (svInvJobs.some((j) => j.mask && !j.scope) || (svInvFlushRest && svInvFlushRest.mask && !svInvFlushRest.scope)) ? 1 : 0;
     const rest = M && (svInvRestOf(svInvFlushRest, M, G) || svInvJobs.some((j) => svInvRestOf(j, M, G))) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
-    return late || mask || half || rest ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + rest, mask, half, rest } : inv;
+    return late || mask || half || rest || maskWarm ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + rest + maskWarm, mask, half, rest, maskWarm } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
@@ -536,6 +553,11 @@
         const kind = globe ? 'globe' : 'flat';
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
+        // (and the states the shown plane's mask frame draws in, one at a time, each submitted once the GPU has run the one before: that
+        // frame's copy to the pane would wait for their compiles otherwise, svMaskVariants)
+        if (!job.scope && !globe && !job.vars) job.vars = svMaskVariants();
+        const v = job.vars && job.vars.shift();
+        if (v) { svInvFlushing = true; svInvFlushRest = job; GLR.warmVariant(v.prog, v.st).then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); return; }
         done();
         again();
         return;
