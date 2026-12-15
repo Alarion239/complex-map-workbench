@@ -973,6 +973,9 @@
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile). linkOf:
   // smNeed's.
+  // A job lives while its slot wants it: where the slot draws a published mesh and wants no job it is still making (a
+  // linking stand-in's finer mesh, the deeper one), its job goes, whatever content it was for (another plane's, left
+  // before its mesh was made), and a return to that content makes it again. The published meshes are not touched
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
@@ -999,7 +1002,7 @@
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
-      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }

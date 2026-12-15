@@ -196,6 +196,7 @@ const VIEWS = {
   'steps_glide_trackhold_cmd.js': steps(),
   'steps_linkhold_chain_cmd.js': steps(),
   'steps_sm_standin_cmd.js': steps(),
+  'steps_sm_kept_cmd.js': steps({ pin: true }),   // (its page, carry_kit's openSteps, asks ?view=steps itself)
   'steps_pullback_speck_cmd.js': steps({ pin: true }),
   'steps_line_standin_cmd.js': steps(),
   'steps_glide_mask_carry_cmd.js': steps(),
