@@ -13,6 +13,8 @@
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+// (a wait that runs out is a row: what the suite waited for did not come)
+const waited = (name) => (r) => { ok(name, !!(r && r.ok), r); return r; };
 const STATE = { shapes: [], steps: [{ type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 80 }, view: { main: 'xy' } };
 const MSG = 'Opened Cauchy: one circle, three functions.';
 const K = 5, ABSENT_MS = 400, SHORT_MS = 1500, PAST_MS = 2500, LEFT_MAX_MS = SHORT_MS + 800 + 1200, LONG_MS = 600000;
@@ -32,21 +34,21 @@ const raise = (ms) => ev(`(__cmwToast(${JSON.stringify(MSG)}, 'Undo', { ms: ${ms
 const toastUp = () => ev(`!!document.querySelector('#toastHost .toast:not(.toast-out)')`);
 // (what the user can have open over a message; the wait for a layer to open, and for a raised message to show)
 const OPEN = '#popHost > *, #sndPop:not([hidden]), .sv-sheet:not([hidden])';
-const opened = (sel) => settled({ max: 5000, panes: false, until: `!!document.querySelector(${JSON.stringify(sel)})` });
-const shown = () => settled({ max: 5000, panes: false, until: `!!document.querySelector('#toastHost .toast:not(.toast-out)')` });
+const opened = (sel) => settled({ max: 5000, panes: false, until: `!!document.querySelector(${JSON.stringify(sel)})` }).then(waited(`${sel} opens`));
+const shown = () => settled({ max: 5000, panes: false, until: `!!document.querySelector('#toastHost .toast:not(.toast-out)')` }).then(waited('a raised message shows'));
 // (closes what is open, and waits until nothing is: a menu or the palette by Esc, the sound pop-up by its button, the Playback sheet by
 // its scrim)
 const closeAll = () => ev(`(() => {
   if (document.querySelector('#popHost > *')) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   const s = document.getElementById('sndPop'); if (s && !s.hidden) document.getElementById('soundMore').click();
   const sc = document.querySelector('.sv-scrim:not([hidden])'); if (sc) sc.click();
-  return 1; })()`).then(() => settled({ max: 5000, panes: false, until: `!document.querySelector(${JSON.stringify(OPEN)})` }));
+  return 1; })()`).then(() => settled({ max: 5000, panes: false, until: `!document.querySelector(${JSON.stringify(OPEN)})` }).then(waited('what is open closes')));
 const chip = (k) => `document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')`;
 const rightClick = (target, at) => `(() => { const e = ${target}, r = e.getBoundingClientRect(), x = ${at ? at.x : 'r.left + r.width / 2'}, y = ${at ? at.y : 'r.top + r.height / 2'};
   (document.elementFromPoint(x, y) || e).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); return 1; })()`;
 const press = async (k, id) => {
   await ev(`(() => { const e = ${chip(k)}, r = e.getBoundingClientRect(); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: ${id}, isPrimary: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); return 1; })()`);
-  await settled({ max: 5000, panes: false, until: `!!document.querySelector('.pop.menu')` });
+  await settled({ max: 5000, panes: false, until: `!!document.querySelector('.pop.menu')` }).then(waited('a long press opens the chip menu'));
   await ev(`${chip(k)}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: ${id} })), 1`);
 };
 const openChip = async (phone, k, id) => { if (phone) await press(k, id); else { await ev(rightClick(chip(k))); await opened('.pop.menu'); } };
@@ -61,11 +63,11 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
   const tag = phone ? 'phone 390 × 844' : 'desk 1200 × 800';
   await view(w, h, false, phone);
   await loadView('steps', 'tum' + w + Date.now(), STATE, { lang: 'en' });
-  await settled({ until: `typeof __cmwExample === 'function' && typeof __cmwToast === 'function' && I18N.lang === 'en'` });
+  await settled({ until: `typeof __cmwExample === 'function' && typeof __cmwToast === 'function' && I18N.lang === 'en'` }).then(waited('the page is up'));
   const ir = exampleNames().findIndex((n) => /^Cauchy: one circle, three functions/.test(n));
   ok(`${tag}: the Cauchy example exists`, ir >= 0, ir);
   await ev(`__cmwExample(${ir})`);
-  await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` });
+  await settled({ max: 60000, until: `__cmwSteps().ready.ready && document.querySelectorAll('#svStrip .sv-step .sv-fchip').length >= 3` }).then(waited('the steps view is ready'));
   ok(`${tag}: opening the example shows its message with Undo`, await ev(`[...document.querySelectorAll('#toastHost .toast[data-undo]')].some((t) => t.textContent.startsWith(${JSON.stringify(MSG)}))`), null);
 
   // the menus over a message (one held up for the whole check)
@@ -111,7 +113,6 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
   const held = await ev(`({ up: !!document.querySelector('#toastHost .toast:not(.toast-out)'), menu: !!document.querySelector('.pop.menu') })`);
   ok(`${tag}: a message a menu covers is still up past its time, the menu open`, held.up && held.menu, held);
   await closeAll();
-  
   ok(`${tag}: and still up when the menu closes`, await toastUp(), null);
   const gone = await settled({ max: LEFT_MAX_MS, panes: false, until: `!document.querySelector('#toastHost .toast')` });
   ok(`${tag}: once uncovered it leaves within its time left`, gone.ok, gone);
@@ -120,7 +121,7 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     // the Playback sheet lies over a message and keeps its time; its controls raise none
     await closeAll(); await raise(SHORT_MS);
     await ev(`document.querySelector('.sv-playback').click(), 1`);
-    await settled({ max: 5000, panes: false, until: `!!document.querySelector('.sv-sheet:not([hidden])')` });
+    await settled({ max: 5000, panes: false, until: `!!document.querySelector('.sv-sheet:not([hidden])')` }).then(waited('the Playback sheet opens'));
     const sh = await meets('.sv-sheet');
     info[`${tag} Playback sheet`] = sh;
     const sheetOver = await ev(`(() => { const t = document.querySelector('#toastHost .toast'); if (!t) return null; const r = t.getBoundingClientRect(), e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!e && !t.contains(e) && !!e.closest('.sv-sheet, .sv-scrim'); })()`);
@@ -137,7 +138,7 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     // the export dialog: a message said in it lies over it, and its Size menu over the message
     await closeAll();
     await key('e', 2);
-    await settled({ max: 20000, panes: false, until: `!!document.querySelector('.modal-bg #xfSize')` });
+    await settled({ max: 20000, panes: false, until: `!!document.querySelector('.modal-bg #xfSize')` }).then(waited('the export dialog opens'));
     await raise(LONG_MS);
     await shown();
     const dlg = await meets('.modal-bg > *');
@@ -154,7 +155,7 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     ok(`${tag}: the Size menu's layer is over the message's`, await ev(`(() => { const m = document.querySelector('.pop.over-modal'); return !!m && +getComputedStyle(m).zIndex > +getComputedStyle(document.getElementById('toastHost')).zIndex; })()`), null);
     // (Esc where the key goes, the focused item: the menu takes it on itself, and the dialog's own Escape handling lies under it)
     await ev(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
-    await settled({ max: 5000, panes: false, until: `!document.querySelector('.pop.over-modal')` });
+    await settled({ max: 5000, panes: false, until: `!document.querySelector('.pop.over-modal')` }).then(waited(`${tag}: Escape closes the export dialog's Size menu`));
     await ev(`(() => { const x = document.querySelector('.modal-bg .xf-x'); if (x) x.click(); return 1; })()`);
   }
 }
