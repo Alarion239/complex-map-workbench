@@ -71,7 +71,7 @@ await escThenRebuild('in-page', 1340);
 // the rows end)
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 // Opened by the keyboard, the focus on a control inside it, the head lays its row out again (a width change): the pop-up is built again
-// around the same controls, and the control keeps the focus; then a key Escape gives it to the head's ⋯, shown as the keyboard's
+// around the same controls, and the control keeps the focus, shown as the keyboard's; then a key Escape gives it to the head's ⋯, shown as the keyboard's
 // (#3690). On the focused page, a user's case: the keeper hears the focusin, and a moved control is still lost without the fix. Three
 // widths, each must hold
 const keptInside = [];
@@ -83,14 +83,14 @@ for (const width of [1330, 1315, 1300]) {
   const w2 = await ev(HEADW);
   await view(width, 900, false, false);
   const again = await settled({ max: 8000, until: `${HEADW} < ${w2} - 1 && !!document.querySelector('.disp-pop') && document.querySelector('.disp-pop') !== window.__hpPop`, only: true });
-  const inside = await ev(`(() => { const a = document.activeElement, p = document.querySelector('.disp-pop'); return { same: a === window.__hpIn, inPop: !!p && p.contains(a), active: a ? a.tagName + (a.id ? '#' + a.id : '.' + String(a.className).slice(0, 30)) : null }; })()`);
+  const inside = await ev(`(() => { const a = document.activeElement, p = document.querySelector('.disp-pop'); return { same: a === window.__hpIn, inPop: !!p && p.contains(a), visible: !!a && a.matches(':focus-visible'), active: a ? a.tagName + (a.id ? '#' + a.id : '.' + String(a.className).slice(0, 30)) : null }; })()`);
   await key('Escape');
   const out = await settled({ max: 8000, until: `!document.querySelector('.disp-pop') && document.activeElement === ${BTN}`, only: true });
   const vis = await ev(`${BTN}.matches(':focus-visible')`);
   keptInside.push({ width, op: op.ok, again: again.ok, w: [w2, await ev(HEADW)], inside, out: out.ok, vis });
 }
-ok("opened by the keyboard, the head laid out again around it: the focused control keeps the focus in the pop-up built again, and a key Escape gives it to the head's ⋯, shown as the keyboard's (at 1330, 1315 and 1300 px)",
-  keptInside.every((r) => r.op && r.again && r.inside.same && r.out && r.vis), keptInside);
+ok("opened by the keyboard, the head laid out again around it: the focused control keeps the focus in the pop-up built again, shown as the keyboard's, and a key Escape gives it to the head's ⋯, shown as the keyboard's (at 1330, 1315 and 1300 px)",
+  keptInside.every((r) => r.op && r.again && r.inside.same && r.inside.visible && r.out && r.vis), keptInside);
 await escThenRebuild('key', 1290);
 await send('Emulation.setFocusEmulationEnabled', { enabled: false });
 return { pass: fails.length === 0, fails, info };
