@@ -120,7 +120,7 @@ await ev('window.__svScrubUp(), 1');
 // search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
 // and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
 // idle job
-const SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
+const REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
 const NOPOLE = [{ type: 'custom', params: { expr: '\\sum_{n=1}^{100} \\frac{\\sin\\left(\\frac{z}{n}\\right)}{n}' }, on: true }];
 const same = (a, b) => a.every((p) => b.some((q) => near(p, q))) && b.every((p) => a.some((q) => near(q, p)));
 const drop = async (tag, steps, starts) => {
@@ -155,4 +155,31 @@ ok('slices: seven, a real landing: the pole a slice found, [0, -6], is drawn', r
 ok('slices: a find asks a frame (the slices of the cut search asked for one)', sv.drained.asks >= 1, sv);
 const rn = await real('nopole', NOPOLE, 0);
 ok('slices: no pole, a real landing: the displayed key\'s search ends by itself, and finds none', rn.end && rn.state.whole && !rn.state.pending && same(rn.state.pool, rn.found) && rn.state.pool.length === 0, rn);
+// a key searched once is searched once: a frame at the same key follows the poles, in a glide (the frames of a held glide) and at rest (a
+// camera turn) alike, and the slices of a cut search go on with no search again (the memo's searches count stays the landing's)
+const searches = async () => (await evJson('JSON.stringify(__cmwLandPoleState())')).searches;
+await page('repeat', SEVEN);
+await ev(`__cmwSteps({ landPoleStarts: ${SLICE_STARTS} }), 1`);
+await park(0, 0, 1);
+await hold(REPEAT_X);
+const glide = info['repeat glide'] = { before: await searches() };
+await ev('__cmwLandSeams(true), 1');
+await ev(rAF2); await ev(rAF2);
+glide.after = await searches();
+ok('repeat: a frame at the key of a cut-short search in a glide makes no second search', glide.after === glide.before, glide);
+await page('rest', SEVEN);
+await ev(`__cmwSteps({ landPoleStarts: ${SLICE_STARTS} }), 1`);
+await park(1, 0, 1);
+const seq = [await searches()];
+await ev('__cmwLandSeams(true), 1');
+await ev(rAF2);
+seq.push(await searches());
+const rest = info['repeat rest'] = { end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok, seq };
+seq.push(await searches());
+await ev('__cmwLandSeams(true), 1');
+await ev(rAF2);
+seq.push(await searches());
+rest.state = await evJson('JSON.stringify(__cmwLandPoleState())');
+rest.found = (await evJson('JSON.stringify(__cmwLandPoles())')).found.poles;
+ok('repeat: a cut-short landing, then redraws at its key (a camera turn): the slices end the whole set, and none of them searches again', rest.end && rest.state.whole && same(rest.state.pool, rest.found) && seq.every((n) => n === seq[0]), rest);
 return { pass: fails.length === 0, fails, info };

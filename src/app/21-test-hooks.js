@@ -590,8 +590,8 @@
     return { src: Object.assign({}, c.src), cells: c.cells, all: (LAND_POLE_GRID - 1) ** 2, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, [], from || 0)) };
   };
   // the pole search as svLandPatches keeps it: whole (the search ran to its end), pending (idle slices are searching on), took (the ms the
-  // last search took in a frame, after svPolesIn's), first (the starts it made), pool (the poles found so far, [[re, im]])
-  const landState = () => ({ whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
+  // last search took in a frame, after svPolesIn's), first (the starts it made), searches (the searches made: a frame at a key already searched makes none), pool (the poles found so far, [[re, im]])
+  const landState = () => ({ whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, searches: svLandPoleMemo.searches, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
   window.__cmwLandPoleState = landState;
   // A landing frame's search of the last carry's map over its box moved by dx (capped at most starts, or at SV.landPoleMs with no most), the idle slices run
   // to their end (drained), then a search for another key (the box moved by 2 dx: capped as the first, with its slices pending) and a whole

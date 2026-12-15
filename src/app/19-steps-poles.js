@@ -343,23 +343,25 @@
     E.took = performance.now() - t0;
     return out.concat(more);
   }
-  // The search a landing frame cut short at rest goes on in idle slices (svLandSliceAhead, one of the idle job's, svPolesAhead): the
-  // paused svPolesAll (E.rest) is the memo's job, with the poles found so far (pool) and how many of the search's finds those hold
-  // (seen). A slice's finds join the pool, the nearest SV_LAND_KEPT to the box's centre c are the ones svLandPatches draws a patch
-  // about, and a frame is asked for. The memo's whole turns true when the job ends. A new key replaces the job (svLandKeep),
-  // so a search for another map never ends into the frame of a newer one
+  // The search a frame cut short is the memo's job: the paused svPolesAll (E.rest), with the poles found so far (pool) and how many
+  // of the search's finds those hold (seen). It goes on in idle slices (svLandSliceAhead, one of the idle job's, svPolesAhead) at
+  // rest; while a glide moves they wait (each frame's key replaces the job), and the one the glide ends on goes on. A slice's finds
+  // join the pool, the nearest SV_LAND_KEPT to the box's centre c are the ones svLandPatches draws a patch about, and a frame is
+  // asked for. The memo's whole turns true when the job ends. A new key replaces the job (svLandKeep), so a search for another
+  // map never ends into the frame of a newer one; a frame at the same key (a hit) leaves it, and the memo's searches count says how
+  // many searches were made
   const SV_LAND_KEPT = 4;
   function svLandKeep(key, E, poles, c, near, seams) {
     const M = svLandPoleMemo;
     if (E.took === undefined) return Object.assign(M, { key, poles: near, seams });
-    const job = E.rest && !svGliding() ? { step: E.rest, more: E.more, seen: E.more.length, c } : null;
-    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice(), took: E.took, first: E.starts || 0 });
+    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c } : null;
+    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice(), took: E.took, first: E.starts || 0, searches: M.searches + 1 });
     if (job) svPolesWatch();
   }
-  const svLandSliceLeft = () => !!svLandPoleMemo.job;
+  const svLandSliceLeft = () => !!svLandPoleMemo.job && !svGliding();
   function svLandSliceAhead(ms) {
     const M = svLandPoleMemo, J = M.job;
-    if (!J) return false;
+    if (!J || svGliding()) return false;
     const t0 = performance.now();
     try {
       let r;
