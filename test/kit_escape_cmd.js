@@ -29,11 +29,12 @@ const open = async (how) => {
   await settled({ max: 5000, panes: false, until: `!!document.querySelector(${JSON.stringify(ITEM)})` }).then(waited(`${how}: the menu opens`));
   return ev(`(() => { const b = document.querySelector(${JSON.stringify(ITEM)}); b.focus(); return document.activeElement === b; })()`);
 };
-// (after the key: the menu closed, then the message up or gone once a message's close could have run, 150 ms, and more)
+// (after the key: the menu closed, then whether the message leaves within GONE_MS, a wait whose end is the answer: it is
+// still up when the wait runs out)
 const after = async (how) => {
   const shut = await settled({ max: 5000, panes: false, until: `!document.querySelector('#popHost > *')` });
-  await sleep(GONE_MS);
-  return info[how] = Object.assign(info[how] || {}, { menuClosed: shut.ok, messageUp: await ev(UP) });
+  const gone = await settled({ max: GONE_MS, only: true, panes: false, until: `!(${UP})` });
+  return info[how] = Object.assign(info[how] || {}, { menuClosed: shut.ok, messageUp: !gone.ok });
 };
 
 // control: an in-page Escape that is not cancelable
