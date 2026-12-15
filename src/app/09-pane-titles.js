@@ -321,9 +321,9 @@
     while (f.children.length > list.length) f.lastElementChild.remove();
   }
   // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
-  // controls, a new ⋯ replaces the old one, and the pop-up is built again around the same controls, moving them. The focus keeper's
-  // focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its rebuilt
-  // twin, the new ⋯. The control is noted here, before the layout, so this needs no focusin: the page may not be focused)
+  // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
+  // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
+  // rebuilt twin, the new ⋯. The control is noted here, before the layout, so this needs no focusin: the page may not be focused)
   function layoutFootNow(force) {
     const f = $('leftFoot'), pop = foot.pop, a = document.activeElement;
     const had = a && a !== document.body && ((f && f.contains(a)) || (pop && pop.isConnected && pop.contains(a))) ? { el: a, key: focusKey(a) } : null;
