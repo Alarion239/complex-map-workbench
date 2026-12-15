@@ -611,7 +611,9 @@
   // glide starts at the next start (turn). A warm-up frame (warm: svWarmLand's, never shown) searches under the same cap and
   // keeps nothing, so it does not replace the job of the frame that is shown
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
-  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
+  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured. took, first, searches: the ms the last
+  // search took after svPolesIn's, the starts it made, and the searches made (a frame at a key already searched makes none); only the
+  // test hooks read them (__cmwLandPoleState), as they do runs
   const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0, job: null, pool: [], took: 0, first: 0, searches: 0 };
   function svLandPatches(map, src, N, hF, hKey, win = src, warm = false) {
     const F = cpuMap(map);
@@ -621,7 +623,7 @@
     if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
     else poles = svDrain(svLandPoles(F, src, N, E, SV.landPoleMs, SV.landPoleStarts || Infinity, svGliding() ? svLandPoleMemo.poles : [], svGliding() ? svLandPoleMemo.turn : 0));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
-    const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, SV_LAND_KEPT);
+    const near = svLandNearest(F, poles, [cx, cy], E);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
     const R0 = 1e-4, R1 = LAND_PATCH_R1, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
@@ -638,7 +640,7 @@
     // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
     const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, svLandF32(b)), r1 / 2), q = svLandReachPatch(map, win, patch(b, r1, r0), step, GLR.CARRY_POLE_N); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(svLandReachPatch(map, win, patch(p), step, 0))).concat(branches.map(branch));
-    if (!warm) svLandKeep(key, E, poles, [cx, cy], near, seams);
+    if (!warm) svLandKeep(F, key, E, poles, [cx, cy], near, seams);
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
   }
   // The reach of a branch point b's patch (svLandPatches) over plane s's carried box src of cells cell wide: eight cells,

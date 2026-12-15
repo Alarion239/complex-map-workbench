@@ -296,9 +296,10 @@
   // nearest the box's centre first, for a pole the starts of svPolesIn miss: its starts are the grid's maxima, dips and its largest
   // SV_POLE_TOP ratios, which a grid coarser than the poles' spacing (period 2 pi, a cell 4.2) leaves without one beside half of
   // them. A find counts only within SV_POLE_HOP cells of its start (Newton's method on 1 / F is not local: from a start between the
-  // poles of a map with many it hops to another's), and not if it is one of known's; its finds go to out as they come, and the
-  // search stops when known and out are SV_POLE_ALL poles (a map with hundreds, a series' natural boundary, costs about 100 ms
-  // otherwise, for a carry that draws a patch about the 4 of them nearest the box's centre, svLandPatches' .slice(0, 4))
+  // poles of a map with many it hops to another's), and not if it is one of known's or out's (svPoleOne: Newton's method ends
+  // anywhere in the stop region of a multiple pole, so its finds from different starts differ). Its finds go to out as they come,
+  // and the search stops when known and out are SV_POLE_ALL poles (a map with hundreds, a series' natural boundary, costs about
+  // 100 ms otherwise, for a carry that draws a patch about the SV_LAND_KEPT of them nearest the box's centre, svLandNearest)
   const SV_POLE_HOP = 1.5, SV_POLE_ALL = 16;
   function* svPolesAll(F, box, n, lim, E, known, out, from = 0) {
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, starts = [];
@@ -310,7 +311,8 @@
       E.starts = (E.starts || 0) + 1;
       const p = yield* svPoleFound(F, z, lim, E);
       E.next = (at + 1) % starts.length;
-      if (p && CX.abs(CX.sub(p, z)) <= SV_POLE_HOP * Math.max(dx, dy) && !known.some((q) => svSamePole(p, q)) && !out.some((q) => svSamePole(p, q))) out.push(p);
+      if (!p || CX.abs(CX.sub(p, z)) > SV_POLE_HOP * Math.max(dx, dy)) continue;
+      if (!known.some((q) => svPoleOne(F, q, p, E)) && !out.some((q) => svPoleOne(F, q, p, E))) out.push(p);
     }
   }
   // The poles of a carry's map F from plane s, for svLandPatches: those svPolesIn finds in plane s's carried box src, on a grid of
@@ -333,13 +335,20 @@
     const out = yield* svPolesIn(F, src, LAND_POLE_GRID, src, E, true), box = svLandPoleBox(src, N), more = [], t0 = performance.now();
     for (const p of prev) {
       const q = yield* svPoleAt(F, p, box, E);
-      if (q && !out.some((o) => svSamePole(q, o))) out.push(q);
+      if (q && !out.some((o) => svPoleOne(F, o, q, E))) out.push(q);
     }
     // (E counts the map's evaluations, which pause a search every SV_POLE_CHUNK of them: the time is read at a pause, once the first
     // start of the call is done, so that each call goes on from where the last one's stopped by at least one start)
     const counted = (z) => { E.n++; return F(z); };
     const step = svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, from);
-    while (!step.next().done) if (E.starts > 1 && (performance.now() - t0 > ms || E.starts >= most)) { E.whole = false; E.rest = step; E.more = more; break; }
+    for (let r = step.next(); !r.done; r = step.next()) {
+      if (E.starts > 1 && (performance.now() - t0 > ms || E.starts >= most)) {
+        E.whole = false;
+        E.rest = step;
+        E.more = more;
+        break;
+      }
+    }
     E.took = performance.now() - t0;
     return out.concat(more);
   }
@@ -351,11 +360,21 @@
   // map never ends into the frame of a newer one; a frame at the same key (a hit) leaves it, and the memo's searches count says how
   // many searches were made
   const SV_LAND_KEPT = 4;
-  function svLandKeep(key, E, poles, c, near, seams) {
+  // the SV_LAND_KEPT of poles nearest the point c, one for each pole: a find in another's stop region (svPoleOne) is its copy, which
+  // Newton's method leaves anywhere in the region of a multiple pole, and does not take a patch from a pole of its own
+  function svLandNearest(F, poles, c, E) {
+    const near = [];
+    for (const p of poles.slice().sort((a, b) => Math.hypot(a.re - c[0], a.im - c[1]) - Math.hypot(b.re - c[0], b.im - c[1]))) {
+      if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p);
+    }
+    return near;
+  }
+  function svLandKeep(F, key, E, poles, c, near, seams) {
     const M = svLandPoleMemo;
     if (E.took === undefined) return Object.assign(M, { key, poles: near, seams });
-    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c } : null;
-    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice(), took: E.took, first: E.starts || 0, searches: M.searches + 1 });
+    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E } : null;
+    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
+    Object.assign(M, { took: E.took, first: E.starts || 0, searches: M.searches + 1 });
     if (job) svPolesWatch();
   }
   const svLandSliceLeft = () => !!svLandPoleMemo.job && !svGliding();
@@ -371,7 +390,7 @@
     if (J.more.length > J.seen) {
       M.pool.push(...J.more.slice(J.seen));
       J.seen = J.more.length;
-      M.poles = M.pool.slice().sort((p, q) => Math.hypot(p.re - J.c[0], p.im - J.c[1]) - Math.hypot(q.re - J.c[0], q.im - J.c[1])).slice(0, SV_LAND_KEPT);
+      M.poles = svLandNearest(J.F, M.pool, J.c, J.E);
       requestRender('L');
     }
     return true;

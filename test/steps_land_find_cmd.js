@@ -118,9 +118,10 @@ await ev('window.__svScrubUp(), 1');
 // idle. __cmwLandDrop runs the searches and the slices in one task, so the idle job cannot run between them. On seven (the pole [0, -6] is
 // the 4th nearest the centre and is missed by the old search and by the first starts), the poles the slices end with are the whole
 // search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
+// (one frame at 60 Hz, 16.7 ms; measured 2.2 ms on this map, cut after 9 starts, and 7.4 and 15.3 ms on a sum of 2000 terms, llvmpipe)
 // and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
 // idle job
-const REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
+const SV_PATCHES = 4, REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
 const NOPOLE = [{ type: 'custom', params: { expr: '\\sum_{n=1}^{100} \\frac{\\sin\\left(\\frac{z}{n}\\right)}{n}' }, on: true }];
 const same = (a, b) => a.every((p) => b.some((q) => near(p, q))) && b.every((p) => a.some((q) => near(q, p)));
 const drop = async (tag, steps, starts) => {
@@ -162,24 +163,59 @@ await page('repeat', SEVEN);
 await ev(`__cmwSteps({ landPoleStarts: ${SLICE_STARTS} }), 1`);
 await park(0, 0, 1);
 await hold(REPEAT_X);
-const glide = info['repeat glide'] = { before: await searches() };
+const glide = info['repeat glide'] = { before: await searches(), asks0: (await evJson('JSON.stringify(__cmwRenderQueued())')).asks };
 await ev('__cmwLandSeams(true), 1');
 await ev(rAF2); await ev(rAF2);
 glide.after = await searches();
+glide.queued = await evJson('JSON.stringify(__cmwRenderQueued())');
+ok('repeat: (control) the redraw asked for a frame, and it was drawn', glide.queued.asks > glide.asks0 && !glide.queued.dirtyL, glide);
 ok('repeat: a frame at the key of a cut-short search in a glide makes no second search', glide.after === glide.before, glide);
 await page('rest', SEVEN);
 await ev(`__cmwSteps({ landPoleStarts: ${SLICE_STARTS} }), 1`);
 await park(1, 0, 1);
-const seq = [await searches()];
+const seq = [await searches()], asks0 = (await evJson('JSON.stringify(__cmwRenderQueued())')).asks;
 await ev('__cmwLandSeams(true), 1');
 await ev(rAF2);
 seq.push(await searches());
-const rest = info['repeat rest'] = { end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok, seq };
+const rest = info['repeat rest'] = { asks0, end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok, seq };
 seq.push(await searches());
 await ev('__cmwLandSeams(true), 1');
 await ev(rAF2);
 seq.push(await searches());
+await settled({ max: 60000 });
+rest.queued = await evJson('JSON.stringify(__cmwRenderQueued())');
+ok('repeat: (control) the redraws asked for frames, and they were drawn', rest.queued.asks > asks0 && !rest.queued.dirtyL, rest);
 rest.state = await evJson('JSON.stringify(__cmwLandPoleState())');
 rest.found = (await evJson('JSON.stringify(__cmwLandPoles())')).found.poles;
 ok('repeat: a cut-short landing, then redraws at its key (a camera turn): the slices end the whole set, and none of them searches again', rest.end && rest.state.whole && same(rest.state.pool, rest.found) && seq.every((n) => n === seq[0]), rest);
+// a multiple pole is one pole: Newton's method ends anywhere in its stop region, so the finds of different starts differ by 1e-5 and more,
+// and the nearest SV_LAND_KEPT poles are patches about distinct poles. Newton's method for z^3 - 1 (the gallery's example: a custom step with
+// a Repeat) has, at plane 1, the double pole at 0 and a simple one at -0.794 (the root of 2 z^3 + 1) among its poles, which the
+// patches are about once each; N(N(z)) for N the Newton map, one step, has double poles at 0 and at the roots of 2 z^3 + 1 (-0.794 and
+// 0.397 +- 0.687 i: the search finds the first two), and a patch about each of those once; two poles 2.2 apart (two cells of svPolesAll's grid) stay two
+const NEWTON = [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 180 }, repeat: { n: 3, len: 1 }, on: true }];
+const NEWTON2 = [{ type: 'custom', params: { expr: '\\frac{2\\left(\\frac{2z^3+1}{3z^2}\\right)^3+1}{3\\left(\\frac{2z^3+1}{3z^2}\\right)^2}', cut: 180 }, on: true }];
+const ROOTS = [[0, 0], [-Math.cbrt(0.5), 0], [Math.cbrt(0.5) / 2, Math.sqrt(3) * Math.cbrt(0.5) / 2], [Math.cbrt(0.5) / 2, -Math.sqrt(3) * Math.cbrt(0.5) / 2]];
+const TWIN = [{ type: 'custom', params: { expr: '\\frac{1}{(z+1.1)(z-1.1)}' }, on: true }], TWIN_POLES = [[-1.1, 0], [1.1, 0]], TWIN_TOL = 1e-4;
+const landed = async (tag, steps) => {
+  await page(tag, steps);
+  await park(1, 0, 1);
+  const r = info['distinct ' + tag] = { end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok };
+  await ev(rAF2);
+  r.found = (await evJson('JSON.stringify(__cmwLandPoles())')).found.poles;
+  r.pool = (await evJson('JSON.stringify(__cmwLandPoleState())')).pool;
+  r.drawn = (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).map((p) => [p[0], p[1]]);
+  return r;
+};
+const apart = (list, tol) => list.every((p, i) => list.every((q, j) => i >= j || Math.hypot(p[0] - q[0], p[1] - q[1]) > tol * (1 + Math.hypot(p[0], p[1]))));
+const nw = await landed('newton', NEWTON), n2 = await landed('newton2', NEWTON2);
+ok('distinct: Newton z^3 - 1 (the example): the double pole at 0 and the simple one at -0.794 are found, once each (no two finds within 1e-3)', nw.end && [ROOTS[0], ROOTS[1]].every((p) => nw.pool.some((q) => near(q, p))) && apart(nw.pool, 1e-3), nw);
+ok('distinct: and the four patches drawn are about four poles, none two within 1e-3', apart(nw.drawn.slice(0, SV_PATCHES), 1e-3), nw);
+ok('distinct: N(N(z)): the double poles at 0 and -0.794 are found', n2.end && [ROOTS[0], ROOTS[1]].every((p) => n2.pool.some((q) => near(q, p))), n2);
+ok('distinct: and the patches drawn are about them once each: the pole at 0 and the one at -0.794 have one, no two are within 1e-3', [ROOTS[0], ROOTS[1]].every((p) => n2.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(n2.drawn.slice(0, SV_PATCHES), 1e-3), n2);
+const tw = await landed('twin', TWIN);
+ok('distinct: two poles 2 cells apart stay two: both found, kept, and a patch about each', tw.end && TWIN_POLES.every((p) => tw.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + Math.abs(p[0]))) && tw.drawn.slice(0, SV_PATCHES).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + Math.abs(p[0])))) && apart(tw.pool, 1e-3), tw);
+const TWIN_NEAR = [{ type: 'custom', params: { expr: '\\frac{1}{(z-1)(z-1.05)}' }, on: true }], NEAR_POLES = [[1, 0], [1.05, 0]];
+const tn = await landed('twin near', TWIN_NEAR);
+ok('distinct: two poles 0.05 apart stay two as well: both found, one for each', tn.end && NEAR_POLES.every((p) => tn.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + p[0]))) && apart(tn.pool, 1e-3), tn);
 return { pass: fails.length === 0, fails, info };
