@@ -22,9 +22,10 @@
 // 0.38 from w = 1, off the real axis, are rough), and the band's floor at BAND_WIDE moves it as little; its map cos(z³)
 // keeps a sixth turn (GLR.carryResolveOrd() 6). Left of Re w = LEFT_X (past the arc of triangles, #2286), once they
 // cover it, at most LEFT_ROUGH_MAX of its points are rough: sheets of equal angle about the centre and unequal radius
-// are not the rotation's partners. Behind the arc's tip (TIP, about w = -1, cos's critical value) at most
-// EXACT_WRONG_MAX of the points show the second sheet in the inverse pass's order rather than the front one (plane z's
-// colours at the two, where they differ by over TIP_APART: the nearer is the one shown). Once the render-ahead probe has
+// are not the rotation's partners. Behind the arc's tip (TIP, about w = -1, cos's critical value), once the whole plane's
+// deeper mesh has published (02-sm-deep.js) and no SphereMesh job is left, at least TIP_FRONT_MIN of the points show the
+// inverse pass's front sheet: of a point's preimages in the key's window put front to back by Inverse.order, the one whose
+// colour on plane z is nearest the pixel's (the frontmost on a tie) is the first (#3497). Once the render-ahead probe has
 // drawn its frames off-screen, __cmwSteps().carryPre still counts the screen frame's pre-mapped draws (#2298).
 // The source points' target's fallbacks: RG16F (GLR.carryProbes({ kpos: 'half' })) tests the same orbit, as smooth;
 // none ('none') ties by the band alone (GLR.carryResolveOrd() 0) and still draws.
@@ -45,12 +46,13 @@ const BAND_WIDE = 256, BAND_DIFF_MAX = 0.01;   // the band's floor raised to, an
 const PIX_TOL = 24;                // a pixel changes over this in some channel (0..255)
 const DISC_ROUGH_MAX = 0.05;       // the share of the points inside the disc about w = 1 that may be rough
 const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the box behind the arc's tip (w near -1), short of the arc (#2286)
-const EXACT_WRONG_MAX = 0.02;      // the share of the box's points that may show the second sheet rather than the front one
-const TIP_APART = 40;              // the two sheets' colours on plane z differ by over this in some channel for a point to count
+const TIP_FRONT_MIN = 0.98;        // the share of the box's points that show the front sheet
 const PRE_WAIT = 30000;            // ms for the pre-mapped meshes to take over at rest
 // both pre-mapped meshes published, the pane's (__svAll) and its outer ring (__svRing): until the ring lands the pane's left
 // shows the first mesh's own coarse triangles, not the picture the rows grade
 const BOTH_PRE = `(() => { const s = __cmwSphere().entries.map((e) => e.slot); return s.some((x) => x.startsWith('__svAll|')) && s.some((x) => x.startsWith('__svRing|')); })()`;
+// both published, the whole plane's the deeper mesh, and no SphereMesh job left (none running, wanted or due)
+const MESHED = `(() => { const q = __cmwSphere(); return ${BOTH_PRE} && q.entries.some((e) => e.slot.startsWith('__svAll|') && e.deep) && !q.running && !q.kick && q.jobs.length === 0 && q.want.length === 0; })()`;
 const LEFT_X = -3.4;               // the pane read left of this Re w (left of the arc of triangles at rest, #2286)
 const LEFT_ROUGH_MAX = 0.05;       // the share of those points that may be rough (the region meshes' frame there reads 0)
 await view(1200, 800, false, false);
@@ -163,36 +165,42 @@ const tipCand = (win) => (w) => {
   const A = cacos(w), R = Math.max(...[[win.x0, win.y0], [win.x0, win.y1], [win.x1, win.y0], [win.x1, win.y1]].map((p) => Math.hypot(p[0], p[1]))), K = Math.ceil(R ** 3 / (2 * Math.PI)) + 1, out = [];
   for (let k = -K; k <= K; k++) for (const s of [1, -1]) {
     const a = [s * A[0] + 2 * Math.PI * k, s * A[1]], r = Math.cbrt(Math.hypot(a[0], a[1])), th = Math.atan2(a[1], a[0]) / 3;
-    for (let j = 0; j < 3; j++) { const z = [r * Math.cos(th + 2 * Math.PI * j / 3), r * Math.sin(th + 2 * Math.PI * j / 3)]; if (z[0] >= win.x0 && z[0] <= win.x1 && z[1] >= win.y0 && z[1] <= win.y1) out.push({ z, out: false }); }
+    for (let j = 0; j < 3; j++) { const z = [r * Math.cos(th + 2 * Math.PI * j / 3), r * Math.sin(th + 2 * Math.PI * j / 3)]; if (z[0] >= win.x0 && z[0] <= win.x1 && z[1] >= win.y0 && z[1] <= win.y1) out.push(z); }
   }
   return out;
 };
 let back = { ok: false };   // (the pre-mapped meshes drawn again on plane 2, after the arc tip's rows)
 {
-  // (each point's two first sheets in the inverse pass's order, Inverse.order under __cmwSvKey(2); plane z's colours at both,
-  // and the frame's pixel nearer the second's where the two differ by over TIP_APART)
+  // (each point's preimages front to back by Inverse.order under __cmwSvKey(2), plane z's colours at all of them, and the
+  // rank of the one nearest the frame's pixel)
+  const meshed = await settled({ max: PRE_WAIT * 4, until: `${MESHED} && ${DRAWN}` });
   const win = (await ev('__cmwSvKey(2)')).win, cand = tipCand(win), pts = [];
   for (let i = 0; i < TIP.nx; i++) for (let j = 0; j < TIP.ny; j++) pts.push([TIP.x0 + (i + 0.5) / TIP.nx * (TIP.x1 - TIP.x0), TIP.y0 + (j + 0.5) / TIP.ny * (TIP.y1 - TIP.y0)]);
-  const lists = pts.map((w) => cand(w).map((c) => c.z));
-  const two = await ev(`(() => { const k = __cmwSvKey(2), prep = { win: k.win, R: k.R, rs: k.rs, sing: k.sing.map((p) => CX.C(p[0], p[1])), per: k.per && CX.C(k.per[0], k.per[1]) };
-    return ${JSON.stringify(lists)}.map((L) => { const o = Inverse.order(L.map((p, i) => ({ z: CX.C(p[0], p[1]), D: Inverse.sheetKey(prep, CX.C(p[0], p[1]), null), lam: null, i }))); return o.length > 1 ? [o[0].i, o[1].i] : null; }); })()`);
+  const lists = pts.map((w) => cand(w));
+  const ord = await ev(`(() => { const k = __cmwSvKey(2), prep = { win: k.win, R: k.R, rs: k.rs, sing: k.sing.map((p) => CX.C(p[0], p[1])), per: k.per && CX.C(k.per[0], k.per[1]) };
+    return ${JSON.stringify(lists)}.map((L) => Inverse.order(L.map((p, i) => ({ z: CX.C(p[0], p[1]), D: Inverse.sheetKey(prep, CX.C(p[0], p[1]), null), lam: null, i }))).map((o) => o.i)); })()`);
   const got = (await lpx(pts)).px;
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
   await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 0 && __cmwSvFixed() && ${DRAWN}` });
-  const idx = pts.map((w, k) => two[k]).map((t, k) => t && [lists[k][t[0]], lists[k][t[1]]]);
-  const ref = (await lpx(idx.flatMap((t) => (t ? t : [[0, 0], [0, 0]])))).px;
+  const ref = (await lpx(lists.flat())).px;
+  const at = []; let o = 0;
+  for (const L of lists) { at.push(o); o += L.length; }
   const c4 = (p) => p && p[4], dist = (a, b) => Math.max(...[0, 1, 2].map((c) => Math.abs(a[c] - b[c])));
-  let n = 0, wrong = 0; const ex = [];
+  let n = 0, front = 0; const ex = [];
   pts.forEach((w, k) => {
-    const g = c4(got[k]), f = c4(ref[2 * k]), q = c4(ref[2 * k + 1]);
-    if (!idx[k] || !g || !f || !q || dist(f, q) <= TIP_APART) return;
+    const g = c4(got[k]);
+    if (!g || !ord[k] || !ord[k].length) return;
+    let best = -1, bd = Infinity;
+    ord[k].forEach((i, r) => { const c = c4(ref[at[k] + i]); if (c && dist(g, c) < bd) { bd = dist(g, c); best = r; } });
+    if (best < 0) return;
     n++;
-    if (dist(g, q) < dist(g, f)) { wrong++; if (ex.length < 4) ex.push({ w, got: g, front: f, second: q }); }
+    if (best === 0) front++;
+    else if (ex.length < 4) ex.push({ w, rank: best, got: g, front: c4(ref[at[k] + ord[k][0]]) });
   });
-  info.tip = { n, wrong, of: pts.length, pre: preOk.ok, ex };
+  info.tip = { n, front, of: pts.length, pre: preOk.ok, meshed: meshed.ok, ex };
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
   back = await settled({ max: PRE_WAIT * 2, until: `__cmwSteps().stage === 2 && ${BOTH_PRE} && __mtLeftPaper() === 0 && ${DRAWN}` });
-  ok(`plane 2 at rest on the pre-mapped meshes, about the arc's tip (w = -1): at most ${EXACT_WRONG_MAX * 100} % of the points show the second sheet's colour rather than the front one's`, preOk.ok && left.covered && n >= 0.25 * pts.length && wrong <= EXACT_WRONG_MAX * n, info.tip);
+  ok(`plane 2 at rest on the pre-mapped meshes, about the arc's tip (w = -1): at least ${TIP_FRONT_MIN * 100} % of the points show the inverse pass's front sheet (Inverse.order's first)`, preOk.ok && left.covered && meshed.ok && n >= 0.9 * pts.length && front >= TIP_FRONT_MIN * n, info.tip);
 }
 const pre = { ok: preOk.ok, back: back.ok, ord: await ev('GLR.carryResolveOrd()'), disc: await discRough(), wide: await bandShift() };
 info.pre = pre;

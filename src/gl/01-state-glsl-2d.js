@@ -883,10 +883,16 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // |uKBandOwn.y| from its centre, less the disc; the other draw's is the rest. A polar ring's (svPolarOwn): the whole
   // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
+  // the sheet key's pole term s_h(t) of t = log2(rs / |z - p|), the CPU's InvPatterns.keyRamp with its KEY_RAMP_H: 0 for
+  // t <= -h, (t + h)^2 / 4h for |t| < h, t for t >= h; preKeyS's and the inverse pass's (ixSheetKey) alike
+  const KEY_RAMP_H = 0.125;
+  const KEY_RAMP = `const float KEY_RAMP_H = ${KEY_RAMP_H.toFixed(6)};
+float keyRamp(float t) { return t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0.0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4.0 * KEY_RAMP_H); }
+`;
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
 const float KEY_STEPS = 131072.0, KEY_DMAX = 63.0, KEY_SMAX = 545128.0;
-// the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
+${KEY_RAMP}// the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
   float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
   // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT.xy, 0: none; Inverse.sheetKey's)
@@ -895,7 +901,7 @@ float preKeyS(vec2 sa, out float tie) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i].xy;
     if (tt > 0.0) dd -= uKSingT.xy * floor(dot(dd, uKSingT.xy) / tt + 0.5);
-    D += uKSing[i].z * max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
+    D += uKSing[i].z * keyRamp(log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
   vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;

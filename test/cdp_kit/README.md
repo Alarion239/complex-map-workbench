@@ -27,6 +27,7 @@ The in-app Browser pane currently has no WebGL2, so GPU views must be tested her
    max, panes, faces })` waits until two animation frames find the page loaded, neither pane's GPU frame pending or
    compiling, nor the left pane fading a glide's last carried frame into the plane's (unless `panes: false`), no finite animation running and `until` (an expression) true, at most `max` ms
    (8000), and answers `{ ok, ms, busy }`; with `faces: true` it also waits for the page's font faces to land (the layout is flushed first: a face is requested when its text is laid out).
+   A document still loading `LOAD_GRACE_MS` (5 s) after its DOMContentLoaded, with the app's hooks up, is held by a request nothing answers (a CDN that hangs where it would refuse; `holdCdn(true)` and `holdSheet(ms)` hold one): the wait then goes on the page's own state, the answer's `hung` names the unanswered scripts and sheets, the log warns, and the suite's result lists it as `kitHung` (`ci/browser.js` prints it, not gated). A document with no DOMContentLoaded or no hooks stays `loading` to the end of the wait.
    `reloaded(old, readyExpr, { limitMs })` waits for the page a reload brings: a document other than the one that began at `old` (its
    `performance.timeOrigin`, read before the reload was asked for), loaded, with `readyExpr` true (one that throws is not true yet); a call the
    reload cuts off is asked again, any other error is thrown, and after `limitMs` (20 s) it throws naming what is missing.
