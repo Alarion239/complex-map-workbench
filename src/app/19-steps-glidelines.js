@@ -68,7 +68,8 @@
     const P = svPlanes(), budget = BEND_CAP / 2;
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
     const at = (u) => cpuMap(svShapeMap(s, svBetween(j + u, null).map));
-    const cut = { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds, at, view: bend.views[0] };
+    const cut = { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds, at, view: bend.views[0],
+      bounds: ends.map((e) => e / SV_RING_Q) };
     return { Fs, bend: Object.assign(bend, { cut }) };
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
