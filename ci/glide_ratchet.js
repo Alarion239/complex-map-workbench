@@ -65,7 +65,15 @@ const ERROR_CHARS = 2000;
 const IDLE_READ = `(() => {
   const at = (f) => { try { return f(); } catch (e) { return 'unreadable: ' + String(e).slice(0, 60); } };
   const s = at(() => __cmwSteps());
-  return JSON.stringify({ idle: at(() => __cmwSvIdle()), moving: s && s.moving, anim: s && !!s.anim, pendingLinks: at(() => GLR.pendingLinks), ready: s && s.ready, frame: at(() => GLR.frameStatus()), pane: at(() => __cmwPaneStatus('L')) }).slice(0, 1500);
+  return JSON.stringify({
+    idle: at(() => __cmwSvIdle()),
+    moving: s && s.moving,
+    anim: s && !!s.anim,
+    pendingLinks: at(() => GLR.pendingLinks),
+    ready: s && s.ready,
+    frame: at(() => GLR.frameStatus()),
+    pane: at(() => __cmwPaneStatus('L')),
+  }).slice(0, 1500);
 })()`;
 // a steps-view scene's gated metrics besides uni, gp, err, fbs and the passes
 const METRICS = ['frames', 'draws50', 'full', 'draws', 'verts', 'mpx'];
