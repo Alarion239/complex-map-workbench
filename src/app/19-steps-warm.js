@@ -27,7 +27,7 @@
   // 800). The planes Play lands on are part of svReady with their glides (Play's landing on a plane draws it at rest,
   // the step's own ops: other programs than its glide's frames, #3072); the plane before the one shown is not, and while
   // a press waits behind the gate (SV.gate) its job is put off, but for the plane that press lands on (svInvTier's tier 2),
-  // whose job its wait counts (svInvCount's first). Then the job draws the pipeline variants that frame draws in and no earlier frame makes, one at
+  // whose job ready counts (svInvCount's first). Then the job draws the pipeline variants that frame draws in and no earlier frame makes, one at
   // a time (svRestVariants, GLR.warmVariant), and under Inside regions a coloured plane next to the one shown has a job
   // of its own for them (svRestPlotPlanes). Before those, under Inside regions, the regions' mask's
   // program of the planes a press lands on (svMaskJobs), which the landing's frame draws its regions with and the
@@ -435,14 +435,15 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // first: 1 while a job of tier 2 (svInvTier: what the press of M draws first) is queued or its frame still runs on the GPU:
-  // one unit with nothing counted inside it, which the press waits for and the gauge with no M (Play's ready) does not count
+  // first: 1 while a job of tier 1 or 2 (svInvTier: the regions' mask's program, and what a press draws first) is queued or
+  // its frame still runs on the GPU: one unit with nothing counted inside it, in ready (with M or without), never in rest, so
+  // every program and state the press's first frame draws is warm when ready reads true, but the one compile in flight
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    const first = M && [svInvFlushJob, ...svInvJobs].some((j) => !!j && svInvTier(j) === 2) ? 1 : 0;
+    const first = [svInvFlushJob, ...svInvJobs].some((j) => !!j && svInvTier(j) <= 2) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
     return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
