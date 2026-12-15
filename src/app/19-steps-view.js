@@ -611,15 +611,16 @@
   // glide starts at the next start (turn). A warm-up frame (warm: svWarmLand's, never shown) searches under the same cap and
   // keeps nothing, so it does not replace the job of the frame that is shown
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
-  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured. took, first, searches: the ms the last
-  // search took after svPolesIn's, the starts it made, and the searches made (a frame at a key already searched makes none); only the
-  // test hooks read them (__cmwLandPoleState), as they do runs
+  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured.
+  // took, first, searches: the ms the last search took after svPolesIn's, the starts it made, and the searches made (a frame at a key
+  // already searched makes none); only the test hooks read them (__cmwLandPoleState), as they do runs
   const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0, job: null, pool: [], took: 0, first: 0, searches: 0 };
   function svLandPatches(map, src, N, hF, hKey, win = src, warm = false) {
     const F = cpuMap(map);
     if (!F) return [];
     const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 }, box = svLandPoleBox(src, N);
     let poles;
+    // (a key searched before is followed, whatever its search left: a search cut short is the memo's job, in a glide's frame too)
     if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
     else poles = svDrain(svLandPoles(F, src, N, E, SV.landPoleMs, SV.landPoleStarts || Infinity, svGliding() ? svLandPoleMemo.poles : [], svGliding() ? svLandPoleMemo.turn : 0));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;

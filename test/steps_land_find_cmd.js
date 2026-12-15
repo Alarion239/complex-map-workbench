@@ -12,9 +12,10 @@
 //   -6 - 3i and 5 - 5i;
 // - a pole that comes in as the glide moves: 1 / z glided from plane 0, the carry's map has its pole at -i cot(pi x / 2) for the glide's
 //   place x (0 < x < 1), which comes up from below the carried box and into it. Frames held mid-glide (held_frames' hold: the
-//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound in force) from x = ENTER_X0 in steps of ENTER_DX: a patch is drawn about the pole
-//   within ENTER_FRAMES frames of its coming within a patch's reach of the box (the grown box of __cmwLandPoles' cells), and on the
-//   first frame of it, when it is still outside the box itself (without svPolesAll's box the patch waits for the pole to be in it).
+//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound in force) from x = ENTER_X0 in
+//   steps of ENTER_DX: a patch is drawn about the pole within ENTER_FRAMES frames of its coming within a patch's reach of the box (the
+//   grown box of __cmwLandPoles' cells), and on the first frame of it, when it is still outside the box itself (without svPolesAll's box
+//   the patch waits for the pole to be in it).
 // Rows, each of the first three scenes: every one of its poles in the box src is found, within 0.01 (1 + |p|); what the box alone finds is found as
 // well (no pole is lost); every pole found is a pole of the scene (none is made up: within 0.01 (1 + |p|) of one of them);
 // and the search takes at most MS_MAX ms (measured 0.8, 2.3 and 7.1 ms on the first three scenes, llvmpipe; it runs on each
@@ -118,7 +119,8 @@ await ev('window.__svScrubUp(), 1');
 // idle. __cmwLandDrop runs the searches and the slices in one task, so the idle job cannot run between them. On seven (the pole [0, -6] is
 // the 4th nearest the centre and is missed by the old search and by the first starts), the poles the slices end with are the whole
 // search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
-// (one frame at 60 Hz, 16.7 ms; measured 2.2 ms on this map, cut after 9 starts, and 7.4 and 15.3 ms on a sum of 2000 terms, llvmpipe)
+// (one frame at 60 Hz, 16.7 ms. Measured with a timer around the landing's svLandPoles search, E.took, on llvmpipe 1.4.318, one run each:
+// 2.2 ms on this map, cut after 9 starts; 7.4 ms and 15.3 ms (the landing and the warm-up frame) on a sum of 2000 terms)
 // and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
 // idle job
 const SV_PATCHES = 4, REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
@@ -242,8 +244,25 @@ ok('distinct: two poles 2 cells apart stay two: both found, kept, and a patch ab
 const TWIN_NEAR = [{ type: 'custom', params: { expr: '\\frac{1}{(z-1)(z-1.05)}' }, on: true }], NEAR_POLES = [[1, 0], [1.05, 0]];
 const tn = await landed('twin near', TWIN_NEAR);
 ok('distinct: two poles 0.05 apart stay two as well: both found, one for each', tn.end && NEAR_POLES.every((p) => tn.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + p[0]))) && apart(tn.pool, 1e-3), tn);
+// the following of the last frame's poles in a glide (svLandPoles' prev) adds no copy of a pole the search has: the last frame's find of the double
+// pole, 3.3e-5 off it, is followed to the stop region of the 0 that svPolesIn found, and is that pole (svPoleOne), not one more
+const COPY = [3.3e-5, 0], GLIDE_XS = [0.2, 0.4, 0.6, 0.8];
 const ex = await example();
-ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
 const centre = [(ex.src.x0 + ex.src.x1) / 2, (ex.src.y0 + ex.src.y1) / 2], want = nearest(ex.pool, centre);
+const fol = await evJson(`JSON.stringify(__cmwLandPoles(1e9, 0, 0, ${JSON.stringify([COPY, ...want])}))`);
+const added = fol.found.poles.filter((p) => !fol.before.poles.some((q) => q[0] === p[0] && q[1] === p[1]));
+ok('distinct: the following of the last frame\'s poles (one a find of the double pole 3.3e-5 off it) adds no copy of a pole the search has, nor two of one another', added.every((p) => fol.before.poles.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-3 * (1 + Math.hypot(q[0], q[1])))) && apart(added, 1e-3), { added, before: fol.before.poles });
+// the frames of a glide into plane 1 (held frames, svLandPoles following the last frame's poles on each): the patches of each are about
+// distinct poles, the double pole once (a guard: the selection merges copies, so the following's own copy shows in the row above)
+await park(0, 0, 1);
+const frames24 = [];
+for (const x of GLIDE_XS) {
+  await hold(x);
+  frames24.push({ x, drawn: (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).slice(0, SV_PATCHES).map((p) => [p[0], p[1]]) });
+}
+info['distinct glide'] = frames24;
+ok('distinct: on each frame of a glide into plane 1 of example 24 the patches are about distinct poles, none two within 1e-3', frames24.every((f) => f.drawn.length > 0 && apart(f.drawn, 1e-3)), frames24);
+ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
+
 ok('distinct: and its four patches are about the four poles nearest the centre, one each (a find within 1e-3 of another is its copy)', want.length === SV_PATCHES && want.every((p) => ex.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(ex.drawn.slice(0, SV_PATCHES), 1e-3), Object.assign({ want }, ex));
 return { pass: fails.length === 0, fails, info };

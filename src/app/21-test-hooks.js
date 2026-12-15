@@ -582,15 +582,16 @@
   // the last Landscape carry's pole search run again, once as svLandPatches runs it at rest (found) and once over the carried box alone (before:
   // svPolesIn, the poles of the search before svPolesAll), { src, cells, before: { poles: [[re, im]], ms }, found: { poles, ms, whole, next } }; null
   // with no carry. As a glide's frame runs it: ms, most (the extra search's time and starts, at most) and from (the start it takes up from, the
-  // last call's next) given; whole says it was not cut short
-  window.__cmwLandPoles = (ms, most, from) => {
+  // last call's next) given, and prev (the last frame's poles, [[re, im]]) followed first; whole says it was not cut short
+  window.__cmwLandPoles = (ms, most, from, prev) => {
     const c = render3D.carried, F = c && c.map ? cpuMap(c.map) : null;
     if (!F || !c.src) return null;
     const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0 }; };
-    return { src: Object.assign({}, c.src), cells: c.cells, all: (LAND_POLE_GRID - 1) ** 2, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, [], from || 0)) };
+    return { src: Object.assign({}, c.src), cells: c.cells, all: (LAND_POLE_GRID - 1) ** 2, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, (prev || []).map((p) => C(p[0], p[1])), from || 0)) };
   };
   // the pole search as svLandPatches keeps it: whole (the search ran to its end), pending (idle slices are searching on), took (the ms the
-  // last search took in a frame, after svPolesIn's), first (the starts it made), searches (the searches made: a frame at a key already searched makes none), pool (the poles found so far, [[re, im]])
+  // last search took in a frame, after svPolesIn's), first (the starts it made), searches (the searches made: a frame at a key already
+  // searched makes none), pool (the poles found so far, [[re, im]])
   const landState = () => ({ whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, searches: svLandPoleMemo.searches, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
   window.__cmwLandPoleState = landState;
   // A landing frame's search of the last carry's map over its box moved by dx (capped at most starts, or at SV.landPoleMs with no most), the idle slices run
@@ -1425,7 +1426,8 @@
   // GLR.CostGuard's state, log: the readings kept (svHalf.log) or null }
   // (svPlotsUse);
   // landBranches: 0 draws the carried Landscape without its patches about the map's branch points (SV.landBranches,
-  // svLandPatches); landPoleMs, landPoleStarts: the ms and the starts svLandPoles' extra search takes at most in a glide's frame (SV.landPoleMs, SV.landPoleStarts); ahead: { ms, waitMs, cap, cost }, the render-ahead frames' cost at most which a motion plays live, their
+  // svLandPatches); landPoleMs, landPoleStarts: the ms and the starts svLandPoles' extra search takes at most in a glide's frame
+  // (SV.landPoleMs, SV.landPoleStarts); ahead: { ms, waitMs, cap, cost }, the render-ahead frames' cost at most which a motion plays live, their
   // longest wait and their memory budget in bytes, each null for the app's own, and the chain's frame cost, set once); glide: the last glide frame's record
   // (svGlideRec), ahead: the render-ahead frames' state (svAheadHook), aheadCost: the chain's frame cost (its probe's, raised by a fill)
   // (svAheadCostNow), aheadProbe: how its last probe went (svAheadProbeLog), aheadPlan: svAheadPlan's decision for the chain's glides at each speed with its inputs (svAheadPlanHook), the four read only when asked (getters: the
