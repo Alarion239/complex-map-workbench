@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { ROOT, PY, serve, summary, run, esc } = require('./lib');
-const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, PAGES, ALWAYS } = require('./browser_suites');
+const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS } = require('./browser_suites');
 const { suitesOf } = require('./browser_shards');
 const { VIEWS } = require('./suite_views');
 const runLock = require('./run_lock');
@@ -212,7 +212,7 @@ async function main() {
   const srv = await serve(dist, Number(opt('--port', 0)));
   const port = srv.server.address().port;
   console.log(`dist/ at ${srv.base}; ${runs.length} run(s)${shard ? ` of shard ${shard}` : ''}`);
-  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [];
+  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [], hungLoads = [];
   let failed = 0, n = 0;
   const t00 = Date.now();
   try {
@@ -242,6 +242,9 @@ async function main() {
       for (const f of sw) soft.push({ name, f, why: matches(SOFTWARE[file], f).why });
       for (const f of k) known.push({ name, f, why: matches(KNOWN[file], f).why });
       const nc = noCheckOf(res.out);
+      // (a wait that went on the page's own state with its document still loading: H.settled's hung, the command file's kitHung)
+      const hungOf = res.out && Array.isArray(res.out.kitHung) ? res.out.kitHung.map(String) : [];
+      for (const h of hungOf) hungLoads.push({ name, h, expected: !!HUNG_EXPECTED[file] });
       for (const row of nc) noCheck.push({ name, row });
       const ok = !hard.length;
       if (!ok) failed++;
@@ -260,12 +263,14 @@ async function main() {
       for (const f of sw) console.log(`  software renderer (not gated here) ${f.name}: ${short(f.detail, 600)}`);
       for (const f of k) console.log(`  known ${f.name}: ${short(f.detail, 600)}`);
       for (const row of nc) console.log(`  no check (the runner was late for it, not a failure) ${row}`);
+      for (const h of hungOf) console.log(`  document still loading (${HUNG_EXPECTED[file] ? 'expected' : 'NOT expected'}; not gated): ${h}`);
       if (!ok && res.log) console.log('-- daemon log --\n' + res.log.slice(-4000));
       if (!ok && res.out && res.out.logs) console.log('-- page console --\n' + short(res.out.logs, 4000));
       if (gh) console.log('::endgroup::');
       if (!ok && gh) console.log(`::error title=${name} failed::${esc(short(hard[0].name + (hard[0].detail !== undefined ? ': ' + short(hard[0].detail, 200) : ''), 300))}`);
       if (t.length && gh) console.log(`::warning title=${name}: timing (not gated)::${esc(short(t.map((f) => f.name).join('; '), 300))}`);
       if (nc.length && gh) console.log(`::warning title=${name}: rows made no check::${esc(short(nc.join('; '), 300))}`);
+      if (hungOf.length && !HUNG_EXPECTED[file] && gh) console.log(`::warning title=${name}: the document was still loading during a wait::${esc(short(hungOf.join('; '), 300))}`);
       const res1 = res.out && typeof res.out.pass === 'number' && typeof res.out.of === 'number' ? `${res.out.pass}/${res.out.of}` : ok ? 'pass' : '';
       rows.push(`| ${ok ? (t.length || sw.length || k.length || nc.length ? '✅⚠️' : '✅') : '❌'} | \`${name}\` | ${secs(res.ms)} | ${esc(short([res1, ...hard.slice(0, 3).map((f) => f.name)].filter(Boolean).join('; '), 240))} | ${t.length || ''} | ${sw.length || ''} | ${k.length || ''} |`);
     }
@@ -284,6 +289,12 @@ async function main() {
   const ex = all.filter((f) => EXCLUDED[f]);
   if (notes.length) md.push(...notes, '');
   md.push(`<details><summary>Not run here (${ex.length} files: ci/browser_suites.js EXCLUDED)</summary>`, '', ...ex.map((f) => `- \`${f}\`: ${esc(EXCLUDED[f])}`), '', '</details>', '');
+  // (a wait that went on the page's own state with its document still loading: the suites that hold a request on purpose, HUNG_EXPECTED, in one
+  // collapsed line; every other under its own heading)
+  const hungSay = (l) => l.map((x) => `- \`${x.name}\`: ${esc(short(x.h, 300))}`);
+  const hungOther = hungLoads.filter((x) => !x.expected), hungExp = hungLoads.filter((x) => x.expected);
+  if (hungOther.length) md.push(`**Suites whose run waited with the document still loading and are not in ci/browser_suites.js HUNG_EXPECTED (${hungOther.length}; not gated: the wait went on the page's own state):**`, '', ...hungSay(hungOther), '');
+  if (hungExp.length) md.push(`<details><summary>${hungExp.length} expected waits with the document still loading (${[...new Set(hungExp.map((x) => x.name))].map((n) => `\`${n}\``).join(', ')}: HUNG_EXPECTED)</summary>`, '', ...hungSay(hungExp), '', '</details>', '');
   summary(md.join('\n'));
   return failed ? 1 : 0;
 }

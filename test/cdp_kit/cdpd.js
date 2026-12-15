@@ -75,6 +75,8 @@ const { track } = require(path.join(DIR, 'added_scripts.js'));
 function vendorAnswer(p, sid) {
   // (H.holdSheet: the Google Fonts stylesheet request, vendored or not, goes on after HOLD.ms)
   if (HOLD.ms && /^https:\/\/fonts\.googleapis\.com\//.test(p.request.url)) { setTimeout(() => answerNow(p, sid), HOLD.ms); return; }
+  // (H.holdCdn: a request to the jsdelivr CDN, MathJax's host, waits unanswered until it is let go)
+  if (HOLD.cdn && /^https:\/\/cdn\.jsdelivr\.net\//.test(p.request.url)) { HOLD.paused.push([p, sid]); return; }
   answerNow(p, sid);
 }
 function answerNow(p, sid) {
@@ -87,7 +89,7 @@ function answerNow(p, sid) {
 }
 // H.holdSheet(ms): the Google Fonts stylesheet request waits ms before it goes on (0 stops holding), for a page whose
 // faces arrive after first paint
-const HOLD = { ms: 0 };
+const HOLD = { ms: 0, cdn: false, paused: [] };
 let S = null;
 const H = {};
 H.holdSheet = async (ms) => {
@@ -96,6 +98,15 @@ H.holdSheet = async (ms) => {
   await send('Fetch.enable', { patterns: patterns.map((urlPattern) => ({ urlPattern })) }, S);
   // (a sheet from the browser's cache never reaches the hold)
   await send('Network.enable', {}, S); await send('Network.setCacheDisabled', { cacheDisabled: ms > 0 }, S);
+};
+// H.holdCdn(on): the requests to cdn.jsdelivr.net (MathJax) are paused, never answered, as on a network that hangs where it would
+// refuse; off lets the paused ones go on (a page navigated away from has dropped its own)
+H.holdCdn = async (on) => {
+  HOLD.cdn = !!on;
+  const patterns = (VENDOR ? VENDOR.PATTERNS : []).concat(['https://fonts.googleapis.com/*', 'https://cdn.jsdelivr.net/*']);
+  await send('Fetch.enable', { patterns: patterns.map((urlPattern) => ({ urlPattern })) }, S);
+  await send('Network.enable', {}, S); await send('Network.setCacheDisabled', { cacheDisabled: !!on }, S);
+  if (!on) for (const [p, sid] of HOLD.paused.splice(0)) answerNow(p, sid);
 };
 H.send = (m, p) => send(m, p, S);
 // H.forgetCause(): the last navigation or crash is no longer what a failing call is explained by (for a check of the
@@ -228,7 +239,9 @@ H.nav = async (url) => {
   return Object.assign(started, { loaded });
 };
 // [#504] H.settled(o): wait until the page is quiet, instead of a fixed sleep: after o.floor ms (default 0), until two
-// animation frames find the document loaded, neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
+// animation frames find the document loaded (a document still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app's hooks up,
+// is held by a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
+// answer's hung says what is unanswered), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
 // last carried frame into the plane's (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
@@ -238,31 +251,57 @@ H.nav = async (url) => {
 // o.until (polled without animation frames, so on a hidden page too): the wait for one condition to come true. o.poll:
 // the ms between two looks (default 50), finer for a wait read as a time. o.faces: also until the page's font faces have landed
 // (the layout is flushed first, since a face is requested when its text is first laid out, and document.fonts says it is loaded).
+// (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
+// such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
+const LOAD_GRACE_MS = 5000;
+H.LOAD_GRACE_MS = LOAD_GRACE_MS;   // (for a suite that holds a request back past it)
+const HUNG = new Map();   // (what the settled calls of the running command file went on with the document still loading: its kitHung)
 const FACES_LANDED = `(document.body.offsetHeight, document.fonts.status === 'loaded')`;
 H.settled = async (o = {}) => {
   if (o.floor) await sleep(o.floor);
   const conds = [o.until, o.faces ? FACES_LANDED : null].filter(Boolean);
   const max = o.max || 8000, until = conds.length ? `() => (${conds.map((c) => `(${c})`).join(' && ')})` : 'null', poll = o.poll || 50;
-  const r = await H.ev(`await (async (until, max, panes, only) => {
+  const r = await H.ev(`await (async (until, max, panes, only, grace) => {
     const t0 = performance.now(), frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up: what it waits on (the scripts and sheets with no resource entry
+    // yet; Resource Timing keeps 250 entries, so on a page past that an answered request can be named here: the message's text only, not the wait's decision)
+    const hungLoad = () => {
+      const n = performance.getEntriesByType('navigation')[0];
+      if (!n || !(n.domContentLoadedEventEnd > 0) || typeof window.__cmwPaneStatus !== 'function') return null;
+      const since = Math.round(performance.now() - n.domContentLoadedEventEnd);
+      if (since <= grace) return null;
+      const answered = new Set(performance.getEntriesByType('resource').map((e) => e.name));
+      const open = [...document.querySelectorAll('script[src], link[rel=stylesheet][href]')].map((e) => e.src || e.href).filter((u) => !answered.has(u)).map((u) => (u.length > 90 ? u.slice(0, 90) + '…' : u));
+      return { state: document.readyState, since, open };
+    };
+    let hung = null;
     for (;;) {
       if (!only) await frames();
       const busy = [];
       if (!only) {
-      if (document.readyState !== 'complete') busy.push('loading');
+      hung = null;
+      if (document.readyState !== 'complete') { hung = hungLoad(); if (!hung) busy.push('loading'); }
       if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining || st.fading)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : st.fading ? ' fading' : ' pending')); }
       const an = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
       if (an.length) busy.push(an.length + ' animation(s)');
       }
       if (until) { let u; try { u = until(); } catch (e) { u = false; } if (!u) busy.push('until'); }
       const ms = Math.round(performance.now() - t0);
-      if (!busy.length) return { ok: true, ms, busy };
-      if (ms > max) return { ok: false, ms, busy };
+      if (!busy.length) return { ok: true, ms, busy, hung };
+      if (ms > max) return { ok: false, ms, busy, hung };
       await new Promise((r) => setTimeout(r, ${poll}));
     }
-  })(${until}, ${max}, ${o.panes !== false}, ${!!o.only})`, max + 5000);
+  })(${until}, ${max}, ${o.panes !== false}, ${!!o.only}, ${LOAD_GRACE_MS})`, max + 5000);
   if (!r || r.__exc || !r.ok) LOG.push({ t: 'warn', m: `H.settled: ${o.only ? 'condition not met' : 'not quiet'} after ${max} ms (${JSON.stringify(r)})` });
   const ans = r && r.busy ? Object.assign(r, { at: r.ok ? r.ms : -1 }) : { ok: false, ms: max, busy: [(r && r.__exc) || 'no answer'], at: -1 };
+  if (!ans.hung) delete ans.hung;
+  else {
+    // (the document is still loading: the answer says what hangs, the log says so, and the command file's result lists it, kitHung)
+    const what = `the document is still ${ans.hung.state} ${ans.hung.since} ms after DOMContentLoaded; unanswered: ${ans.hung.open.join(', ') || '(none listed)'}`;
+    ans.hung = what;
+    HUNG.set(ans.hung.replace(/ \d+ ms after/, ' after'), true);
+    LOG.push({ t: 'warn', m: `H.settled: ${what}; settled on the page's own state` });
+  }
   return ans.ok ? ans : faultAnswer(ans, ['ok', 'at'], `H.settled ${conds.length ? JSON.stringify(conds.join(' && ').slice(0, 160)) : '(quiet)'} did not come within ${max} ms: ${JSON.stringify(ans.busy)}`);
 };
 // H.reloaded(old, readyExpr, { limitMs }): waits for the page a reload brings: a document other than the one that began at
@@ -454,7 +493,7 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
       done.add(f);
       const body = fs.readFileSync(path.join(Q, f), 'utf8');
       let out;
-      FAULTS.length = 0; FAULT.gone = 0;
+      FAULTS.length = 0; FAULT.gone = 0; HUNG.clear();
       // (the scripts this file adds to its pages are removed when it ends: added_scripts.js; HF is H with that send, the same names)
       const added = track(H.send), HF = Object.assign({}, H, { send: added.send });
       try {
@@ -480,6 +519,7 @@ H.exampleNames = () => require(path.join(DIR, '..', '..', 'ci', 'steps_scenes.js
         out = await fn(...Object.values(HW));
         if (prof) fs.appendFileSync(process.env.CMW_PROF_FILE, JSON.stringify({ file: f, wall: Date.now() - t0, prof }) + '\n');
       } catch (e) { out = { __daemonError: String(e && e.stack || e) }; }
+      if (HUNG.size && out && typeof out === 'object' && !Array.isArray(out)) out.kitHung = [...HUNG.keys()];
       await added.end();
       const unread = FAULTS.filter((x) => !x.handled).map((x) => x.what);
       if (unread.length && out && typeof out === 'object' && !Array.isArray(out)) out.kitFaults = unread;
