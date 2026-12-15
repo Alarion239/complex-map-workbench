@@ -830,7 +830,7 @@ const RegionLines = (host) => {
         };
         // (the u either side of each of bd.cut.bounds, where a step of the glide begins: an interval ends just before
         // one; their maps scanned for seeds only, when an interval needs them)
-        const bounds = bd.cut.bounds || [], ends = [], swept = new Set(), edgeSeeds = new Map();
+        const bounds = bd.cut.bounds || [], ends = [], swept = new Set();
         for (const b of bounds) ends.push({ u: b - 1e-6, edge: true }, { u: b, edge: true });
         const nodes0 = chains.reduce((t, ch) => t + ch.nodes.length, 0);
         // (the segments of nodes in [lo, hi) each cut in bd.cut.sub pieces along the curve, no more than half the curve's
