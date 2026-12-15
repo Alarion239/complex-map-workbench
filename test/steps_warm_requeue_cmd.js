@@ -49,7 +49,18 @@ await ev(`(() => {
 await settled({ max: WARM_MAX_MS, until: '!window.__rq.armed && window.__rq.n1 != null' });
 await settled({ max: WARM_MAX_MS, until: '__cmwSteps().invWarm' });
 info.queue = await ev('({ n0: __rq.L0.length, n1: __rq.n1, kept: __rq.kept, added: __rq.added, invWarm: __cmwSteps().invWarm, at: __rq.at })');
-info.queue.call = await ev(`fetch(location.href).then((r) => r.text()).then((t) => { const [l, c] = __rq.at; const s = (t.split('\\n')[l - 1] || '').slice(c - 1); return s.slice(0, 40); })`);
+// (the page's source at the caught call's place, read from dist/test.html on disk: the bytes the test server hands the page (ci/lib.js
+// serve), found where the other suites find dist/, so nothing of the 5.9 MB page is fetched. It must be the document this suite
+// loaded: its byte length is the page's own (navigation timing's decodedBodySize); a file that cannot be read, or another one, fails
+// the row under its own message)
+const pageBytes = await ev("performance.getEntriesByType('navigation')[0].decodedBodySize");
+let disk = null, diskWhy = null;
+try { disk = fs.readFileSync(path.join(DIR, '..', '..', 'dist', 'test.html')); } catch (e) { diskWhy = `dist/test.html cannot be read: ${String(e.message).slice(0, 100)}`; }
+if (disk && disk.length !== pageBytes) diskWhy = `dist/test.html is not the page this suite loaded (disk ${disk.length} bytes, page ${pageBytes})`;
+const [callLine, callCol] = info.queue.at || [];
+info.queue.call = diskWhy ? null : (disk.toString('utf8').split('\n')[callLine - 1] || '').slice(callCol - 1).slice(0, 40);
+info.queue.disk = diskWhy;
+ok('control: the source at the caught call\'s place is read from dist/test.html, the page this suite loaded', !diskWhy, diskWhy);
 ok("control: the call caught is the glide frame job's last look (the source at its caller's place: inverseWarmup(f.sts);)", /^inverseWarmup\(f\.sts\);/.test(info.queue.call || ''), info.queue);
 ok('control: the jobs queued again hold some (n0 > 0)', info.queue.n0 > 0, info.queue);
 ok("the caught job's done() leaves every job of the new queue (kept = n0)", info.queue.kept === info.queue.n0, info.queue);
