@@ -41,9 +41,9 @@ const CAPPED_COST = 3000;
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 // (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
 const ZETA_CUT = 150;
-// (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
-// 1.11 px unwalked)
-const KING_CSS = 1.2;
+// (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
+// that the staged judge's parabola test passed unwalked would stray 1.11 px)
+const KING_CSS = 0.8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
