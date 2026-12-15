@@ -14,19 +14,24 @@ const open = async (view, ns, st) => { await loadView(view, ns, st); await quiet
 // opens the head's ⋯ when the All sheets check is not inline (the pattern button shares the class)
 const OPEN_OPTS = `if (!document.getElementById('sheetsChk')) { const b = document.querySelector('#leftFoot .opts-btn:not(.pat-btn)'); if (b) b.click(); }`;
 // the check as the plane's options show it, opening the head's ⋯ when it is not inline: { lab, checked } or null
-const check = () => ev(`(() => {
-  ${OPEN_OPTS}
-  const c = /** @type {HTMLInputElement} */ (document.getElementById('sheetsChk'));
-  const r = c ? { lab: c.closest('label').textContent.trim(), checked: c.checked, type: c.type } : null;
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const check = async () => {
+  const r = await ev(`(() => {
+    ${OPEN_OPTS}
+    const c = /** @type {HTMLInputElement} */ (document.getElementById('sheetsChk'));
+    return c ? { lab: c.closest('label').textContent.trim(), checked: c.checked, type: c.type } : null;
+  })()`);
+  await escIn();
   return r;
-})()`);
-const tick = () => ev(`(() => {
-  ${OPEN_OPTS}
-  const c = document.getElementById('sheetsChk'); if (c) c.click();
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  return !!c;
-})()`);
+};
+const tick = async () => {
+  const r = await ev(`(() => {
+    ${OPEN_OPTS}
+    const c = document.getElementById('sheetsChk'); if (c) c.click();
+    return !!c;
+  })()`);
+  await escIn();
+  return r;
+};
 const title = () => ev(`document.querySelector('#svHead .sv-title').textContent`);
 const surf = async (s, go = 0) => { await ev(`__cmwSteps({ go: ${go}, now: true, surf: '${s}' }); 1`); await quiet(); };
 // the share of pixels of two PNG data URLs whose channels differ by more than 8 of 255

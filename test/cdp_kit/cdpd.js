@@ -356,6 +356,17 @@ H.key = async (k, mods = 0) => {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: kc, modifiers: mods }, S);
 };
 H.type = async (s) => { await send('Input.insertText', { text: s }, S); };
+// escIn(css): Escape in the page as a key press gives it: a keydown that bubbles and is cancelable, on the element css finds
+// (the focused element for null). An in-page KeyboardEvent is cancelable only when asked, so the preventDefault of the handler
+// that takes the key is lost on it, and a later handler that reads defaultPrevented (a message's Esc, 15-examples-guide.js) acts
+// as no key a person presses would make it (#3664). Answers whether a handler took the key (defaultPrevented), or null where css
+// finds nothing.
+H.escIn = (sel = null) => H.ev(`(() => {
+  const e = ${sel == null ? 'document.activeElement || document.body' : `document.querySelector(${JSON.stringify(sel)})`};
+  if (!e) return null;
+  const k = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true, composed: true });
+  e.dispatchEvent(k);
+  return k.defaultPrevented; })()`);
 H.click = async (x, y, opts = {}) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, S);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers: opts.mods || 0 }, S);

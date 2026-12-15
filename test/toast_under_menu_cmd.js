@@ -36,13 +36,16 @@ const toastUp = () => ev(`!!document.querySelector('#toastHost .toast:not(.toast
 const OPEN = '#popHost > *, #sndPop:not([hidden]), .sv-sheet:not([hidden])';
 const opened = (sel) => settled({ max: 5000, panes: false, until: `!!document.querySelector(${JSON.stringify(sel)})` }).then(waited(`${sel} opens`));
 const shown = () => settled({ max: 5000, panes: false, until: `!!document.querySelector('#toastHost .toast:not(.toast-out)')` }).then(waited('a raised message shows'));
-// (closes what is open, and waits until nothing is: a menu or the palette by Esc, the sound pop-up by its button, the Playback sheet by
-// its scrim)
-const closeAll = () => ev(`(() => {
-  if (document.querySelector('#popHost > *')) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  const s = document.getElementById('sndPop'); if (s && !s.hidden) document.getElementById('soundMore').click();
-  const sc = document.querySelector('.sv-scrim:not([hidden])'); if (sc) sc.click();
-  return 1; })()`).then(() => settled({ max: 5000, panes: false, until: `!document.querySelector(${JSON.stringify(OPEN)})` }).then(waited('what is open closes')));
+// (closes what is open, and waits until nothing is: a menu or the palette by Esc on the focused element, as a key press gives it
+// (escIn, test/cdp_kit README), the sound pop-up by its button, the Playback sheet by its scrim)
+const closeAll = async () => {
+  if (await ev(`!!document.querySelector('#popHost > *')`)) await escIn();
+  await ev(`(() => {
+    const s = document.getElementById('sndPop'); if (s && !s.hidden) document.getElementById('soundMore').click();
+    const sc = document.querySelector('.sv-scrim:not([hidden])'); if (sc) sc.click();
+    return 1; })()`);
+  return settled({ max: 5000, panes: false, until: `!document.querySelector(${JSON.stringify(OPEN)})` }).then(waited('what is open closes'));
+};
 const chip = (k) => `document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-fchip')`;
 const rightClick = (target, at) => `(() => { const e = ${target}, r = e.getBoundingClientRect(), x = ${at ? at.x : 'r.left + r.width / 2'}, y = ${at ? at.y : 'r.top + r.height / 2'};
   (document.elementFromPoint(x, y) || e).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 })); return 1; })()`;
@@ -153,8 +156,9 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     const sz = await meets('.pop.over-modal');
     over(tag, "the export dialog's Size menu", sz, false);
     ok(`${tag}: the Size menu's layer is over the message's`, await ev(`(() => { const m = document.querySelector('.pop.over-modal'); return !!m && +getComputedStyle(m).zIndex > +getComputedStyle(document.getElementById('toastHost')).zIndex; })()`), null);
-    // (Esc where the key goes, the focused item: the menu takes it on itself, and the dialog's own Escape handling lies under it)
-    await ev(`(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+    // (Esc where the key goes, the focused item, as a key press gives it (escIn): the menu takes it on itself, and the dialog's own
+    // Escape handling lies under it)
+    await escIn();
     await settled({ max: 5000, panes: false, until: `!document.querySelector('.pop.over-modal')` }).then(waited(`${tag}: Escape closes the export dialog's Size menu`));
     await ev(`(() => { const x = document.querySelector('.modal-bg .xf-x'); if (x) x.click(); return 1; })()`);
   }
