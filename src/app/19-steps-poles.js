@@ -230,7 +230,7 @@
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (svSingGrows for a test's map F: z -> C or null, at z, past big)
-  /** @type {any} */ (window).__cmwSvGrows = (F, z, big) => svSingGrows(F, z, big);
+  /** @type {any} */ (globalThis).__cmwSvGrows = (F, z, big) => svSingGrows(F, z, big);
   // TEST-HOOK
   // the poles of F in box: the local maxima of |F| on an n x n grid over it, each refined (kept while within lim); with
   // sing, a start Newton's method does not settle on is refined to its singular point: where |F| there is past
