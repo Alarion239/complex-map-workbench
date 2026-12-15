@@ -26,7 +26,7 @@ for (const theme of ['light', 'dark']) {
     shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'land' } });
   if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
   await settled({ max: 30000, panes: false, until: loaded });
-  const w = await settled({ only: true, max: 60000, panes: false, until: "!!__cmwStandIn() && __cmwStandIn().land && __cmwStandIn().end !== null" });
+  const w = await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('land') });
   await settled({ only: true, max: 20000, panes: false, until: '__cmwLandStandIn()' });
   const si = await ev('__cmwStandIn()');
   const held = await K.look();
@@ -48,7 +48,7 @@ for (const theme of ['light', 'dark']) {
   await seed(ns, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], shapes: [], sv: { at: 2, T: 0, scope: 'all', surf: 'land' } });
   if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
   await settled({ max: 30000, panes: false, until: loaded });
-  await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+  await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('carry') });
   await settled({ only: true, max: 20000, panes: false, until: "__cmwLandCarryStand() && GLR.chainProgs().includes('floor')" });
   await settled({ panes: false });
   const pane = () => ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);

@@ -764,7 +764,7 @@
   const SM_APP = /** @type {any} */ (SphereMesh.APP || { maxWork: 250000, maxNodes: 300000, guard: 2 });
   const smWork = () => (SM_APP.workOf ? SM_APP.workOf(SphereMesh.kOf(S.alpha)) : SM_APP.maxWork);
   const SM_GUARD = SM_APP.guard, SM_SLICE = 5, SM_CPU_BYTES = 32 * 1024 * 1024, SM_LIVE_NODES = 1500000, SM_NODES = SM_APP.maxNodes, SM_MS_CAP = 10000;
-  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0 } };
+  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, deep: 0 } };
   const smOn = () => GLR.ok && !!GLR.createPreMesh;
   function smStretched(s) {
     let bb = null;
@@ -985,12 +985,12 @@
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
-    // for once the coarse one is drawn)
-    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
+    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js)
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
-      if (!best && e.ck === ck && smValid(e, v)) best = e;
+      if ((e.ck === ck || (dk && e.ck === dk)) && smValid(e, v) && (!best || e.ck === dk)) best = e;
       if (fk && !fine && e.ck === fk && smValid(e, v)) fine = e;
       if (!old || (e.ck === ck) > (old.ck === ck) || ((e.ck === ck) === (old.ck === ck) && e.t > old.t)) old = e;
     }
@@ -998,19 +998,19 @@
     if (fine || best) {
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
-      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
       if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
-      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
+      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
   }
-  // the finer stand-in mesh wanted for slot, cancelled
+  // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled
   function smDropFine(slot) {
     const w = sm.want.get(slot), j = w && sm.jobs.get(w);
-    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
+    if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -1019,8 +1019,8 @@
     sm.stats.cancelled++;
   }
   // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  // (fine: the finer mesh of a linking stand-in, smFor's fk)
-  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
+  // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -1028,7 +1028,7 @@
     if (prev && prev !== key) { const j = sm.jobs.get(prev); if (j) smCancel(j); }
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
-      const F = cpuMap(m), steps = smSteps(m);
+      const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
@@ -1037,13 +1037,14 @@
         left: smLeft(),
         view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
-        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork(),
+        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
-        budgetMs: SM_MS_CAP, maxNodes: SM_NODES,
+        budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
-      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, cfg, mesh: null, ms: 0, slices: 0,
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
+      if (late === 'deep') sm.stats.deep++;
     }
     smPumpLater();
   }
@@ -1064,20 +1065,21 @@
     sm.running = true; updateLeds();
     try {
       for (;;) {
-        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
+        // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
+        // stand-in comes first)
         let job = null;
         for (const key of sm.want.values()) {
           const j = sm.jobs.get(key);
-          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
-          if (job && !job.fine) break;
+          if (j && !j.cancelled && (!job || (job.late && !j.late))) job = j;
+          if (job && !job.late) break;
         }
         if (!job) break;
-        while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
-        if (job.cancelled || sm.want.get(job.slot) !== job.key) { if (!job.cancelled) smCancel(job); continue; }
+        while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
+        if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
         // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
-        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && sm.want.get(j.slot) !== j.key) smCancel(j);
+        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && (j.deep || sm.want.get(j.slot) !== j.key)) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         const t0 = performance.now();
@@ -1089,7 +1091,10 @@
           else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
-        job.ms += dt; job.slices++;
+        job.ms += dt;
+        job.slices++;
+        job.max = Math.max(job.max || 0, dt);
+        job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
@@ -1098,14 +1103,16 @@
     } finally { sm.running = false; updateLeds(); }
   }
   function smFinish(job, st) {
+    const stale = smDeepStale(job);
     sm.jobs.delete(job.key);
     if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot);
-    if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
-    const data = job.mesh.publish(), stats = job.mesh.stats();
+    if (st.failed || !job.mesh || stale) { if (job.mesh) job.mesh.dispose(); return; }
+    const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
     job.mesh.dispose();
+    if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);

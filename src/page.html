@@ -1270,8 +1270,8 @@ details.how > summary:hover { color: var(--accent); }
 details.how p { margin: 6px 0 0; max-width: 68ch; }
 
 /* ======================================================================
-   5.10 / 5.12 Floating layers (z: overlays 10, drawers 20, popovers 30,
-   palette 40, modal 50, toast 60, tooltip 70)
+   5.10 / 5.12 Floating layers (z: overlays 10, drawers 20, toast 29,
+   popovers 30, palette 40, modal 50, toast over a dialog 54, tooltip 70)
    ====================================================================== */
 .pop {
   position: fixed; z-index: 30; max-width: calc(100vw - 24px);
@@ -1280,7 +1280,7 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
   animation: pop-in var(--t-med) var(--ease-out);
 }
 .pop[data-side="top"] { animation-name: pop-in-up; }
-/* a menu opened from a dialog sits over the dialog (modal 50), under the toast (60) and the tooltip (70) */
+/* a menu opened from a dialog sits over the dialog (modal 50) and over a toast said in it (54), under the tooltip (70) */
 .pop.over-modal { z-index: 55; }
 @keyframes pop-in { from { opacity: 0; translate: 0 -4px; } to { opacity: 1; translate: 0 0; } }
 @keyframes toast-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
@@ -1417,11 +1417,15 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
 
 /* toasts */
 #toastHost {
-  /* above a dialog (50) but under a menu or popover over it (55): a toast never hides a menu that opens beside it */
+  /* with a dialog open, over the dialog (50) and under a menu opened from it (55): what the dialog says shows over the dialog */
   position: fixed; z-index: 54; left: 50%; translate: -50% 0;
   bottom: calc(var(--chain-h, 272px) + max(8px, env(safe-area-inset-bottom, 0px)) + 12px);
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; width: max-content; max-width: calc(100vw - 24px);
 }
+/* with no dialog open, under every menu and popover (30 and up: the palette, the sound pop-up), over the page, its panels and the
+   phone's sheets (up to 28): a toast never hides what the user opened. Under the steps view's Playback sheet (56) too, which raises
+   no toast. (A browser without :has() keeps the layer over a dialog, 54) */
+:root:not(:has(.modal-bg)) #toastHost { z-index: 29; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 36px; max-width: 100%; padding: 0 4px 0 12px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-4); box-shadow: var(--shadow-3);

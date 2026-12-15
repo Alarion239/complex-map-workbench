@@ -418,6 +418,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let powStopOn = true, powStops = 0, stopsOff = false;
   // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
   let secAllForce = null;
+  // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
+  // the draw; null on the published page)
+  let kLog = null;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -981,6 +984,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
     u1i(P, 'uIxPreOp', d.preOp); u1i(P, 'uIxLeafCap', d.leafCap);
     if (P.loc.uIxPreT) gl.uniform4fv(P.loc.uIxPreT, d.preT);
+    // (the draw's member range of a sector's family, uIxKOp and uIxK: none here, the plane's colour pass of a copy drawn
+    // alone sets it below once its pixels are known)
+    u1i(P, 'uIxKOp', -1);
     u4f(P, 'uIxStopMob', ...d.stopMob);
     // (uIxStopT, two vec4s: uploaded when either differs from what the program holds, each kept as held under its own name)
     if (P.loc.uIxStopT) {
@@ -1110,6 +1116,14 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u2f(P, 'uCenter', hi32(v.cx), hi32(v.cy));
     u2f(P, 'uCenterLo', v.cx - hi32(v.cx), v.cy - hi32(v.cy));
     u2f(P, 'uInvScale', inv1, inv2);
+    // the colour pass of a copy drawn alone: the members outside which none has a share of a pixel of this draw
+    // (InvPatterns.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass (staged
+    // with st.edge, the band's walk distPass keeps among them), a coarse draw and every other draw walk every member
+    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(staged && st.edge) && !cmake) {
+      const kr = InvPatterns.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
+      if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
+      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half });
+    }
     // scissor: device px of the pane, intersected with the pane's own scissor (viewport())
     const sc = st.scissor;
     // (a pre-pass precedes begin(), which leaves the pane unscissored)
@@ -1800,7 +1814,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1926,6 +1940,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setStopsOff: (off) => { stopsOff = !!off; },
     // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
+    // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
+    setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)

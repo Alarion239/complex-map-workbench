@@ -33,7 +33,7 @@
  },
  "cos^2 @ 0.3": {
   "newt": 0,
-  "src": "265cf3811bdbc75564449faf5d58bdd41359e9cfbb4562dc926a2ca7d8a9df8c"
+  "src": "a1fabf6fb13d3fafefdcf3fe15f070bf4eda65d7708cca65ad399d8d9e61fcac"
  },
  "cos^2 @ 0.7": {
   "newt": 0,
@@ -41,11 +41,11 @@
  },
  "2cos+1 @ 0.3": {
   "newt": 0,
-  "src": "265cf3811bdbc75564449faf5d58bdd41359e9cfbb4562dc926a2ca7d8a9df8c"
+  "src": "a1fabf6fb13d3fafefdcf3fe15f070bf4eda65d7708cca65ad399d8d9e61fcac"
  },
  "2cos+1 @ 0.7": {
   "newt": 0,
-  "src": "94c5c99a2c285b9fa5553f4fe8a87a366a9f839cb423dc3030aade3f79367b20"
+  "src": "05cf48d96143772920f46a64634643894586dc5097f25b085135fed99d00e822"
  },
  "z+1/(z-0.5) @ 0.3": {
   "newt": 0,
@@ -57,27 +57,27 @@
  },
  "exp(sinz) @ 0.3": {
   "newt": 0,
-  "src": "265cf3811bdbc75564449faf5d58bdd41359e9cfbb4562dc926a2ca7d8a9df8c"
+  "src": "a1fabf6fb13d3fafefdcf3fe15f070bf4eda65d7708cca65ad399d8d9e61fcac"
  },
  "exp(sinz) @ 0.7": {
   "newt": 0,
-  "src": "a715172ddb25c42157f78c92df8817979bff8cfecd343fc37970db7618fecc54"
+  "src": "024d3d4f667dfaa66af2852d2df0c07ad8b201a95e905716a538bcf42b8cde82"
  },
  "cos @ 0.3": {
   "newt": 0,
-  "src": "265cf3811bdbc75564449faf5d58bdd41359e9cfbb4562dc926a2ca7d8a9df8c"
+  "src": "a1fabf6fb13d3fafefdcf3fe15f070bf4eda65d7708cca65ad399d8d9e61fcac"
  },
  "cos @ 0.7": {
   "newt": 0,
-  "src": "265cf3811bdbc75564449faf5d58bdd41359e9cfbb4562dc926a2ca7d8a9df8c"
+  "src": "a1fabf6fb13d3fafefdcf3fe15f070bf4eda65d7708cca65ad399d8d9e61fcac"
  },
  "exp,cos @ 0.3": {
   "newt": 0,
-  "src": "01a0b3f0321f2172ab77a6f7d2a4ad38e7932bed492d24ca3e54c35845083aa0"
+  "src": "6c93ab99c1b3347a055464f56fa92b67ae126a3e5fc413b5252f5c7f4527ec0b"
  },
  "exp,cos @ 0.7": {
   "newt": 0,
-  "src": "01a0b3f0321f2172ab77a6f7d2a4ad38e7932bed492d24ca3e54c35845083aa0"
+  "src": "6c93ab99c1b3347a055464f56fa92b67ae126a3e5fc413b5252f5c7f4527ec0b"
  },
  "ijouk @ 0.3": {
   "newt": 1,
