@@ -248,6 +248,33 @@ check('a segment bent at one end is walked and split to within BEND_PX; one bent
     && parabola.bend.added === 0 && parabola.bend.cost === FIRST_PASS,
   [stray(unit(), powerMap(8)), lopsided.bend, stray(lopsided, powerMap(8)), parabola.bend]);
 
+// (the pass by a cut, bd.cut, on a polyline along [-1.12, 1.12] in segments of 0.16, which the branch cut of
+// 0.1 Log(i (z - 0.08 + 0.5i)) crosses between 0 and 0.16: that segment is a jump the GPU drops, the pass's seed.
+// Fix 2: the jump, bisected, is left out as the GPU leaves it, not split as a stray (an unending split was round 1's
+// stall).
+// Fix 1: a 6 px bump 3/32 of the way along the next segment, 2.5 of its widths short of its first quarter point, turns
+// a drawn piece 2.5 px though the quarter points show none: it is walked and split)
+const cutAt = C(0.08, -0.5), jump = (z) => CX.add(z, CX.mul(C(0.1, 0), CX.log(CX.mul(C(0, 1), CX.sub(z, cutAt)))));
+const bumpAt = 0.16 + 0.16 * 3 / 32, bumpW = C(0.01, 0);
+const bump = (z) => {
+  const x = CX.div(CX.sub(z, C(bumpAt, 0)), bumpW);
+  return CX.add(jump(z), CX.mul(C(0, 6 / PX), CX.exp(CX.neg(CX.mul(x, x)))));
+};
+const along = () => [Object.assign(Array.from({ length: 15 }, (_, i) => [-1.12 + i * 0.16, 0]).flat(), { at: null })];
+// (the points of polylines ps from x 0.16 to 0.32, the bump's segment and its splits)
+const bumpSeg = (ps) => ps.map((p) => p.filter((x, k) => {
+  const re = p[k - (k % 2)];
+  return re >= 0.16 - 1e-12 && re <= 0.32 + 1e-12;
+}));
+const cutBend = () => Object.assign(bend(1 << 20), { cut: { bar: 2, K: 16, stride: 1, rounds: [{ i: 0 }] } });
+const jumpOnly = Region.Lines.bendPolys(along(), [jump], { R: 2.5, maxInsert: 8192, bend: cutBend() });
+check('fix 2: by a cut, the jump the GPU drops is left out, not split as a stray: no split, not capped',
+  jumpOnly.bend.added === 0 && jumpOnly.bend.capped === 0 && jumpOnly.bend.cutSeeds > 0, jumpOnly.bend);
+const bumped = Region.Lines.bendPolys(along(), [bump], { R: 2.5, maxInsert: 8192, bend: cutBend() });
+check('fix 1: by a cut, a segment whose quarter points miss a bump turning a piece 2 px is walked and split to BEND_PX',
+  stray(bumpSeg(along()), bump) > 2 && bumped.bend.added > 0 && stray(bumpSeg(bumped), bump) <= 0.5,
+  [stray(bumpSeg(along()), bump), bumped.bend, stray(bumpSeg(bumped), bump)]);
+
 // (the GPU's jump test, LINE_VS, and the splits' copy of it are one rule)
 const vs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
 const jm = vs.match(/len2\(qm - 0\.5 \* q0 - 0\.5 \* q1\) <= ([\d.]+) \* len \+ ([\d.]+) \* uDpr/);
