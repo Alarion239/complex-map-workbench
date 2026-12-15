@@ -18,7 +18,7 @@ await seed(ns, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}
   shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'sphere' } });
 if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
 await settled({ max: 30000, panes: false, until: loaded });
-const w = await settled({ only: true, max: 60000, panes: false, until: "!!__cmwStandIn() && __cmwStandIn().globe && __cmwStandIn().end !== null" });
+const w = await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('globe') });
 const si = await ev('__cmwStandIn()');
 const held = await K.look();
 info.held = { wait: w, standIn: si, hue: +held.hue.toFixed(3), pending: await ev('GLR.frameStatus().pending') };

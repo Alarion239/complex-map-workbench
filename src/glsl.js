@@ -2393,7 +2393,6 @@ void ixAncTan(vec2 w) {
   // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
   // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
   // (ixRatTables), once Inverse is loaded
-  const ratDeg = (kind) => Inverse.ratDeg(kind);
   const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
@@ -2786,7 +2785,7 @@ ${pole ? `      okm = ${P}_pole(w, t, x);
     const lam0 = j === 0 ? 'true' : 'false';
     const NOR = 'false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0)';
     const one = (body) => `bool ${P}_one(inout Lf L) {\n  if (!ixFin(L.u)) return false;\n  vec2 w = L.u;\n${body}\n}\n`;
-    if (ratDeg(o.kind) >= 5) return ratAberthFns(ratDeg(o.kind), j, c, NOR, NEWT_DEDUPE);
+    if (Inverse.ratDeg(o.kind) >= 5) return ratAberthFns(Inverse.ratDeg(o.kind), j, c, NOR, NEWT_DEDUPE);
     const rng = (u, d, lvl, lg) => `  return ixApply(L, ${u}, ${d}, false, ${lvl}, ${lg}, false, vec2(0.0), vec2(0.0));`;
     const sg = (x) => `(${x} < 0.0 ? 1.0 : -1.0)`;   // -sgn(x), sgn(0) = 1 (Inverse's sgn)
     switch (o.kind) {
@@ -3243,6 +3242,9 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         `${i2}bool ${s('goUp')} = true;`,
         `${i2}for (int ${s('t')} = 0; ${s('t')} < 64; ${s('t')}++) {`,
         `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`,
+        // (IX_K_END: the draw's member range on a sector's family, 02-glsl-inverse.js's INV_SEC, in the outermost family
+        // loop, whose last leaf and counts no enclosing loop reads; empty without a sector)
+        ...(fams.length === 0 && !isLog ? [`${i4}IX_K_END(${j}, ${s('t')}, ${s('nmax')}, ${s('aU')}, ${s('aD')}, ${s('up')}, ${s('dn')}, ${s('cU')}, ${s('cD')})`] : []),
         `${i4}if (${s('aU')} && ${s('aD')}) { ${s('goUp')} = (${s('turn')} & 1) == 0; ${s('turn')}++; } else ${s('goUp')} = ${s('aU')};`,
         `${i4}float ${s('m')} = ${s('goUp')} ? ${s('up')} : ${s('dn')};`,
         `${i4}if (${s('goUp')}) { ${s('up')} += 1.0; if (${s('up')} >= ${s('hl')} && ${s('up')} <= ${s('hh')}) ${s('up')} = ${s('hh')} + 1.0; if (${s('up')} > ${s('hi')}) ${s('aU')} = false; }`,
@@ -3309,7 +3311,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         break;
       }
       default: {
-        if (ratDeg(o.kind) < 3) break;
+        if (Inverse.ratDeg(o.kind) < 3) break;
         const half = Math.ceil(p.P.length / 2), cells = (co, from) => { for (let k = 0; k < co.length; k += 2) { const a = z(co[k]), b = z(co[k + 1]); put(from + k / 2, a.re, a.im, b.re, b.im); } };
         cells(p.P, c); cells(p.Q, c + half);
         break;

@@ -33,7 +33,7 @@
  },
  "cos^2 @ 0.3": {
   "newt": 0,
-  "src": "983e74348962cab9aa1c33490aaf258b79142c42b827aa6845c68da9a6b2bee5"
+  "src": "dabc6fb95d9381520a25d48c5bb703d4576060109f5551568cc3b50269b1b0fe"
  },
  "cos^2 @ 0.7": {
   "newt": 0,
@@ -41,11 +41,11 @@
  },
  "2cos+1 @ 0.3": {
   "newt": 0,
-  "src": "983e74348962cab9aa1c33490aaf258b79142c42b827aa6845c68da9a6b2bee5"
+  "src": "dabc6fb95d9381520a25d48c5bb703d4576060109f5551568cc3b50269b1b0fe"
  },
  "2cos+1 @ 0.7": {
   "newt": 0,
-  "src": "e9d89eff8a1f0a66f27273bce23ae598dfb7f5fa5561940dc3ed20a914efc1a7"
+  "src": "d53c2999dde2d8296d699eaeab9d5845d91bec61b0363d3ac7e7ddc26c06f068"
  },
  "z+1/(z-0.5) @ 0.3": {
   "newt": 0,
@@ -57,27 +57,27 @@
  },
  "exp(sinz) @ 0.3": {
   "newt": 0,
-  "src": "983e74348962cab9aa1c33490aaf258b79142c42b827aa6845c68da9a6b2bee5"
+  "src": "dabc6fb95d9381520a25d48c5bb703d4576060109f5551568cc3b50269b1b0fe"
  },
  "exp(sinz) @ 0.7": {
   "newt": 0,
-  "src": "5261d880c1da5d2a85f1c8d3cbb94a64d8ad550c4d8a26d585bc1b93e7ba191b"
+  "src": "aefe10deebbbc1b60b2df9fb980a94424a8ddfb138327b371384af8a6de44336"
  },
  "cos @ 0.3": {
   "newt": 0,
-  "src": "983e74348962cab9aa1c33490aaf258b79142c42b827aa6845c68da9a6b2bee5"
+  "src": "dabc6fb95d9381520a25d48c5bb703d4576060109f5551568cc3b50269b1b0fe"
  },
  "cos @ 0.7": {
   "newt": 0,
-  "src": "983e74348962cab9aa1c33490aaf258b79142c42b827aa6845c68da9a6b2bee5"
+  "src": "dabc6fb95d9381520a25d48c5bb703d4576060109f5551568cc3b50269b1b0fe"
  },
  "exp,cos @ 0.3": {
   "newt": 0,
-  "src": "9acbc778416a28adc9c464f51f35b10602aa13bbc622900b8f5ad63169e01c3f"
+  "src": "272bb363048b6374b6790a6e4f082ecbe9742ece6599e34ef8d5888cc0b2178d"
  },
  "exp,cos @ 0.7": {
   "newt": 0,
-  "src": "9acbc778416a28adc9c464f51f35b10602aa13bbc622900b8f5ad63169e01c3f"
+  "src": "272bb363048b6374b6790a6e4f082ecbe9742ece6599e34ef8d5888cc0b2178d"
  },
  "ijouk @ 0.3": {
   "newt": 1,
