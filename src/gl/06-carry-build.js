@@ -10,12 +10,12 @@
   // step at the next animation frame, after any frame the page has asked for, whose other state ends the build first (a
   // glide or a scrub whose frames are slower than the wait); the others are idle tasks with a timeout, or timers where
   // there are none, so a page that never idles still finishes; a step that has only reads to wait for asks for a
-  // timer. A screen frame of
-  // another carried state or scale, or a moving one, ends the build (carryBuildEnd); what each grid's build had made
-  // stays with it under its key, and a build of that key later takes it up again (the levels; the plan and records
-  // while the grids before it hold theirs too, so each grid's share of RF_REST is the one it had). carryRfStats.build:
-  // the builds made and ended, and the last build's steps, [passes, rows] each, when each step started (starts) and
-  // its times (the tests' __cmwLandRf)
+  // timer. A press on the pane (carryBuildInput), or a screen frame of another carried state or scale, or a moving one,
+  // ends the build (carryBuildEnd); what each grid's build had made stays with it under its key, and a build of that
+  // key later takes it up again (the levels; the plan and records while the grids before it hold theirs too, so each
+  // grid's share of RF_REST is the one it had). carryRfStats.build:
+  // the builds made and ended, and the last build's steps, [passes, rows] each, and its times (the tests' __cmwLandRf;
+  // on the test page, when each step started too: starts)
   // (K: 2 of the land scene's 11 grids' levels passes, 181 ms in all on llvmpipe at x1; R: 64 of its 618 rows of
   // records at x1, 655 at x1/4, 0.8 ms a row there: a step about an eighth of an unrefined frame's 390 ms)
   const CARRY_BUILD_K = 2, CARRY_BUILD_R = 64;
@@ -36,8 +36,12 @@
     if (cb) return;
     // (the redraw a moving frame asked for: the swap redraws)
     rfLaterDrop();
-    cb = { still, state, jobs, cap: RF_REST, steps: [], starts: [], wait: 0 };
-    Object.assign(carryRfStats.build, { made: carryRfStats.build.made + 1, steps: cb.steps, starts: cb.starts, at, t0: performance.now(), t1: 0, K: CARRY_BUILD_K, R: CARRY_BUILD_R, press: 0, pressEnd: 0, pressFrame: 0, pressEnded: false, pressAsked: false });
+    cb = { still, state, jobs, cap: RF_REST, steps: [], wait: 0 };
+    Object.assign(carryRfStats.build, { made: carryRfStats.build.made + 1, steps: cb.steps, at, t0: performance.now(), t1: 0, K: CARRY_BUILD_K, R: CARRY_BUILD_R });
+    // TEST-HOOK (dropped from the published page by build.py)
+    cb.starts = [];
+    Object.assign(carryRfStats.build, { starts: cb.starts, press: 0, pressEnd: 0, pressFrame: 0, pressEnded: false, pressAsked: false });
+    // TEST-HOOK
     buildLater(Math.max(0, at - performance.now()), false);
   }
   // the build ended before its swap: its step not taken, what its grids made kept with them (o.bd, under its key)
@@ -131,7 +135,8 @@
   // pane may capture it), and carryRfStats.build stamps it (press), whether it ended the build (pressEnded) and asked
   // for a frame of the pane (pressAsked), the end of the step's task (pressEnd, a microtask) and the start of the next
   // animation frame, the one the press asks for (pressFrame: a callback asked for before the press's own, so it runs
-  // first in that frame)
+  // first in that frame). The rest of that step runs on the build the press ended (its b, no longer cb), so n is never
+  // a build's last step: a press there would let that step swap the ended build in
   let buildPress = null;
   function carryBuildPressInStep(n) {
     buildPress = n;
@@ -157,8 +162,8 @@
     if (!b || !gl || lost) return;
     // (the wait over: the first step at the next animation frame, after the frames already asked for)
     if (!b.list && !b.framed) { b.framed = true; buildLater(0, 'frame'); return; }
-    b.starts.push(performance.now());
     // TEST-HOOK (dropped from the published page by build.py)
+    b.starts.push(performance.now());
     if (buildPress === b.starts.length) buildPressNow();
     // TEST-HOOK
     if (!b.list && !buildStart(b)) return;

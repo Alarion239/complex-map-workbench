@@ -19,10 +19,11 @@
 // - a press inside the build, dispatched in the page as its step PRESS_STEP starts (__cmwLandRf().pressInStep: a
 //   pointerdown on the pane, synchronous, so the press lands in that step every run; the orbit above covers the input's
 //   path through the browser, this the handler and the build, which the press ends, carryBuildInput): control, the
-//   press is in the build, before its swap; it ends the build, and no step of it starts after the press; it asks for a
-//   frame of the pane, which starts within PRESS_VSYNCS vsyncs of the end of the step's task (a frame that draws
-//   nothing new where the camera has not moved); no call up to it draws the carry's refinement, and the pane keeps the
-//   stop's pixels;
+//   press is in the build, before its swap, and PRESS_STEP is not its last step (the stop's build took more: the rest
+//   of the step the press came in runs on the ended build, and a last one would swap it in); it ends the build, and no
+//   step of it starts after the press; it asks for a frame of the pane, which starts within PRESS_VSYNCS vsyncs of the
+//   end of the step's task (a frame that draws nothing new where the camera has not moved); no call up to it draws the
+//   carry's refinement, and the pane keeps the stop's pixels;
 // - that press lifted where it was pressed (a click, the camera still): the refined frame is drawn within
 //   CARRY_STILL_MS and one build's time (the stop's above, at its start to its swap) of the lift, and its pixels are
 //   those of a build begun afresh at that camera, with no marks: the thread parked between planes, the Pick tool picks
@@ -171,8 +172,9 @@ ok('with requestIdleCallback gone, the build is swapped in, in the same steps', 
   const after = bp.starts.filter((t) => t > bp.press).map((t) => t - bp.press);
   const gap = bp.pressFrame && bp.pressEnd ? bp.pressFrame - bp.pressEnd : null;
   const upTo = calls.filter((c) => c[0] + t0 <= bp.pressFrame + 2 * 1000 / 60);
-  info.press = { got: got.ok, step: PRESS_STEP, starts: bp.starts.length, ended: bp.pressEnded, asked: bp.pressAsked, swapped: !!bp.t1, after, gap, calls: upTo, hashes: { stop: h0, press: hPress } };
-  const inBuild = got.ok && bp.press > 0 && bp.starts.length >= PRESS_STEP && (!bp.t1 || bp.t1 > bp.press);
+  info.press = { got: got.ok, step: PRESS_STEP, stopSteps: b1.starts.length, starts: bp.starts.length, ended: bp.pressEnded, asked: bp.pressAsked, swapped: !!bp.t1, after, gap, calls: upTo, hashes: { stop: h0, press: hPress } };
+  // (PRESS_STEP is not the build's last step: the stop's build above, at the same place, took more steps)
+  const inBuild = got.ok && bp.press > 0 && bp.starts.length >= PRESS_STEP && b1.starts.length > PRESS_STEP && (!bp.t1 || bp.t1 > bp.press);
   ok('a press dispatched as the build\'s step starts lands in the build, before its swap (control)', inBuild, info.press);
   ok('the press ends the build: no step of it starts after the press', inBuild && bp.pressEnded && after.length === 0, info.press);
   ok(`the press asks for a frame of the pane, which starts within ${PRESS_VSYNCS} vsyncs of the end of the step it came in`, bp.pressAsked && gap != null && gap <= PRESS_VSYNCS * 1000 / 60, info.press);

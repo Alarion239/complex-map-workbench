@@ -411,14 +411,15 @@
     Construct.pointer(e);   // (touch radii, Alt)
     pane.ocanvas.setPointerCapture(e.pointerId);
     const panBtn = e.button === 1 || e.button === 2 || (e.shiftKey && e.altKey) || edgeTouch(pane, x, y);
+    // (a build of the still carried Landscape's refinement ends at any press on the 3D pane, before the press's own
+    // path (the globe's, the Stack's pick, the camera's), and the press's frame is asked for)
+    if (!lFlat() && GLR.carryBuildInput && GLR.carryBuildInput()) requestRender('L');
     // the globe takes the shapes of the plane it shows; the landscape only turns
     if (lGlobe() && globeEdit('L')) { globeDown(pane, side, e, x, y); gestureProbeOff(); setCursor(pane, side); return; }
     // (the Stack: the Pick tool picks a level's point (19-stack-pick.js); the right or middle button and Shift turn the
     // camera, as any other tool's drag does: the Stack's camera has no pan)
     if (stackOn() && !panBtn && !e.shiftKey && stackPickDown(pane, x, y, ptrTouch)) { setCursor(pane, side); return; }
     if (!lFlat()) {
-      // (a build of the still carried Landscape's refinement ends at the press, and the press's frame is asked for)
-      if (GLR.carryBuildInput && GLR.carryBuildInput()) requestRender('L');
       const c = camOf();
       if (c && stackOn()) stackMarkOff();
       if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
