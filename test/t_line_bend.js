@@ -270,9 +270,9 @@ const cutBend = () => Object.assign(bend(1 << 20), { cut: { bar: 2, K: 16, strid
 const jumpOnly = Region.Lines.bendPolys(along(), [jump], { R: 2.5, maxInsert: 8192, bend: cutBend() });
 check('fix 2: by a cut, the jump the GPU drops is left out, not split as a stray: no split, not capped',
   jumpOnly.bend.added === 0 && jumpOnly.bend.capped === 0 && jumpOnly.bend.cutSeeds > 0, jumpOnly.bend);
-// (fix 2's other side: a V of 20 (z - 0.25) + 14i sqrt((z - 0.25)^2 + 1e-6), its segment a jump at its own scale and its
-// middle piece, [0.24, 0.26], one the jump test drops (38 px off a 120 px chord) whose halves both shrink (71 px each):
-// continuous, so judged and split, not left out as a jump)
+// (fix 2's other side: a V of 20 (z - 0.25) + 14i sqrt((z - 0.25)^2 + 1e-6), its segment a jump at its own scale and
+// its middle piece, [0.24, 0.26], one the jump test drops (38 px off a 120 px chord) whose halves both shrink (71 px
+// each): continuous, so judged and split, not left out as a jump)
 const vee = (z) => {
   const d = CX.sub(z, C(0.25, 0));
   return CX.add(CX.mul(C(20, 0), d), CX.mul(C(0, 14), CX.sqrt(CX.add(CX.mul(d, d), C(1e-6, 0)))));
