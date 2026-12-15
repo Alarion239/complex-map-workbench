@@ -70,7 +70,7 @@ const m = await menu();
 const errs0 = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || '')).map((x) => x.m).slice(0, 5); ok('no errors so far', !errs0.length, errs0);
 ok('the menu is named', await ev(`/f₂/.test(document.querySelector('#popHost .menu').getAttribute('aria-label') || '')`), null);
 ok('the ⋯ menu: Open in the Inspector and Show alone first, Bypass beside the moves, no Deformation', m[0] === 'Open in the Inspector' && m[1] === 'Show alone' && m[2] === 'Bypass this step' && m[3] === 'Move left' && !m.includes('Deformation') && m[m.length - 1] === 'Remove', m);
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(300);
+await escIn(); await settle(300);
 ok('Esc closes the menu and the keyboard is back on its ⋯', (await where()) === 'more2', await where());
 // bypass: from the menu, the plane the view is on, one Undo
 await ev(`__cmwSteps({ go: 2, now: true }); 1`); await settle(500);
@@ -182,12 +182,12 @@ await zcycle('Add');
 await axeRun('the thread with chips');
 await cl('#svStrip .sv-step[data-k="1"] .sv-more'); await settle(300);
 await axeRun('with a step\'s menu open');
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(200);
+await escIn(); await settle(200);
 // the right-click and the keys
 await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-fchip').focus(); 1`);
 await kb('F10', { shiftKey: true }); await settle(300);
 ok('Shift+F10 on a chip opens its menu', (await menu()).includes('Show alone'), await menu());
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(200);
+await escIn(); await settle(200);
 // bypassed, shown alone and empty
 await cl('#svStrip .sv-step[data-k="1"] .sv-more'); await settle(300); await pick('Bypass this step');
 await axeRun('a bypassed chip');
