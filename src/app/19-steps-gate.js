@@ -126,8 +126,9 @@
     for (const k in r.parts) {
       const p = r.parts[k];
       if (p.whole) { whole += p.total; wholeDone += p.done; } else if (k !== 'ahead' && k !== 'inverse') { counted += p.total; countedDone += p.done; }
-      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown)
-      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask; countedDone += p.done; }
+      // (the regions' mask's link and the press's own warm-up left, svInvCount's rest, not done: whole parts among the inverse
+      // programs, which with the rest of them done leave the gauge unknown)
+      if (k === 'inverse' && (p.mask || p.rest)) { const w = (p.mask || 0) + (p.rest || 0); whole += w; counted += p.total - w; countedDone += p.done; }
     }
     if (wholeDone < whole && countedDone === counted) return null;
     if (!a) return r.done / r.total;

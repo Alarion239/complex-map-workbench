@@ -26,13 +26,13 @@
       if (st.blend === false) gl.disable(gl.BLEND);
       else if (Array.isArray(st.blend)) { if (st.blend.length === 4) gl.blendFuncSeparate(st.blend[0], st.blend[1], st.blend[2], st.blend[3]); else gl.blendFunc(st.blend[0], st.blend[1]); }
       const m = st.mask || [true, true, true, true];
-      gl.colorMask(!!m[0], !!m[1], !!m[2], !!m[3]);
+      colorMask(m[0], m[1], m[2], m[3]);
       gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
       gl.bindVertexArray(empty());
       if (st.instanced) gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 1); else gl.drawArrays(gl.TRIANGLES, 0, 3);
     } finally {
       gl.bindVertexArray(null);
-      gl.colorMask(true, true, true, true);
+      colorMask(true, true, true, true);
       gl.disable(gl.SCISSOR_TEST);
       resetState();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
