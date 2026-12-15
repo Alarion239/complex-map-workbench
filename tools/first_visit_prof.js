@@ -122,7 +122,7 @@ async function pass(base, profile, label) {
     };
     r.lean = await B.ev('window.GLR && GLR.leanStats ? GLR.leanStats() : null');
     // Play from the first plane, at rest, pressed by the hook (SC.glide): its times are hook-timed, from the evaluation that calls it, not an
-    // input's timeStamp, so they are no press bar (the input-timed press is tools/press_3630_now.js's). The page rests first (1.5 s, the long
+    // input's timeStamp, so they are no press bar (the input-timed press is tools/probes/press_3630_now.js (PR #3698)'s). The page rests first (1.5 s, the long
     // tasks of what it still finishes are reported by the observer asynchronously), then the long tasks are read once more, before the profiler
     // starts (its own start is no tail), for the marks: a freeze that came after the loop above broke is in them, and the press's own stalls are not
     await sleep(1500);
