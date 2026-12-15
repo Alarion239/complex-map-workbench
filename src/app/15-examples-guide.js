@@ -1079,7 +1079,7 @@
   // o.sticky: it stays until its action or its close button is used, or another toast takes its place;
   // o.whole: sticky too, its words whole with no line clamp, and shown even where the plane has little room (a how-to that has no other place);
   // o.ms: how long an ordinary one stays, 4 s, or 6 s when it has an action; the time stops while the pointer is over the
-  // message or the focus is in it)
+  // message or the focus is in it, and while something the user opened lies over it: toastCovered)
   const TOAST_DRAG_DISMISS_PX = 32, TOAST_DRAG_NO_PRESS_PX = 8, TOAST_CLICK_EAT_MS = 100;   // (a drag of 32 px dismisses; one of 8 px is no press, and the click after it is eaten for 100 ms)
   const toastFitW = new WeakMap();   // (the width a message picked its rows at)
   // a phone's message is one row when its words fit in two lines beside its buttons, else two (the words full width, the buttons below):
@@ -1113,6 +1113,16 @@
     if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > TOAST_ROW_SPREAD_PX) t.dataset.rows = 'two';
     toastFitW.set(t, t.clientWidth);
     placeToasts();
+  }
+  // The layers drawn over a message (page.html: the menus and popovers, the palette among them, the sound pop-up, the phone's header
+  // menu, the steps view's Playback sheet): one whose box meets the message's covers it. (page.html's .err-bubble, z 30, is a style
+  // no element carries.) A covered message keeps its time, so it is not gone unseen when what covered it closes; it is checked every
+  // TOAST_COVER_MS while the message shows, and when its time runs out
+  const TOAST_COVERS = '#popHost > *, .snd-pop:not([hidden]), .sv-sheet:not([hidden]), .hdr-menu:popover-open', TOAST_COVER_MS = 200;
+  function toastCovered(t) {
+    const a = t.getBoundingClientRect();
+    if (!a.width) return false;
+    return [...document.querySelectorAll(TOAST_COVERS)].some((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > a.left && b.left < a.right && b.bottom > a.top && b.top < a.bottom; });
   }
   function toast(msg, actionLabel, action, isUndo, o) {
     if (isUndo && typeof svQuietToast === 'function' && svQuietToast(msg)) return null;   // (the steps view: an edit or an undo with the focus on the thread: said in the live region)
@@ -1149,10 +1159,13 @@
       try { new ResizeObserver(() => { if (t.clientWidth && t.clientWidth !== toastFitW.get(t)) requestAnimationFrame(() => fitToastButtons(t)); }).observe(t); } catch (e) { /* no ResizeObserver */ }
     }
     if (sticky) return t;
-    let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0;
-    const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => closeToast(t), ms); };
+    let left = (o && o.ms) || (actionLabel ? 6000 : 4000), t0 = performance.now(), timer = 0, held = 0, covered = false;
     const hold = (d) => { held += d; if (held === 1 && d > 0) { clearTimeout(timer); left -= performance.now() - t0; } else if (held === 0) run(Math.max(800, left)); };
+    // (a layer over the message holds its time as the pointer does, and lets it go when it leaves)
+    const cover = (c) => { if (c !== covered) { covered = c; hold(c ? 1 : -1); } };
+    const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => { if (toastCovered(t)) cover(true); else closeToast(t); }, ms); };
     run(left);
+    const watch = setInterval(() => { if (!t.isConnected || t.classList.contains('toast-out')) clearInterval(watch); else cover(toastCovered(t)); }, TOAST_COVER_MS);
     // a touch that drags the message down dismisses it past 32 px, and lets it back otherwise
     t.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !e.isPrimary || /** @type {Element} */ (e.target).closest('button')) return;

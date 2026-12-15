@@ -402,7 +402,7 @@
       SV.shift = null; SV.own = false;
       undoToast(was ? $t('Bypassed f{x} ({name}).', { x: sub(k), name }) : $t('Turned f{x} back on.', { x: sub(k) }));
     } finally { SV.quiet = false; }
-    return svEl(k, 'more');
+    return svEl(k, 'chip');
   }
   function svMove(k, d) {
     const n = S.steps.length, j = k + d;
@@ -420,7 +420,7 @@
     SV.own = true; SV.quiet = true;
     try { removeStep(k); } finally { SV.quiet = false; }
     SV.shift = null; SV.own = false;
-    svWant(k > 1 ? k - 1 : n > 1 ? 1 : 'add', k > 1 ? 'more' : 'chip');
+    svWant(k > 1 ? k - 1 : n > 1 ? 1 : 'add', 'chip');
     svWantFocusNow();
   }
   function svWantFocusNow() {
