@@ -310,20 +310,20 @@
   // The pipeline variants plane b's frame at rest draws that no frame drawn before its landing makes: a renderer that
   // makes a draw's machine code at its first use in a state (llvmpipe: a fragment shader variant for each program, write
   // mask and blending; Metal: a render pipeline) holds the landing's frame for each one, in its copy to the pane: 1.5-2 s
-  // on lavapipe with a cold shader cache (#3627). The carried colour's inverse programs (f: svRestWarmFrame's) in the
-  // frames' own state, which leaves them warm (a live frame leaves a cold one out, drawInverse). Under Inside regions the
-  // frame is the regions' mask's pass (svMask): the colour (those programs; a coloured plane's plot) and the graph paper
-  // with the colour alone written, and the regions' mask's program (the tiling's inverse program at opacity 1) in both
-  // states, the alpha alone written for the fills. -> [{ prog, st }], GLR.warmVariant's, of the programs that have linked
+  // on lavapipe with a cold shader cache (#3627). Only the states that frame draws in, each compile ~1 s there: Everywhere
+  // the carried colour's inverse programs (f: svRestWarmFrame's) in the frames' own state; under Inside regions the frame is
+  // the regions' mask's pass (svMask), which draws those programs, and the graph paper or a coloured plane's plot, with the
+  // colour alone written, and the regions' mask's program (the tiling's inverse program at opacity 1) with the alpha alone.
+  // A warmed inverse entry is warm (GLR.warmVariant), so a live frame draws it rather than leaving it out as cold.
+  // -> [{ prog, st }], GLR.warmVariant's, of the programs that have linked
   function svRestVariants(b, f) {
     if (!GLR.warmProg || !GLR.warmVariant) return [];
     const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn(), out = [];
     const add = (what, st) => { const prog = GLR.warmProg(what); if (prog) out.push({ prog, st }); };
-    for (const st of (f && f.sts) || []) { add({ inv: st }, { blend: true }); if (mask) add({ inv: st }, { mask: RGB, blend: true }); }
+    for (const st of (f && f.sts) || []) add({ inv: st }, mask ? { mask: RGB, blend: true } : { blend: true });
     if (!mask) return out;
     if (svColoured(b)) add({ plot: svPlotSt(paneL, svColourMap(b)) }, { mask: RGB, blend: false });
     else if (!SV.bare) add({ name: 'grid' }, { mask: RGB, blend: false });
-    add({ mask: 1 }, { blend: true });
     add({ mask: 1 }, { mask: A, blend: true });
     return out;
   }
@@ -563,9 +563,11 @@
         if (r && !job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; again(); return; }
         if (r && r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         const flush = (p) => { svInvFlushing = true; svInvFlushRest = job; p.then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); };
+        // (the frame drawn whole into a frame no pane shows, but under Inside regions, whose landing draws the mask's states
+        // alone: the frames' own state of its programs would be one more compile of each, which that frame never draws)
         if (!job.drew) {
           job.drew = true;
-          if (r && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+          if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
         }
         if (!job.scope && !job.vars) {
           if (svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat') === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }

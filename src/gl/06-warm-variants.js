@@ -39,9 +39,9 @@
       gl.viewport(vpX, vpY, fw, fh);
     }
     warmVariants++;
-    // (an inverse entry drawn in the frames' own state, its drawing buffer, all four channels and their blending, is warm
-    // as warmInverse's draw leaves it: a live frame no longer leaves it out as cold, drawInverse)
-    if (p !== prog && prog.inv && !st.target && (!st.mask || st.mask.every(Boolean)) && st.blend !== false && !Array.isArray(st.blend)) prog.warm = true;
+    // (an inverse entry drawn into the drawing buffer is warm, as warmInverse's draw leaves it: a live frame no longer leaves
+    // it out as cold, drawInverse; its first draw in the state warmed builds nothing)
+    if (p !== prog && prog.inv && !st.target) prog.warm = true;
     return warmFence();
   }
   // the linked program a frame draws with, for warmVariant, or null while it has not linked:
