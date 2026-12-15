@@ -403,7 +403,7 @@
   // at t = 8/64, it settles at 9/64 on -8.67, the pole another track follows from -10. Where the point is past the bound,
   // the step is followed through its halves, up to SV_HOP_HALVE times: a fast real pole keeps within each sub-step's
   // bound, a jump to another pole does not. [point, why]: point null where the track ends; why 'hop' or 'cut' (a peak on
-  // a cut) where these rules end it, 'lost' where nothing was found
+  // a cut) where these rules end it, 'lost' where nothing was found; with 'cut', the full step's peak on the cut
   const SV_HOP_HALVE = 3, SV_HOP_PROBE = 1 / 16;
   function* svTrackStep(P, r, k, dir) {
     const a = r[k - dir], b = r[k - 2 * dir];
@@ -417,6 +417,7 @@
       if (q2 && CX.abs(CX.sub(CX.sub(q2, q1), d1)) <= 0.5 * CX.abs(d1) + SV_HOP_PROBE * P.hop) v0 = CX.mul(C(1 / SV_HOP_PROBE, 0), d1);
     }
     const last = CX.abs(v0);
+    let cut = null;
     for (let h = 0; h <= SV_HOP_HALVE; h++) {
       const n = 2 ** h;
       let z = a, v = CX.mul(C(1 / n, 0), v0), move = last / n, ok = true;
@@ -425,7 +426,7 @@
         let p = yield* svTrackNewton(P, F, z, last ? v : null);
         if (!p) {
           p = yield* svPeakAt(F, z, P.big, P.E);
-          if (p && !svSingGrows(F, p, P.big)) { p = null; why = 'cut'; }
+          if (p && !svSingGrows(F, p, P.big)) { if (!h) cut = p; p = null; why = 'cut'; }
         }
         const d = p ? CX.abs(CX.sub(p, z)) : Infinity;
         if (p && !(d <= Math.max(2 * move, P.hop))) why = 'hop';
@@ -434,7 +435,7 @@
       if (ok) { if (h) svTrackNote('poleHalve'); return [z, null]; }
       if (why === 'lost') break;
     }
-    return [null, why];
+    return [null, why, cut];
   }
   // svTrackStep's pole of F from z: Newton's method on 1 / F from where the track's last move v carries it (v null:
   // none), then from z: from z itself it can settle on the next pole along, past the one the track follows, and still be
@@ -455,7 +456,59 @@
     if (Array.isArray(globalThis.__svTrackEnds)) svTrackLog(P, r, k, dir, why);
     // TEST-HOOK
   }
+  // A back-track that a peak of |F| on a cut stops at step j, the peak within the track's hop bound of its first point
+  // (at j + 1): the pole comes out of that cut between the two steps, and a preimage beside the cut's end comes out with
+  // it, one that would be in front until the pole's term is in the key. The key takes a term for it (r.cutIn): from k0,
+  // the earliest step at which the peak, followed back within the bound, still lies on the cut (svSingGrows fails there),
+  // it sits on the cut's end and moves on a line to the track's first point, its weight 1 - (1 - s)^2 of the share s of
+  // the way, 0 at k0 and 1 there, in place of the track's own fade-in (svTracksAt). A key term only: svTracksAt marks it
+  // keyOnly, so it is no pole for the rest of the view (svPreLpSing) and no candidate
+  // SV_CUT_IN_K: the most steps of t the term reaches back. Each step further back makes it heavier at every step
+  // before the track's first point: from k0 = 0 it would be near 1 a step after the cut's peak is first read, a pole's
+  // weight before the pole is there. Joukowski's glide needs 5: the preimages beside the cut's end come out of it over
+  // its steps 17 to 20 (the pane's bottom rows first) and the pole's first point is at 22; with 4 they show at
+  // t = 0.3025 to 0.3075 (26 of a 40 x 25 grid's pixels), with 3 at the flick point's t = 0.3125 and 0.315
+  const SV_CUT_IN_K = 5;
+  function* svCutIn(P, r, j, c) {
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's mutant: no term, globalThis.__svCutInOff)
+    if (globalThis.__svCutInOff) return;
+    // TEST-HOOK
+    const a = r[j + 1], b = r[j + 2], bound = Math.max(b ? 2 * CX.abs(CX.sub(a, b)) : 0, P.hop);
+    if (CX.abs(CX.sub(c, a)) > bound) return;
+    // (back while the peak stays on the cut and |F| there falls step by step, with no floor on |F| (the peak of
+    // Joukowski's glide at -i is 20 a step before the pole comes out, under P.big), and at most SV_CUT_IN_K steps)
+    let lo = j + 1 - SV_CUT_IN_K, floor = 0;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's mutants: no cap, globalThis.__svCutInNoCap; the floor P.big on |F|, globalThis.__svCutInFloor)
+    if (globalThis.__svCutInNoCap) lo = 0;
+    if (globalThis.__svCutInFloor) floor = P.big;
+    // TEST-HOOK
+    const m = (G, z) => { try { const w = G(z); return w && CX.isFin(w) ? CX.abs(w) : Infinity; } catch (e) { return NaN; } };
+    let k0 = j, at = c, v = m(P.Ft(j / SV_POLE_K), c);
+    for (let i = j - 1; i >= Math.max(0, lo); i--) {
+      const G = P.Ft(i / SV_POLE_K), q = yield* svPeakAt(G, at, floor, P.E), u = q && m(G, q);
+      if (!q || svSingGrows(G, q, P.big) || CX.abs(CX.sub(q, at)) > bound || !(u < v)) break;
+      k0 = i; at = q; v = u;
+    }
+    r.cutIn = { k0, c: at };
+    svTrackNote('poleCutIn');
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (Array.isArray(globalThis.__svCutIns)) globalThis.__svCutIns.push({ b: P.b, src: P.src, k0, startK: r.startK, cut: [at.re, at.im], first: [a.re, a.im] });
+    // TEST-HOOK
+  }
   // TEST-HOOK (dropped from the published page by build.py)
+  // (the glide's key into plane b at t, read on plane src: [re, im, weight, keyOnly] per point, keyOnly a cut's entry
+  // term, svCutIn)
+  /** @type {any} */ (globalThis).__cmwSvKeyPts = (b, t, src = 0) => svSheetKeyAt(b, t, src).sing.map((p) => [p.re, p.im, Inverse.keyW(p), !!p.keyOnly]);
+  // (svCutIn on a test's glide map Ft(t) -> F, with a track whose first points are a (at step j + 1) and b (at j + 2)
+  // and a peak on a cut at c at step j: the step k0 it reaches back to)
+  /** @type {any} */ (globalThis).__cmwSvCutIn = (Ft, j, c, a, b, hop, big) => {
+    const P = { Ft, hop, big, E: { n: 0, at: 0, idle: true, rhoMax: hop }, b: 0, src: 0 }, r = /** @type {any} */ ([]);
+    r[j + 1] = a; r[j + 2] = b; r.startK = j + 1;
+    svDrain(svCutIn(P, r, j, c));
+    return r.cutIn ? r.cutIn.k0 : null;
+  };
   // (a test's log of the ends svTrackEnd makes, into globalThis.__svTrackEnds: the glide's plane, the step, the rule, the
   // track's last point and where its last move carries it; |F| r and 10 r from that point (r = SV_SING_R (1 + |p|)); and
   // the pole Newton's method or svSingNewton finds from there at the step, with whether it is within the hop bound and
@@ -530,9 +583,10 @@
             // steps before it too, by svTrackStep's rules run backwards. Where they stop it, or it reaches a pole another
             // track holds, the track starts at the step after and fades in over the step before it)
             for (let j = k - 1; j >= 0 && r[j + 1]; j--) {
-              const [q, why] = yield* svTrackStep(P, r, j, -1), G = Ft(j / SV_POLE_K);
+              const [q, why, cut] = yield* svTrackStep(P, r, j, -1), G = Ft(j / SV_POLE_K);
               r[j] = q && !tr.some((o) => o[j] && svPoleOne(G, o[j], q, E)) ? q : null;
               if (!r[j] && (q || why !== 'lost')) svTrackEnd(P, r, j + 1, -1, q ? 'dup' : why);
+              if (!q && why === 'cut' && cut) yield* svCutIn(P, r, j, cut);
             }
             tr.push(r);
           }
@@ -585,7 +639,16 @@
     const s = t * SV_POLE_K, i = Math.min(SV_POLE_K - 1, Math.floor(s)), f = s - i, out = [];
     const d2 = (x, y, z) => (x && y && z ? CX.abs(CX.add(CX.sub(x, CX.mul(C(2, 0), y)), z)) : Infinity);
     for (const r of tr) {
-      const a = r[i], b = r[i + 1];
+      const a = r[i], b = r[i + 1], ci = r.cutIn;
+      // (a cut's entry term, svCutIn: from the cut's end at k0 on a line to the track's first point at startK, s of the
+      // way, its weight 1 - (1 - s)^2: rising from 0 with slope 2 / SV_CUT_IN_K a step, faster than s at first, as the
+      // preimages beside the cut's end come out, and reaching 1 at startK with slope 0, where the track's own point
+      // takes over)
+      if (ci && !a && i >= ci.k0 && i < r.startK) {
+        const sh = (i + f - ci.k0) / (r.startK - ci.k0);
+        out.push(Object.assign(CX.add(ci.c, CX.mul(C(sh, 0), CX.sub(r[r.startK], ci.c))), { d: 0, m: 1, rho: 0, raw: false, kw: 1 - (1 - sh) * (1 - sh), keyOnly: true }));
+        continue;
+      }
       if (!a || !b) {
         const p = a || b, q = a ? r[i - 1] : r[i + 2];
         // (kw: the share of the key's weight of a track svPoleGen ended at step i + 1, 1 - smoothstep over the step
@@ -594,6 +657,10 @@
         if (p) out.push(Object.assign(C(p.re, p.im), { d: q ? CX.abs(CX.sub(p, q)) : 0, m: p.m || 1, rho: p.rho || 0, raw: !!p.raw, box: p.box, kw }));
         continue;
       }
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (a test's mutant: the first track's point between two steps marked as a cut's entry term, keyOnly)
+      if (globalThis.__svKeyOnlyMutant && !out.some((q) => q.mutant)) { out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: 0, m: a.m || 1, rho: 0, raw: false, keyOnly: true, mutant: true })); continue; }
+      // TEST-HOOK
       const e = Math.min(CX.abs(CX.sub(b, a)), Math.max(d2(r[i - 1], a, b), d2(a, b, r[i + 2])));
       out.push(Object.assign(CX.add(a, CX.mul(C(f, 0), CX.sub(b, a))), { d: f * (1 - f) * e, m: (f < 0.5 ? a.m : b.m) || 1, rho: (1 - f) * (a.rho || 0) + f * (b.rho || 0), raw: !!(a.raw || b.raw), box: a.box || b.box }));
     }
@@ -821,7 +888,7 @@
       if (ps && done) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefinePts = (ps.keyRefinePts || 0) + done; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
     }
     // (a track's fade, svTracksAt's kw, scales the glide's weight; a point at weight 0 is left out)
-    return (at || svTracksAt(P.tr, t)).filter((p) => p && !(p.kw <= 0)).map((p) => { const w = fw * (p.kw ?? 1); return w < 1 ? Object.assign(C(p.re, p.im), { w, d: p.d, m: p.m, rho: p.rho }) : p; });
+    return (at || svTracksAt(P.tr, t)).filter((p) => p && !(p.kw <= 0)).map((p) => { const w = fw * (p.kw ?? 1); return w < 1 ? Object.assign(C(p.re, p.im), { w, d: p.d, m: p.m, rho: p.rho, keyOnly: p.keyOnly }) : p; });
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
   // plan (invSpanPath's: own, as svSheetKeyAt's points are a step's). Into a plane with an inverse plan of its own: the
