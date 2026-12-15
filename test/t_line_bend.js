@@ -270,6 +270,16 @@ const cutBend = () => Object.assign(bend(1 << 20), { cut: { bar: 2, K: 16, strid
 const jumpOnly = Region.Lines.bendPolys(along(), [jump], { R: 2.5, maxInsert: 8192, bend: cutBend() });
 check('fix 2: by a cut, the jump the GPU drops is left out, not split as a stray: no split, not capped',
   jumpOnly.bend.added === 0 && jumpOnly.bend.capped === 0 && jumpOnly.bend.cutSeeds > 0, jumpOnly.bend);
+// (fix 2's other side: a V of 20 (z - 0.25) + 14i sqrt((z - 0.25)^2 + 1e-6), its segment a jump at its own scale and its
+// middle piece, [0.24, 0.26], one the jump test drops (38 px off a 120 px chord) whose halves both shrink (71 px each):
+// continuous, so judged and split, not left out as a jump)
+const vee = (z) => {
+  const d = CX.sub(z, C(0.25, 0));
+  return CX.add(CX.mul(C(20, 0), d), CX.mul(C(0, 14), CX.sqrt(CX.add(CX.mul(d, d), C(1e-6, 0)))));
+};
+const veed = Region.Lines.bendPolys(along(), [vee], { R: 2.5, maxInsert: 8192, bend: cutBend() });
+check('fix 2: by a cut, a dropped piece whose halves both shrink is continuous: judged and split, not left out',
+  veed.bend.cutSeeds > 0 && veed.bend.added > 0, veed.bend);
 const bumped = Region.Lines.bendPolys(along(), [bump], { R: 2.5, maxInsert: 8192, bend: cutBend() });
 check('fix 1: by a cut, a segment whose quarter points miss a bump turning a piece 2 px is walked and split to BEND_PX',
   stray(bumpSeg(along()), bump) > 2 && bumped.bend.added > 0 && stray(bumpSeg(bumped), bump) <= 0.5,
