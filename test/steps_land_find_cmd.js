@@ -246,7 +246,7 @@ const tn = await landed('twin near', TWIN_NEAR);
 ok('distinct: two poles 0.05 apart stay two as well: both found, one for each', tn.end && NEAR_POLES.every((p) => tn.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + p[0]))) && apart(tn.pool, 1e-3), tn);
 // the following of the last frame's poles in a glide (svLandPoles' prev) adds no copy of a pole the search has: the last frame's find of the double
 // pole, 3.3e-5 off it, is followed to the stop region of the 0 that svPolesIn found, and is that pole (svPoleOne), not one more
-const COPY = [3.3e-5, 0], GLIDE_XS = [0.2, 0.4, 0.6, 0.8];
+const COPY = [3.3e-5, 0], GLIDE_XS = [0.2, 0.4, 0.6, 0.8], SWEEP_X0 = 0.9, SWEEP_DX = 0.01, SWEEP_N = 10, SWEEP_STARTS = 40, SWEEP_MATCH = 0.15;
 const ex = await example();
 const centre = [(ex.src.x0 + ex.src.x1) / 2, (ex.src.y0 + ex.src.y1) / 2], want = nearest(ex.pool, centre);
 const fol = await evJson(`JSON.stringify(__cmwLandPoles(1e9, 0, 0, ${JSON.stringify([COPY, ...want])}))`);
@@ -262,6 +262,38 @@ for (const x of GLIDE_XS) {
 }
 info['distinct glide'] = frames24;
 ok('distinct: on each frame of a glide into plane 1 of example 24 the patches are about distinct poles, none two within 1e-3', frames24.every((f) => f.drawn.length > 0 && apart(f.drawn, 1e-3)), frames24);
+// no pop in motion: a sweep of held glide frames into plane 1 of example 24 (x from SWEEP_X0 in steps of SWEEP_DX), the extra search capped by
+// starts (SWEEP_STARTS: each frame's search is cut short and takes up where the last stopped) and not by time, so the frames do not depend on the
+// machine's speed. A pole with a patch on one frame that lies in the next frame's grown box (where its patch is drawn) has a patch there too: a
+// search reaching an inner pole does not take the patch off the sheet it covers. The poles move by less than SWEEP_MATCH between the frames
+await ev(`__cmwSteps({ landPoleStarts: ${SWEEP_STARTS} }), 1`);
+await park(0, 0, 1);
+// the slots of the patches (svLandNearest), on given poles: a pole the last frame had a patch about keeps its slot against nearer finds while it
+// lies in the grown box, and the new finds take the slots of the poles that left it
+const SLOT_BOX = { x0: -4, x1: 4, y0: -1, y1: 4 }, SLOT_C = [0, 0];
+const slots = async (poles) => (await evJson(`JSON.stringify(__cmwLandNearest(${JSON.stringify(poles)}, ${JSON.stringify(SLOT_C)}, ${JSON.stringify(SLOT_BOX)}))`)).map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+const IN = [[3, 0, 1], [-3, 0, 1], [0, 3, 1], [2, 2, 1]], NEW = [0.5, 0.5, 0];
+const kept = await slots([...IN, NEW]), left = await slots([[3, 0, 1], [-3, 0, 1], [0, 3, 1], [0, -3, 1], NEW]);
+const has = (list, p) => list.some((q) => q[0] === p[0] && q[1] === p[1]);
+ok('slots: the poles the last frame had patches about keep them against a nearer find while they lie in the grown box', IN.every((p) => has(kept, p)) && kept.length === SV_PATCHES && !has(kept, [NEW[0], NEW[1]]), { kept });
+ok('slots: a pole that has left the box gives its slot to the nearer find, and the ones in it keep theirs', has(left, [0.5, 0.5]) && !has(left, [0, -3]) && [[3, 0], [-3, 0], [0, 3]].every((p) => has(left, p)), { left });
+const sweep = [];
+for (let k = 0; k < SWEEP_N; k++) {
+  const x = SWEEP_X0 + k * SWEEP_DX;
+  await hold(x);
+  const c = await evJson('JSON.stringify((({ polar, src, cells }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))');
+  sweep.push(Object.assign({ x }, c));
+}
+const lost = [];
+for (let k = 0; k + 1 < sweep.length; k++) {
+  const a = sweep[k], b = sweep[k + 1], reach = (8 * Math.max(b.src.x1 - b.src.x0, b.src.y1 - b.src.y0)) / (b.cells - 1);
+  for (const p of a.polar) {
+    const inBox = p[0] >= b.src.x0 - reach && p[0] <= b.src.x1 + reach && p[1] >= b.src.y0 - reach && p[1] <= b.src.y1 + reach;
+    if (inBox && !b.polar.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= SWEEP_MATCH)) lost.push({ from: a.x, to: b.x, pole: p });
+  }
+}
+info['motion sweep'] = { sweep, lost };
+ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length === SV_PATCHES) && lost.length === 0, { lost, sweep });
 ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
 
 ok('distinct: and its four patches are about the four poles nearest the centre, one each (a find within 1e-3 of another is its copy)', want.length === SV_PATCHES && want.every((p) => ex.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(ex.drawn.slice(0, SV_PATCHES), 1e-3), Object.assign({ want }, ex));

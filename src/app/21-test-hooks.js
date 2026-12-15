@@ -589,6 +589,9 @@
     const run = (search, E = { n: 0, at: 0 }) => { const t0 = performance.now(), poles = svDrain(search(E)).map((p) => [p.re, p.im]); return { poles, ms: performance.now() - t0, whole: E.whole !== false, next: E.next || 0, starts: E.starts || 0 }; };
     return { src: Object.assign({}, c.src), cells: c.cells, all: (LAND_POLE_GRID - 1) ** 2, before: run((E) => svPolesIn(F, c.src, LAND_POLE_GRID, c.src, E, true)), found: run((E) => svLandPoles(F, c.src, c.cells, E, ms == null ? Infinity : ms, most == null ? Infinity : most, (prev || []).map((p) => C(p[0], p[1])), from || 0)) };
   };
+  // svLandNearest on given poles, [[re, im, last]] (last: the last frame had a patch about it), the box centre c and the grown box: the poles it
+  // takes, [[re, im]], of a map with a pole at each of them (z -> 1 / z has just the one: only the poles' own distances matter here)
+  window.__cmwLandNearest = (poles, c, box) => svLandNearest((z) => z, poles.map(([re, im, last]) => Object.assign(C(re, im), { last })), c, { n: 0, at: 0 }, box).map((p) => [p.re, p.im]);
   // the pole search as svLandPatches keeps it: whole (the search ran to its end), pending (idle slices are searching on), took (the ms the
   // last search took in a frame, after svPolesIn's), first (the starts it made), searches (the searches made: a frame at a key already
   // searched makes none), pool (the poles found so far, [[re, im]])

@@ -335,7 +335,10 @@
     const out = yield* svPolesIn(F, src, LAND_POLE_GRID, src, E, true), box = svLandPoleBox(src, N), more = [], t0 = performance.now();
     for (const p of prev) {
       const q = yield* svPoleAt(F, p, box, E);
-      if (q && !out.some((o) => svPoleOne(F, o, q, E))) out.push(q);
+      if (!q) continue;
+      let o = out.find((r) => svPoleOne(F, r, q, E));
+      if (!o) out.push(o = q);
+      o.last = true;
     }
     // (E counts the map's evaluations, which pause a search every SV_POLE_CHUNK of them: the time is read at a pause, once the first
     // start of the call is done, so that each call goes on from where the last one's stopped by at least one start)
@@ -360,13 +363,15 @@
   // map never ends into the frame of a newer one; a frame at the same key (a hit) leaves it, and the memo's searches count says how
   // many searches were made
   const SV_LAND_KEPT = 4;
-  // the SV_LAND_KEPT of poles nearest the point c, one for each pole: a find in another's stop region (svPoleOne) is its copy, which
-  // Newton's method leaves anywhere in the region of a multiple pole, and does not take a patch from a pole of its own
-  function svLandNearest(F, poles, c, E) {
-    const near = [];
-    for (const p of poles.slice().sort((a, b) => Math.hypot(a.re - c[0], a.im - c[1]) - Math.hypot(b.re - c[0], b.im - c[1]))) {
-      if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p);
-    }
+  // the SV_LAND_KEPT poles that svLandPatches draws a patch about, one for each pole: a find in another's stop region (svPoleOne) is its
+  // copy, which Newton's method leaves anywhere in the region of a multiple pole, and does not take a patch from a pole of its own.
+  // Nearest the point c first; but in a glide a pole the last frame had a patch about (the following of it, marked last) keeps its slot
+  // while it lies in box, the carried box grown by a patch's reach, where its patch is drawn: the new finds take the free slots, so a
+  // search that has not reached every pole yet does not move a patch off the sheet it covers when it reaches an inner one
+  function svLandNearest(F, poles, c, E, box) {
+    const near = [], take = (p) => { if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
+    for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p);
+    for (const p of poles.slice().sort((a, b) => Math.hypot(a.re - c[0], a.im - c[1]) - Math.hypot(b.re - c[0], b.im - c[1]))) take(p);
     return near;
   }
   function svLandKeep(F, key, E, poles, c, near, seams) {
