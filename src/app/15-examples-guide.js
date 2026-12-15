@@ -1045,11 +1045,10 @@
     if (!host) return;
     const t = host.firstElementChild, modal = document.querySelector('.modal-bg');
     let live = false;
-    // (a dialog that yields to the message ends above it once its edge has eased: the message is clear of every control of it by construction)
-    if (t && modal && yieldPx > 0) live = true;
-    else if (t && modal) {
-      const r = t.getBoundingClientRect();
-      live = ![...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; });
+    // (a control the dialog's edge has scrolled out of sight is none the message lies over; a dialog that yields ends above the message)
+    if (t && modal) {
+      const r = t.getBoundingClientRect(), mb = modal.querySelector('.modal'), edge = mb ? mb.getBoundingClientRect().bottom : Infinity;
+      live = ![...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; });
     }
     host.toggleAttribute('data-clear-of-dialog', live);
   }
@@ -1171,7 +1170,7 @@
     const cover = (c) => { if (c !== covered) { covered = c; hold(c ? 1 : -1); } };
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => { if (toastCovered(t)) cover(true); else closeToast(t); }, ms); };
     run(left);
-    const watch = setInterval(() => { if (!t.isConnected || t.classList.contains('toast-out')) clearInterval(watch); else cover(toastCovered(t)); }, TOAST_COVER_MS);
+    const watch = setInterval(() => { if (!t.isConnected || t.classList.contains('toast-out')) clearInterval(watch); else { cover(toastCovered(t)); toastYield(); syncToastLive(); } }, TOAST_COVER_MS);   // (a dialog that builds, resizes or closes under a message is judged again)
     // a touch that drags the message down dismisses it past 32 px, and lets it back otherwise
     t.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !e.isPrimary || /** @type {Element} */ (e.target).closest('button')) return;
