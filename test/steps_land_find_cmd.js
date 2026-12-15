@@ -197,6 +197,22 @@ const NEWTON = [{ type: 'custom', params: { expr: 'z-\\frac{z^3-1}{3z^2}', cut: 
 const NEWTON2 = [{ type: 'custom', params: { expr: '\\frac{2\\left(\\frac{2z^3+1}{3z^2}\\right)^3+1}{3\\left(\\frac{2z^3+1}{3z^2}\\right)^2}', cut: 180 }, on: true }];
 const ROOTS = [[0, 0], [-Math.cbrt(0.5), 0], [Math.cbrt(0.5) / 2, Math.sqrt(3) * Math.cbrt(0.5) / 2], [Math.cbrt(0.5) / 2, -Math.sqrt(3) * Math.cbrt(0.5) / 2]];
 const TWIN = [{ type: 'custom', params: { expr: '\\frac{1}{(z+1.1)(z-1.1)}' }, on: true }], TWIN_POLES = [[-1.1, 0], [1.1, 0]], TWIN_TOL = 1e-4;
+// the gallery's example 24 as a person opens it (1200 x 800, the default page, then the example): Newton's method for z^3 - 1 at plane 1, whose
+// carried box is 6.36 by 4.16 about 0. svPolesIn's own grid finds the roots of 2 z^3 + 1 here, and the double pole at 0 is found again and again
+// (finds within 4e-5 of it, from either search); the patches are about the four poles nearest the centre, each once
+const example = async () => {
+  await view(1200, 800, false, false);
+  await page('example', null);
+  await ev('__cmwExample(24), 1');
+  await settled({ max: 120000, until: '__cmwSteps().ready.ready && GLR.pendingLinks === 0' });
+  await park(1, 0, 1);
+  const r = info['distinct example'] = { end: (await settled({ max: 120000, until: '!__cmwLandPoleState().pending' })).ok };
+  await ev(rAF2);
+  r.src = (await evJson('JSON.stringify(__cmwLandPoles())')).src;
+  r.pool = (await evJson('JSON.stringify(__cmwLandPoleState())')).pool;
+  r.drawn = (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).map((p) => [p[0], p[1]]);
+  return r;
+};
 const landed = async (tag, steps) => {
   await page(tag, steps);
   await park(1, 0, 1);
@@ -206,6 +222,14 @@ const landed = async (tag, steps) => {
   r.pool = (await evJson('JSON.stringify(__cmwLandPoleState())')).pool;
   r.drawn = (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).map((p) => [p[0], p[1]]);
   return r;
+};
+// the n poles of a list nearest the point c, one for each (a pole within 1e-3 (1 + |p|) of one taken is its copy)
+const nearest = (list, c, n = SV_PATCHES) => {
+  const took = [];
+  for (const p of list.slice().sort((u, v) => Math.hypot(u[0] - c[0], u[1] - c[1]) - Math.hypot(v[0] - c[0], v[1] - c[1]))) {
+    if (took.length < n && took.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-3 * (1 + Math.hypot(p[0], p[1])))) took.push(p);
+  }
+  return took;
 };
 const apart = (list, tol) => list.every((p, i) => list.every((q, j) => i >= j || Math.hypot(p[0] - q[0], p[1] - q[1]) > tol * (1 + Math.hypot(p[0], p[1]))));
 const nw = await landed('newton', NEWTON), n2 = await landed('newton2', NEWTON2);
@@ -218,4 +242,8 @@ ok('distinct: two poles 2 cells apart stay two: both found, kept, and a patch ab
 const TWIN_NEAR = [{ type: 'custom', params: { expr: '\\frac{1}{(z-1)(z-1.05)}' }, on: true }], NEAR_POLES = [[1, 0], [1.05, 0]];
 const tn = await landed('twin near', TWIN_NEAR);
 ok('distinct: two poles 0.05 apart stay two as well: both found, one for each', tn.end && NEAR_POLES.every((p) => tn.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + p[0]))) && apart(tn.pool, 1e-3), tn);
+const ex = await example();
+ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
+const centre = [(ex.src.x0 + ex.src.x1) / 2, (ex.src.y0 + ex.src.y1) / 2], want = nearest(ex.pool, centre);
+ok('distinct: and its four patches are about the four poles nearest the centre, one each (a find within 1e-3 of another is its copy)', want.length === SV_PATCHES && want.every((p) => ex.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(ex.drawn.slice(0, SV_PATCHES), 1e-3), Object.assign({ want }, ex));
 return { pass: fails.length === 0, fails, info };
