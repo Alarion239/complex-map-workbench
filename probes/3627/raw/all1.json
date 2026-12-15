@@ -1,0 +1,220 @@
+{
+ "file": "arrival_draws_cmd.js",
+ "ms": 18647,
+ "out": {
+  "pass": true,
+  "fails": [],
+  "info": {
+   "scopeSet": "all",
+   "press": {
+    "ready": false,
+    "gating": true,
+    "scope": "all",
+    "surf": "plane"
+   },
+   "draws": [],
+   "di": [
+    {
+     "at": 1846,
+     "ms": 1,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 272x144 272x144 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 1,
+     "stack": "at drawLegendKey < at drawLegend < at buildFoot < at rebuildFoot < at updateFocusUI < at svApplyPage < at svApply"
+    },
+    {
+     "at": 1871,
+     "ms": 230,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 1,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at renderColor < at drawLeft < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver"
+    },
+    {
+     "at": 2102,
+     "ms": 0,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 848x17 848x17 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 1,
+     "stack": "at drawRulers < at renderColor < at drawLeft < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 2102,
+     "ms": 0,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 17x620 17x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 1,
+     "stack": "at drawRulers < at renderColor < at drawLeft < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 2103,
+     "ms": 0,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 848x17 848x17 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 2,
+     "stack": "at drawRulers < at renderOverlays < at frame"
+    },
+    {
+     "at": 2103,
+     "ms": 0,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 17x620 17x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 2,
+     "stack": "at drawRulers < at renderOverlays < at frame"
+    },
+    {
+     "at": 2702,
+     "ms": 2033,
+     "fl": 1,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 2,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 5065,
+     "ms": 19,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 3,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 7910,
+     "ms": 18,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 4,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 10329,
+     "ms": 22,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 5,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 10439,
+     "ms": 987,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 6,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 11450,
+     "ms": 1,
+     "fl": null,
+     "ops": null,
+     "sig": "CANVAS source-over a1 288x144 288x144 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 3",
+     "n": 1,
+     "stack": "at drawLegendKey < at drawLegend < at buildFoot < at rebuildFoot < at updateFocusUI < at svApplyPage < at svApply"
+    },
+    {
+     "at": 11458,
+     "ms": 132,
+     "fl": 0,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 7,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    },
+    {
+     "at": 11649,
+     "ms": 50,
+     "fl": 1,
+     "ops": null,
+     "sig": "GL source-over a1 848x620 848x620 ca{\"alpha\":true,\"colorSpace\":\"srgb\",\"colorType\":\"unorm8\",\"desynchronized\":false,\"toneMapping\":{\"mode\":\"standard\"},\"willReadFrequently\":false} 9",
+     "n": 8,
+     "stack": "at Object.blit < at api.<computed> [as blit] < at svRenderMoving < at svDrawPlane < at http://localhost:8841/test.html?ns=tr1797324851782&lang=en&view=steps:82429:69 < at svHandOver < at renderLeft"
+    }
+   ],
+   "glAttr": {
+    "alpha": true,
+    "antialias": true,
+    "depth": true,
+    "desynchronized": false,
+    "failIfMajorPerformanceCaveat": false,
+    "powerPreference": "high-performance",
+    "premultipliedAlpha": true,
+    "preserveDrawingBuffer": false,
+    "stencil": true,
+    "xrCompatible": false
+   },
+   "drawsN": 0,
+   "noSync": 0,
+   "g": {
+    "to": 1,
+    "press": 2682.79999999993,
+    "anim": 10429.199999999953,
+    "arrive": 11608.29999999993,
+    "lastMove": 11441.400000000023,
+    "ticks": [
+     10429,
+     11441
+    ],
+    "scopePress": "all",
+    "scopeAnim": "all",
+    "markA": 10429.29999999993,
+    "markB": 11608.400000000023,
+    "long": [
+     {
+      "start": 1870,
+      "ms": 239
+     },
+     {
+      "start": 2185,
+      "ms": 131
+     },
+     {
+      "start": 2332,
+      "ms": 320
+     },
+     {
+      "start": 2696,
+      "ms": 2043
+     },
+     {
+      "start": 10429,
+      "ms": 1004
+     },
+     {
+      "start": 11441,
+      "ms": 161
+     },
+     {
+      "start": 11648,
+      "ms": 54
+     },
+     {
+      "start": 11704,
+      "ms": 55
+     },
+     {
+      "start": 11779,
+      "ms": 89
+     },
+     {
+      "start": 11879,
+      "ms": 82
+     }
+    ],
+    "stage": 1,
+    "scope": "all"
+   },
+   "out": "/tmp/claude-0/arr/3627/trace.json"
+  }
+ }
+}
