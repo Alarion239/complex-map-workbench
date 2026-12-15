@@ -46,9 +46,9 @@ const ZETA_CUT = 150;
 // 0.32 and 0.325, a jump at a branch cut the GPU drops, the rest; controls 0.30 and 0.335, clean either way)
 const GLIDE_KING_CSS = 2, KING_US = [0.3, 0.32, 0.325, 0.3275, 0.33, 0.335], KING_LOOP = [0.3275, 0.33];
 const KING_JUMP = [0.32, 0.325];
-// (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
-// 1.11 px unwalked)
-const KING_CSS = 1.2;
+// (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
+// that the staged judge's parabola test passed unwalked would stray 1.11 px)
+const KING_CSS = 0.8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)

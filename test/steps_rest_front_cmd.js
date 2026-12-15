@@ -1,0 +1,331 @@
+// The pre-mapped rest frame shows the inverse pass's front sheet (#3497): z³ then cos, colour from z, Everywhere, plane z
+// at s 80, plane 2 at rest forced forward (__cmwForceForward(['__svAll'])). The whole plane's SphereMesh (__svAll) ends on
+// its budget short of the sheet key of the front sheet behind the arc's tip, and its deeper mesh (02-sm-deep.js: the
+// export's budget, meshed in the idle slices once the first is drawn on a parked frame) replaces it.
+// Rows, on the desk (1200 x 800) unless named:
+// - rank: behind the arc's tip (TIP, about w = -1, cos's critical value; steps_mesh_tie_newt's box), each point's
+//   candidates are its preimages z in the key's window (z³ = ±acos w + 2 pi k, and their cube roots), put front to back
+//   by Inverse.order under the steps view's sheet key of plane 2 (__cmwSvKey(2)); the sheet a pixel shows is the
+//   candidate whose colour on plane z (read from plane z's own frame) is nearest the pixel's, the frontmost on a tie. Once
+//   the deeper mesh has published and no SphereMesh job is left (MESHED), at least FRONT_MIN of the points show rank 0;
+// - the deeper mesh: one, made after the first ended partial, its own end recorded; at most OVER_SHARE of its slices
+//   over twice SM_SLICE (10 ms), in the job of this leg, which runs unheld (its longest slice, a single sample that
+//   load and garbage collection move, is reported beside the base jobs': the partial mesh's and the ring's, read in the
+//   swap's leg); park to swap (toPlane's return to its publication) reported; its transient peak (the mesher's bytes at
+//   publication) at most PEAK_RATIO times the ring's in the same run and at most PEAK_CAP; no slice of it or of the
+//   base jobs over SLICE_CEIL;
+// - once: plane 0 and back to plane 2 (the same parked state) reuses the deeper mesh and makes no other;
+// - the swap: with the deeper job held (DEEP_HOLD: SphereMesh.create wrapped in the page, its step not run while held),
+//   the frame with the first mesh, then the frame once the deeper one has published: every pixel that changes lies in the
+//   footprint of the triangles the two meshes do not share (their published triangles, rasterised, dilated by 1 px), and
+//   the triangles the first mesh drew that the deeper one does not are its leaves at the budget's expiry (reported);
+// - motion: after a glide to plane 1 and back (the page's first, unmeasured), with the deeper job held and running, a
+//   glide to plane 1 cancels it before its first frame, and the deeper mesh never publishes after the glide starts; the
+//   glide's first frame comes within FIRST_SLACK of the control's (the same glide from plane 2 once the deeper mesh has
+//   published, so no job runs), the median of TRIALS glides each; no job of plane 2 is left;
+// - the GPU: on this scene and on exp, Möbius, square, sin (steps_carry_exact's, plane 4), at dpr 1 and 2, the
+//   deeper mesh is on the GPU and three settled frames upload no pre-mapped mesh (GLR.createPreMesh counted);
+// - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
+//   end 'gpu'), the partial mesh stays drawn and on the GPU, three settled frames upload none, and plane 0 and back to
+//   plane 2 makes no other deeper job;
+// - dpr 2 (a ratchet: #3592, the front-first refinement, lowers its bounds): on the desk at dpr 2, once the deeper
+//   mesh has published, the device pixels off the exact rest frame (the same page at plane 2 not forced forward, read
+//   after its fix-up; a pixel is off when a channel differs by more than OFF_LEVELS, eyes' measure) are at most
+//   DPR2_TIP_MAX in the tip box and DPR2_PANE_MAX over the pane;
+// - the switch: with SM_DEEP_ON's switch off (__cmwDeep({ on: false })), parking at plane 2 makes no deeper job, and
+//   the whole plane's partial mesh is the one drawn and on the GPU;
+// - the phone (390 x 844, dpr 3): the deeper mesh publishes, its published bytes within SM_CPU_BYTES (32 MB) and its
+//   transient peak at most PEAK_RATIO times the ring's and at most PEAK_CAP; no slice of it or of the ring's job over
+//   SLICE_CEIL.
+// The page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
+// Prints { pass, fails, info }.
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+const { DRAWN, openSteps, toPlane, lpx } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const TIP = { x0: -3.6, x1: -2.6, y0: -1.2, y1: 1.2, nx: 10, ny: 12 };   // the box behind the arc's tip (w near -1)
+const FRONT_MIN = 0.98;            // the share of the box's points that show the front sheet
+const CPU_BYTES = 32 * 1024 * 1024;   // SM_CPU_BYTES
+const PEAK_CAP = 135e6;            // bytes: the deeper job's transient peak, at most, so the ratio cannot drift up with the ring
+const SLICE_CEIL = 50;             // ms (three frames): no slice longer, the deeper job's or the base jobs' (measured on
+                                   // lavapipe: at most 23.3 ms in five runs, three of them beside other suites)
+const PEAK_RATIO = 2.5;            // the deeper job's transient peak against the ring's, at most (the mesher's arrays grow by doubling)
+const FIRST_SLACK = 1.25;          // the glide's first frame with the job held, against the control's (a share of it; the
+                                   // medians measured on lavapipe 0.26 to 1.04 of it in four runs)
+const FIRST_FLOOR_MS = 20;         // added to it: about a frame at 60 Hz, as a first frame lands on one animation frame
+                                   // or the next
+const TRIALS = 3;                  // glides of each kind; a single first frame under load moves by 2x either way
+const OVER_SHARE = 0.01;           // the deeper job's share of slices over 2 * SM_SLICE, at most
+const OFF_LEVELS = 24;             // a device pixel off the exact frame: a channel apart by more than this (eyes' measure)
+const DPR2_TIP_MAX = 11650;        // dpr 2, the tip box's device px off exact, at most (10,586 measured + 10 %; #3592 lowers it)
+const DPR2_PANE_MAX = 251000;      // dpr 2, the pane's device px off exact, at most (228,096 measured + 10 %; #3592 lowers it)
+const MESH_WAIT = 240000;          // ms for the pre-mapped meshes, and the deeper one, to land
+// (the SphereMesh state when a wait for MESHED ends without it: the guard's ended meshes, the jobs and wants, the entries)
+const SM_DIAG = `(() => { const q = __cmwSphere(); return { ended: __cmwDeep().ended.map((x) => ({ end: x.end, n: x.n, gpu: x.gpu })), preBytes: q.preBytes, running: q.running, kick: q.kick, jobs: q.jobs.map((j) => [j.slot, j.key.includes('*|'), j.slices]), want: q.want.map(([s]) => s), entries: q.entries.map((e) => [e.slot, e.deep, e.partial, e.gpu, e.n]), stage: __cmwSteps().stage, fixed: __cmwSvFixed() }; })()`;
+const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', params: {}, on: true }];
+const DEEP = `__cmwSphere().entries.find((e) => e.slot.startsWith('__svAll|') && e.deep)`;
+const DEEP_JOB = `__cmwSphere().jobs.find((j) => j.slot.startsWith('__svAll|') && j.key.includes('*|'))`;
+// (both pre-mapped meshes published, the whole plane's the deeper one, and no SphereMesh job wanted or running: a job
+// another plane's draw asked for and no slot wants now is kept, by design, unstepped (smPump picks from the wants alone),
+// until the live nodes' bound drops it or a draw that wants its key again resumes it (smRequest reuses the job))
+const MESHED = `(() => { const q = __cmwSphere(), s = q.entries.map((e) => e.slot); return !!${DEEP} && s.some((x) => x.startsWith('__svRing|')) && !q.running && !q.kick && q.want.length === 0; })()`;
+// (SphereMesh.create wrapped: the deeper mesh's steps not run while __deep.hold; the whole plane's published data kept)
+const DEEP_HOLD = `(() => { if (window.__deep) return 1; window.__deep = { hold: false, held: 0, data: [] }; const make = SphereMesh.create;
+  SphereMesh.create = (cfg) => { const m = make(cfg), deep = !!cfg.depth && cfg.maxNodes > SphereMesh.APP.maxNodes, step = m.step, pub = m.publish;
+    m.step = (ms) => (deep && window.__deep.hold ? (window.__deep.held++, { done: false, partial: false }) : step(ms));
+    m.publish = () => { const d = pub(); if (cfg.depth && cfg.shape && cfg.shape.kind === 'disc' && !window.__deep.data.some((x) => x.d === d)) window.__deep.data.push({ deep, d }); return d; };
+    return m; };
+  return 1; })()`;
+// (the points z of the key's window with cos(z³) = w)
+const cmul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const csqrt = (a) => { const r = Math.hypot(a[0], a[1]), x = Math.sqrt(Math.max(0, (r + a[0]) / 2)), y = Math.sqrt(Math.max(0, (r - a[0]) / 2)); return [x, a[1] < 0 ? -y : y]; };
+const cacos = (w) => { const q = csqrt([1 - cmul(w, w)[0], -cmul(w, w)[1]]), u = [w[0] - q[1], w[1] + q[0]]; return [Math.atan2(u[1], u[0]), -Math.log(Math.hypot(u[0], u[1]))]; };
+const candOf = (win) => (w) => {
+  const A = cacos(w), R = Math.max(...[[win.x0, win.y0], [win.x0, win.y1], [win.x1, win.y0], [win.x1, win.y1]].map((p) => Math.hypot(p[0], p[1]))), K = Math.ceil(R ** 3 / (2 * Math.PI)) + 1, out = [];
+  for (let k = -K; k <= K; k++) for (const s of [1, -1]) {
+    const a = [s * A[0] + 2 * Math.PI * k, s * A[1]], r = Math.cbrt(Math.hypot(a[0], a[1])), th = Math.atan2(a[1], a[0]) / 3;
+    for (let j = 0; j < 3; j++) { const z = [r * Math.cos(th + 2 * Math.PI * j / 3), r * Math.sin(th + 2 * Math.PI * j / 3)]; if (z[0] >= win.x0 && z[0] <= win.x1 && z[1] >= win.y0 && z[1] <= win.y1) out.push(z); }
+  }
+  return out;
+};
+const c4 = (p) => p && p[4], dist = (a, b) => Math.max(...[0, 1, 2].map((c) => Math.abs(a[c] - b[c])));
+// plane 2 parked: the page opened (DEEP_HOLD installed, held as asked), plane 2 reached; -> the page's time of the park
+const park = async (hold) => {
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await ev(DEEP_HOLD);
+  await ev(`window.__deep.hold = ${!!hold}; __cmwForceForward(['__svAll']); 1`);
+  await toPlane(2, { fixedMs: 60000 });
+  return ev('performance.now()');
+};
+// the tip box's rank tally: each point's sheet shown, by its rank in Inverse.order (goes to plane 0 and back to plane 2)
+const rankTally = async () => {
+  const win = (await ev('__cmwSvKey(2)')).win, cand = candOf(win), pts = [];
+  for (let i = 0; i < TIP.nx; i++) for (let j = 0; j < TIP.ny; j++) pts.push([TIP.x0 + (i + 0.5) / TIP.nx * (TIP.x1 - TIP.x0), TIP.y0 + (j + 0.5) / TIP.ny * (TIP.y1 - TIP.y0)]);
+  const lists = pts.map((w) => cand(w));
+  const ord = await ev(`(() => { const k = __cmwSvKey(2), prep = { win: k.win, R: k.R, rs: k.rs, sing: k.sing.map((p) => CX.C(p[0], p[1])), per: k.per && CX.C(k.per[0], k.per[1]) };
+    return ${JSON.stringify(lists)}.map((L) => Inverse.order(L.map((p, i) => ({ z: CX.C(p[0], p[1]), D: Inverse.sheetKey(prep, CX.C(p[0], p[1]), null), lam: null, i }))).map((o) => o.i)); })()`);
+  const got = (await lpx(pts)).px;
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  const zFrame = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 0 && __cmwSvFixed() && ${DRAWN}` });
+  const ref = (await lpx(lists.flat())).px;
+  const at = []; let o = 0;
+  for (const L of lists) { at.push(o); o += L.length; }
+  let n = 0, front = 0; const rank = {}, ex = [];
+  pts.forEach((w, k) => {
+    const g = c4(got[k]);
+    if (!g || !ord[k] || !ord[k].length) return;
+    let best = -1, bd = Infinity;
+    ord[k].forEach((i, r) => { const c = c4(ref[at[k] + i]); if (c && dist(g, c) < bd) { bd = dist(g, c); best = r; } });
+    if (best < 0) return;
+    n++;
+    if (best === 0) front++;
+    else if (ex.length < 4) ex.push({ w, rank: best, got: g, front: c4(ref[at[k] + ord[k][0]]) });
+    const b = best === 0 ? '0' : best < 5 ? '1-4' : best < 20 ? '5-19' : '20+';
+    rank[b] = (rank[b] || 0) + 1;
+  });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+  const back = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
+  return { of: pts.length, n, front, share: n ? +(front / n).toFixed(3) : 0, rank, ex, candidates: lists[0].length, zFrame: zFrame.ok, back: back.ok };
+};
+const meshes = () => ev(`__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)).map((e) => ({ slot: e.slot, deep: !!e.deep, partial: e.partial, end: e.end, n: e.n, work: e.work, nodes: e.nodes, ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, over: e.over, peak: e.peak, bytes: e.bytes, gpu: e.gpu, settleMs: e.settleMs }))`);
+// (the left pane's pixels, kept under k in the page; and the pixels apart between two kept reads, those outside mask m)
+const keep = (k) => ev(`(() => { const c = document.getElementById('canvasL'), s = document.createElement('canvas'); s.width = c.width; s.height = c.height; const g = s.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0); (window.__pk = window.__pk || {})['${k}'] = g.getImageData(0, 0, s.width, s.height).data; return [s.width, s.height]; })()`);
+
+// ---- rank, the deeper mesh, once (desk) ----
+await view(1200, 800, false, false);
+{
+  const parkT = await park(false);
+  const meshed = await settled({ max: MESH_WAIT, until: `__cmwSteps().carryPre > 0 && ${MESHED} && ${DRAWN} && (window.__swapT = window.__swapT || performance.now(), true)` });
+  const swapMs = Math.round((await ev('window.__swapT')) - parkT);
+  const m = info.meshes = await meshes(), all = m.filter((e) => e.slot.startsWith('__svAll|')), deep = all.find((e) => e.deep);
+  const stats0 = await ev('__cmwSphere().stats.deep');
+  info.deep = { parkToSwapMs: swapMs, made: stats0, end: deep && deep.end, partial: deep && deep.partial, nodes: deep && deep.nodes, work: deep && deep.work, ms: deep && deep.ms, slices: deep && deep.slices, maxSlice: deep && deep.maxSlice, peak: deep && deep.peak };
+  ok('plane 2 at rest: the whole plane\'s deeper mesh has published (one made) and no SphereMesh job is left', meshed.ok && !!deep && stats0 === 1 && all.length === 1, { meshed: meshed.ok, meshes: m, made: stats0 });
+  // (this deeper job ran unheld; the swap's leg holds its own, whose held slices run no step)
+  info.slices = { deep: deep && deep.maxSlice, over: deep && deep.over, of: deep && deep.slices };
+  ok(`at most ${OVER_SHARE * 100}% of the deeper job's slices are over twice SM_SLICE`, !!deep && deep.slices > 0 && deep.over <= OVER_SHARE * deep.slices, info.slices);
+  const tip = info.tip = await rankTally();
+  ok('plane z\'s own frame, which gives the candidates\' colours, is drawn, and plane 2 again after it', tip.zFrame && tip.back, tip);
+  ok('the page reads the tip box\'s points', tip.n >= 0.9 * tip.of, tip);
+  ok(`behind the arc's tip (w = -1), at least ${FRONT_MIN * 100} % of the points show the inverse pass's front sheet (Inverse.order's first)`, tip.n > 0 && tip.front >= FRONT_MIN * tip.n, tip);
+  const again = info.once = { made: await ev('__cmwSphere().stats.deep'), deep: !!(await ev(DEEP)), jobs: (await ev('__cmwSphere().jobs')).length };
+  ok('plane 0 and back to plane 2, the same parked state: the deeper mesh is drawn again and no other deeper job is made', again.made === 1 && again.deep && again.jobs === 0, again);
+}
+
+// ---- the swap (desk): the frame changes only where the two meshes' triangles differ ----
+{
+  await park(true);
+  const held = await settled({ max: MESH_WAIT, until: `(() => { const q = __cmwSphere(); return q.entries.some((e) => e.slot.startsWith('__svAll|') && !e.deep) && q.entries.some((e) => e.slot.startsWith('__svRing|')) && !!${DEEP_JOB} && window.__deep.held > 0; })() && ${DRAWN}` });
+  const size = await keep('A');
+  info.base = await meshes();
+  await ev('window.__deep.hold = false; 1');
+  const swapped = await settled({ max: MESH_WAIT, until: `${MESHED} && ${DRAWN}` });
+  await keep('B');
+  const r = await ev(`(() => { const D = window.__deep.data, A = D.filter((x) => !x.deep).pop(), B = D.filter((x) => x.deep).pop(); if (!A || !B) return null;
+    const m = __cmwCards().main, v = m.view, c = document.getElementById('canvasL'), W = c.width, H = c.height, k = v.s * m.dpr;
+    const keys = (d) => { const s = new Set(); for (let t = 0; t < d.n; t++) s.add(Array.from(d.pos.subarray(t * 6, t * 6 + 6)).join(',') + '|' + d.origin.join(',')); return s; };
+    const ka = keys(A.d), kb = keys(B.d);
+    const g = new OffscreenCanvas(W, H).getContext('2d'); g.fillStyle = '#000';
+    let onlyA = 0, onlyB = 0;
+    const fill = (d, other, side) => { for (let t = 0; t < d.n; t++) { const p = d.pos.subarray(t * 6, t * 6 + 6); if (other.has(Array.from(p).join(',') + '|' + d.origin.join(','))) continue; side ? onlyB++ : onlyA++;
+      g.beginPath(); for (let j = 0; j < 3; j++) { const x = W / 2 + (p[2 * j] + d.origin[0] - v.cx) * k, y = H / 2 - (p[2 * j + 1] + d.origin[1] - v.cy) * k; if (j) g.lineTo(x, y); else g.moveTo(x, y); } g.closePath(); g.fill(); } };
+    fill(A.d, kb, 0); fill(B.d, ka, 1);
+    const mask = g.getImageData(0, 0, W, H).data, inF = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[4 * (y * W + x) + 3] > 0) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < W && Y < H) inF[Y * W + X] = 1; }
+    const PA = window.__pk.A, PB = window.__pk.B; let diff = 0, out = 0, foot = 0; const ex = [];
+    for (let p = 0; p < W * H; p++) { if (inF[p]) foot++; let d = 0; for (let ch = 0; ch < 4; ch++) d = Math.max(d, Math.abs(PA[4 * p + ch] - PB[4 * p + ch])); if (!d) continue; diff++; if (!inF[p]) { out++; if (ex.length < 4) ex.push([p % W, Math.floor(p / W), d]); } }
+    return { trisA: A.d.n, trisB: B.d.n, onlyA, onlyB, foot, diff, out, ex }; })()`);
+  info.swap = Object.assign({ held: held.ok, swapped: swapped.ok, size }, r);
+  ok('the swap: the frame with the first mesh is read while the deeper job is held, then the frame once the deeper mesh has published', held.ok && swapped.ok && !!r, info.swap);
+  ok('the swap changes pixels, all of them inside the footprint of the triangles the two meshes do not share (dilated by 1 px)', !!r && r.diff > 0 && r.out === 0, info.swap);
+  const after = await meshes(), deep = after.find((e) => e.deep), ring = info.base.find((e) => e.slot.startsWith('__svRing|'));
+  const baseMax = Math.max(...info.base.map((e) => e.maxSlice || 0));
+  Object.assign(info.slices, { base: info.base.map((e) => [e.slot, e.maxSlice, e.over, e.slices]), baseMax });
+  info.peak = { deep: deep && deep.peak, ring: ring && ring.peak, ratio: deep && ring ? +(deep.peak / ring.peak).toFixed(2) : null };
+  ok(`the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.peak.ratio && info.peak.ratio <= PEAK_RATIO, info.peak);
+  ok(`the deeper job's transient peak is at most ${PEAK_CAP / 1e6} MB`, !!deep && deep.peak > 0 && deep.peak <= PEAK_CAP, info.peak);
+  ok(`no slice of the deeper jobs or the base jobs is over ${SLICE_CEIL} ms`, !!deep && Math.max(info.slices.deep || 0, deep.maxSlice || 0, baseMax) <= SLICE_CEIL, info.slices);
+}
+
+// ---- motion (desk): a glide cancels the deeper job before its first frame, and it never publishes after ----
+{
+  // (the time from the glide's start to its first frame, and whether a deeper job of plane 2 is left at that frame)
+  const FIRST = `new Promise((res) => { const x0 = __cmwSteps().x, t0 = performance.now(); __cmwSteps({ go: 1 }); const tick = () => { if (__cmwSteps().x !== x0) res({ ms: performance.now() - t0, job: !!${DEEP_JOB} }); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); })`;
+  const ARRIVED = `__cmwSteps().stage === 1 && __cmwSvFixed() && ${DRAWN}`;
+  await park(true);
+  await settled({ max: MESH_WAIT, until: `!!${DEEP_JOB} && window.__deep.held > 0 && ${DRAWN}` });
+  // (the page's first glide, to plane 1 and back, unmeasured: its programs and pole tracks are made for the glides after it)
+  await ev(FIRST); await settled({ max: MESH_WAIT, until: ARRIVED });
+  const median = (xs) => xs.slice().sort((x, y) => x - y)[xs.length >> 1];
+  const deepBefore = await ev('window.__deep.data.filter((x) => x.deep).length');
+  const firsts = []; let held = { ok: true }, arrived = { ok: true };
+  for (let i = 0; i < TRIALS; i++) {
+    await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+    const h = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && !!${DEEP_JOB} && ${DRAWN}` });
+    firsts.push(await ev(FIRST));
+    const a = await settled({ max: MESH_WAIT, until: ARRIVED });
+    held = { ok: held.ok && h.ok }; arrived = { ok: arrived.ok && a.ok };
+  }
+  const first = { ms: median(firsts.map((f) => f.ms)), job: firsts.some((f) => f.job), all: firsts.map((f) => +f.ms.toFixed(1)) };
+  await ev('window.__deep.hold = false; 1');
+  const after = { deepPub: await ev('window.__deep.data.filter((x) => x.deep).length') - deepBefore, job: !!(await ev(DEEP_JOB)) };
+  // (the control: back to plane 2, the deeper mesh let publish, then the same glide)
+  const controls = []; let meshed = { ok: true };
+  for (let i = 0; i < TRIALS; i++) {
+    await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+    const m = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
+    meshed = { ok: meshed.ok && m.ok };
+    if (!m.ok) (info.meshedDiag = info.meshedDiag || []).push(Object.assign({ trial: i }, await ev(SM_DIAG)));
+    controls.push(await ev(FIRST));
+    await settled({ max: MESH_WAIT, until: ARRIVED });
+  }
+  const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
+  // (the jobs left: one plane 1's draw asked for, unfinished when the jump back to plane 2 came, is kept, wanted by no
+  // slot; none may be of the shown plane's whole plane: a job key is its content key and the view's, so a job of the
+  // content of the drawn __svAll mesh (its key's content, less the deeper mesh's '*') starts with that content; with
+  // no such mesh drawn, the row fails)
+  const kept = await ev(`(() => { const q = __cmwSphere(), e = q.entries.find((x) => x.slot.startsWith('__svAll|')), k = e ? e.key : '', i = k.lastIndexOf('*|'), ck = i >= 0 ? k.slice(0, i) : k.slice(0, k.lastIndexOf('|'));
+    return { ck, jobs: q.jobs.map((j) => [j.slot, !!ck && (j.key.startsWith(ck + '|') || j.key.startsWith(ck + '*|')), j.slices]) }; })()`);
+  info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control, kept };
+  ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
+  ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
+  ok('no SphereMesh job of the shown plane\'s content is left once its deeper mesh is drawn (another plane\'s kept job aside)', meshed.ok && !!kept.ck && !kept.jobs.some(([, shown]) => shown), info.motion);
+  ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
+}
+
+// ---- the GPU (desk, dpr 1 and 2): the deeper mesh is on the GPU and settled frames upload none ----
+{
+  const CARRY = { id: 'exp, Möbius, square, sin', steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }, { type: 'pown', params: { n: 2 }, on: true }, { type: 'sin', params: {}, on: true }], s: 90, go: 4 };
+  const TIE = { id: 'z³ then cos', steps: STEPS, s: 80, go: 2, forced: true };
+  info.gpu = [];
+  for (const dpr of [1, 2]) for (const sc of [TIE, CARRY]) {
+    if (dpr === 1 && sc === TIE) continue;   // (the rank leg's page)
+    await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: dpr, mobile: false });
+    await openSteps(PORT, sc.steps, { srcView: { cx: 0, cy: 0, s: sc.s } });
+    await ev('window.__up = 0; const make = GLR.createPreMesh; GLR.createPreMesh = (d) => { window.__up++; return make(d); }; 1');
+    if (sc.forced) await ev(`__cmwForceForward(['__svAll']); 1`);
+    await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: ${sc.go}, now: true }); 1`);
+    const t = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === ${sc.go} && __cmwSvFixed() && ${MESHED} && ${DRAWN}` });
+    const u0 = await ev('window.__up');
+    for (let i = 0; i < 3; i++) await ev('__cmwTime(1)');
+    const m = await meshes(), deep = m.find((e) => e.deep);
+    const row = { scene: sc.id, dpr, meshed: t.ok, uploads: (await ev('window.__up')) - u0, preBytes: await ev('GLR.preBytes'), deep: deep && { n: deep.n, nodes: deep.nodes, end: deep.end, gpu: deep.gpu } };
+    info.gpu.push(row);
+    ok(`${sc.id}, dpr ${dpr}: the deeper mesh is on the GPU and three settled frames upload no pre-mapped mesh`, t.ok && !!deep && deep.gpu && row.uploads === 0, row);
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+}
+
+// ---- the guard (desk): a budget under the meshes' keeps the partial mesh ----
+{
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await ev(`__cmwDeep({ budget: 1, reset: true }); window.__up = 0; const make = GLR.createPreMesh; GLR.createPreMesh = (d) => { window.__up++; return make(d); }; __cmwForceForward(['__svAll']); 1`);
+  await toPlane(2, { fixedMs: 60000 });
+  const ENDED = `__cmwDeep().ended.some((x) => x.end === 'gpu')`;
+  const t = await settled({ max: MESH_WAIT, until: `__cmwSteps().carryPre > 0 && ${ENDED} && (() => { const q = __cmwSphere(); return !q.running && !q.kick && q.jobs.length === 0 && q.want.length === 0; })() && ${DRAWN}` });
+  const u0 = await ev('window.__up');
+  for (let i = 0; i < 3; i++) await ev('__cmwTime(1)');
+  const m = await meshes(), all = m.filter((e) => e.slot.startsWith('__svAll|'));
+  const g = info.guard = { settled: t.ok, ended: (await ev('__cmwDeep()')).ended, made: await ev('__cmwSphere().stats.deep'), all, uploads: (await ev('window.__up')) - u0 };
+  ok('the guard: with its budget under the meshes\' the deeper mesh is not published (end gpu), and the partial mesh stays drawn and on the GPU', t.ok && g.made === 1 && g.ended.length === 1 && all.length === 1 && !all[0].deep && all[0].partial && all[0].gpu, g);
+  ok('the guard: three settled frames upload no pre-mapped mesh', t.ok && g.uploads === 0, g);
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 0 && __cmwSvFixed() && ${DRAWN}` });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+  const back = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && (() => { const q = __cmwSphere(); return !q.running && !q.kick && q.jobs.length === 0 && q.want.length === 0; })() && ${DRAWN}` });
+  g.again = { settled: back.ok, made: await ev('__cmwSphere().stats.deep') };
+  ok('the guard: plane 0 and back to plane 2 makes no other deeper job', back.ok && g.again.made === 1, g.again);
+  await ev('__cmwDeep({ budget: null, reset: true }); 1');
+}
+
+// ---- dpr 2 (desk): off the exact rest frame, a ratchet that #3592 lowers ----
+{
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await toPlane(2, { fixedMs: 60000 });
+  const exact = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && ${DRAWN}` });
+  await keep('exact');
+  await ev(`__cmwForceForward(['__svAll']); __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }); 1`);
+  await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 0 && __cmwSvFixed() && ${DRAWN}` });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 2, now: true }); 1`);
+  const meshed = await settled({ max: MESH_WAIT, until: `__cmwSteps().stage === 2 && __cmwSvFixed() && __cmwSteps().carryPre > 0 && ${MESHED} && ${DRAWN}` });
+  await keep('B');
+  const off = await ev(`(() => { const m = __cmwCards().main, v = m.view, c = document.getElementById('canvasL'), W = c.width, H = c.height, k = v.s * m.dpr, A = window.__pk.exact, B = window.__pk.B;
+    const X0 = Math.max(0, Math.floor(W / 2 + (${TIP.x0} - v.cx) * k)), X1 = Math.min(W, Math.ceil(W / 2 + (${TIP.x1} - v.cx) * k)), Y0 = Math.max(0, Math.floor(H / 2 - (${TIP.y1} - v.cy) * k)), Y1 = Math.min(H, Math.ceil(H / 2 - (${TIP.y0} - v.cy) * k));
+    let pane = 0, tip = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x); if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) <= ${OFF_LEVELS}) continue; pane++; if (x >= X0 && x < X1 && y >= Y0 && y < Y1) tip++; }
+    return { W, H, dpr: m.dpr, box: [X0, Y0, X1, Y1], pane, tip }; })()`);
+  info.dpr2 = Object.assign({ exact: exact.ok, meshed: meshed.ok }, off);
+  ok(`dpr 2 (a ratchet, #3592 lowers it): the tip box's device px off the exact rest frame are at most ${DPR2_TIP_MAX}, the pane's at most ${DPR2_PANE_MAX}`, exact.ok && meshed.ok && off.dpr === 2 && off.tip <= DPR2_TIP_MAX && off.pane <= DPR2_PANE_MAX, info.dpr2);
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
+}
+
+// ---- the switch (desk): off, the parked whole plane draws its partial mesh alone ----
+{
+  await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+  await ev(`__cmwDeep({ on: false, reset: true }); __cmwForceForward(['__svAll']); 1`);
+  await toPlane(2, { fixedMs: 60000 });
+  const t = await settled({ max: MESH_WAIT, until: `__cmwSteps().carryPre > 0 && (() => { const q = __cmwSphere(); return !q.running && !q.kick && q.jobs.length === 0 && q.want.length === 0 && q.entries.some((e) => e.slot.startsWith('__svAll|')); })() && ${DRAWN}` });
+  const all = (await meshes()).filter((e) => e.slot.startsWith('__svAll|'));
+  const sw = info.switch = { settled: t.ok, on: (await ev('__cmwDeep()')).on, made: await ev('__cmwSphere().stats.deep'), all };
+  ok('the switch off: parking at plane 2 makes no deeper job, and the whole plane\'s partial mesh is drawn and on the GPU', t.ok && sw.on === false && sw.made === 0 && all.length === 1 && !all[0].deep && all[0].partial && all[0].gpu, sw);
+  await ev('__cmwDeep({ on: null, reset: true }); 1');
+}
+
+// ---- the phone: the deeper mesh's peak bytes ----
+{
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+  await park(false);
+  const meshed = await settled({ max: MESH_WAIT, until: `__cmwSteps().carryPre > 0 && ${MESHED} && ${DRAWN}` });
+  const deep = (await meshes()).find((e) => e.deep);
+  info.phone = { meshed: meshed.ok, deep };
+  const ring = (await meshes()).find((e) => e.slot.startsWith('__svRing|'));
+  info.phone.peak = { deep: deep && deep.peak, ring: ring && ring.peak, ratio: deep && ring && ring.peak ? +(deep.peak / ring.peak).toFixed(2) : null };
+  ok(`the phone: the deeper mesh publishes, its published bytes within SM_CPU_BYTES (${CPU_BYTES})`, meshed.ok && !!deep && deep.bytes > 0 && deep.bytes <= CPU_BYTES, info.phone);
+  ok(`the phone: the deeper job's transient peak is at most ${PEAK_RATIO}x the ring's`, !!info.phone.peak.ratio && info.phone.peak.ratio <= PEAK_RATIO, info.phone.peak);
+  ok(`the phone: the deeper job's transient peak is at most ${PEAK_CAP / 1e6} MB`, !!deep && deep.peak > 0 && deep.peak <= PEAK_CAP, info.phone.peak);
+  info.phone.slices = { deep: deep && deep.maxSlice, ring: ring && ring.maxSlice };
+  ok(`the phone: no slice of the deeper job or the ring's is over ${SLICE_CEIL} ms`, !!deep && !!ring && Math.max(deep.maxSlice || 0, ring.maxSlice || 0) <= SLICE_CEIL, info.phone.slices);
+}
+return { pass: fails.length === 0, fails, info };
