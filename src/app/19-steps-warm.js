@@ -234,7 +234,8 @@
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })),
-      svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides));
+      svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides),
+      svMaskOn() ? svRestWarmPlanes([1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []);
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
@@ -316,10 +317,14 @@
   // colour alone written, and the regions' mask's program (the tiling's inverse program at opacity 1) with the alpha alone.
   // A warmed inverse entry is warm (GLR.warmVariant), so a live frame draws it rather than leaving it out as cold.
   // -> [{ prog, st }], GLR.warmVariant's, of the programs that have linked
-  function svRestVariants(b, f) {
+  // plain: the frames' own state of those programs and of the regions' mask's program instead, which under Inside regions
+  // the landing never draws and other frames do (Everywhere's, a half-resolution colour layer's, a frame with no mask): the
+  // idle work's last job of each plane (svPrestartInv), after what a press waits for
+  function svRestVariants(b, f, plain = false) {
     if (!GLR.warmProg || !GLR.warmVariant) return [];
-    const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn(), out = [];
+    const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn() && !plain, out = [];
     const add = (what, st) => { const prog = GLR.warmProg(what); if (prog) out.push({ prog, st }); };
+    if (plain) { for (const st of (f && f.sts) || []) add({ inv: st }, { blend: true }); add({ mask: 1 }, { blend: true }); return out; }
     for (const st of (f && f.sts) || []) add({ inv: st }, mask ? { mask: RGB, blend: true } : { blend: true });
     if (!mask) return out;
     if (svColoured(b)) add({ plot: svPlotSt(paneL, svColourMap(b)) }, { mask: RGB, blend: false });
@@ -486,7 +491,7 @@
   const svInvPutOff = (job) => !!SV.gate && !job.half && !svInvRestOf(job, SV.gate.M, SV.gate.G) && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // whether job is the frame at rest of the plane that the glide M of a press from rest lands on (svLandingOf), the scope
   // shown's: a press behind the gate waits for it (svInvCount), whose landing would draw that frame's states first
-  const svInvRestOf = (job, M, G) => !!job && !!M && job.u == null && !job.scope && job.b === svLandingOf(M, G);
+  const svInvRestOf = (job, M, G) => !!job && !!M && job.u == null && !job.scope && !job.plain && job.b === svLandingOf(M, G);
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
@@ -565,13 +570,14 @@
         const flush = (p) => { svInvFlushing = true; svInvFlushRest = job; p.then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); };
         // (the frame drawn whole into a frame no pane shows, but under Inside regions, whose landing draws the mask's states
         // alone: the frames' own state of its programs would be one more compile of each, which that frame never draws)
-        if (!job.drew) {
+        if (!job.drew && !job.plain) {
           job.drew = true;
           if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
         }
         if (!job.scope && !job.vars) {
-          if (svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat') === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-          job.vars = svRestVariants(job.b, r);
+          // (the regions' mask's program asked for as no pane's yet, as its own job asks: a link the gauge does not count)
+          if (svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+          job.vars = svRestVariants(job.b, r, !!job.plain);
         }
         const v = job.vars && job.vars.shift();
         if (v) { flush(GLR.warmVariant(v.prog, v.st)); return; }
