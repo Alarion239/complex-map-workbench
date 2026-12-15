@@ -604,7 +604,7 @@
   // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
   // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
   // The poles are searched for (svLandPoles) for each new key, the map with its t and src, so on each frame of a glide, where the
-  // extra search stops after SV.landPoleMs. A frame at the same key follows the last frame's poles by Newton's method (svPoleAt;
+  // extra search stops after SV.landPoleMs (2 ms, overshooting by up to one chunk). A frame at the same key follows the last frame's poles by Newton's method (svPoleAt;
   // one that does not settle stays where it is), unless that search is cut short: then it searches again, whole when not gliding
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
   // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured

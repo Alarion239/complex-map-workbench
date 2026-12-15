@@ -1,7 +1,7 @@
 // The carried Landscape's pole search finds the poles of a map with many of them (svLandPoles, #3151): the poles of the carry's map
 // from plane s that lie in its carried box src or within a patch's reach of it, which svLandPatches draws a patch about. The
 // search is read on its own, as svLandPatches runs it on the last frame's carry (__cmwLandPoles: { src, cells, before: svPolesIn
-// over src alone, found: svLandPoles }), on three scenes:
+// over src alone, found: svLandPoles }), on four scenes:
 // - the default page (exp, then the Möbius step (z - 1) / (z + 1)), Landscape, colour plane 0 (T = 0), held at x = 1.3 (the map
 //   from plane 0, a glide's homotopy at t = 0.3), the source plane zoomed out to x1/4 (srcView scale 13): the map's poles,
 //   1.4271 + (2k + 1) pi i (k = -5 ... 4), lie 2 pi apart in a box 66.6 by 56.8, ten of them in it, on a grid of cells 4.2 by 3.5.
@@ -15,10 +15,10 @@
 //   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound in force) from x = ENTER_X0 in steps of ENTER_DX: a patch is drawn about the pole
 //   within ENTER_FRAMES frames of its coming within a patch's reach of the box (the grown box of __cmwLandPoles' cells), and on the
 //   first frame of it, when it is still outside the box itself (without svPolesAll's box the patch waits for the pole to be in it).
-// Rows, each scene: every one of its poles in the box src is found, within 0.01 (1 + |p|); what the box alone finds is found as
+// Rows, each of the first three scenes: every one of its poles in the box src is found, within 0.01 (1 + |p|); what the box alone finds is found as
 // well (no pole is lost); every pole found is a pole of the scene (none is made up: within 0.01 (1 + |p|) of one of them);
-// and the search takes at most MS_MAX ms (measured 0.8, 2.3 and 7.1 ms on the three scenes, llvmpipe; it runs on each
-// frame of a glide).
+// and the search takes at most MS_MAX ms (measured 0.8, 2.3 and 7.1 ms on the first three scenes, llvmpipe; it runs on each
+// frame of a glide). The fourth scene's rows are its own: the patch about the entering pole, and the cap (below).
 // The first row's control: before (the box alone) finds fewer of the first scene's poles than found does.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -26,7 +26,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60;
+const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, GRID_STARTS = 225;
 await view(1440, 900, false, false);
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= TOL * (1 + Math.hypot(b[0], b[1]));
 const park = async (at, x, scale) => {
@@ -94,13 +94,14 @@ for (const [tag, turn] of [['turned', true], ['fixed', false]]) {
   let from = 0;
   for (let k = 0; k < ENTER_FRAMES + 1; k++) {
     const r = await evJson(`JSON.stringify(__cmwLandPoles(1e9, ${LAND_STARTS}, ${from}))`);
-    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next });
+    cap[tag].push({ found: r.found.poles.some((p) => near(p, frames[arrive].pole)), whole: r.found.whole, from, next: r.found.next, starts: r.found.starts });
     if (turn) from = r.found.next;
   }
 }
 info.cap = cap;
 ok(`cap: the search cut short at ${LAND_STARTS} starts is not whole, and from the centre does not find the far pole`, !cap.turned[0].whole && !cap.turned[0].found && cap.fixed.every((f) => !f.whole), cap);
 ok(`cap: the far pole is found within ${ENTER_FRAMES} frames that take up where the last stopped`, cap.turned.slice(0, ENTER_FRAMES).some((f) => f.found), cap);
+ok('cap: a start cut short is the next frame\'s first (next is the start last begun), not skipped', !cap.turned[0].whole && cap.turned[0].next === (cap.turned[0].from + cap.turned[0].starts - 1) % GRID_STARTS, cap);
 ok('cap: and not by frames that start from the centre each time (the control)', cap.fixed.every((f) => !f.found), cap);
 await ev('window.__svScrubUp(), 1');
 return { pass: fails.length === 0, fails, info };

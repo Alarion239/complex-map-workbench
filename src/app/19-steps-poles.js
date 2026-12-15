@@ -298,7 +298,7 @@
   // them. A find counts only within SV_POLE_HOP cells of its start (Newton's method on 1 / F is not local: from a start between the
   // poles of a map with many it hops to another's), and not if it is one of known's; its finds go to out as they come, and the
   // search stops when known and out are SV_POLE_ALL poles (a map with hundreds, a series' natural boundary, costs about 100 ms
-  // otherwise, for a carry that draws a patch about at most CARRY_POLES of them)
+  // otherwise, for a carry that draws a patch about the 4 of them nearest the box's centre, svLandPatches' .slice(0, 4))
   const SV_POLE_HOP = 1.5, SV_POLE_ALL = 16;
   function* svPolesAll(F, box, n, lim, E, known, out, from = 0) {
     const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, starts = [];
@@ -306,21 +306,22 @@
     starts.sort((u, v) => u[0] - v[0]);
     for (let k = 0; k < starts.length && known.length + out.length < SV_POLE_ALL; k++) {
       const at = (from + k) % starts.length, z = starts[at][1];
-      E.next = (at + 1) % starts.length;
+      E.next = at;
       E.starts = (E.starts || 0) + 1;
       const p = yield* svPoleFound(F, z, lim, E);
+      E.next = (at + 1) % starts.length;
       if (p && CX.abs(CX.sub(p, z)) <= SV_POLE_HOP * Math.max(dx, dy) && !known.some((q) => svSamePole(p, q)) && !out.some((q) => svSamePole(p, q))) out.push(p);
     }
   }
   // The poles of a carry's map F from plane s, for svLandPatches: those svPolesIn finds in plane s's carried box src, on a grid of
-  // LAND_POLE_GRID cells a side, and those svPolesAll finds over svLandPoleBox. In motion (a glide's frame: ms is its time, at most
-  // ms of the extra search, and most the starts it makes) the last frame's poles prev are followed by Newton's method first, and the
-  // extra search starts at the start from where the last frame's stopped (E.next, for the next call's from): its starts are taken
+  // LAND_POLE_GRID cells a side, and those svPolesAll finds over svLandPoleBox. In motion (a glide's frame: ms is its time, which
+  // covers the following of the last frame's poles prev by Newton's method (done first) and the extra search: it stops after ms,
+  // overshooting by up to one SV_POLE_CHUNK of map evaluations; most is the starts it makes) the extra search starts at the start from where the last frame's stopped (E.next, for the next call's from): its starts are taken
   // nearest the box's centre first, so what a few frames' cut-short searches cover together is every start, and a pole the box's
   // far edge has is not left to the last. E.whole says whether the search ran whole or is cut short (the carry searches again, whole, once the glide has
   // stopped). The patch about a pole reaches LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws
-  // over it. SV_POLE_ALL is more than CARRY_POLES, the most poles a far patch's uPole holds (03-carry-far.js), so a carry limited to
-  // its nearest CARRY_POLES has more than that to choose from
+  // over it. SV_POLE_ALL is more than the 4 poles svLandPatches keeps, the nearest to the box's centre, so
+  // those are chosen from the poles found over the whole grown box
   const LAND_PATCH_R1 = 8, LAND_POLE_GRID = 16, SV_LAND_POLE_MS = 2;
   function svLandPoleBox(src, N) {
     const g = (LAND_PATCH_R1 * Math.max(src.x1 - src.x0, src.y1 - src.y0)) / (N - 1);
