@@ -23,12 +23,12 @@ const { wordsOff, UNHELD, grab, snap, keep, compare, compareKept } = eval(fs.rea
 // (SAME_MAX: the levels apart in any pixel that the settled frames may be; the measurement is 0, so a non-zero shows in
 // info first)
 // (LONGTASK_MS: the page's long task observer reports no task shorter than this, so a landing with none reads 0 and the second
-// landing's longest task cannot be seen below it. LAND_FLOOR_MS, twice that line, is the least bound the first landing's longest
-// task has: with no task reported by the second, LAND_K * 0 + LAND_ADD_MS, 60 ms, lay inside the observer's own bin and a first
-// landing with one task just past the line (62 and 64 ms were seen, about one run in five) failed it. A warm first landing's longest
-// task was 0 in 19 of 20 quiet runs and 51 ms in one, and 69 to 160 ms in 20 runs with 3 busy processes, where the second's was 61 to
-// 119 ms and the bound LAND_K * second + LAND_ADD_MS, 182 ms and more, not the floor; the unwarmed landing is 382-431 ms and a
-// landing that makes a program or spins is over the floor. A warm task of 100 ms or more is a finding, not a reason to raise it)
+// landing's longest task cannot be seen below it. With none reported by the second, LAND_K * 0 + LAND_ADD_MS, 60 ms, would lie
+// inside the observer's own bin: a first landing with one task just past the line would fail it. LAND_FLOOR_MS, twice that line, is
+// the least bound: where the second shows none, a warm first landing's longest task was 0 in 39 of 40 quiet runs and 51 ms in one
+// (llvmpipe, Vulkan 1.4.318, 1200 x 800), and a landing that makes a program or spins is over it (the unwarmed first is 382-431 ms).
+// Where the second shows a task, LAND_K * second + LAND_ADD_MS is 160 ms or more and the floor does not act. A warm task of 100 ms
+// or more is a finding, not a reason to raise the floor)
 const LONGTASK_MS = 50, LAND_K = 2, LAND_ADD_MS = 60, LAND_FLOOR_MS = 2 * LONGTASK_MS, SAME_MAX = 2;
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 // a page opened in the steps view on the one-step chain step, Everywhere, the colour plane first, its labels off
@@ -75,7 +75,7 @@ for (const [name, step] of [['z^2', { type: 'pown', params: { n: 2 } }], ['Douad
   // (info: the longest tasks and the bound; floored: the row ran on the floor, the second landing showing no long task)
   const k = info[name] = { first, second, made, warmMs: r.ms, firstMax: first.max, secondMax: second.max, bound, floored: LAND_K * second.max + LAND_ADD_MS < LAND_FLOOR_MS };
   ok(`${name}: the first landing on plane w1 makes no program`, first.ok && made.length === 0, k);
-  ok(`${name}: the first landing's longest task is at most ${LAND_K} times the second's plus ${LAND_ADD_MS} ms, and at least ${LAND_FLOOR_MS} ms (twice the long task observer's line) where the second shows none`, first.ok && second.ok && first.max <= bound, k);
+  ok(`${name}: the first landing's longest task is at most ${LAND_K} times the second's plus ${LAND_ADD_MS} ms, the bound never under ${LAND_FLOOR_MS} ms (twice the long task observer's line)`, first.ok && second.ok && first.max <= bound, k);
   if (DH) {
     const warm0 = await compare('warm0', 'warm');
     await open(step, 'cold');
