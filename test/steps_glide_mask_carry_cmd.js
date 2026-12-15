@@ -26,9 +26,7 @@ const { hold, UNHELD, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..'
 const names = exampleNames();
 const ready = () => settled({ max: SETTLE_MAX_MS, until: 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && typeof __cmwSvX === "function" && !!window.GLR' });
 // (at rest on plane i, its frame drawn)
-// (and its glides made ready, the seed check among them: a glide held before its check is known is the carried
-// meshes' to its end, #3478)
-const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: SETTLE_MAX_MS, until: `!__cmwSteps().moving && __cmwSvX() === ${i} && __cmwSteps().ready.ready && __cmwSteps().invWarm` }); };
+const rest = async (i) => { await ev(`__cmwSteps({ go: ${i}, now: true }), 1`); await settled({ max: SETTLE_MAX_MS, until: `!__cmwSteps().moving && __cmwSvX() === ${i}` }); };
 // (no frame is still due to ask for the SphereMesh jobs the motion frames could not (smKick: a frame drawn while the
 // scrub's let-go still counts as an interaction asks in a frame after that settles; a frame with no mask from the
 // regions' forward image asks for none). The next settled's two animation frames draw the frame asked for)

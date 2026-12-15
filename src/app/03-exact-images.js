@@ -731,7 +731,8 @@
   // whether a glide's frame keeps the carried mesh, its reason put in why.r, when its inverse paths (paths, svInvPaths')
   // hold an op invUnseeded takes. Such an op finds two of H_t's points over w: not the front one of all that Everywhere
   // asks for (all), and, through an All-at-once glide's composed steps (span), not every one of a region's. Step b's
-  // own glide Inside regions keeps its path where its seeds find the regions' points (glideSeedState: 'ok')
+  // own glide Inside regions keeps its path where its seeds find the regions' points, and where its op's step is none
+  // of SEED_STEPS (glideSeedState: 'ok')
   function glideMeshWhy(paths, all, span, why, b) {
     if (!paths.some(invUnseeded)) return false;
     if (all || span) { why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`; return true; }
@@ -741,7 +742,7 @@
     return true;
   }
   // The seed check of step b's own glide Inside regions (#3478): whether its Newton op, seeded about each region's
-  // anchor alone (invUnseeded's), finds the regions' points. For each region of plane z, at each t of SEED_TS: the points
+  // anchor alone (invUnseeded's), finds the regions' points; for the steps of SEED_STEPS (below). For each region of plane z, at each t of SEED_TS: the points
   // of a SEED_GRID x SEED_GRID grid on its box within the window (the window where it has none, as Inverse.shapeAnchor's)
   // that lie inside it, each carried to w by the glide's plan at t (Inverse.fwdOps) and walked back through the plan's
   // ops by each op's own pre (seedPre; Inverse.enumerate hands a NEWT op's pre other arguments, so the walk calls the
@@ -796,8 +797,21 @@
     }
     return miss;
   }
-  // the regions of plane z that step b's glide at t tests through an op invUnseeded takes, each with its path
-  const seedPaths = (list, b, t) => list.map((s) => ({ s, p: invHomPath(s, 0, b, t, () => svSheetKeyAt(b, t).sing) })).filter((q) => q.p.path === 'inverse' && invUnseeded(q.p));
+  // The steps whose glides the check looks at: a Newton op with neither seeds nor every root whose own step (a recognised
+  // formula's sub-step, o.sub, Inverse.homOps) is one of SEED_STEPS, Γ. Their carried meshes draw the glide whole
+  // (#3478's crops, rvF: Γ alone, the gallery's poles of Γ, [Cayley, Γ]). Other such steps keep their Newton op, as
+  // before: the meshes of the typed formulas whose seeds miss (tan(z)/z, sin(z)/(z + 1), exp(z)/z, z cos z) shard and
+  // flicker in glides (18 to 47 % of the pane over 0.01 of x), and no measure of the map's grid tells those from the ones
+  // whose meshes are clean (#3478's table of the image cells' stretch and moves), until the meshes are mended (#3677)
+  const SEED_STEPS = new Set(['gamma']);
+  function seedStepId(b, o) {
+    const st = (invHomSkeleton(0, b) || built)[b - 1], sub = st && st.repeat ? st.repeat.block : st && st.rec ? st.rec.built : null;
+    const own = o.sub != null && sub && sub[o.sub] ? sub[o.sub] : st;
+    return own && own.def ? own.def.id : null;
+  }
+  const seedNewt = (b, p) => p.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)) && SEED_STEPS.has(seedStepId(b, o)));
+  // the regions of plane z that step b's glide at t tests through such an op, each with its path
+  const seedPaths = (list, b, t) => list.map((s) => ({ s, p: invHomPath(s, 0, b, t, () => svSheetKeyAt(b, t).sing) })).filter((q) => q.p.path === 'inverse' && seedNewt(b, q.p));
   // the check of step b's glide for the regions shown (null where there is none to make: Everywhere, no region of plane
   // z, or no region tested through such an op at the first t, which is then planned)
   function seedCheck(b) {
