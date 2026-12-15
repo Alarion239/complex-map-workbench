@@ -191,6 +191,7 @@
     pop._onClose = () => { btn.setAttribute('aria-expanded', 'false'); const home = $('settingsHome'); if (mesh && home && mesh.parentNode === pop) home.append(mesh); };
     $('popHost').append(pop);
     popEl = pop;
+    markOpener(pop, btn);
     btn.setAttribute('aria-expanded', 'true');
     // (under the button, its right edge on the button's, inside the window)
     const r = btn.getBoundingClientRect(), pw = pop.offsetWidth;

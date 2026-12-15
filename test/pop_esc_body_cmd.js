@@ -2,7 +2,8 @@
 // handler hears only the keys pressed inside it; when its focused control is lost (a layout moves or removes it) the focus falls to
 // <body>, and the page-wide Escape closes the pop-up there. The focus then goes to its opener, shown as the keyboard's, and the
 // opener reads unpressed. For the three kinds of pop-up: the steps view head's ⋯ display options, Settings (⚙) and a menu (a step's ⋯);
-// then for a ⋯ that a layout built again while its pop-up was open: the focus goes to the new ⋯. Each is opened by the keyboard,
+// then for a ⋯ that a layout built again while its pop-up was open: the focus goes to the new ⋯; and with the focus on a page
+// control outside the pop-up, Escape closes it and leaves the focus there. Each is opened by the keyboard,
 // then the focus is put on <body> in the page (as a lost control leaves it), then a key Escape. The page is focused, as a user's
 // is (focus emulation), so :focus-visible follows the keyboard. In the steps view, on a desk (1440 x 900).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -61,6 +62,17 @@ for (const k of KINDS) {
   const got = await ev(AFTER(HEAD_MORE));
   ok("a ⋯ built again: Escape on <body> closes the pop-up and gives the focus to the head's new ⋯, shown as the keyboard's",
     !got.pop && got.onOpener && got.visible && got.expanded !== 'true', got);
+}
+// the guard: the focus on a page control outside the open pop-up (not <body>), Escape closes the pop-up and the focus stays on that control
+{
+  const PAGE = `document.getElementById('snapBtn')`;
+  const op = await openByKey(HEAD_MORE);
+  const on = await ev(`(${PAGE}.focus(), document.activeElement === ${PAGE} && !!${POP})`);
+  await key('Escape');
+  await settled({ max: 4000, until: `!${POP}`, only: true });
+  const got = await ev(`(() => { const a = document.activeElement; return { pop: !!${POP}, stays: a === ${PAGE}, active: a ? a.tagName + (a.id ? '#' + a.id : '.' + String(a.className).slice(0, 30)) : null }; })()`);
+  ok("the focus on a page control outside the open pop-up: Escape closes the pop-up and the focus stays on that control",
+    op.ok && on && !got.pop && got.stays, { op, on, got });
 }
 await send('Emulation.setFocusEmulationEnabled', { enabled: false });
 return { pass: fails.length === 0, fails, info };

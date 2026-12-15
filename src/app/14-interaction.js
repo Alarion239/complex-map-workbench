@@ -1567,7 +1567,9 @@
       }
       if (e.key === 'Escape') {
         const tm = $('toolMore');
-        if (padEl) closePad(); else if (popEl) closePalette(); else if (tm && tm.open) tm.open = false;
+        // (a pop-up's own Escape hears the keys pressed in it: this one closes it from elsewhere, and when its focused control was
+        // lost to <body> the focus goes back to its opener, after closePalette has marked the opener unpressed)
+        if (padEl) closePad(); else if (popEl) { const op = popEl._opener, okey = popEl._okey; closePalette(); focusBack(op, okey); } else if (tm && tm.open) tm.open = false;
         else if (closeTemp()) { requestRender('P'); } else if (closeDrawers()) { /* closed an overlay drawer */ } else if (stackUnpin()) { /* unpinned the glass's point, or put out the floor's lit twins */ } else if (landPickOff()) { /* put out the lit twins on the Landscape's sheets */ } else if (draft) { if (draft.pending) dropPending(); else draft = null; requestRender('L', 'OR'); } else if (selected) { selected = null; buildShapeList(); requestRender('L', 'R'); }
         else if (tool !== 'select') setTool('select');
         else if (escSound) { /* the sound was this Esc's level */ }
