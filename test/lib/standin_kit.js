@@ -8,8 +8,19 @@
 // - release(): releases the held links and watches the animation frames to the first GPU one (not pending), up to 8 of them:
 //   { wait, frames, worstHue, worstUnlike }, the least colour and unlike shares of the pane over those frames (read from a
 //   coarse copy of the pane);
-// - BLOCK, LEVELS.
+// - BLOCK, LEVELS;
+// - STANDIN_LEVEL: a page expression, true once the colour stand-in (__cmwStandIn) has a level: its nodes, or an end that
+//   comes only after its first level ('done' and 'stopped', each returned straight after a level is kept, and 'budget',
+//   applied only once the job has one: 05-colour-standin.js's standInSlice and standInDue). Not 'error' or 'linked', which
+//   can end a job with none. A suite that waits for a level waits for STANDIN_LEVEL || STANDIN_ENDED(), so a job that ends
+//   with none fails its row at once, then reads STANDIN_LEVEL;
+// - STANDIN_ENDED(kind): a page expression, true once the stand-in job (of kind 'globe', 'land' or 'carry', __cmwStandIn's
+//   flags; any with none) has ended, whatever its end: for a suite whose rows read the end itself.
+// (The expressions need no more than the page, so a suite without ev or img may read them.)
 (() => {
+  const SI = "(typeof __cmwStandIn === 'function' ? __cmwStandIn() : null)";
+  const STANDIN_LEVEL = `(() => { const s = ${SI}; return !!s && (s.nodes > 0 || s.end === 'done' || s.end === 'stopped' || s.end === 'budget'); })()`;
+  const STANDIN_ENDED = (kind) => `(() => { const s = ${SI}; return !!s && ${kind ? `!!s.${kind} && ` : ''}s.end != null; })()`;
   const BLOCK = 16, LEVELS = 40;
   const look = async () => {
     const p = await img(await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`));
@@ -39,5 +50,5 @@
     const fr = wait.ok ? await ev('window.__siFr') : null;
     return { wait, frames: fr && fr.length, worstHue: fr ? Math.min(...fr.map((q) => q.hue)) : null, worstUnlike: fr ? Math.min(...fr.map((q) => q.unlike)) : null };
   };
-  return { look, apart, release, BLOCK, LEVELS };
+  return { look, apart, release, BLOCK, LEVELS, STANDIN_LEVEL, STANDIN_ENDED };
 })()
