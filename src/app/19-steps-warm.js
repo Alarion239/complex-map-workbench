@@ -26,8 +26,8 @@
   // programs and builds none of its pipelines (where that frame links them, it takes 400-480 ms on lavapipe at 1200 x
   // 800). The planes Play lands on are part of svReady with their glides (Play's landing on a plane draws it at rest,
   // the step's own ops: other programs than its glide's frames, #3072); the plane before the one shown is not, and while
-  // a press waits behind the gate (SV.gate) its job is put off, but for the plane that press lands on (svInvRestOf), whose
-  // job its wait counts. Then the job draws the pipeline variants that frame draws in and no earlier frame makes, one at
+  // a press waits behind the gate (SV.gate) its job is put off, but for the plane that press lands on (svInvTier's tier 2),
+  // whose job its wait counts (svInvCount's first). Then the job draws the pipeline variants that frame draws in and no earlier frame makes, one at
   // a time (svRestVariants, GLR.warmVariant), and under Inside regions a coloured plane next to the one shown has a job
   // of its own for them (svRestPlotPlanes). Before those, under Inside regions, the regions' mask's
   // program of the planes a press lands on (svMaskJobs), which the landing's frame draws its regions with and the
@@ -51,7 +51,7 @@
   // running on the GPU; read by the test hooks; svInvQueuedAt: when the jobs were queued, 0 for the page's first queue;
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
-  let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvFlushRest = null, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
+  let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvFlushJob = null, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
   const svInvStepGens = [];
@@ -235,7 +235,7 @@
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })),
       svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides),
-      svMaskOn() ? svRestWarmPlanes([1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []);
+      svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []);
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
@@ -319,7 +319,7 @@
   // -> [{ prog, st }], GLR.warmVariant's, of the programs that have linked
   // plain: the frames' own state of those programs and of the regions' mask's program instead, which under Inside regions
   // the landing never draws and other frames do (Everywhere's, a half-resolution colour layer's, a frame with no mask): the
-  // idle work's last job of each plane (svPrestartInv), after what a press waits for
+  // idle work's last job of the plane shown and each next to it (svPrestartInv), after what a press waits for
   function svRestVariants(b, f, plain = false) {
     if (!GLR.warmProg || !GLR.warmVariant) return [];
     const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn() && !plain, out = [];
@@ -435,19 +435,20 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // rest: 1 while the job of the frame at rest of the plane M lands on (svInvRestOf) is queued or its frame still runs on the
-  // GPU: one unit with nothing counted inside it, which the press waits for and the gauge with no M (Play's ready) does not count
+  // first: 1 while a job of tier 2 (svInvTier: what the press of M draws first) is queued or its frame still runs on the GPU,
+  // which the gauge with no M (Play's ready) does not count; and, for every gauge, while the job of tier 1 that warms the
+  // shown plane's mask frame is queued or its variant still runs (its program has linked): one unit with nothing counted inside it
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    // (maskWarm: 1 while the job that warms the shown plane's mask frame's states (svMaskVariants) is queued or its variant still runs on the GPU,
-    // once the mask's program has linked: the gauge's ready then means that frame costs the main thread no compile)
-    const maskWarm = listed && !mask && (svInvJobs.some((j) => j.mask && !j.scope) || (svInvFlushRest && svInvFlushRest.mask && !svInvFlushRest.scope)) ? 1 : 0;
-    const rest = M && (svInvRestOf(svInvFlushRest, M, G) || svInvJobs.some((j) => svInvRestOf(j, M, G))) ? 1 : 0;
+    // (first counts the jobs of tier 2 for M, and for every gauge the shown plane's mask job (tier 1: the frame its program lands in draws
+    // the states svMaskVariants warms) once its program has linked: the gauge's ready then means that frame costs the main thread no compile)
+    const warming = (j) => !!j && (j.mask ? !j.scope && listed && !mask : !!M && svInvTier(j) === 2);
+    const first = [svInvFlushJob, ...svInvJobs].some(warming) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
-    return late || mask || half || rest || maskWarm ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + rest + maskWarm, mask, half, rest, maskWarm } : inv;
+    return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
@@ -505,10 +506,21 @@
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G
-  const svInvPutOff = (job) => !!SV.gate && !job.half && !svInvRestOf(job, SV.gate.M, SV.gate.G) && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
-  // whether job is the frame at rest of the plane that the glide M of a press from rest lands on (svLandingOf), the scope
-  // shown's: a press behind the gate waits for it (svInvCount), whose landing would draw that frame's states first
-  const svInvRestOf = (job, M, G) => !!job && !!M && job.u == null && !job.scope && !job.plain && job.b === svLandingOf(M, G);
+  const svInvPutOff = (job) => !!SV.gate && !job.half && svInvTier(job) === 3 && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  // The idle queue's one order (#3627, #3630, #3668): its jobs go by tier, then in their queue order, the scope shown's
+  // frames in their states before the frames' own states of the planes next to it (plain) within tier 3. -> the tier of job:
+  // 1, the regions' mask's program (mask); 2, what a press from the plane shown draws first: at rest, each place of the glide
+  // out of it into the next plane ({b: P[j + 1], u}) and the frame at rest of a plane Play lands on (land); while a press
+  // waits behind the gate (SV.gate), its own: each place of its glides (SV.gate.G) and the frame at rest of the plane it lands
+  // on (svLandingOf), the scope shown's; 3, the rest
+  function svInvTier(job) {
+    if (job.mask) return 1;
+    if (job.scope || job.layer || job.half || job.plain || job.plot) return 3;
+    const g = SV.gate;
+    if (g && g.M) return (job.u != null ? !!g.G && g.G.includes(job.b) : job.b === svLandingOf(g.M, g.G)) ? 2 : 3;
+    if (job.u != null) { const P = svPlanes(); return job.b === P[svPlaneShown(P) + 1] ? 2 : 3; }
+    return job.land ? 2 : 3;
+  }
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
@@ -537,8 +549,10 @@
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
-      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
+      // (by tier, svInvTier, then the queue's order, the frames' own states last within tier 3: of the jobs a press waiting behind
+      // the gate does not put off, svInvPutOff)
+      let at = -1, rank = Infinity;
+      svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking())) { rank = k; at = i; } });
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
@@ -562,7 +576,7 @@
         // warm-up draw after them leaves the mask's program out)
         if (!job.scope && !globe && !job.vars && GLR.inverseRequest(1, kind) === 'ready') job.vars = svMaskVariants();
         const v = job.vars && job.vars.shift();
-        if (v) { svInvFlushing = true; svInvFlushRest = job; GLR.warmVariant(v.prog, v.st).then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); return; }
+        if (v) { svInvFlushing = true; svInvFlushJob = job; GLR.warmVariant(v.prog, v.st).then(() => { svInvFlushing = false; svInvFlushJob = null; again(); }); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
         again();
@@ -590,7 +604,7 @@
         const r = job.plot ? null : glideRevWarmJob(() => svRestWarmFrame(job.b, job.scope));
         if (r && !job.asked) { if (r.sts.length) GLR.inverseWarmup(r.sts, { start: true }); job.asked = true; again(); return; }
         if (r && r.sts.some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-        const flush = (p) => { svInvFlushing = true; svInvFlushRest = job; p.then(() => { svInvFlushing = false; svInvFlushRest = null; again(); }); };
+        const flush = (p) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; again(); }); };
         // (the frame drawn whole into a frame no pane shows, but under Inside regions, whose landing draws the mask's states
         // alone: the frames' own state of its programs would be one more compile of each, which that frame never draws)
         if (!job.drew && !job.plain) {

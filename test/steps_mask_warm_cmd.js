@@ -4,7 +4,7 @@
 // program makes them first, one at a time, each submitted once the GPU has run the one before (GLR.warmVariant), and the gauge is not full
 // until the last one has:
 // - while a variant's fence is held (GLR.warmVariant stubbed to resolve when told), every link has landed (no program pending) and the
-//   gauge is not full, its inverse part counting the warm (maskWarm);
+//   gauge is not full, its inverse part counting the warm (first);
 // - the variants are asked for before the warm-up draw of the mask's program (warmInverse), which a program warmed in a state leaves out
 //   (no 1111 draw of it before the gauge is full);
 // - released, the gauge fills, and the variants asked for were the grid's (colour alone, no blend) and the mask's (alpha alone, blend).
@@ -31,11 +31,11 @@ await settled({ max: 240000, until: '__mw.held.length > 0' });
 // (every link landed and the first variant still held: a short rest for any other link to begin)
 await settled({ max: 60000, until: 'GLR.pendingLinks === 0' });
 await sleep(1500);
-const held = await ev(`(() => { const r = __cmwSteps().ready, p = (r.parts || {}).inverse || {}; return { ready: r.ready, pending: GLR.pendingLinks, held: __mw.held.length, maskWarm: p.maskWarm || 0, seq: __mw.seq.slice() }; })()`);
+const held = await ev(`(() => { const r = __cmwSteps().ready, p = (r.parts || {}).inverse || {}; return { ready: r.ready, pending: GLR.pendingLinks, held: __mw.held.length, first: p.first || 0, seq: __mw.seq.slice() }; })()`);
 info.held = held;
 ok('a variant of the mask frame is held, no program pending', held.held > 0 && held.pending === 0, held);
 ok('the gauge is not full while it is held', held.ready === false, held);
-ok('the gauge\'s inverse part counts the warm', held.maskWarm === 1, held);
+ok('the gauge\'s inverse part counts the warm', held.first === 1, held);
 const firstV = held.seq.findIndex((x) => x.startsWith('variant'));
 ok('no warm-up draw (warmInverse) after the first variant while it is held: the variants come first', firstV >= 0 && held.seq.slice(firstV).every((x) => x.startsWith('variant')), held.seq);
 // released one at a time as they are asked for, the gauge fills

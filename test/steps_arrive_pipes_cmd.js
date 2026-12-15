@@ -17,11 +17,19 @@
 // - z³ then z + 1 (planes z, w₁, w₂), the thread at rest on w₁, Inside regions, no press: once the warm-up's jobs are done
 //   (__cmwSteps().invWarm), a press to each plane next to the thread (w₂; on a page of its own, z) glides and lands with
 //   every key its moving frames, and its frames from the first there to 1.5 s after rest, draw drawn before the press.
+// - Inside regions, w₁ pressed before ready, once the warm-up has drained: each inverse program a frame drew with the colour or
+//   the alpha alone written was drawn with all four too (the warm-up's last jobs, the frames' own states, plain);
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
 //   nothing asked for (a test hook's, no input) copies nothing to the pane while the fence is pending, and copies once it
 //   has settled (GLR.blit, the frame's copy); a wheel over the left pane while it is pending has its frame copied at once.
+// - Inside regions, w₁ pressed before ready, then at rest on w₁ the scope switched to Everywhere and z pressed at once, on a page
+//   with no recorder (long tasks by PerformanceObserver, from the switch to SWITCH_REST_MS after the glide back lands):
+//   once the warm-up's queue has drained, its last jobs (the frames' own states of the planes next to the thread, plain)
+//   among them, no main-thread task of SWITCH_MAX_MS or more; with the queue held right after the landing (the hook's
+//   warmInv: false, so those last jobs never run: the window from a cold landing to their turn), none over RESIDUAL_MS, a
+//   ratchet at the measured value (base 36eb50fc9: 1.39-2.18 s; the target is 500 ms).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -31,10 +39,14 @@ const READY_MS = 90000;     // the longest the page takes to be ready (a cold sh
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
 const FENCE_MS = 1200;      // the held fence's settling, under the app's longest deferral of a frame (2 s)
 const FRAME_MS = 400;       // how soon a frame drawn at once is copied (a frame of the left pane at rest, on lavapipe)
+const SWITCH_REST_MS = 3000; // the frames after the glide back lands that count as the switch's
+const SWITCH_MAX_MS = 1000;  // the longest task after a switch of scope once the warm-up has drained (#3627's bar)
+const RESIDUAL_MS = 2200;    // the same inside the window before the warm-up's last jobs (a ratchet: lower it, never raise it; target 500)
 await view(1200, 800, false, false);
 // (the recorder: window.__pk = { keys: Map key -> { t, raf }, raf: whether an animation frame runs now })
 const RECORDER = `(() => {
-  const R = window.__pk = { keys: new Map(), inRaf: 0 };
+  if (!/[?&]pk=1/.test(location.search)) return;
+  const R = window.__pk = { keys: new Map(), inRaf: 0, readyAt: null };
   const raf = window.requestAnimationFrame;
   window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; try { return cb(t); } finally { R.inRaf--; } }); };
   const P = WebGL2RenderingContext.prototype, labels = new WeakMap();
@@ -75,6 +87,7 @@ const RECORDER = `(() => {
   R.pressed = () => { R.g.gating = __cmwSteps().gating; };
   const tick = () => {
     const g = R.g;
+    if (typeof __cmwSteps === 'function') { const s = __cmwSteps(), now = performance.now(); if (R.readyAt == null && s.ready.ready) R.readyAt = now; }
     if (g && typeof __cmwSteps === 'function') {
       const s = __cmwSteps(), now = performance.now();
       if (g.anim == null && s.anim && s.stage !== g.to) g.anim = now;
@@ -89,9 +102,9 @@ const RECORDER = `(() => {
   // pane, each with its time; wrapped once GLR is up (R.hook())
   R.calls = []; R.blits = [];
   R.hook = () => {
-    if (R.hooked || !window.GLR || !GLR.warmVariant || !GLR.warmStats) return !!R.hooked;
+    if (R.hooked || !window.GLR || !GLR.blit) return !!R.hooked;
     const wv = GLR.warmVariant, bl = GLR.blit;
-    GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); return wv.apply(this, arguments); };
+    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); return wv.apply(this, arguments); };
     GLR.blit = function () { R.blits.push(performance.now()); return bl.apply(this, arguments); };
     return (R.hooked = true);
   };
@@ -99,11 +112,11 @@ const RECORDER = `(() => {
   R.list = () => [...R.keys].map(([k, v]) => [k, Math.round(v.t), v.raf]);
 })()`;
 await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
-const openScene = async (tag, st) => {
+const openScene = async (tag, st, plain = false) => {
   const ns = 'svpk' + tag + Date.now();
   await seed(ns, st);
-  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
-  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps${plain ? '' : '&pk=1'}`);
+  await settled({ max: 30000, until: plain ? `typeof __cmwSteps === 'function' && !!window.GLR` : `typeof __cmwSteps === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
 };
 // the glide and its landing: the keys its animation frames drew first, from its first moving frame to its first frame on
 // the plane (moving) and from there to REST_MS after rest (fresh), each of them not drawn before t0 (-> { g, moving, fresh, n })
@@ -128,7 +141,19 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: control: the scope is the scene's`, sc === scope, sc);
   ok(`${scope}: control: w₁ is pressed before the page is ready (behind the Play gate)`, r.g.ready === false && r.g.gating === true, r.g);
   ok(`${scope}: control: the glide moves before it lands (a first moving frame, then the first frame on w₁)`, r.g.anim != null && r.g.arrive > r.g.anim, r.g);
+  r.readyAt = await ev(`__pk.readyAt == null ? null : Math.round(__pk.readyAt)`);
+  ok(`${scope}: Play's ready (the gauge with no motion) reads true within ${READY_MS} ms of the page's start, and the press behind the gate has moved`, r.readyAt != null && r.readyAt < READY_MS && r.g.anim != null, { readyAt: r.readyAt, anim: r.g.anim });
   ok(`${scope}: every pipeline state the glide's moving frames draw in was drawn before its first moving frame`, r.moving.length === 0, r.moving);
+  // (Inside regions, the press behind the gate: the warm-up's last jobs, plain: each inverse program the landing drew with the
+  // colour or the alpha alone, drawn in the frames' own state, all four channels and the same blending, too, once the queue has
+  // drained; instanced draws, the forward fills', aside)
+  if (scope === 'in') {
+    await settled({ max: READY_MS * 2, until: `__cmwSteps().invWarm && !GLR.warmPending()` });
+    const lone = r.lone = await ev(`(() => { const ks = [...__pk.keys.keys()].map((k) => k.split(' '));
+      return ks.filter((k) => (k[1] === '1110' || k[1] === '0001') && k[2] !== 'noblend' && k[3] !== 'inst')
+        .filter((q) => !ks.some((x) => x[0] === q[0] && x[1] === '1111' && x[2] === q[2])).map((k) => k.join(' ')); })()`);
+    ok(`${scope}: once the warm-up has drained, each inverse program drawn with the colour or the alpha alone was drawn in all four channels too`, lone.length === 0, lone);
+  }
   r.calls = await ev(`__pk.calls.slice()`);
   ok(`${scope}: the warm-up's variants go one at a time (each warmVariant call made with no warm fence pending)`, r.calls.length > 0 && r.calls.every((n) => n === 0), r.calls);
   ok(`${scope}: every pipeline state the landing's frames on w₁ draw in was drawn before the glide's first moving frame`, r.fresh.length === 0, r.fresh);
@@ -149,7 +174,8 @@ for (const to of [2, 0]) {
 }
 
 // ---- a warm fence held pending at rest: a redraw nothing asked for waits for it, an input's does not ----
-{
+if (!(await ev(`!!(GLR.warmVariant && GLR.warmFenceTest && GLR.warmProg)`))) ok('a held fence: control: the page has GLR.warmVariant, warmFenceTest and warmProg', false, null);
+else {
   const rect = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
   const hold = async () => ev(`(() => { GLR.warmFenceTest({ stuck: true, cap: ${FENCE_MS} }); window.__pkF = GLR.warmVariant(GLR.warmProg({ name: 'grid' }), {}).then(() => (window.__pkFT = performance.now())); window.__pkFT = 0; window.__pkT0 = performance.now(); return GLR.warmPending(); })()`);
   await settled({ max: READY_MS * 2, until: `__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSteps().invWarm && !GLR.warmPending()` });
@@ -169,6 +195,26 @@ for (const to of [2, 0]) {
   const w = info.input = await ev(`({ ft: Math.round(__pkFT - __pkT0), blits: __pk.blits.filter((t) => t >= __pkT0).map((t) => Math.round(t - __pkT0)) })`);
   ok('a held fence: a wheel over the left pane has its frame copied at once, while the fence is pending', w.blits.some((t) => t < Math.min(w.ft, FRAME_MS)), w);
   await ev(`(GLR.warmFenceTest({}), 1)`);
+}
+
+// ---- a switch of scope at rest on w₁, then the glide back: after the warm-up's last jobs, and inside the window before them ----
+for (const held of [false, true]) {
+  const tag = held ? 'switch, warm-up held' : 'switch, warm-up drained';
+  await openScene(held ? 'sh' : 'sd', Object.assign({}, opacityScene, { sv: { at: 0, T: 0, scope: 'in', surf: 'plane' } }), true);
+  await settled({ max: 30000, until: `!!document.querySelector('#svStrip .sv-plane[data-i="1"]')` });
+  await ev(`(() => { const L = window.__sw = { long: [] }; new PerformanceObserver((l) => { for (const e of l.getEntries()) L.long.push([e.startTime, e.duration]); }).observe({ type: 'longtask' }); document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); return 1; })()`);
+  await settled({ max: READY_MS, until: `(() => { const s = __cmwSteps(); return s.stage === 1 && !s.moving && s.ready.ready; })()` });
+  if (held) await ev(`(__cmwSteps({ warmInv: false }), 1)`);
+  else await settled({ max: READY_MS * 2, until: `__cmwSteps().invWarm && !GLR.warmPending()` });
+  await ev(`(__sw.t = performance.now(), __cmwSteps({ scope: 'all' }), document.querySelector('#svStrip .sv-plane[data-i="0"]').click(), 1)`);
+  await settled({ max: READY_MS, until: `(() => { const s = __cmwSteps(); return s.stage === 0 && !s.moving; })()` });
+  await ev(`(__sw.t1 = performance.now(), 1)`);
+  await settled({ max: SWITCH_REST_MS + 2000, panes: false, until: `performance.now() - __sw.t1 > ${SWITCH_REST_MS}` });
+  const w = info[tag] = await ev(`({ scope: __cmwSteps().scope, stage: __cmwSteps().stage, long: __sw.long.filter((x) => x[0] >= __sw.t).map((x) => [Math.round(x[0] - __sw.t), Math.round(x[1])]) })`);
+  const worst = Math.max(0, ...w.long.map((x) => x[1]));
+  ok(`${tag}: control: the switch reached Everywhere and the glide back landed on z`, w.scope === 'all' && w.stage === 0, w);
+  if (held) ok(`${tag}: no main-thread task over ${RESIDUAL_MS} ms (a ratchet; the target is 500)`, worst <= RESIDUAL_MS, w);
+  else ok(`${tag}: no main-thread task of ${SWITCH_MAX_MS} ms or more`, worst < SWITCH_MAX_MS, w);
 }
 
 return { pass: fails.length === 0, fails, info };
