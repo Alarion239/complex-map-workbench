@@ -47,7 +47,7 @@
   // on runs of GLIDE_CUT_STRIDE segments first, and followed in u between them), at most BEND_CAP / 2 a curve, a round
   // a map: an end's map, then every second ring map nearer that end than any other, nearest first, then the next end;
   // null for any other glide)
-  const GLIDE_END_DT = 0.005, GLIDE_CUT_CSS = 2, GLIDE_CUT_K = 16, GLIDE_CUT_STRIDE = 16;
+  const GLIDE_END_DT = 0.005, GLIDE_CUT_CSS = 2, GLIDE_CUT_K = 16, GLIDE_CUT_STRIDE = 16, GLIDE_CUT_SUB = 4;
   function svGlideEnds(s, j, ring) {
     const g = svBetween(j + 0.5, null), k = g.map.mode === 1 ? g.map.hi : 0, b = k ? built[k - 1] : null;
     const n = b && b.nat && b.nat.kind === 'chain' ? b.nat.n : 0;
@@ -69,7 +69,7 @@
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
     const at = (u) => cpuMap(svShapeMap(s, svBetween(j + u, null).map));
     const cut = { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds, at, view: bend.views[0],
-      bounds: ends.map((e) => e / SV_RING_Q) };
+      bounds: ends.map((e) => e / SV_RING_Q), sub: GLIDE_CUT_SUB };
     return { Fs, bend: Object.assign(bend, { cut }) };
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
