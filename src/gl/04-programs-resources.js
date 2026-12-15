@@ -7,8 +7,9 @@
     uNrTex0: 6, uNrTex1: 7, uNrTex2: 8, uNrTex3: 9, uNrTex4: 10, uNrTex5: 11, uNrPrev0: 6, uNrPrev1: 7, uNrPrev2: 8, uNrPrev3: 9, uNrPrev4: 10, uNrPrev5: 11,
     // (a REV op's series-reversion table, GLSLRev: its cells and its index, 07-inverse-api.js's revBind)
     uRevCells: 18, uRevIdx: 19,
-    // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads)
-    uCull: 20, uCullT: 21 };
+    // (the carried copies' cull, 06-carry-cull.js: its flags, which LAND_CARRY_VS reads, and the tiles the flags' pass reads;
+    // a still frame's split, 06-carry-refine.js: its cells' list, which CARRY_SPLIT_VS reads)
+    uCull: 20, uCullT: 21, uSl: 22 };
   // ZETA_LIB's table uLogK of ln k (k = 0 .. 131, four to a uniform row; entry 0 is 1, the mark that it is filled). The GPU draws it once,
   // with the log the zeta loops call: a vertex shader's transform feedback, read back, so each entry is what log(float(k))
   // gives there. If that pass cannot run, the host's float32 logs stand in
@@ -1488,7 +1489,7 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   }
-  // Runs a transform-feedback pass into the scratch buffer, then copies bytes of it into tex (W x H texels).
+  // Runs a transform-feedback pass into the scratch buffer, then copies bytes of it into tex (W x H texels); tex null: none.
   function runTF(P, vao, mode, count, instances, bytes, tex, W, H, ifmt, fmt) {
     if (!tfObj) tfObj = gl.createTransformFeedback();
     if (!scratch || scratchBytes < bytes) {
@@ -1511,6 +1512,7 @@ float wabs(vec2 w) {
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
     gl.disable(gl.RASTERIZER_DISCARD);
     gl.bindVertexArray(null);
+    if (!tex) return;
     gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, scratch);
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);

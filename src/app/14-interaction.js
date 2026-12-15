@@ -411,6 +411,9 @@
     Construct.pointer(e);   // (touch radii, Alt)
     pane.ocanvas.setPointerCapture(e.pointerId);
     const panBtn = e.button === 1 || e.button === 2 || (e.shiftKey && e.altKey) || edgeTouch(pane, x, y);
+    // (a build of the still carried Landscape's refinement ends at any press on the 3D pane, before the press's own
+    // path (the globe's, the Stack's pick, the camera's), and the press's frame is asked for)
+    if (!lFlat() && GLR.carryBuildInput && GLR.carryBuildInput()) requestRender('L');
     // the globe takes the shapes of the plane it shows; the landscape only turns
     if (lGlobe() && globeEdit('L')) { globeDown(pane, side, e, x, y); gestureProbeOff(); setCursor(pane, side); return; }
     // (the Stack: the Pick tool picks a level's point (19-stack-pick.js); the right or middle button and Shift turn the

@@ -59,8 +59,9 @@ vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   // direction's level capped so its sub-cells stay over uMinPx px; level 0 for a cell either of whose base triangles the
   // draw leaves out (keptTri), or with a lattice point that is not finite: the base draw keeps its cells as they are, the
   // refined draw covers only cells it would draw whole, and the seams, the discs and the jump rule stand. uPass 2, the
-  // vertex records of one group (levels uL, list entries from uGE, uTot vertices, (2^Lx + 1)(2^Ly + 1) an entry, snapV):
-  // two texels a vertex, (place x, y, height, 1 + its x in 16ths of a cell, 0 when not finite) and (its normal, its y in
+  // vertex records of one group (levels uL, list entries from uGE, uTot vertices, (2^Lx + 1)(2^Ly + 1) an entry, snapV),
+  // from its texel uV0 on (a row's first: the build writes a group's rows over several steps, 06-carry-build.js): two
+  // texels a vertex, (place x, y, height, 1 + its x in 16ths of a cell, 0 when not finite) and (its normal, its y in
   // 16ths); the normal from central differences at its spacing (one-sided where a neighbour is not finite or off the
   // grid, as LAND_CARRY_NRM_VS: past a seamed patch's first or last column lies the cut's other bank), or a base
   // corner's next to a base cell (snapV's -1), from uT2, so the refined cells meet the base ones with the same shading.
@@ -70,7 +71,7 @@ vec3 carryWorld(vec2 q, float h) { return vec3(blockAt(q), h); }`;
   // (a constant one is unrolled)
   function carryRf() {
     return glsl`
-uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot;
+uniform int uPass; uniform ivec2 uL; uniform int uGE; uniform int uTot; uniform int uV0;
 float carryLevels(vec3 lat[25]) {
   float dx = 0.0, dy = 0.0, dd = 0.0;
   for (int b = 0; b < 5; b++) for (int a = 1; a < 4; a++) {
@@ -98,7 +99,7 @@ void carryRefine() {
   if (uPass == 1) {
     q = gl_VertexID % Mq; j = gl_VertexID / Mq; n = 4 * 21;
   } else {
-    int v = gl_VertexID >> 1;
+    int v = (gl_VertexID + uV0) >> 1;
     part = gl_VertexID & 1;
     if (v >= uTot) return;
     ivec2 nn = ivec2(1 << uL.x, 1 << uL.y);
@@ -154,31 +155,45 @@ void carryRefine() {
   tfOut = vec4(nr, float(sv.y));
 }`;
   }
+  // A refined group's triangles, as the refined draw (carryRefinedVS) and the split's pass (CARRY_SPLIT_VS) both read them:
+  // rfTri, triangle r of a cell whose (n.x + 1)(n.y + 1) vertex records start at texel vb (two triangles a sub-cell,
+  // sub-cells along x first, 0: s0, s0 + (1, 0), s0 + (1, 1); 1: s0, s0 + (1, 1), s0 + (0, 1)), its corners' texels; rfCut, a
+  // triangle the draw leaves out, as a base one is: a corner not finite, an edge over uLim or a height step over uStep, each
+  // over m times the limit (1 in the draw; the split's pass takes less, so that a cell it finds clean is one whose every
+  // triangle the draw keeps, however the two programs round)
+  function carryRfTri() {
+    return glsl`
+vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }
+void rfTri(int vb, ivec2 n, int r, out int iA, out int iB, out int iC) {
+  int tri = r & 1, sub = r >> 1;
+  ivec2 s0 = ivec2(sub % n.x, sub / n.x);
+  ivec2 sB = tri == 0 ? s0 + ivec2(1, 0) : s0 + ivec2(1, 1), sC = tri == 0 ? s0 + ivec2(1, 1) : s0 + ivec2(0, 1);
+  iA = vb + 2 * (s0.y * (n.x + 1) + s0.x); iB = vb + 2 * (sB.y * (n.x + 1) + sB.x); iC = vb + 2 * (sC.y * (n.x + 1) + sC.x);
+}
+bool rfCut(vec4 ta, vec4 tb, vec4 tc, float m) {
+  if (ta.w < 0.5 || tb.w < 0.5 || tc.w < 0.5) return true;
+  if (length(ta.xy - tb.xy) > m * uLim || length(tb.xy - tc.xy) > m * uLim || length(tc.xy - ta.xy) > m * uLim) return true;
+  return max(max(ta.z, tb.z), tc.z) - min(min(ta.z, tb.z), tc.z) > m * uStep;
+}`;
+  }
   // the refined draw of LAND_CARRY_VS, a still frame's refined cells (carryRf, carryRefine): with uRefOn 1 the base draw
   // leaves a cell with levels, and uRef 1 draws one instance per triangle of the sub-cells of one group's cells (levels
-  // uL, list entries from uRefE, vertex records from texel uRefT of uRf), 3 vertices each, a sub-triangle with a corner
-  // not finite, an edge over uLim or a height step over uStep left out as a base one is; its occlusion the base
-  // corners', bilinear across the cell, so two cells agree along their side
+  // uL, list entries from uRefE, vertex records from texel uRefT of uRf), 3 vertices each, a triangle rfCut finds left out.
+  // With a split of the group's cells (carrySplit): uRef 2 draws the clean ones (none of whose triangles is cut), one
+  // instance a cell, indexed over its shared vertex records, each vertex shaded once (gl_VertexID, the record's place in
+  // the cell; vBary from its (i + j) mod 3, which differs at a sub-triangle's three corners as its diagonal runs (i, j) to
+  // (i + 1, j + 1)); uRef 3 the others as uRef 1 does; the cell (its place in the group) from the split's list uSl, from
+  // entry uSlB on, one an instance (uRef 2) or one a cell's triangles (uRef 3). Its occlusion the base corners', bilinear
+  // across the cell, so two cells agree along their side
   function carryRefinedVS() {
     return glsl`
 uniform int uRef; uniform int uRefOn; uniform highp sampler2D uRf; uniform ivec2 uL; uniform int uRefE; uniform int uRefT;
-vec4 rfAt(int t) { return texelFetch(uRf, ivec2(t & 2047, t >> 11), 0); }
+uniform highp sampler2D uSl; uniform int uSlB;
+${carryRfTri()}
+int slAt(int i) { return int(texelFetch(uSl, ivec2(i & 1023, i >> 10), 0).x + 0.5); }
 float aoAt(ivec2 v) { float w = texelFetch(uT2, v, 0).w; return w - 2.0 * floor(0.5 * w); }
-void refined() {
-  ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
-  int per = 2 * n.x * n.y;
-  int e = gl_InstanceID / per, r = gl_InstanceID - e * per;
-  int tri = r & 1, sub = r >> 1, k = gl_VertexID;
-  ivec2 s0 = ivec2(sub % n.x, sub / n.x);
-  ivec2 sA = s0, sB = tri == 0 ? s0 + ivec2(1, 0) : s0 + ivec2(1, 1), sC = tri == 0 ? s0 + ivec2(1, 1) : s0 + ivec2(0, 1);
-  int vb = uRefT + 2 * e * (n.x + 1) * (n.y + 1);
-  int iA = vb + 2 * (sA.y * (n.x + 1) + sA.x), iB = vb + 2 * (sB.y * (n.x + 1) + sB.x), iC = vb + 2 * (sC.y * (n.x + 1) + sC.x);
-  vec4 ta = rfAt(iA), tb = rfAt(iB), tc = rfAt(iC);
-  if (k > 2 || ta.w < 0.5 || tb.w < 0.5 || tc.w < 0.5) return;
-  if (length(ta.xy - tb.xy) > uLim || length(tb.xy - tc.xy) > uLim || length(tc.xy - ta.xy) > uLim) return;
-  if (max(max(ta.z, tb.z), tc.z) - min(min(ta.z, tb.z), tc.z) > uStep) return;
-  int iv = k == 0 ? iA : (k == 1 ? iB : iC);
-  vec4 tv = k == 0 ? ta : (k == 1 ? tb : tc), t2 = rfAt(iv + 1);
+void rfVert(int iv, vec4 tv, int e, vec3 bary) {
+  vec4 t2 = rfAt(iv + 1);
   vec2 G = vec2(tv.w - 1.0, t2.w) / 16.0;
   ivec2 c = lstCell(uRefE + e);
   vZ = carryZ(G); vZq = vZ; vDrawn = drawnD(vZ);
@@ -186,8 +201,51 @@ void refined() {
   vNor = t2.xyz;
   vec2 f = G - vec2(c);
   vAO = mix(mix(aoAt(c), aoAt(c + ivec2(1, 0)), f.x), mix(aoAt(c + ivec2(0, 1)), aoAt(c + ivec2(1, 1)), f.x), f.y);
-  vBary = k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+  vBary = bary;
   gl_Position = uMVP * vec4(vPos, 1.0);
+}
+void refined() {
+  ivec2 n = ivec2(1 << uL.x, 1 << uL.y);
+  int per = 2 * n.x * n.y, nv = (n.x + 1) * (n.y + 1), k = gl_VertexID, e, r;
+  if (uRef == 2) {
+    e = slAt(uSlB + gl_InstanceID);
+    int iv = uRefT + 2 * (e * nv + k), j = k % (n.x + 1) + k / (n.x + 1), b = j - 3 * (j / 3);
+    rfVert(iv, rfAt(iv), e, b == 0 ? vec3(1.0, 0.0, 0.0) : (b == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)));
+    return;
+  }
+  if (uRef == 3) { e = slAt(uSlB + gl_InstanceID / per); r = gl_InstanceID - per * (gl_InstanceID / per); }
+  else { e = gl_InstanceID / per; r = gl_InstanceID - e * per; }
+  int iA, iB, iC;
+  rfTri(uRefT + 2 * e * nv, n, r, iA, iB, iC);
+  vec4 ta = rfAt(iA), tb = rfAt(iB), tc = rfAt(iC);
+  if (k > 2 || rfCut(ta, tb, tc, 1.0)) return;
+  rfVert(k == 0 ? iA : (k == 1 ? iB : iC), k == 0 ? ta : (k == 1 ? tb : tc), e, k == 0 ? vec3(1.0, 0.0, 0.0) : (k == 1 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)));
 }
 `;
   }
+  // (a grid's groups at most: one per pair of levels, each 0 to 4)
+  const CARRY_SPLIT_GROUPS = 25;
+  // The split's pass (carrySplit, landCarrySplit), one point a refined cell of a grid: 1 where one of its triangles is
+  // cut (rfCut at 0.999 of the limits: a triangle within 0.1 % of one counts as cut), else 0. The grid's uGN groups in
+  // order: group g's levels uGL[g], its records from texel uGT[g], its cells the points uGC[g] to uGC[g + 1] - 1
+  const CARRY_SPLIT_VS = () => glsl`
+uniform highp sampler2D uRf; uniform float uLim; uniform float uStep;
+uniform int uGN; uniform ivec2 uGL[${CARRY_SPLIT_GROUPS}]; uniform int uGT[${CARRY_SPLIT_GROUPS}]; uniform int uGC[${CARRY_SPLIT_GROUPS + 1}];
+out vec4 tfOut;
+${carryRfTri()}
+void main() {
+  int i = gl_VertexID, g = -1;
+  tfOut = vec4(0.0);
+  for (int k = 0; k < ${CARRY_SPLIT_GROUPS}; k++) {
+    if (k >= uGN) break;
+    if (i < uGC[k + 1]) { g = k; break; }
+  }
+  if (g < 0) return;
+  ivec2 n = ivec2(1 << uGL[g].x, 1 << uGL[g].y);
+  int per = 2 * n.x * n.y, vb = uGT[g] + 2 * (i - uGC[g]) * (n.x + 1) * (n.y + 1), iA, iB, iC;
+  for (int r = 0; r < per; r++) {
+    rfTri(vb, n, r, iA, iB, iC);
+    if (rfCut(rfAt(iA), rfAt(iB), rfAt(iC), 0.999)) { tfOut.x = 1.0; return; }
+  }
+}
+`;

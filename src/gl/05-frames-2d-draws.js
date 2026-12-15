@@ -46,8 +46,9 @@
         // (the Landscape's carried grids, the box's, the pole and far patches' and the copies': their textures are the
         // lost context's, so the next carried frame makes them again)
         landC = null; landPP.length = 0; landCopies.length = 0;
-        // (the refinement's programs are warmed again one per frame, and its read-back buffer is gone)
+        // (the refinement's programs are warmed again one per frame, and its read-back buffer and the carried grids' splits are gone)
         rfWarmAll = false; rfWarmT = -1e9; rfWarmTex = null; rdBuf = null;
+        carrySplitRestore();
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');

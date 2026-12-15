@@ -23,13 +23,15 @@
     if (!o) return;
     for (const k of ['lvTex', 'lstTex', 'rfTex', 'latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }
     if (o.nb) { rfFree(o.nb); o.nb = null; }
+    if (o.bd) { rfFree(o.bd); o.bd = null; }
+    splitFree(o);
     if (o.rbBuf) { gl.deleteBuffer(o.rbBuf); o.rbBuf = null; }
     if (o.rbFence) { gl.deleteSync(o.rbFence); o.rbFence = null; }
     o.rf = null; o.lvKey = o.rkey = o.rbFor = null; o.lvRaw = o.rfLv = null; o.rfRows = 0; o.rfRaw = o.rbData = null; o.lvDim = o.lstRows = 0;
   }
   // a redraw ms from now (default 180): one already asked for sooner stands, one asked for later comes forward; exact: at
-  // that time, the one asked for before dropped (a still carried frame's wait, carryStill: while the frame stands still
-  // nothing else asks, so what it drops is a moving frame's ask, which would redraw it unrefined before the wait is over)
+  // that time, the one asked for before dropped (the redraw that draws a still carried frame's refinement once built,
+  // carryBuildSwap)
   function rfLater(ms = 180, exact = false) {
     frameRefining = true;
     if (typeof setTimeout !== 'function') return;
@@ -38,6 +40,12 @@
     if (rfTimer) clearTimeout(rfTimer);
     rfDue = due;
     rfTimer = setTimeout(() => { rfTimer = 0; if (api.onReady) api.onReady({ main: true }); }, ms);
+  }
+  // the redraw asked for dropped (a still carried frame whose refinement is built between frames, carryBuildFrame: the
+  // build's end redraws)
+  function rfLaterDrop() {
+    if (rfTimer) clearTimeout(rfTimer);
+    rfTimer = 0;
   }
   // The levels are read back synchronously only while something moves and every program of the frame has run before
   // (each read then waits for its own passes only). Otherwise, as at a new chain's first Landscape, whose Metal
@@ -91,7 +99,7 @@
   }
   let rfWarmTex = null;
   // o: the mesh entry; n floats of the scratch buffer; progs: the programs this frame's passes used; returns the levels
-  // or null (pending)
+  // or null (pending); ask: a redraw is asked for to read them (rfPoll), else the caller polls (carrySplit)
   // The read-back buffer of o for one read, bytes long: a fresh one each time (a kept one, written again
   // after its read, makes Chrome warn that its shadow copy was discarded on every read, and the reads take 30 to 50 ms
   // at the Max mesh instead of under 1)
@@ -103,7 +111,7 @@
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
     return o.rbBuf;
   }
-  function lvFetch(o, rkey, n, sync, progs) {
+  function lvFetch(o, rkey, n, sync, progs, ask = true) {
     if (sync) return readScratch(n);
     gl.bindBuffer(gl.COPY_WRITE_BUFFER, rbOf(o, 4 * n));
     gl.bindBuffer(gl.COPY_READ_BUFFER, scratch);
@@ -113,7 +121,7 @@
     o.rbFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     o.rbFor = rkey; o.rbN = n; o.rbProgs = progs; o.rbT = performance.now();
-    rfPoll();
+    if (ask) rfPoll();
     return null;
   }
   // Reads the fenced levels of o when the GPU has them (-> true): into o.rbData, for o.rbDataFor
@@ -489,7 +497,8 @@
   function landRelease() {
     for (const [n, l] of lands) if (n !== 64 && (l.lvTex || l.rbBuf)) { rfFree(l); freeScratch(l); }
     if (landS && (landS.lvTex || landS.rbBuf)) { rfFree(landS); freeScratch(landS); }
-    for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf)) rfFree(o);
+    carryBuildEnd();
+    for (const o of [landC, ...landPP]) if (o && (o.lvTex || o.rbBuf || o.bd)) rfFree(o);
   }
   function freeScratch(o) {
     for (const k of ['latTex', 'ptsTex', 'evTex', 'lvTmp']) if (o[k]) { gl.deleteTexture(o[k]); o[k] = null; }

@@ -1,8 +1,9 @@
-// A still carried Landscape frame is refined once it has stood CARRY_STILL_MS (carryStill), and the redraw that refines it
-// is asked for when that wait is over, not before: the frame held is drawn once, then once more refined, with no frame in
-// between that draws it unrefined again (each such frame is a whole Landscape frame, 250 to 330 ms on lavapipe, #3146).
-// z² then z + 0.5 with a disc, Everywhere on the Landscape; each drawLandscape call is kept with the refinement's levels
-// passes made in it, for each stop:
+// A still carried Landscape frame is refined once it has stood CARRY_STILL_MS (carryStill), built between frames
+// (06-carry-build.js), and the redraw that draws the refinement is asked for when it is built, not before: the frame
+// held is drawn once, then once more refined, with no frame in between that draws it unrefined again (each such frame
+// is a whole Landscape frame, 250 to 330 ms on lavapipe, #3146). z² then z + 0.5 with a disc, Everywhere on the
+// Landscape; each drawLandscape call is kept with whether it draws the carry's refinement (a grid in its carriedRf),
+// for each stop:
 // - for each of HOLDS, the glide frame held at u (__cmwSteps({ x }), after a hold 0.05 before it, settled): a stop with
 //   no motion before it;
 // - a scrub of the thread along the rail to SCRUB_U over SCRUB_MOVES frames, let go there: a stop after motion, whose
@@ -21,8 +22,9 @@
 //   Besides the rows below: control, the warm-up's jobs are queued at least at one stop of the WARM_TRIES
 //   (__cmwSteps().invWarm false; a loaded machine can finish them first, which info keeps per stop);
 // each:
-// - control: a call makes the carry's levels passes within WAIT_MS of the stop;
-// - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait). After
+// - control: a call draws the carry's refinement within WAIT_MS of the stop;
+// - the calls before it are the stopped frame's first only (no redraw of the unrefined still frame in the wait or the
+//   build), and between them one redraw is asked for, the build's when it is done. After
 //   the scrub, the calls counted start at the first one drawn still once the pointer has let go (its state's motion off).
 // In the steps view (ci/suite_views.js). A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
@@ -42,12 +44,14 @@ if (!up.ok) throw new Error('the page hooks are not up after the navigation: ' +
 await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
 const ready = await settled({ max: 120000, panes: false, until: '!!__cmwSteps().ready && __cmwSteps().ready.ready' });
 ok('the chain reads prepared on the Landscape (control)', ready.ok, await ev('JSON.stringify(__cmwSteps().ready)'));
-// (in the page: each drawLandscape call while on, [ms from the stop's start when it began, the levels passes made in it,
-// 1 when the frame was drawn as moving (its state's motion: carryStill neither refines nor waits for it)], and the
-// times of the redraws the GL layer's timers ask for (GLR.onReady({ main: true }): the refinement's, rfLater and rfPoll))
+// (in the page: each drawLandscape call while on, [ms from the stop's start when it began, 1 when it draws the carry's
+// refinement, 1 when the frame was drawn as moving (its state's motion: carryStill neither refines nor waits for it)],
+// and the times of the redraws the GL layer's timers ask for (GLR.onReady({ main: true }): the refinement's, rfLater
+// and rfPoll))
 await ev(`(() => { if (window.__lsr) return 1; const R = window.__lsr = { on: false, t0: 0, calls: [], asks: [] }; const f = GLR.drawLandscape;
-  const call = (self, args) => { const p0 = GLR.carryRfStats.passes, mv = args[0] && args[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
-    try { return f.apply(self, args); } finally { R.calls.push([t, GLR.carryRfStats.passes - p0, mv]); } };
+  const call = (self, args) => { const mv = args[0] && args[0].motion ? 1 : 0, t = Math.round(performance.now() - R.t0);
+    let out = null;
+    try { return (out = f.apply(self, args)); } finally { R.calls.push([t, out && out.carriedRf && Object.keys(out.carriedRf).length ? 1 : 0, mv]); } };
   // (the timers set and cleared inside the pair's draws: id -> ms from the moving draw's start to when it is due)
   const tm = new Map(), sT = window.setTimeout, cT = window.clearTimeout;
   let inPair = false, pairT = 0;
@@ -68,9 +72,9 @@ const stopped = (tag, calls, asks, from) => {
   const t0 = from >= 0 ? calls[from][0] : null, t1 = k >= 0 ? calls[k][0] : null;
   const waitAsks = t0 == null || t1 == null ? null : asks.filter((t) => t > t0 && t <= t1);
   const w = info[tag] = { calls, asks, refinedAt: t1, first: from, before: k < 0 ? null : k - from, waitAsks };
-  ok(`${tag}: a drawLandscape call makes the carry's levels passes within ${WAIT_MS} ms (control)`, k >= 0, w);
-  ok(`${tag}: before it, the stopped frame is drawn once (no redraw of the unrefined still frame in the wait)`, k - from === 1, w);
-  ok(`${tag}: in the wait, one redraw is asked for (the wait's own, at its end)`, !!waitAsks && waitAsks.length === 1, w);
+  ok(`${tag}: a drawLandscape call draws the carry's refinement within ${WAIT_MS} ms (control)`, k >= 0, w);
+  ok(`${tag}: before it, the stopped frame is drawn once (no redraw of the unrefined still frame in the wait or the build)`, k - from === 1, w);
+  ok(`${tag}: between them, one redraw is asked for (the build's, when it is done)`, !!waitAsks && waitAsks.length === 1, w);
 };
 for (const u of HOLDS) {
   const tag = `held at u ${u}`;
