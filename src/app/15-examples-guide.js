@@ -929,10 +929,12 @@
     yieldPx = px;
     if (!yieldSheet) { if (!px) return; yieldSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, yieldSheet]; }
     yieldSheet.replaceSync(px ? ':root { --layer-b: ' + px + 'px; }' : '');
-    // (the layer's body keeps its scroll; a focused control that the new edge hides is scrolled into view, the focus staying where it is)
-    if (px) setTimeout(() => {
+    // (once the edge has eased: the message's liveness is judged against the layer's new place; the layer's body keeps its scroll, and a
+    // focused control that the new edge hides is scrolled into view, the focus staying where it is)
+    setTimeout(() => {
+      syncToastLive();
       const a = /** @type {HTMLElement | null} */ (document.activeElement), layer = document.querySelector('.modal-bg .modal, .ph-sheet[data-k="more"].open');
-      if (a && layer && layer.contains(a) && a.getBoundingClientRect().bottom > window.innerHeight - yieldPx) a.scrollIntoView({ block: 'nearest' });
+      if (yieldPx && a && layer && layer.contains(a) && a.getBoundingClientRect().bottom > window.innerHeight - yieldPx) a.scrollIntoView({ block: 'nearest' });
     }, 170);
   }
   function placeToasts() {
@@ -958,10 +960,10 @@
     // column (CSS), so the planes, the thread's strip and the plane's keys stay in view)
     if (phone && layerOpen()) {
       // (over a dialog or the Menu: at the screen's foot, 12 px above it; the layer ends above it, toastYield)
+      // (its place is a stylesheet's, page.html: it is the layer's own, so the message is off it in the frame the layer closes in)
       host.setAttribute('data-placed', 'phone-layer');
       toastLift(null);
-      st.removeProperty('left'); st.removeProperty('right');
-      st.bottom = 'calc(12px + env(safe-area-inset-bottom, 0px))';
+      st.removeProperty('left'); st.removeProperty('right'); st.removeProperty('bottom');
       return;
     }
     if (phone) {
@@ -1043,7 +1045,9 @@
     if (!host) return;
     const t = host.firstElementChild, modal = document.querySelector('.modal-bg');
     let live = false;
-    if (t && modal) {
+    // (a dialog that yields to the message ends above it once its edge has eased: the message is clear of every control of it by construction)
+    if (t && modal && yieldPx > 0) live = true;
+    else if (t && modal) {
       const r = t.getBoundingClientRect();
       live = ![...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; });
     }
@@ -1061,6 +1065,8 @@
     host.replaceChildren();
   }
   function refreshToasts() { placeToasts(); syncToastLive(); toastYield(); }
+  // (a layer's edge easing to or from a message: the message's liveness is judged again where the edge comes to rest)
+  document.addEventListener('transitionend', (e) => { if (/^(padding-bottom|max-height|bottom)$/.test(e.propertyName) && (e.target instanceof Element) && e.target.matches('.modal-bg, .modal, .ph-sheet')) syncToastLive(); });
   // A message leaves with a 150 ms slide and fade (toast-out); Esc closes it unless a dialog, menu or another handler has taken the key.
   const TOAST_OUT_MS = 150;
   const TOAST_FRESH_MS = 300;

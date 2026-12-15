@@ -1456,6 +1456,8 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
    The edge moves with the message (150 ms in and out), and snaps under reduced motion */
 .modal-bg { padding-bottom: max(var(--mbg-b), var(--layer-b, 0px)); transition: padding-bottom 150ms var(--ease-out); }
 .modal { transition: max-height 150ms var(--ease-out); }
+/* a phone's message over a layer stands at the screen's foot (placeToastsNow: data-placed="phone-layer") */
+:root.ph:has(.modal-bg, .ph-sheet[data-k="more"].open) #toastHost[data-placed="phone-layer"] { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 @media (prefers-reduced-motion: reduce) { .modal-bg, .modal { transition: none; } }
 .modal {
   position: relative; width: min(640px, calc(100vw - 24px)); max-height: calc(100svh - var(--mbg-t, 12px) - max(var(--mbg-b, 12px), var(--layer-b, 0px))); overflow-y: auto; padding: 24px;

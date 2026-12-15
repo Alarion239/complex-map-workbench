@@ -196,6 +196,8 @@ const pdfB64 = await ev(`await (async () => { const s = window.__saved.find((x) 
 if (typeof pdfB64 === 'string') { fs.writeFileSync(path.join(OUT, 'dialog-overleaf.pdf'), Buffer.from(pdfB64, 'base64')); fs.writeFileSync(path.join(OUT, 'dialog-overleaf-boxes.json'), JSON.stringify({ target: 246, boxes: [], lines: [] })); }
 // For Docs: the PNG with its size and the caption in the image (headless: the clipboard write is recorded)
 await ev('window.__copied.length = 0; window.__saved.length = 0; 1');
+// (the dialog ends above a message, and its footer moves with it: the press waits for the messages the step before raised to be gone)
+await settled({ max: 20000, only: true, until: `!document.querySelector('#toastHost .toast')` });
 await clickSel('#xfDocs');
 for (let i = 0; i < 60; i++) { await sleep(200); if (await ev('window.__copied.length > 0 || window.__saved.length > 0')) break; }
 const docs = await ev(`({ copied: window.__copied, saved: window.__saved.map((s) => s.name), btn: document.getElementById('xfDocs').textContent })`);
