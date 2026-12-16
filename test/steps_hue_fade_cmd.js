@@ -20,6 +20,9 @@
 //   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
 // - a bar at 0 (#3863): arbPhase's colour at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs with a channel more than
 //   ARB_STEP levels apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
+// - the prefilter's cost: arbPhase's colour program holds PAL_FETCHES palette sampler calls over its inlined text
+//   (a software box filter's taps would be more), and a timed pair of glide frames (prefiltered against point-sampled)
+//   is reported, not gated (TIMING in ci/browser_suites.js);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info, noCheck, guard}.
@@ -31,6 +34,10 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 const quietLoad = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 15, ARB_POINT_MIN = 150, IDENT_MAX = 572, PAIRS = 6, PAIR_MS = 10, MASK_MAX = 0.12, ARB_STEP = 16, S_ORD = 60, ORD_STEP = 8;
+// (ci/glsl_inline.js, loaded through the daemon's own require)
+const GI = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'glsl_inline.js'));
+const { preprocess, functions, inline } = GI;
+const PAL_FETCHES = 2;
 const ORD_MAX = {
   1: { arbPhase: [26, 238], arb: [3, 35], arbDodge: [28, 185], chrome: [52, 317], warm: [64, 395], cold: [50, 318], tomato: [27, 228] },
   2: { arbPhase: [18, 206], arb: [0, 32], arbDodge: [21, 192], chrome: [38, 336], warm: [40, 403], cold: [42, 285], tomato: [16, 239] },
@@ -39,6 +46,16 @@ const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
+// (the fragment stages the page compiles that read the palette's texture, kept as handed to shaderSource)
+await send('Page.addScriptToEvaluateOnNewDocument', { source: [
+  '(() => {',
+  '  const S = WebGL2RenderingContext.prototype.shaderSource;',
+  '  window.__palSrc = [];',
+  '  WebGL2RenderingContext.prototype.shaderSource = function (sh, src) {',
+  '    if (/\\bsampler3D uPalT;/.test(src) && !window.__palSrc.includes(src)) window.__palSrc.push(src);',
+  '    return S.call(this, sh, src);',
+  '  };',
+  '})();'].join('\n') });
 const readCanvas = () => ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
 const frame = async (expr, s, dc = 'phase', cx = 0, pal = '', point = false) => {
   const ns = 'huefade' + Date.now();
@@ -281,11 +298,15 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
         ok(`${pal} on ${['z', 'z^3 - 1'][sc]}, s ${S_ORD}: at most ${ordMax[pal][sc]} pixels (of ${W * H}) change by more than ${ORD_STEP} levels with the prefilter at dpr ${Math.round(dpr)}`, n <= ordMax[pal][sc], n);
       }
     }
-    // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
-    // point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms (a trilinear fetch of the 3-D
-    // texture reads 8 texels against 4; on llvmpipe the six differences were -3.8 to +1.2 ms, median -0.2);
-    // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end (sectionGuard:
-    // foreign CPU where /proc is, else the 1-min load), else no check
+    // cost, timed and reported only (TIMING in ci/browser_suites.js; the gate is the fetch count below): a glide
+    // frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with
+    // it point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms. Both
+    // sides make one filtered 8-texel fetch (GLR._palPoint copies level 0 into every level of the texture, so the
+    // point-sampled side reads the same texels through the same call), so the paired difference is frame-time noise:
+    // on llvmpipe the medians of six runs read -12.6 to +11.9 ms, single differences -53.5 to +41.8 ms, both signs
+    // in every run. The row is reported only; the gate is the fetch count below
+    // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end
+    // (sectionGuard: foreign CPU where /proc is, else the 1-min load), else no check
     {
       const l0 = await quietLoad();
       await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
@@ -297,6 +318,37 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
       info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), wait: l0, guard: g.note };
       if (g.quiet) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
       else noCheck.push(`prefilter cost pairs: median ${info.pairs.median} ms (${g.why})`);
+    }
+    // the cost's deterministic bar (#4051): the prefilter is one trilinear fetch (8 texels), as the point-sampled
+    // palette's is (the levels hold the same texels), so its cost is fixed by the program's text: every palette
+    // fetch the page's programs make is in arbc, one sampler call there, and the inlined fragment stage
+    // (ci/glsl_inline.js's inline: each function's text once per copy) holds arbc at its two call sites (the colour
+    // at the argument and the fade's floor tone, pb and pm) and so PAL_FETCHES calls, whatever the filter; no
+    // function that fetches the palette loops (a software box filter would). The point-sampled program has the same
+    // 2 call sites. The palette's level count (Palette.bakeLevels, the texture's memory) is in info beside it
+    {
+      const srcs = await ev('window.__palSrc || []');
+      const fetches = srcs.map((src) => {
+        const inl = inline(src, 'main'), own = {}, loops = [];
+        let total = 0;
+        for (const [n, f] of functions(preprocess(src).text)) {
+          const k = (f.text.match(/\btexture\w*\s*\(\s*uPalT\b/g) || []).length;
+          if (!k) continue;
+          own[n] = k;
+          total += k * (inl.copies.get(n) || 0);
+          if (/\b(for|while)\s*\(/.test(f.text)) loops.push(n);
+        }
+        return { own, total, loops };
+      });
+      info.palFetches = { programs: fetches, levels: await ev('Palette.LEVELS') };
+      const one = (f) => f.total === PAL_FETCHES && f.own.arbc === 1 && Object.keys(f.own).length === 1;
+      ok(`arbPhase's colour program makes ${PAL_FETCHES} palette sampler calls (one in arbc, at its two call sites), `
+        + 'counted over the inlined stage, in each program that reads the palette '
+        + '(the prefilter is one trilinear fetch, #3863)',
+      fetches.length > 0 && fetches.every(one), info.palFetches);
+      const flat = fetches.length > 0 && fetches.every((f) => f.loops.length === 0);
+      ok('no function that fetches the palette contains a for or while loop (a looped tap filter would multiply the '
+        + 'calls the count cannot see)', flat, info.palFetches);
     }
     // the other Arb palettes at the same place stay at 0 pairs: they go dark at tiny |w|, so no argument-driven edge, and the filter adds none
     for (const pal of ['arb', 'arbDodge', 'chrome', 'warm', 'cold', 'tomato']) {

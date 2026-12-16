@@ -197,6 +197,7 @@ const advanced = (d) => typeof (Array.isArray(d) ? d[0] : d) === 'number';
 const GRIEG_CAPTIONS = [/^Each note is/, /^Each step is/, /^The crack is/, /^The second lap/];
 const griegCaptionsAll = (d) => Array.isArray(d) && d[0] > 0 && Array.isArray(d[1]) && GRIEG_CAPTIONS.every((re) => d[1].some((c) => re.test(c[1])));
 const TIMING = {
+  'steps_hue_fade_cmd.js': [t(/^a glide frame of the product in arbPhase: the prefiltered palette costs at most/)],
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
   'series_edit_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
