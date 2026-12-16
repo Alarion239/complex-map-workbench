@@ -31,8 +31,8 @@
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
-//   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too where the
-//          view is still bare: each whose samples in the view (a 3 px grid) are mostly not covered by the leaves drawn
+//   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
+//          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
@@ -904,7 +904,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- leaf processing ----------
-    const counts = { filled: 0, bareUnder: 0, fillMs: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
+    const counts = { filled: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
     const S3 = () => [0, 0, 0];
     function sizeFloor(t) {
       const v = [TA[t], TB[t], TC[t]];
@@ -1243,84 +1243,14 @@ const SphereMesh = (() => {
     // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper and the
     // triangles where they cannot stand for z (cart, polarFails), the absolute source point z, or u = 1/z about infinity;
     // tri: the area scale 0.5 log2 |dw / dz| per triangle; cart: 1 for a triangle whose P is its source points z, 2 for
-    // one whose P is u = 1/z, 0 where P is their polar coordinates.
+    // one whose P is u = 1/z, 0 where P is their polar coordinates, plus FAR_BIT (4) for a far leaf's (cfg.fillPending).
     let pubCache = null, pub = null;
-    // (cfg.fillPending: the pending leaves past DEV_EXPIRY at a budget's expiry, pub.over, drawn where the view is still
-    // bare. On a FILL_G px grid over the view the samples the drawn leaves cover are marked. A leaf that far from its
-    // chord is placed coarsely, so it is drawn where nothing else is: first each whose own samples in the view are at
-    // least half unmarked, then, most unmarked first, each that still covers an unmarked sample, so none is left bare
-    // under a leaf not drawn; each drawn marks its own. A phase of the publication of its own, resumable as the others
-    // (pub.fill: its stage s, cursor i, grid and the leaves left for the second pass). counts: filled, the leaves drawn
-    // so; bareUnder, the unmarked samples left under the far leaves not drawn (0); fillMs, the fill's time in all its
-    // slices)
-    const FILL = !!cfg.fillPending && flat, FILL_G = 3;
-    // -> true when the fill has ended, false when late(i, mask) said the slice's time was up first
-    function fillStep(late) {
-      const t0 = now();
-      if (!pub.fill) pub.fill = { s: 0, i: 0, NX: Math.ceil(VW / FILL_G), NY: Math.ceil(VH / FILL_G), cov: null, rest: [], ms: 0 };
-      const Q = pub.fill, NX = Q.NX, NY = Q.NY;
-      if (!Q.cov) Q.cov = new Uint8Array(NX * NY);
-      const cov = Q.cov;
-      // (the samples in the view inside triangle tri, a row's span at a time: -> [how many, how many unmarked]; mark:
-      // marks them)
-      const scan = (tri, mark) => {
-        let n = 0, bare = 0;
-        const y0 = Math.max(0, Math.ceil(Math.min(tri[0][1], tri[1][1], tri[2][1]) / FILL_G - 0.5)), y1 = Math.min(NY - 1, Math.floor(Math.max(tri[0][1], tri[1][1], tri[2][1]) / FILL_G - 0.5));
-        for (let gy = y0; gy <= y1; gy++) {
-          const y = (gy + 0.5) * FILL_G;
-          let xa = Infinity, xb = -Infinity;
-          for (let k = 0; k < 3; k++) {
-            const a = tri[k], b = tri[(k + 1) % 3];
-            if ((a[1] - y) * (b[1] - y) > 0 || a[1] === b[1]) continue;
-            const x = a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]);
-            xa = Math.min(xa, x); xb = Math.max(xb, x);
-          }
-          const g0 = Math.max(0, Math.ceil(xa / FILL_G - 0.5)), g1 = Math.min(NX - 1, Math.floor(xb / FILL_G - 0.5));
-          for (let gx = g0, k = gy * NX + g0; gx <= g1; gx++, k++) {
-            n++;
-            if (!cov[k]) bare++;
-            if (mark) cov[k] = 1;
-          }
-        }
-        return [n, bare];
-      };
-      const count = (T) => { let n = 0, bare = 0; for (const tri of T) { const r = scan(tri, false); n += r[0]; bare += r[1]; } return [n, bare]; };
-      const draw = (t, T) => { TST[t] = FINAL; pub.leaves.push(t); counts.filled++; for (const tri of T) scan(tri, true); };
-      const pause = () => { Q.ms += now() - t0; return false; };
-      if (Q.s === 0) {   // the drawn leaves' samples
-        for (let n = 0; Q.i < pub.leaves.length; Q.i++, n++) {
-          if (late(n, 7)) return pause();
-          for (const tri of trisOf(pub.leaves[Q.i])) scan(tri, true);
-        }
-        Q.s = 1; Q.i = 0;
-      }
-      if (Q.s === 1) {   // the far leaves at least half over bare samples
-        for (let n = 0; Q.i < pub.over.length; Q.i++, n++) {
-          if (late(n, 3)) return pause();
-          const t = pub.over[Q.i], T = trisOf(t), [m, bare] = count(T);
-          if (m && bare * 2 >= m) draw(t, T); else if (bare) Q.rest.push({ t, bare });
-        }
-        Q.rest.sort((a, b) => b.bare - a.bare);
-        Q.s = 2; Q.i = 0;
-      }
-      if (Q.s === 2) {   // the rest, most bare first, each still over a bare sample
-        for (let n = 0; Q.i < Q.rest.length; Q.i++, n++) {
-          if (late(n, 3)) return pause();
-          const t = Q.rest[Q.i].t, T = trisOf(t);
-          if (count(T)[1]) draw(t, T);
-        }
-        Q.s = 3; Q.i = 0; counts.bareUnder = 0;
-      }
-      for (let n = 0; Q.i < pub.over.length; Q.i++, n++) {   // the samples left bare under a far leaf not drawn
-        if (late(n, 3)) return pause();
-        const t = pub.over[Q.i];
-        if (TST[t] !== FINAL) counts.bareUnder += count(trisOf(t))[1];
-      }
-      Q.ms += now() - t0;
-      counts.fillMs = +Q.ms.toFixed(2);
-      Q.cov = null; Q.rest = [];
-      return true;
-    }
+    // (cfg.fillPending: the pending leaves past DEV_EXPIRY at a budget's expiry, pub.over, drawn too, behind every other:
+    // a far leaf is placed coarsely, so it shows only where no other leaf draws. Its triangles go first in the order, and
+    // their cart byte has FAR_BIT (PRE_VS's vFar), which a draw by a sheet key's depth puts behind every key (PRE_FAR),
+    // so either way it loses each pixel to any other leaf; far leaves that overlap there keep the mesh's far-to-near
+    // order among themselves. counts.filled: the far leaves drawn)
+    const FILL = !!cfg.fillPending && flat, FAR_BIT = 4;
     // the publication in phases (leaves, their clipped triangles, the order, the arrays), each resumable: -> true when
     // the data is ready (deadline: a time in ms on the performance clock)
     function pubStep(deadline) {
@@ -1341,28 +1271,29 @@ const SphereMesh = (() => {
             }
           }
         }
-        pub.phase = FILL && pub.over.length ? 0.5 : 1; pub.k = 0;
+        pub.phase = 1; pub.k = 0;
       }
-      if (pub.phase === 0.5) {   // the far pending leaves where the view is bare (cfg.fillPending)
-        if (!fillStep(late)) return false;
-        pub.phase = 1;
-      }
-      if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts
-        for (let i = 0; pub.k < pub.leaves.length; pub.k++, i++) {
+      if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
+        const nl = pub.leaves.length;
+        for (let i = 0; pub.k < nl + pub.over.length; pub.k++, i++) {
           if (late(i, 15)) return false;
-          const t = pub.leaves[pub.k];
+          const far = pub.k >= nl, t = far ? pub.over[pub.k - nl] : pub.leaves[pub.k];
+          let m = 0;
           for (const tri of leafTris(t)) {
             if (!tri.every((j) => WS[j] === FIN || (!flat && WS[j] === INF))) continue;
-            pub.tris.push({ v: tri, D: TD[t], ys: (Number.isFinite(ZY[tri[0]]) ? ZY[tri[0]] : 0) + (Number.isFinite(ZY[tri[1]]) ? ZY[tri[1]] : 0) + (Number.isFinite(ZY[tri[2]]) ? ZY[tri[2]] : 0), leaf: t });
+            pub.tris.push({ v: tri, D: TD[t], ys: (Number.isFinite(ZY[tri[0]]) ? ZY[tri[0]] : 0) + (Number.isFinite(ZY[tri[1]]) ? ZY[tri[1]] : 0) + (Number.isFinite(ZY[tri[2]]) ? ZY[tri[2]] : 0), leaf: t, far });
+            m++;
           }
+          if (far && m) counts.filled++;
         }
         pub.phase = 2;
       }
-      if (pub.phase === 2) {   // far to near: D descending, then source y ascending (the tie rule of 5.2)
+      // the far leaves first (FILL); then far to near: D descending, then source y ascending (the tie rule of 5.2)
+      if (pub.phase === 2) {
         // a bottom-up merge sort of indices, resumable between pair merges (a 25k-triangle sort in one go took 10-20 ms)
         const T = pub.tris, n0 = T.length;
         if (!pub.ord && pub.cut !== 2) { pub.ord = Int32Array.from({ length: n0 }, (_, i) => i); pub.tmp = new Int32Array(n0); pub.w = 1; pub.lo = 0; }
-        const cmp = (a, b) => (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
+        const cmp = (a, b) => (!!T[b].far - !!T[a].far) || (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
         while (pub.w < n0) {
           const w = pub.w, src = pub.ord, dst = pub.tmp;
           while (pub.lo < n0) {
@@ -1430,6 +1361,7 @@ const SphereMesh = (() => {
             for (let j = 0; j < 3; j++) { attr[k * 12 + 4 * j + 2] = X[v[j]]; attr[k * 12 + 4 * j + 3] = Y[v[j]]; }
             pub.cart[k] = pf;
           }
+          if (pub.tris[k].far) pub.cart[k] |= FAR_BIT;
           // the area scale: image area over source area (Area scale pattern)
           const i0 = v[0], i1 = v[1], i2 = v[2];
           const sa = (ZX[i1] - ZX[i0]) * (ZY[i2] - ZY[i0]) - (ZX[i2] - ZX[i0]) * (ZY[i1] - ZY[i0]);

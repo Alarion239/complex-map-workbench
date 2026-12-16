@@ -301,7 +301,7 @@
   // coordinates, 1 the source point itself: graph paper's mesh, preZ, and SphereMesh's cart 1 triangles, 2 its reciprocal u: cart 2),
   // id, its source point's key among the mesh's points, and z(), that point
   function preCorner(D, k, preZ) {
-    const c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = D.attr[a + 2], py = D.attr[a + 3], cm = preZ ? 1 : D.cart ? D.cart[t] : 0;
+    const c = k % 3, t = (k - c) / 3, a = t * 12 + 4 * c, px = D.attr[a + 2], py = D.attr[a + 3], cm = preZ ? 1 : D.cart ? D.cart[t] & 3 : 0;
     return { c, t, cm, id: (cm === 2 ? 'u' : cm ? 'z' : 'p') + px + ',' + py, z: () => (cm === 2 ? preInvOf(px, py) : cm ? C(px, py) : preSrcOf(px, py)) };
   }
   // ---------------- the carried colour's stand-in on a glide frame past the colour plane ----------------

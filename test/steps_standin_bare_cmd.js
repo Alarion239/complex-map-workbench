@@ -3,14 +3,15 @@
 // bare, at scale 90 and 360, on the desk (1200 x 800) and the phone (390 x 844, touch). While they link the frame at rest
 // draws the SphereMeshes' stand-in: first the coarse mesh ('|link|', SM_LINK_WORK), then the finer one ('|link+|') once
 // it is meshed. Rows, at each scale and size:
-// - the coarse stand-in is drawn, no pixel of it farther than TIP_R px from w = 1 is paper, and its far leaves past
-//   SM_LINK_DEV leave no sample of the view bare under one not drawn (the mesh's bareUnder, cfg.fillPending);
+// - the coarse stand-in is drawn and no pixel of it farther than TIP_R px from w = 1 is paper: the whole plane's far
+//   leaves past SM_LINK_DEV are drawn behind the rest (cfg.fillPending), and the ring's mesh draws none (a mesh knows
+//   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
 // - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them).
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
-// info: the paper inside TIP_R, the leaves each mesh filled, the fill's ms (the mesh's fillMs), the frame time of each.
+// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the frame time of each.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -27,7 +28,7 @@ const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coar
     const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s;
     let out = 0, tip = 0;
     for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3) { const p = i / 4, x = p % W, y = (p - x) / W; if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) tip++; else out++; }
-    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], filled: es.map((e) => e.filled || 0), bareUnder: es.map((e) => e.bareUnder || 0), fillMs: es.map((e) => e.fillMs || 0), n: es.map((e) => e.n) }; };
+    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n) }; };
   const tick = () => { const q = __cmwSteps();
     if (!q.moving && q.carryPre > 0) {
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
@@ -52,7 +53,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   await settled({ max: 200000, until: '!!window.__bare.fine || performance.now() - window.__bare.t0 > 180000', only: true });
   const B = info[name] = await ev('({ coarse: window.__bare.coarse, fine: window.__bare.fine })');
   ok(`${name}: the coarse stand-in is drawn while the links are held, and none of it farther than ${TIP_R} px from the image of z = infinity is paper`, !!B.coarse && B.coarse.out === 0, B);
-  ok(`${name}: the coarse stand-in's far leaves leave no sample of the view bare under one not drawn`, !!B.coarse && B.coarse.bareUnder.every((u) => u === 0), B);
+  ok(`${name}: the coarse ring's mesh draws no far leaves (the whole plane's alone does)`, !!B.coarse && B.coarse.slot.every((x, i) => x === '__svAll' || B.coarse.filled[i] === 0), B);
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
   ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
   await ev('(GLR.holdLinks(false), 1)');
