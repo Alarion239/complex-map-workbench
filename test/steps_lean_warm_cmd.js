@@ -119,11 +119,13 @@ const HOLD_MS = CAP_MS + 15000, SAMPLE_MS = 250;
 await go(`http://localhost:${PORT}/test.html?glprof&ns=lwb${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
 await ev(`__cmwSlowLinks(true); Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); 1`);
-await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
+// (the idle queue has ended, invWarm: the full warm is what runs, and its own gate is the one tried; the queue's steps wait for no input
+// and no typing, which would hold the twins back before it ever ran)
+await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSteps().invWarm' });
 const FIELD = 'document.getElementById("formulaInput")', GRAB = 'document.getElementById("overlayL").style.cursor === "grabbing"';
-const wait0 = await ev(`(() => { const s = GLR.leanStats(); return { slow: __cmwSlowLinks().on, ready: __cmwSteps().ready.ready, links: GLR.pendingLinks, starts: s.starts.length, wanted: s.twins.wanted, handed: s.twins.handed, text: ${FIELD}.value }; })()`);
+const wait0 = await ev(`(() => { const s = GLR.leanStats(); return { slow: __cmwSlowLinks().on, ready: __cmwSteps().ready.ready, queue: __cmwSteps().invWarm, links: GLR.pendingLinks, starts: s.starts.length, wanted: s.twins.wanted, handed: s.twins.handed, text: ${FIELD}.value }; })()`);
 info.busyStart = wait0;
-ok('the rows below are not vacuous: slow links on, the gauge full, a link pending, a full twin noted and none begun', wait0.slow === true && wait0.ready === true && wait0.links === 1 && wait0.wanted > 0 && wait0.handed < wait0.wanted && wait0.starts === 0, wait0);
+ok('the rows below are not vacuous: slow links on, the gauge full, the idle queue ended, a link pending, a full twin noted and none begun', wait0.slow === true && wait0.ready === true && wait0.queue === true && wait0.links === 1 && wait0.wanted > 0 && wait0.handed < wait0.wanted && wait0.starts === 0, wait0);
 const rect = await ev('(() => { const r = document.getElementById("overlayL").getBoundingClientRect(); return { x: Math.round(r.left + r.width * 0.2), y: Math.round(r.top + r.height * 0.35) }; })()');
 const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: 1, pointerType: 'mouse' });
 const startsNow = () => ev('GLR.leanStats().starts.length');
