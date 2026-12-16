@@ -587,6 +587,8 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     // sector, its point reduced modulo f's period on plane uShStage - 1, 02-glsl-inverse-staged.js's IX_ST_RED)
     int ga = uGs;
     IX_ST_RED(z, dX, dY, ga, uShStage, ixDwX, ixDwY);
+    // (a member the walk keeps past a side of the copy's sector: not the copy's, ixStPast)
+    if (IX_ST_PAST) return;
     float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
     ixErrPx = IX_ULP2 * cx_abs(z) / fp;
