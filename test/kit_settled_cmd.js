@@ -23,6 +23,25 @@ const quick = await settled({ until: 'true', max: 5000, only: true });
 ok('only: a running finite animation does not hold it', quick.ok && quick.ms < 1000, quick);
 const plain = await settled({ until: 'true', max: 5000, panes: false });
 ok('(plain settled waits for the animation to end)', plain.ok && plain.ms >= 1000, plain);
+// a wait that runs out on a running finite animation names it (its id or name, target, duration, iterations and currentTime), in the
+// answer's anims and in the fault's text, so the next sighting says which animation outlasted the cap
+await ev(`window.__seeded = document.body.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 6000, id: 'seeded-anim' }), true`);
+faults(true);
+const outran = await settled({ until: 'true', max: 500, panes: false });
+const named = (outran.anims || [])[0] || {};
+ok('a wait that ran out on a running animation is not ok and says one animation(s) is busy', !outran.ok && outran.busy.length === 1 && /^1 animation\(s\)$/.test(outran.busy[0]), outran);
+ok('... its anims name the animation: id, target, duration, iterations, currentTime', named.id === 'seeded-anim' && named.target === 'body' && named.duration === 6000 && named.iterations === 1 && named.currentTime >= 400 && named.currentTime < 6000, outran);
+await ev('window.__seeded.cancel(), 1');
+const calmNow = await settled({ until: 'true', max: 3000, panes: false });
+ok('(control: a wait with no running animation has no anims)', calmNow.ok && calmNow.anims === undefined, calmNow);
+// the fault text, from an unread outrun
+await ev(`window.__seeded = document.body.animate([{ opacity: 1 }, { opacity: 1 }], { duration: 6000, id: 'seeded-anim' }), true`);
+faults(true);
+await settled({ until: 'true', max: 500, panes: false });
+const fl = faults();
+ok('an unread wait that ran out on an animation lists it in the fault text', fl.length === 1 && /running: \[\{"name":"seeded-anim".*"target":"body"/.test(fl[0]), fl);
+faults(true);
+await ev('window.__seeded.cancel(), 1');
 // a document that is still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app up, waits on a request nothing answers
 // (here the CDN's, MathJax at cdn.jsdelivr.net, paused as on a network that hangs where it would refuse; then the Google Fonts
 // sheet): plain settled goes on the page's own state and says what hangs (hung), where it once waited its whole max on `loading`
