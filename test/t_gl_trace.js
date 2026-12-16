@@ -54,12 +54,42 @@ eq('the carry job: 4 fences of 3 s', [T[0].n, T[0].median, T[0].p95], [4, 3000, 
 eq('the plots job: median and p95 of the four fences', [T[1].n, T[1].median, T[1].p95, T[1].min, T[1].max], [4, 16000, 16200, 3000, 16200]);
 eq('each job lists its first-use states once (pipelines), with the count', [T[1].pipelines.length, T[1].pipelines[0].key, T[1].pipelines[0].fsl], [1, 'c1|p5|1111|B|def|Arrays', 76786]);
 eq('a state seen in several runs counts once', T[0].pipelines.length, 1);
+// (the program's id and the target's number are the order of first use and of binding in that run: the same state in another run has other ones)
+{
+  const r2 = { rest: 0, gd: [[-5000, -2000, 'http://h/t.html:2:1']], keys: [[-5010, 'c1|p9|1111|-|fb3|Arrays', '70ce8ab9', 'x', 67069], [-5005, 'c1|p4|1111|-|def|Arrays', '70ce8ab9', 'x', 67069]] };
+  const r1 = { rest: 0, gd: [[-5000, -2000, 'http://h/t.html:2:1']], keys: [[-5010, 'c1|p6|1111|-|fb2|Arrays', '70ce8ab9', 'x', 67069]] };
+  eq('the same state under another program id and target number is one pipeline; another target kind (def) is another', S.byJob([r1, r2], lines)[0].pipelines.map((u) => u.key), ['c1|p6|1111|-|fb2|Arrays', 'c1|p4|1111|-|def|Arrays']);
+}
 // the gaps over runs: per job pair
 const G = S.gapTable([run(0, 16000), run(10, 3000)], lines);
 eq('gap rows per consecutive pair: carry → plots (gap = plots submit − carry resolve)', G.map((g) => [g.from, g.to, g.n, g.median, g.overlaps]), [['svWarmCarry@2', 'svWarmPlots@5', 2, -1800 + 0, 2]]);
 // the text of the table names the caveat
 eq('the printed gap table says what a resolve time is', /resolve time is when the page saw gpuDone settle/.test(S.formatGaps(G)), true);
 eq('the printed job table has a row per job', S.formatJobs(T).split('\n').filter((l) => /svWarm(Carry|Plots)@/.test(l)).length, 2);
+
+// capped: gpuDone settles with false when its cap (3 s by default) ran out or when the fence was never made, with true once the GPU signalled;
+// the tracer logs that value as a fence's 4th element; a fence settled at the cap says so, its length being the cap and not the GPU's time
+{
+  const cg = [[0, 3002, 'http://h/t.html:2:1', false], [3010, 3500, 'http://h/t.html:5:1', true], [3600, 9600, 'http://h/t.html:5:1', false], [9700, null, 'http://h/t.html:2:1', null], [9800, 9900, 'http://h/t.html:2:1']];
+  const f = S.fences(cg);
+  eq('a fence settled with false is capped; true is not; no value (older log) or unresolved is unknown', f.map((x) => x.capped), [true, false, true, null, null]);
+  eq('a gap after a capped fence is marked, so the table can say it is an upper bound', S.gaps(f).map((g) => [g.gap, g.afterCapped]), [[8, true], [100, false], [100, true], [null, false]]);
+  const T2 = S.byJob([{ rest: 0, gd: cg, keys: [] }], lines);
+  eq('per job: how many of its fences settled at the cap, and how many have a verdict', T2.map((r) => [r.job, r.n, r.capped, r.known]), [['svWarmCarry@2', 3, 1, 1], ['svWarmPlots@5', 2, 1, 2]]);
+  eq('the printed job table has the capped column', /capped/.test(S.formatJobs(T2).split('\n')[0]), true);
+  eq('the printed gap table counts the gaps after a capped fence', S.gapTable([{ gd: cg }], lines).map((g) => g.afterCapped), [1, 0, 1, 0]);
+}
+// the link fences (programs linking while the idle queue waits): the part of each gap between two jobs that no link fence covers
+{
+  const W = S.gapWindows(S.fences([[0, 3000, 'a'], [3400, 5000, 'b'], [6000, 7000, 'c']]));
+  eq('the windows are the positive gaps, from a resolve to the next submit', W, [[3000, 3400], [5000, 6000]]);
+  eq('a window with a link fence across it is covered', S.uncovered([3000, 3400], [[2900, 3500]]), 0);
+  eq('two link fences that overlap are one: the union', S.uncovered([5000, 6000], [[4900, 5300], [5200, 5700]]), 300);
+  eq('a link fence outside the window covers none of it', S.uncovered([5000, 6000], [[100, 200]]), 1000);
+  eq('adjacent link fences cover a window together', S.uncovered([5000, 6000], [[5000, 5500], [5500, 6000]]), 0);
+  eq('the coverage per window: uncovered ms and the verdict at 1 s', S.coverage(W, [[2900, 3500], [5100, 5400]], 1000), [{ from: 3000, to: 3400, uncovered: 0, ok: true }, { from: 5000, to: 6000, uncovered: 700, ok: true }]);
+  eq('the verdict fails past the tolerance', S.coverage([[5000, 7500]], [[5000, 5100]], 1000)[0].ok, false);
+}
 
 console.log(`t_gl_trace: ${rows - fails} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
