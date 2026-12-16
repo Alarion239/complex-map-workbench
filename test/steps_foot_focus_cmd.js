@@ -5,7 +5,8 @@
 // - the Phase style picked from Tiles to Modulus with the focus on the style's group (pickPhaseStyle);
 // - the colour key switch in the legend chip changed with the focus on the style's group (its change handler), and with the
 //   focus on the sectors' choice in the open ⋯ pop-up;
-// Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays
+// Then keyboard picks (an arrow key on the Landscape's Height, and on its Colouring in the open ⋯ pop-up): the focus ends on the radio
+// picked, checked. Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays
 // focusable, and on the focused page its focus ring is drawn as an on control's of the same kind, at full opacity, the control in
 // its off look, on the desk and in a phone's Display sheet.
 // Each first on the page as the suites have it, unfocused (no focus events, so the focus keeper hears nothing), then focused, as a
@@ -71,6 +72,36 @@ for (const emu of [false, true]) {
     const st = await stops();
     ok(`${c.name} (${page}): each radio group has one Tab stop`, !st.length, st);
   }
+}
+// a keyboard pick: an arrow key on a radio group picks the next radio and focuses it (the group's key handler, after the pick asked
+// the strip for its layout). The focus ends on that radio, checked: the Landscape's Height in the strip, and its Colouring in the open
+// ⋯ pop-up, where Tiles ↔ Plaster changes the controls the pop-up lends, so the layout builds the pop-up again around them
+const LANDP = { scope: 'all', surf: 'land', go: 0, now: true };
+const picked = async (tag, sel, k) => {
+  // (the radio the key will pick marked: the next one, or the first after the last; the previous, or the last before the first)
+  await ev(`(() => { const a = document.activeElement, rs = [...a.closest('[role="radiogroup"]').querySelectorAll('[role="radio"]')], i = rs.indexOf(a);
+    rs[(i + (${JSON.stringify(k)} === 'ArrowRight' ? 1 : rs.length - 1)) % rs.length].__fk = window.__fkN = (window.__fkN || 0) + 1; return 1; })()`);
+  await key(k); await settle();
+  const w = await ev(`(() => { const a = document.activeElement, p = document.querySelector('.disp-pop'); return { group: (a.closest('[role="radiogroup"]') || {}).id || null, v: a.dataset && a.dataset.v, checked: a.getAttribute('aria-checked') === 'true', same: !!a.__fk && a.__fk === window.__fkN, inPop: !!p && p.contains(a), active: a.id || a.tagName }; })()`);
+  ok(`${tag}: the focus is on the radio the key picked, checked`, w.group === sel && w.checked && w.same, w);
+  return w;
+};
+for (const emu of [false, true]) {
+  await send('Emulation.setFocusEmulationEnabled', { enabled: emu });
+  const page = emu ? 'focused page' : 'unfocused page';
+  await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`);
+  await plane(LANDP); await settle();
+  await ev(`(document.querySelector('#heightSeg [aria-checked="true"]').focus(), 1)`); await settle();
+  await picked(`→ on the Landscape's Height (${page})`, 'heightSeg', 'ArrowRight');
+  await picked(`← on the Landscape's Height (${page})`, 'heightSeg', 'ArrowLeft');
+  // (the Colouring: in the strip, or lent to the ⋯ pop-up, opened for it)
+  if (!(await ev(`!!document.querySelector('#leftFoot #landPaint')`))) { await ev(`(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle(); }
+  await ev(`(document.querySelector('#landPaint [data-v="tiles"]').click(), 1)`); await settle();
+  await ev(`(document.querySelector('#landPaint [data-v="tiles"]').focus(), 1)`); await settle();
+  const pl = await picked(`← on the Landscape's Colouring, Tiles to Plaster (${page})`, 'landPaint', 'ArrowLeft');
+  info['plaster ' + page] = pl;
+  await picked(`→ on the Landscape's Colouring, Plaster to Tiles (${page})`, 'landPaint', 'ArrowRight');
+  await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle();
 }
 // a control that is off after the rebuild (#3700): Outlines in the open ⋯ pop-up has the focus on a plane, and the view goes to the
 // Landscape, where Outlines does not apply. The focus stays on it, which reads off (aria-disabled, with its reason) and does not

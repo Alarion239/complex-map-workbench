@@ -7,7 +7,8 @@
 // The strip a change leaves is the strip a fresh page in that state builds (the page loaded again, its saved state the same):
 // the Phase styles Grid and Tiles, the Landscape with its colouring and with Plaster, and back on the desk from a phone's width;
 // on the fresh page each radio group of the strip and its open ⋯ pop-up is one Tab stop, a group with no choice made too.
-// A kept control acts as a fresh one: the same presses on a strip kept through changes and on a fresh one give the same state.
+// A change of the strip's look (its language) builds every control, the ⋯ and the open pop-up again: the focus goes to the lent
+// control's twin, and Escape to the new ⋯. A kept control acts as a fresh one: the same presses on a strip kept through changes and on a fresh one give the same state.
 // The page is focused (focus emulation), as a user's is. A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -75,6 +76,29 @@ const esc = await ev(`(() => { const b = ${BTN}; return { pop: !!document.queryS
 ok('Escape closes the ⋯ pop-up, its button unpressed and focused', !esc.pop && esc.expanded === 'false' && esc.onBtn, esc);
 await plane(LAND);
 await change("the Landscape's Height, the focus on its row", `document.querySelector('#heightSeg [aria-checked="true"]')`, `(() => { const r = [...document.querySelectorAll('#heightSeg [role="radio"]')].find((b) => b.getAttribute('aria-checked') !== 'true'); r.click(); return 1; })()`, false);
+
+// a change of the strip's look (its language; in use a language change reloads the page, so the test hook sets it in place): every
+// control and the ⋯ button are built again, and the open ⋯ pop-up is built again around them, opened from the new ⋯. The focus goes
+// from the lent control to its twin in the new pop-up, not to <body>, and Escape gives it to the new ⋯
+const lookChange = async (page) => {
+  await plane(PLANE); await ev(STYLE('enhanced')); await settle();
+  await popOpen(); await ev(`(${SEC}.focus(), window.__lookOld = { btn: ${BTN}, pop: document.querySelector('.disp-pop'), ctl: document.activeElement }, 1)`); await settle();
+  await ev(`(I18N._setLang('ru'), 1)`); await ev(STYLE('modulus')); await settle();
+  const look = await ev(`(() => { const o = window.__lookOld, b = ${BTN}, p = document.querySelector('.disp-pop'), a = document.activeElement;
+    return { newBtn: !!b && b !== o.btn, newPop: !!p && p !== o.pop, opener: !!p && p._opener === b, pressed: !!b && b.getAttribute('aria-expanded') === 'true', pops: document.querySelectorAll('.disp-pop').length,
+      twin: a !== o.ctl && a.id === 'secSel' && !!p && p.contains(a), active: a.id || a.tagName, oldGone: !o.btn.isConnected }; })()`);
+  ok(`the language changed with the ⋯ pop-up open (${page}): a new ⋯, the pop-up built again, opened from it, its button pressed`, look.newBtn && look.oldGone && look.newPop && look.opener && look.pressed && look.pops === 1, look);
+  ok(`the language changed with the ⋯ pop-up open (${page}): the focus is on the lent control's twin in the new pop-up, not on <body>`, look.twin, look);
+  await key('Escape'); await settle();
+  const lookEsc = await ev(`(() => { const b = ${BTN}; return { pop: !!document.querySelector('.disp-pop'), onBtn: document.activeElement === b, fresh: b !== window.__lookOld.btn, expanded: b.getAttribute('aria-expanded') }; })()`);
+  ok(`the language changed with the ⋯ pop-up open (${page}): Escape closes it and gives the focus to the new ⋯, unpressed`, !lookEsc.pop && lookEsc.onBtn && lookEsc.fresh && lookEsc.expanded === 'false', lookEsc);
+  await ev(`(I18N._setLang('en'), 1)`); await ev(STYLE('enhanced')); await settle();
+};
+// (first on an unfocused page, where the focus keeper hears no focusin and the strip's own layout gives the focus back, then focused)
+await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+await lookChange('unfocused page');
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+await lookChange('focused page');
 
 // the strip a change leaves is the strip a fresh page builds in the same state
 const same = async (tag, at) => {
