@@ -477,7 +477,8 @@
     const a = r[j + 1], b = r[j + 2], bound = Math.max(b ? 2 * CX.abs(CX.sub(a, b)) : 0, P.hop);
     if (CX.abs(CX.sub(c, a)) > bound) return;
     // (back while the peak stays on the cut and |F| there falls step by step, with no floor on |F| (the peak of
-    // Joukowski's glide at -i is 20 a step before the pole comes out, under P.big), and at most SV_CUT_IN_K steps)
+    // Joukowski's glide at -i is 20 a step before the pole comes out, under P.big), and at most SV_CUT_IN_K steps; the
+    // growth test against P.big still holds the floorless walk on the cut: a peak that grows as a pole does ends it)
     let lo = j + 1 - SV_CUT_IN_K, floor = 0;
     // TEST-HOOK (dropped from the published page by build.py)
     // (a test's mutants: no cap, globalThis.__svCutInNoCap; the floor P.big on |F|, globalThis.__svCutInFloor)
