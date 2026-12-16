@@ -301,6 +301,10 @@
   const regionLook = () => solidKeep || { pattern: S.pattern, alpha: S.alpha, lines: S.lines };
   // the steps view's Opacity sliders' least, the plane's (svOpacity) and the Landscape's (svLandOpacity, a saved landAlpha)
   const SV_OPACITY_MIN = 0.3;
+  // (tests) the arrival rows' mutants, set only by the test hooks (21-test-hooks.js, __cmwSvAlphaTest); false in the published
+  // page, where svCarryAlpha's look(k) takes 1 up to T (svLookSliderTest: the slider there too) and the Landscape's glide frames
+  // take svLandOpacity (svLandOpaqueTest: opaque instead)
+  let svLookSliderTest = false, svLandOpaqueTest = false;
   // the zoom (a window's size against its previous one, either way) past which a view's window is taken again: the clip window of the
   // planes (recentreClip, stageWins) and the steps view's key and mesh window (svSrcWin) change together; WIN_RETAKE_SHIFT: the share of the
   // smaller window its centre may move before the clip window is taken again
