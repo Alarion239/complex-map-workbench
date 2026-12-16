@@ -32,6 +32,12 @@
 //     negative. These two source rows are proxies for Direct3D's compiler fault: they guard the shape of code it
 //     miscompiled, which this machine's GL does not reproduce; the evidence for the fault itself is the Gate's Windows
 //     GLSL job.
+//  9. the forced cuts (InvOps.reptCuts, #4118): the gallery's step has two, the rays out from om and om^2 at 120 and 240
+//     deg; Newton's step for z^3 + 1 the rays out from -om^2 and -om at 60 and 300 deg; z^3 the ray out from 0 at 180
+//     deg; Newton's step for z^3 - i, z^3 / (z + 2) and a cubic polynomial none (not exact: a jump off the rays, or
+//     rays the step does not map into themselves). Across each ray the solver's first root jumps, and on either side of
+//     a ray at 0, 60, 180 and 300 deg it does not; a glide frame's cuts are its head's rays, R's moved by the head's at
+//     ({a, b}: v = a s + b), across which the head's first root jumps, and R's rays carried by the head.
 // node test/t_rept.js [-v]
 global.CX = require('../src/cx.js');
 global.Expr = require('../src/parse.js');
@@ -712,6 +718,37 @@ let vals0own = null;   // (the parked plane's own flag, cell 0's y, read again i
     }
   }
   check('the frame\'s program is the parked plane\'s (one key)', Inverse.inverseKey(N20.steps, [Inverse.homBuilt(b20, Inverse.homOps(b20, 10.5 / 20, { rept: true }))]) === Inverse.inverseKey(N20.steps, N20.built));
+}
+
+// ---- 9. the forced cuts (#4118)
+{
+  const deg = (c) => Math.round(((c.ang * 180 / Math.PI) % 360 + 360) % 360);
+  const cutsOf = (expr) => { const o = InvOps.stepOps(chainOf([St('custom', { expr, cut: 180 }, { n: 3, len: 1 })]).built[0]).ops[0]; return { o, cs: InvOps.reptCuts(o.p) }; };
+  const near = (z, re, im) => CX.abs(CX.sub(z, C(re, im))) < 1e-9;
+  const R3 = Math.sqrt(3) / 2;
+  // (whether the solver's first root of P - vQ jumps between the two points d either side of v, along i e^(i t))
+  const jumps = (P, Q, sg, v, t, d) => {
+    const n0 = C(-Math.sin(t) * d, Math.cos(t) * d), r = (w) => InvOps.reptSolve(P.map((pk, k) => CX.sub(pk, CX.mul(w, Q[k]))), sg)[0];
+    return CX.abs(CX.sub(r(CX.add(v, n0)), r(CX.sub(v, n0)))) > 1e-3;
+  };
+  const g = cutsOf(NEWTON), gd = g.cs.map(deg).sort((a, b) => a - b);
+  check('the gallery\'s step: two forced cuts, the rays out from om (120 deg) and om^2 (240 deg)', g.cs.length === 2 && gd[0] === 120 && gd[1] === 240
+    && g.cs.every((c) => !c.F && (deg(c) === 120 ? near(c.p, -0.5, R3) : near(c.p, -0.5, -R3))), g.cs.map((c) => [deg(c), c.p.re, c.p.im]));
+  check('... across each, 2 units out, the first root jumps; across the rays at 0, 60, 180 and 300 deg through the same circle it does not',
+    g.cs.every((c) => jumps(g.o.p.P, g.o.p.Q, g.o.p.sg, CX.add(c.p, C(2 * Math.cos(c.ang), 2 * Math.sin(c.ang))), c.ang, 1e-6))
+    && [0, 60, 180, 300].every((a) => !jumps(g.o.p.P, g.o.p.Q, g.o.p.sg, C(3 * Math.cos(a * Math.PI / 180), 3 * Math.sin(a * Math.PI / 180)), a * Math.PI / 180, 1e-6)));
+  const pl = cutsOf('z-(z^3+1)/(3*z^2)'), pd = pl.cs.map(deg).sort((a, b) => a - b);
+  check('Newton\'s step for z^3 + 1: the rays out from -om^2 (60 deg) and -om (300 deg)', pl.cs.length === 2 && pd[0] === 60 && pd[1] === 300, pl.cs.map(deg));
+  const cu = cutsOf('z^3');
+  check('z^3: the ray out from 0 at 180 deg', cu.cs.length === 1 && deg(cu.cs[0]) === 180 && near(cu.cs[0].p, 0, 0), cu.cs.map((c) => [deg(c), c.p.re, c.p.im]));
+  for (const expr of ['z-(z^3-i)/(3*z^2)', 'z^3/(z+2)', 'z^3+0.5*z+0.2']) check(`${expr}: no forced cut (not exact)`, cutsOf(expr).cs.length === 0, cutsOf(expr).cs.length);
+  const b3 = chainOf([St('custom', { expr: NEWTON, cut: 180 }, { n: 3, len: 1 })]).built[0];
+  for (const x of [1.35, 2.55]) {
+    const o = Inverse.homOps(b3, x / 3, { rept: true }).ops[0], cs = o.kind === 'REPT' ? InvOps.reptCuts(o.p) : [], h = o.p.head;
+    const own = cs.filter((c) => !c.F), carried = cs.filter((c) => c.F);
+    check(`frame x = ${x}: the head's two rays and R's two carried by the head`, !!h && !!h.at && own.length === 2 && carried.length === 2 && carried.every((c) => g.cs.some((r) => near(r.p, c.p.re, c.p.im) && Math.abs(r.ang - c.ang) < 1e-12)), cs.length);
+    check(`frame x = ${x}: across each of the head's rays the head's first root jumps`, own.every((c) => jumps(h.P, h.Q, o.p.sg, CX.add(c.p, C(2 * Math.cos(c.ang), 2 * Math.sin(c.ang))), c.ang, 1e-6)));
+  }
 }
 
 console.log(`t_rept: ${n - bad}/${n} passed`);
