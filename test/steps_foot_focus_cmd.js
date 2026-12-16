@@ -107,6 +107,9 @@ for (const emu of [false, true]) {
   await ev(`__cmwSelect('s1'); 1`);
   await settled({ max: 15000, until: '!__cmwSteps().moving' });
   await ev(`(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle();
+  // (the pop-up opens onto its first control that is on, not onto the off parts)
+  const first = await ev(`(() => { const a = document.activeElement; return { inParts: !!a.closest('#cauchySeg'), off: a.getAttribute('aria-disabled') === 'true', active: a.id || a.tagName }; })()`);
+  ok(`the Cauchy parts off (${page}): the ⋯ pop-up opens onto its first control that is on`, !first.inParts && !first.off && first.active !== 'BODY', first);
   await ev(`((document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]') || {}).focus || (() => {})).call(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]')), 1`); await settle();
   const c0 = await ev(CS);
   if (emu) {
