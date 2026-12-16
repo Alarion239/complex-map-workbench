@@ -141,9 +141,11 @@ uniform vec2 uIxK;
 // running is past the range: the members left cover nothing, so the full walk would reset each side's count on its next
 // member, which each side reaches with two members of the budget left, and end with no tail; it ends there with both
 // counts 0
+// IX_KOP_IS(j): op j's family has the draw's member range (uIxKOp; false without a sector)
+#define IX_KOP_IS(j) (uIxKOp == j)
 #define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
-  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n';
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n#define IX_KOP_IS(j) false\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -701,7 +703,7 @@ float ixMobCentre(vec2 base, vec2 p, vec2 uc, float ms) {
   }
   return best;
 }
-// additive family: members u_m = base + m p; d0 = du/dw
+${ST_SKIP_GLSL}// additive family: members u_m = base + m p; d0 = du/dw
 void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float hi, out float hlo, out float hhi, out float ms) {
   lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF;
   vec2 ref = uIxRef[j];
@@ -743,6 +745,9 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   }
 #endif
   ixRangeFinish(lo, hi, hlo, hhi, ms);
+#ifdef IX_STSKIP
+  if (uStJ == j && ixStSkip(j, L, base, p, d0, lo, hi, hlo, hhi, ms, uIxN[j])) { lo = 1.0; hi = 0.0; }
+#endif
 }
 // log family (ROOTPOW): L_m = L0 + m S; P = (beta, branch lo, hi), Q = (|s|, mode 0 int / 1 finite / 2 inf, S)
 float ixToM(float t, vec2 L0, vec2 S) { return t >= IX_INF ? (S.x > 0.0 ? IX_INF : -IX_INF) : (log(t) - L0.x) / S.x; }
