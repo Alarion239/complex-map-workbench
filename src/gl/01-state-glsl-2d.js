@@ -239,8 +239,16 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
+  // uGlide: x the |w| = 1 line's rim (iso0lr's, named uRim), y a glide frame's motion (#2824): the change of the
+  // style's finest pattern level at a pixel over one frame, in its cells, or in the pane's spans where the pane spans
+  // less than a cell (svPatMove, 0 at rest). glideFade(k) weighs a level whose cell is 1 / k of the finest one's: 1
+  // while it moves a quarter cell a frame or less, 0 from half a cell, so the finest level fades first. It multiplies
+  // the pattern's terms (the Tiles' saws, the contour and grid lines, Modulus's lines) beside their footprint fades;
+  // the wheel colour under them, the single lines (|w| = 1, the axes) and the Phase style are as they are
   const DCOLOR = glsl`
-uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uRim;
+uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform vec2 uGlide;
+float glideFade(float k) { return 1.0 - smoothstep(0.25, 0.5, k * uGlide.y); }
+#define uRim uGlide.x
 uniform int uPal; uniform highp sampler3D uPalT;
 // the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians, a triangle's half-width): one trilinear fetch of
 // Palette.bakeLevels' 3-D texture at the level whose triangle half-width is fa (fa = 0 is the texel itself)
@@ -308,7 +316,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
   float xp = th / q, fp = argFoot(faw, r, 1.0) / q;
-  float kf = modWeight(lr);
+  float kf = modWeight(lr), gf = glideFade(1.0);
   vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr, argFoot(faw, r, 2.0));
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
@@ -322,7 +330,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
   if (tiles) {
     float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
-    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * kf * (sm - 0.5) + 0.07 * (sp - 0.5));
+    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * gf * (0.20 * kf * (sm - 0.5) + 0.07 * (sp - 0.5));
     ref = 0.62;
   }
   // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
@@ -332,18 +340,18 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   if (classic) {        // Modulus (classic): zeros black, poles white
     vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
-    return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2));
+    return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2) * gf);
   }
   if (tiles) return mix(p0, vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25, uRim));   // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
   // Contours and Grid share the call sites of their isolines (widths in uDpr) and of their second wheel colour p1. Contours:
   // the modulus and phase isolines a0, a1 and the line |w| = 1, e0 (iso0lr's terms, with rim uRim, on Grid's iso0 site); Grid:
   // the coordinate net at g (a0, a1) and the real axis e0, then (below) the net at g / 5 and the imaginary axis
-  float a0 = (contours ? 0.5 * kf : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
-  float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp);
+  float a0 = (contours ? 0.5 * kf : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm) * gf;
+  float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp) * gf;
   float e0 = (grid ? 1.0 : min(1.0 + uRim, 1.0)) * iso0(grid ? w.x : lr - max(uRim, 0.0) * (0.5 * (1.75 * uDpr) + 0.05) * flr, grid ? fw0.x : flr, 1.75 * uDpr) * (grid ? 1.0 : smoothstep(1e-6, 4e-6, flr));
   vec3 p1 = pwheelF(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb, tf, pm);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours; below, Grid: the pullback of the image's coordinate net
-  float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
+  float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0)) * glideFade(0.2);
   return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheelF(th, 0.30, 0.75, pb, tf, pm), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
 }
 `;
@@ -362,26 +370,6 @@ vec3 shade(vec3 alb, vec3 n, vec3 v, float ao) {
   vec3 h = normalize(uKeyDir + v);
   c += uSpecK * pow(max(dot(n, h), 0.0), uSpecE) * step(1e-4, ndl);
   c += uRimK * pow(1.0 - max(dot(n, v), 0.0), 3.0) * uSky;
-  return c * s;
-}
-`;
-  // The globe's light, in place of SHADE in every program that draws on the sphere (the globe, its phase
-  // portrait, the lifted and pre-mapped regions, the inverse pass), with the same shade() so their bodies are shared.
-  // On the sphere the colour is the data (arg F and |F|, a shape's fill) and a sphere has no up, so turning it must not
-  // change how readable a region is: the key light follows the camera (uKeyDir, a little above and to the left of the
-  // eye: globeLight in 06-draws-3d.js), the ambient is even (no sky and ground), the highlight is small and weak, and
-  // the limb darkens by at most 15 % for roundness. The face we look at shows its colour at about full strength, the
-  // limb away from the key at about 0.68 of it (linear light), from every side. ao is unused (no occlusion on a ball).
-  const SHADE_GLOBE = glsl`
-uniform vec3 uKeyDir;
-vec3 shade(vec3 alb, vec3 n, vec3 v, float ao) {
-  float s = 1.0;
-  if (dot(n, v) < 0.0) { n = -n; s = 0.6; }   // back faces: flipped normal at 0.6
-  float ndl = max(dot(n, uKeyDir), 0.0);
-  float e = 1.0 - max(dot(n, v), 0.0);
-  vec3 c = alb * ((0.80 + 0.22 * ndl) * (1.0 - 0.15 * e * e));
-  vec3 h = normalize(uKeyDir + v);
-  c += 0.05 * pow(max(dot(n, h), 0.0), 96.0);
   return c * s;
 }
 `;
