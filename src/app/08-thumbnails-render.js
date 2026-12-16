@@ -53,16 +53,45 @@
     if (left <= 0 || document.activeElement !== typedEl || !slowNow()) { typedEl = null; return 0; }
     return left;
   }
+  // The colour plot's own program, which the plane drawn needs, waits for a pause in the typing as well where links are
+  // slow: TYPED_LINK_PAUSE_MS without a keystroke, or a commit, links it (GLR's hold, api.colourHold; #2910). Each prefix
+  // linked would queue its link on FXC ahead of the formula the user wants; meanwhile the plane draws the CPU stand-in of
+  // the formula as typed (colourStandIn), not an earlier prefix's picture. The pause is longer than the 450 ms between
+  // two keystrokes of a paced typing (test/typed_links_cmd.js), so a formula typed at that pace links once, and shorter
+  // than TYPED_COMMIT_MS. typedLinkHold(id) -> the ms left of the hold of program id (0: none); at the first ask for an
+  // id it asks for the next frame of the left pane, which starts the stand-in, and at a keystroke's first ask one at the
+  // hold's end (typedLinkT), which starts the link; a commit asks for one at once
+  const TYPED_LINK_PAUSE_MS = 600;
+  let typedLinkT = 0, typedLinkAt = 0, typedLinkId = '';
+  function typedLinkHold(id) {
+    if (!typedEl || document.activeElement !== typedEl || !slowNow()) return 0;
+    const left = TYPED_LINK_PAUSE_MS - (performance.now() - typedT);
+    if (left <= 0) return 0;
+    if (id !== typedLinkId) {
+      typedLinkId = id;
+      // (the next frame: the plane's stand-in starts from the ask GLR records now, heldAt)
+      setTimeout(() => requestRender('L'), 0);
+    }
+    if (typedLinkAt !== typedT) {
+      typedLinkAt = typedT;
+      clearTimeout(typedLinkT);
+      typedLinkT = setTimeout(() => requestRender('L'), left + 5);
+    }
+    return left;
+  }
   // (committed: what waited starts now. Whether anything waited is read from the time since the last keystroke, not from
   // typingHold: when focus leaves the field, the page's focus has already moved by its change and focusout)
   const typedCommit = (/** @type {any} */ e) => {
     if (!typedEl || e.target !== typedEl) return;
     const held = performance.now() - typedT < TYPED_COMMIT_MS && slowNow();
     typedEl = null;
-    if (held) svTypedCommit();
+    if (held) { svTypedCommit(); requestRender('L'); }
   };
   window.addEventListener('change', typedCommit, true);
   window.addEventListener('focusout', typedCommit, true);
+  // (a text field focused where links are slow: the stand-in's program, which the hold's first frames draw with, links
+  // ahead of the first keystroke, as a view's no pane shows yet: GLR.prestart's offView)
+  window.addEventListener('focusin', (/** @type {any} */ e) => { if (typedField(e.target) && slowNow() && GLR.prestart) GLR.prestart(['colorStandIn'], true); }, true);
   // ---------------- the start-up bar ----------------
   // A thin bar at the top of the page while the programs of the first frames and of the background warm-up (WARM, in
   // the init part) are still linking: counted from the GPU layer's own program lists (GLR.warmStatus), never from

@@ -5,7 +5,8 @@
 // on land later. A back end that links at once (lavapipe, SwiftShader: no parallel compile) then runs the app's
 // background-link paths, the ones a GPU machine takes. The real link is still the driver's: a LINK_STATUS read after the
 // wait finds it done. window.__lateLinks: { ms (the first delay), links (linkProgram calls), early (status polls answered
-// not yet) }.
+// not yet) }. window.__lateLinkSerial, set by a page: the links from then on land one after another, as FXC's queue on
+// Direct3D 11 does: each begins when the one before it has landed (queueEnd), and lands the delay after that.
 (() => {
   const LATE_LINK_MS = 2500, COMPLETION_STATUS_KHR = 0x91B1;
   const delay = () => (Number(window.__lateLinkMs) > 0 ? Number(window.__lateLinkMs) : LATE_LINK_MS), ms = delay();
@@ -14,6 +15,7 @@
   const getProgramParameter = P.getProgramParameter, getShaderParameter = P.getShaderParameter;
   // (landsAt: each program's time from which its link reads complete)
   const landsAt = new WeakMap(), stat = { ms, links: 0, early: 0 };
+  let queueEnd = 0;
   window.__lateLinks = stat;
   const ext = { COMPLETION_STATUS_KHR, maxShaderCompilerThreadsKHR() {} };
   P.getExtension = function (name) { return name === 'KHR_parallel_shader_compile' ? ext : getExtension.call(this, name); };
@@ -21,7 +23,12 @@
     const r = getSupported.call(this) || [];
     return r.includes('KHR_parallel_shader_compile') ? r : r.concat(['KHR_parallel_shader_compile']);
   };
-  P.linkProgram = function (p) { landsAt.set(p, performance.now() + delay()); stat.links++; return linkProgram.call(this, p); };
+  P.linkProgram = function (p) {
+    const at = (window.__lateLinkSerial ? Math.max(performance.now(), queueEnd) : performance.now()) + delay();
+    if (window.__lateLinkSerial) queueEnd = at;
+    landsAt.set(p, at); stat.links++;
+    return linkProgram.call(this, p);
+  };
   P.getProgramParameter = function (p, k) {
     if (k !== COMPLETION_STATUS_KHR) return getProgramParameter.call(this, p, k);
     const t = landsAt.get(p), done = t == null || performance.now() >= t;
