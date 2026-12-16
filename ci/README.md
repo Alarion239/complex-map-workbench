@@ -109,7 +109,7 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
 **A train's floor and the report before a wave's gate (#3557).**
 - **The floor:** a train's check runs every browser suite its diff reaches, as a floor beneath the suites picked for
   it. `node ci/impact.js --ref <train base> --head <train head> --suites` prints them, one a line: the suites of the
-  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-3`,
+  plan's shards, smoke's included. The steps view's suites are in the views area's shards (`views-1` to `-4`,
   `formulas`, `misc-1`, `misc-2`, and `new`, which holds every suite no shard lists). `test/t_impact.js` checks that
   every shard with suites is in an area, and that each of the five changes behind #3557's unrun reds reaches its suite.
 - **Named suites:** a row can name suites beside its shards (`named`), when a file's own suites sit in a shard too
