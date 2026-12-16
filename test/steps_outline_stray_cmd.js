@@ -60,6 +60,9 @@ const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
 const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
 const KING_EVENT_CSS = { desk: 34.7, phone: 25.3 }, KING_SWEEP_CSS = { desk: 34.7, phone: 25.3 };
 const KING_OVER = { desk: 41, phone: 41 };
+// (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
+// css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
+const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -307,6 +310,12 @@ for (const d of DEVICES) {
     + `drawn stray at most ${KING_SWEEP_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
   sweep.length > 0
     && sweep.every(([, w]) => w <= KING_SWEEP_CSS[d.name]), info[`${d.name} example 15, the transient`]);
+  if (d.name === 'phone') {
+    const early = swept[KING_EARLY];
+    ok(`ratchet: example 15, phone, its last glide held at u ${KING_EARLY}: the pieces drawn stray at most `
+      + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
+    !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
+  }
   ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${KING_OVER[d.name]} stray more than `
     + `${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, over.length <= KING_OVER[d.name], over);
   ok(`example 15, ${d.name}, its last glide over those u: every piece the jump test drops is a jump`,
