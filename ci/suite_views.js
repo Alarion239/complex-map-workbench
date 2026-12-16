@@ -525,6 +525,7 @@ const VIEWS = {
   'phone_sheet_popup_cmd.js': steps({ pin: true }),
   'phone_sheet_target_cmd.js': steps({ pin: true }),
   'phone_sheets_cmd.js': steps({ pin: true }),
+  'phone_sheet_focus_cmd.js': steps(),
   'phone_toast_chain_cmd.js': steps({ pin: true }),
   'ux165_phone_cmd.js': steps({ pin: true }),
 
