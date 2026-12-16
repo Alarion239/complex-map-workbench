@@ -7,7 +7,12 @@
 // - [z^5 + z, then Cayley] on the desk at scale 90 (steps_standin_bare's), from its first plane to its last;
 // - pending first: [z^5 + z, Cayley, z^2 + 0.3], its carried colour's own programs alone held (regionKCN: the area rule's,
 //   region and tfRegion, link), plane 2 gone to and plane 3 from the task after plane 2's frame, so the pane is pending
-//   before plane 3's wait starts and plane 2's own wait never comes due: plane 3's SphereMeshes' jobs.
+//   before plane 3's wait starts and plane 2's own wait never comes due: plane 3's SphereMeshes' jobs;
+// - Inside regions (#3847): [z^5 + z, then Cayley] with a disc, from its first plane to its last, the area rule's
+//   programs (region, tfRegion) alone held. No carried colour waits there (the plane has inverse paths): the area
+//   rule's wait keeps the clock itself (its stamp, the programs' birth: smLinkDue), so the frame past SM_LINKING_MS
+//   comes when it is due. The row fails when anything but that clock serves the wait: the shape's region fix-up's
+//   install for the new map (refineAsk) asks a frame only once its computing is done, past the bar.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
 // (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
 // the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
@@ -32,6 +37,7 @@ const REST_MS = 3000;
 const BAR = {
   carry: 445,   // 348-375 ms
   first: 390,   // 308-318 ms
+  area: 405,    // 314-331 ms, n = 6 (the 1-min load up to 1.6)
 };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
@@ -82,6 +88,25 @@ await ev(SAMPLER(JOBS));
 await ev('(window.__clk.start = 0, __cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1)');
 await settled({ max: 40000, until: 'window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000', only: true });
 await judge('carry', 'the carried colour of a still map with no inverse plan', ld);
+// Inside regions: a disc, the area rule's programs alone held, from the first plane to the last
+await loadView('steps', 'clocka' + Date.now(), { alpha: 1, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }],
+  steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });
+await settled({ max: 60000,
+  until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+await adopted();
+await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
+  __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, bare: true }), 1`);
+await settled({});
+await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
+await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
+ld = await quietLoad();
+await ev(`(${QUIET}, GLR.holdLinks(true, ['region', 'tfRegion']), __cmwAskRing(true), 1)`);
+await ev(SAMPLER(JOBS));
+await ev('(window.__clk.start = 0, __cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1)');
+await settled({ max: 40000, only: true,
+  until: 'window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000' });
+await judge('area', 'Inside regions (#3847), the area rule\'s wait on its own clock', ld);
+await ev('(GLR.holdLinks(false), 1)');
 // pending first: plane 2, then plane 3 from the task after plane 2's frame, the carried colour's own programs alone held
 await loadView('steps', 'clockf' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY, { type: 'custom', params: { expr: 'z^2+0.3', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
