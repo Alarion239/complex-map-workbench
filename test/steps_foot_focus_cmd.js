@@ -6,7 +6,8 @@
 // - the colour key switch in the legend chip changed with the focus on the style's group (its change handler), and with the
 //   focus on the sectors' choice in the open ⋯ pop-up;
 // Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays
-// focusable, and on the focused page its focus ring is drawn as an on control's of the same kind, at full opacity.
+// focusable, and on the focused page its focus ring is drawn as an on control's of the same kind, at full opacity, the control in
+// its off look, on the desk and in a phone's Display sheet.
 // Each first on the page as the suites have it, unfocused (no focus events, so the focus keeper hears nothing), then focused, as a
 // user's is. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -137,6 +138,31 @@ for (const emu of [false, true]) {
   const c2 = await ev(CS);
   ok(`the Cauchy parts off, the strip built again (${page}): the focus is on the same group`, c2.on && c2.off, { c0, c2 });
   await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`);
+}
+// the phone's Display sheet holds the same strip: there too a focused off radio (the Cauchy parts' checked one) keeps the ink it has
+// unfocused, with no chip of an on choice, and only its ring at full strength
+{
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await view(390, 844, false, true);
+  const ns = 'footfocusph' + Date.now();
+  await load(ns, { shapes: [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr: 'z^2 - 1', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, dc: 'cauchy' });
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
+  await settled({ max: 30000, until: 'window.MathJax && !!window.__cmwSteps && __cmwSteps().planes.length > 0' });
+  await ev(`__cmwSelect('s1'); 1`);
+  await settled({ max: 15000, until: '!__cmwSteps().moving' });
+  await ev(`(document.querySelector('.ph-dsp').click(), 1)`);
+  await settled({ max: 8000, until: `!!document.querySelector('.ph-sheet.open[data-k="display"] #cauchySeg')`, only: true });
+  // (the sheet, once open, puts the focus on the style row: that first, then the focus is moved)
+  await settled({ max: 8000, until: `!!document.activeElement.closest('.ph-sheet #dcSeg')`, only: true }); await settle();
+  const CR = `document.querySelector('.ph-sheet #cauchySeg [role="radio"][aria-checked="true"]')`;
+  await ev(`(document.querySelector('.ph-sheet #outlineChk').focus(), 1)`); await settle();
+  const inkOff = await ev(INK(CR));
+  // (the ring and the ink read together, 300 ms after the focus, while the radio has it: the sheet's own refresh can move it later)
+  await ev(`(${CR}.focus(), new Promise((r) => setTimeout(r, 300)))`);
+  const both = await ev(`(async () => { const on = document.activeElement === ${CR}; const ring = await ${RING}; const ink = await ${INK(CR).replace('await Promise.all(', 'await Promise.resolve(0) && Promise.all(')}; return { on, ring, ink }; })()`);
+  const ring = both.ring, inkFocused = both.ink;
+  ok("the phone's Display sheet: the Cauchy parts' off radio, focused, keeps the ink it has unfocused, with no on choice's chip", both.on && ring.fv && ring.o === 1 && inkSame(inkFocused, inkOff), { on: both.on, ring, inkFocused, inkOff });
+  await view(1440, 900, false, false);
 }
 await send('Emulation.setFocusEmulationEnabled', { enabled: false });
 return { pass: fails.length === 0, fails, info };
