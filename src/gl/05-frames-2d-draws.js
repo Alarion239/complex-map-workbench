@@ -7,6 +7,7 @@
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) return false;
       shadowUniforms(gl);
+      shadowPipeline(gl);
       // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
@@ -37,6 +38,7 @@
         // every GPU object is gone: forget them and let the app rebuild its meshes; the static programs the prestarts asked
         // for are forgotten with them, so the gauge counts those asked for again on this context (staticWanted)
         progs.clear(); tplCache.clear(); staticWanted.clear();
+        pipeReset();
         sphereGeo = emptyVAO = markVAO = markBuf = lutTex = palTex = tfObj = scratch = nodeTex = nodeKey = standInTex = standInKey = ptsTex = rtFbo = null;
         holeT = null;   // (sphereHoles' target)
         peel = null; peelOn = 0; peelSeen = 0; peelQ = null; landPeel = null; invTex = halfTex = halfFbo = null; invTexKey = ''; halfW = halfH = 0; layers.clear(); invUpWarm = false; invFailed.clear(); tqPending.length = 0; tqActive = null; tqChecked = false; tqExt = null;

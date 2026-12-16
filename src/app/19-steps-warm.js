@@ -368,14 +368,15 @@
   // links; once all have linked, the frame is drawn into a frame no pane shows, so the first draw with each, whose GPU
   // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
   // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
-  // programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to carry, a
+  // programs is another (linked again) -> 'drawn'. piece: the warm queue's (svInvWarmNext), which makes the frame's
+  // pipeline variants first, one a step -> 'piece' while one goes. Else 'none', as where the meshes draw nothing (no shape to carry, a
   // d/dz step), and with nothing drawn where the scratch entries the frame makes would put the map cache over its
   // budget (GLR.carryOver): the sweep would free them a second after the draw, so the glide's first frame makes them.
   // The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
-  function svMeshWarm(b, u) {
+  function svMeshWarm(b, u, piece = null) {
     const list = svCarryShapes() || [];
     if (isDeriv(b) || !list.length || !GLR.carryProgsState || !GLR.drawRegion) return 'none';
     const map = svBetween(svPlanes().indexOf(b) - 1 + u, null).map, T = svT(), got = [];
@@ -387,9 +388,13 @@
     if (was && was.length === got.length && was.every((p, i) => p === got[i])) return 'none';
     if (GLR.carryOver && GLR.carryOver()) return 'none';
     const pre = svCarryPre, read = svCarryRead;
+    const draw = () => {
+      GLR.begin(paneL.pw, paneL.ph);
+      try { return svCarryRegions(paneL, map, T, b, { open: true }, null); } finally { svCarryPre = pre; svCarryRead = read; }
+    };
+    if (piece && piece(draw)) return 'piece';
     let drawn = false;
-    GLR.begin(paneL.pw, paneL.ph);
-    try { drawn = svCarryRegions(paneL, map, T, b, { open: true }, null); } catch (e) { drawn = false; } finally { svCarryPre = pre; svCarryRead = read; }
+    try { drawn = draw(); } catch (e) { drawn = false; }
     if (!drawn) return 'none';
     if (GLR.frameStatus().pending) return 'drawn';
     svMeshDrawn.delete(key);
@@ -522,19 +527,6 @@
     if (job.u != null) { const P = svPlanes(); return job.b === P[svPlaneShown(P) + 1] ? 2 : 3; }
     return job.land ? 2 : 3;
   }
-  // The pipeline variants a glide's frame on the plane draws its carried colour's inverse programs in (svDrawInverse: each
-  // program once, in the frames' own state, into the frame's drawing buffer), for the job of that frame to warm one at a
-  // time before it draws the frame whole (GLR.warmVariant). sts: the frame's states (svInvFrame's). -> [{ prog, st }] of
-  // the programs that have linked, each once; [] where warmVariant is missing
-  function svGlideVariants(sts) {
-    if (!GLR.warmProg || !GLR.warmVariant) return [];
-    const out = [];
-    for (const x of sts) {
-      const prog = GLR.warmProg({ inv: x });
-      if (prog && !out.some((v) => v.prog === prog)) out.push({ prog, st: { blend: true } });
-    }
-    return out;
-  }
   // whether a warm-up's draw is still on the GPU: a pipeline variant's (GLR.warmPending) or the idle queue's frame
   // (svInvFlushing). The frames nothing asked for wait for it (warmDefers): their copy to the pane would wait for it.
   const svWarmFencing = () => svInvFlushing || (!!GLR.warmPending && GLR.warmPending());
@@ -581,6 +573,17 @@
       // polled, never waited on; meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
       // frames nothing asked for wait for it, svWarmFencing)
       const flush = (p) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; again(); }); };
+      // (the job's frame recorded once, job.rec (GLR.warmRecord: nothing drawn), then its next pipeline variant made alone,
+      // one fence a step (GLR.warmReplay), before the frame is drawn whole, which then builds none, svWarmPiece's way) ->
+      // whether a variant went
+      const piece = (draw) => {
+        if (!GLR.warmRecord) return false;
+        if (!job.rec) job.rec = GLR.warmRecord(draw);
+        const v = job.rec.shift();
+        if (!v) return false;
+        flush(GLR.warmReplay(v));
+        return true;
+      };
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
       // once the GPU has run the warm draws)
       if (job.half) {
@@ -626,6 +629,8 @@
         if (r && svInvOff(r.sts).some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         // (the frame drawn whole into a frame no pane shows, but under Inside regions, whose landing draws the mask's states
         // alone: the frames' own state of its programs would be one more compile of each, which that frame never draws)
+        const whole = !job.drew && !job.plain && r && !(svMaskOn() && !job.scope);
+        if (whole && piece(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope))) return;
         if (!job.drew && !job.plain) {
           job.drew = true;
           if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
@@ -647,7 +652,8 @@
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
         // pass's, svStagedLayer's: a layer job for them once the frame is done)
-        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u)) : 'none';
+        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece)) : 'none';
+        if (m === 'piece') return;
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
           done();
@@ -658,29 +664,30 @@
       else {
         const st = svInvOff(f.sts).map((x) => GLR.inverseState(x)), w = GLR.inverseWarmup(f.sts);
         if (st.includes('pending') || w.done < w.total) next = SV_INV_WARM_AGAIN_MS;
-        else if (!globe && st.every((x) => x === 'ready') && (job.vars || (job.vars = svGlideVariants(f.sts))).length) {
-          // (first the frame's inverse programs in its state, one pipeline variant at a time (GLR.warmVariant's fence), the
-          // job kept in the queue: a frame that has to wait for the GPU, a press's, waits for one compile at most)
-          const v = job.vars.shift();
-          flush(GLR.warmVariant(v.prog, v.st));
-          return;
-        } else {
+        else {
+          const all = !globe && st.every((x) => x === 'ready'), pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
+          // (the frame into a frame no pane shows: its carried colour, then its outlines over it, the scope shown's; the glide
+          // frame would build their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not
+          // shown) -> whether the colour was drawn
+          const draw = () => {
+            const warmFrame = { open: false, offView: !!job.scope };
+            const drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn';
+            if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            return drawn;
+          };
+          // (first its pipeline variants, one a step, the job kept in the queue)
+          if (all && piece(draw)) return;
           done();
-          // (then the frame drawn whole, which builds what is left (its outlines, a NEWT roots pass, the frame's targets), its
-          // commands flushed, and the next job only once the GPU has run them: left in the queue they would run in the first
-          // glide frame's copy to its pane)
-          if (!globe && st.every((x) => x === 'ready')) {
+          // (then the frame drawn whole, its commands flushed, and the next job only once the GPU has run them: left in the
+          // queue they would run in the first glide frame's copy to its pane)
+          if (all) {
             let drawn = false;
-            const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
-            try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
+            try { drawn = draw(); } catch (e) { drawn = false; }
             // (then a layer job, which draws the pulled-back regions' bands and asks for the half-size pipelines their coarse
             // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
             // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half
             // frames into the pane's own target, svHalfColour)
             if (drawn && !job.scope) svLayerJob(job);
-            // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
-            // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
-            if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             if (drawn && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
           }
         }
@@ -770,13 +777,68 @@
       const last = svPlanes().length - 1, from = Math.round(SV.g.x), to = homAll() ? (from < last ? last : 0) : from < last ? from + 1 : from - 1;
       const g = svBetween(Math.min(from, to) + SV_WARM_LAND_U * Math.abs(to - from), svSpanOf(from, to));
       const fit = [cam.dist, CAM3.dist, render3D.linear, camTweens.map((tw) => [tw.from.dist, tw.to.dist])];
+      const put = () => { [cam.dist, CAM3.dist, render3D.linear] = fit; camTweens.forEach((tw, i) => { if (fit[3][i]) [tw.from.dist, tw.to.dist] = fit[3][i]; }); };
+      // (its pipeline variants first, one a step, svWarmPiece)
+      const piece = svWarmPiece('land', svWarmLandKey(), () => { try { render3D(paneL, svLandCopies(g, svLandCarryNow(g)), SV_WARM_LAND_CELLS); } finally { put(); } });
+      if (piece) return piece;
       let info = null;
       try { info = render3D(paneL, svLandCopies(g, svLandCarryNow(g)), SV_WARM_LAND_CELLS); } catch (e) { info = null; }
-      [cam.dist, CAM3.dist, render3D.linear] = fit;
-      camTweens.forEach((tw, i) => { if (fit[3][i]) [tw.from.dist, tw.to.dist] = fit[3][i]; });
+      put();
       if (!info) return false;
       if (GLR.gpuDone) GLR.gpuDone();
       svWarmLandSig = svWarmLandKey();
+      return true;
+    });
+  }
+  // A warm draw made in pieces (#3630): a renderer that builds a pipeline at its first draw in a state builds every one a
+  // frame first draws in a single batch on the GPU (2-16 s of them on lavapipe with a cold shader cache), and anything
+  // queued behind it waits for the whole batch, a press's frame or a copy to a pane with it. svWarmPiece(name, key,
+  // draw) records draw's pipeline variants once for name and key (GLR.warmRecord: nothing drawn) and makes the next one
+  // alone (GLR.warmReplay) -> its promise, settled once the GPU has run it; null once none is left (or none could be
+  // recorded), when the caller draws the frame whole, which then builds none. A frame waiting for the GPU waits for one
+  // variant at most.
+  const svWarmRecs = new Map();
+  function svWarmPiece(name, key, draw) {
+    if (!GLR.warmRecord) return null;
+    let r = svWarmRecs.get(name);
+    if (!r || r.key !== key) { r = { key, left: GLR.warmRecord(draw) }; svWarmRecs.set(name, r); }
+    const v = r.left.shift();
+    if (!v) { svWarmRecs.delete(name); return null; }
+    return GLR.warmReplay(v);
+  }
+  // after a step of svWarmWhenIdle's (r: its answer): again once a piece of it has run on the GPU (r a promise), else
+  // retry unless it is done (r true)
+  function svWarmAfter(r, again, retry) {
+    if (r && typeof r.then === 'function') r.then(again);
+    else if (r !== true) retry();
+  }
+  // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
+  function svWarmCarry(n, t0) {
+    const sig = chainSig[nSteps()];
+    if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
+    svWarmWhenIdle(svWarmCarry, n, t0, () => {
+      const pane = paneL;
+      const draw = () => {
+        const r = shapeGPU(SV_WARM, { base: 2 });
+        if (!r || !r.meshRes || !pane || !pane.view) return false;
+        GLR.begin(pane.pw, pane.ph);
+        const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
+        return GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
+      };
+      // (its pipeline variants first, one a step, svWarmPiece)
+      const piece = svWarmPiece('carry', sig, () => { try { draw(); } finally { dropShapeGPU(SV_WARM.id); } });
+      if (piece) return piece;
+      let done = false;
+      try { done = draw(); } catch (e) { done = false; }
+      // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
+      dropShapeGPU(SV_WARM.id);
+      if (!done) return false;
+      // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
+      // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
+      // first glide frame's, and that frame would wait for the carried colour's machine code after all)
+      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
+      svWarmFlushing = sig;
+      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;
     });
   }
@@ -799,6 +861,8 @@
       if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
       const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
+      const piece = ks.length ? svWarmPiece('plots', key, () => { GLR.begin(paneL.pw, paneL.ph); for (const k of ks) GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k))); }) : null;
+      if (piece) return piece;
       if (ks.length) {
         GLR.begin(paneL.pw, paneL.ph);
         if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;

@@ -3462,7 +3462,8 @@
   const SV_WARM_TRIES = 40, SV_WARM_RETRY_MS = 500, SV_WARM_POLL_MS = 250;
   // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the
   // one it was asked for and nothing is being dragged or typed (looked at again when the idle callback runs); step() is
-  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks:
+  // true when its work is done, or a promise of one piece of it on the GPU (svWarmPiece), after which again(n, t0) runs
+  // (svWarmAfter). Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks:
   // the work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short
   // after it lands), else again(n + 1, t0). A wait for input to stop calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
@@ -3473,38 +3474,12 @@
     svIdle(() => {
       if (chainSig[nSteps()] !== sig) return;
       if (wait() > 0 || interacting()) { waitMore(); return; }
-      if (step() !== true) { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); }
+      svWarmAfter(step(), () => again(n, t0), () => { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); });
     });
   }
   let svWarmSig = null, svWarmAt = 0;
   // (the chain whose warm draw waits for its fence: a second call meanwhile draws it no second time)
   let svWarmFlushing = null;
-  // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
-  function svWarmCarry(n, t0) {
-    const sig = chainSig[nSteps()];
-    if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
-    svWarmWhenIdle(svWarmCarry, n, t0, () => {
-      const r = shapeGPU(SV_WARM, { base: 2 }), pane = paneL;
-      let done = false;
-      try {
-        if (r && r.meshRes && pane && pane.view) {
-          GLR.begin(pane.pw, pane.ph);
-          const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
-          done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
-        }
-      } catch (e) { done = false; }
-      // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
-      dropShapeGPU(SV_WARM.id);
-      if (!done) return false;
-      // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
-      // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
-      // first glide frame's, and that frame would wait for the carried colour's machine code after all)
-      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
-      svWarmFlushing = sig;
-      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
-      return true;
-    });
-  }
   // ---- play along the thread (#438): ▶, Loop, the range ----
   // The speed is the steps view's setting (SV.speed, saved as S.sv.speed), one for glide and play: the time a plane. ▶ glides on from the shown place to the
   // range's end (or the last plane) in a straight line, with no stop at the planes; Loop starts over at the range's start
