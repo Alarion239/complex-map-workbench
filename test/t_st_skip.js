@@ -6,7 +6,10 @@
 // px below -T, and none lies within a footprint of the sector's edge rays. A member's level is the GPU's, in float64:
 // z = y^n (the prefix's inverse), F = f(root(z)) with the root on its branch, its footprints' forward differences gx, gy,
 // and s = L / |J^T grad L| with L the shape's signed distance at F. The must-fail rows: with the reach's grow and band terms
-// left out (T at 0.5), or with the sector's edges not walked, some skipped case has a member in reach.
+// left out (T at 0.5), with the sector's edges not walked, with |f'| taken on the line instead of over its tube, or with
+// exp's circle about -1 (the glide's EXPM1 op in place of the step's exp, which F is), some skipped case has a member in
+// reach. 15 % of the cases have the line's c about 0 (the ellipse a segment), 15 % dense members at a sector edge, 10 % a
+// wide footprint by the top of sin's ellipse.
 //   node test/t_st_skip.js [N]
 const { GLR, CX } = require('./lib/gl_vm').loadGL();
 const N = +(process.argv[2] || 100000);
@@ -29,20 +32,38 @@ function level(sh, F) {
 }
 // one random case -> { spec, a, sh, n, lo (the root's branch window start), mem: (m) -> member data }
 function makeCase() {
-  const k = [1, 1, 2, 3][Math.floor(rnd() * 4)];
-  const sector = rnd() < 0.75, n = sector ? [2, 3, 3, 4, 5][Math.floor(rnd() * 5)] : 1;
+  // (the mix: 15 % with the line's c about 0, where the ellipse is a segment; 15 % with dense members at a sector edge, the
+  // footprint near the members' spacing and one member by the edge ray; the rest drawn at large)
+  const mode = rnd(), flat = mode < 0.15, dense = mode >= 0.15 && mode < 0.3, wide = mode >= 0.3 && mode < 0.4;
+  const k = wide ? 1 : [1, 1, 2, 3][Math.floor(rnd() * 4)];
+  const sector = !wide && (dense || rnd() < 0.75), n = sector ? [2, 3, 3, 4, 5][Math.floor(rnd() * 5)] : 1;
   const t = Math.exp(U(Math.log(0.03), 0));
   const a1 = C(t * (rnd() < 0.2 ? -1 : 1), 0), b1 = C(U(-0.5, 0.5), U(-0.5, 0.5)), ia = div(C(1, 0), a1);
   const p = k === 2 ? C(0, 2 * Math.PI) : C(2 * Math.PI, 0);
-  const u0 = C(U(-3, 3), U(-2.5, 2.5)), d0 = div(C(1, 0), k === 2 ? C(1 + U(-0.8, 2), U(-1, 1)) : CX.cos(u0));
+  let u0 = C(U(-3, 3), U(-2.5, 2.5));
+  if (flat) { const yy = C(U(-3, 3), (k === 2 ? 1 : 1e-3) * U(-1, 1) * (k === 2 ? 1 : rnd() < 0.5 ? 1e-3 : 1)); u0 = add(mul(a1, yy), b1); }
+  let d0 = div(C(1, 0), k === 2 ? C(1 + U(-0.8, 2), U(-1, 1)) : CX.cos(u0));
+  // (wide: a sin line y0 = i c through its member 0, where |f'| = cosh c is its largest, with a footprint in y of 0.75 to 1.6,
+  // where e^(e' / 2) passes the bound's sqrt 2; the shape grazes F(y0) = i sinh c from above, where only |f'| over the tube
+  // bounds the members' footprints)
+  if (wide) { const c = U(0.3, 2.5); u0 = add(mul(a1, C(0, c)), b1); d0 = div(C(1, 0), CX.cos(u0)); }
   const lam = U(0.2, 3), th = U(0, 2 * Math.PI), J = [lam * Math.cos(th), -lam * Math.sin(th), lam * Math.sin(th), lam * Math.cos(th)];
-  const pix = Math.exp(U(Math.log(2e-4), Math.log(5e-3)));
+  const pixW = wide ? U(0.75, 1.6) / (abs(mul(d0, ia)) * lam) : 0;
+  const pix = wide ? pixW : dense ? Math.exp(U(Math.log(5e-3), Math.log(8e-2))) : Math.exp(U(Math.log(2e-4), Math.log(5e-3)));
   const cut = sector ? U(-Math.PI, Math.PI) : 0, lo = cut - 2 * Math.PI * Math.floor(rnd() * n) - 2 * Math.PI, s = 1 / n, hi = lo + 2 * Math.PI;
+  if (dense) {
+    // (a member a fraction of a footprint off the copy's first edge ray, the others at the family's spacing)
+    const e = C(Math.cos(s * lo), Math.sin(s * lo)), ey = abs(mul(d0, ia)) * lam * pix, yy = add(CX.scale(e, U(0.2, 3)), CX.scale(C(-e.im, e.re), ey * U(-4, 4)));
+    u0 = add(mul(a1, yy), b1);
+    if (k !== 2) d0 = div(C(1, 0), CX.cos(u0));
+  }
   // (30 % of the cases graze: the shape's nearest point a few footprints past the reach from one walked member's point)
   const y0g = mul(sub(u0, b1), ia), dyg = mul(p, ia), msg = Math.round(-(y0g.re * dyg.re + y0g.im * dyg.im) / (dyg.re * dyg.re + dyg.im * dyg.im));
   const yg = add(y0g, CX.scale(dyg, msg + Math.floor(U(-6, 6)))), Fg = F_OF[k](yg), fpg = abs(mul(mul(d0, ia), C(lam, 0))) * pix * abs(k === 2 ? CX.exp(yg) : CX.cos(yg));
   const graze = rnd() < 0.3, gr = U(0.02, 1), gd = gr + fpg * U(0, 12), ga = U(0, 2 * Math.PI);
-  const cx = graze ? Fg.re + gd * Math.cos(ga) : U(-3, 3), cy = graze ? Fg.im + gd * Math.sin(ga) : U(-2, 2), sh = graze ? { kind: 'disc', c: C(cx, cy), r: gr } : rnd() < 0.7 ? { kind: 'disc', c: C(cx, cy), r: U(0.02, 1.2) } : (() => { const r1 = U(0.05, 1.5); return { kind: 'annulus', c: C(cx, cy), r1, r2: r1 + U(0.02, 1) }; })();
+  const Fw = wide ? CX.sin(mul(sub(u0, b1), ia)) : null, rw = U(0.02, 0.6), fw = wide ? Math.cosh(mul(sub(u0, b1), ia).im) * abs(mul(d0, ia)) * lam * pix : 0;
+  const gw = wide ? rw + fw * U(0.3, 4) : 0;
+  const cx = wide ? Fw.re : graze ? Fg.re + gd * Math.cos(ga) : U(-3, 3), cy = wide ? Fw.im + gw : graze ? Fg.im + gd * Math.sin(ga) : U(-2, 2), sh = wide ? { kind: 'disc', c: C(cx, cy), r: rw } : graze ? { kind: 'disc', c: C(cx, cy), r: gr } : rnd() < 0.7 ? { kind: 'disc', c: C(cx, cy), r: U(0.02, 1.2) } : (() => { const r1 = U(0.05, 1.5); return { kind: 'annulus', c: C(cx, cy), r1, r2: r1 + U(0.02, 1) }; })();
   const rmax = sh.kind === 'disc' ? sh.r : sh.r2;
   const grow = rnd() < 0.5 ? 0 : U(0, 2), half = rnd() < 0.4 ? 0 : U(0.5, 4), T = half + 0.5 + grow;
   const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0],
@@ -84,7 +105,7 @@ const run = (twk) => {
   for (let i = 0; i < N; i++) {
     const cs = makeCase();
     const spec = Object.assign({}, cs.spec, twk.spec ? twk.spec(cs.spec) : {});
-    const r = GLR.stSkipTwin(spec, cs.a);
+    const r = GLR.stSkipTwin(spec, twk.mf ? Object.assign({}, cs.a, { mf: twk.mf }) : cs.a);
     if (!r.skip) continue;
     skips++;
     const mm = members(cs);
@@ -99,7 +120,11 @@ ok(`every skipped case: each walked member of the copy's own sector below -T px,
 const mfT = run({ spec: (s) => ({ T: 0.5 }) });
 ok(`must-fail: with T at 0.5 (no grow, no band) some skipped case has a member in reach (${mfT.bad})`, mfT.bad > 0, mfT);
 const mfE = run({ spec: (s) => ({ pre: [s.pre[0], s.pre[1], 0, 0] }) });
+const mfL = run({ mf: 'lineFp' });
+ok(`must-fail: with |f'| on the line, not over its tube, some skipped case has a member in reach (${mfL.bad})`, mfL.bad > 0, mfL);
+const mfC = run({ mf: 'circM1' });
+ok(`must-fail: with exp's circle about -1 (the family op's EXPM1, not the step's exp) some skipped case has a member in reach (${mfC.bad})`, mfC.bad > 0, mfC);
 ok(`must-fail: with the sector's edges not walked some skipped case has a member by an edge ray (${mfE.bad})`, mfE.bad > 0, mfE);
-console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfE.bad} (no edges)`);
+console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log('the staged exclusion holds on every skipped case');

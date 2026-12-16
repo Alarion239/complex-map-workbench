@@ -1013,6 +1013,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (P.loc.uStJ) {
       const sp = staged && !stTest.off ? stSpec(st, rec, cur.info && cur.info.ids, d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
       u1i(P, 'uStJ', sp ? sp.j : -1);
+      // TEST-HOOK (dropped from the published page by build.py)
+      stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
+      // TEST-HOOK
       if (sp) {
         const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
         u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0);
@@ -1890,7 +1893,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec,
+    stSkipTest, stSkipTwin, stSpec, stSkipStats: () => Object.assign({}, stTally),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {

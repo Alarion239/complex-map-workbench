@@ -180,8 +180,11 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   let stTest = {};
   // TEST-HOOK (dropped from the published page by build.py)
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
+  // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
+  const stTally = { on: 0, off: 0, plain: 0 };
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's, a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
-  // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1)} -> {skip, cand} or {skip: false, why} (the same steps and constants)
+  // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or
+  // 'circM1')} -> {skip, cand} or {skip: false, why} (the same steps and constants)
   function stSkipTwin(spec, a) {
     const C = CX.C, cm = (x, y) => C(x.re * y.re - x.im * y.im, x.re * y.im + x.im * y.re), ab = CX.abs;
     const X = (u, v) => u.re * v.im - u.im * v.re, dot = (u, v) => u.re * v.re + u.im * v.im;
@@ -224,7 +227,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     let qlo, qhi;
     if (spec.k !== 2) { const pa = ya.im, pb = yb.im; qlo = Math.max(0, (pa * pb <= 0 ? 0 : Math.min(Math.abs(pa), Math.abs(pb))) - fe); qhi = Math.max(Math.abs(pa), Math.abs(pb)) + fe; } else { qlo = Math.min(ya.re, yb.re) - fe; qhi = Math.max(ya.re, yb.re) + fe; }
     let s1, i1, sF;
-    if (spec.k !== 2) { s1 = Math.cosh(qhi + ep); i1 = qlo > ep ? Math.sinh(qlo - ep) : 0; sF = Math.cosh(qhi); } else { s1 = Math.exp(qhi + ep); i1 = Math.exp(qlo - ep); sF = Math.exp(qhi); }
+    const tb = a.mf === 'lineFp' ? 0 : ep;   // (the must-fail row's |f'| on the line, not over its tube)
+    if (spec.k !== 2) { s1 = Math.cosh(qhi + tb); i1 = qlo > ep ? Math.sinh(qlo - ep) : 0; sF = Math.cosh(qhi); } else { s1 = Math.exp(qhi + tb); i1 = Math.exp(qlo - ep); sF = Math.exp(qhi); }
     if (!(s1 < 1e30) || (a.bk && !(i1 > 0))) return { skip: false, why: 'i1' };
     if (a.bk) {
       const nr = n > 1.5 ? (n - 1) / ymin : 0, bend = (s1 / i1 * (1 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
@@ -232,7 +236,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
       const eA = 2.384e-7 * (ymax + spec.pre[1] / Math.pow(Math.max(ymin, 1e-30), n - 1)) / (n * ey), eB = 2.384e-7 * sF / (0.5 * i1 * ey);
       if (!(Math.max(eA, eB) < 0.25)) return { skip: false, why: 'rough' };
     }
-    const bx = spec.box, dl = spec.T * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1 + Math.max(Math.abs(bx[0]), Math.abs(bx[2]), Math.abs(bx[1]), Math.abs(bx[3]))) + 4e-6 * s1 * (ymax + 1);
+    const o1 = a.mf === 'circM1' && spec.k === 2 ? 1 : 0;   // (the must-fail row's circle about -1: the box moved by +1)
+    const bx = [spec.box[0] + o1, spec.box[1], spec.box[2] + o1, spec.box[3]], dl = spec.T * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1 + Math.max(Math.abs(bx[0]), Math.abs(bx[2]), Math.abs(bx[1]), Math.abs(bx[3]))) + 4e-6 * s1 * (ymax + 1);
     if (!(dl < 1e30)) return { skip: false, why: 'dl' };
     const g = [bx[0] - dl, bx[1] - dl, bx[2] + dl, bx[3] + dl], q = [Math.min(Math.max(0, g[0]), g[2]), Math.min(Math.max(0, g[1]), g[3])];
     const ax = Math.max(g[0] * g[0], g[2] * g[2]), ay = Math.max(g[1] * g[1], g[3] * g[3]);

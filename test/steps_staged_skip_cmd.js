@@ -1,0 +1,94 @@
+// The staged exclusion (#3685; src/gl/02-glsl-inverse-staged.js): a staged draw skips a member walk none of whose members can
+// reach the shape, and the frame is the walk's, byte for byte. ∛z (cut 180°, branch 0) then sin, and then exp, a disc of plane
+// 2, Inside regions (tools/glide_perf.js's cbsinin and cbexpin), the thread held at each x of HELD_X on the second glide, at
+// device pixel ratios 1 and 2:
+// - the left pane with the exclusion off (GLR.stSkipTest({ off: true })) and on: every pixel's every channel equal, and the
+//   draws made with the exclusion engaged (GLR.stSkipStats().on) rose, so the frame compared is one the exclusion drew;
+// - grazing shapes on ∛z then sin, where the members' curves (the ellipses sin(x + i c), one per pixel row of c) pass by
+//   the shape at every distance: a disc about 0 inside the ellipses that clear it, a disc beside them outside, and an
+//   annulus about 0 crossing them; off and on equal at x 1.5 and 1.05;
+// - the must-fails: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge rays not
+//   walked (noEdge), some frame of these differs from the walk's (the rows above can fail).
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const { hold, grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
+const S = (type, params = {}) => ({ type, params, on: true });
+const ROOT3 = S('root', { n: 3, cut: 180, k: 0 });
+const disc = (c, r) => ({ id: 'd2', kind: 'disc', c, r, stage: 2 });
+const SCENES = [
+  ['∛z then sin', [ROOT3, S('sin')], disc([0.5, 0.3], 0.4)],
+  ['∛z then exp', [ROOT3, S('exp')], disc([1, 0.5], 0.4)],
+];
+const GRAZE = [
+  ['∛z then sin, a disc inside the ellipses', [ROOT3, S('sin')], disc([0, 0], 0.6)],
+  ['∛z then sin, a disc beside them', [ROOT3, S('sin')], disc([1.9, 0.2], 0.35)],
+  ['∛z then sin, a crossing annulus', [ROOT3, S('sin')], { id: 'a2', kind: 'annulus', c: [0, 0], r1: 0.8, r2: 1.25, stage: 2 }],
+];
+const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: d, mobile: false });
+const open = async (steps, shape, tag) => {
+  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], lines: true, unit: true, snap: true,
+    alpha: 1, outline: true, sheets: false, shapes: [shape], srcView: { cx: 0, cy: 0, s: 240 }, steps };
+  const ns = `${tag}${Date.now()}`;
+  await go(`http://localhost:${PORT}/gl-helpers.html`);
+  need(await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`), 'the saved state');
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR && !!GLR.stSkipTest' });
+  if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+  need(await ev("(__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)"), 'the steps view');
+  await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
+};
+// the frame at x under the exclusion's switch sw, kept as tag (held at x - 0.01 first, so the frame at x is drawn anew) ->
+// { ok, on (the draws with the exclusion engaged during it) }
+const frame = async (x, sw, tag) => {
+  need(await ev(`(GLR.stSkipTest(${JSON.stringify(sw)}), 1)`), 'the switch');
+  await hold(x - 0.01);
+  await ev('window.__svScrubUp(), 1');
+  const on0 = (await ev('GLR.stSkipStats().on'));
+  const h = await hold(x);
+  const g = await grab(tag);
+  const on1 = (await ev('GLR.stSkipStats().on'));
+  await keep(tag);
+  await ev('window.__svScrubUp(), 1');
+  return { ok: h.ok && g, on: on1 - on0 };
+};
+for (const dpr of [1, 2]) {
+  await setDpr(dpr);
+  for (const [name, steps, shape] of SCENES) {
+    await open(steps, shape, `sx${dpr}`);
+    for (const x of HELD_X) {
+      const at = `${name}, x ${x}, dpr ${dpr}`;
+      const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
+      ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
+      ok(`${at}: the frame with the exclusion on was drawn with it engaged`, on.on > 0 && off.on === 0, { off: off.on, on: on.on });
+      const d = info[at] = compareKept(`off${x}`, `on${x}`);
+      ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
+    }
+  }
+}
+await setDpr(2);
+const mustFail = { noGrow: 0, noReach: 0, noEdge: 0 };
+for (const [name, steps, shape] of GRAZE.concat([SCENES[0]])) {
+  await open(steps, shape, 'sxg');
+  for (const x of GRAZE_X) {
+    const at = `${name}, x ${x}, dpr 2`;
+    const off = await frame(x, { off: true }, `g${x}`), on = await frame(x, {}, `h${x}`);
+    const d = info[at] = compareKept(`g${x}`, `h${x}`);
+    if (GRAZE.some((g) => g[0] === name)) {
+      ok(`${at}: both frames held and read, the exclusion engaged`, off.ok && on.ok && on.on > 0, { off, on });
+      ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
+    }
+    for (const k of Object.keys(mustFail)) {
+      await frame(x, { [k]: true }, `m${k}${x}`);
+      const dm = compareKept(`g${x}`, `m${k}${x}`);
+      if (dm && dm.apart > 0) mustFail[k]++;
+    }
+  }
+}
+info.mustFail = mustFail;
+for (const k of Object.keys(mustFail)) ok(`must-fail: with ${k} some frame differs from the walk's`, mustFail[k] > 0, mustFail);
+await ev('(GLR.stSkipTest({}), 1)');
+return { pass: fails.length === 0, fails, info };
