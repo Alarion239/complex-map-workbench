@@ -488,6 +488,7 @@ const VIEWS = {
   'sv_construct_plane_cmd.js': steps(),
   'sv_all_sheets_cmd.js': steps(),
   'sv_state_cmd.js': steps(),
+  'steps_undo_scope_cmd.js': steps(),
   'steps_statekeys_cmd.js': steps(),
   'steps_keys_frame_cmd.js': steps({ pin: true }),
   'steps_dcgrid_cmd.js': steps(),
