@@ -22,14 +22,14 @@
 // - no cut where there is no exact one: Newton's map for z³ − i ×3 (its seams are not all on forced cuts, InvRept's
 //   head) and the gallery's step not repeated (×1: no REPT op) draw no cut pixel and list no forced cut
 //   (__cmwCutCurves().rept); control: the gallery ×3 lists two;
-// - in the glide, ×3, at rail positions GLIDE_US (each a REPT frame with a head, the record's ops) and GLIDE_NONE (the
-//   first copy: not a REPT frame): the REPT frames draw cut pixels and list four forced cuts (the head's two rays and the
-//   step's two carried by the head), the first copy's frame none; the cuts lie on the frame's seams: of the profiles
-//   across the listed cuts on the bare frame (__cmwSteps({ bare }): the colour layer alone; seamProfiles), at least
-//   SEAM_SHARE_MIN cross one (the rest are where the region's edge image or the other cut runs close beside, a junction);
-//   across the frames at u − GLIDE_DU, u and u + GLIDE_DU no cut flickers (a pixel FLICK_TOL inside a cut's line at u and
-//   outside it at both neighbours, or the reverse), and the cuts move with the plane: the lines at u − GLIDE_DU and
-//   u + GLIDE_DU differ (control). The frames are read once the canvas holds still (grab).
+// - in the glide, ×3 and ×5 (GLIDE_NS), at rail positions GLIDE_US (each a REPT frame with a head, the record's ops)
+//   and GLIDE_NONE (the first copy: not a REPT frame): the REPT frames draw cut pixels and list four forced cuts (the
+//   head's two rays and the step's two carried by the head), the first copy's frame none; the cuts lie on the frame's
+//   seams: of the profiles across the listed cuts on the bare frame (__cmwSteps({ bare }): the colour layer alone;
+//   seamProfiles), at least SEAM_SHARE_MIN cross one (the rest are where the region's edge image or the other cut runs
+//   close beside, a junction); across the frames at u − GLIDE_DU, u and u + GLIDE_DU no cut flickers (a pixel FLICK_TOL
+//   inside a cut's line at u and outside it at both neighbours, or the reverse), and the cuts move with the plane: the
+//   lines at u − GLIDE_DU and u + GLIDE_DU differ (control). The frames are read once the canvas holds still (grab).
 // Must-fail: on the base (no forced cuts drawn) (c), the two listed and the glide's presence and seam rows fail (and the
 // flicker row's control). By hand (once each, 2026-12-26): reptCuts keeping the rays across which any root jumps (the
 // ray from 1 at 0° too) fails (a) (785 and 787 pixels off the rays at ×3 and ×5); drawReptCuts with the image of the
@@ -54,18 +54,18 @@ const DASH_PERIOD = 10, HALO_DUTY = (6 + HALO_PX) / DASH_PERIOD;   // the dash p
 const STEP_I = 'z-(z^3-i)/(3*z^2)';   // Newton's map for z³ − i: a REPT op whose cuts are not exact
 const SQUARE = { a: [-2, -2], b: [2, 2] };   // the gallery example's region
 const VIEW_SCALE = 140;                // px per unit of the z³ − i scene
-const GLIDE_N = 3, GLIDE_US = [0.45, 0.55, 0.7, 0.85], GLIDE_NONE = 0.2, GLIDE_DU = 0.0005;
+const GLIDE_NS = [3, 5], GLIDE_US = [0.45, 0.55, 0.7, 0.85], GLIDE_NONE = 0.2, GLIDE_DU = 0.0005;
 // CSS px: the dash pattern's gap, by which the flicker row widens the cut pixels; FLICK_TOL: how far inside or outside
 // the line a pixel that flickers lies (a bank's chords lie within CUT_FLAT, 0.75 px, of its curve, and their samples
 // slide along it from frame to frame, so its edge may move back by that much, with a px of anti-aliasing)
 const DASH_GAP = 4, FLICK_TOL = 1;
 const PROFILE_STEP = 4, PROFILE_SKIP = 30, PROFILE_W = 6, PROFILE_IN = 2, JUMP_K = 3, JUMP_MIN = 4;   // seamProfiles'
 // SEAM_SHARE_MIN: the least share of a REPT frame's profiles that cross a seam, the smallest over its three frames.
-// Readings at u 0.45, 0.55, 0.7, 0.85: 0.9623, 0.9904, 1, 1, the same in 6 runs (llvmpipe, Vulkan 1.4.318,
-// 2026-12-26, #4118; a deterministic frame, SD 0), so "more is good", min(L − 2SD, L / 2) = 0.48. The must-fail (by
-// hand: the step's rays drawn in the frame's plane uncarried) reads 0.1364, 0.4259, 0.129, 0.38; the halfway check puts
-// the bar at least halfway from each u's reading to the mutant's, the largest of them (0.9904 + 0.4259) / 2 = 0.708,
-// rounded up: 0.71
+// Readings at u 0.45, 0.55, 0.7, 0.85: ×3 0.9623, 0.9904, 1, 1, the same in 6 runs (llvmpipe, Vulkan 1.4.318,
+// 2026-12-26, #4118; a deterministic frame, SD 0); ×5 1, 1, 1, 0.9912, the same in 6 runs (2026-12-26 and -27,
+// #4140; SD 0), so "more is good", min(L − 2SD, L / 2) = 0.48. The must-fail (by hand: the step's rays drawn in the
+// frame's plane uncarried) reads 0.1364, 0.4259, 0.129, 0.38; the halfway check puts the bar at least halfway from
+// each u's reading to the mutant's, the largest of them (0.9904 + 0.4259) / 2 = 0.708, rounded up: 0.71
 const SEAM_SHARE_MIN = 0.71;
 const { PARKED_DRAWN, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 const ready = () => settled({ max: SETTLE, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && typeof __cmwCutsHidden === "function" && !!window.GLR' });
@@ -225,7 +225,7 @@ const seamProfiles = (key, cs) => ev(`(() => {
   return { n, off, offAt };
 })()`);
 // the glide
-{
+for (const GLIDE_N of GLIDE_NS) {
   await gallery(GLIDE_N);
   const at = async (x) => {
     await ev(`__cmwSteps({ x: ${x} }); 1`);
@@ -243,8 +243,7 @@ const seamProfiles = (key, cs) => ev(`(() => {
     return { px, ops: rec.ops, listed: rec.cuts.length, seam };
 
   };
-  const none = await frame(GLIDE_NONE);
-  info.glide = { [GLIDE_NONE]: none };
+  const none = await frame(GLIDE_NONE), G = info[`glide ×${GLIDE_N}`] = { [GLIDE_NONE]: none };
   ok(`glide ×${GLIDE_N}, u ${GLIDE_NONE} (the first copy, not a REPT frame): no forced cut`, JSON.stringify(none.ops) !== '["REPT"]' && none.px === 0 && none.listed === 0, none);
   for (const u of GLIDE_US) {
     const xs = [u - GLIDE_DU, u, u + GLIDE_DU].map((v) => +v.toFixed(6)), fr = [];
@@ -266,10 +265,10 @@ const seamProfiles = (key, cs) => ev(`(() => {
       }
       return { flicker, moved, at };
     })()`);
-    info.glide[u] = { frames: fr, flick };
+    G[u] = { frames: fr, flick };
     ok(`glide ×${GLIDE_N}, u ${u}: each frame is one REPT op that draws its four forced cuts`, fr.every((f) => JSON.stringify(f.ops) === '["REPT"]' && f.px > 0 && f.listed === 4), fr);
     const share = Math.min(...fr.map((f) => (f.seam.n ? 1 - f.seam.off / f.seam.n : 0)));
-    info.glide[u].seamShare = +share.toFixed(4);
+    G[u].seamShare = +share.toFixed(4);
     ok(`glide ×${GLIDE_N}, u ${u}: at least ${SEAM_SHARE_MIN} of the profiles across the forced cuts cross a seam of the bare frame`, share >= SEAM_SHARE_MIN, fr.map((f) => f.seam));
     ok(`glide ×${GLIDE_N}, u ${u}: no cut pixel flickers across u ± ${GLIDE_DU}`, flick.flicker === 0, flick);
     ok(`control: glide ×${GLIDE_N}, u ${u}: the cuts move with the plane (u − ${GLIDE_DU} and u + ${GLIDE_DU} differ)`, flick.moved > 0, flick);

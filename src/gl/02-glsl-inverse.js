@@ -9,8 +9,10 @@
   // in the points texture (unit 4) at uShOff holds the clip primitive (header, 2 texels per piece) and the polygon's
   // vertices, or the polylines' group boxes and vertices.
   // IX_RECORD(L, D, cov) is a hook for the parity test (test/glsl_inverse_test.js), empty here.
-  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back. Needs IX_B, IX_TIE_BAND's text, nb and the buffer arrays bD, bZ, bC, bCol; a standalone shader of the
-  // test (test/glsl_tie_order_cmd.js) declares them and includes both texts.
+  // The buffer's final order (the CPU twin is Inverse.order): ixTieOrder puts the walk's buffer front to back (a REPT
+  // search's buffer is in the walk's order already, ixFront's, and skips it). Needs IX_B, IX_TIE_BAND's text, nb and
+  // the buffer arrays bD, bZ, bC, bCol; a standalone shader of the test (test/glsl_tie_order_cmd.js) declares them and
+  // includes both texts.
   // The tie bands, which the order, the admission and the early stops use; the tie-order test compiles them too. ixTieBand:
   // the order's band (Inverse.tieBand), IX_ORDER_D (Inverse.ORDER_D, 2^-17 = 0.00000762939453125 octave, the key's float
   // error ten times over and more) and the same part of D. ixKeepBand's floor, IX_TIE_D (Inverse.TIE_D, 2^-14 =
@@ -959,8 +961,14 @@ ${IX_TIE_ORDER}// the step of a key (Inverse's dStep): ln(1 + D) / IX_ORDER_D ro
 float ixStep(float D) { return floor(log(1.0 + D) / IX_ORDER_D + 0.5); }
 bool ixFront(float q1, vec2 t1, float q2, vec2 t2) {
   // (the walk's buffer order, Inverse's byStep: keys in the same step are ordered by the tie rule, so a buffer cut to its first entries keeps those of that total order; ixTieOrder then puts the entries front to back)
+  // (a REPT search, the plan's only op: its leaves in the walk's order, each behind those walked before it, so the first
+  // covering member is the front and a partial one leaves the rest of its pixel to the members after it; no ixTieOrder)
+#ifdef IX_REPT
+  return false;
+#else
   if (q1 != q2) return q1 < q2;
   return ixTieWins(t1, t2);
+#endif
 }
 // ---- early stop (3.6): a side stops when its members' keys provably exceed the front's by more than the stop band
 // (a member within the tie band may still come in front by the tie rule) ----
@@ -1451,8 +1459,9 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
     o = vec4(nanHatch(gl_FragCoord.xy + uIxRepFc, uDpr), 1.0);
     return;
   }
-#endif
+#else
   ixTieOrder();
+#endif
   ixRestFold();
   float T = 1.0;
   vec3 C = vec3(0.0);
