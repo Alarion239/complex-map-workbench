@@ -586,6 +586,7 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'steps_hue_fade_cmd.js': steps(),
   'export_wait_room_cmd.js': steps(),   // (its URLs ask for the steps view)
   'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
