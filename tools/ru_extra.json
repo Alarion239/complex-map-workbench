@@ -945,5 +945,19 @@
  "These words may print blank or in another font because the figure's font could not be loaded for them: {words}. Export again once the connection is back.": "Эти слова могут не напечататься или напечататься другим шрифтом, потому что для них не загрузился шрифт рисунка: {words}. Повторите экспорт, когда появится связь.",
  "No glide: the drawing programs of this chain could not be compiled. {where}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {where}",
  "No glide: the drawing programs of this chain could not be compiled. {play}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {play}",
- "About this example": "Об этом примере"
+ "About this example": "Об этом примере",
+ "{n} branch cut.\u0004{n} branch cuts.": {
+  "one": "%{n} разрез.",
+  "few": "%{n} разреза.",
+  "many": "%{n} разрезов.",
+  "other": "%{n} разреза."
+ },
+ "Branch cut: {list}.": "Разрез: %{list}.",
+ "Branch cuts: {list}.": "Разрезы: %{list}.",
+ "along the segment from {a} to {b}": "по отрезку от %{a} до %{b}",
+ "along the positive real axis": "вдоль положительной вещественной оси",
+ "along the positive imaginary axis": "вдоль положительной мнимой оси",
+ "along the negative real axis": "вдоль отрицательной вещественной оси",
+ "along the negative imaginary axis": "вдоль отрицательной мнимой оси",
+ "from {p} outward at {deg}°": "луч из %{p} под углом %{deg}°"
 }

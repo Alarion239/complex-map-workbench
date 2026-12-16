@@ -3240,5 +3240,17 @@
  "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} nel piano $%{lvar}$, e le immagini di %{list} tramite %{map}.",
  "These words may print blank or in another font because the figure's font could not be loaded for them: {words}. Export again once the connection is back.": "Queste parole potrebbero risultare vuote o in un altro carattere in stampa, perché non è stato possibile caricare il carattere della figura: {words}. Esporta di nuovo quando la connessione sarà tornata.",
  "No glide: the drawing programs of this chain could not be compiled. {where}": "Nessun passaggio: non è stato possibile compilare i programmi di disegno di questa catena. {where}",
- "No glide: the drawing programs of this chain could not be compiled. {play}": "Nessun passaggio: non è stato possibile compilare i programmi di disegno di questa catena. {play}"
+ "No glide: the drawing programs of this chain could not be compiled. {play}": "Nessun passaggio: non è stato possibile compilare i programmi di disegno di questa catena. {play}",
+ "{n} branch cut.\u0004{n} branch cuts.": {
+  "one": "{n} taglio.",
+  "other": "{n} tagli."
+ },
+ "Branch cut: {list}.": "Taglio: {list}.",
+ "Branch cuts: {list}.": "Tagli: {list}.",
+ "along the segment from {a} to {b}": "lungo il segmento da {a} a {b}",
+ "along the positive real axis": "lungo il semiasse reale positivo",
+ "along the positive imaginary axis": "lungo il semiasse immaginario positivo",
+ "along the negative real axis": "lungo il semiasse reale negativo",
+ "along the negative imaginary axis": "lungo il semiasse immaginario negativo",
+ "from {p} outward at {deg}°": "semiretta da {p} a {deg}°"
 }
