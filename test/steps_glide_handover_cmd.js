@@ -487,7 +487,8 @@ const FADE_REC = (land) => `(() => {
 // The render-ahead cost probe waits for the fade (svAheadProbe, svHandFading): Γ at the desk on a page just opened, so the
 // chain's frame cost is not known and its first glide, a fixed-clock glide 0 -> 1, is probed once it ends, as its fade
 // starts (with no preimage grids made ahead, __cmwSteps({ preGrids: false }), the chain is ready then: the fade is all
-// the probe waits for). After each frame (its callbacks run) the pane's fade and the probe's frames drawn (aheadProbe's
+// the probe waits for; Γ's glide is not exact, so the probe draws its frames whatever svAheadExact says, the test hook's
+// ahead: { pre: false }). After each frame (its callbacks run) the pane's fade and the probe's frames drawn (aheadProbe's
 // drawn, the page's count) are read, until the fade is over and the probe has ended:
 // - the probe draws no frame while the fade runs: the count read on the fade's last frame is the count on its first;
 // - it then draws its frames: it ends (done, or gave up after AHEAD_TRIES frames not exact: the glide is forced onto the
@@ -513,7 +514,7 @@ const PROBE_REC = `(() => {
     __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
   await settled({ max: 120000, until: READY });
   const d0 = await ev('(__cmwSteps().aheadProbe || { drawn: 0 }).drawn');
-  await ev(`__cmwSteps({ preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); ${PROBE_REC}`);
+  await ev(`__cmwSteps({ ahead: { pre: false }, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); ${PROBE_REC}`);
   const w = await settled({ max: 180000, only: true, panes: false, until: '!window.__hp.on' });
   const fr = await ev('(__cmwSteps({ clock: 0, preGrids: true }), __hp.fr)');
   await settled({ max: 120000, until: READY });
