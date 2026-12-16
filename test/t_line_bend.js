@@ -194,6 +194,15 @@ const worse = family.map((f) => [stray(glideCapped, f), stray(restLines, f)]).fi
 check('bendPolys capped under 21 maps: the rest lines\' points kept, no map\'s stray above theirs',
   glideCapped.bend.capped === 1 && glideCapped.bend.added > 0 && holds(glideCapped, restLines) && worse.length === 0,
   [glideCapped.bend, worse.slice(0, 3)]);
+// (polylines with no curve of their own, as the unrefined samples the plane draws before its refinement lands are: Float64Arrays with
+// no .at and no .ss, split along their chords. The typed array's inherited `at` is not a curve's)
+const plainLines = restLines.map((p) => Float64Array.from(p));
+let plainGlide = null, plainErr = null;
+try { plainGlide = Region.Lines.bendPolys(plainLines, family, glideCaps(1 << 20)); } catch (e) { plainErr = String(e); }
+const plainWorse = plainGlide ? family.map((f) => [stray(plainGlide, f), stray(restLines, f)]).filter(([g, r]) => g > r + 1e-9) : [];
+check('bendPolys of polylines with no .at of their own splits them along their chords: no throw, their points kept, no map\'s stray above theirs',
+  plainErr === null && plainGlide.bend.added > 0 && holds(plainGlide, restLines) && plainWorse.length === 0,
+  [plainErr, plainGlide && plainGlide.bend, plainWorse.slice(0, 3)]);
 const circle = Region.curvesOf({ id: 'c', visible: true, kind: 'circle', c: [0.3, 0.2], r: 0.6 }, win,
   { reach: 'sphere' });
 const ring = Region.Lines.refine(circle, F, [],

@@ -883,7 +883,8 @@ const RegionLines = (host) => {
       const chains = polys.map((p) => {
         const nodes = [];
         for (let i = 0; i + 1 < p.length; i += 2) nodes.push({ s: p.ss ? p.ss[i / 2] : 0, z: C(p[i], p[i + 1]) });
-        return { nodes, at: p.at || lerp };
+        // (.at is the polyline's own: a Float64Array inherits an `at` method, which is no curve's)
+        return { nodes, at: (Object.prototype.hasOwnProperty.call(p, 'at') && p.at) || lerp };
       });
       const bp = { R: caps.R, maxInsert: caps.maxInsert ?? 8192, pc: caps.pc || NOPACE };
       const c0 = tally.cost;
