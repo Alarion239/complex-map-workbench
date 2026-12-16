@@ -44,11 +44,12 @@ const ZETA_CUT = 150;
 // (css px: example 15's outline in its last glide, the pieces drawn (atMDrawn) against the frame's own map, where a
 // branch cut crosses the outline as the chain homotopy of step 2 ends its first catalog step: at KING_GREEN at most
 // GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, the measured 3.81 desk
-// and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_INFO
-// measured only, the loop of #3651; the control KING_CLEAN)
-const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4;
+// and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_EVENT,
+// where a pair of the cut's crossings has just vanished as the loop of #3651 opens, at most GLIDE_KING_CSS; at
+// KING_INFO measured only; the control KING_CLEAN)
+const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4, KING_EVENT = 0.3325;
 const KING_INFO = [0.325, 0.3275, 0.33];
-const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
+const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO, KING_EVENT];
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -262,6 +263,9 @@ for (const d of DEVICES) {
   ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_RATCHET}: the outline's pieces drawn stray at `
     + `most ${KING_RATCHET_CSS} css px (target ${GLIDE_KING_CSS}, #3598)`, held[KING_RATCHET].length > 0
     && drawn(held[KING_RATCHET]) <= KING_RATCHET_CSS * kdpr, held[KING_RATCHET]);
+  ok(`example 15, ${d.name}, its last glide held at u ${KING_EVENT} (a pair of crossings just vanished): the outline's `
+    + `pieces drawn stray at most ${GLIDE_KING_CSS} css px from the frame's map`, held[KING_EVENT].length > 0
+    && drawn(held[KING_EVENT]) <= GLIDE_KING_CSS * kdpr, held[KING_EVENT]);
   // (a piece the jump test drops is a jump, not a continuous piece left undrawn: its bisection does not shrink)
   for (const u of [...KING_US, KING_CLEAN]) {
     ok(`example 15, ${d.name}, its last glide held at u ${u}: every piece the jump test drops is a jump (no dropped `

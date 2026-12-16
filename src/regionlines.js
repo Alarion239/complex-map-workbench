@@ -518,6 +518,10 @@ const RegionLines = (host) => {
     // (GLR.drawLines' jump test, LINE_VS: a piece is not drawn where its midpoint's image is off its chord's by more
     // than GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
     const GPU_JUMP = 0.3, GPU_JUMP_PX = 0.75;
+    // (the cut pass's events (bd.cut.ends): a crossing of the cut left unpaired between two maps costs EVENT_GAP
+    // segments in their drops' alignment, and a drifted crossing's segment is split toward its jump at most EVENT_DEPTH
+    // times, its jump's piece then 1/16 of it)
+    const EVENT_GAP = 8, EVENT_DEPTH = 4;
     // (a curve with a segment shorter than 1/NEAR_SHORT of its polylines' median segment, one its sampler shortened
     // where the image stretches (by a pole, a branch point, a log's zero just off the curve), is near a singular point)
     const NEAR_SHORT = 3;
@@ -720,7 +724,7 @@ const RegionLines = (host) => {
         tally.skipped++;
         return emit(chains);
       }
-      const maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
+      let maxCost = Math.min(cap, Math.max(bd.maxCost, 2 * pass));
       // (the shape's pools: its curves near a singular point spend tally.singCost of bd.maxSing, the others the rest of
       // tally.cost, of bd.maxTotal)
       const c0 = tally.cost, s0 = tally.singCost || 0;
@@ -823,23 +827,142 @@ const RegionLines = (host) => {
           capped = spent();
           if (pc.due()) yield;
         };
+        // (the scan of a round, of map i over chain c's nodes: the segments its jump test drops, as above)
+        const scan = function* (nodes, i) {
+          const v = bd.views[i], ks = [];
+          for (let r = 0; r + 1 < nodes.length; r += st) {
+            if (spent()) { capped = true; break; }
+            const e = Math.min(nodes.length - 1, r + st), m = Math.min(e, r + h);
+            const wa = img(nodes[r], i), wm = img(nodes[m], i), wb = img(nodes[e], i);
+            const hs = chord(wa, wm, v) + chord(wm, wb, v), cut = drops(wa, wm, wb, v);
+            const detour = !(hs <= 2 * chord(wa, wb, v)) && !(hs <= bar * v.dpr);
+            if (e - r >= 2 && !cut && !detour) continue;
+            if (!cut && detour) tally.cutDetour = (tally.cutDetour || 0) + 1;
+            ks.push(...dropsIn(nodes, r, e, i));
+            if (pc.due()) yield;
+          }
+          return ks;
+        };
+        // (the crossings of the cut that appear or vanish between two maps: their drops ks and qs, sorted, aligned in
+        // order, a pair costing their distance in segments and one left unpaired EVENT_GAP; the ones left unpaired)
+        const unpaired = (ks, qs) => {
+          const n = ks.length, m = qs.length, T = Array.from({ length: n + 1 }, (_, i) => new Float64Array(m + 1).fill(i * EVENT_GAP));
+          for (let q = 1; q <= m; q++) T[0][q] = q * EVENT_GAP;
+          for (let i = 1; i <= n; i++) {
+            for (let q = 1; q <= m; q++) T[i][q] = Math.min(T[i - 1][q - 1] + Math.abs(ks[i - 1] - qs[q - 1]), Math.min(T[i - 1][q], T[i][q - 1]) + EVENT_GAP);
+          }
+          const out = [[], []];
+          for (let i = n, q = m; i > 0 || q > 0;) {
+            if (i > 0 && q > 0 && T[i][q] === T[i - 1][q - 1] + Math.abs(ks[i - 1] - qs[q - 1])) { i--; q--; } else if (i > 0 && T[i][q] === T[i - 1][q] + EVENT_GAP) out[0].push(ks[--i]); else out[1].push(qs[--q]);
+          }
+          return out;
+        };
+        // (a segment a by a cut under map i, its midpoint's image off its chord's as the GPU drops it: split toward the
+        // jump, depth EVENT_DEPTH, while the continuous half beside it strays more than BEND_PX (a drifted crossing
+        // whose segment is bent beside the jump), its quarter points' images the test; the splits made)
+        const toJump = (a, i) => {
+          const v = bd.views[i];
+          let made = 0;
+          for (let d = 0, b = a.next; d < EVENT_DEPTH && b; d++) {
+            const m = a.at(a, b, 0.5), k0 = bd.work();
+            const wa = img(a, i), wb = img(b, i), wm = Fs[i](m.z), q1 = Fs[i](a.at(a, m, 0.5).z), q3 = Fs[i](a.at(m, b, 0.5).z);
+            count(i, 3, k0);
+            if (![wa, wb, wm, q1, q3].every(fin)) break;
+            const j1 = cutJump(wa, q1, wm, v.px, v.dpr), j3 = cutJump(wm, q3, wb, v.px, v.dpr);
+            if (!j1 === !j3) break;
+            const bent = j1 ? off(q3, wm, wb) * v.px : off(q1, wa, wm) * v.px;
+            if (!(bent > BEND_PX)) break;
+            Object.assign(m, { at: a.at, c: a.c, next: b, maps: a.maps, w: [] });
+            m.w[i] = wm;
+            a.next = m;
+            added++; made++;
+            took.add(a.c);
+            if (j1) b = m; else { a = m; b = m.next; }
+          }
+          return made;
+        };
+        // (each chain end's maps in [lo, hi] (bd.cut.ends: {us, is, at}: the maps' u and their index in Fs, and at(u)
+        // the map at u), and between two whose drops differ by a crossing that appears or vanishes, the map halfway
+        // (at), the interval with the most first, until they agree, the interval is o.floor or less, or o.cap maps are
+        // added to the end; then under each map, its crossings that appear or vanish against either neighbour looked
+        // at as a round's seeds, and its others split toward their jump (toJump), within o.budget more of the budget
+        // (tally.cutEvMaps, cutEvents, cutEvLeft (the events left at the cap or floor), cutEvSplits, cutEvCost)
+        const events = function* (ends, o) {
+          const ev0 = tally.cost, nViews = bd.views.length;
+          maxCost = tally.cost - c0 + (o.budget ?? 0);
+          capped = spent();
+          for (const end of ends) {
+            const maps = end.us.map((u, n) => ({ u, i: end.is[n] })).filter((x) => bd.views[x.i]);
+            const dropsOf = function* (x) {
+              x.ks = [];
+              for (let c = 0; c < chains.length && !capped; c++) {
+                const nodes = listOf(c), ks = yield* scan(nodes, x.i);
+                x.ks.push(...ks.map((k) => ({ c, k, a: nodes[k] })));
+              }
+            };
+            for (const x of maps) yield* dropsOf(x);
+            const evOf = (x, y) => {
+              let n = 0;
+              for (let c = 0; c < chains.length; c++) {
+                const [p, q] = unpaired(x.ks.filter((d) => d.c === c).map((d) => d.k), y.ks.filter((d) => d.c === c).map((d) => d.k));
+                n += p.length + q.length;
+              }
+              return n;
+            };
+            const queue = [];
+            for (let n = 0; n + 1 < maps.length; n++) { const e = evOf(maps[n], maps[n + 1]); if (e) queue.push({ x: maps[n], y: maps[n + 1], e }); }
+            let added0 = 0;
+            while (queue.length && added0 < o.cap && !capped) {
+              queue.sort((p, q) => q.e - p.e);
+              const it = queue.shift();
+              if (it.y.u - it.x.u <= o.floor) continue;
+              const F = end.at((it.x.u + it.y.u) / 2);
+              if (!F) continue;
+              Fs.push(F);
+              bd.views.push(bd.views[it.x.i]);
+              const z = { u: (it.x.u + it.y.u) / 2, i: Fs.length - 1 };
+              added0++;
+              maps.push(z);
+              yield* dropsOf(z);
+              for (const [x, y] of [[it.x, z], [z, it.y]]) { const e = evOf(x, y); if (e) queue.push({ x, y, e }); }
+            }
+            tally.cutEvMaps = (tally.cutEvMaps || 0) + added0;
+            tally.cutEvLeft = (tally.cutEvLeft || 0) + queue.filter((it) => it.y.u - it.x.u > o.floor).reduce((t, it) => t + it.e, 0);
+            maps.sort((p, q) => p.u - q.u);
+            for (let n = 0; n < maps.length && !capped; n++) {
+              const x = maps[n], ev = new Set();
+              for (const y of [maps[n - 1], maps[n + 1]]) {
+                if (!y) continue;
+                for (let c = 0; c < chains.length; c++) {
+                  const [p] = unpaired(x.ks.filter((d) => d.c === c).map((d) => d.k), y.ks.filter((d) => d.c === c).map((d) => d.k));
+                  for (const k of p) ev.add(x.ks.find((d) => d.c === c && d.k === k));
+                }
+              }
+              tally.cutEvents = (tally.cutEvents || 0) + ev.size;
+              for (const d of x.ks) {
+                if (ev.has(d)) continue;
+                tally.cutEvSplits = (tally.cutEvSplits || 0) + toJump(d.a, x.i);
+                if (pc.due()) yield;
+              }
+              for (let c = 0; c < chains.length; c++) {
+                const nodes = listOf(c), at = new Map(nodes.map((e, k) => [e, k]));
+                for (const d of ev) if (d.c === c && at.has(d.a)) lookNear(nodes, at.get(d.a), x.i);
+              }
+              mark = -1; last = -1; next = tally.cost + maxCost / 4;
+              for (const e of look) { yield* lookAt(e, e.fresh); e.fresh = null; }
+              look.clear();
+              yield* walk();
+            }
+          }
+          tally.cutEvCost = (tally.cutEvCost || 0) + tally.cost - ev0;
+          bd.views.length = nViews;
+        };
         tally.cutMaps = 0;
         for (const { i } of bd.cut.rounds) {
           const v = bd.views[i];
           if (capped || !v) break;
           for (let c = 0; c < chains.length && !capped; c++) {
-            const nodes = listOf(c), ks = [];
-            for (let r = 0; r + 1 < nodes.length; r += st) {
-              if (spent()) { capped = true; break; }
-              const e = Math.min(nodes.length - 1, r + st), m = Math.min(e, r + h);
-              const wa = img(nodes[r], i), wm = img(nodes[m], i), wb = img(nodes[e], i);
-              const hs = chord(wa, wm, v) + chord(wm, wb, v), cut = drops(wa, wm, wb, v);
-              const detour = !(hs <= 2 * chord(wa, wb, v)) && !(hs <= bar * v.dpr);
-              if (e - r >= 2 && !cut && !detour) continue;
-              if (!cut && detour) tally.cutDetour = (tally.cutDetour || 0) + 1;
-              ks.push(...dropsIn(nodes, r, e, i));
-              if (pc.due()) yield;
-            }
+            const nodes = listOf(c), ks = yield* scan(nodes, i);
             tally.cutSeeds = (tally.cutSeeds || 0) + ks.length;
             for (const k of ks) lookNear(nodes, k, i);
           }
@@ -855,6 +978,7 @@ const RegionLines = (host) => {
         mark = -1; last = -1; next = tally.cost + maxCost / 4;
         for (const [e, fresh] of later) yield* lookAt(e, fresh);
         yield* walk();
+        if (bd.cut.ends) yield* events(bd.cut.ends, bd.cut.events || {});
       }
       if (capped) tally.capped++;
       if (bySing) tally.singCost = s0 + tally.cost - c0;

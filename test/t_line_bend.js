@@ -290,5 +290,56 @@ const jm = vs.match(/len2\(qm - 0\.5 \* q0 - 0\.5 \* q1\) <= ([\d.]+) \* len \+ 
 check('LINE_VS\'s jump test is the one the splits judge (Lines.GPU_JUMP, GPU_JUMP_PX)',
   !!jm && +jm[1] === Region.Lines.GPU_JUMP && +jm[2] === Region.Lines.GPU_JUMP_PX, jm && [jm[1], jm[2]]);
 
+// (the cut pass's events, bd.cut.ends: under H_u = z + 0.1 Log(i (z - c_u)), c_u = 0.08 + (0.13 u - 0.05) i, the cut's
+// ray up from c_u crosses the polyline along [-1.12, 1.12] while u < 5/13 and leaves it after, where the image bends
+// sharply beside c_u in a piece with no jump. Judged at u 0, 1/2 and 1 alone, no map is near the crossing's going:
+// with the events, maps are added between 0 and 1/2 where it goes, and the pieces drawn stray less at every u)
+const logAt = (c) => (z) => CX.add(z, CX.mul(C(0.1, 0), CX.log(CX.mul(C(0, 1), CX.sub(z, c)))));
+const hAt = (u) => logAt(C(0.08, 0.13 * u - 0.05));
+// (the farthest a drawn piece strays, the pieces LINE_VS's jump test drops left out, device px)
+const drawnStray = (ps, map) => {
+  let worst = 0;
+  for (const p of ps) {
+    for (let i = 2; i < p.length; i += 2) {
+      const at = (f) => map(C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
+      for (let j = 0; j < M; j++) {
+        const a = at(j / M), b = at((j + 1) / M), dx = b.re - a.re, dy = b.im - a.im, d2 = dx * dx + dy * dy;
+        if (Region.Lines.cutJump(a, at((j + 0.5) / M), b, PX, 1)) continue;
+        for (let q = 1; q < 16; q++) {
+          const w = at((j + q / 16) / M);
+          if (!(w.re >= win.x0 && w.re <= win.x1 && w.im >= win.y0 && w.im <= win.y1)) continue;
+          const t = d2 > 0 ? Math.max(0, Math.min(1, ((w.re - a.re) * dx + (w.im - a.im) * dy) / d2)) : 0;
+          worst = Math.max(worst, Math.hypot(w.re - a.re - t * dx, w.im - a.im - t * dy) * PX);
+        }
+      }
+    }
+  }
+  return worst;
+};
+const eventBend = (ends, events) => {
+  const b = bend(1 << 20);
+  const cut = { bar: 2, K: 16, stride: 1, rounds: [{ i: 1 }], ends, events };
+  return Object.assign(b, { views: [b.views[0], b.views[0], b.views[0]], cut });
+};
+const evEnds = (at) => [{ us: [0, 0.5, 1], is: [0, 1, 2], at }];
+const evFs = (at) => [at(0), at(0.5), at(1)];
+const sweepU = Array.from({ length: 41 }, (_, k) => k / 40);
+const worstOver = (ps, at) => Math.max(...sweepU.map((u) => drawnStray(ps, at(u))));
+const noEv = Region.Lines.bendPolys(along(), evFs(hAt), { R: 2.5, maxInsert: 8192, bend: eventBend() });
+const withEv = Region.Lines.bendPolys(along(), evFs(hAt), { R: 2.5, maxInsert: 8192,
+  bend: eventBend(evEnds(hAt), { cap: 32, floor: 1 / 2560, budget: 1 << 20 }) });
+check('by a cut, a crossing that leaves the polyline between judged maps: maps are added where it goes, and the pieces '
+  + 'drawn stray at most BEND_PX at 41 u of [0, 1] (more than 2 px without them)',
+  worstOver(noEv, hAt) > 2 && withEv.bend.cutEvMaps > 0 && withEv.bend.cutEvMaps <= 32 && worstOver(withEv, hAt) <= 0.5,
+  [worstOver(noEv, hAt), worstOver(withEv, hAt), withEv.bend]);
+// (a crossing that comes and goes again and again between two judged maps, c_u's height -0.02 cos(22 pi u): the
+// events' bisection stops at its cap of maps, and counts the events it leaves)
+const wAt = (u) => logAt(C(0.08, -0.02 * Math.cos(22 * Math.PI * u)));
+const many = Region.Lines.bendPolys(along(), evFs(wAt), { R: 2.5, maxInsert: 8192,
+  bend: eventBend(evEnds(wAt), { cap: 3, floor: 1 / 2560, budget: 1 << 20 }) });
+check('by a cut, a crossing that comes and goes between two judged maps more often than the maps\' cap allows: the '
+  + 'events stop at the cap and count the ones left', many.bend.cutEvMaps === 3 && many.bend.cutEvLeft > 0
+  && many.bend.capped === 0, many.bend);
+
 console.log(`${n - bad}/${n} line bend checks passed`);
 if (bad) process.exit(1);

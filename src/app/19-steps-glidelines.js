@@ -46,7 +46,11 @@
   // segments under a map and their neighbours whose chords pass GLIDE_CUT_CSS css px, at most GLIDE_CUT_K a side, found
   // on runs of GLIDE_CUT_STRIDE segments first), at most BEND_CAP / 2 a curve, a round a map: an end's map, then every
   // second ring map nearer that end than any other, nearest first, then the next end; null for any other glide)
+  // (and about each end, between the even ring maps either side of it, maps added where a crossing of the cut appears
+  // or vanishes (Lines' bd.cut.ends): at most GLIDE_EVENT_MAPS an end, none closer than GLIDE_EVENT_DU in u, within
+  // GLIDE_EVENT_BUDGET more evaluations a curve)
   const GLIDE_END_DT = 0.005, GLIDE_CUT_CSS = 2, GLIDE_CUT_K = 16, GLIDE_CUT_STRIDE = 16;
+  const GLIDE_EVENT_MAPS = 32, GLIDE_EVENT_DU = 1 / 2560, GLIDE_EVENT_BUDGET = 2500000;
   function svGlideEnds(s, j, ring) {
     const g = svBetween(j + 0.5, null), k = g.map.mode === 1 ? g.map.hi : 0, b = k ? built[k - 1] : null;
     const n = b && b.nat && b.nat.kind === 'chain' ? b.nat.n : 0;
@@ -65,7 +69,13 @@
       .concat(qs.filter((q) => own(q) === i).sort((x, y) => Math.abs(x - e) - Math.abs(y - e) || x - y).map((q) => ({ i: q }))));
     const P = svPlanes(), budget = BEND_CAP / 2;
     const bend = lineBend(shapeStage(s), Fs.map(() => P[j + 1]), { v: S.srcView, k: P[j + 1], budget, pool: GLIDE_POOL * budget });
-    return { Fs, bend: Object.assign(bend, { cut: { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds } }) };
+    const at = (u) => { const m = svShapeMap(s, svBetween(j + u, null).map); return m ? cpuMap(m) : null; };
+    const cutEnds = ends.map((e, i) => {
+      const lo = Math.floor(e / 2) * 2 === e ? e - 2 : Math.floor(e / 2) * 2, hi = lo + 2 === e ? e + 2 : lo + 2;
+      return { us: [svPreT(lo), (i + 1) / n - GLIDE_END_DT, svPreT(hi)], is: [lo, ring.length + i, hi], at };
+    }).filter((x) => x.is[2] < ring.length);
+    const events = { cap: GLIDE_EVENT_MAPS, floor: GLIDE_EVENT_DU, budget: GLIDE_EVENT_BUDGET };
+    return { Fs, bend: Object.assign(bend, { cut: { bar: GLIDE_CUT_CSS, K: GLIDE_CUT_K, stride: GLIDE_CUT_STRIDE, rounds, ends: cutEnds, events } }) };
   }
   // the splits' scale for shape s's glide j under maps Fs (lineBend's for the left pane at the shared camera)
   function svGlideBend(s, Fs, j) {
