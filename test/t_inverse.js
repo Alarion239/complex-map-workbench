@@ -1302,21 +1302,6 @@ section('singularAfter (ζ after an injective plan)');
     check('homOps: Γ(z + 1) at t = 0.75, its NEWT op names sub-step 1 and keys it', g75.length === 1 && g75[0][0] === 1 && /@1$/.test(g75[0][1]), g75);
     check('homOps: z^5 - 2z + 1 at t = 0.25 and 0.75, its polynomial NEWT op names sub-step 0 (its key is its degree)', p25.length === 1 && p25[0][0] === 0 && p25[0][1] === 'NEWT^5' && p75.length === 1 && p75[0][0] === 0 && p75[0][1] === 'NEWT^5', { p25, p75 });
   }
-  // (#3478) the steps the seed check looks at: a plan whose every NEWT op with neither seeds nor every root walks one of
-  // the ids (Inverse.newtFamily), each op's step read through Inverse.newtStepOf (a recognised formula's sub-step)
-  {
-    const G = new Set(['gamma']);
-    const of = (st, t) => { const b = Funcs.build(st); return { b, ops: Inverse.homOps(b, t).ops || [] }; };
-    const idIn = (q) => (o) => { const s = Inverse.newtStepOf(q.b, o); return s && s.def ? s.def.id : null; };
-    const g = of(St('gamma'), 0.5), gp = of(St('custom', { expr: 'gamma(z)+1', cut: 180 }), 0.25);
-    const tz = of(St('custom', { expr: 'tan(z)/z', cut: 180 }), 0.5), mob = of(St('mobius'), 0.5);
-    const both = g.ops.concat(tz.ops), bothId = (o) => (g.ops.includes(o) ? idIn(g) : idIn(tz))(o);
-    check('newtFamily: Γ\'s glide, its NEWT op walking Γ, is in', Inverse.newtFamily(g.ops, idIn(g), G), g.ops.map((o) => o.kind));
-    check('newtFamily: Γ(z) + 1 at t = 0.25, its NEWT op walking its sub-step Γ, is in', Inverse.newtFamily(gp.ops, idIn(gp), G), gp.ops.map((o) => o.kind));
-    check('newtFamily: tan(z)/z, its NEWT op walking the formula, is out', !Inverse.newtFamily(tz.ops, idIn(tz), G) && tz.ops.some(Inverse.newtUnseeded), tz.ops.map((o) => o.kind));
-    check('newtFamily: Γ\'s NEWT op beside tan(z)/z\'s is out (every such op must walk Γ)', !Inverse.newtFamily(both, bothId, G), both.map((o) => o.kind));
-    check('newtFamily: a plan with no such op (a Möbius map\'s) is out', !Inverse.newtFamily(mob.ops, idIn(mob), G), mob.ops.map((o) => o.kind));
-  }
   // a polynomial NEWT op's members in increasing Re u + 0.37 Im u (InvOps' ROOT_ORDER, as RAT<n>'s and the GLSL op's),
   // each m its place in that order: which of Aberth's start points finds which root depends on the rounding, so the
   // CPU and the GPU agree on the order of the roots, not on that

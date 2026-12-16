@@ -375,7 +375,8 @@
   }
   // svReady's inverse part for the glides through steps G: the programs svInvList counts, and one unit not done for
   // each plane they land on that is still late (svInvLate) and for each of their steps whose seed check is not done
-  // (glideSeedLeft)
+  // (glideSeedLeft), which a seed job steps when no job would (svSeedJob, peek or not: a read of ready after a change of
+  // the window, which the check is keyed by and svInvKey is not, would otherwise wait for a job none queues)
   // M: the glide a press from rest starts: when it lands on a plane that draws the regions' mask (svMaskLanding), and that
   // program is linking though the list no longer names it, one more unit not done, so the glide waits for the link its landing
   // would otherwise wait for. mask: 1 while the regions' mask's program links and the list or the landing counts it: one unit
@@ -386,10 +387,11 @@
   // that started before they were built draws full resolution, and they are built once it ends)
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
-    const seed = glideSeedLeft(svInvSteps.filter((b) => !G || G.includes(b)));
+    const steps = svInvSteps.filter((b) => !G || G.includes(b)), seed = glideSeedLeft(steps);
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
+    if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     return late || seed || mask || half ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half, mask, half } : inv;
   }
@@ -422,7 +424,7 @@
   // a layer job for a glide job's place (svInvWarmNext's job.layer), queued after the glides' jobs, ahead of those a press
   // waiting behind the gate puts off
   function svLayerJob(job) {
-    const i = svInvJobs.findIndex((j) => j.u == null || j.scope || j.layer);
+    const i = svInvJobs.findIndex((j) => (j.u == null && !j.seed) || j.scope || j.layer);
     svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { layer: true, b: job.b, u: job.u });
   }
   // the half job: the half-resolution pipelines the programs asked for (svInvCount's half, a layer job's bands;
@@ -441,19 +443,31 @@
     if (svInvWarmKey !== svInvKey()) { svPrestartInv(); return; }
     if (svInvJobs.some((j) => j.half)) return;
     const idle = !svInvJobs.length && !svInvFlushing;
-    const i = svInvJobs.findIndex((j) => j.scope || j.layer || (j.u == null && !j.land && !j.mask));
+    const i = svInvJobs.findIndex((j) => j.scope || j.layer || (j.u == null && !j.land && !j.mask && !j.seed));
     svInvJobs.splice(i < 0 ? svInvJobs.length : i, 0, { half: true });
+    if (idle) svInvWarmNext();
+  }
+  // the seed jobs: one for each of steps bs whose seed check is not done and that no job queued steps (a seed job, or a
+  // glide job of the scope shown, which steps it first), at the queue's front, and the queue started when it was idle;
+  // none while the jobs are another key's (svPrestartInv queues the glide jobs of svInvKey's)
+  function svSeedJob(bs) {
+    if (svInvWarmOff || svInvWarmKey !== svInvKey()) return;
+    const steps = (b) => svInvJobs.some((j) => j.b === b && (j.seed || (j.u != null && !j.scope && !j.layer)));
+    const left = bs.filter((b) => glideSeedLeft([b]) && !steps(b));
+    if (!left.length) return;
+    const idle = !svInvJobs.length && !svInvFlushing;
+    svInvJobs.unshift(...left.map((b) => ({ seed: true, b })));
     if (idle) svInvWarmNext();
   }
   // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
-  // which svInvList and svInvCount count for any G
-  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
+  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); return; }
+    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
@@ -517,6 +531,12 @@
         again();
         return;
       }
+      // (a seed job, svSeedJob: a t of its check an idle slot, until the check is done)
+      if (job.seed) {
+        if (!glideSeedStep(job.b)) done();
+        again();
+        return;
+      }
       // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed)
       if (job.u == null) {
         const r = glideRevWarmJob(() => svRestWarmFrame(job.b, job.scope));
@@ -568,6 +588,53 @@
       }
       if (next) setTimeout(again, next); else again();
     });
+  }
+  // The full variants of the carried inverse programs (#3065): the lean variant draws for the plans it admits (GLR.leanExtra), and a plan that
+  // leaves it (a box range kind, a shape other than a formula) would find the full program missing and draw the stand-in until it has linked.
+  // They are the idle work's last tier: one idle moment at a time asks GLR.warmFullVariants for the next full twin, one link in flight overall,
+  // and only once everything ahead of them is done: the queue's jobs (svInvJobs, the half job among them, and a frame's fence, svInvFlushing),
+  // the gauge full, and the programs svReady counts linked (svInvLinking). Nothing runs while the thread moves, a glide or a Play runs, input
+  // is coming or a formula is typed. The rest of what stands ahead holds them back at most SV_FULL_WARM_WAIT_MS, so one that never ends
+  // cannot starve them: a program the gauge does not count still linking (GLR.pendingLinks), a first-press warm draw not yet made (svWarmCarry,
+  // svWarmLand, svWarmPlots: svWarmDrawsWait). A probe's frames (svAheadProbing) hold them back as long as they run. A linked twin is handed
+  // to the cold-program warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it
+  const SV_FULL_WARM_WAIT_MS = 30000;
+  let svFullWarmOn = false;
+  // whether a warm draw svPrestart asks for is still to be made for the chain, place and pane shown (each one's own early return)
+  const svWarmDrawsWait = () => {
+    const sig = chainSig[nSteps()];
+    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
+      || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
+      || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
+  };
+  // the queue ahead of the full variants, by what holds them back (ready: the gauge, read by the caller)
+  const svFullWarmBusy = () => interacting() || svMoving() || svGliding() || typingHold() > 0;
+  const svFullWarmAhead = (ready) => ({
+    jobs: svInvJobs.length > 0 || svInvFlushing, ready, linking: svInvLinking(), pending: GLR.pendingLinks > 0, warm: svWarmDrawsWait(),
+    probe: !!svAheadProbing, busy: svFullWarmBusy(),
+  });
+  function svFullWarm() {
+    if (svFullWarmOn || !GLR.warmFullVariants) return;
+    svFullWarmOn = true;
+    let since = 0;
+    const step = () => svIdle(() => {
+      const again = () => setTimeout(step, SV_INV_WARM_AGAIN_MS);
+      // (the queue's own steps have not ended: it calls svFullWarm again when its jobs are done)
+      if (svInvJobs.length || svInvFlushing) { svFullWarmOn = false; return; }
+      // (cheapest first: before the gauge is full, one svReady pass and nothing else; none while the thread moves)
+      const ready = !svFullWarmBusy() && svReady(null, true).ready;
+      if (!ready) { since = 0; again(); return; }
+      const q = svFullWarmAhead(ready), now = performance.now();
+      if (q.linking || q.probe) { since = 0; again(); return; }
+      if (q.pending || q.warm) {
+        if (!since) since = now;
+        if (now - since < SV_FULL_WARM_WAIT_MS) { again(); return; }
+      }
+      const left = GLR.warmFullVariants(q);
+      if (GLR.inverseColdWaiting) scheduleWarm(0);
+      if (left > 0) again(); else svFullWarmOn = false;
+    });
+    step();
   }
   // the steps a glide from place x0 to x1 goes through: the stage b of each plane it reaches past its first one, so the
   // glide from the plane before it into b (svBetween's), one step at a time
