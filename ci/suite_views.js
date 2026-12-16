@@ -253,6 +253,7 @@ const VIEWS = {
   'steps_all_newt_cmd.js': steps(),
   'steps_seed_window_cmd.js': steps(),
   'steps_press_route_cmd.js': steps(),
+  'steps_press_points_cmd.js': steps(),
   'steps_glide_labels_cmd.js': steps(),
   'steps_all_regions_cmd.js': steps(),
   'steps_all_globe_cmd.js': steps(),
