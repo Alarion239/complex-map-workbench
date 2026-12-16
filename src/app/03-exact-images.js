@@ -1376,7 +1376,8 @@
   // Draw graph paper, fills and curves of every visible shape under the GPU map 'map'.
   // opt: {thin (thumbnail), L, cache, domain, noGrid, under (draws before the fills), arcF/arcKey (CPU map for dashes),
   // fills (the fills alone, no strokes: a mask of the regions), skip (a predicate: the shapes left out), svFix (the steps
-  // view's mask between planes: a shape's mesh is drawn with the steps view's fix-up under map, carryFix, where it has one)}
+  // view's mask between planes: a shape's mesh is drawn with the steps view's fix-up under map, carryFix, where it has one),
+  // keep (the frame left in the GL canvas, copied to no pane: a warm-up's, whose commands its caller fences)}
   function drawScene(pane, map, role, opt = {}) {
     const list = S.shapes.filter((s) => s.visible !== false && !(opt.skip && opt.skip(s)));
     // exact images (SPEC 10.2): when this map may draw inverse, the frame's shape records are packed once, and each
@@ -1619,6 +1620,7 @@
     if (recs && !offRender && GLR.inverseColdWaiting) scheduleWarm(interacting() ? 100 : 0);
     // (opt.over: drawn into the same frame after the shapes, before it is shown)
     if (opt.over) opt.over();
+    if (opt.keep) return;
     GLR.blit(pane.ctx);
     pane.ctx.setTransform(pane.dpr, 0, 0, pane.dpr, 0, 0);
     if (!opt.thin) glStatusNote(pane);
