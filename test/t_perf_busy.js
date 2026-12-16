@@ -2,7 +2,7 @@
 // machine): the wait for a quiet machine (a fake load source and clock, so it runs anywhere), the tally of attempts
 // that started quiet, and the exit code of a shard whose failures were all BUSY.
 //   node test/t_perf_busy.js
-const { defaultLoadMax, quietWait, attemptTally, shardExit } = require('../ci/perf_busy.js');
+const { defaultLoadMax, quietWait, watchLoad, sectionLoad, attemptTally, shardExit } = require('../ci/perf_busy.js');
 let n = 0, fails = 0;
 const ok = (name, c, info) => {
   n++;
@@ -19,9 +19,28 @@ function machine(loads) {
   m.log = (l) => m.logs.push(l);
   return m;
 }
+const noTicks = () => () => {};   // a watch's timer that never fires: the section is read at its two ends only
 const wait = (m, extra) => quietWait(Object.assign(
-  { load: m.load, clock: m.clock, sleep: m.sleep, top: m.top, log: m.log, limit: 4.5, pollMs: 1000, maxWaitMs: 10000 },
+  { load: m.load, clock: m.clock, sleep: m.sleep, top: m.top, log: m.log, limit: 4.5, pollMs: 1000, maxWaitMs: 10000,
+    every: noTicks },
   extra));
+
+// a section's watch with a timer the test fires by hand: tick() is one sample interval of the section
+function timer() {
+  const t = { fns: [], stopped: 0, ms: [] };
+  t.every = (fn, ms) => { t.fns.push(fn); t.ms.push(ms); return () => { t.stopped++; }; };
+  t.tick = () => t.fns[t.fns.length - 1]();
+  return t;
+}
+// run #3970's section (fm8: 3.74 at the start, a lint run in between, 3.17 at the end; limit 4) and read what the end reads
+async function lintInBetween(every) {
+  const m = machine([3.74, 3.9, 5.2, 4.6, 3.17]);
+  const t = timer();
+  const r = await wait(m, { limit: 4, every: every || t.every });
+  // the section: a sample per interval while it runs (the watch's own timer), then the suite's reading at its end
+  if (!every) { t.tick(); t.tick(); t.tick(); }
+  return { r, end: sectionLoad(), m, t };
+}
 
 (async () => {
   ok('defaultLoadMax: max(4, 0.45 x cores): 4.5 on the 10-core Mac, 4 on 4 cores',
@@ -56,6 +75,30 @@ const wait = (m, extra) => quietWait(Object.assign(
   m = machine([4.5, 4.5, 4.4]);
   r = await wait(m);
   ok('a load equal to the limit is busy', r.before === 4.5 && r.quiet && m.slept.length === 1, { r, slept: m.slept });
+
+  // a section's watch (#3970): the load is read during the section, so a busy spell in between marks it loaded
+  let q = await lintInBetween();
+  ok('a section: quiet at its start, a lint run in between, quiet again at its end: the end reading is the peak, over the limit',
+    q.r.quiet && q.r.after === 3.74 && q.end === 5.2 && q.end >= 4, q);
+  ok('a section: the peak is the largest sample, not the last', (() => {
+    const w = watchLoad({ from: 3.74, load: (() => { const l = [5.2, 4.6, 3.17]; return () => l.shift(); })(), every: (fn) => { fn(); fn(); fn(); return () => {}; } });
+    return w.peak === 5.2;
+  })(), 'peak');
+  ok('a section: sampled every sampleMs, 1 s by default', q.t.ms[0] === 1000 &&
+    (await (async () => { const t = timer(); await wait(machine([1]), { every: t.every, sampleMs: 250 }); return t.ms[0] === 250; })()), q.t.ms);
+  ok('a section that stayed quiet reads under the limit',
+    await (async () => { const m = machine([3.1, 3.4, 3.2, 3.3]); const t = timer(); await wait(m, { limit: 4, every: t.every }); t.tick(); t.tick(); return sectionLoad() < 4; })());
+  // the next quietWait begins a new section: the watch of the last one stops and its peak is not carried over
+  const t2 = timer();
+  await wait(machine([2.0]), { limit: 4, every: t2.every });
+  ok('a section: the next quietWait stops the last watch and starts its own', t2.stopped === 0 && t2.fns.length === 1, t2);
+  await wait(machine([1.0]), { limit: 4, every: t2.every });
+  ok('a section: the next quietWait stops the last watch and its peak is not carried over', t2.stopped === 1 && sectionLoad() === 1.0, { stopped: t2.stopped, now: sectionLoad() });
+  // the mutant that reads the section at its two ends only (no sample in between): the fm8 section reads as quiet (3.17 under
+  // the limit), so the row above, which needs the peak over the limit, is red on it
+  const mu = await lintInBetween(noTicks);
+  ok('mutant: reading the section at its two ends only judges the lint run quiet (3.74 and 3.17 under 4), so the row above goes red',
+    mu.r.after < 4 && mu.end < 4 && !(mu.end >= 4), mu);
 
   // the attempts of a metric: a pass that started busy (BUSY) is none, a pass that did not measure it is none
   const row = (metric, status) => ({ metric, status });
