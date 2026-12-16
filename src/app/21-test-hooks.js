@@ -132,7 +132,14 @@
     sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
     // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, skipped and near a singular point, the
     // evaluations' cost, the samples added, the most one curve spent and the polylines that took a split)
-    bend: (r.lpolys && r.lpolys.bend) || null }));
+    bend: (r.lpolys && r.lpolys.bend) || null,
+    // (the line key's and the refinement's, as numbers: a hold between planes must leave both as they were)
+    lineKeyId: r.lineKey == null ? 0 : [...String(r.lineKey)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0),
+    refKeyId: r.refKey == null ? 0 : [...String(r.refKey)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }));
+  // the settle job (the lines refined for the current spec) asked for, as a frame's change of the spec asks for it (go, by default), and the
+  // passes it has made: each looks at every shape's lines once the quiet moment (lineWait) has come, and refines those that are not for the spec.
+  // A caller waits for the count to pass the one read before it asked, whatever the load, then for no refinement running
+  window.__cmwLinesRun = (go = true) => { const n = lineJob.passes || 0; if (go) scheduleLines(); return n; };
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });
   // a fresh cost guard with policy options (GLR.CostGuard opts, e.g. {budget: 1e9}: measure only), for measurements
