@@ -650,11 +650,12 @@
     if (!offRender && viewKind === 'flat' && guardDemotes(role, s, plan, e)) return F('cost guard');
     const out = { path: 'inverse', reason: null, m, plan, prep: e.prep, e, inv: plan.inv || null };
     if (o.status) {
-      const st = GLR.inverseStatus(S.alpha, viewKind, out.inv), info = out.inv || GLR.inverseInfo;
+      const sr = GLR.inverseStatus(S.alpha, viewKind, out.inv, true), st = sr.state, info = out.inv || GLR.inverseInfo;
       // the query itself can land a compile (no GLR.onReady then): redraw the panes still showing a stand-in
       if (st === 'ready' && invWaiting.size) { const w = [...invWaiting]; invWaiting.clear(); requestRender(...w); }
       if (st === 'pending' || (st === 'none' && info && info.ok)) { out.path = 'pending'; out.reason = 'compiling'; }
-      else if (st === 'error') return F('inverse program failed to compile');
+      // (a program refused over the GPU's uniform limit says so: sr.over, GLR's invOver)
+      else if (st === 'error') return F(sr.over ? sr.reason : 'inverse program failed to compile');
       else if (st === 'none') return F((info && info.reason) || 'no inverse program');
     }
     return out;
