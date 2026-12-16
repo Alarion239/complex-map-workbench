@@ -453,7 +453,10 @@ npm ci && node tools/inspect.js --base origin/claude/funny-darwin-l5uis3 --head 
 adds to `src/`, `ci/`, `test/` and `tools/` (generated files excluded) and reports what CONTRIBUTING.md's Code rules
 let a script see: history words and version, wave or changelog labels in a comment (`history`), plan labels such as an
 item of an issue or a plan's phase, `(P3b)` or `phase P13`, outside `test/` (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
-(`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped). The words `was`, `now` and
+(`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped), and a line of code in
+`test/` that builds a `keydown` without `cancelable` (`keydown`: in the page it is then not cancelable, so a handler's
+`preventDefault` is lost on it, #3664; the kit's `key()` and `escIn(css)` press keys as a person does, and a dispatch meant to be
+non-cancelable says `cancelable: false`). The words `was`, `now` and
 `no longer` count only beside a verb of change, so a comment that describes the code as it is stays clean. It reports in the job summary and as warning annotations on the lines; with
 `--block`, as the Plan job runs it, it exits 1 when it finds anything, so a finding fails the Gate. A version inside a path or a file name
 (`notes/constructions-v16/`) is a name, not a label. An added line opts out with `standards-ok: <reason>` in its comment (a
