@@ -37,10 +37,12 @@ const { launch, sleep } = require('../test/regress/perf/cdp');
 // characters). NEW_KB is the size that links in about 30 s on an Iris Xe laptop (#238: 62–76 KB took 8–29 s)
 const KB = 1024, LIMITS = { NEW_KB: 100, GROW_KB: 40, GROW: 1.2 };
 // the typed formulas, a page each list: an op of each kind the exact images invert (NEWT, NEWT^3, SIN·EXP, IPOW·LOG,
-// JOUK), a special function, and a sum of 10 terms (its globe glide was the largest program of the #1545 survey). A page
-// has one formula Newton inverts (NEWT): a second one would find the first one's inverse program under its id (#1578)
+// JOUK), a special function, a sum of 10 terms (its globe glide was the largest program of the #1545 survey), and the
+// rationals of degree 12 and 16 (RAT12, RAT16: Aberth's roots up to the rational cap InvOps.NEWT_RAT_MAX, #2558, whose
+// inverse programs are read side by side). A page has one formula Newton inverts (NEWT): a second one would find the
+// first one's inverse program under its id (#1578)
 const TYPED = [['sin(z)/z', 'z^3-2z+1', 'exp(sin(z))'], ['gamma(z)', 'log(z^2+1)'],
-  ['sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)', 'z+1/z']];
+  ['sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)', 'z+1/z'], ['(z^12+z)/(z^2+2)', '(z^16+z)/(z^2+2)']];
 // the chains with a shape on a later plane, each a page of its own, its first glide parked halfway Inside regions: the
 // carried staged program (IX_STAGED), whose colour pass takes the chain's value and derivative (chainRangeJ) where its
 // steps are all of ChainJ's types, here all five: [label, steps, the shape's plane]
