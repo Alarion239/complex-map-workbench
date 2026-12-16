@@ -29,7 +29,7 @@ const open = async (ns, state) => {
 const parts = async () => {
   await ev(`document.querySelector('#leftFoot .opts-btn').click(); 1`);
   await settled({ until: '!!document.querySelector(".opts-pop")', max: POPUP_MS });
-  const r = await evJson(`JSON.stringify((() => { const p = document.querySelector('.opts-pop'), seg = p.querySelector('#cauchySeg'), n = p.querySelector('.foot-note'); return { seg: !!seg, buttons: seg ? [...seg.querySelectorAll('button')].map((b) => ({ v: b.dataset.v, disabled: b.disabled, tip: b.dataset.tip, desc: b.getAttribute('aria-description'), on: b.classList.contains('on') })) : [], note: n ? n.innerText : '' }; })())`);
+  const r = await evJson(`JSON.stringify((() => { const p = document.querySelector('.opts-pop'), seg = p.querySelector('#cauchySeg'), n = p.querySelector('.foot-note'); return { seg: !!seg, buttons: seg ? [...seg.querySelectorAll('button')].map((b) => ({ v: b.dataset.v, disabled: b.getAttribute('aria-disabled') === 'true', tip: b.dataset.tip, desc: b.getAttribute('aria-description'), on: b.classList.contains('on') })) : [], note: n ? n.innerText : '' }; })())`);
   await key('Escape');
   return r;
 };
