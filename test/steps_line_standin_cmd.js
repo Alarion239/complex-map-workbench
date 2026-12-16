@@ -1,5 +1,5 @@
 // The outlines of plane z's shapes on a later plane while the chain's first programs link: a cold load with ?glhold
-// (GLR.holdLinks keeps every chain program's link pending, the lines' tfLine among them), z² then z + 1, a disc and a
+// (GLR.holdLinks keeps every chain program's link pending, the lines' map cache's, tfRegion, among them), z² then z + 1, a disc and a
 // circle on plane z, the steps view at rest on w₂. With no earlier version of the chain to stand in, the outlines are
 // drawn from the map's CPU twin (the lines' stand-in, drawLines' st.cpu): at points along each shape's image on w₂, the
 // frame drawn while the links are held is the frame drawn once they land (each point's pixel within 32 levels of one of
@@ -45,8 +45,8 @@ await settled({ max: 30000, panes: false, until: "typeof __cmwSteps === 'functio
 await settled({ panes: false });
 const { reading: px1, agreed: still } = await W.still(async () => (await K.lpx(pts)).px, 300, 12000, true);
 const held = { x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), progs: await ev('GLR.chainProgs()'), px: px1, still, made: await ev('GLR.lineStandIns()') };
-info.held = { x: held.x, still, pending: held.pending, tfLine: held.progs.includes('tfLine'), read: held.px.filter(Boolean).length };
-ok('(held: at rest on w₂, the frame pending, the lines\' program among those held)', held.x === 2 && still && held.pending === true && info.held.tfLine && info.held.read >= 80, info.held);
+info.held = { x: held.x, still, pending: held.pending, tfRegion: held.progs.includes('tfRegion'), read: held.px.filter(Boolean).length };
+ok('(held: at rest on w₂, the frame pending, the lines\' program among those held)', held.x === 2 && still && held.pending === true && info.held.tfRegion && info.held.read >= 80, info.held);
 await ev('GLR.holdLinks(false), 1');
 const linked = await settled({ max: 30000 });
 const rel = { pending: await ev('GLR.frameStatus().pending'), px: (await K.lpx(pts)).px };
@@ -91,9 +91,9 @@ const missOf = (a, b) => {
   await go(`${base}/test.html?ns=${nsg}&view=steps&glhold&glline=1e6`);
   await settled({ max: 30000, panes: false, until: "typeof __cmwSteps === 'function' && !!window.GLR && GLR.ok" });
   await settled({ panes: false });
-  const g = { surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), tfLine: (await ev('GLR.chainProgs()')).includes('tfLine') };
+  const g = { surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), tfRegion: (await ev('GLR.chainProgs()')).includes('tfRegion') };
   const heldG = await globeStrokes('GH'), madeG = await ev('GLR.lineStandIns()');
-  ok('(the globe held: at rest on w₂ on the Sphere, the frame pending, the lines\' program among those held)', g.surf === 'sphere' && g.x === 2 && g.pending === true && g.tfLine, g);
+  ok('(the globe held: at rest on w₂ on the Sphere, the frame pending, the lines\' program among those held)', g.surf === 'sphere' && g.x === 2 && g.pending === true && g.tfRegion, g);
   await ev('GLR.holdLinks(false), 1');
   const linkedG = await settled({ max: 30000 });
   const relG = await globeStrokes('GL');
@@ -107,10 +107,10 @@ const missOf = (a, b) => {
   await go(`${base}/test.html?ns=${nsf}&view=steps&glhold&glline=1e6`);
   await settled({ max: 30000, panes: false, until: "typeof __cmwSteps === 'function' && !!window.GLR && GLR.ok" });
   // (the frame asks for its programs as it draws them: the floor's control is read once all three are among those held)
-  const listed = await settled({ only: true, max: 20000, panes: false, until: "['landCarryTF', 'floor', 'tfLine'].every((p) => GLR.chainProgs().includes(p))" });
+  const listed = await settled({ only: true, max: 20000, panes: false, until: "['landCarryTF', 'floor', 'tfRegion'].every((p) => GLR.chainProgs().includes(p))" });
   await settled({ panes: false });
   const progs = await ev('GLR.chainProgs()');
-  const f = { listed: listed.ok, surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), held: ['landCarryTF', 'floor', 'tfLine'].filter((p) => progs.includes(p)) };
+  const f = { listed: listed.ok, surf: await ev('__cmwSteps().surf'), x: await ev('__cmwSteps().x'), pending: await ev('GLR.frameStatus().pending'), held: ['landCarryTF', 'floor', 'tfRegion'].filter((p) => progs.includes(p)) };
   compileBox = null;
   const heldF = await globeStrokes('FH'), madeF = await ev('GLR.lineStandIns()');
   ok('(the floor held: at rest on w₂ in the Landscape, the frame pending, the carried relief\'s, the floor\'s and the lines\' programs among those held)', f.surf === 'land' && f.x === 2 && f.pending === true && f.held.length === 3, f);

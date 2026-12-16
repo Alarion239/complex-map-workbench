@@ -3511,6 +3511,7 @@
           GLR.begin(pane.pw, pane.ph);
           const map = svWarmMap(), key = svSheetKey(1);
           done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
+          if (done && r.lineRes && !svWarmRestLines(r.lineRes, pane, true)) done = false;
         }
       } catch (e) { done = false; }
       // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
