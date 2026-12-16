@@ -1339,7 +1339,8 @@
   }
   // Draw graph paper, fills and curves of every visible shape under the GPU map 'map'.
   // opt: {thin (thumbnail), L, cache, domain, noGrid, under (draws before the fills), arcF/arcKey (CPU map for dashes),
-  // fills (the fills alone, no strokes: a mask of the regions), skip (a predicate: the shapes left out)}
+  // fills (the fills alone, no strokes: a mask of the regions), skip (a predicate: the shapes left out), svFix (the steps
+  // view's mask between planes: a shape's mesh is drawn with the steps view's fix-up under map, carryFix, where it has one)}
   function drawScene(pane, map, role, opt = {}) {
     const list = S.shapes.filter((s) => s.visible !== false && !(opt.skip && opt.skip(s)));
     // exact images (SPEC 10.2): when this map may draw inverse, the frame's shape records are packed once, and each
@@ -1524,7 +1525,7 @@
         if (so === 'whole') { GLR.drawPreMapped(smd.old.res, smLook(s, pane, alpha, map)); continue; }
         if (so) { smOld = so.sc; smOut = so.around; }
       }
-      const pf = pairFor(s, r, role), pm = pf.p, fx = pf.fx;
+      const cf = opt.svFix ? carryFix(s, map) : null, pf = cf ? { p: r, fx: cf } : pairFor(s, r, role), pm = pf.p, fx = pf.fx;
       if (!pm.meshRes) { if (smOld) GLR.drawPreMapped(smd.old.res, Object.assign(smLook(s, pane, alpha, map), { scissor: smOld })); continue; }
       // feather only the sides where a stretched mesh is truncated far away, never a real boundary
       let fade = null;
