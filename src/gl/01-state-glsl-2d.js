@@ -543,7 +543,10 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
     vec2 m2 = (vec2(d0.x * d0.x - d0.y * d0.y, 2.0 * d0.x * d0.y) + vec2(d1.x * d1.x - d1.y * d1.y, 2.0 * d1.x * d1.y) + vec2(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y)) / 3.0;
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
-    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
+    // (the triangle's interpolation error, and the pixel by which pass 2's read of the key lies off the pass 1's, the view's
+    // pixel, uKPx / 4, over |f'|: the mesh is not wrong by it, but a partner's key and source point are read at two places and
+    // differ by that much)
+    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30) + 0.25 * uKPx / max(length(fp), 1e-15);
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);

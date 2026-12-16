@@ -108,6 +108,7 @@ const VIEWS = {
   'view_follow_cam_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_tie_read_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'headpop_phone_close_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
