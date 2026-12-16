@@ -167,15 +167,20 @@ const Phone = (() => {
       if (reduced()) back(); else setTimeout(back, DUR + 40);
     };
   }
-  // the sheet keys (Display, the tool row's More, the header's More) say whether their sheet is open (aria-expanded): on a phone
-  // each opens and closes its sheet; off it the two More keys are a details and a popover again, whose state the browser says. (The
-  // header's More invokes its popover off a phone, and a popover's state would stand for the key's: on a phone it invokes none)
+  // the sheet keys (Display, the tool row's More, the header's More) say that they open a sheet, a dialog (aria-haspopup), and
+  // whether it is open (aria-expanded): on a phone each opens and closes its sheet; off it the two More keys are a details and a
+  // popover again, whose state the browser says, and they open no dialog. (The header's More invokes its popover off a phone, and a
+  // popover's state would stand for the key's: on a phone it invokes none)
   function sheetKeys() {
     const keys = { display: els.dsp, tools: $('toolMore') && $('toolMore').querySelector(':scope > summary'), more: $('hdrMoreBtn') };
     const pop = keys.more;
     if (pop && on && pop.hasAttribute('popovertarget')) { pop.dataset.pop = pop.getAttribute('popovertarget'); pop.removeAttribute('popovertarget'); }
     if (pop && !on && pop.dataset.pop) { pop.setAttribute('popovertarget', pop.dataset.pop); delete pop.dataset.pop; }
-    for (const [k, b] of Object.entries(keys)) if (b) { if (on) b.setAttribute('aria-expanded', String(kind === k)); else b.removeAttribute('aria-expanded'); }
+    for (const [k, b] of Object.entries(keys)) {
+      if (!b) continue;
+      if (on) { b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(kind === k)); }
+      else { b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded'); }
+    }
     // (the tool row's More lies under its own open sheet, or is not shown, and Chrome reads a summary's state from its details, which
     // a phone keeps closed: while its sheet is open the key is left out, and the sheet takes the focus it held, after)
     if (keys.tools) /** @type {HTMLElement} */ (keys.tools).inert = on && kind === 'tools';
