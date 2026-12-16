@@ -137,6 +137,25 @@ void main() {
   eq(run([lean(75 * 1024)], [full]), [[['inv|k|carry,lean,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(i) a lean program over 40 KB and 20 % above its full variant fails');
 }
 
+// (j) the lazy-shaded (IX_LAZY, #3998) variant of a carried inverse program: sources that differ by that define alone are two programs, each its own
+// id, not one at the larger size; its size is held to the eager program's of the same id, as a lean program's is to its full variant's
+{
+  const stageOf = (head) => `${head}\nvoid main() { o = vec4(0.0); }\n`;
+  const key = 'inv|["inv2",[["AFF","SIN","AFF","EXP","AFF"]]]';
+  const link = (fs) => ({ step: 'typed f: glide', name: 'inv', mode: 0, key, inv: true, vs: 'void main() { gl_Position = vec4(0.0); }', fs });
+  const eager = stageOf('#define IX_CARRY 1\n#define IX_WHOLE 1\nconst int IX_B = 5;'), lazy = stageOf('#define IX_CARRY 1\n#define IX_LAZY 1\n#define IX_WHOLE 1\nconst int IX_B = 5;');
+  const P = programs([link(eager), link(lazy)]);
+  const base = `inv|m0|${key}`;
+  eq(P.map((p) => p.id).sort(), [`${base}|carry,whole,B5 @ typed f`, `${base}|carry,whole,lazy,B5 @ typed f`], '(j) the lazy variant is a program of its own: two ids, not one');
+  eq(P.map((p) => p.sources), [1, 1], '(j) each id holds its own source, not the larger of both');
+  const row = (id, size, variant) => ({ id, name: 'inv', key: 'k', variant, scene: 'fixture', vs: { size: 100 }, fs: { size } });
+  const full = row('inv|k|carry,whole,B5 @ s', 60 * 1024, 'carry,whole,B5');
+  const lz = (size) => row('inv|k|carry,whole,lazy,B5 @ s', size, 'carry,whole,lazy,B5');
+  const run = (head, ref) => { const c = compare(head, ref); return [c.fails.map((f) => [f.id, f.stage, f.now, f.was]), c.walk.length]; };
+  eq(run([lz(61 * 1024)], [full]), [[], 0], '(j) a lazy program a little above its eager twin passes, and is not listed apart as only this walk\'s or new');
+  eq(run([lz(75 * 1024)], [full]), [[['inv|k|carry,whole,lazy,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(j) a lazy program over 40 KB and 20 % above its eager twin fails');
+}
+
 // (g) a stage is sized as Direct3D 11 gets it: without the inverse program's SwiftShader-only define (IX_CHAIN3_CALLS),
 //     which a walk on SwiftShader picks up
 {
