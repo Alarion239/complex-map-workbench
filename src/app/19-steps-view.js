@@ -3462,7 +3462,7 @@
   const SV_WARM_TRIES = 40, SV_WARM_RETRY_MS = 500, SV_WARM_POLL_MS = 250;
   // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the
   // one it was asked for and nothing is being dragged or typed (looked at again when the idle callback runs); step() is
-  // true when its work is done, or a promise of one piece of it on the GPU (svWarmPiece), after which again(n, t0) runs
+  // true when its work is done, or a promise of one piece of it on the GPU (svWarmPiece), after which it runs again at once
   // (svWarmAfter). Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks:
   // the work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short
   // after it lands), else again(n + 1, t0). A wait for input to stop calls again(n, t0) after at least SV_WARM_POLL_MS
@@ -3471,11 +3471,13 @@
     const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting()) { waitMore(); return; }
-    svIdle(() => {
+    // (the step, and its next piece at once once the GPU has run one, svWarmAfter)
+    const go = () => {
       if (chainSig[nSteps()] !== sig) return;
       if (wait() > 0 || interacting()) { waitMore(); return; }
-      svWarmAfter(step(), () => again(n, t0), () => { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); });
-    });
+      svWarmAfter(step(), go, () => { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); });
+    };
+    svIdle(go);
   }
   let svWarmSig = null, svWarmAt = 0;
   // (the chain whose warm draw waits for its fence: a second call meanwhile draws it no second time)

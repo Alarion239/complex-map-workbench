@@ -350,13 +350,16 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // only once a fence issued after its link has signalled (e.linked; gpuDone's, polled, never waited on): the GPU
   // process has run the link by then, so the read does not hold the main thread for it (11.8-13.7 s for a 168 KB program
   // on lavapipe, read in the steps view's warm-up just after its link, #3630). A fence still unsignalled after
-  // INV_LINK_FENCE_MS lets the read wait. A program a pane draws tells the app once it can be read (GLR.onReady), as the
-  // compile poll does where links run in the background. The tests that wait for programs (syncDepth) read it at once
-  const INV_LINK_FENCE_MS = 60000;
+  // warmFenceCap ms (warmFence's, 60 s) lets the read wait, with a warning, so a hung driver leaves no program pending for
+  // ever (GLR.warmFenceTest's stuck fence holds this one too). A program a pane draws tells the app once it can be read
+  // (GLR.onReady), as the compile poll does where links run in the background. The tests that wait for programs
+  // (syncDepth) read it at once
   function linkFence(e) {
     if (pcExt || syncDepth > 0) return;
     e.linked = false;
-    gpuDone(INV_LINK_FENCE_MS).then(() => {
+    const t0 = performance.now();
+    (warmFenceStuck ? new Promise((res) => setTimeout(() => res(false), warmFenceCap)) : gpuDone(warmFenceCap)).then((done) => {
+      if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
       e.linked = true;
       if (e.state === 'pending' && !e.offView && api.onReady) api.onReady({ main: true, side: false });
     });

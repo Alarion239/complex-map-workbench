@@ -32,6 +32,7 @@
 // the samples of the page's process between the page's marks cmw-rest and cmw-press, grouped by their 8 innermost frames,
 // the 6 most sampled with their ms, and busy = all such samples' ms (idle and GC samples left out of the groups).
 // jobs: the warm-up's queue at the rest event ([b, u, kind]).
+// fences.gaps: the time the GPU had no warm fence pending between two of them before the first moving frame (n, sum ms).
 // fences: the warm-up's fences from the watcher's arming (the view opened) to the first moving frame (GLR.warmVariant's, GLR.warmReplay's and GLR.gpuDone's
 // promises, wrapped from the page): n, the largest one's ms (submit to settle) and kind, their p95, and those settled
 // between the rest event and the first moving frame.
@@ -194,6 +195,7 @@ async function one(base, i) {
     const fms = w.fences.map((f) => f.ms).sort((a, b) => a - b);
     const fences = { n: fms.length, max: Math.round(fms[fms.length - 1] || 0), p95: Math.round(fms[Math.min(fms.length - 1, Math.floor(fms.length * 0.95))] || 0),
       maxKind: (w.fences.find((f) => f.ms === fms[fms.length - 1]) || {}).k || null,
+      gaps: (() => { const ord = w.fences.filter((f) => w.t1 == null || f.t < w.t1).sort((a, b) => a.t - b.t); let sum = 0, end = null, n = 0; for (const f of ord) { if (end !== null && f.t > end) { sum += f.t - end; n++; } end = Math.max(end ?? 0, f.t + f.ms); } return { n, sum: Math.round(sum) }; })(),
       byKind: Object.fromEntries(['warmVariant', 'warmReplay', 'gpuDone'].map((k) => { const m = w.fences.filter((f) => f.k === k).map((f) => f.ms); return [k, { n: m.length, sum: Math.round(m.reduce((x, y) => x + y, 0)), max: Math.round(Math.max(0, ...m)) }]; })),
       first: w.fences.length ? Math.round(Math.min(...w.fences.map((f) => f.t)) - w.rest) : null, last: w.fences.length ? Math.round(Math.max(...w.fences.map((f) => f.t + f.ms)) - w.rest) : null,
       atRest: w.fences.filter((f) => f.t + f.ms > w.rest && (w.t1 == null || f.t < w.t1)).map((f) => [f.k, Math.round(f.t - w.rest), Math.round(f.ms)]) };

@@ -532,18 +532,23 @@
   const svWarmFencing = () => svInvFlushing || (!!GLR.warmPending && GLR.warmPending());
   // a promise settled once no warm-up's draw is on the GPU (svWarmFencing), looked at every SV_WARM_FREE_MS
   const SV_WARM_FREE_MS = 8;
-  const svWarmFree = () => new Promise((res) => { const look = () => { if (svWarmFencing()) setTimeout(look, SV_WARM_FREE_MS); else res(); }; look(); });
+  const svWarmFree = () => /** @type {Promise<void>} */ (new Promise((res) => {
+    const look = () => { if (svWarmFencing()) setTimeout(look, SV_WARM_FREE_MS); else res(); };
+    look();
+  }));
   // A job's states as no pane's (offView), which its asks and its looks at their programs use: no frame shown draws them,
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
   // The job's draw asks for them as its frame's own.
   const svInvOff = (sts) => sts.map((x) => Object.assign({}, x, { offView: true }));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
-  function svInvWarmNext(gen = svInvGen) {
+  // (soon: at once, not in an idle moment: the next piece of a job whose last one the GPU has just run, so the GPU does not
+  // wait between two pieces)
+  function svInvWarmNext(gen = svInvGen, soon = false) {
     if (gen !== svInvGen) return;
     if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
-    svIdle(() => {
+    (soon ? (f) => f() : svIdle)(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
       // TEST-HOOK (dropped from the published page by build.py)
       // (test/steps_half_warm_cmd.js tells this idle callback from the page's others by its source text, the name
@@ -575,18 +580,18 @@
       // (the next step once the GPU has run what this one submitted: p, a fence's promise (GLR.gpuDone's, GLR.warmVariant's),
       // polled, never waited on; meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
       // frames nothing asked for wait for it, svWarmFencing)
-      const flush = (p) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; again(); }); };
+      const flush = (p, now = false) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; svInvWarmNext(gen, now); }); };
       // (the job's frame recorded once, job.rec (GLR.warmRecord: nothing drawn), then its next pipeline variant made alone,
       // one fence a step (GLR.warmReplay), before the frame is drawn whole, which then builds none, svWarmPiece's way) ->
       // whether a variant went
       const piece = (draw) => {
         if (!GLR.warmRecord) return false;
         // (one warm draw on the GPU at a time, whoever made it: svWarmPiece's too)
-        if (svWarmFencing()) { svWarmFree().then(again); return true; }
+        if (svWarmFencing()) { svWarmFree().then(() => svInvWarmNext(gen, true)); return true; }
         if (!job.rec) job.rec = GLR.warmRecord(draw);
         const v = job.rec.shift();
         if (!v) return false;
-        flush(GLR.warmReplay(v));
+        flush(GLR.warmReplay(v), true);
         return true;
       };
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
@@ -678,6 +683,9 @@
             const warmFrame = { open: false, offView: !!job.scope };
             const drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn';
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            // (and, for the press's own glide, the upsample of a half-resolution frame's colour layer (GLR.layerDraw: the
+            // static program invUp, no blending), which no other warm draw makes in that state)
+            if (drawn && svInvTier(job) === 2 && GLR.warmProg) { const up = GLR.warmProg({ name: 'invUp' }); if (up) GLR.warmVariant(up, { blend: false }); }
             return drawn;
           };
           // (first its pipeline variants, one a step, the job kept in the queue)
@@ -813,10 +821,11 @@
     if (!v) { svWarmRecs.delete(name); return null; }
     return GLR.warmReplay(v);
   }
-  // after a step of svWarmWhenIdle's (r: its answer): again once a piece of it has run on the GPU (r a promise), else
+  // after a step of svWarmWhenIdle's (r: its answer): next as soon as a piece of it has run on the GPU (r a promise: the
+  // next piece is submitted then, with no idle moment or timer between, so the GPU does not wait between two pieces), else
   // retry unless it is done (r true)
-  function svWarmAfter(r, again, retry) {
-    if (r && typeof r.then === 'function') r.then(again);
+  function svWarmAfter(r, next, retry) {
+    if (r && typeof r.then === 'function') r.then(next);
     else if (r !== true) retry();
   }
   // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
