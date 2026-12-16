@@ -55,9 +55,11 @@
 //   pane draws), no inverse program is cold (GLR.inverseColdState() 0, read in the same task, before any warm-up could run:
 //   a cold program is not drawn by a live frame, which draws a stand-in until the app has warmed it at a quiet moment);
 // - the landing on w1, whose frame draws the regions through it, makes no inverse program.
-// Inside regions with a region of a later plane (exp(sin z), the colour plane w1, a disc staged on plane w1), on pages whose
-// links land MASK_LINK_MS late: the whole plane's inverse path of the staged region is refused far into the glide, whose
-// frames there are the carried meshes' (svCarryRegions, with the layers' programs below full opacity). At rest on plane z
+// Inside regions with a region of a later plane (exp(tan z), the colour plane w1, a disc staged on plane w1), on pages whose
+// links land MASK_LINK_MS late: the whole plane's inverse path of the staged region is refused far into the glide (two
+// periodic families, tan's inside exp's: tan is not entire, so InvPatterns.prePrefix plans no outer stop for them and
+// inverse.js refuses the unbounded outer family), whose frames there are the carried meshes' (svCarryRegions, with the
+// layers' programs below full opacity). At rest on plane z
 // until its jobs are done, the thread held at u = MESH_U:
 // - the frame is the carried meshes' (control);
 // - no program was made from the rest to the held frame (every GLR.landProgs entry but invUp, the half-resolution
@@ -319,7 +321,7 @@ try {
   {
     const late = await installLateLinks(send, MASK_LINK_MS);
     try {
-      await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
+      await open({ type: 'custom', params: { expr: 'exp(tan(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
       await ev('__cmwSteps({ T: 1 }), 1');
       await rest(0);
       // (and the app's background warm-up ended, __cmwWarm: its last group, the Landscape's programs, starts on its own clock
