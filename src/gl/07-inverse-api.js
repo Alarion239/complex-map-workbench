@@ -831,9 +831,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
   // {done, total, pending}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
-  // or the frame's), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
-  // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
-  // call)
+  // or the frame's; inverseCold counts those never drawn), or when nothing will come of it (no inverse for it, a failed
+  // compile, a side draw). start: begin the compile of a program not started (it waits while the chain's forward programs
+  // link, and is asked again by the next call)
   function inverseWarmup(sts, opt = {}) {
     let done = 0, total = sts.length, pending = 0;
     if (!ok || lost) return { done, total, pending };
@@ -1748,7 +1748,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     globeHoles: false,
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, warmUpsample, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, inverseCold, warmUpsample, upsampleCold: () => ok && !lost && !invUpWarm, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
     // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same);
     // the carried copies' cover let in once ready (06-carry-globe-mask.js)
     warmLazy, copyCoverAllow,
