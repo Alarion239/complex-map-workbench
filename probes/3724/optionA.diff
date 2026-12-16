@@ -1,0 +1,8 @@
+--- a/src/app/19-steps-warm.js  (option (A), refused by rvC 7784083935: at rest, tier 2 for every glide of the Play from the plane shown)
++++ b/src/app/19-steps-warm.js
+@@ function svInvTier(job) {
+-    if (job.u != null) { const P = svPlanes(); return job.b === P[svPlaneShown(P) + 1] ? 2 : 3; }
++    if (job.u != null) {
++      const P = svPlanes(), q = svPlayFrom();
++      return job.b === P[svPlaneShown(P) + 1] || svGlideSteps(q.from, q.end).includes(job.b) ? 2 : 3;
++    }
