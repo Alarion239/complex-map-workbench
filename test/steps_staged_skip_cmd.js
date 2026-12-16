@@ -14,7 +14,7 @@
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
 //   with it off at most RATIO's bound for the dpr, judged where the page draws with llvmpipe (GLR.gl's renderer; one it
 //   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is under LOAD_MAX
-//   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and end (a load
+//   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to its end (a load
 //   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
 //   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio), and its
 //   frames' ms (info.ms, with the guard's decision: ci/skip_ab.js pairs the frame with the exclusion on against a base's). A
@@ -48,7 +48,7 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 // (CMW_STSKIP_LOAD: a load to read in place of the machine's, for the hand run that checks the guard: above)
 const loadNow = process.env.CMW_STSKIP_LOAD ? () => +process.env.CMW_STSKIP_LOAD : () => os.loadavg()[0];
 const quietLoad = async () => (await BUSY.quietWait({ load: loadNow, limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
-// (whether a ratio row is judged: on llvmpipe, or a renderer it cannot read, with the load under LOAD_MAX at both ends)
+// (whether a ratio row is judged: on llvmpipe, or a renderer it cannot read, with the load under LOAD_MAX at its start and at every sample up to its end)
 const judged = (renderer, load0, load1) => (!renderer || /llvmpipe/.test(renderer)) && load0 < LOAD_MAX && load1 < LOAD_MAX;
 // (in the page: the longest requestAnimationFrame callback since __sxLong was last set to 0, in ms; the draw's callback waits
 // on the renderer at the blit's read)
@@ -125,7 +125,7 @@ for (const dpr of [1, 2]) {
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
       if (bound) {
-        const load1 = loadNow(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
+        const load1 = BUSY.sectionLoad(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
         info.ms[at].judged = judged(info.renderer, load0, load1);
         if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
         else if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
