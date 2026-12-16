@@ -9,7 +9,7 @@
 // sees the band (measured 20). Each frame is read held, and again as a glide in motion draws it (held_frames'
 // asInMotion, the carried grids unrefined: measured 4 apart, control 12), and both rows hold for both. Control: the
 // held frame draws refined cells of the carried grids (__cmwLandRf's grids), the moving one none.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views-3 shard (ci/browser_shards.js)
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
