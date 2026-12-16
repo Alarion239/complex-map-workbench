@@ -392,14 +392,15 @@
   // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
   // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
   // programs is another (linked again) -> 'drawn'. piece: the warm queue's (svInvWarmNext), which makes the frame's
-  // pipeline variants first, one a step -> 'piece' while one goes. Else 'none', as where the meshes draw nothing (no shape to carry, a
+  // pipeline variants first, one a step -> 'piece' while one goes. extra: more drawn into the frame once it is drawn
+  // (svGlideExtra). Else 'none', as where the meshes draw nothing (no shape to carry, a
   // d/dz step), and with nothing drawn where the scratch entries the frame makes would put the map cache over its
   // budget (GLR.carryOver): the sweep would free them a second after the draw, so the glide's first frame makes them.
   // The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u and the window (svWarmWinKey), -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
-  function svMeshWarm(b, u, piece = null) {
+  function svMeshWarm(b, u, piece = null, extra = null) {
     const list = svCarryShapes() || [];
     if (isDeriv(b) || !list.length || !GLR.carryProgsState || !GLR.drawRegion) return 'none';
     const map = svBetween(svPlanes().indexOf(b) - 1 + u, null).map, T = svT(), got = [];
@@ -413,7 +414,10 @@
     const pre = svCarryPre, read = svCarryRead;
     const draw = () => {
       GLR.begin(paneL.pw, paneL.ph);
-      try { return svCarryRegions(paneL, map, T, b, { open: true }, null); } finally { svCarryPre = pre; svCarryRead = read; }
+      let d = false;
+      try { d = svCarryRegions(paneL, map, T, b, { open: true }, null); } finally { svCarryPre = pre; svCarryRead = read; }
+      if (d && extra) extra();
+      return d;
     };
     if (piece && piece(draw)) return 'piece';
     let drawn = false;
@@ -569,6 +573,18 @@
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
   // The job's draw asks for them as its frame's own.
+  // The states the press's own glide's moving frames draw that no other warm draw makes, drawn into its job's frame (the
+  // inverse pass's or the carried meshes', svMeshWarm's), which the job fences once (warmVariant's fence false): the grid
+  // under the carried colour (GLR.drawGrid's st.under: ONE_MINUS_DST_ALPHA, ONE), and, where those frames can be drawn at
+  // half resolution (svHalfCan), the upsample of their colour layer (GLR.layerDraw: invUp, no blending; the colour alone
+  // under Inside regions too). job: a glide job; nothing for one of another tier than 2
+  function svGlideExtra(job) {
+    if (svInvTier(job) !== 2 || !GLR.warmProg) return;
+    const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfCan() && GLR.warmProg({ name: 'invUp' });
+    if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE], fence: false });
+    if (up) GLR.warmVariant(up, { blend: false, fence: false });
+    if (up && svMaskOn()) GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
+  }
   // (WebGL's blend factors, for warmVariant's states)
   const SV_GL_ONE = 1, SV_GL_ONE_MINUS_DST_ALPHA = 0x0305;
   const svInvOff = (sts) => sts.map((x) => Object.assign({}, x, { offView: true }));
@@ -694,7 +710,7 @@
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
         // pass's, svStagedLayer's: a layer job for them once the frame is done)
-        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece)) : 'none';
+        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece, () => svGlideExtra(job))) : 'none';
         if (m === 'piece') return;
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
@@ -715,17 +731,7 @@
             const warmFrame = { open: false, offView: !!job.scope };
             const drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn';
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
-            // (and, for the press's own glide, the states its moving frames draw that no other warm draw makes: the grid under
-            // the carried colour (GLR.drawGrid's st.under: ONE_MINUS_DST_ALPHA, ONE), and, where those frames can be drawn at
-            // half resolution (svHalfCan), the upsample of their colour layer (GLR.layerDraw: invUp, no blending))
-            // (drawn into this frame, which the job fences once, fence false; under Inside regions the upsample writes the colour
-            // alone too)
-            if (drawn && svInvTier(job) === 2 && GLR.warmProg) {
-              const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfCan() && GLR.warmProg({ name: 'invUp' });
-              if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE], fence: false });
-              if (up) GLR.warmVariant(up, { blend: false, fence: false });
-              if (up && svMaskOn()) GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
-            }
+            if (drawn) svGlideExtra(job);
             return drawn;
           };
           // (first its pipeline variants, one a step, the job kept in the queue)
