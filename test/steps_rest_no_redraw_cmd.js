@@ -17,7 +17,9 @@
 // - where links do not run in the background (GLR.parallelCompile false), each inverse program's link status
 //   (getProgramParameter LINK_STATUS from finishInv) is read only once a fence issued after its link (fenceSync, after
 //   linkProgram) has been seen signalled (getSyncParameter SIGNALED), so the read does not hold the main thread for the
-//   link; from the page's start until the warm-up's end, with at least one such read (control). A recorder installed
+//   link; from the page's start until the warm-up's end, with at least one such read (control); and the scissor box is never
+//   read from GL (getParameter SCISSOR_BOX), whose answer waits for whatever the GPU runs then (scissorBox's, set at the
+//   context's init). A recorder installed
 //   before the page's own scripts (Page.addScriptToEvaluateOnNewDocument, on pages opened with lk=1) numbers each
 //   linkProgram, fenceSync and signalled fence in order. info keeps each read's wait.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
@@ -33,10 +35,14 @@ const names = exampleNames();
 // before the read)
 const RECORDER = `(() => {
   if (!/[?&]lk=1/.test(location.search)) return;
-  const R = window.__lk = { reads: [] }, P = WebGL2RenderingContext.prototype;
+  const R = window.__lk = { reads: [], scissor: [] }, P = WebGL2RenderingContext.prototype;
   const linkAt = new WeakMap(), fenceAt = new WeakMap();
   let seq = 0, signalled = 0;
-  const link = P.linkProgram, fence = P.fenceSync, sync = P.getSyncParameter, param = P.getProgramParameter;
+  const link = P.linkProgram, fence = P.fenceSync, sync = P.getSyncParameter, param = P.getProgramParameter, get = P.getParameter;
+  P.getParameter = function (pname) {
+    if (pname === this.SCISSOR_BOX) R.scissor.push((new Error().stack || '').split(String.fromCharCode(10)).slice(2, 5).map((x) => x.trim().slice(3).split(' ')[0]).join('<'));
+    return get.apply(this, arguments);
+  };
   P.linkProgram = function (p) { linkAt.set(p, ++seq); return link.apply(this, arguments); };
   P.fenceSync = function () { const f = fence.apply(this, arguments); if (f) fenceAt.set(f, ++seq); return f; };
   P.getSyncParameter = function (f, pname) {
@@ -126,6 +132,8 @@ for (const name of EXAMPLES) {
   ok(`${name}: each of the warm-up's asks is for programs no pane shows`, w.shown === 0, r);
   ok(`${name}: from the warm-up's first ask to its end, GLR.onReady is never called with main`, w.ready.length === 0, r);
   ok(`${name}: from the warm-up's first ask to its end, no left frame is asked for from GLR.onReady`, w.frames.length === 0, r);
+  const sc = info[name + ' scissor'] = await ev('window.__lk.scissor');
+  ok(`${name}: from the page's start to the warm-up's end, the scissor box is never read from GL`, sc.length === 0, sc);
   if (!(await ev('GLR.parallelCompile'))) {
     const lk = info[name + ' links'] = await ev('window.__lk.reads');
     ok(`${name}: an inverse program's link status is read (control)`, lk.length > 0, lk);

@@ -8,6 +8,9 @@
       if (!gl) return false;
       shadowUniforms(gl);
       shadowPipeline(gl);
+      // (the scissor box a context starts with, the drawing buffer's: scissorBox reads it without a call to the GPU process,
+      // whose first answer would wait for whatever the GPU runs then, #3630)
+      scissorNow = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
       // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
@@ -53,7 +56,7 @@
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = null;
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
         ok = true; lost = false;
         // (the copies' cull holds textures of the lost context too: cullLost forgets them)
         cullLost();
