@@ -25,7 +25,13 @@
 //   a job of the warm-up's tier 1 or 2 is pending in that tick (ready counts them until their draws have run, so the press's
 //   frame waits for none of them); a fence's job is the one the queue (__cmwSteps().invJobs) lost or changed as it was made; and
 //   before ready, with the warm-up's queue built, one read of Play's gauge (__cmwSteps().ready: svReady with svInvCount, svInvTier
-//   and first) takes GAUGE_READ_MS or less, the median of GAUGE_READS reads;
+//   and first) takes GAUGE_READ_MS or less, the median of GAUGE_READS reads; Everywhere, with every draw keyed (framebuffer
+//   draws included: the draw framebuffer's format, the mode, the depth function and write, cull and polygon offset), until the
+//   Play has ended (control): no state is first drawn after the press on its glide to w₁ (the bar), and past w₁, where w₂'s
+//   glide is drawn by the carried meshes at half resolution, only CROSS_KEYS are, and no interval between two frames is over
+//   CROSS_MS. Those two are ratchets on #3724's crossing (the list only shrinks, the bound only falls): an allowlist, a
+//   deviation from rvC's rule of none, by rvC's ruling 7784083935 on #3698. Then each scope again with the glides' frames forced
+//   to half resolution (__cmwSteps({ half: true })): the same rows but the gauge's and the two ratchets;
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -45,6 +51,15 @@ const fails = [], info = {};
 const GAUGE_READS = 50, GAUGE_READ_MS = 1;
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
+// (#3724's crossing into w₂'s glide, Everywhere: the carried meshes' layer draws (carryDraw, its sheet passes, plain and
+// with polygon offset) into the half layer's framebuffer, and the layer's composite; its frame's bound, ms; and the most a
+// Play pressed at ready may take to end, ms)
+const CROSS_KEYS = [
+  'fs82449#16518947 8.8.35863DS 1111 noblend m4 inst depth515w   ', 'fs77711#83adfac9 8.8.35863DS 0000 noblend m4 inst depth515w   ',
+  'fs85751#a801fcca 8.8.35863DS 1111 noblend m4 inst depth514w   ', 'fs82449#16518947 8.8.35863DS 1111 noblend m4 inst depth515w   poff',
+  'fs77711#83adfac9 8.8.35863DS 0000 noblend m4 inst depth515w   poff', 'fs85751#a801fcca 8.8.35863DS 1111 noblend m4 inst depth514w   poff',
+  'fs867#308545fe default 1111 1/771/1/771/32774/32774 m4 flat    '];
+const CROSS_MS = 8500, PLAY_MS = 60000;
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
 const FENCE_MS = 1200;      // the held fence's settling, under the app's longest deferral of a frame (2 s)
 const FRAME_MS = 400;       // how soon a frame drawn at once is copied (a frame of the left pane at rest, on lavapipe)
@@ -80,11 +95,39 @@ const RECORDER = `(() => {
       b ? [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA, gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((q) => gl.getParameter(q)).join('/') : 'noblend',
       inst ? 'inst' : 'flat', gl.isEnabled(gl.DEPTH_TEST) ? 'depth' : '', gl.isEnabled(gl.STENCIL_TEST) ? 'stencil' : ''].join(' ');
   };
+  // (every draw's state, framebuffer draws included: the draw framebuffer's colour format and depth or stencil, kept per
+  // framebuffer, the mode, the depth test's function and write, cull and polygon offset; R.all: key -> { t, raf, x, play },
+  // x the thread's place and play whether Play runs as it was first drawn)
+  R.all = new Map();
+  const fbs = new WeakMap();
+  const fbOf = (gl) => {
+    const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    if (!fb) return 'default';
+    if (fbs.has(fb)) return fbs.get(fb);
+    const q = (att, pn) => { try { return gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER, att, pn); } catch (e) { return 'x'; } };
+    const none = (att) => q(att, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) === gl.NONE;
+    const A = gl.COLOR_ATTACHMENT0, col = none(A) ? 'nocol' : [q(A, gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE), q(A, gl.FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE), q(A, gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE)].join('.');
+    const d = !none(gl.DEPTH_STENCIL_ATTACHMENT) ? 'DS' : !none(gl.DEPTH_ATTACHMENT) ? 'D' : '';
+    fbs.set(fb, col + d);
+    return col + d;
+  };
+  const allOf = (gl, mode, inst) => {
+    const b = gl.isEnabled(gl.BLEND);
+    return [label(gl, gl.getParameter(gl.CURRENT_PROGRAM)), fbOf(gl), Array.from(gl.getParameter(gl.COLOR_WRITEMASK)).map(Number).join(''),
+      b ? [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA, gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((q) => gl.getParameter(q)).join('/') : 'noblend',
+      'm' + mode, inst ? 'inst' : 'flat', gl.isEnabled(gl.DEPTH_TEST) ? 'depth' + gl.getParameter(gl.DEPTH_FUNC) + (gl.getParameter(gl.DEPTH_WRITEMASK) ? 'w' : '') : '',
+      gl.isEnabled(gl.STENCIL_TEST) ? 'stencil' : '', gl.isEnabled(gl.CULL_FACE) ? 'cull' : '', gl.isEnabled(gl.POLYGON_OFFSET_FILL) ? 'poff' : ''].join(' ');
+  };
   for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
     const f = P[k];
-    P[k] = function () {
+    P[k] = function (mode) {
       const key = keyOf(this, /Instanced/.test(k));
       if (key && !R.keys.has(key)) R.keys.set(key, { t: performance.now(), raf: R.inRaf > 0 });
+      const all = allOf(this, mode, /Instanced/.test(k));
+      if (!R.all.has(all)) {
+        const s = typeof __cmwSteps === 'function' ? __cmwSteps() : null;
+        R.all.set(all, { t: performance.now(), raf: R.inRaf > 0, x: typeof __cmwSvX === 'function' ? __cmwSvX() : null, play: !!(s && s.play) });
+      }
       return f.apply(this, arguments);
     };
   }
@@ -102,6 +145,13 @@ const RECORDER = `(() => {
       if (g.anim == null && s.anim && s.stage !== g.to) g.anim = now;
       if (g.anim != null && g.arrive == null && s.stage === g.to) g.arrive = now;
       if (g.arrive != null && g.rest == null && !s.moving && s.ready.ready && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) g.rest = now;
+      // (a Play pressed at ready: the longest interval between two animation frames from its press until it has ended,
+      // gap, and where it ended, at)
+      if (g.pressAt != null && g.played == null) {
+        if (g.last != null && now - g.last > (g.gap || 0)) { g.gap = now - g.last; g.gapAt = __cmwSvX(); }
+        g.last = now;
+        if (now - g.pressAt > 500 && !s.play && !s.moving) g.played = now;
+      }
     }
     raf.call(window, tick);
   };
@@ -193,27 +243,45 @@ for (const scope of ['in', 'all']) {
 }
 
 // ---- Play pressed the moment ready reads true: the Mountain King (example 15), on the plane, in each scope ----
-for (const mk of ['in', 'all']) {
+// (each scope as it comes, then with the glide's frames forced to half resolution, __cmwSteps({ half: true }): the press's
+// glide draws its colour layer's upsample, which the warm-up then makes before ready, svGlideExtra's)
+for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', true]]) {
+  const hf = half ? ', half resolution forced' : '';
   await go(`http://localhost:${PORT}/test.html?ns=svpkmk${Date.now()}&lang=en&view=steps&pk=1`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  if (half) await ev('(__cmwSteps({ half: true }), 1)');
   await ev(`(__cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
   // (one read of Play's gauge, svReady with svInvCount, svInvTier and first, with the warm-up's queue as it stands before ready:
   // GAUGE_READS reads back to back, each timed, from one __cmwSteps() result so that only its ready is read)
   await settled({ max: 60000, panes: false, until: `__cmwSteps().invJobs.length >= 3` });
   const gauge = info['gauge read ' + mk] = await ev(`(() => { const s = __cmwSteps(), t = []; for (let k = 0; k < ${GAUGE_READS}; k++) { const a = performance.now(); s.ready; t.push(performance.now() - a); }
     t.sort((x, y) => x - y); return { jobs: s.invJobs.length, ready: s.ready.ready, median: +t[t.length >> 1].toFixed(3), max: +t[t.length - 1].toFixed(3) }; })()`);
-  ok(`Play's gauge (the Mountain King, ${mk}): one read with the warm-up's queue before ready takes ${GAUGE_READ_MS} ms or less (median of ${GAUGE_READS})`, gauge.jobs >= 3 && gauge.median <= GAUGE_READ_MS, gauge);
+  if (!half) ok(`Play's gauge (the Mountain King, ${mk}): one read with the warm-up's queue before ready takes ${GAUGE_READ_MS} ms or less (median of ${GAUGE_READS})`, gauge.jobs >= 3 && gauge.median <= GAUGE_READ_MS, gauge);
   // (the press: the first tick that reads ready and at rest, the click in that tick, so nothing comes between them)
   await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); __pk.g.fencesAt = [...__pk.fences].map((e) => [e.tier, Math.round(__pk.g.pressAt - e.t)]); document.querySelector('.sv-play').click(); __pk.g.gating = s.gating; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
   await ev(`window.__pkMk = performance.now(), 1`);
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__pkMk > ${REST_MS}` });
-  const r = info['play at ready ' + mk] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fences: g.fencesAt, fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
-  // (Everywhere's keys, info's fresh, are #3630's: its glide's half-resolution upsample among them)
-  if (mk === 'in') ok('Play pressed at ready (the Mountain King, Inside regions): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press', r.fresh.length === 0, r.fresh);
+  const r = info['play at ready ' + mk + hf] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fences: g.fencesAt, fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
+  if (mk === 'in') ok(`Play pressed at ready (the Mountain King, Inside regions${hf}): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press`, r.fresh.length === 0, r.fresh);
+  // (Everywhere: every draw keyed, framebuffer draws included, until the Play has ended. Its glide to w₁ first draws no state;
+  // the crossing into w₂'s glide, a known defect of #3724, first draws CROSS_KEYS at most and its frame takes CROSS_MS at most:
+  // ratchets, the list only shrinks and the bound only falls, an allowlist by rvC's ruling 7784083935 on #3698)
+  if (mk === 'all') {
+    const played = await settled({ max: PLAY_MS, panes: false, until: '__pk.g.played != null' });
+    const p = info['play at ready all, every draw' + hf] = await ev(`(() => { const g = __pk.g, after = [...__pk.all].filter(([, v]) => v.raf && v.t >= g.pressAt);
+      return { played: g.played != null, gap: Math.round(g.gap || 0), gapAt: g.gapAt, glide1: after.filter(([, v]) => v.x < 1).map(([k, v]) => [k, Math.round(v.t - g.pressAt), v.x]),
+        cross: after.filter(([, v]) => v.x >= 1).map(([k, v]) => [k, Math.round(v.t - g.pressAt), v.x]) }; })()`);
+    ok(`Play pressed at ready (the Mountain King, Everywhere${hf}): it ends (control)`, played.ok && p.played, p);
+    ok(`Play pressed at ready (the Mountain King, Everywhere${hf}): no draw state, framebuffer draws included, is first drawn after the press on its glide to w₁`, p.glide1.length === 0, p);
+    if (!half) {
+      ok(`Play pressed at ready (the Mountain King, Everywhere): past w₁, the states first drawn are among #3724's ${CROSS_KEYS.length} known ones (a ratchet)`, p.cross.every(([k]) => CROSS_KEYS.includes(k)), p);
+      ok(`Play pressed at ready (the Mountain King, Everywhere): no interval between two of its frames is over ${CROSS_MS} ms (a ratchet, #3724)`, p.gap <= CROSS_MS, p);
+    }
+  }
   // (ready counts the warm-up's jobs of tier 1 and 2 until their draws have run on the GPU, svInvCount's first: no fence of theirs is
   // pending in the first frame that reads ready; info keeps every fence then pending, [its job's tier or 'out', ms pending])
-  ok(`Play pressed at ready (the Mountain King, ${mk}): no fence of the warm-up's tier 1 or 2 is pending in the first frame that reads ready`, Array.isArray(r.fences) && !r.fences.some((f) => f[0] === 1 || f[0] === 2), r.fences);
+  ok(`Play pressed at ready (the Mountain King, ${mk}${hf}): no fence of the warm-up's tier 1 or 2 is pending in the first frame that reads ready`, Array.isArray(r.fences) && !r.fences.some((f) => f[0] === 1 || f[0] === 2), r.fences);
 }
 
 // ---- the thread at rest on w₁ of three planes, no press: the planes next to it, once the warm-up is done ----
