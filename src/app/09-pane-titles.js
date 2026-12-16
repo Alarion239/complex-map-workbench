@@ -320,15 +320,16 @@
     list.forEach((k, i) => { const at = f.children[i]; if (at === k) return; if (k.parentNode === f) f.moveBefore(k, at || null); else f.insertBefore(k, at || null); });
     while (f.children.length > list.length) f.lastElementChild.remove();
   }
-  // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
-  // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
-  // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
-  // rebuilt twin, the new ⋯. The control is noted here, before the layout, so this needs no focusin: the page may not be focused)
   // the strip's or the open ⋯ pop-up's focused control and its focus key, else null
   function footFocus() {
     const f = $('leftFoot'), pop = foot.pop, a = document.activeElement;
     return a && a !== document.body && ((f && f.contains(a)) || (pop && pop.isConnected && pop.contains(a))) ? { el: a, key: focusKey(a) } : null;
   }
+  // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
+  // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
+  // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
+  // rebuilt twin, the new ⋯. The control is noted here, before the layout, or by buildFoot before it empties the strip (foot.had),
+  // so this needs no focusin: the page may not be focused)
   function layoutFootNow(force) {
     const had = foot.had || footFocus();
     foot.had = null;
