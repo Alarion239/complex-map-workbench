@@ -30,7 +30,7 @@ const parts = async () => {
   await ev(`document.querySelector('#leftFoot .opts-btn').click(); 1`);
   await settled({ until: '!!document.querySelector(".opts-pop")', max: POPUP_MS });
   const r = await evJson(`JSON.stringify((() => { const p = document.querySelector('.opts-pop'), seg = p.querySelector('#cauchySeg'), n = p.querySelector('.foot-note'); return { seg: !!seg, buttons: seg ? [...seg.querySelectorAll('button')].map((b) => ({ v: b.dataset.v, disabled: b.disabled, tip: b.dataset.tip, desc: b.getAttribute('aria-description'), on: b.classList.contains('on') })) : [], note: n ? n.innerText : '' }; })())`);
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   return r;
 };
 const ns = 'czp' + Date.now();
@@ -94,7 +94,7 @@ await ev(`document.querySelector('#leftFoot .opts-btn').click(); 1`);
 await settled({ until: '!!document.querySelector(".opts-pop #cauchySeg")', max: POPUP_MS });
 await ev(`document.querySelector('.opts-pop #cauchySeg button[data-v="out"]').click(); 1`);
 await settled({ until: '!!document.querySelector(".opts-pop #cauchySeg button[data-v=\\"out\\"].on")', max: POPUP_MS });
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+await key('Escape');
 const carried = await ev(`JSON.stringify(__cmwCauchyCarry() && { show: __cmwCauchyCarry().show })`);
 ok('past z: the part chosen there is the carried colour\'s setting', carried === JSON.stringify({ show: SHOW_OUT }), carried);
 await open(ns2, stateOf('z^2-1'));

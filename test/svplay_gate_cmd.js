@@ -8,7 +8,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const BUSY = '!!document.querySelector(".sv-play[aria-busy]")';
 const state = (sel) => `(() => { const b = document.querySelector("${sel}"); return { busy: b.hasAttribute("aria-busy"), label: b.getAttribute("aria-label"), fill: b.style.getPropertyValue("--wait"), play: __cmwSteps().play, anim: !!__cmwSteps().anim, ring: getComputedStyle(b, "::after").backgroundImage.includes("conic-gradient"), spin: getComputedStyle(b, "::after").animationName }; })()`;
-const esc = () => ev('(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)');
+const esc = () => key('Escape');
 const ns = 'svg' + Date.now();
 // window.__played turns true when a play starts. The Play button changes in the same task that starts it, so a mutation
 // observer sees the start even when the first frames of a cold page run so long that a short play ends before a timer

@@ -50,7 +50,7 @@ await ev('Tour.stop()'); await settle(400);
 await phone(412, 860);
 await fresh('ux165g'); await settle(2000);
 await ev(`Tour.auto(true); Tour.start({ chapter: 'basics', step: 1 })`); await settle(1800);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, metaKey: true, bubbles: true }))`); await settle(600);
+await key('k', 6);   // (Ctrl and Meta: the modifiers 2 + 4) await settle(600);
 const palOpen = await ev(`!!document.querySelector('#popHost .pop')`);
 const tt = await box('.tour-strip .ts-text');
 await tap(tt.l + 30, tt.t + 10); await settle(500);
