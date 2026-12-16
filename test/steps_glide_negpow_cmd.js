@@ -8,7 +8,7 @@
 // - exactness: z^-2 held at x = 0.3 (on the power path) and at 0.75 (on the Möbius path): the frame is the inverse
 //   pass's, and its carried colour is the exact picture (held_frames.js's judge); a cross-fade of the two planes'
 //   frames, the negative control, is not.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
