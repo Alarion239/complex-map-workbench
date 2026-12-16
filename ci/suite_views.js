@@ -77,6 +77,7 @@ const VIEWS = {
   'gl_uniform_units_cmd.js': steps(),
   'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'inverse_uniform_need_cmd.js': steps(),
   'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
