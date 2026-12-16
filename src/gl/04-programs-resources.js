@@ -636,8 +636,12 @@ float wabs(vec2 w) {
   // the static programs of the 2D views' first frame (the grid, cached fills and curves, identity fills and curves),
   // started at init and after a context restore: that frame needs them anyway, and their links overlap the app's
   // start-up instead of each other. And the colour plot's stand-in (colorStandIn), which a first chain's coloured plane
-  // draws while that chain's own programs link: started first, it is linked well before them
+  // draws while that chain's own programs link: started first, it is linked well before them.
+  // Where links are slow (slowLinks), prestart2d() leaves out the grid (#3926). The steps view draws its graph paper only
+  // on a plane that is not coloured, and its prestart asks for the grid when the chain has one (the app's
+  // svPrestartMaps); the classic view's first frame starts it, as any first draw of a static program does
   const PRESTART_2D = ['grid', 'regionC', 'region0', 'lineC', 'line0', 'mark', 'colorStandIn'];
+  const prestart2d = () => (slowLinks() ? PRESTART_2D.filter((n) => n !== 'grid') : PRESTART_2D);
   // the lists of the app's background warm-up (the globes' static programs, the Landscape's static ones and its chain
   // programs in mode 0): what prestart and prestartLand start, and what warmStatus counts
   const GLOBE_PROGS = ['sphere', 'sphereStandIn', 'regionSC', 'lineSC', 'disc', 'mark'];
@@ -646,7 +650,7 @@ float wabs(vec2 w) {
   // The ids of the programs of one warm-up group ('2d', 'modes' for these map modes, 'globe', 'land'), whether or not
   // they have started: the lists above and the current chain's, so the total is known before the work is
   function warmIds(group, modes) {
-    if (group === '2d') return PRESTART_2D.map((n) => n + '|static');
+    if (group === '2d') return prestart2d().map((n) => n + '|static');
     if (group === 'globe') return GLOBE_PROGS.map((n) => n + '|static');
     // (the Landscape's warm-up waits for its first draw where links are slow, landWarmOk: until then none of it is to come)
     if (group === 'land' && !landWarmOk()) return [];
