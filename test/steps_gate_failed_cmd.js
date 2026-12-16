@@ -24,7 +24,7 @@ async function section(tag, w, h, touch) {
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   // (a control that the failure is on: a window over a healthy chain would pass the rows below with nothing to show)
   const failed = await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0' });
-  const ready = await ev('(() => { const r = __cmwSteps().ready; return { failed: r.parts.programs.failed, ready: r.ready, total: r.total, err: (GLR.frameStatus() || {}).error || null }; })()');
+  const ready = await ev('(() => { const r = __cmwSteps().ready; return { failed: r.parts.programs.failed, ready: r.ready, total: r.total, err: (__cmwPaneStatus("L") || {}).error || null }; })()');
   info[tag + 'Ready'] = ready;
   ok(`${tag} the forced failure shows in the programs' count (control)`, failed.ok && ready.failed > 0 && !ready.ready, ready);
   ok(`${tag} the pane says why (control)`, !!ready.err, ready);
@@ -94,7 +94,7 @@ async function section(tag, w, h, touch) {
   ok(`${tag} ›: no toast, focus on the pressed control, the button enabled at its usual size`, !next.toast && next.focus && !next.off && next.w === wNext, { next, wNext });
   // the chain changes (a step added; its programs fail as well): the line is said again on the first press after it
   await ev("(__cmwAddStep('exp', {}), 1)");
-  await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0 && !!GLR.frameStatus().error' });
+  await settled({ max: 30000, only: true, until: "__cmwSteps().ready.parts.programs.failed > 0 && !!__cmwPaneStatus('L').error" });
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
   const n0 = (await look('.sv-next')).said.filter((t) => NOGLIDE.test(t)).length;

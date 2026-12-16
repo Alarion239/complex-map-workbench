@@ -361,17 +361,20 @@
   // outline stops on the pane, a polyline's end or a vertex beside one of no finite image, whose own image is on it,
   // each its source point and its image's place on the pane in css px; drop: the pieces with a walked point on the pane
   // that GLR.drawLines' jump test does not draw, LINE_VS's: the midpoint's image off the chord's by more than
-  // Lines.GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1)
+  // Lines.GPU_JUMP of its length and GPU_JUMP_PX device px at dpr 1 (this CPU copy reads the constants t_line_bend
+  // holds equal to LINE_VS's, Lines.cutJump); atMDrawn: atMOn over the pieces drawn, those not dropped; dropCont: the
+  // dropped pieces a bisection finds continuous, both halves' chords under Lines.CUT_HALF of its own)
   const outlineCheck = ({ F, ps, pane, M }) => {
     const v = pane.view, k = v.s * pane.dpr, hw = pane.w / 2 / v.s, hh = pane.h / 2 / v.s;
     const at = (p, i, f) => F(CX.C(p[i - 2] + (p[i] - p[i - 2]) * f, p[i - 1] + (p[i + 1] - p[i - 1]) * f));
     const inPane = (z) => Math.abs(z.re - v.cx) <= hw && Math.abs(z.im - v.cy) <= hh;
     // (the farthest a point of segment i's image is from the chord of its piece, the segment in m pieces, device px;
     // onWorst: the same over the pieces with a walked point on the pane)
-    let onWorst = 0, drop = 0;
+    let onWorst = 0, drop = 0, drawnWorst = 0, dropCont = 0;
     const stray = (p, i, m, count) => {
       let worst = 0;
       onWorst = 0;
+      drawnWorst = 0;
       for (let j = 0; j < m; j++) {
         const a = at(p, i, j / m), b = at(p, i, (j + 1) / m), dx = b.re - a.re, dy = b.im - a.im, d2 = dx * dx + dy * dy;
         if (!Number.isFinite(a.re + a.im + b.re + b.im)) return Infinity;
@@ -383,12 +386,14 @@
         }
         worst = Math.max(worst, piece);
         if (on) onWorst = Math.max(onWorst, piece);
-        const h = at(p, i, (j + 0.5) / m), gap = Math.hypot(h.re - (a.re + b.re) / 2, h.im - (a.im + b.im) / 2) * k;
-        if (count && on && !(gap <= Region.Lines.GPU_JUMP * Math.sqrt(d2) * k + Region.Lines.GPU_JUMP_PX * pane.dpr)) drop++;
+        const kind = on ? Region.Lines.cutJump(a, at(p, i, (j + 0.5) / m), b, k, pane.dpr) : 0;
+        if (on && !kind) drawnWorst = Math.max(drawnWorst, piece);
+        if (count && kind) drop++;
+        if (count && kind === 1) dropCont++;
       }
       return worst;
     };
-    let atM = 0, atMOn = 0, at8 = 0, onPane = false, segs = 0, inf = 0;
+    let atM = 0, atMOn = 0, atMDrawn = 0, at8 = 0, onPane = false, segs = 0, inf = 0;
     const loose = [];
     for (const p of ps) {
       const w = (i) => (i >= 0 && i < p.length ? F(CX.C(p[i], p[i + 1])) : CX.C(NaN, NaN));
@@ -407,14 +412,18 @@
           const w = stray(p, i, M, true);
           atM = Math.max(atM, w);
           if (w === Infinity) inf++;
-          else atMOn = Math.max(atMOn, onWorst);
+          else {
+            atMOn = Math.max(atMOn, onWorst);
+            atMDrawn = Math.max(atMDrawn, drawnWorst);
+          }
           at8 = Math.max(at8, stray(p, i, OUTLINE_M));
           continue;
         }
         for (let q = 0; q <= 16 && !onPane; q++) onPane = inPane(at(p, i, q / 16));
       }
     }
-    return { M, atM: +atM.toFixed(3), atMOn: +atMOn.toFixed(3), at8: +at8.toFixed(3), onPane, segs, inf, loose, drop };
+    return { M, atM: +atM.toFixed(3), atMOn: +atMOn.toFixed(3), atMDrawn: +atMDrawn.toFixed(3), at8: +at8.toFixed(3), onPane, segs, inf,
+      loose, drop, dropCont };
   };
   window.__cmwRept = (o) => {
     if (o && o.tileStats) return GLR.reptTiles();
