@@ -766,6 +766,9 @@
   // Newton op: with none, or REV off, its own) and the regions; seedGen: how many have ended, in svInvList's key)
   const seedChecks = new Map();
   let seedGen = 0;
+  // TEST-HOOK (dropped from the published page by build.py) (seedCheck's: no check made while set)
+  let seedOff = false;
+  // TEST-HOOK
   const glideSeedGen = () => seedGen;
   // (op o's members over u, the walk's point, from the pixel's w, as points: none where its pre throws)
   const SEED_J = [1, 0, 0, 1];
@@ -821,6 +824,10 @@
   // the check of step b's glide for the regions shown (null where there is none to make: Everywhere, no region of plane
   // z, or no region tested through such an op at the first t, which is then planned)
   function seedCheck(b) {
+    // TEST-HOOK (dropped from the published page by build.py) no check while seedOff is set (__cmwSteps({ seedOff })):
+    // the glides' paths as with no seed check, steps_press_route's forced-inverse arm
+    if (seedOff) return null;
+    // TEST-HOOK
     if (!svMaskOn(SV.scope)) return null;
     const list = (svCarryShapes(true) || []).filter((x) => x !== SV_ALL && !shapeStage(x));
     if (!list.length) return null;
@@ -850,6 +857,10 @@
   function glideSeedStep(b) {
     const c = seedCheck(b);
     if (!c || c.done) return false;
+    // TEST-HOOK (dropped from the published page by build.py) (the check's own time and the WebGL calls made during it,
+    // a test's count in __cmwGlCalls, summed over its t's: seedOf(b).ms and .gl)
+    const tHook = performance.now(), glHook = window.__cmwGlCalls || 0;
+    // TEST-HOOK
     const t = SEED_TS[c.i++];
     for (const q of seedPaths(c.list, b, t)) {
       const m = seedMisses(q.p.plan, q.s);
@@ -857,13 +868,18 @@
       if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
     }
     if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    c.ms = (c.ms || 0) + performance.now() - tHook;
+    c.gl = (c.gl || 0) + (window.__cmwGlCalls || 0) - glHook;
+    // TEST-HOOK
     return !c.done;
   }
   // TEST-HOOK (dropped from the published page by build.py) step b's check: {done, miss, most: a region's most misses
-  // at a t looked at, n: the t's looked at}, or null where there is none to make (__cmwSteps().seedOf)
+  // at a t looked at, n: the t's looked at, ms: the time its t's took, gl: the WebGL calls made during them, as a test
+  // counts them in __cmwGlCalls}, or null where there is none to make (__cmwSteps().seedOf)
   function glideSeedHook(b) {
     const c = seedCheck(b);
-    return c && { done: c.done, miss: c.miss, most: c.most, n: c.i };
+    return c && { done: c.done, miss: c.miss, most: c.most, n: c.i, ms: +(c.ms || 0).toFixed(2), gl: c.gl || 0 };
   }
   // TEST-HOOK
   // how many of the steps bs have a check not done

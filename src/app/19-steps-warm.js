@@ -490,6 +490,15 @@
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+      // (a seed job, svSeedJob, first: a t of its check an idle slot, until the check is done, waiting neither for the
+      // rest of svReady nor for the idle wait after input, as the check is the CPU's alone (no program, no draw) and
+      // ready counts it; the rest of the queue waits for both)
+      const seed = svInvJobs.find((j) => j.seed && !svInvPutOff(j));
+      if (seed) {
+        if (!glideSeedStep(seed.b)) svInvJobs.splice(svInvJobs.indexOf(seed), 1);
+        again();
+        return;
+      }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
@@ -530,12 +539,6 @@
         if (GLR.inverseHalfCold() > 0) svHalfJob();
         done();
         if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
-        again();
-        return;
-      }
-      // (a seed job, svSeedJob: a t of its check an idle slot, until the check is done)
-      if (job.seed) {
-        if (!glideSeedStep(job.b)) done();
         again();
         return;
       }
