@@ -194,7 +194,7 @@ float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
 // mean; the weight is 0 in the clamp); each end fades over about four decades instead of stopping on an edge
 float modWeight(float lr) { return smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
 float Gsaw(float x) { float f = fract(x); return 0.5 * floor(x) + 0.5 * f * f; }
-float sawAA(float x, float w) { w = max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; }
+float sawAA(float x, float w) { w = max(w, 1e-5); float f = fract(x); return (Gsaw(f + 0.5 * w) - Gsaw(f - 0.5 * w)) / w; }
 float argWidth(vec2 z) { return min(fwidth(atan(z.y, z.x)), fwidth(atan(-z.y, -z.x))); }
 float wabs(vec2 w) {
   float m = max(abs(w.x), abs(w.y));
@@ -232,6 +232,10 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
     const lo = HUE_ERR_ABS / Math.sin(HUE_BAR_DEG * Math.PI / 180) / 4 ** 0.642;
     return { ERR: HUE_ERR_ABS.toExponential(2), LO: Math.log(lo).toFixed(4), HI: Math.log(4 * lo).toFixed(4) };
   })();
+  // The antialiased saw (DCOLOR's sawAA, the Tiles' lightness and the patterns' modulus saw) is the difference of Gsaw, the saw's
+  // antiderivative, over a width w of at least 1e-5, and takes fract(x) first: Gsaw(x + n) = Gsaw(x) + n / 2 for a whole n, so the
+  // difference is the same in reals, and in float32 it is not the difference of two numbers near x / 2 (ulp 2e-6 at x = 56, 8e-6 at 170,
+  // against a difference of fract(x) w = 3e-6): far members' ln |w| / q is large and its footprint tiny, so the unreduced difference steps by 0.19 of the saw.
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
