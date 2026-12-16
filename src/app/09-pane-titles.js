@@ -274,7 +274,7 @@
   // a sliders button into a popover; on a phone all of them do.
   const phoneMQ = matchMedia('(max-width: 767px)');
   // X's options strip (panels.md 4)
-  const foot = { kids: [], widths: null, n: -1, w: -1, phone: null, pop: null };
+  const foot = { kids: [], widths: null, n: -1, w: -1, phone: null, pop: null, had: null };
   phoneMQ.addEventListener('change', () => { if (S && paneL) layoutFoot(true); });
   // on a desktop the unit circle's check (page.html's #unitBox) sits in X's pane head; a phone's Display sheet lends it
   // itself. The head's ⋯ pop-up holds the regions' display (page.html's #regionsBox): one head and one colour panel on
@@ -324,9 +324,14 @@
   // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
   // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
   // rebuilt twin, the new ⋯. The control is noted here, before the layout, so this needs no focusin: the page may not be focused)
-  function layoutFootNow(force) {
+  // the strip's or the open ⋯ pop-up's focused control and its focus key, else null
+  function footFocus() {
     const f = $('leftFoot'), pop = foot.pop, a = document.activeElement;
-    const had = a && a !== document.body && ((f && f.contains(a)) || (pop && pop.isConnected && pop.contains(a))) ? { el: a, key: focusKey(a) } : null;
+    return a && a !== document.body && ((f && f.contains(a)) || (pop && pop.isConnected && pop.contains(a))) ? { el: a, key: focusKey(a) } : null;
+  }
+  function layoutFootNow(force) {
+    const had = foot.had || footFocus();
+    foot.had = null;
     layoutFootRun(force);
     if (had) focusBack(had.el, had.key);
   }
@@ -664,6 +669,8 @@
     const f = $('leftFoot');
     if (!f) return;
     unitHome(f);
+    // (the control that had the focus before the strip is emptied: the layout that follows gives it to its rebuilt twin)
+    foot.had = foot.had || footFocus();
     f.innerHTML = '';
     f.className = 'options';
     const ft = foot;
@@ -701,10 +708,15 @@
     return out;
   }
   // a control that does not apply on the shown plane: in place, with the one disabled look and its reason as the tip
+  // (aria-disabled, not disabled: the control keeps its place in the Tab order and can hold the focus when the strip is built
+  // again with it off; a press does nothing)
   function disableCtl(el, reason) {
     svDisableWhy(el, reason);
     const inp = el.querySelector('input');
-    if (inp) { inp.disabled = true; inp.setAttribute('aria-description', reason); }
+    if (!inp) return;
+    inp.setAttribute('aria-disabled', 'true');
+    inp.setAttribute('aria-description', reason);
+    inp.addEventListener('click', (e) => { if (inp.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
   }
   // the steps view's Opacity slider: svOpacity's range in whole percents, valuetext and the value beside it saying the
   // percent; setFillOpacity (S.alpha's one setter) keeps it and the regions' own slider at one value. The Landscape's
@@ -763,7 +775,11 @@
         const parts = seg('cauchySeg', S.cauchyShow, [['both', $t('Both'), $t('Both parts: f₊ inside the curve, f₋ outside it')], ['in', $t('Inside'), $t('Only f₊, inside the curve')], ['out', $t('Outside'), $t('Only f₋, outside the curve')]], (v) => { setOpt('cauchyShow', v); requestRender('L'); save(); }, $t('Cauchy integral: parts shown'));
         const offZ = svT() !== 0;
         const partsWhy = kind === 'split' && !offZ ? '' : offZ ? cauchyOffZWhy() : !cp ? $t('Select a closed curve or a bounded region: its Cauchy integral is shown.') : kind === 'numeric' ? $t('Computed numerically: there is no f₊ and f₋ to show apart') : kind === 'undefined' ? $t('F is not finite on the curve: its Cauchy integral is not defined') : $t('No pole inside the curve: F inside, 0 outside');
-        if (partsWhy) for (const b of parts.querySelectorAll('button')) { b.disabled = true; b.dataset.tip = partsWhy; b.setAttribute('aria-description', partsWhy); }
+        // (off with its reason, and still focusable: a press, or an arrow key's, does nothing)
+        if (partsWhy) {
+          for (const b of parts.querySelectorAll('button')) svDisableWhy(b, partsWhy);
+          parts.addEventListener('click', (e) => { const b = e.target instanceof Element && e.target.closest('button'); if (b && b.getAttribute('aria-disabled') === 'true') e.stopPropagation(); }, true);
+        }
         f.append(parts);
         const noteHtml = offZ ? cauchyOffZWhy() : !cp ? $t('Select a closed curve or a bounded region: its Cauchy integral is shown.')
           : kind === 'split' ? $t('(1/2π<i>i</i>) ∮ {Fh}(<i>ζ</i>)/(<i>ζ</i> − <i>z</i>) d<i>ζ</i> over {name}: <i>f</i>₊ inside, <i>f</i>₋ outside, {Fh} = <i>f</i>₊ + <i>f</i>₋', { Fh, name: cp.name })
