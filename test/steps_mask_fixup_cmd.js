@@ -14,10 +14,10 @@
 //   (the must-fail: the slits are the mask's);
 // - in motion the frames are the same with the mask's fix-up on and off, pixel for pixel, at x 1.5, 1.9 and 1.975 held (a
 //   frame in motion has no fix-up: the mask takes it at rest only, as svCarryRegions does);
-// - cost: from the thread's placement to the fix-up made, no long task (PerformanceObserver) of LONG_MS or more, unless the
-//   same placement with the mask's fix-up off has one that long too: then none longer than LONG_SLACK times it (a frame of
-//   the software renderer can last that long by itself, and the mask's fix-up draws its extra triangles in it); the time
-//   to the fix-up is reported.
+// - cost, each arm on a page of its own (so neither finds the other's fix-up made): from the thread's placement to the
+//   fix-up made, no long task (PerformanceObserver) of LONG_MS or more, unless the arm with the mask's fix-up off has one
+//   that long too: then none longer than LONG_SLACK times it (a frame of the software renderer can last that long by
+//   itself, and the mask's fix-up draws its extra triangles in it); the time to the fix-up is reported for both.
 const info = {};
 const fails = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -57,18 +57,23 @@ const place = async (x, tag) => {
 // (the thread back on plane 2 at rest, so the next placement is a new one)
 const back = async () => { await ev('__cmwSteps({ park: 2 }), 1'); await settled({ max: 120000, until: '__cmwSteps().x === 2 && !__cmwSteps().moving' }); };
 
+// (the scene on a page of its own, at rest on plane 2, every glide made ready, the mask's fix-up on or off)
+const openScene = async (maskFix) => {
+  const ns = 'mfix' + Date.now();
+  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, nextId: 50, focus: 0, homAll: true, srcView: { cx: 0, cy: 0, s: 22.5 },
+    shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true }],
+    steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'gamma', params: {}, on: true }] };
+  await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+  await adopted();
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 2, now: true, maskFix: ${maskFix} }), 1`);
+  await settled({ max: 180000, until: '__cmwSteps().ready && __cmwSteps().ready.ready && __cmwSteps().invWarm' });
+};
+
 await view(1200, 800, false, false);
-const ns = 'mfix' + Date.now();
-const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, nextId: 50, focus: 0, homAll: true, srcView: { cx: 0, cy: 0, s: 22.5 },
-  shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true }],
-  steps: [{ type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, { type: 'gamma', params: {}, on: true }] };
-await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
-await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
-await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
-await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
-await adopted();
-await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 2, now: true }), 1`);
-await settled({ max: 180000, until: '__cmwSteps().ready && __cmwSteps().ready.ready && __cmwSteps().invWarm' });
+await openScene(true);
 
 // the reference, then the page's own depth, then the mask without the fix-up
 await ev(`__cmwSteps({ fixDepth: ${REF_DEPTH} }), 1`);
@@ -87,7 +92,6 @@ const off = await place(X_REST, 'off');
 const offS = await ev(SLITS('off'));
 info.off = Object.assign(off, offS);
 ok(`placed at x ${X_REST} with the mask's fix-up off: pixels the paper where the reference has colour (the must-fail)`, offS.slits > 0, offS);
-ok(`placed at x ${X_REST}: the fix-up made, with no long task of ${LONG_MS} ms or more, or none over ${LONG_SLACK} times the longest with the mask's fix-up off`, on.ok && (on.longMax < LONG_MS || on.longMax <= off.longMax * LONG_SLACK), { on, off });
 // in motion: each place held with the mask's fix-up on, then off, the frames compared
 for (const x of X_MOVING) {
   await ev('__cmwSteps({ maskFix: true }), 1');
@@ -99,4 +103,12 @@ for (const x of X_MOVING) {
   ok(`held at x ${x} in motion: the same frame with the mask's fix-up on and off`, !!d && d.max === 0, d);
 }
 await ev('window.__svScrubUp && window.__svScrubUp(), __cmwSteps({ maskFix: true }), 1');
+// the cost, each arm on a page of its own
+const cost = {};
+for (const [mf, tag] of [[true, 'on'], [false, 'off']]) {
+  await openScene(mf);
+  cost[tag] = await place(X_REST, 'cost' + tag);
+}
+info.cost = cost;
+ok(`placed at x ${X_REST}, each arm on a page of its own: the fix-up made, with no long task of ${LONG_MS} ms or more, or none over ${LONG_SLACK} times the longest with the mask's fix-up off`, cost.on.ok && cost.off.ok && (cost.on.longMax < LONG_MS || cost.on.longMax <= cost.off.longMax * LONG_SLACK), cost);
 return { pass: !fails.length, fails, info };

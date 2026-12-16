@@ -10,7 +10,7 @@
   // the left pane alone (solo 'L'); leftStage() is the shown plane, focusMap() the map into the colour plane.
   const SV = {
     core: '',        // the core that drew the left plane last: 'carry' (svRenderMoving's) or 'still' (the classic one's)
-    bare: false, strip: 1, preGrids: true, fix: true, maskFix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), as a glide's frames in motion draw them; maskFix false: svMask's fills draw without the steps view's fix-up (svFix)
+    bare: false, strip: 1, preGrids: true, fix: true, maskFix: true,   // (a test hook's) bare: the left pane's frames draw the colour layer alone; strip 0: no strips along a cut's lips (svCarryStrip), 2: on every lip of every sheet; preGrids false: no preimage grids (svPreFor); fix false: the carried meshes neither ask for nor draw the tiling's fix-up (svWantFix, carryFix), nor do svMask's fills (svFix), as a glide's frames in motion draw them; maskFix false: svMask's fills draw without the steps view's fix-up (svFix)
     poleFrameMs: 0,  // (a test hook's) a frame's pole search budget in ms, instead of SV_POLE_BUDGET when above 0 (a slow machine's): a glide frame's seed search (svPolesNow) and a held frame's tracks (svLinkHold)
     clock: null,     // (a test hook's) ms of glide or play time a frame (svFrame), else the wall clock
     glideSheets: 0, sheetsMax: 0, polarKept: 1,  // (a test hook's) sheetsMax above 0: SV_GLIDE_SHEETS_MAX's place (svGlideSheets' cap); glideSheets 1: a glide frame draws the chain as it is alone, without the other sheets' copies (svGlideSheets); polarKept 0: the polar ring leaves the whole plane clipWin, not the box its mesh keeps (svPolarKeptBox)
@@ -1324,11 +1324,7 @@
   // stretched outer cell, placed worse than the ring's), the ring every cell that reaches within 2h of the ring's share
   // (a corner outside the box the whole plane's mesh keeps, svPolarKeptBox, shrunk by 2h, or within rho + 2h of c), so
   // the two overlap along the edge, the ring's drawn behind there (SV_POLAR_BEHIND).
-  // svPolarShare: the radius rho about the ring's centre (0: none)
-  function svPolarShare(ring) {
-    const h = svAllCell(), rho = h * SV_POLAR_NT / (2 * Math.PI) - h;
-    return { h, rho: ring.sing && ring.r1 < rho - h ? rho : 0 };
-  }
+  // (svPolarShare, 19-steps-polar.js: the radius rho about the ring's centre)
   // the whole plane's mesh r's skip flags under the polar ring: {skip, extra}, extra those of its fix-up fx's refined
   // pieces (null without them; the triangles fx leaves out are left out too). Kept per mesh (r.polarSkip)
   function svPolarSkip(r, ring, fx) {
@@ -2129,8 +2125,9 @@
     // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines; drawn as any other when that layer
     // cannot be)
     if ((wait && glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); })) || (mask && svMask(pane, map, still ? a : undefined, {
-      // (fix: at rest, as svCarryRegions takes F, the carried meshes have the steps view's fix-up, so the mask's fills take it too)
-      exact, fix: rest && !!F,
+      exact,
+      // (at rest, as svCarryRegions takes F, the carried meshes have the steps view's fix-up, so the mask's fills take it too)
+      fix: rest && !!F,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
