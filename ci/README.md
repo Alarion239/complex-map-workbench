@@ -643,6 +643,21 @@ those out).
   on Windows. A Linux machine with no sandbox for Chrome needs `CMW_CHROME_ARGS=--no-sandbox`, as the Gate's Linux
   jobs set it.
 
+### Judging a red: the flake ladder and the harness set
+
+A red on a trial is judged by the flake rule in [CLAUDE.md](../CLAUDE.md) §4: solo runs of the red suite on the runner
+where it went red, base and trial interleaved (`git checkout -q --detach <sha> && npm run -s build` at each switch, then
+`node ci/browser.js --no-build --only '^<suite>$'`), 3 each, extended by 3 each at 6 and 9 while the trial's fails
+exceed the base's by 2 or 3, to at most 12 each. The runner reports each run's result and measured values; the
+orchestrator applies the thresholds.
+
+**The harness set** is what decides how a row is run and timed without being part of the page or the suite itself. A
+PR that touches it never passes by construction:
+- `ci/browser.js`, `ci/browser_suites.js`, `ci/browser_shards.js`, `ci/browser_no_check.js` (the runner, the suites'
+  variants, the shards and their order, the rows that make no check);
+- `ci/perf_busy.js` (the load guard) and `ci/run_lock.js`;
+- every `test/lib/` helper the red suite imports.
+
 ## Locally
 
 The same scripts run on a developer machine (Chrome, Node 22, Python 3):
