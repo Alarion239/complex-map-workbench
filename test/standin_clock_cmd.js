@@ -16,7 +16,7 @@
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
 // (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
 // the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
-// defaultLoadMax) at the scene's start (after waiting up to QUIET_MS for it, quietWait) and at its ask; else the row
+// defaultLoadMax) at the scene's start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to its ask; else the row
 // made no check, returned in noCheck (ci/browser_no_check.js: the runner's log, head line and summary show it) with its
 // time and loads. Then, at rest once the links land, no frame is asked for REST_MS but by a program landing
 // (GLR.onReady): no wait's timer is left.
@@ -64,7 +64,7 @@ const judge = async (key, name, load) => {
     TIMED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
     info.drawnBy = DRAWN_BY;
   }
-  const load1 = +os.loadavg()[0].toFixed(2);
+  const load1 = +BUSY.sectionLoad().toFixed(2);
   const W = info[key] = Object.assign(await ev('window.__clk'), { load, load1, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;
