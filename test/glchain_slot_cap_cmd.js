@@ -66,8 +66,9 @@ await openSteps('npgbase', [{ type: 'pown', params: { n: 2 }, on: true }]);
 // reads the refusal in plain words, and the step is not accepted silently
 {
   const defs = await ev("Funcs.defaults('mobius')");
-  // one step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes
-  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const per = GLChain.build([st], [Funcs.build(st)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
+  // one step over the live cap: the cap for the page's GPU limit, over the slots one Möbius step takes (measured with
+  // conj after it, which keeps chainRangeJ's cells off: a chain near the cap goes without them, GLChain)
+  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const cj = { type: 'conj', params: {}, on: true }; const per = GLChain.build([st, cj], [Funcs.build(st), Funcs.build(cj)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
   const ns = 'npgcap' + Date.now();
   await seed(ns, { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, rightMode: 'image', shapes: [], steps: Array.from({ length: nSteps }, () => ({ type: 'mobius', params: defs, on: true })) });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
@@ -82,7 +83,7 @@ await openSteps('npgbase', [{ type: 'pown', params: { n: 2 }, on: true }]);
 // combo) take the chain's slots, so none is built, and a glide frame throws nothing (a frame that built the copies would
 // throw the build's refusal); the pane's GL status reads the refusal, as the parked plane's does
 {
-  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const per = GLChain.build([st], [Funcs.build(st)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
+  const nSteps = await ev(`(() => { const st = { type: 'mobius', params: Funcs.defaults('mobius'), on: true }; const cj = { type: 'conj', params: {}, on: true }; const per = GLChain.build([st, cj], [Funcs.build(st), Funcs.build(cj)]).slots; const vecs = Math.min(GLR.gl.getParameter(GLR.gl.MAX_FRAGMENT_UNIFORM_VECTORS), GLR.gl.getParameter(GLR.gl.MAX_VERTEX_UNIFORM_VECTORS)); return Math.floor(GLChain.maxChainSlots(vecs) / per) + 1; })()`);
   const defs = await ev("Funcs.defaults('mobius')");
   const steps = [...Array.from({ length: nSteps }, () => ({ type: 'mobius', params: defs, on: true })), { type: 'root', params: { n: 2, cut: 180 }, on: true }];
   const ns = 'npgglide' + Date.now();
