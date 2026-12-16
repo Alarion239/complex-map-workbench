@@ -151,8 +151,10 @@
   // (svHand.late: something else asked meanwhile)
   let svHandPlane = null, svHandAsks = -1;
   const svHandAlphas = [];
-  // whether a hand-over fade is under way (idle work, svAheadProbe's, waits for its end)
-  const svHandFading = () => !!svHand;
+  // whether a hand-over fade is under way (idle work, svAheadProbe's, waits for its end). A fade begun over SV_HAND_HOLD_MS ago
+  // holds nothing: a draw that throws mid-fade leaves svHand set, and the idle work waits for it no longer than that
+  const SV_HAND_HOLD_MS = 2000;
+  const svHandFading = () => !!svHand && performance.now() - svHand.t <= SV_HAND_HOLD_MS;
   // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
   const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
   // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which

@@ -182,12 +182,16 @@ for (const sc of SCENES) {
 //   frames) has the next fade frame draw the plane afresh (a GL frame begun in it), and in that fade, whose preimage
 //   grids made ahead ask for the pane as they land (svPreAhead), no other fade frame begins one: those asks wait for the
 //   fade's end;
+// - a draw that throws mid-fade (GLR.begin made to throw once, then a landing, GLR.onReady, so that the next fade frame
+//   draws the plane) leaves the fade's state set, and the colour plots' warm-up (GLR.warmColorPlot called) still runs
+//   within SV_HAND_HOLD_MS (+ HOLD_SLACK_MS) of the fade's start, the fade still set then (the glide's start's own warm-up
+//   made first, so that the end's is to make): the idle work's wait for a fade (svHandFading) is capped;
 // - the window resized mid-fade (CDP's device metrics, RESIZE_W css px narrower: the pane's size changes) ends the fade:
 //   the first frame drawn on the resized pane is the plane drawn at its new size, not the kept picture: the same as a
 //   frame drawn afresh then, every pixel.
 // The cached picture is draw()'s exactly: the fade's last frame puts it back alone, and a frame drawn afresh after the
 // fade is the same picture, every pixel (the rows above, each scene).
-const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000;
+const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000, SV_HAND_HOLD_MS = 2000, HOLD_SLACK_MS = 1500, HOLD_WAIT_MS = 8000;
 const FADE_REC = (land) => `(() => {
   const F = window.__hf = { fr: [], on: true, n: 0, w: 0, open: false, landed: -1 }, b = GLR.begin, wp = GLR.warmColorPlot;
   GLR.begin = function () { F.n++; F.open = true; return b.apply(this, arguments); };
@@ -237,6 +241,40 @@ const FADE_REC = (land) => `(() => {
   const others = land.fr.slice(1).filter((f) => f[0] !== LAND_AT + 1 && f[1] > 0);
   ok('in that fade no other fade frame draws the plane (the preimage grids\' asks wait for its end)',
     land.ok && land.fr.length >= 20 && others.length === 0, { others });
+  // (GLR.begin throws once, at the fade's LAND_AT-th frame, as a landing asks for the plane; the error is the page's. The
+  // colour plots' warm-up at the glide's start made first, so that the end's is still to make when the glide arrives)
+  await ev(`(() => { const wp = GLR.warmColorPlot; window.__hw0 = 0;
+    GLR.warmColorPlot = function () {
+      window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = wp; return wp.apply(this, arguments); };
+    __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
+  await settled({ max: 120000, until: `${READY} && window.__hw0 > 0` });
+  await ev(`__cmwSteps({ holdJobs: true, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); (() => {
+    const T = window.__ht = { on: true, t0: null, thrown: null, warm: null, fading: null }, b = GLR.begin, wp = GLR.warmColorPlot;
+    GLR.warmColorPlot = function () {
+      if (T.thrown != null && T.warm == null) { T.warm = performance.now() - T.t0; T.fading = !!__cmwPaneStatus('L').fading; }
+      return wp.apply(this, arguments); };
+    const read = () => {
+      const h = __cmwSteps().hand;
+      if (h.length && T.t0 == null) T.t0 = performance.now() - 1000 / 60;
+      if (h.length >= ${LAND_AT} && T.thrown == null) {
+        T.thrown = 0;
+        GLR.begin = function () {
+          GLR.begin = b; T.thrown = performance.now() - T.t0; throw new Error('steps_glide_handover: a draw that throws'); };
+        GLR.onReady({ main: true, side: false });
+      }
+      if (T.thrown && (T.warm != null || performance.now() - T.t0 > ${HOLD_WAIT_MS})) {
+        T.on = false; GLR.begin = b; GLR.warmColorPlot = wp; return; }
+      requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+    return 1; })()`);
+  await settled({ max: 120000, only: true, panes: false, until: '!window.__ht.on' });
+  const hold = info.hold = await ev(`(__cmwSteps({ clock: 0, holdJobs: false, preGrids: true }),
+    { thrown: __ht.thrown && Math.round(__ht.thrown), warm: __ht.warm && Math.round(__ht.warm), fading: __ht.fading })`);
+  ok('a draw that throws mid-fade holds the idle warm-ups at most SV_HAND_HOLD_MS: the colour plots\' warm-up runs within '
+    + `${SV_HAND_HOLD_MS} + ${HOLD_SLACK_MS} ms of the fade's start, the fade still set`,
+    hold.thrown > 0 && hold.warm != null && hold.warm <= SV_HAND_HOLD_MS + HOLD_SLACK_MS && hold.fading === true, hold);
+  await settled({ max: 120000, until: READY });
   // (the window resized once the fade has drawn LAND_AT frames, then set back)
   await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
   await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
