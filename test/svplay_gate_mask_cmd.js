@@ -15,6 +15,10 @@ const GATE_MS = 8000, HOLD_MS = 2500;
 // (the warm-up's jobs whose programs the gate counts have them linked, the mask's link aside: the glides' of the scope shown,
 // done, and the frames at rest of the planes they land on, drawn, which then wait for the mask's program)
 const ONLY_MASK = '__cmwSteps().invJobs.every((j) => !!j.mask || !!j.scope || !!j.layer || (j.u == null && (!j.land || !!j.drew)))';
+// (no starvation: from the mask's program held linking, each job of the glides of the scope shown has asked for its programs, or is
+// done, within ASK_MS: the mask's job, which waits for that link, does not hold the queue)
+const ASK_MS = 8000;
+const ASKED = '__cmwSteps().invJobs.every((j) => j.u == null || !!j.scope || !!j.layer || !!j.asked)';
 async function section(T) {
   const tag = `colour plane ${T ? 'w1' : 'z'}`;
   const ns = `gm${T}${Date.now()}`;
@@ -28,6 +32,7 @@ async function section(T) {
   // (the mask's program held from the start of the scope's warm-up: its job asks for it at rest, and it stays linking)
   await ev(`(GLR.holdInverse(true, ${MASK_ID}), __cmwSet('paths', false), __cmwSteps({ go: 0, now: true, scope: 'in', surf: 'plane', bare: false, T: ${T} }), 1)`);
   const linking = await settled({ max: 60000, only: true, until: MASK_STATE('pending') });
+  await ev(`(() => { const w = window.__asked = { at: null }, t0 = performance.now(), iv = setInterval(() => { if (${ASKED}) { w.at = Math.round(performance.now() - t0); clearInterval(iv); } }, 20); return 1; })()`);
   info[tag + ' progs'] = await ev('GLR.landProgs().filter((x) => /^inv/.test(x))');
   // (a control: a window with no mask program linking would pass the rows below with nothing to show)
   ok(`${tag}: the mask's program is linking (held)`, linking.ok, info[tag + ' progs']);
@@ -48,10 +53,13 @@ async function section(T) {
   // (only the mask's link is left, a part with nothing counted inside it: the ring shows the unknown state, not a share nearly done.
   // The warm-up asks for the mask's program first, so the glides' own jobs may still run when the press is made: the ring is read
   // once they are done, the mask still held)
-  info[tag + ' only mask'] = await settled({ max: GATE_MS, only: true, until: ONLY_MASK });
+  const only = info[tag + ' only mask'] = await settled({ max: GATE_MS, only: true, until: ONLY_MASK });
+  ok(`${tag}: the ring is read once only the mask's link remains (the jobs the gate counts have their programs, the mask held)`, only.ok, await ev('__cmwSteps().invJobs'));
   const ring = await ev('(() => { const b = document.querySelector(".sv-next"); return { wait: b.dataset.wait, desc: b.getAttribute("aria-description"), fill: b.style.getPropertyValue("--wait") }; })()');
   info[tag + ' ring'] = ring;
   ok(`${tag}: while only the mask's link remains, the ring is the unknown state, with no percentage`, ring.wait === 'unknown' && !/%/.test(ring.desc || ''), ring);
+  const asked = info[tag + ' asked'] = await ev('window.__asked');
+  ok(`${tag}: while the mask's program links, each job of the glides shown has asked for its programs within ${ASK_MS} ms`, asked.at != null && asked.at <= ASK_MS, asked);
   // linked: the glide starts and arrives
   await ev('(GLR.holdInverse(false), 1)');
   const arrived = await settled({ max: 60000, only: true, until: '!__cmwSteps().gating && !__cmwSteps().moving && __cmwSteps().i === 1' });
@@ -89,7 +97,8 @@ async function playCase(tag, steps, shapes) {
   const w = await ev('({ w: window.__w, play: __cmwSteps().play, gating: __cmwSteps().gating, x: __cmwSteps().x })');
   info[tag] = w;
   ok(`${tag}: a Play made while the mask links waits behind the gate for it, its first landing drawing it`, w.gating && w.w.played === 0 && w.play === null, w);
-  info[tag + ' only mask'] = await settled({ max: GATE_MS, only: true, until: ONLY_MASK });
+  const only = info[tag + ' only mask'] = await settled({ max: GATE_MS, only: true, until: ONLY_MASK });
+  ok(`${tag}: the ring is read once only the mask's link remains (the jobs the gate counts have their programs, the mask held)`, only.ok, await ev('__cmwSteps().invJobs'));
   const ring = await ev('(() => { const b = document.querySelector(".sv-play"); return { wait: b.dataset.wait, desc: b.getAttribute("aria-description"), fill: b.style.getPropertyValue("--wait") }; })()');
   info[tag + ' ring'] = ring;
   ok(`${tag}: while only the mask's link remains, the ring is the unknown state, with no percentage`, ring.wait === 'unknown' && !/%/.test(ring.desc || ''), ring);
