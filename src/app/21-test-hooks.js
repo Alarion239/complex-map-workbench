@@ -592,10 +592,11 @@
   // svLandNearest on given poles, [[re, im, last]] (last: the last frame had a patch about it), the box centre c and the grown box: the poles it
   // takes, [[re, im]], of a map with a pole at each of them (z -> 1 / z has just the one: only the poles' own distances matter here)
   window.__cmwLandNearest = (poles, c, box) => svLandNearest((z) => z, poles.map(([re, im, last]) => Object.assign(C(re, im), { last })), c, { n: 0, at: 0 }, box).map((p) => [p.re, p.im]);
-  // the pole search as svLandPatches keeps it: whole (the search ran to its end), pending (idle slices are searching on), took (the ms the
-  // last search took in a frame, after svPolesIn's), first (the starts it made), searches (the searches made: a frame at a key already
-  // searched makes none), pool (the poles found so far, [[re, im]])
-  const landState = () => ({ whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, searches: svLandPoleMemo.searches, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
+  // the pole search as svLandPatches keeps it: r1 (a patch's reach, in cells of the carry's mesh, LAND_PATCH_R1), whole (the search ran
+  // to its end), pending (idle slices are searching on), took (the ms the last search took in a frame, after svPolesIn's), first (the
+  // starts it made), searches (the searches made: a frame at a key already searched makes none), pool (the poles found so far,
+  // [[re, im]])
+  const landState = () => ({ r1: LAND_PATCH_R1, whole: svLandPoleMemo.whole, pending: !!svLandPoleMemo.job, took: svLandPoleMemo.took, first: svLandPoleMemo.first, searches: svLandPoleMemo.searches, pool: svLandPoleMemo.pool.map((p) => [p.re, p.im]) });
   window.__cmwLandPoleState = landState;
   // A landing frame's search of the last carry's map over its box moved by dx (capped at most starts, or at SV.landPoleMs with no most), the idle slices run
   // to their end (drained), then a search for another key (the box moved by 2 dx: capped as the first, with its slices pending) and a whole

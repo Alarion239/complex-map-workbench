@@ -69,13 +69,14 @@ await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5
 // Frames held mid-glide (hold: a glide's own frames, the extra search stopping after 2 ms) from x = ENTER_X0 in steps of ENTER_DX
 await page('enter', [{ type: 'custom', params: { expr: '\\frac{1}{z}' }, on: true }]);
 await park(0, 0, 1);
+const R1 = (await evJson('JSON.stringify(__cmwLandPoleState())')).r1;
 const frames = [];
 let last = null;
 for (let k = 0; k <= ENTER_STEPS; k++) {
   const x = ENTER_X0 + k * ENTER_DX;
   await hold(x);
   const c = await evJson(`JSON.stringify((({ patches, polar, src, cells }) => ({ patches, polar: (polar || []).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))`);
-  const pole = [0, -1 / Math.tan(Math.PI * x / 2)], reach = 8 * Math.max(c.src.x1 - c.src.x0, c.src.y1 - c.src.y0) / (c.cells - 1);
+  const pole = [0, -1 / Math.tan(Math.PI * x / 2)], reach = R1 * Math.max(c.src.x1 - c.src.x0, c.src.y1 - c.src.y0) / (c.cells - 1);
   frames.push({ x, pole, has: c.polar.some((p) => near(p, pole)), inBox: pole[1] >= c.src.y0, inReach: pole[1] >= c.src.y0 - reach });
   last = c;
 }
@@ -117,7 +118,7 @@ ok(`cap: a search with no time left still advances: ${CHAIN} chained calls each 
 await ev('window.__svScrubUp(), 1');
 // the idle slices: a landing frame's search is cut (2 ms and the first start, or SLICE_STARTS starts) and the rest goes on while the page is
 // idle. __cmwLandDrop runs the searches and the slices in one task, so the idle job cannot run between them. On seven (the pole [0, -6] is
-// the 4th nearest the centre and is missed by the old search and by the first starts), the poles the slices end with are the whole
+// the 4th nearest the centre: svPolesIn does not find it, nor do the first starts, which are nearest the centre), the poles the slices end with are the whole
 // search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
 // (one frame at 60 Hz, 16.7 ms. Measured with a timer around the landing's svLandPoles search, E.took, on llvmpipe 1.4.318, one run each:
 // 2.2 ms on this map, cut after 9 starts; 7.4 ms and 15.3 ms (the landing and the warm-up frame) on a sum of 2000 terms)
@@ -286,15 +287,15 @@ for (let k = 0; k < SWEEP_N; k++) {
 }
 const lost = [];
 for (let k = 0; k + 1 < sweep.length; k++) {
-  const a = sweep[k], b = sweep[k + 1], reach = (8 * Math.max(b.src.x1 - b.src.x0, b.src.y1 - b.src.y0)) / (b.cells - 1);
+  const a = sweep[k], b = sweep[k + 1], reach = (R1 * Math.max(b.src.x1 - b.src.x0, b.src.y1 - b.src.y0)) / (b.cells - 1);
   for (const p of a.polar) {
     const inBox = p[0] >= b.src.x0 - reach && p[0] <= b.src.x1 + reach && p[1] >= b.src.y0 - reach && p[1] <= b.src.y1 + reach;
     if (inBox && !b.polar.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= SWEEP_MATCH)) lost.push({ from: a.x, to: b.x, pole: p });
   }
 }
+await ev('__cmwSteps({ landPoleStarts: 0 }), 1');
 info['motion sweep'] = { sweep, lost };
 ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length === SV_PATCHES) && lost.length === 0, { lost, sweep });
 ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
-
 ok('distinct: and its four patches are about the four poles nearest the centre, one each (a find within 1e-3 of another is its copy)', want.length === SV_PATCHES && want.every((p) => ex.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(ex.drawn.slice(0, SV_PATCHES), 1e-3), Object.assign({ want }, ex));
 return { pass: fails.length === 0, fails, info };
