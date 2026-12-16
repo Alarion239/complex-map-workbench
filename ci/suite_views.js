@@ -306,6 +306,7 @@ const VIEWS = {
   'steps_mesh_paper_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_mesh_tie_newt_cmd.js': steps(),
   'steps_rest_front_cmd.js': steps(),
+  'steps_glide_classic_cmd.js': steps(),
   'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
