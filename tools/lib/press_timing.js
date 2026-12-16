@@ -5,8 +5,10 @@
 //   await B.ev(P.ARM);                          // once the page is up: the watcher for the next pointerdown
 //   await P.hover(B, 5, 5);                     // before the rest event: the pointer elsewhere
 //   await P.hover(B, at.x, at.y);               // at rest: over the button
-//   const press = await P.click(B, at, delayMs, sleep);   // { sentToInput, inputToHandler, inputToMoved } (ms, null where unknown)
+//   const press = await P.click(B, at, delayMs);   // { sentToInput, inputToHandler, inputToMoved } (ms, null where unknown)
 // The watcher reads the page's own hooks, __cmwSvX() and __cmwSteps() (the test page).
+
+const { sleep } = require('../../test/regress/perf/cdp.js');
 
 // the watcher: the pointerdown's time stamp and the handler's now (the page's clock), then the first frame where the view moved
 const ARM = `(() => { const w = window.__glPress = { origin: performance.timeOrigin, ts: null, t0: null, t1: null };
@@ -19,7 +21,8 @@ const ARM = `(() => { const w = window.__glPress = { origin: performance.timeOri
   return 1; })()`;
 
 // w: the watcher's record; sent: the click's send time (Date.now()). The three delays, rounded to a ms; null where a time is missing.
-function summarizePress(w, sent) {
+function summarizePress(record, sent) {
+  const w = record || {};
   const rel = (a, b) => (a == null || b == null ? null : Math.round(b - a));
   return {
     sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent),
@@ -32,7 +35,7 @@ const hover = (B, x, y) => B.mouse('mouseMoved', x, y, { timestamp: Date.now() /
 
 // the click: the pointer over the button, delayMs of rest, then the press (stamped with its send time) and the release; waits for the first
 // frame that moved (up to waitMs), and summarises what the watcher saw
-async function click(B, at, delayMs, sleep, waitMs = 180000) {
+async function click(B, at, delayMs, waitMs = 180000) {
   await hover(B, at.x, at.y);
   await sleep(delayMs);
   const sent = Date.now();

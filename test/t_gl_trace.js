@@ -5,6 +5,7 @@
 //   node test/t_gl_trace.js
 const S = require('../tools/lib/gl_trace_stats.js');
 const P = require('../tools/lib/press_timing.js');
+const { source } = require('../tools/lib/gl_trace_inject.js');
 let fails = 0, rows = 0;
 const eq = (name, got, want) => { rows++; if (JSON.stringify(got) !== JSON.stringify(want)) { fails++; console.log(`FAIL ${name}: ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); } };
 
@@ -107,6 +108,9 @@ eq('the printed job table has a row per job', S.formatJobs(T).split('\n').filter
   eq('adjacent link fences cover a window together', S.uncovered([5000, 6000], [[5000, 5500], [5500, 6000]]), 0);
   eq('the coverage per window: uncovered ms and the verdict at 1 s', S.coverage(W, [[2900, 3500], [5100, 5400]], 1000), [{ from: 3000, to: 3400, uncovered: 0, ok: true }, { from: 5000, to: 6000, uncovered: 700, ok: true }]);
   eq('the verdict fails past the tolerance', S.coverage([[5000, 7500]], [[5000, 5100]], 1000)[0].ok, false);
+  eq('a link fence not yet settled (null) is open-ended: from its start on', S.linkIntervals([[5500, null, 'p', 1, null], [100, 200, 'q', 1, true]]), [[5500, Infinity], [100, 200]]);
+  eq('an unsettled link fence across a window covers what follows its start', S.uncovered([5000, 6000], S.linkIntervals([[5500, null]])), 500);
+  eq('the windows\' coverage reads the log\'s link fences', S.coverage([[5000, 6000]], S.linkIntervals([[5000, null]]), 0)[0].ok, true);
 }
 
 // the click's delays (tools/lib/press_timing.js): the watcher's record (the page's clock, origin = its time origin in epoch ms) and the send time
@@ -115,10 +119,47 @@ eq('the printed job table has a row per job', S.formatJobs(T).split('\n').filter
   eq('send→input: the page clock of the time stamp on the epoch, less the send time', P.summarizePress(w, 1000450).sentToInput, 50);
   eq('input→handler and input→moved, from the input time stamp', [P.summarizePress(w, 1000450).inputToHandler, P.summarizePress(w, 1000450).inputToMoved], [1800, 2400]);
   eq('the delays are rounded to a ms', P.summarizePress({ origin: 0, ts: 0.4, t0: 1.6, t1: 2.2 }, 0), { sentToInput: 0, inputToHandler: 1, inputToMoved: 2 });
+  eq('a time stamp missing with the handler and the frame seen: every delay unknown', P.summarizePress({ origin: 0, ts: null, t0: 40, t1: 90 }, 0), { sentToInput: null, inputToHandler: null, inputToMoved: null });
+  eq('no record at all (the watcher never armed): every delay unknown', P.summarizePress(undefined, 0), { sentToInput: null, inputToHandler: null, inputToMoved: null });
   eq('no input seen: every delay unknown', P.summarizePress({ origin: 1000000, ts: null, t0: null, t1: null }, 1000450), { sentToInput: null, inputToHandler: null, inputToMoved: null });
   eq('input seen, no frame moved: the handler delay is known, input→moved is not', P.summarizePress({ origin: 0, ts: 10, t0: 40, t1: null }, 0).inputToMoved, null);
   eq('the watcher is the one armed on pointerdown in the capture phase', /pointerdown.*capture: true/s.test(P.ARM), true);
 }
 
-console.log(`t_gl_trace: ${rows - fails} passed, ${fails} failed`);
-process.exit(fails ? 1 : 0);
+// the tracer's fence wrap, run on a fake page: GLR's gpuDone, warmFence and warmVariant, each call one entry that settles with its promise
+// (warmVariant with { fence: false } makes no fence: no entry)
+(async () => {
+  const trace = async (GLR) => {
+    const timers = [], win = { GLR }, t = { v: 0 };
+    const env = { window: win, performance: { now: () => t.v }, CanvasRenderingContext2D: { prototype: {} }, WebGL2RenderingContext: { prototype: {} },
+      setInterval: (f) => timers.push(f), clearInterval: () => {}, GLR, Error };
+    new Function(...Object.keys(env), source({ from: 1e9, jobsEvery: 1e9 }))(...Object.values(env));
+    timers[0]();
+    return { win, t, GLR };
+  };
+  const held = [];
+  const later = () => new Promise((res) => held.push(res));
+  const mk = () => ({ gpuDone: () => Promise.resolve(true), warmFence: later, warmVariant: (p, st = {}) => (st.fence === false ? Promise.resolve(true) : later()) });
+  {
+    const { win, t, GLR } = await trace(mk());
+    t.v = 0; const a = GLR.warmVariant('p', {});
+    t.v = 3000; held[0](true); await a;
+    t.v = 4500; await GLR.warmVariant('p', { fence: false }); await GLR.warmVariant('q', { fence: false });
+    t.v = 6000; const b = GLR.warmFence();
+    t.v = 7000; held[1](false); await b;
+    const f = S.fences(win.__glt.gd);
+    eq('a warmVariant call with fence: false makes no fence: it is not logged', win.__glt.gd.length, 2);
+    eq('the others settle with their promise: warmVariant true, warmFence false (signalled or capped)', win.__glt.gd.map((e) => [e[0], e[1], e[3]]), [[0, 3000, true], [6000, 7000, false]]);
+    // (rvD's canned case: the window between the two fences is one, not cut at the calls that made none)
+    eq('a window between two fences is not cut at the calls that made none', S.gapWindows(f), [[3000, 6000]]);
+    t.v = 8000; await GLR.gpuDone();
+    eq('gpuDone is logged too', win.__glt.gd.length, 3);
+  }
+  {
+    const { win, GLR } = await trace({ gpuDone: () => Promise.resolve(true) });
+    await GLR.gpuDone();
+    eq('a page without warmFence and warmVariant: only gpuDone is traced, and nothing throws', win.__glt.gd.length, 1);
+  }
+  console.log(`t_gl_trace: ${rows - fails} passed, ${fails} failed`);
+  process.exit(fails ? 1 : 0);
+})();

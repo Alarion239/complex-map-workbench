@@ -3,9 +3,10 @@
 // tools/lib/gl_trace_inject.js (#3692, #3065): the in-page half of tools/probes/gl_trace.js, a script for the browser's
 // Page.addScriptToEvaluateOnNewDocument (test/regress/perf/cdp.js launch({ inject })): what the page's warm jobs ask of the GPU.
 // It keeps window.__glt:
-//   gd     [[submit, resolve|null, stack, signalled]]  the fences GLR.gpuDone(), GLR.warmFence() and GLR.warmVariant() make: the call's
-//          time, when its promise settled, the 4 frames that asked, and
-//          what it settled with (true: the GPU signalled; false: gpuDone's cap ran out, or no fence could be made; null while unresolved)
+//   gd     [[submit, resolve|null, stack, signalled]]  the fences GLR.gpuDone() makes, and GLR.warmFence() and GLR.warmVariant() where
+//          the page has them (#3684, #3698; a warmVariant with { fence: false } makes none and is not logged): the call's time, when its
+//          promise settled, the 4 frames that asked, and what it settled with (true: the GPU signalled; false: gpuDone's or warmFence's
+//          cap ran out, or no fence could be made; null while unresolved)
 //   keys   [[t, key, fs hash, stack, fs length]]  the first use of each draw state; key = 'ctx|program|colorMask|blend|target|draw fn'
 //          (+ '|depth' / '|stencil' where that test is on); the program's id is the order its first draw came in
 //   draws  [[t, stack, key]]  every draw from `from` ms on (the state at the draw, the stack of the call)
@@ -18,7 +19,7 @@
 // shader's hash and length, and a shared helper would be a small in-page snippet both build from.
 // A stack is "name:line:col" or ":line:col" frames joined by "<". It perturbs the page a little (a stack per draw from `from` on, a
 // __cmwSteps() read every jobsEvery ms): times are not those of an unwrapped page.
-function install(opts) {
+function install(opts, logsFence) {
   const FROM = opts.from, EVERY = opts.jobsEvery, SLOW_MS = opts.slowMs;
   const T = window.__glt = { gd: [], keys: [], draws: [], jobs: [], slow: [], links: [] };
   const now = () => Math.round(performance.now());
@@ -83,7 +84,8 @@ function install(opts) {
     };
   }
 
-  // the fences, once the page has made GLR: GLR.gpuDone, and the warm fences the idle queue goes through (GLR.warmFence, GLR.warmVariant)
+  // the fences, once the page has made GLR: GLR.gpuDone, and the warm fences the idle queue goes through where the page has them
+  // (GLR.warmFence, GLR.warmVariant: #3684, #3698)
   const wait = setInterval(() => {
     if (!window.GLR || !GLR.gpuDone) return;
     clearInterval(wait);
@@ -91,6 +93,7 @@ function install(opts) {
       const fn = GLR[name];
       if (typeof fn !== 'function') continue;
       GLR[name] = function (...a) {
+        if (!logsFence(name, a)) return fn.apply(this, a);
         const e = [now(), null, stack(4), null];
         T.gd.push(e);
         const p = fn.apply(this, a);
@@ -112,8 +115,13 @@ function install(opts) {
   }, EVERY);
 }
 
+// whether a call of the page's fence makers makes a fence: GLR.warmVariant with { fence: false } draws inside a frame its caller fences
+// itself and answers true at once, so it is no entry of the log (its caller's own fence is)
+const logsFence = (name, args) => !(name === 'warmVariant' && !!args[1] && args[1].fence === false);
+
 // the script to inject: from (ms, the page's clock): the draws and the queue are logged from there; jobsEvery: the queue's sampling
 // interval; slowMs: the calls this long are kept
-const source = ({ from = 7000, jobsEvery = 200, slowMs = 100 } = {}) => `(${install.toString()})(${JSON.stringify({ from, jobsEvery, slowMs })});`;
+const source = ({ from = 7000, jobsEvery = 200, slowMs = 100 } = {}) =>
+  `(${install.toString()})(${JSON.stringify({ from, jobsEvery, slowMs })}, ${logsFence.toString()});`;
 
 module.exports = { source };

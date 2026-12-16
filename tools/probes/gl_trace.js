@@ -8,7 +8,7 @@
 //     (state, fragment shader hash and source length);
 //   - per pair of consecutive jobs, the gap between the first one's resolve and the second one's submit, and how often they overlapped;
 //   - the calls of 100 ms or more that waited on the GPU, with their stacks (the first run);
-//   - --fences: every fence of the first run, and whether it settled at gpuDone's cap (3 s by default) and not at the GPU's finish;
+//   - --fences: every fence of the first run, and whether it settled at its cap (gpuDone's 3 s by default, warmFence's 60 s) and not at the GPU's finish;
 //   - where the page logs its link fences (window.__cmwLinkFences, [[start, settle, program, size, done]]), the part of each window between two
 //     jobs that no link fence covers (rvC's bar: within 1 s).
 // With --press-delay MS, a real CDP click on Play that long after the rest event (the pointer hovers over it before; every input stamped with
@@ -59,7 +59,7 @@ async function one(base, i) {
     const at = await B.until(REST, START_MS, 50);
     r.rest = await B.ev('Math.round(window.__glRest)');
     if (PRESS != null) {
-      r.press = await P.click(B, at, +PRESS, sleep);
+      r.press = await P.click(B, at, +PRESS);
     } else await sleep(AFTER);
     const t = await B.ev('window.__glt');
     const linkFences = await B.ev('window.__cmwLinkFences || null');
@@ -103,7 +103,7 @@ async function one(base, i) {
   // (the link fences, where the page logs them: window.__cmwLinkFences = [[start, settle, program, size, done]], page clock)
   runs.forEach((r) => {
     if (!r.linkFences) return;
-    const cov = S.coverage(S.gapWindows(S.fences(r.gd)), r.linkFences.map(([a, b]) => [a, b == null ? Infinity : b]), 1000);
+    const cov = S.coverage(S.gapWindows(S.fences(r.gd)), S.linkIntervals(r.linkFences), 1000);
     console.log(`\nlink fences, run ${r.i + 1}: ${r.linkFences.length} logged; the windows between two jobs and what no link fence covers (ms):`);
     for (const c of cov) console.log(`  ${c.from} .. ${c.to}  uncovered ${Math.round(c.uncovered)}  ${c.ok ? 'within 1 s' : 'OVER 1 s'}`);
   });
