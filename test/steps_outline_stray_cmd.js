@@ -41,6 +41,14 @@ const CAPPED_COST = 3000;
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 // (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
 const ZETA_CUT = 150;
+// (css px: example 15's outline in its last glide, the pieces drawn (atMDrawn) against the frame's own map, where a
+// branch cut crosses the outline as the chain homotopy of step 2 ends its first catalog step: at KING_GREEN at most
+// GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, the measured 3.81 desk
+// and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_INFO
+// measured only, the loop of #3651; the control KING_CLEAN)
+const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4;
+const KING_INFO = [0.325, 0.3275, 0.33];
+const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -238,9 +246,43 @@ for (const d of DEVICES) {
   ok(`control: example 15, ${d.name}: the GPU drops pieces of its outline as jumps; its lines refined for the plane`,
     kr.length > 0 && kr.every((r) => r.drop > 0) && kl.length > 0 && kl.every((l) => l.refined && l.current),
     { stray: kr, lines: kl });
+  // (its last glide held at u, the glide's polylines made for it first, as at rest the idle job makes them)
+  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  const kx = await ev('__cmwSteps().x'), held = {};
+  for (const u of [...KING_US, KING_CLEAN]) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    held[u] = await ev('__cmwRept({ outlineM: true })');
+  }
+  info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
+  const drawn = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMDrawn === 'number' ? r.atMDrawn : Infinity)));
+  ok(`example 15, ${d.name}, its last glide held at u ${KING_GREEN}: the outline's pieces drawn stray at most `
+    + `${GLIDE_KING_CSS} css px from the frame's map`, held[KING_GREEN].length > 0
+    && drawn(held[KING_GREEN]) <= GLIDE_KING_CSS * kdpr, held[KING_GREEN]);
+  ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_RATCHET}: the outline's pieces drawn stray at `
+    + `most ${KING_RATCHET_CSS} css px (target ${GLIDE_KING_CSS}, #3598)`, held[KING_RATCHET].length > 0
+    && drawn(held[KING_RATCHET]) <= KING_RATCHET_CSS * kdpr, held[KING_RATCHET]);
+  // (a piece the jump test drops is a jump, not a continuous piece left undrawn: its bisection does not shrink)
+  for (const u of [...KING_US, KING_CLEAN]) {
+    ok(`example 15, ${d.name}, its last glide held at u ${u}: every piece the jump test drops is a jump (no dropped `
+      + 'piece whose halves both shrink)', held[u].length > 0 && held[u].every((r) => r.dropCont === 0), held[u]);
+  }
+  ok(`control: example 15, ${d.name}, its last glide held at u ${KING_CLEAN}: the pieces drawn stray at most `
+    + `${GLIDE_KING_CSS} css px`, held[KING_CLEAN].length > 0 && drawn(held[KING_CLEAN]) <= GLIDE_KING_CSS * kdpr,
+  held[KING_CLEAN]);
+  // (the pass by the cuts ran on its glide's polylines and split them)
+  const kg = (await ev('__cmwGlideLines()')).kept.filter((e) => e && e.bend && e.bend.cutMaps !== undefined);
+  info[`${d.name} example 15, the cut pass`] = kg.map((e) => ({ pts: e.pts, base: e.base, bend: e.bend }));
+  ok(`example 15, ${d.name}: the pass by the cuts splits its glide's polylines`, kg.length > 0
+    && kg.some((e) => e.bend.added > 0 && e.pts > e.base), kg.map((e) => e.bend));
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;
+  // (a glide of steps that are no chain: no pass by the cuts on its polylines)
+  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  const dg = (await ev('__cmwGlideLines()')).kept.filter(Boolean);
+  ok(`control: the default example, ${d.name}: its glides, of no chain step, take no pass by the cuts`,
+    dg.every((e) => !e.bend || e.bend.cutMaps === undefined), dg.map((e) => e.bend));
   ok(`control: the default example, ${d.name}, at rest on its last plane: the outline's pieces stray at most ${STRAY_PX} px`,
     c.length > 0 && worst(c) <= STRAY_PX, c);
 }

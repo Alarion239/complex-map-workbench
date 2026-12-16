@@ -265,6 +265,7 @@ const VIEWS = {
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
   'steps_headpop_place_cmd.js': steps({ pin: true }),
   'steps_headpop_relayout_cmd.js': steps({ pin: true }),
+  'pop_esc_body_cmd.js': steps({ pin: true }),
   'steps_zp_paths_cmd.js': steps({ pin: true }),
   'steps_legend_glyph_cmd.js': steps({ pin: true }),
   'steps_layout_483_cmd.js': steps({ pin: true }),
