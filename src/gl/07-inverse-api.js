@@ -1008,6 +1008,17 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       const tn = e.tint || [0, 0, 0, 0];
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
     }
+    // (a staged draw's exclusion, 02-glsl-inverse-staged.js: its family, curve and reach from the plan, the shape and the pass, or
+    // uStJ -1: every walk runs)
+    if (P.loc.uStJ) {
+      const sp = staged && !stTest.off ? stSpec(st, rec, cur.info && cur.info.ids, d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
+      u1i(P, 'uStJ', sp ? sp.j : -1);
+      if (sp) {
+        const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
+        u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', stTest.noGrow ? T - g : T, 0, 0, 0);
+      }
+    }
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
@@ -1878,6 +1889,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // or no chainSheetRange in the chain's GLSL)
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
+    // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
+    stSkipTest, stSkipTwin, stSpec,
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {

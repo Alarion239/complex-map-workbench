@@ -1,0 +1,255 @@
+  // ---- the staged exclusion: a member walk that no member of can reach a later plane's shape (#3685) ----
+  // A staged draw (IX_STAGED: the carried program for a shape of a later plane, uShStage > 0) tests each leaf z of the walk at
+  // F(z) = F_{uGs -> uShStage}(z), the chain at rest from the walk's plane to the shape's. Its walks have no tail rule (ixDKTail is
+  // compiled out: coverage at F(z) is not monotone along a member line), so a family whose members never cover walks its whole
+  // budget, uIxN members, at every pixel: about 95 % of the pixels of ∛z then sin's glide frames, each member through ixChain3.
+  // ixStSkip proves, per pixel and branch, that no member of the family's line comes within reach of the shape, and the walker
+  // then skips that branch's walk: the frame is the walk's, byte for byte, as nothing the skipped members would add can show.
+  //
+  // When it applies (stSpec, per draw; otherwise uStJ is -1 and every walk runs): the draw's map is (uGs, uShStage], the shape on
+  // the last plane b of the glide's step; the plan's ops are, in forward order, a prefix of steps before b that is either affine
+  // ops alone (z -> y = A z + B) or affine ops then one ROOTPOW drawn as a sector copy alone (#3192: y = (A1 z + B1)^s on the copy's
+  // own branch, s = 1/n), then step b's ops: one affine op u = a1 y + b1, the additive family op (members u_m = u0 + m p) and any
+  // ops after it; step b at rest is f(y) with f sin or cos and the members' line in y real (p / a1 real), or f exp and the line
+  // imaginary (p / a1 imaginary); the shape is a disc or an annulus (their levels are signed distances, gradient 1), with a box.
+  //
+  // The curves. A member's point at plane b - 1 is y_m = (u_m - b1) / a1 = y0 + m dy, dy = p / a1. A member in the copy's own
+  // sector (or any member, with no root) has F(z_m) = f(y_m), since the prefix at rest maps z_m back to y_m.
+  //  - f = sin, dy real: y_m = x_m + i c with c = Im y0 fixed, and sin(x + i c) = sin x cosh c + i cos x sinh c, so every
+  //    F lies on the ellipse X^2 / cosh^2 c + Y^2 / sinh^2 c = 1; cos(x + i c) = sin(x + pi/2 + i c) lies on the same one.
+  //    |f'| = |cos y| <= cosh c, |f''| <= cosh c, and |cos y|^2 = cos^2 x + sinh^2 c >= sinh^2 c.
+  //  - f = exp, dy imaginary: y_m = r + i t_m with r = Re y0 fixed, and exp(y_m) lies on the circle |F| = e^r; |f'| = |f''| = e^r.
+  // Floats move c (or r) a little along the walked members: the curve is taken over that range, the union of the nested ellipses
+  // (or circles) between its ends, and the test asks the box to lie wholly outside the largest or wholly inside the smallest.
+  // Where the curve meets the box, the walked members' points are taken one by one (f(y_m) for each of the copy's own sector):
+  // the line's step is often a whole number of f's periods (2 pi / t for sin at t = 1 / k), and then every member lands on one
+  // point of the curve, or on a few.
+  //
+  // The reach. A leaf's level in px is s = L / g, L the shape's signed distance at F (negative outside) and g = |J^T grad L| <=
+  // sqrt(|gx|^2 + |gy|^2) <= sqrt 2 max(|gx|, |gy|), gx and gy the differences of F over the pixel's footprints (ixChain3). A
+  // leaf adds nothing to any pass when s < -T, T (uStT.x, stSpec) the widest band any pass of the draw or its kept walk reads
+  // (half the edge, casing or kept reach width) + 1/2 (the fill's ramp) + uStageGrow. So a member is out of reach when its F
+  // is farther than T sqrt 2 sup|f'| e' from the shape, e' bounding the footprint's image in y: dy/dw = d0 J / a1 (d0 = du/dv,
+  // the same for every member, J the walk's dv/dw, conformal), e_y = |d0 / a1| |J| max(|dwX|, |dwY|), and through a root
+  // e' <= e_y / (1 - n e_y / |y|) while n e_y <= |y| / 2. The box grows by that distance, the differences' rounding (2 ulps
+  // of F in g) and a float margin.
+  //
+  // What must not change besides the fill and bands (a doubt walks):
+  //  - in a band pass, a rough member (ixShapePx's ixRough, set only there: its own bucket): the rounding bound IX_ULP2 (|z| /
+  //    fp_z + sup|F| / (inf|f'| e_y / 2)) stays below IX_ROUGH_PX over the walked members; in the coarse draw (uCoarse 1), a
+  //    non-linear member (ixNonLin, whose ixNearAll marks its pixel reached): |gx - gbx| <= |f''| e'^2 + |f'(eta)| |y''| |dX|^2
+  //    with |y''| |dX|^2 <= (n - 1) e'^2 / |y| through a root, against |gx| >= 0.9 |f'(y)| e_y, so the bend bound (sup|f''| /
+  //    inf|f'| (1 + (n - 1) e' / |y|) + (n - 1) / |y|) e' (e' / e_y) / 0.9 stays below IX_BEND / 2. Elsewhere a far non-linear
+  //    member adds nothing (its level goes to its sign) but its candidacy, below;
+  //  - a member by the copy's sector edges: within a px of either edge ray its share is partial and its F is f of the point
+  //    across the root's cut, and within a footprint its differences cross the cut: any walked member within 3 e' of an edge
+  //    ray walks;
+  //  - ixSmooth: a walked member in the copy's own sector is a smooth candidate of the band passes, so a skip in one sets it
+  //    (the composite reads the rough bucket only at a pixel with no smooth candidate);
+  //  - the walked members are known: the whole member line from ms, uIxN of them alternately up and down, or a finite range
+  //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
+  const ST_SKIP_GLSL = `#ifdef IX_STAGED
+// uStJ: the plan's additive family op whose walk ixStSkip may skip (-1: none); uStK: f, 1 sin and 3 cos (the ellipse), 2 exp
+// (the circle); uStY: (1 / a1, b1); uStPre: (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec: the copy's edge rays
+// (cos, sin of s lo; cos, sin of s hi); uStBox: the shape's box at plane b (x0, y0, x1, y1); uStT.x: T px (02-glsl-inverse-staged.js)
+uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
+// the integers of [mlo, mhi] with lo < a + b m < hi narrow it (taken a little wide: a member at an end counts)
+void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
+  if (b == 0.0) { if (!(a > lo && a < hi)) { mlo = 1.0; mhi = 0.0; } return; }
+  float t0 = (lo - a) / b, t1 = (hi - a) / b;
+  mlo = max(mlo, ceil(min(t0, t1) - 1e-3)); mhi = min(mhi, floor(max(t0, t1) + 1e-3));
+}
+float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
+// whether no member of op j's line u0 + m p (its range lo, hi, hole hl..hh, start ms, budget nmax) can reach the staged shape,
+// the walk state L before the op, d0 = du/dv
+bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
+  if (IX_KOP_IS(j) || !(hl > hh)) return false;
+  float nm = float(min(nmax, 64)), m0, m1;
+  if (lo <= -IX_INF && hi >= IX_INF) { m0 = ms - floor(0.5 * nm); m1 = ms + ceil(0.5 * nm) - 1.0; }
+  else if (hi - lo + 1.0 <= nm) { m0 = lo; m1 = hi; }
+  else return false;
+  vec2 y0 = cmul(u0 - uStY.zw, uStY.xy), dy = cmul(p, uStY.xy);
+  if (!ixFin(y0) || !ixFin(dy) || !(cx_abs(dy) > 0.0)) return false;
+  vec4 J = L.J;
+  float jn = sqrt(abs(J.x * J.w - J.y * J.z)), ja = abs(J.x) + abs(J.y) + abs(J.z) + abs(J.w);
+  if (!(abs(J.x - J.w) + abs(J.y + J.z) <= 1e-3 * ja || abs(J.x + J.w) + abs(J.y - J.z) <= 1e-3 * ja)) return false;
+  float ey = cx_abs(cmul(d0, uStY.xy)) * jn * max(cx_abs(ixDwX), cx_abs(ixDwY));
+  if (!(ey > 0.0 && ey < 1e30)) return false;
+  vec2 ya = y0 + m0 * dy, yb = y0 + m1 * dy, yd = yb - ya;
+  float ymax = max(cx_abs(ya), cx_abs(yb));
+  float ymin = cx_abs(ya + clamp(-dot(ya, yd) / max(dot(yd, yd), 1e-37), 0.0, 1.0) * yd);
+  float n = uStPre.x;
+  float rr = n > 1.5 ? n * ey / ymin : 0.0;
+  if (!(rr <= 0.5)) return false;
+  float ep = ey / (1.0 - rr);
+  bool cand = m0 <= m1;
+  if (uStPre.z > 0.5) {
+    float D = 3.0 * ep + 1e-6 * (ymax + 1.0);
+    for (int k = 0; k < 2; k++) {
+      vec2 e = k == 0 ? uStSec.xy : uStSec.zw;
+      float a0 = m0, a1 = m1;
+      ixStIv(ixStX(e, y0), ixStX(e, dy), -D, D, a0, a1);
+      ixStIv(dot(e, y0), dot(e, dy), -D, 1e38, a0, a1);
+      if (a0 <= a1) return false;
+    }
+    float c0 = m0, c1 = m1;
+    ixStIv(ixStX(uStSec.xy, y0), ixStX(uStSec.xy, dy), 0.0, 1e38, c0, c1);
+    ixStIv(ixStX(y0, uStSec.zw), ixStX(dy, uStSec.zw), 0.0, 1e38, c0, c1);
+    cand = c0 <= c1;
+  }
+  // the curve's parameter over the walked members: c = |Im y| (ellipse) or r = Re y (circle), with the floats' margin
+  float fe = 1e-6 * (ymax + 1.0), qlo, qhi;
+  if (uStK != 2) { float pa = ya.y, pb = yb.y; qlo = max(0.0, (pa * pb <= 0.0 ? 0.0 : min(abs(pa), abs(pb))) - fe); qhi = max(abs(pa), abs(pb)) + fe; }
+  else { qlo = min(ya.x, yb.x) - fe; qhi = max(ya.x, yb.x) + fe; }
+  float s1, s2, i1, sF;
+  if (uStK != 2) { s1 = cosh(qhi + ep); s2 = s1; i1 = qlo > ep ? sinh(qlo - ep) : 0.0; sF = cosh(qhi); }
+  else { s1 = exp(qhi + ep); s2 = s1; i1 = exp(qlo - ep); sF = exp(qhi); }
+  if (!(s1 < 1e30) || (uEdgeOnly >= 1 && !(i1 > 0.0))) return false;
+  // (the band passes' buckets: ixRough is theirs alone, and ixNonLin's ixNearAll the coarse draw's)
+  if (uEdgeOnly >= 1) {
+    float eA = IX_ULP2 * (ymax + uStPre.y / pow(max(ymin, 1e-30), n - 1.0)) / (n * ey), eB = IX_ULP2 * sF / (0.5 * i1 * ey);
+    float nr = n > 1.5 ? (n - 1.0) / ymin : 0.0, bend = (s2 / i1 * (1.0 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+    if (!(max(eA, eB) < IX_ROUGH_PX) || (uCoarse == 1 && !(bend <= 0.5 * IX_BEND))) return false;
+  }
+  vec4 bx = uStBox;
+  float dl = uStT.x * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1.0 + max(max(abs(bx.x), abs(bx.z)), max(abs(bx.y), abs(bx.w)))) + 4e-6 * s1 * (ymax + 1.0);
+  if (!(dl < 1e30)) return false;
+  vec4 g = vec4(bx.xy - dl, bx.zw + dl);
+  vec2 q = vec2(clamp(0.0, g.x, g.z), clamp(0.0, g.y, g.w));
+  vec2 k0 = g.xy, k1 = g.zw;
+  bool miss;
+  if (uStK != 2) {
+    float A = cosh(qhi), B = sinh(qhi), a = cosh(qlo), b = sinh(qlo);
+    float Eo = q.x * q.x / (A * A) + (q.y == 0.0 ? 0.0 : q.y * q.y / (B * B));
+    float ax = max(k0.x * k0.x, k1.x * k1.x), ay = max(k0.y * k0.y, k1.y * k1.y);
+    miss = Eo > 1.0001 || (b > 0.0 && ax / (a * a) + ay / (b * b) < 0.9999);
+  } else {
+    float dn = cx_abs(q), df = sqrt(max(k0.x * k0.x, k1.x * k1.x) + max(k0.y * k0.y, k1.y * k1.y));
+    miss = dn > exp(qhi) * 1.00001 || df < exp(qlo) * 0.99999;
+  }
+  // (else the walked members' points one by one: those of the copy's own sector, the others having no share)
+  if (!miss) for (int i = 0; i < 64; i++) {
+    float m = m0 + float(i);
+    if (m > m1) break;
+    vec2 y = y0 + m * dy;
+    if (uStPre.z > 0.5 && !(ixStX(uStSec.xy, y) > 0.0 && ixStX(y, uStSec.zw) > 0.0)) continue;
+    vec2 F = uStK == 2 ? cexp(y) : uStK == 3 ? ccos(y) : csin(y);
+    if (!ixFin(F) || (F.x >= g.x && F.x <= g.z && F.y >= g.y && F.y <= g.w)) return false;
+  }
+  if (uEdgeOnly >= 1 && cand) ixSmooth = true;
+  return true;
+}
+#endif
+`;
+  // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T}, or null
+  // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (GLChain's info.ids)
+  const ST_REAL = 1e-9;
+  function stSpec(st, rec, ids, secAlone) {
+    const plan = st.plan, prep = st.prep, map = st.map || {}, sh = st.shape, b = map.b;
+    if (!plan || !plan.ok || !prep || !sh || !ids || rec.stage !== b || !st.carry || st.carry.s !== (map.a || 0) || st.viewKind === 'globe') return null;
+    if (sh.complement || (sh._g && sh._g.A !== 0) || !(sh.kind === 'disc' || sh.kind === 'annulus') || !Array.isArray(sh.c)) return null;
+    const r = sh.kind === 'disc' ? sh.r : Math.max(sh.r1, sh.r2);
+    if (!(r > 0) || !Number.isFinite(r)) return null;
+    const ops = plan.ops, j = ops.findIndex((o) => o.fam && o.fam.type === 'add');
+    if (j < 1 || ops.some((o, i) => i !== j && o.fam && o.fam.type !== 'fin') || ops[j].step !== b) return null;
+    const aff = ops[j - 1];
+    if (aff.kind !== 'AFF' || aff.step !== b) return null;
+    const pre = ops.slice(0, j - 1), nr = pre.filter((o) => o.kind === 'ROOTPOW').length;
+    if (pre.some((o) => o.step >= b || (o.kind !== 'AFF' && o.kind !== 'ROOTPOW')) || nr > 1 || (nr && pre[pre.length - 1].kind !== 'ROOTPOW')) return null;
+    if (nr ? !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
+    // the prefix's affine part: y = A z + B (no root), or the root's argument A1 z + B1
+    let A = CX.C(1, 0), B = CX.C(0, 0);
+    for (const o of pre) if (o.kind === 'AFF') { A = CX.mul(o.p.a, A); B = CX.add(CX.mul(o.p.a, B), o.p.b); }
+    let n = 1, sec = [0, 0, 0, 0];
+    if (nr) {
+      const P = pre[pre.length - 1].p, s = P.s && P.s.re;
+      n = Math.round(1 / s);
+      if (!P.s || P.s.im !== 0 || !(n >= 2 && n <= 16) || Math.abs(n * s - 1) > 1e-12 || !(P.hi > P.lo)) return null;
+      sec = [Math.cos(s * P.lo), Math.sin(s * P.lo), Math.cos(s * P.hi), Math.sin(s * P.hi)];
+    }
+    const id = ids[b - 1], ia = CX.div(CX.C(1, 0), aff.p.a), dyp = CX.mul(ops[j].fam.p, ia), da = CX.abs(dyp);
+    if (!(da > 0) || !CX.isFin(ia)) return null;
+    const k = (id === 'sin' || id === 'cos') && Math.abs(dyp.im) <= ST_REAL * da ? (id === 'sin' ? 1 : 3) : id === 'exp' && Math.abs(dyp.re) <= ST_REAL * da ? 2 : 0;
+    if (!k) return null;
+    const e = st.edge, half = e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0;
+    return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, 0], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
+      T: half + 0.5 + (st.grow || 0) };
+  }
+  // the exclusion's test switches (GLR.stSkipTest; none on the published page): off (every walk runs), and the reach's terms left
+  // out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked)
+  let stTest = {};
+  // TEST-HOOK (dropped from the published page by build.py)
+  const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
+  // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's, a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
+  // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1)} -> {skip, cand} or {skip: false, why} (the same steps and constants)
+  function stSkipTwin(spec, a) {
+    const C = CX.C, cm = (x, y) => C(x.re * y.re - x.im * y.im, x.re * y.im + x.im * y.re), ab = CX.abs;
+    const X = (u, v) => u.re * v.im - u.im * v.re, dot = (u, v) => u.re * v.re + u.im * v.im;
+    const iv = (a0, b0, lo, hi, w) => {
+      if (b0 === 0) { if (!(a0 > lo && a0 < hi)) { w[0] = 1; w[1] = 0; } return; }
+      const t0 = (lo - a0) / b0, t1 = (hi - a0) / b0;
+      w[0] = Math.max(w[0], Math.ceil(Math.min(t0, t1) - 1e-3)); w[1] = Math.min(w[1], Math.floor(Math.max(t0, t1) + 1e-3));
+    };
+    const no = { skip: false, cand: false }, INF = 1e30;
+    if (!(a.hl > a.hh)) return { skip: false, why: 'hole' };
+    const nm = Math.min(a.nmax, 64);
+    let m0, m1;
+    if (a.lo <= -INF && a.hi >= INF) { m0 = a.ms - Math.floor(0.5 * nm); m1 = a.ms + Math.ceil(0.5 * nm) - 1; } else if (a.hi - a.lo + 1 <= nm) { m0 = a.lo; m1 = a.hi; } else return { skip: false, why: 'window' };
+    const ia = C(spec.y[0], spec.y[1]), b1 = C(spec.y[2], spec.y[3]), u0 = C(...a.u0), p = C(...a.p), d0 = C(...a.d0);
+    const y0 = cm(CX.sub(u0, b1), ia), dy = cm(p, ia);
+    if (!CX.isFin(y0) || !CX.isFin(dy) || !(ab(dy) > 0)) return { skip: false, why: 'line' };
+    const J = a.J, jn = Math.sqrt(Math.abs(J[0] * J[3] - J[1] * J[2])), ja = Math.abs(J[0]) + Math.abs(J[1]) + Math.abs(J[2]) + Math.abs(J[3]);
+    if (!(Math.abs(J[0] - J[3]) + Math.abs(J[1] + J[2]) <= 1e-3 * ja || Math.abs(J[0] + J[3]) + Math.abs(J[1] - J[2]) <= 1e-3 * ja)) return { skip: false, why: 'conformal' };
+    const ey = ab(cm(d0, ia)) * jn * Math.max(ab(C(...a.dwX)), ab(C(...a.dwY)));
+    if (!(ey > 0 && ey < 1e30)) return { skip: false, why: 'ey' };
+    const ya = CX.add(y0, CX.scale(dy, m0)), yb = CX.add(y0, CX.scale(dy, m1)), yd = CX.sub(yb, ya);
+    const ymax = Math.max(ab(ya), ab(yb)), tt = Math.min(1, Math.max(0, -dot(ya, yd) / Math.max(dot(yd, yd), 1e-37))), ymin = ab(CX.add(ya, CX.scale(yd, tt)));
+    const n = spec.pre[0];
+    const rr = n > 1.5 ? n * ey / ymin : 0;
+    if (!(rr <= 0.5)) return { skip: false, why: 'root' };
+    const ep = ey / (1 - rr);
+    let cand = m0 <= m1;
+    if (spec.pre[2] > 0.5) {
+      const D = 3 * ep + 1e-6 * (ymax + 1), s = spec.sec;
+      for (const e of [C(s[0], s[1]), C(s[2], s[3])]) {
+        const w = [m0, m1];
+        iv(X(e, y0), X(e, dy), -D, D, w); iv(dot(e, y0), dot(e, dy), -D, 1e38, w);
+        if (w[0] <= w[1]) return { skip: false, why: 'edge' };
+      }
+      const w = [m0, m1], e1 = C(s[0], s[1]), e2 = C(s[2], s[3]);
+      iv(X(e1, y0), X(e1, dy), 0, 1e38, w); iv(X(y0, e2), X(dy, e2), 0, 1e38, w);
+      cand = w[0] <= w[1];
+    }
+    const fe = 1e-6 * (ymax + 1);
+    let qlo, qhi;
+    if (spec.k !== 2) { const pa = ya.im, pb = yb.im; qlo = Math.max(0, (pa * pb <= 0 ? 0 : Math.min(Math.abs(pa), Math.abs(pb))) - fe); qhi = Math.max(Math.abs(pa), Math.abs(pb)) + fe; } else { qlo = Math.min(ya.re, yb.re) - fe; qhi = Math.max(ya.re, yb.re) + fe; }
+    let s1, i1, sF;
+    if (spec.k !== 2) { s1 = Math.cosh(qhi + ep); i1 = qlo > ep ? Math.sinh(qlo - ep) : 0; sF = Math.cosh(qhi); } else { s1 = Math.exp(qhi + ep); i1 = Math.exp(qlo - ep); sF = Math.exp(qhi); }
+    if (!(s1 < 1e30) || (a.bk && !(i1 > 0))) return { skip: false, why: 'i1' };
+    if (a.bk) {
+      const nr = n > 1.5 ? (n - 1) / ymin : 0, bend = (s1 / i1 * (1 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+      if (a.coarse && !(bend <= 0.5 * a.IX_BEND)) return { skip: false, why: 'bend' };
+      const eA = 2.384e-7 * (ymax + spec.pre[1] / Math.pow(Math.max(ymin, 1e-30), n - 1)) / (n * ey), eB = 2.384e-7 * sF / (0.5 * i1 * ey);
+      if (!(Math.max(eA, eB) < 0.25)) return { skip: false, why: 'rough' };
+    }
+    const bx = spec.box, dl = spec.T * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1 + Math.max(Math.abs(bx[0]), Math.abs(bx[2]), Math.abs(bx[1]), Math.abs(bx[3]))) + 4e-6 * s1 * (ymax + 1);
+    if (!(dl < 1e30)) return { skip: false, why: 'dl' };
+    const g = [bx[0] - dl, bx[1] - dl, bx[2] + dl, bx[3] + dl], q = [Math.min(Math.max(0, g[0]), g[2]), Math.min(Math.max(0, g[1]), g[3])];
+    const ax = Math.max(g[0] * g[0], g[2] * g[2]), ay = Math.max(g[1] * g[1], g[3] * g[3]);
+    let miss;
+    if (spec.k !== 2) {
+      const A = Math.cosh(qhi), B = Math.sinh(qhi), aa = Math.cosh(qlo), bb = Math.sinh(qlo);
+      const Eo = q[0] * q[0] / (A * A) + (q[1] === 0 ? 0 : q[1] * q[1] / (B * B));
+      miss = Eo > 1.0001 || (bb > 0 && ax / (aa * aa) + ay / (bb * bb) < 0.9999);
+    } else miss = Math.hypot(q[0], q[1]) > Math.exp(qhi) * 1.00001 || Math.sqrt(ax + ay) < Math.exp(qlo) * 0.99999;
+    if (!miss) {
+      for (let m = m0; m <= m1 && m < m0 + 64; m++) {
+        const y = CX.add(y0, CX.scale(dy, m));
+        if (spec.pre[2] > 0.5 && !(X(C(spec.sec[0], spec.sec[1]), y) > 0 && X(y, C(spec.sec[2], spec.sec[3])) > 0)) continue;
+        const F = spec.k === 2 ? CX.exp(y) : spec.k === 3 ? CX.cos(y) : CX.sin(y);
+        if (!CX.isFin(F) || (F.re >= g[0] && F.re <= g[2] && F.im >= g[1] && F.im <= g[3])) return { skip: false, why: 'point' };
+      }
+    }
+    return { skip: true, cand };
+  }
+  // TEST-HOOK
