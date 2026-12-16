@@ -715,6 +715,7 @@ const VIEWS = {
   'warm_bar_cmd.js': steps({ pin: true }),
   'steps_key_fade_lens_cmd.js': steps(),
   'steps_key_fade_play_cmd.js': steps(),
+  'steps_key_fade_dots_cmd.js': steps(),
   'steps_tie_cross_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
 };
 
