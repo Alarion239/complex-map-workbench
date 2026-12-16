@@ -181,14 +181,14 @@
     // tool on a globe (Annulus, Sector, Polar grid: 'Draw in Plane')
     const sc = $('sphereChipL');
     if (sc) {
-      // (the Pick tool picks on the Landscape's sheets, 19-land-pick.js: it draws nothing there)
+      // (the Preimages tool (pick) picks on the Landscape's sheets, 19-land-pick.js: it draws nothing there)
       const drawing = tool !== 'select' && !(tool === 'pick' && landPickOn());
       const where = lLand() ? $t('the landscape') : $t('the Riemann sphere');
       const toolName = (TOOLS.find((t) => t[0] === tool) || [])[1] || '';
       const pickHint = tool === 'pick' && landPickOn() && !document.documentElement.classList.contains('ph');
       let msg = '';
       if (drawing && lLand()) msg = $t('Drawing is off on {where}; choose X → Y (1) to draw.', { where });
-      // (the Pick tool on the Landscape's sheets: its gestures, 19-land-pick.js, beside the readout's orbit hint; on a
+      // (the Preimages tool (pick) on the Landscape's sheets: its gestures, 19-land-pick.js, beside the readout's orbit hint; on a
       // phone the readout's hint says them, idleLeft, and no chip covers the plane's keys)
       else if (pickHint) msg = landPickPhrases(fingerNow() ? $t('Tap to pick · hold and slide to read') : $t('Click to pick · hold and slide to read'));
       else if (drawing && lGlobe() && GLOBE_OFF.has(tool)) msg = $t('{toolName} draws in Plane, not on the sphere.', { toolName });
@@ -834,9 +834,9 @@
     render3D.mask = info ? mask : null;   // (the last frame's Inside-regions mask: tests)
     // what pickLand needs to find the point of X under the pointer (the last frame's camera, block and heights)
     // (a carried frame of a plane at rest picks on the carried heights, svLandPickF; one between two planes has no probe.
-    // fibre: on a plane past its source plane, its sheets over a point, which the Pick tool picks on: pickLandSheet)
+    // fibre: on a plane past its source plane, its sheets over a point, which the Preimages tool (pick) picks on: pickLandSheet)
     render3D.pick = carry && carry.rest == null ? null : info && !figMode ? { cam: view, box, info, mask, w: pane.w, h: pane.h, F: carry ? svLandPickF(carry, src) : focusF(), fibre: carry && carry.s < carry.rest ? svLandFibreF(carry, src, carry.rest) : null } : render3D.pick;
-    // (the Pick tool's lit twins on the sheets, 19-land-pick.js)
+    // (the Preimages tool (pick)'s lit twins on the sheets, 19-land-pick.js)
     if (info && !artMode && !figMode && pane === paneL) drawLandPicks(pane);
     glStatusNote(pane);
   }

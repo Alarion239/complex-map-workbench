@@ -1,5 +1,5 @@
-  // ---------------- the floor picker: the Pick tool in the steps view ----------------
-  // On the plane shown, the floor (stage k = leftStage()), with the target's plane T = svT() past it, the Pick tool picks
+  // ---------------- the floor picker: the Preimages tool (pick) in the steps view ----------------
+  // On the plane shown, the floor (stage k = leftStage()), with the target's plane T = svT() past it, the Preimages tool (pick) picks
   // on the floor; F = rangeF(k, T).
   // - A press at z₀ lights its twins: every z with F(z) = F(z₀). They come from exactPre, all of them, where the steps
   //   have finitely many inverse branches; otherwise a search finds those in view.
@@ -20,7 +20,7 @@
   const PICK_SEARCH_MS = 120;          // the search's budget where the steps have no exact inverse
   const PICK_SEARCH_MAX = 40;          // the most twins the search lists
   let floorPick = null;                // the lit twins: {sig, k, T, z0, w, zs: [{z, mult}], more}
-  // whether the Pick tool picks here: the steps view's flat plane or the Stack (19-stack-pick.js), with the target's plane
+  // whether the Preimages tool (pick) picks here: the steps view's flat plane or the Stack (19-stack-pick.js), with the target's plane
   // past it, or the Landscape's sheets on a plane past their source plane (19-land-pick.js)
   const pickAvail = () => !!(((lFlat() || stackOn()) && svT() > leftStage()) || landPickOn());
   const pickSig = () => `${leftStage()}|${svT()}|${chainSig[nSteps()]}`;
@@ -67,7 +67,7 @@
     }
     return null;
   }
-  // a press with the Pick tool at z (x, y in the pane): Look down's square of the target resizes it (its radius the
+  // a press with the Preimages tool (pick) at z (x, y in the pane): Look down's square of the target resizes it (its radius the
   // distance from its centre to the pointer's point); else its ring, then a lit patch, then a line of Look down drags its
   // disc, and anywhere else the twins light and a drag draws a disc; true when the press is the picker's.
   // The ring and the lines are drawn in the target's own coordinates at the floor's places, so they drag the target with
@@ -139,7 +139,7 @@
     svSigStamp();
     shapesChanged(true);
   }
-  // Enter with the Pick tool on the focused plane: the twins of the selected point of the floor, or of the view's centre,
+  // Enter with the Preimages tool (pick) on the focused plane: the twins of the selected point of the floor, or of the view's centre,
   // then the disc about their image; true when it acted
   function pickKey() {
     if (tool !== 'pick' || !pickAvail()) return false;
@@ -155,7 +155,7 @@
     svSay($t('Disc added on {w}, about the image of the lit point', { w: svName(T) }));
     return true;
   }
-  // the lit twins while they are the chain's and the Pick tool's, else null
+  // the lit twins while they are the chain's and the Preimages tool (pick)'s, else null
   function floorPickNow() {
     if (floorPick && (floorPick.sig !== pickSig() || tool !== 'pick')) floorPick = null;
     return floorPick;
@@ -185,6 +185,6 @@
     }
     ctx.restore();
   }
-  // TEST-HOOK (dropped from the published page by build.py): the lit twins, and the Pick button's state
+  // TEST-HOOK (dropped from the published page by build.py): the lit twins, and the Preimages button's state
   window.__cmwPick = () => ({ avail: pickAvail(), shown: !!document.querySelector('.tool[data-tool="pick"]:not(.tool-na)'), tool, lit: floorPick ? { k: floorPick.k, T: floorPick.T, z0: [floorPick.z0.re, floorPick.z0.im], w: [floorPick.w.re, floorPick.w.im], zs: floorPick.zs.map((r) => [r.z.re, r.z.im, r.mult]), more: floorPick.more } : null, live: (SV.els && SV.els.live && SV.els.live.textContent) || '' });
   // TEST-HOOK

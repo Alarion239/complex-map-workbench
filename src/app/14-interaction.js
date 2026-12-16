@@ -431,7 +431,7 @@
     else if (leftStage() > 0 && Construct.isTool(tool) && !drag) c = 'not-allowed';
     else if (drag && (drag.mode === 'panL' || drag.mode === 'zp')) c = 'grabbing';
     else if (hoverCut || zpHover) c = 'pointer';
-    // (over Look down's square with the Pick tool: the resize cursor)
+    // (over Look down's square with the Preimages tool (pick): the resize cursor)
     else if (side === 'L' && !drag && tool === 'pick' && lookSquareCursor()) c = lookSquareCursor();
     else c = tool === 'select' ? 'default' : 'crosshair';
     pane.ocanvas.style.cursor = c;
@@ -448,14 +448,14 @@
     const panBtn = e.button === 1 || e.button === 2 || (e.shiftKey && e.altKey) || edgeTouch(pane, x, y);
     // the globe takes the shapes of the plane it shows; the landscape only turns
     if (lGlobe() && globeEdit('L')) { globeDown(pane, side, e, x, y); gestureProbeOff(); setCursor(pane, side); return; }
-    // (the Stack: the Pick tool picks a level's point (19-stack-pick.js); the right or middle button and Shift turn the
+    // (the Stack: the Preimages tool (pick) picks a level's point (19-stack-pick.js); the right or middle button and Shift turn the
     // camera, as any other tool's drag does: the Stack's camera has no pan)
     if (stackOn() && !panBtn && !e.shiftKey && stackPickDown(pane, x, y, ptrTouch)) { setCursor(pane, side); return; }
     if (!lFlat()) {
       const c = camOf();
       if (c && stackOn()) stackMarkOff();
       if (c) { c.vyaw = 0; c.vpitch = 0; drag = { mode: (panBtn || e.shiftKey) && !stackOn() ? 'pan3' : 'orbit', cam: c, side: 'L', x, y, lx: x, ly: y, lt: e.timeStamp, yaw: c.yaw, pitch: c.pitch, tx: c.tx, ty: c.ty }; }
-      // (the Landscape's sheets: a click or a held press of the Pick tool picks on them, 19-land-pick.js)
+      // (the Landscape's sheets: a click or a held press of the Preimages tool (pick) picks on them, 19-land-pick.js)
       if (drag && drag.mode === 'orbit') landPickArm(drag, pane, x, y, ptrTouch);
       setCursor(pane, side);
       return;
