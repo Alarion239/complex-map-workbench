@@ -27,7 +27,11 @@
 // are left out; w = 1 is taken from the mesh's own view)
 // info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
-// held (tries), the hash of the last frame before the coarse meshes landed (coarse.pre) and the linked read's time.
+// held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
+// coarse.sig), the linked read's time, and, so a stand-in that never shows can be told from one the sampler missed
+// (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the hold (atHold), and
+// each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the steps view's sphere
+// entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or compiling).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -47,16 +51,26 @@ const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending
 const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; })';
 
 // (each animation frame on the last plane: the coarse stand-in, the first frame at rest whose stand-in is the coarse
-// meshes alone, that differs from the last frame read before they landed (pre), so the pane has drawn them, and that
-// is the same as the frame before it; and the first whose stand-in is the finer ones alone; each with its paper
-// outside and inside TIP_R and the leaves its meshes filled; seen: the coarse frames read before one held. With no
-// frame read before they landed, no coarse frame holds and the rows fail)
+// meshes alone, whose signature (sig: 16 rows across the pane, about 1 % of its pixels, so reading it every frame
+// before they land leaves the page's background work its time) differs from the last frame's before they landed (pre),
+// so the pane has drawn them, and that is the same as the frame before it; and the first whose stand-in is the finer
+// ones alone; each with its paper outside and inside TIP_R and the leaves its meshes filled; seen: the coarse frames
+// read before one held. With no frame read before they landed, no coarse frame holds and the rows fail)
 const SAMPLE = `(() => {
   const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null };
+  Object.assign(B, { trace: [], st: null, ticks: 0 });
   const hash = ${HASH};
   const frame = () => {
     const c = document.getElementById('canvasL'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     return { c, px, h: hash(px) }; };
+  const sig = () => {
+    const c = document.getElementById('canvasL'), g = c.getContext('2d');
+    let h = 0;
+    for (let k = 0; k < 16; k++) {
+      const row = g.getImageData(0, Math.floor((k + 0.5) * c.height / 16), c.width, 1).data;
+      h = (h * 31 + hash(row)) >>> 0;
+    }
+    return h; };
   const PAPER = [252, 253, 253];
   const read = (es) => {
     const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
@@ -70,16 +84,29 @@ const SAMPLE = `(() => {
     }
     return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)],
       slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n) }; };
-  const tick = () => { const q = __cmwSteps();
-    const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
+  const tick = () => {
+    const q = __cmwSteps(), sp = __cmwSphere();
+    { const g = __cmwPaneStatus('L') || {};
+      const kind = (e) => (e.key.includes('|link+|') ? '+' : e.key.includes('|link|') ? '~' : '');
+      const st = [q.moving ? 1 : 0, q.carryPre,
+        sp.entries.filter((e) => /^__sv/.test(e.slot))
+          .map((e) => e.slot.split('|')[0] + kind(e) + ':' + e.why).join(','),
+        sp.jobs.map((j) => j.slot.split('|')[0] + ':' + j.why + ':' + j.slices).join(','),
+        GLR.pendingLinks, (g.pending ? 'p' : '') + (g.compiling ? 'c' : '')].join(' ');
+      if (st !== B.st) B.trace.push(+(performance.now() - B.t0).toFixed(0) + ' ' + st);
+      if (B.trace.length > 80) B.trace.splice(40, 1);
+      B.st = st; B.ticks++; }
+    const es = sp.entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
     const coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
-    if (!B.coarse && !coarse.length) B.pre = frame().h;
+    if (!B.coarse && !coarse.length) B.pre = sig();
     if (!q.moving && q.carryPre > 0) {
       if (!B.coarse && coarse.length >= 2 && !fine.length) {
         const f = frame();
         B.seen++;
-        if (B.pre !== null && f.h !== B.pre && f.h === B.last) {
-          B.coarse = read(coarse); B.px = f.px; B.W = f.c.width; B.H = f.c.height; B.coarse.pre = B.pre;
+        const fs = sig();
+        if (B.pre !== null && fs !== B.pre && f.h === B.last) {
+          B.coarse = Object.assign(read(coarse), { pre: B.pre, sig: fs });
+          B.px = f.px; B.W = f.c.width; B.H = f.c.height;
         }
         B.last = f.h;
       }
@@ -135,11 +162,14 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
+  const atHold = await ev('({ pend: GLR.pendingLinks, progs: GLR.chainProgs().length })');
   await ev('(GLR.holdLinks(true), 1)');
   await ev(SAMPLE);
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   await settled({ max: 200000, until: '!!window.__bare.fine || performance.now() - window.__bare.t0 > 180000', only: true });
-  const B = info[name] = await ev('({ coarse: window.__bare.coarse, fine: window.__bare.fine })');
+  const PICK = '(({ coarse, fine, seen, ticks, trace }) => ({ coarse, fine, seen, ticks, trace }))';
+  const B = info[name] = await ev(`${PICK}(window.__bare)`);
+  B.atHold = atHold;
   ok(`${name}: the coarse stand-in is drawn while the links are held, and none of it farther than ${TIP_R} px from the image of z = infinity is paper`, !!B.coarse && B.coarse.out === 0, B);
   ok(`${name}: the coarse ring's mesh draws no far leaves (the whole plane's alone does)`, !!B.coarse && B.coarse.slot.every((x, i) => x === '__svAll' || B.coarse.filled[i] === 0), B);
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
