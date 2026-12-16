@@ -1323,6 +1323,10 @@
       if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
       todo.push([s, r, spec]);
     }
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the passes that looked at every shape's lines against the spec, once the quiet moment came: __cmwLinesRun)
+    lineJob.passes = (lineJob.passes || 0) + 1;
+    // TEST-HOOK
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
     let t0 = performance.now();

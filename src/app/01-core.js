@@ -888,7 +888,9 @@
   // (the stage the shapes' rest lines are specified for (lineSpec, lineBendKey): leftStage, kept at the plane the thread last rested on
   // while it is between planes. A frame held or glided between planes is a glide's, drawn by glide polylines that are splits of the rest
   // lines of that plane: specified for the stage the pane rounds to, they would be refined again and their key would change under the
-  // glide's)
+  // glide's). A park two or more planes from the last rest keeps that plane's spec too, on purpose: the glide polylines exist only next to
+  // the rest plane, and a far frame's lines are the rest lines under whichever spec: no worse there than with leftStage's (the stray is
+  // equal at 1.4, 2.4 and 3.4 on the Cayley, Γ, sin and exp chains)
   let lineStageRest = -1;
   const lineStage = () => {
     const k = leftStage();

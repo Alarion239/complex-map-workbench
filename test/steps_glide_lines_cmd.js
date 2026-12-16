@@ -232,8 +232,12 @@ const HOLD_STEPS = 13, HOLD_STEP = 0.0025;
 const SIG = `(() => { const g = __cmwGlideLines();
   return { kept: g.kept.map((e) => e.pts + ':' + e.base + ':' + e.bytes).join(), made: g.made, drawn: g.drawn,
     lines: __cmwLines().filter((l) => !l.id.startsWith('__')).map((l) => l.lineKeyId + ':' + l.refKeyId).join() }; })()`;
-// the settle job run, and ended (its timer waits out the quiet moment after the held frame's input)
-const settleLines = async () => { await ev('__cmwLinesRun()'); await sleep(300); await settled({ max: 60000, until: '__cmwLines().every((l) => !l.running)' }); };
+// the settle job asked for, and a pass of it made (it looks at the shapes' lines once the quiet moment after the held frame's input has come, however
+// long a loaded page takes to give it), and no refinement running
+const settleLines = async () => {
+  const n = await ev('__cmwLinesRun()');
+  await settled({ max: 120000, until: `__cmwLinesRun(false) > ${n} && __cmwLines().every((l) => !l.running)` });
+};
 // x0 .. x0 + 12 steps held, the settle job run at each: what each frame read
 const sweep = async (x0) => {
   const rows = [];
@@ -270,6 +274,8 @@ const holds = async (label, at, from, draws, stray) => {
       rows.every((r) => r.lines === before.lines), { before: before.lines, changed: rows.map((r) => r.lines).filter((v) => v !== before.lines).length });
     ok(`${label}: held at u ${u}, the glide polylines kept were the same at every frame, none made again`,
       rows.every((r) => r.kept === before.kept && r.made === before.made), { before, last: rows[rows.length - 1] });
+    const ids = before.lines.split(',').map((p) => p.split(':').map(Number));
+    ok(`${label}: the rest lines' keys read (both ids non-zero, the line key's and the refinement's apart)`, ids.length > 0 && ids.every(([a, b]) => a !== 0 && b !== 0 && a !== b), before.lines);
     const drawable = /:[1-9]\d*(,|$)/.test(before.kept);
     ok(`${label}: the glide polylines ${draws ? 'have a buffer of their own' : 'add no split to the rest lines'}`, drawable === draws, before.kept);
     if (draws) ok(`${label}: held at u ${u}, every frame drew the glide polylines`, d.every((n) => n >= 1), d);
