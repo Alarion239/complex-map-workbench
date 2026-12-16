@@ -15,7 +15,8 @@
 // its send time): input→handler and input→moved. Run with the renderer the numbers are for (the "drawn by:" line says which).
 //   [CHROMIUM_WEBGL_RENDERER= VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json CMW_ANGLE=vulkan GALLIUM_OVERRIDE_CPU_CAPS=avx
 //    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface']
-//   node tools/probes/gl_trace.js [--dist DIR] [--runs 4] [--example 15] [--scope all|in] [--after 12000] [--press-delay MS] [--fences] [--from 7000] [--out FILE]
+//   node tools/probes/gl_trace.js [--dist DIR] [--runs 4] [--example 15] [--scope all|in] [--after 12000] [--press-delay MS] [--fences]
+//                                 [--from 7000] [--out FILE]
 // --after MS: how long after the rest event a run goes on (default 12000); --from MS: the page-clock time the per-draw log and the queue's
 // sampling start (default 7000); --out: the runs' logs, as JSON. The page is the bundle's test.html (its lines name the jobs).
 const fs = require('fs');
@@ -26,6 +27,7 @@ const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cd
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const { source } = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_inject.js'));
 const S = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_stats.js'));
+const { rendererSource } = require(path.join(ROOT, 'test', 'lib', 'gpu_probe.js'));
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
@@ -37,11 +39,17 @@ const START_MS = 240000;
 
 // the page's rest event: the steps view's fix-up landed, the gauge ready, nothing moving (the page's own clock), and the Play button's centre
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
-  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__glRest = performance.now(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
+  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__glRest = performance.now();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
 // the click's watcher: the input's time stamp and the handler's now, then the first frame that moved
 const ARM = `(() => { const w = window.__glPress = { origin: performance.timeOrigin, ts: null, t0: null, t1: null };
-  const tick = () => { if (__cmwSvX() > 0.001 && !__cmwSteps().gating) { w.t1 = performance.now(); return; } if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick); };
-  addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; requestAnimationFrame(tick); } }, { capture: true, once: true }); return 1; })()`;
+  const tick = () => {
+    if (__cmwSvX() > 0.001 && !__cmwSteps().gating) { w.t1 = performance.now(); return; }
+    if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick);
+  };
+  addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; requestAnimationFrame(tick); } },
+    { capture: true, once: true });
+  return 1; })()`;
 
 async function one(base, i) {
   const mesa = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-gl-trace-mesa-'));
@@ -51,7 +59,7 @@ async function one(base, i) {
   try {
     await B.nav(`${base}test.html?glprof&ns=gltrace${process.pid}_${i}`);
     await B.until('typeof __cmwSteps === "function" && typeof __cmwExample === "function" && !!window.GLR', 60000, 50);
-    r.drawn = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })()`);
+    r.drawn = (await B.ev(rendererSource)).renderer;
     await B.ev(`__cmwExample(${EXAMPLE})`);
     await B.ev(`(__cmwSteps({ scope: '${SCOPE}', surf: 'plane', go: 0, now: true }), 1)`);
     await B.ev(ARM);
@@ -70,7 +78,8 @@ async function one(base, i) {
     } else await sleep(AFTER);
     const t = await B.ev('window.__glt');
     const linkFences = await B.ev('window.__cmwLinkFences || null');
-    const links = await B.ev('GLR.profile().map((x) => [x.name + (x.inv ? " (inv)" : ""), x.vs + x.fs, Math.round(x.t0), x.ms == null ? null : Math.round(x.ms)])');
+    const links = await B.ev('GLR.profile().map((x) => [x.name + (x.inv ? " (inv)" : ""), x.vs + x.fs, Math.round(x.t0), ' +
+      '(x.ms == null ? null : Math.round(x.ms))])');
     // (times from the rest event)
     const dt = (x) => (x == null ? null : x - r.rest);
     r.gd = t.gd.map(([a, b, s, ok]) => [dt(a), dt(b), s, ok]);
@@ -92,7 +101,8 @@ async function one(base, i) {
       const r = await one(base, i);
       runs.push(r);
       if (i === 0) console.log(`[gl_trace] drawn by: ${r.drawn}`);
-      console.log(`[gl_trace] run ${i + 1}: rest at page ${r.rest} ms, ${r.gd.length} fences, ${r.keys.length} first-use states${r.press ? `, press: input→handler ${r.press.inputToHandler} ms, input→moved ${r.press.inputToMoved} ms (sent→input ${r.press.sentToInput})` : ''}`);
+      const q = r.press, p = q && `, press: input→handler ${q.inputToHandler} ms, input→moved ${q.inputToMoved} ms (sent→input ${q.sentToInput})`;
+      console.log(`[gl_trace] run ${i + 1}: rest at page ${r.rest} ms, ${r.gd.length} fences, ${r.keys.length} first-use states${p || ''}`);
     }
   } finally { server.close(); }
   const lines = fs.readFileSync(path.join(DIST, 'test.html'), 'utf8').split('\n');
@@ -100,7 +110,10 @@ async function one(base, i) {
   console.log('\n' + S.formatGaps(S.gapTable(runs, lines)));
   if (FENCES) {
     console.log('\nevery fence of run 1 (ms from rest; capped: settled at gpuDone\'s cap):');
-    for (const f of S.fences(runs[0].gd)) console.log(`  ${S.siteOf(f.stack, lines).padEnd(24)} submit ${f.sub} resolve ${f.done} len ${f.len} ${f.capped == null ? '' : f.capped ? 'capped' : 'signalled'}`);
+    for (const f of S.fences(runs[0].gd)) {
+      const how = f.capped == null ? '' : f.capped ? 'capped' : 'signalled';
+      console.log(`  ${S.siteOf(f.stack, lines).padEnd(24)} submit ${f.sub} resolve ${f.done} len ${f.len} ${how}`);
+    }
   }
   // (the link fences, where the page logs them: window.__cmwLinkFences = [[start, settle, program, size, done]], page clock)
   runs.forEach((r) => {
@@ -110,6 +123,12 @@ async function one(base, i) {
     for (const c of cov) console.log(`  ${c.from} .. ${c.to}  uncovered ${Math.round(c.uncovered)}  ${c.ok ? 'within 1 s' : 'OVER 1 s'}`);
   });
   const slow = runs[0].slow.filter((x) => x.ms >= 1000);
-  if (slow.length) { console.log('\ncalls of 1 s or more that waited on the GPU (run 1, ms from rest):'); for (const x of slow) console.log(`  ${x.t} ${x.api} ${x.ms} ms  ${x.stack}`); }
-  if (OUT) { fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true }); fs.writeFileSync(OUT, JSON.stringify({ dist: DIST, drawn: runs[0].drawn, runs }, null, 1)); }
+  if (slow.length) {
+    console.log('\ncalls of 1 s or more that waited on the GPU (run 1, ms from rest):');
+    for (const x of slow) console.log(`  ${x.t} ${x.api} ${x.ms} ms  ${x.stack}`);
+  }
+  if (OUT) {
+    fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
+    fs.writeFileSync(OUT, JSON.stringify({ dist: DIST, drawn: runs[0].drawn, runs }, null, 1));
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

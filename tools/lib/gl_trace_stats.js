@@ -35,11 +35,14 @@ function siteOf(stack, lines) {
   return '?';
 }
 
-// gd: [[submit, resolve|null, stack]] -> the fences in submit order
+// gd: [[submit, resolve|null, stack, signalled]] -> the fences in submit order
 // (capped: gpuDone settles with false when its cap ran out, or no fence could be made, with true once the GPU signalled: the 4th element;
-// true here = settled at the cap, the length being the cap and not the GPU's time; null = unknown, an older log or not resolved)
+// true here = settled at the cap, the length being the cap and not the GPU's time; null = unknown: a log without the settled value, or
+// not resolved)
 function fences(gd) {
-  return gd.map(([sub, done, stack, ok]) => ({ sub, done, len: done == null ? null : done - sub, stack, capped: done == null || ok == null ? null : !ok })).sort((a, b) => a.sub - b.sub);
+  return gd
+    .map(([sub, done, stack, ok]) => ({ sub, done, len: done == null ? null : done - sub, stack, capped: done == null || ok == null ? null : !ok }))
+    .sort((a, b) => a.sub - b.sub);
 }
 
 // the gaps between consecutive fences in submit order: the next one's submit minus this one's resolve (negative: it was submitted before
@@ -71,7 +74,8 @@ const BEFORE_MS = 600;
 // depth/stencil, and the fragment shader's hash; not the program's id or the context's (the order of first use in that run)
 const stateId = (key, fsh) => key.split('|').slice(2).map((x) => (/^fb\d+$/.test(x) ? 'fb' : x)).join('|') + '#' + fsh;
 // runs: [{ gd, keys }] (a run's logs, times in one clock) -> one row per job (a site) in the submit order of its first appearance:
-// { job, n, min, median, p95, max (its fences' lengths over the runs), capped (how many settled at the cap) of known (with a verdict), pipelines (the distinct first-use states, in first-seen order) }
+// { job, n, min, median, p95, max (its fences' lengths over the runs), capped (how many settled at the cap) of known (with a verdict),
+// pipelines (the distinct first-use states, in first-seen order) }
 function byJob(runs, lines) {
   const rows = new Map();
   for (const r of runs) {
@@ -86,7 +90,10 @@ function byJob(runs, lines) {
   }
   return [...rows.values()].map((r) => {
     const l = r.lens.filter((x) => x != null);
-    return { job: r.job, n: r.lens.length, min: l.length ? Math.min(...l) : null, median: percentile(l, 0.5), p95: percentile(l, 0.95), max: l.length ? Math.max(...l) : null, capped: r.capped, known: r.known, pipelines: r.pipelines };
+    return {
+      job: r.job, n: r.lens.length, min: l.length ? Math.min(...l) : null, median: percentile(l, 0.5), p95: percentile(l, 0.95),
+      max: l.length ? Math.max(...l) : null, capped: r.capped, known: r.known, pipelines: r.pipelines,
+    };
   });
 }
 
@@ -102,7 +109,10 @@ function gapTable(runs, lines) {
       if (g.gap == null) row.unknown++; else { row.vals.push(g.gap); if (g.overlap) row.overlaps++; }
     }
   }
-  return [...rows.values()].map((r) => ({ from: r.from, to: r.to, n: r.vals.length, median: percentile(r.vals, 0.5), p95: percentile(r.vals, 0.95), min: r.vals.length ? Math.min(...r.vals) : null, overlaps: r.overlaps, unknown: r.unknown, afterCapped: r.afterCapped }));
+  return [...rows.values()].map((r) => ({
+    from: r.from, to: r.to, n: r.vals.length, median: percentile(r.vals, 0.5), p95: percentile(r.vals, 0.95),
+    min: r.vals.length ? Math.min(...r.vals) : null, overlaps: r.overlaps, unknown: r.unknown, afterCapped: r.afterCapped,
+  }));
 }
 
 // the link fences (the programs linking while the idle queue waits): the windows between two jobs, from a fence's resolve to the next one's submit
@@ -125,17 +135,27 @@ const ms = (x) => (x == null ? '-' : String(Math.round(x)));
 function formatJobs(table) {
   const lines = ['job (site)                         n   fence ms: min  median  p95   max   capped  pipelines'];
   for (const r of table) {
-    lines.push(`${r.job.padEnd(34)} ${String(r.n).padStart(2)}   ${ms(r.min).padStart(6)} ${ms(r.median).padStart(7)} ${ms(r.p95).padStart(5)} ${ms(r.max).padStart(6)}   ${(r.capped + '/' + r.known).padStart(6)}  ${r.pipelines.length}`);
+    const cols = [ms(r.min).padStart(6), ms(r.median).padStart(7), ms(r.p95).padStart(5), ms(r.max).padStart(6)].join(' ');
+    lines.push(`${r.job.padEnd(34)} ${String(r.n).padStart(2)}   ${cols}   ${(r.capped + '/' + r.known).padStart(6)}  ${r.pipelines.length}`);
     for (const u of r.pipelines) lines.push(`    ${u.key.replace(/^c\d+\|/, '')}  fs ${u.fsh} (${u.fsl} chars)`);
   }
   return lines.join('\n');
 }
 function formatGaps(table) {
-  const lines = ['gap = the next job\'s submit minus the previous fence\'s resolve (ms); negative = overlap, the next was submitted before the previous resolved',
+  const lines = ['gap = the next job\'s submit minus the previous fence\'s resolve (ms); negative = overlap,'
+    + ' the next was submitted before the previous resolved',
     'from > to                                     n   median   p95    min   overlaps  unknown  after capped'];
-  for (const r of table) lines.push(`${(r.from + ' > ' + r.to).padEnd(44)} ${String(r.n).padStart(2)} ${ms(r.median).padStart(8)} ${ms(r.p95).padStart(6)} ${ms(r.min).padStart(6)} ${String(r.overlaps).padStart(8)} ${String(r.unknown).padStart(8)} ${String(r.afterCapped).padStart(13)}`);
-  lines.push('(a fence\'s resolve time is when the page saw gpuDone settle, a poll, not when the GPU finished: a gap is an upper bound on the idle time between two jobs, an overlap is real; a fence capped by gpuDone\'s maxMs settled at the cap, not at the GPU\'s finish)');
+  for (const r of table) {
+    const cols = [ms(r.median).padStart(8), ms(r.p95).padStart(6), ms(r.min).padStart(6), String(r.overlaps).padStart(8),
+      String(r.unknown).padStart(8), String(r.afterCapped).padStart(13)];
+    lines.push(`${(r.from + ' > ' + r.to).padEnd(44)} ${String(r.n).padStart(2)} ${cols.join(' ')}`);
+  }
+  lines.push('(a fence\'s resolve time is when the page saw gpuDone settle, a poll, not when the GPU finished: a gap is an upper bound on the idle time'
+    + ' between two jobs, an overlap is real; a fence capped by gpuDone\'s maxMs settled at the cap, not at the GPU\'s finish)');
   return lines.join('\n');
 }
 
-module.exports = { percentile, callerLines, enclosingFunction, siteOf, fences, gaps, firstUses, byJob, gapTable, gapWindows, uncovered, coverage, formatJobs, formatGaps, BEFORE_MS };
+module.exports = {
+  percentile, callerLines, enclosingFunction, siteOf, fences, gaps, firstUses, byJob, gapTable, gapWindows, uncovered, coverage,
+  formatJobs, formatGaps, BEFORE_MS,
+};

@@ -8,9 +8,13 @@
 //   keys   [[t, key, fs hash, stack, fs length]]  the first use of each draw state; key = 'ctx|program|colorMask|blend|target|draw fn'
 //          (+ '|depth' / '|stencil' where that test is on); the program's id is the order its first draw came in
 //   draws  [[t, stack, key]]  every draw from `from` ms on (the state at the draw, the stack of the call)
-//   jobs   [[t, 'b/u...']]  the idle queue (__cmwSteps().invJobs) every `jobsEvery` ms from `from` on: b, /u, M mask, L land, P plain, p plot, y layer, h half, s scope
+//   jobs   [[t, 'b/u...']]  the idle queue (__cmwSteps().invJobs) every `jobsEvery` ms from `from` on: b, /u, then M mask, L land, P plain,
+//          p plot, y layer, h half, s scope
 //   slow   [{ t, ms, api, stack }]  the calls of 100 ms or more that wait on the GPU (drawImage, getProgramParameter, readPixels ...)
 //   links  [[t, fs length, fs hash]]  every program link
+// The shader bookkeeping (a program's fragment source at its link) has the shape of test/regress/perf/inject.js's shadersOf/srcOf, apart on
+// purpose: that script is injected into the perf suite's runs for the inverse flag and the program's readiness, this one for the fragment
+// shader's hash and length, and a shared helper would be a small in-page snippet both build from.
 // A stack is "name:line:col" or ":line:col" frames joined by "<". It perturbs the page a little (a stack per draw from `from` on, a
 // __cmwSteps() read every jobsEvery ms): times are not those of an unwrapped page.
 function install(opts) {
@@ -58,8 +62,9 @@ function install(opts) {
   wrap('useProgram', (p) => { cur = p; });
   wrap('colorMask', (r, g, b, a) => { mask = (r ? '1' : '0') + (g ? '1' : '0') + (b ? '1' : '0') + (a ? '1' : '0'); });
   const enable = P.enable, disable = P.disable;
-  P.enable = function (c) { if (c === this.BLEND) blend = true; else if (c === this.DEPTH_TEST) depth = true; else if (c === this.STENCIL_TEST) stencil = true; return enable.call(this, c); };
-  P.disable = function (c) { if (c === this.BLEND) blend = false; else if (c === this.DEPTH_TEST) depth = false; else if (c === this.STENCIL_TEST) stencil = false; return disable.call(this, c); };
+  const toggle = (c, gl, on) => { if (c === gl.BLEND) blend = on; else if (c === gl.DEPTH_TEST) depth = on; else if (c === gl.STENCIL_TEST) stencil = on; };
+  P.enable = function (c) { toggle(c, this, true); return enable.call(this, c); };
+  P.disable = function (c) { toggle(c, this, false); return disable.call(this, c); };
   const bind = P.bindFramebuffer;
   P.bindFramebuffer = function (t, f) { fbo = f ? (f.__id || (f.__id = 'fb' + (++nFbo))) : 'def'; return bind.call(this, t, f); };
   for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
@@ -96,7 +101,9 @@ function install(opts) {
     try {
       if (performance.now() < FROM || !window.__cmwSteps) return;
       const q = __cmwSteps();
-      T.jobs.push([now(), q.invJobs.map((j) => `${j.b}${j.u != null ? '/' + j.u : ''}${j.mask ? 'M' : ''}${j.land ? 'L' : ''}${j.plain ? 'P' : ''}${j.plot ? 'p' : ''}${j.layer ? 'y' : ''}${j.half ? 'h' : ''}${j.scope ? 's' : ''}`).join(' ')]);
+      const flags = (j) => [['mask', 'M'], ['land', 'L'], ['plain', 'P'], ['plot', 'p'], ['layer', 'y'], ['half', 'h'], ['scope', 's']]
+        .map(([k, c]) => (j[k] ? c : '')).join('');
+      T.jobs.push([now(), q.invJobs.map((j) => `${j.b}${j.u != null ? '/' + j.u : ''}${flags(j)}`).join(' ')]);
     } catch (e) { /* (before the steps view's state exists) */ }
   }, EVERY);
 }

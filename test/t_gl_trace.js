@@ -11,6 +11,7 @@ const eq = (name, got, want) => { rows++; if (JSON.stringify(got) !== JSON.strin
 eq('p50 of 8 values is the 4th', S.percentile([8, 1, 7, 2, 6, 3, 5, 4], 0.5), 4);
 eq('p95 of 8 values is the 8th', S.percentile([8, 1, 7, 2, 6, 3, 5, 4], 0.95), 8);
 eq('p95 of 20 values is the 19th', S.percentile(Array.from({ length: 20 }, (_, i) => i + 1), 0.95), 19);
+eq('the rank is rounded UP: p51 of 1..10 is the 6th (round would give the 5th)', S.percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.51), 6);
 eq('one value is every percentile', S.percentile([5], 0.95), 5);
 eq('no values: null', S.percentile([], 0.5), null);
 eq('null entries (a fence not resolved) are left out', S.percentile([3, null, 1, null, 2], 0.5), 2);
@@ -42,7 +43,15 @@ eq('a gap of exactly 0 is no overlap', S.gaps(S.fences([[0, 5, 'a'], [5, 9, 'b']
 const keys = [[-23060, 'c1|p6|1111|-|fb2|Arrays', '70ce8ab9', 'x', 67069], [-23040, 'c1|p9|0000|-|def|ArraysInstanced', 'e9598f06', 'x', 73393], [-20870, 'c1|p5|1111|B|def|Arrays', 'eb75d73d', 'x', 76786], [-12000, 'c1|p7|1111|-|def|Arrays', '1', 'x', 5]];
 const F = S.fences([[-23000, -20000, 'a'], [-20863, -4300, 'b']]);
 eq('each state to the fence submitted just after it', S.firstUses(F, keys, 600).map((u) => u.map((k) => k.key)), [['c1|p6|1111|-|fb2|Arrays', 'c1|p9|0000|-|def|ArraysInstanced'], ['c1|p5|1111|B|def|Arrays']]);
-eq('a state more than BEFORE ms before the next submit belongs to none (−12000 is after both fences: none)', S.firstUses(F, keys, 600).flat().length, 3);
+eq('a state after the last fence belongs to none (−12000 is after both fences)', S.firstUses(F, keys, 600).flat().length, 3);
+{
+  // (one fence at 10000 ms; BEFORE = 600: a state 600 ms ahead of it is its draw, 601 ms ahead is not; SLACK = 30: a state 30 ms after the submit still is)
+  const F1 = S.fences([[10000, 12000, 'a']]), K = (t) => [[t, 'c1|p1|1111|-|def|Arrays', 'h', 'x', 1]];
+  eq('a state exactly BEFORE ms ahead of the fence is its own', S.firstUses(F1, K(9400), 600)[0].length, 1);
+  eq('a state one ms further ahead belongs to no fence', S.firstUses(F1, K(9399), 600)[0].length, 0);
+  eq('a state SLACK ms after the submit is its own (the call is logged before the draw state is)', S.firstUses(F1, K(10030), 600)[0].length, 1);
+  eq('a state one ms past SLACK belongs to no fence', S.firstUses(F1, K(10031), 600)[0].length, 0);
+}
 eq('a state keeps its program hash and source length', S.firstUses(F, keys, 600)[1][0], { t: -20870, key: 'c1|p5|1111|B|def|Arrays', fsh: 'eb75d73d', fsl: 76786 });
 
 // the table per job over runs
@@ -63,6 +72,10 @@ eq('a state seen in several runs counts once', T[0].pipelines.length, 1);
 // the gaps over runs: per job pair
 const G = S.gapTable([run(0, 16000), run(10, 3000)], lines);
 eq('gap rows per consecutive pair: carry → plots (gap = plots submit − carry resolve)', G.map((g) => [g.from, g.to, g.n, g.median, g.overlaps]), [['svWarmCarry@2', 'svWarmPlots@5', 2, -1800 + 0, 2]]);
+{
+  const U = S.gapTable([{ gd: [[0, null, 'http://h/t.html:2:1'], [100, 200, 'http://h/t.html:5:1']] }], lines);
+  eq('a pair whose first fence never resolved: no gap value, counted as unknown', U.map((g) => [g.n, g.unknown, g.median, g.p95, g.min, g.overlaps]), [[0, 1, null, null, null, 0]]);
+}
 // the text of the table names the caveat
 eq('the printed gap table says what a resolve time is', /resolve time is when the page saw gpuDone settle/.test(S.formatGaps(G)), true);
 eq('the printed job table has a row per job', S.formatJobs(T).split('\n').filter((l) => /svWarm(Carry|Plots)@/.test(l)).length, 2);
@@ -83,7 +96,10 @@ eq('the printed job table has a row per job', S.formatJobs(T).split('\n').filter
 {
   const W = S.gapWindows(S.fences([[0, 3000, 'a'], [3400, 5000, 'b'], [6000, 7000, 'c']]));
   eq('the windows are the positive gaps, from a resolve to the next submit', W, [[3000, 3400], [5000, 6000]]);
-  eq('a window with a link fence across it is covered', S.uncovered([3000, 3400], [[2900, 3500]]), 0);
+  eq('an overlap is no window: only the positive gap is kept', S.gapWindows(S.fences([[0, 5000, 'a'], [3000, 8000, 'b'], [9000, 9500, 'c']])), [[8000, 9000]]);
+eq('a window with nothing covering it, exactly at the tolerance, is within it', S.coverage([[0, 1000]], [], 1000)[0], { from: 0, to: 1000, uncovered: 1000, ok: true });
+eq('one ms over the tolerance is not', S.coverage([[0, 1001]], [], 1000)[0].ok, false);
+eq('a window with a link fence across it is covered', S.uncovered([3000, 3400], [[2900, 3500]]), 0);
   eq('two link fences that overlap are one: the union', S.uncovered([5000, 6000], [[4900, 5300], [5200, 5700]]), 300);
   eq('a link fence outside the window covers none of it', S.uncovered([5000, 6000], [[100, 200]]), 1000);
   eq('adjacent link fences cover a window together', S.uncovered([5000, 6000], [[5000, 5500], [5500, 6000]]), 0);
