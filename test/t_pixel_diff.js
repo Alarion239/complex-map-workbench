@@ -1,7 +1,8 @@
 // test/lib/pixel_diff.js, the pixel compare the frame suites share: range and pixelDiff on frames built here, their
 // options (tol, step, edge, win, keep, away), the page script SCRIPT defining the same functions, and, on random frames,
 // the same numbers as the loops the suites computed them with before (held_frames.js's compare and sameAway,
-// steps_glide_inverse's whole-frame and away-from-the-lines statistics, steps_sphere_look's mean). Run: node test/t_pixel_diff.js
+// steps_glide_inverse's whole-frame and away-from-the-lines statistics, steps_sphere_look's mean); and held_frames.js's
+// compare itself (its apart, apartShare and tol), its page code run on frames kept in a stand-in page. Run: node test/t_pixel_diff.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -117,5 +118,36 @@ const W = 20, H = 10;
   }
 }
 
-console.log(`t_pixel_diff: ${pass}/${pass + fail} passed`);
-process.exit(fail ? 1 : 0);
+// ---- held_frames' compare: its page code run on frames kept in a stand-in page (window as the global, as in a page) ----
+{
+  const page = {}; page.window = page; page.__heldPx = {};
+  page.document = { getElementById: () => ({ width: W, height: H }) };
+  vm.createContext(page);
+  // (held_frames.js reads pixel_diff.js from DIR/../lib at its load, and ev (here the stand-in page's), settled, ... only
+  // when called)
+  const HF = ((DIR, ev) => eval(fs.readFileSync(path.join(__dirname, 'lib', 'held_frames.js'), 'utf8')))(path.join(__dirname, 'cdp_kit'), async (code) => vm.runInContext(code, page));
+  const A = frame(W, H, [100, 100, 100, 255]), B = A.slice();
+  // (12 pixels one level apart, in green; 3 more 40 apart, in blue, one of them under the skip rectangle)
+  for (let k = 0; k < 12; k++) set(B, W, k, 2, [100, 101, 100, 255]);
+  for (const [x, y] of [[3, 7], [9, 7], [15, 8]]) set(B, W, x, y, [100, 100, 140, 255]);
+  page.__heldPx.a = A; page.__heldPx.b = B;
+  const run = async () => {
+    const n = W * H, near = (v, w) => Math.abs(v - w) < 1e-9;
+    const d = await HF.compare('a', 'b');
+    ok('compare: the pixels apart at all (apart), their share (apartShare) and the whole (px)', d.apart === 15 && near(d.apartShare, +(15 / n).toFixed(4)) && d.px === n, d);
+    ok('compare: frac counts the pixels more than DIFF_TOL (32) apart alone, as before', near(d.frac, +(3 / n).toFixed(4)) && d.max === 40, d);
+    const one = await HF.compare('a', 'b', { x: [0, 1], y: [0.2, 0.3] });
+    ok('compare: one level apart on a known count gives apart that count and frac 0', one.apart === 12 && one.frac === 0 && one.px === W, one);
+    const t0 = await HF.compare('a', 'b', null, null, { tol: 0 });
+    ok('compare, tol 0: frac is apart / px', t0.frac === t0.apartShare && near(t0.frac, +(15 / n).toFixed(4)), t0);
+    ok('compare, tol 40: none over it', (await HF.compare('a', 'b', null, null, { tol: 40 })).frac === 0);
+    const sk = await HF.compare('a', 'b', null, [[15, 8, 16, 9]]);
+    ok('compare, skip: a skipped pixel is out of apart and of px', sk.apart === 14 && sk.px === n - 1, sk);
+    ok('compare: null when a frame is missing', (await HF.compare('a', 'nope')) === null);
+  };
+  run().then(() => {
+    console.log(`t_pixel_diff: ${pass}/${pass + fail} passed`);
+    process.exit(fail ? 1 : 0);
+  }, (e) => { console.log('FAIL compare threw ' + e.stack); process.exit(1); });
+}
+
