@@ -483,7 +483,7 @@
     const flags = new Float32Array(nt);
     const extra = [];
     let budget = 200000, tolBudget = SV_FIX_BUDGET;
-    const maxDepth = 5;
+    const maxDepth = window.__zzDepth || 5;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
     // midpoint test at depth 5 (view-independent: the mesh and the map only)
     let trouble = false;

@@ -1508,7 +1508,7 @@
         if (so === 'whole') { GLR.drawPreMapped(smd.old.res, smLook(s, pane, alpha, map)); continue; }
         if (so) { smOld = so.sc; smOut = so.around; }
       }
-      const pf = pairFor(s, r, role), pm = pf.p, fx = pf.fx;
+      const pf = opt.svFix && window.__zzMaskFix ? { p: r, fx: carryFix(s, map) } : pairFor(s, r, role), pm = pf.p, fx = pf.fx;
       if (!pm.meshRes) { if (smOld) GLR.drawPreMapped(smd.old.res, Object.assign(smLook(s, pane, alpha, map), { scissor: smOld })); continue; }
       // feather only the sides where a stretched mesh is truncated far away, never a real boundary
       let fade = null;

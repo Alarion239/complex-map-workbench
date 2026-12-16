@@ -1168,6 +1168,40 @@ float wabs(vec2 w) {
     res.skips.push(sk);
     return sk;
   }
+  // SCRATCH #3677: an async readback of mesh res's L-template cache entry (tmpEntry) through a PIXEL_PACK buffer and a
+  // fence; zzFlagTake answers it once the fence has signalled (never waits), or null
+  const zzRb = new Map();
+  function zzFlagStart(res, L) {
+    const e = res.tmp && res.tmp.get('m' + L);
+    if (!e || !e.tex) return false;
+    let r = zzRb.get(res);
+    if (r && r.fence) return false;
+    if (!r) { r = { pbo: gl.createBuffer(), fb: gl.createFramebuffer(), bytes: 0 }; zzRb.set(res, r); }
+    const bytes = e.W * e.H * 16;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.pbo);
+    if (r.bytes !== bytes) { gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ); r.bytes = bytes; }
+    const prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, r.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
+    gl.readPixels(0, 0, e.W, e.H, gl.RGBA, gl.FLOAT, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, prev);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    r.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    r.meta = { W: e.W, H: e.H, P: e.P, n: res.n, t: performance.now() };
+    return true;
+  }
+  function zzFlagTake(res) {
+    const r = zzRb.get(res);
+    if (!r || !r.fence) return null;
+    if (gl.getSyncParameter(r.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return null;
+    gl.deleteSync(r.fence); r.fence = null;
+    const f = new Float32Array(r.meta.W * r.meta.H * 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.pbo);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, f);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    return { f, meta: r.meta, age: performance.now() - r.meta.t };
+  }
   function setSkip(skip, flags) {
     gl.bindBuffer(gl.ARRAY_BUFFER, skip.buf);
     gl.bufferData(gl.ARRAY_BUFFER, flags, gl.DYNAMIC_DRAW); skip.flags = flags; skip.ver++;

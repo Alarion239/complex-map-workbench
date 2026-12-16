@@ -1615,6 +1615,62 @@
     const a = (map.hi || 0) - 1;
     return a > 0 && a + 1 <= T && !derivIn(a, T) ? a : 0;
   }
+  // SCRATCH #3677: a bounded region's carried mesh in motion, its cells flagged from the L 2 cache of a frame before
+  // (GLR.zzFlagTake / zzFlagStart, an async readback) drawn again at L window.__zzL2, the rest at L 2
+  const svZz = new Map();
+  function svZzFlags(got, pane, r, z) {
+    const { f, meta } = got, n = Math.min(meta.n, r.mesh.tri.length / 3), P = meta.P;
+    if (P !== 10) return null;
+    const v = pane.view, k = v.s * pane.dpr, tol = window.__zzTol || 0.25, lim = 0.35 * Math.max(pane.w, pane.h) * pane.dpr, kpx = 4;
+    const hw = 0.5 * pane.w / v.s, hh = 0.5 * pane.h / v.s;
+    const flags = new Float32Array(meta.n);
+    const SUB = [[0, 3, 1, 6], [3, 4, 1, 7], [1, 4, 2, 8], [3, 5, 4, 9]], MID = [[1, 0, 2], [3, 0, 5], [4, 2, 5]];
+    let kf = 0;
+    for (let c = 0; c < n; c++) {
+      const b = c * P * 4, X = (j) => f[b + 4 * j], Y = (j) => f[b + 4 * j + 1];
+      let bad = false, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const j of [0, 2, 5]) { const x = X(j), y = Y(j); if (!Number.isFinite(x) || !Number.isFinite(y)) bad = true; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (!bad && (x1 < v.cx - hw || x0 > v.cx + hw || y1 < v.cy - hh || y0 > v.cy + hh)) continue;
+      if (!bad) for (const [m, a, c2] of MID) { if (Math.hypot(X(m) - (X(a) + X(c2)) / 2, Y(m) - (Y(a) + Y(c2)) / 2) * k > tol) { bad = true; break; } }
+      if (!bad) for (const [a, bb, c2, ce] of SUB) {
+        const e = Math.max(Math.hypot(X(a) - X(bb), Y(a) - Y(bb)), Math.hypot(X(bb) - X(c2), Y(bb) - Y(c2)), Math.hypot(X(c2) - X(a), Y(c2) - Y(a)));
+        const d = Math.hypot(X(ce) - (X(a) + X(bb) + X(c2)) / 3, Y(ce) - (Y(a) + Y(bb) + Y(c2)) / 3);
+        if ((d > 0.2 * e && e * k >= kpx) || e * k > lim) { bad = true; break; }
+      }
+      if (bad) { flags[c] = 1; kf++; }
+    }
+    return { flags, kf };
+  }
+  function svZzDraw(r, pane, draws, pb, stand, mk) {
+    if (!window.__zzL2 || !r.mesh || r.mesh.stretched || !GLR.zzFlagTake) return false;
+    let z = svZz.get(r.meshRes);
+    if (!z) { z = { skip: GLR.createSkip(r.meshRes), extra: null, k: 0, takes: 0, ms: 0, age: 0, frames: 0 }; svZz.set(r.meshRes, z); }
+    const got = GLR.zzFlagTake(r.meshRes);
+    if (got) {
+      const t0 = performance.now(), fl = svZzFlags(got, pane, r, z);
+      if (fl) {
+        const changed = fl.kf !== z.k || !z.skip.flags || fl.flags.some((x, i) => x !== z.skip.flags[i]);
+        GLR.setSkip(z.skip, fl.flags);
+        if (z.extra) { GLR.destroy(z.extra); z.extra = null; }
+        if (fl.kf) {
+          const src = r.mesh.src, tri = r.mesh.tri, ex = new Float32Array(fl.kf * 6);
+          let o = 0;
+          for (let c = 0; c < fl.flags.length; c++) if (fl.flags[c]) for (let q = 0; q < 3; q++) { const vi = tri[3 * c + q]; ex[o++] = src[2 * vi]; ex[o++] = src[2 * vi + 1]; }
+          z.extra = GLR.createMesh(ex);
+        }
+        z.k = fl.kf; z.takes++; z.age = got.age;
+        if (changed || z.readKey !== z.takeKey) requestRender('L');
+        z.takeKey = z.readKey;
+      }
+      z.ms = performance.now() - t0;
+    }
+    if (GLR.zzFlagStart(r.meshRes, SV_CARRY_L)) { if (z.readKey !== mk) { z.readKey = mk; setTimeout(() => requestRender('L'), 0); } }
+    z.frames++;
+    draws.push(Object.assign({ res: r.meshRes, L: SV_CARRY_L, skip: z.k ? z.skip : null, stand }, pb));
+    if (z.extra) draws.push(Object.assign({ res: z.extra, L: window.__zzL2, skip: null, stand }, pb));
+    return true;
+  }
+  /** @type {any} */ (window).__zzL2Stats = () => [...svZz.values()].map((z) => ({ k: z.k, takes: z.takes, ms: +z.ms.toFixed(2), age: +z.age.toFixed(1), frames: z.frames, n: z.skip.flags.length }));
   function svCarryRegions(pane, map0, T, b, frame, F) {
     const list = svCarryShapes();
     if (!list || !list.length || !GLR.drawRegion) return false;
@@ -1642,6 +1698,7 @@
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
       const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
+      if (!F && !src && x !== SV_ALL && !x.pre && x !== ring && svZzDraw(r, pane, draws, Object.assign({ own }, {}), stand, `${map.mode}|${map.hi}|${map.t}|${pane.view.cx}|${pane.view.cy}|${pane.view.s}`)) continue;
       fixed.push(x);
       const fx = F && !src && SV.fix ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
@@ -2284,7 +2341,7 @@
   //   the pane's size, destination-in). True
   function svMask(pane, map, k, o) {
     // (sm: the regions' SphereMesh in the steps view's slot, SPEC 8, where the tiling would draw them from one)
-    const opt = k == null ? { noGrid: true, fills: true, cache: false, sm: 'SV' }
+    const opt = k == null ? { noGrid: true, fills: true, cache: false, sm: 'SV', svFix: true }
       : { noGrid: true, fills: true, domain: k === 0, plane: k, sm: 'SV' };
     if (o.cc) {
       svMaskCv = svCanvas(svMaskCv, pane);
