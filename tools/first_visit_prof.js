@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -38,8 +38,12 @@ const PAIRED = +opt('paired', '0') || 0;
 // profile: the paired differences of "Play ready" (A minus B), their median and how many pairs B wins (the gate of a change to the first visit's
 // programs: a median of at least 500 ms and 9 of 12 pairs); B's carried draws by program variant (GLR.leanStats) are printed per pair
 const VS = opt('vs', '');
+// --scope all|in: the steps view's scope asked for at the page's first hook (Everywhere or Inside regions) instead of the page's own, for a first visit under it
 // --mark gauge|responsive: the mark the paired differences are taken of (default gauge, the page's first reading of the full gauge; responsive: tools/fv_marks.js)
 const MARK = opt('mark', 'gauge');
+// (the scope the page's first hook is asked for: null leaves the page's own)
+const SCOPE = opt('scope', null);
+if (SCOPE && !['all', 'in'].includes(SCOPE)) throw new Error('--scope: all or in');
 if (!['gauge', 'responsive'].includes(MARK)) throw new Error('--mark: gauge or responsive');
 // --need-renderer TEXT (with --vs): a pass whose renderer string does not hold TEXT ("Vulkan 1.4.318") ends the run, so no pair is timed on another driver; a pair in which a pass
 // timed out is run again in its own slot (once)
@@ -106,6 +110,7 @@ async function pass(base, profile, label) {
     await prof(true);
     await B.nav(`${base}test.html?glprof&view=steps&ns=fv${Date.now()}`);
     await B.until('typeof __cmwSteps === "function" && !!window.GLR', START_MS, 50);
+    if (SCOPE) await B.ev(`(__cmwSteps({ scope: ${JSON.stringify(SCOPE)} }), 1)`);
     r.renderer = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })()`);
     r.parallelCompile = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); return !!(g && g.getExtension('KHR_parallel_shader_compile')); })()`);
     const t0 = Date.now();
@@ -116,7 +121,7 @@ async function pass(base, profile, label) {
       await sleep(100);
     }
     // (the loop above reads the gauge itself, which the in-page poll, every 50 ms, may not have marked yet: a pass that ends there has no mark)
-    if (!r.startTimedOut) await B.until('!!__fv.marks.gauge', 3000, 20);
+    if (!r.startTimedOut) await B.until('!!__fv.marks.gauge', 3000, 20).catch(() => { r.gaugeUnmarked = true; });   // (a dead poll leaves the pass without the mark, as a pass that never reached a full gauge: its pair is run again)
     r.start = {
       dcl: await B.ev("Math.round((performance.getEntriesByType('navigation')[0] || {}).domContentLoadedEventEnd || 0)"),
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
