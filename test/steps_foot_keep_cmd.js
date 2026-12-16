@@ -5,7 +5,8 @@
 // - the focused control does not lose the focus (no focusout), and each radio group has one Tab stop;
 // - with the ⋯ pop-up open it is the same pop-up, the only one, its button pressed; Escape then closes it and unpresses the button.
 // The strip a change leaves is the strip a fresh page in that state builds (the page loaded again, its saved state the same):
-// the Phase styles Grid and Tiles, the Landscape with its colouring and with Plaster, and back on the desk from a phone's width.
+// the Phase styles Grid and Tiles, the Landscape with its colouring and with Plaster, and back on the desk from a phone's width;
+// on the fresh page each radio group of the strip and its open ⋯ pop-up is one Tab stop, a group with no choice made too.
 // A kept control acts as a fresh one: the same presses on a strip kept through changes and on a fresh one give the same state.
 // The page is focused (focus emulation), as a user's is. A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
@@ -35,6 +36,9 @@ const SHAPE = `(() => { const out = []; const roots = [document.getElementById('
       ...A.map((a) => e.getAttribute(a)), 'checked' in e ? e.checked : null, 'value' in e && e.tagName !== 'BUTTON' && e.tagName !== 'LI' ? String(e.value) : null, e.tabIndex, own, Math.round(b.x - rx), Math.round(b.width)].join('|')); } }
   return out; })()`;
 const diff = (a, b) => { const out = []; for (let i = 0; i < Math.max(a.length, b.length); i++) if (a[i] !== b[i]) out.push({ i, kept: a[i], fresh: b[i] }); return out.slice(0, 6); };
+// the radio groups of the strip and the open pop-up that are not one Tab stop each
+const STOPS = `(() => { const gs = [...document.querySelectorAll('#leftFoot [role="radiogroup"], .disp-pop [role="radiogroup"]')].filter((g) => g.getClientRects().length);
+  return { n: gs.length, bad: gs.map((g) => ({ id: g.id, n: [...g.querySelectorAll('[role="radio"]')].filter((x) => x.tabIndex === 0).length })).filter((x) => x.n !== 1) }; })()`;
 // every control of the strip and the open pop-up marked, and the pop-up itself
 const MARK = `(() => { for (const e of document.querySelectorAll('#leftFoot [id], #leftFoot > *, .disp-pop [id], .disp-pop > *')) e.__kept = 1; const p = document.querySelector('.disp-pop'); if (p) p.__kept = 1; window.__outs = 0; const a = document.activeElement; window.__fo = a; a.addEventListener('focusout', () => window.__outs++); window.__adds.clear(); window.__counting = true; return a.id || a.tagName; })()`;
 const AFTER = `(() => { window.__counting = false; const els = [...document.querySelectorAll('#leftFoot [id], #leftFoot > *, .disp-pop [id], .disp-pop > *')];
@@ -75,9 +79,15 @@ await change("the Landscape's Height, the focus on its row", `document.querySele
 // the strip a change leaves is the strip a fresh page builds in the same state
 const same = async (tag, at) => {
   await popOpen(); const kept = await ev(SHAPE); await popShut();
-  await open(ns); await plane(at); await popOpen(); const fresh = await ev(SHAPE); await popShut();
+  await open(ns); await plane(at); await popOpen(); const fresh = await ev(SHAPE); const stops = await ev(STOPS); await popShut();
   const d = diff(kept, fresh);
   ok(`${tag}: the strip and its open ⋯ pop-up are as a fresh page builds them`, kept.length > 3 && !d.length, { n: [kept.length, fresh.length], d });
+  ok(`${tag}: on a fresh page each radio group of the strip and its open ⋯ pop-up has one Tab stop`, stops.n > 0 && !stops.bad.length, stops);
+};
+// the Landscape's colouring, pressed where it is: in the strip, or in the ⋯ pop-up when the strip lends it there
+const paint = async (v) => {
+  if (!(await ev(`!!document.getElementById('landPaint')`))) await popOpen();
+  await ev(`(document.querySelector('#landPaint [data-v="${v}"]').click(), 1)`); await settle(); await popShut();
 };
 await plane(PLANE);
 await ev(STYLE('grid')); await settle();
@@ -86,9 +96,9 @@ await ev(STYLE('modulus')); await settle(); await ev(STYLE('enhanced')); await s
 await same('the Phase style Tiles, after Modulus and back', PLANE);
 await plane(LAND);
 await same('the Landscape', LAND);
-await ev(`(document.querySelector('#landPaint [data-v="plaster"]').click(), 1)`); await settle();
+await paint('plaster');
 await same('the Landscape under Plaster', LAND);
-await ev(`(document.querySelector('#landPaint [data-v="tiles"]').click(), 1)`); await settle();
+await paint('tiles');
 await plane(PLANE);
 await view(390, 844, false, true); await settle();
 await view(1440, 900, false, false); await settle();
