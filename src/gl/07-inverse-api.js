@@ -346,6 +346,21 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       progs.delete(e.id);
     }
   }
+  // Where links do not run in the background (no KHR_parallel_shader_compile), an inverse program's link status is read
+  // only once a fence issued after its link has signalled (e.linked; gpuDone's, polled, never waited on): the GPU
+  // process has run the link by then, so the read does not hold the main thread for it (11.8-13.7 s for a 168 KB program
+  // on lavapipe, read in the steps view's warm-up just after its link, #3630). A fence still unsignalled after
+  // INV_LINK_FENCE_MS lets the read wait. A program a pane draws tells the app once it can be read (GLR.onReady), as the
+  // compile poll does where links run in the background. The tests that wait for programs (syncDepth) read it at once
+  const INV_LINK_FENCE_MS = 60000;
+  function linkFence(e) {
+    if (pcExt || syncDepth > 0) return;
+    e.linked = false;
+    gpuDone(INV_LINK_FENCE_MS).then(() => {
+      e.linked = true;
+      if (e.state === 'pending' && !e.offView && api.onReady) api.onReady({ main: true, side: false });
+    });
+  }
   // the inverse program for the current chain, B and view kind with the current formula bundle. start: begin its
   // compile when it is missing (never in side mode, never while forward programs of this chain still compile, those of
   // a view no pane shows aside: e.offView). offView: a program it starts is one no pane shows yet (the steps view's scope
@@ -375,19 +390,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
         e.srcLen = fs.length;
         startLink(e, vs, fs, false);
+        linkFence(e);
       } catch (err) { e.state = 'error'; e.error = String(err.message || err); if (!invFailed.has(ik)) { invFailed.add(ik); console.info('exact images: inverse program not built (' + e.error + ')'); } }
       evictInv();
     } else if (start && !offView) e.offView = false;
     e.used = ++useClock; e.frame = invFrame;
     if (!sideMode) e.askKey = cur.key;
     if (e.state === 'pending') {
-      if (!heldOf(e) && (!pcExt || syncDepth > 0 || gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR))) {
+      if (!heldOf(e) && (syncDepth > 0 || (pcExt ? gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) : e.linked !== false))) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
         // the poll does, tells it nothing
         if (e.state === 'ready' && syncDepth === 0 && !e.offView) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
-      } else schedulePoll();
+      } else if (pcExt) schedulePoll();
     }
     if (e.state === 'ready') return { state: 'ready', P: e };
     if (e.state === 'error') return { state: 'error', reason: e.error };

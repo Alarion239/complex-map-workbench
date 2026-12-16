@@ -14,6 +14,12 @@
 //   runs within HANDLER_MS of the input's timeStamp (the main thread free at rest), and no script that ran between the
 //   rest event and that handler (the scripts of the long animation frames, PerformanceObserver 'long-animation-frame')
 //   took LONG_MS or more; info keeps those scripts with their entry points, and the input to the first moving frame.
+// - where links do not run in the background (GLR.parallelCompile false), each inverse program's link status
+//   (getProgramParameter LINK_STATUS from finishInv) is read only once a fence issued after its link (fenceSync, after
+//   linkProgram) has been seen signalled (getSyncParameter SIGNALED), so the read does not hold the main thread for the
+//   link; from the page's start until the warm-up's end, with at least one such read (control). A recorder installed
+//   before the page's own scripts (Page.addScriptToEvaluateOnNewDocument, on pages opened with lk=1) numbers each
+//   linkProgram, fenceSync and signalled fence in order. info keeps each read's wait.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
@@ -23,6 +29,29 @@ const EXAMPLES = ['In the Hall of the Mountain King'];
 const READY_MS = 120000, DRAIN_MS = 240000, MOVED_MS = 120000, HANDLER_MS = 100, LONG_MS = 100;
 await view(1200, 800, false, false);
 const names = exampleNames();
+// (the recorder: window.__lk = { reads: [{ ok, ms }] }, ok: a fence issued after the program's link was seen signalled
+// before the read)
+const RECORDER = `(() => {
+  if (!/[?&]lk=1/.test(location.search)) return;
+  const R = window.__lk = { reads: [] }, P = WebGL2RenderingContext.prototype;
+  const linkAt = new WeakMap(), fenceAt = new WeakMap();
+  let seq = 0, signalled = 0;
+  const link = P.linkProgram, fence = P.fenceSync, sync = P.getSyncParameter, param = P.getProgramParameter;
+  P.linkProgram = function (p) { linkAt.set(p, ++seq); return link.apply(this, arguments); };
+  P.fenceSync = function () { const f = fence.apply(this, arguments); if (f) fenceAt.set(f, ++seq); return f; };
+  P.getSyncParameter = function (f, pname) {
+    const v = sync.apply(this, arguments);
+    if (pname === this.SYNC_STATUS && v === this.SIGNALED && fenceAt.has(f)) signalled = Math.max(signalled, fenceAt.get(f));
+    return v;
+  };
+  P.getProgramParameter = function (p, pname) {
+    if (pname !== this.LINK_STATUS || !(new Error().stack || '').includes('finishInv')) return param.apply(this, arguments);
+    const t = performance.now(), v = param.apply(this, arguments);
+    R.reads.push({ ok: signalled > (linkAt.get(p) || 0), ms: Math.round(performance.now() - t) });
+    return v;
+  };
+})()`;
+await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
 // (in the page, armed before the rest event: the rest event, as a poll on a timer sees it (no animation frame asked for);
 // GLR.onReady's calls with main from it to the warm-up's end, and the left frames asked for from them; the long animation
 // frames; the first pointerdown's timeStamp and handler time, and the first moving frame after it)
@@ -76,10 +105,10 @@ const WATCH = `(() => {
   return 1;
 })()`;
 // example name on a page just opened in the steps view, Everywhere, on the plane surface, the thread on plane 0
-const open = async (name, tag) => {
+const open = async (name, tag, lk = false) => {
   const ex = names.indexOf(name);
   ok(`${name}: the example is found`, ex >= 0, names.length);
-  await go(`http://localhost:${PORT}/test.html?view=steps&ns=${tag}${Date.now()}`);
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=${tag}${Date.now()}${lk ? '&lk=1' : ''}`);
   await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
   await ev(`__cmwExample(${ex}); 1`);
   await adopted();
@@ -87,8 +116,8 @@ const open = async (name, tag) => {
   await ev(WATCH);
 };
 for (const name of EXAMPLES) {
-  // ---- at rest, with no input: the warm-up's links ask for no frame ----
-  await open(name, 'norest');
+  // ---- at rest, with no input: the warm-up's links ask for no frame; each inverse link's status read after a fence ----
+  await open(name, 'norest', true);
   const rest = await settled({ max: READY_MS, only: true, until: 'window.__nr.rest !== null' });
   const drain = await settled({ max: DRAIN_MS, only: true, until: 'window.__nr.drain !== null' });
   const w = await ev('(() => { const w = window.__nr; return { asks: w.asks, shown: w.shown, drain: w.drain, jobs: w.jobs, ready: w.ready, frames: w.frames }; })()');
@@ -97,6 +126,11 @@ for (const name of EXAMPLES) {
   ok(`${name}: each of the warm-up's asks is for programs no pane shows`, w.shown === 0, r);
   ok(`${name}: from the warm-up's first ask to its end, GLR.onReady is never called with main`, w.ready.length === 0, r);
   ok(`${name}: from the warm-up's first ask to its end, no left frame is asked for from GLR.onReady`, w.frames.length === 0, r);
+  if (!(await ev('GLR.parallelCompile'))) {
+    const lk = info[name + ' links'] = await ev('window.__lk.reads');
+    ok(`${name}: an inverse program's link status is read (control)`, lk.length > 0, lk);
+    ok(`${name}: with no background links, each inverse program's link status is read only once a fence after its link has signalled`, lk.every((x) => x.ok), lk);
+  } else info[name + ' links'] = 'links run in the background: no row';
   // ---- a press of Play at the rest event: the main thread free ----
   await open(name, 'nopress');
   const at = await center('.sv-play');
