@@ -364,15 +364,20 @@ await section('P10', async () => {
   // so the session's mark is cleared with the learned one, as ux165_fix_cmd's regress-4 clears the session)
   await settle(1000);
   const zRe = /^z /, wRe = /^F\(z\) /;   // (the steps view's readout has no "=")
+  // the readout's .rln lines. They come once the hold is recognised and the moves are drawn, which a loaded machine does
+  // after the touch sequence's sleeps, so each read waits on both lines (z … and F(z) …), and its row reports that wait
+  const rlnOf = (sel) => `[...document.querySelectorAll('${sel}')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`;
+  const bothLines = (sel) => settled({ only: true, max: 8000, until: `((l) => l.length === 2 && /^z /.test(l[0]) && /^F\\(z\\) /.test(l[1]))(${rlnOf(sel)})` });
   info.p10idle = await ev(`document.getElementById('leftReadout').textContent`);
   ok('UX10 phone: the scale chip teaches the hold-and-slide', /Hold and slide to read F\(z\)/.test(info.p10idle), info.p10idle);
   const p = await W(0.5, -0.8);
   await tStart(p[0], p[1]); await sleep(800); await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]); await sleep(200);
-  info.p10probe = await ev(`[...document.querySelectorAll('#leftReadout > .rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
+  const pWait = await bothLines('#leftReadout > .rln');
+  info.p10probe = await ev(rlnOf('#leftReadout > .rln'));
   const wid = await ev(`(() => { const c = document.getElementById('leftReadout'); return [...c.children].every((k) => { const rg = document.createRange(); rg.selectNodeContents(k); return rg.getBoundingClientRect().width <= k.getBoundingClientRect().width + 0.01; }); })()`);
   await shot('ux10-phone-probe');
   await tEnd(); await settle(300);
-  ok('UX10 phone: z … and F(z) …, no doubled z, not cut', info.p10probe.length === 2 && zRe.test(info.p10probe[0]) && wRe.test(info.p10probe[1]) && wid, [info.p10probe, wid]);
+  ok('UX10 phone: z … and F(z) …, no doubled z, not cut', info.p10probe.length === 2 && zRe.test(info.p10probe[0]) && wRe.test(info.p10probe[1]) && wid, [info.p10probe, wid, pWait]);
   await settled({ until: `!/Hold and slide/.test(document.getElementById('leftReadout').textContent)`, max: 4000 });
   const idle2 = await ev(`document.getElementById('leftReadout').textContent`);
   ok('UX10 phone: after the first use the chip shows the scale only', !/Hold and slide/.test(idle2), idle2);
@@ -382,10 +387,11 @@ await section('P10', async () => {
   await settle(1000);
   const q = await W(0.5, -0.8);
   await tStart(q[0], q[1]); await sleep(800); await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]); await sleep(200);
+  const lWait = await bothLines('#leftReadout .rln');
   const land = await ev(`(() => { const c = document.getElementById('leftReadout'), r = c.getBoundingClientRect(), p = c.parentElement.getBoundingClientRect(); return { lines: [...c.querySelectorAll('.rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim()), whole: [...c.children].every((k) => k.scrollWidth <= k.clientWidth + 1), inside: r.right <= p.right && r.bottom <= p.bottom }; })()`);
   await shot('ux10-phone-landscape-probe');
   await tEnd(); await settle(300);
-  ok('UX10 phone landscape: z … and F(z) …, whole, inside the plane', land.lines.length === 2 && wRe.test(land.lines[1]) && land.whole && land.inside, land);
+  ok('UX10 phone landscape: z … and F(z) …, whole, inside the plane', land.lines.length === 2 && wRe.test(land.lines[1]) && land.whole && land.inside, { ...land, wait: lWait });
 });
 
 // ------------------------------------------------------------------------------------------------------------ UX44
