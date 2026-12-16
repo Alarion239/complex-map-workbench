@@ -160,12 +160,12 @@ function stage(src) {
   return { src: src.length, size: r.size, top, loops: r.loops };
 }
 // what an inverse program's key holds past GLR.profile()'s 40 characters, read from its fragment stage: the carried,
-// staged, whole-plane and NR-pass variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
+// staged, whole-plane, NR-pass and lean (IX_LEAN) variants and the B class (src/gl/07-inverse-api.js, invProgKey); '' for any other program
 function variantOf(fsSrc) {
   const b = /\bconst int IX_B = (\d+);/.exec(fsSrc);
   if (!b) return '';
   const on = (d) => new RegExp(`^#define ${d}\\b`, 'm').test(fsSrc);
-  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_WHOLE') && 'whole', on('IX_NR_PASS') && 'nr', `B${b[1]}`].filter(Boolean).join(',');
+  return [on('IX_CARRY') && 'carry', on('IX_STAGED') && 'staged', on('IX_WHOLE') && 'whole', on('IX_NR_PASS') && 'nr', on('IX_LEAN') && 'lean', `B${b[1]}`].filter(Boolean).join(',');
 }
 // the scene a step belongs to: a formula or an example (its label before the first ': ')
 const sceneOf = (step) => step.split(': ')[0];
@@ -192,13 +192,17 @@ const big = (p) => Math.max(p.vs.size, p.fs.size);
 
 // this build's programs against the reference's -> { fails: the stages over the limits [{ id, scene, stage, now, was
 // (null: new) }], walk: the programs only this walk linked whose name and key the reference's walk linked too }
+// (a lean program (IX_LEAN) is the same program as its full variant's, drawn for the plans that admit it: its size is held to the full
+// variant's of the same id, in the reference's walk or this one's)
+const fullId = (id) => id.replace(',lean,', ',');
 function compare(head, ref) {
   const old = new Map(ref.map((p) => [p.id, p])), names = new Set(ref.map((p) => p.name)), keys = new Set(ref.map((p) => p.key));
   const fails = [], walkOnly = [];
   for (const p of head) {
-    if (!old.has(p.id) && names.has(p.name) && keys.has(p.key)) { walkOnly.push(p); continue; }
+    const twin = (p.variant || '').includes('lean') ? old.get(fullId(p.id)) : null, was0 = old.get(p.id) || twin;
+    if (!was0 && names.has(p.name) && keys.has(p.key)) { walkOnly.push(p); continue; }
     for (const st of ['vs', 'fs']) {
-      const now = p[st].size, was = old.has(p.id) ? old.get(p.id)[st].size : null;
+      const now = p[st].size, was = was0 ? was0[st].size : null;
       if (was === null ? now > LIMITS.NEW_KB * KB : now > LIMITS.GROW_KB * KB && now > LIMITS.GROW * was) fails.push({ id: p.id, scene: p.scene, stage: st, now, was });
     }
   }
@@ -234,15 +238,27 @@ function report(head, ref, { fails, walk: walkOnly }) {
   }
   if (ref) {
     const old = new Map(ref.programs.map((p) => [p.id, p]));
-    const moved = head.programs.filter((p) => old.has(p.id) && big(p) !== big(old.get(p.id)))
-      .sort((a, b) => Math.abs(big(b) - big(old.get(b.id))) - Math.abs(big(a) - big(old.get(a.id)))).slice(0, TOP);
+    const was = (p) => old.get(p.id) || ((p.variant || '').includes('lean') ? old.get(fullId(p.id)) : undefined);
+    const moved = head.programs.filter((p) => was(p) && big(p) !== big(was(p)))
+      .sort((a, b) => Math.abs(big(b) - big(was(b))) - Math.abs(big(a) - big(was(a)))).slice(0, TOP);
     const ids = new Set(head.programs.map((p) => p.id));
-    L.push('', `Against the reference ${ref.sha.slice(0, 12)}: ${head.programs.filter((p) => !old.has(p.id)).length - walkOnly.length} programs new, `
-      + `${walkOnly.length} linked by this walk only (their name and key are in the reference's walk), ${ref.programs.filter((p) => !ids.has(p.id)).length} gone`
+    const leanIds = new Set(head.programs.filter((p) => (p.variant || '').includes('lean')).map((p) => fullId(p.id)));
+    L.push('', `Against the reference ${ref.sha.slice(0, 12)}: ${head.programs.filter((p) => !was(p)).length - walkOnly.length} programs new, `
+      + `${walkOnly.length} linked by this walk only (their name and key are in the reference's walk), ${ref.programs.filter((p) => !ids.has(p.id) && !leanIds.has(p.id)).length} gone`
       + `${walkOnly.length ? ` (this walk only: ${walkOnly.map((p) => `${p.id} ${k1(big(p))} KB`).join('; ')})` : ''}; ${moved.length ? 'the largest changes' : 'no size changed'}:`, '');
     if (moved.length) {
       L.push('| program | scene | reference KB | this build KB | change |', '|---|---|---|---|---|');
-      for (const p of moved) { const a = big(old.get(p.id)), b = big(p); L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${k1(a)} | ${k1(b)} | ${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)} % |`); }
+      for (const p of moved) { const a = big(was(p)), b = big(p); L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${k1(a)} | ${k1(b)} | ${b >= a ? '+' : ''}${((b / a - 1) * 100).toFixed(1)} % |`); }
+    }
+    const lean = head.programs.filter((p) => (p.variant || '').includes('lean'));
+    if (lean.length) {
+      L.push('', `The lean (IX_LEAN) programs this walk linked, ${lean.length}, each against its full variant (the reference's, else this build's):`, '',
+        '| program | scene | full KB | lean KB | change |', '|---|---|---|---|---|');
+      const mine = new Map(head.programs.map((p) => [p.id, p]));
+      for (const p of lean) {
+        const f = old.get(fullId(p.id)) || mine.get(fullId(p.id));
+        L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${f ? k1(big(f)) : '-'} | ${k1(big(p))} | ${f ? `${big(p) >= big(f) ? '+' : ''}${((big(p) / big(f) - 1) * 100).toFixed(1)} %` : '-'} |`);
+      }
     }
     L.push('', fails.length ? `**FAIL**: ${fails.length} stages over the limits (new over ${LIMITS.NEW_KB} KB, or over ${LIMITS.GROW_KB} KB and +${Math.round((LIMITS.GROW - 1) * 100)} %):` : `PASS: no stage is new over ${LIMITS.NEW_KB} KB or grew past +${Math.round((LIMITS.GROW - 1) * 100)} % over ${LIMITS.GROW_KB} KB.`);
     for (const f of fails) L.push(`- ${f.id} ${f.stage} (${f.scene}): ${f.was === null ? 'new' : k1(f.was) + ' KB →'} ${k1(f.now)} KB`);
