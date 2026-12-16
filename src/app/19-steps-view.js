@@ -1075,9 +1075,9 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere and across an
-    // All-at-once span: glideMeshWhy)
-    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why)) return null;
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere, across an All-at-once
+    // span, and in step b's own glide whose seeds miss the regions' points: glideMeshWhy)
+    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why, b)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
