@@ -268,6 +268,7 @@ const VIEWS = {
   'steps_long_549_cmd.js': steps(),
   'steps_names_cmd.js': steps(),
   'steps_point_names_cmd.js': steps(),
+  'steps_pre_retry_cmd.js': steps(),
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
   'steps_pull_wash_cmd.js': steps(),
