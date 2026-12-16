@@ -175,10 +175,12 @@ ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
   // of the W x H RG32F target, row by row, is the point TF_REGION_VS's point pass writes there (TF_EMIT: template point
   // i % uP of instance i / uP), its triangle's corners (aAB, aC) from the mesh's texture (two RGBA32F texels an instance,
   // uRtW wide, as the target: meshTexOf) and its template point from the template's (uTpl), mapped by the same arithmetic: the same
-  // places as the point pass (bit for bit on llvmpipe). A pixel past the mesh's points is never read, as a point pass's
-  // texel past its count; one whose instance the mesh's texture does not hold writes 0
+  // places as the point pass (bit for bit on llvmpipe). With uLine 1 it is the lines' cache, TF_LINE_VS's point instead:
+  // uMesh holds the segments (P0.xy, P1.xy, one RGBA32F texel an instance: segTexOf) and uTpl the lines' template, whose
+  // point's x is t along the segment. A pixel past the points is never read, as a point pass's texel past its count;
+  // one whose instance the texture does not hold writes 0
   const TF_REGION_FS = `
-uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW;
+uniform highp sampler2D uMesh; uniform highp sampler2D uTpl; uniform int uP; uniform int uRtW; uniform int uLine;
 vec4 aAB; vec2 aC;
 ${SRC}
 ${BARY}
@@ -187,10 +189,18 @@ void main() {
   int i = int(gl_FragCoord.y) * uRtW + int(gl_FragCoord.x);
   int n = i / uP, j = i - n * uP, m = 2 * n;
   ivec2 sz = textureSize(uMesh, 0);
-  if (m + 1 >= sz.x * sz.y) { o = vec4(0.0); return; }
-  aAB = texelFetch(uMesh, ivec2(m % uRtW, m / uRtW), 0);
-  aC = texelFetch(uMesh, ivec2((m + 1) % uRtW, (m + 1) / uRtW), 0).xy;
-  o = vec4(mapPoint(srcOf(bary(texelFetch(uTpl, ivec2(j, 0), 0).xy))), 0.0, 1.0);
+  vec2 s;
+  if (uLine == 1) {
+    if (n >= sz.x * sz.y) { o = vec4(0.0); return; }
+    vec4 seg = texelFetch(uMesh, ivec2(n % uRtW, n / uRtW), 0);
+    s = srcOf(mix(seg.xy, seg.zw, texelFetch(uTpl, ivec2(j, 0), 0).x));
+  } else {
+    if (m + 1 >= sz.x * sz.y) { o = vec4(0.0); return; }
+    aAB = texelFetch(uMesh, ivec2(m % uRtW, m / uRtW), 0);
+    aC = texelFetch(uMesh, ivec2((m + 1) % uRtW, (m + 1) / uRtW), 0).xy;
+    s = srcOf(bary(texelFetch(uTpl, ivec2(j, 0), 0).xy));
+  }
+  o = vec4(mapPoint(s), 0.0, 1.0);
 }
 `;
   // The fill's point pass as a fragment pass (fillPts where floats can be drawn into; fillPoints): pixel i of the W x H
