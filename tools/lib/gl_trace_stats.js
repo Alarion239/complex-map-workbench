@@ -158,7 +158,73 @@ function formatGaps(table) {
   return lines.join('\n');
 }
 
+// --isolate's census of the draw states (#4037). A key is 'ctx|program|colorMask|blend|target|draw fn' (+ '|depth' / '|stencil'), its target's state
+// 'type+bits x attachments sSamples WxH' (or 'def sSamples WxH' for the canvas).
+// whether llvmpipe builds the state as an opaque one: a single target, no samples, no blend, every colour channel written, no depth or stencil test
+function isOpaque(key, tgt) {
+  const [, , mask, blend, , , ...more] = key.split('|'), t = String(tgt).split(' '), n = /x(\d+)$/.exec(t[0]);
+  return mask === '1111' && blend === '-' && !more.length && (!n || n[1] === '1') && t[1] === 's0';
+}
+const kiB = (chars) => chars / 1024;
+// ms per KiB of a program's inlined source; null without a size
+const msPerKiB = (t, kib) => (kib ? t / kib : null);
+const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k % 2 ? x[k >> 1] : Math.round((x[k / 2 - 1] + x[k / 2]) / 2); };
+
+// the per-state rows of a side's runs, in the order of the first use. A run: { prof: [[name, inverse, fs length, key, t0, vs length]],
+// keysAbs: [[t, key, fs hash, stack, fs length, pre, build, target, vs length]], pic, ready, inl: { fs hash: inlined characters } }.
+// A row: the state's id (the same from run to run: the program's name and source lengths, and the state), its median, min and max build
+// (ms), the inlined KiB, ms per KiB of the median, the opaque flag, and where each run's first use fell (P before the first picture,
+// R before ready, 'after').
+function isolateRows(runs) {
+  const rows = new Map();
+  for (const r of runs) {
+    const byLen = new Map(r.prof.map(([name, inv, fsl, key, , vsl]) => [vsl + '/' + fsl, { name: name + (inv ? ' (inv)' : ''), kind: key === 'static' ? 'fixed' : /^inv\|/.test(key) ? 'per-chain inverse' : /^tf/.test(name) ? 'per-step' : 'per-chain' }]));
+    for (const [t, key, hash, stack, fsl, , build, tgt, vsl] of r.keysAbs) {
+      if (build == null) continue;
+      const [ctx, , mask, blend, target, fn, ...more] = key.split('|'), pg = byLen.get(vsl + '/' + fsl) || { name: '?', kind: '?' };
+      const canvas = target === 'def' ? 'canvas' : 'fbo';
+      const id = `${pg.name}|${vsl}/${fsl}|${ctx}|${mask}|${blend}|${canvas} ${tgt}|${fn}|${more.join('|')}`;
+      const e = rows.get(id) || rows.set(id, { id, name: pg.name, kind: pg.kind, fsl, kib: null, opaque: isOpaque(key, tgt), state: `${ctx} ${mask} ${blend === 'B' ? 'blend' : 'opaque'} ${canvas} ${tgt} ${fn}${more.length ? ' ' + more.join(' ') : ''}`, site: stack.split('<')[1] || '', t: [], build: [], before: [], n: 0 }).get(id);
+      if (e.kib == null && r.inl && r.inl[hash] != null) e.kib = kiB(r.inl[hash]);
+      e.n++; e.t.push(t); e.build.push(build); e.before.push(t < (r.pic || Infinity) ? 'P' : t < (r.ready || Infinity) ? 'R' : 'after');
+    }
+  }
+  return [...rows.values()].map((e) => Object.assign(e, { med: med(e.build), min: Math.min(...e.build), max: Math.max(...e.build), tMed: med(e.t), perKiB: msPerKiB(med(e.build), e.kib), before: [...new Set(e.before)].join('/') }))
+    .sort((a, b) => a.tMed - b.tMed);
+}
+const fix = (x, d = 1) => (x == null ? '-' : x.toFixed(d));
+function formatIsolate(rows) {
+  const lines = ['first use (med) | before | build ms med [min-max] | runs | program | kind | fs kB | inlined KiB | ms/KiB | opaque | state (context, mask, blend, target fmt+bits x attachments, samples, viewport, draw) | site'];
+  for (const e of rows) lines.push(`${e.tMed} | ${e.before} | ${e.med} [${e.min}-${e.max}] | ${e.n} | ${e.name} | ${e.kind} | ${(e.fsl / 1000).toFixed(1)} | ${fix(e.kib)} | ${fix(e.perKiB)} | ${e.opaque ? 'opaque' : 'not'} | ${e.state} | ${e.site}`);
+  return lines.join('\n');
+}
+
+// A against B, key by key: { id, a, b (a row, or null where the key is on one side only), delta (B's median build minus A's), beyond (the
+// two sides' min-max spreads do not overlap) }, the biggest change first
+function abRows(rowsA, rowsB) {
+  const a = new Map(rowsA.map((r) => [r.id, r])), b = new Map(rowsB.map((r) => [r.id, r])), out = [];
+  for (const id of new Set([...a.keys(), ...b.keys()])) {
+    const x = a.get(id) || null, y = b.get(id) || null;
+    out.push({ id, a: x, b: y, delta: x && y ? y.med - x.med : null, beyond: !!(x && y && (y.min > x.max || y.max < x.min)) });
+  }
+  return out.sort((p, q) => Math.abs(q.delta == null ? (q.a || q.b).med : q.delta) - Math.abs(p.delta == null ? (p.a || p.b).med : p.delta));
+}
+// the sum of each side's median builds over the keys (a key on one side only counts on that side)
+const abTotals = (ab) => ({ a: ab.reduce((s, r) => s + (r.a ? r.a.med : 0), 0), b: ab.reduce((s, r) => s + (r.b ? r.b.med : 0), 0) });
+function formatAb(ab) {
+  const cell = (r) => (r ? `${r.med} [${r.min}-${r.max}] x${r.n}` : '-');
+  const lines = ['A -> B: build ms, median [min-max] over the runs | delta | beyond spread | inlined KiB | opaque | key (program | vs/fs length | context | mask | blend | target | draw)'];
+  for (const r of ab) {
+    const x = r.a || r.b;
+    lines.push(`${cell(r.a)} -> ${cell(r.b)} | ${r.delta == null ? (r.a ? 'only in A' : 'only in B') : (r.delta > 0 ? '+' : '') + r.delta} | ${r.beyond ? 'YES' : 'no'} | ${fix(x.kib)} | ${x.opaque ? 'opaque' : 'not'} | ${r.id}`);
+  }
+  const t = abTotals(ab);
+  lines.push(`sum of the medians: A ${t.a} ms, B ${t.b} ms (${r1(t.b - t.a)} ms); ${ab.filter((r) => r.beyond).length} of ${ab.length} keys changed beyond their spread`);
+  return lines.join('\n');
+}
+const r1 = (x) => (x > 0 ? '+' : '') + x;
+
 module.exports = {
   percentile, callerLines, enclosingFunction, siteOf, fences, gaps, firstUses, byJob, gapTable, gapWindows, linkIntervals, uncovered, coverage,
-  formatJobs, formatGaps, BEFORE_MS,
+  isOpaque, kiB, msPerKiB, isolateRows, formatIsolate, abRows, abTotals, formatAb, formatJobs, formatGaps, BEFORE_MS,
 };

@@ -14,6 +14,7 @@
 //          p plot, y layer, h half, s scope
 //   slow   [{ t, ms, api, stack }]  the calls of 100 ms or more that wait on the GPU (drawImage, getProgramParameter, readPixels ...)
 //   links  [[t, fs length, fs hash]]  every program link
+//   src    { fs hash: fragment source }  with opts.isolate: each linked program's fragment source (the probe sizes it, ci/glsl_inline.js)
 // With opts.isolate, each key's entry gains [pre, build, target, vs length]: a 1-pixel read of the draw target (it waits for the GPU) before the state's first draw (the GPU work queued before it, ms)
 // and one after it (that draw alone: on lavapipe the pipeline's build, its shader variant's JIT, and the draw's raster). It serialises
 // the page's GPU work, so the page's own times are not those of an unwrapped page; the per-state costs are what it is for. Target: the
@@ -42,7 +43,7 @@ function install(opts, logsFence) {
     if (rd !== dr) BF.call(g, g.READ_FRAMEBUFFER, rd);
     if (pack) BB.call(g, g.PIXEL_PACK_BUFFER, pack);
   };
-  const T = window.__glt = { gd: [], keys: [], draws: [], jobs: [], slow: [], links: [] };
+  const T = window.__glt = { gd: [], keys: [], draws: [], jobs: [], slow: [], links: [], src: {} };
   const now = () => Math.round(performance.now());
   const stack = (n) => (new Error().stack || '').split('\n').slice(2, 2 + n).map((x) => {
     const m = /^\s*at (?:(\S+) \()?.*?(:\d+:\d+)\)?$/.exec(x);
@@ -77,6 +78,7 @@ function install(opts, logsFence) {
     const vs = (attached.get(p) || []).find((sh) => types.get(sh) === this.VERTEX_SHADER);
     p.__fsh = hash(s); p.__fsl = s.length; p.__vsl = ((vs && srcs.get(vs)) || '').length;
     T.links.push([now(), s.length, p.__fsh]);
+    if (ISOLATE) T.src[p.__fsh] = s;
     return link.call(this, p);
   };
 
