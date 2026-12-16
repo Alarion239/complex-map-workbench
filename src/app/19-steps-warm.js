@@ -209,12 +209,39 @@
     const mask = /** @type {any[]} */ (svMaskOn(scope) && GLR.inverseRequest ? [{ mask: true, scope }] : []);
     return mask.concat(svRestWarmPlanes([0]).map((k) => ({ b: k, u: null, asked: false, scope })), first.map((g) => ({ b: g.b, u: g.u, asked: false, scope })));
   }
+  // The scope not shown's jobs wait until the page's first glide has landed (#4115): they run once ready has come, and a
+  // frame's first draw of a program builds its pipeline, 0.5-0.8 s of the GPU process on lavapipe, behind which a press
+  // made then waits before its first moving frame (input and frames alike). Held, they leave the queue at its idle step once
+  // they are all it holds (svScopeLater, with the key they were queued under), and the queue ends as an empty one does, its
+  // last tier (svFullWarm) as before. Each frame of the steps view looks (svScopeLook, from svInvRequeue): its first keeps
+  // the plane the view is at (svScopeFrom), and the first frame at rest on another plane (a glide's landing) releases them
+  // (svScopeLand), back at the queue's end, to run when the queue next reaches them, at rest and idle as every job. A queue
+  // made again under another key drops them, and once released they are never held again.
+  // svScopeWait false runs them at once (set by a test hook alone, __cmwSteps({ scopeWait: false }))
+  let svScopeWait = true, svScopeFree = false, svScopeLater = { key: null, jobs: [] };
+  let svScopeFrom = /** @type {{ at: number | null } | null} */ (null);
+  const svScopeHeld = (job) => svScopeWait && !svScopeFree && !!job.scope;
+  function svScopeLook() {
+    if (svScopeFree) return;
+    if (!svScopeFrom) { svScopeFrom = { at: SV.at }; return; }
+    if (SV.at != null && SV.at !== svScopeFrom.at && !svMoving()) svScopeLand();
+  }
+  function svScopeLand() {
+    svScopeFree = true;
+    const { key, jobs } = svScopeLater;
+    svScopeLater = { key: null, jobs: [] };
+    if (!jobs.length || key !== svInvWarmKey) return;
+    const idle = !svInvJobs.length && !svInvFlushing;
+    svInvJobs.push(...jobs);
+    if (idle) svInvWarmNext();
+  }
   // the warm-up's jobs queued again (svPrestartInv) at rest on a plane when they were made ready under another key and
   // either the queue was made while the thread was parked between two planes, or Inside regions (a table that lands or
   // is taken in, a view that leaves or enters a table's cover). Each frame looks (glideRevRest), and so does the
   // warm-up's idle step when it drops the jobs of a key that is no longer svInvKey's, with no frame drawn. Another key
   // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady
   function svInvRequeue() {
+    svScopeLook();
     if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
@@ -247,6 +274,7 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
+    svScopeLater = { key: null, jobs: [] };
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })), svOtherScopeJobs(glides));
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
@@ -580,7 +608,8 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
+    const end = () => { glideRevWarmed(); svFullWarm(); };
+    if (!svInvJobs.length) { end(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
@@ -600,6 +629,13 @@
       const failed = svReady(null, true).failed;
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
+      // (the scope jobs held, svScopeHeld, all that is left: they leave the queue, which ends as an empty one does)
+      if (svInvJobs.every(svScopeHeld)) {
+        svScopeLater = { key, jobs: svScopeLater.jobs.concat(svInvJobs) };
+        svInvJobs = [];
+        end();
+        return;
+      }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       // (a seed job, svSeedJob, first: a t of its check an idle slot, until the check is done, waiting neither for the
       // rest of svReady nor for the idle wait after input, as the check is the CPU's alone (no program, no draw) and
@@ -613,9 +649,9 @@
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : svIdleWait(svInvQueuedAt);
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
-      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does; no layer job
-      // while the test hook holds them, svLayerHold)
-      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()) && !(j.layer && svLayerHold));
+      // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does; no scope job
+      // held, svScopeHeld, and no layer job while the test hook holds them, svLayerHold)
+      const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !svScopeHeld(j) && !(j.half && svInvLinking()) && !(j.layer && svLayerHold));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (a job of the scope not shown, a late tier: put off until svLateOk holds. The jobs ahead of it are done, so a warming
