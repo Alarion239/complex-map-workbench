@@ -1,0 +1,109 @@
+// The steps view's strip keeps the keyboard focus when it is built again (#3700): a control of the strip that has the focus has
+// it after the strip is rebuilt, on the control with the same id (a radio group's: its checked radio), not on the page body.
+// The rebuilds, each from one of rebuildFoot's callers, made in the page (as a program, a pointer or another control makes them):
+// - the Landscape's Height, a radio picked with the focus on the group (updateFocusUI);
+// - the Phase style picked from Tiles to Modulus with the focus on the style's group (pickPhaseStyle);
+// - the colour key switch in the legend chip changed with the focus on the style's group (its change handler), and with the
+//   focus on the sectors' choice in the open ⋯ pop-up;
+// Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays focusable.
+// Each first on the page as the suites have it, unfocused (no focus events, so the focus keeper hears nothing), then focused, as a
+// user's is. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
+await view(1440, 900, false, false);
+await go(`http://localhost:${PORT}/test.html?view=steps&ns=footfocus${Date.now()}`);
+await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+const settle = async () => { await settled({ max: 8000, only: true }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
+// where the focus is: its id, the radio group it is in and whether that radio is checked
+const where = () => ev(`(() => { const a = document.activeElement, g = a && a.closest && a.closest('[role="radiogroup"]'); return { tag: a && a.tagName, id: a && a.id || null, group: g ? g.id : null, checked: !!a && a.getAttribute('aria-checked') === 'true' }; })()`);
+// every radio group of the strip and of the open ⋯ pop-up has exactly one Tab stop (tabIndex 0)
+const stops = () => ev(`[...document.querySelectorAll('#leftFoot [role="radiogroup"], .disp-pop [role="radiogroup"]')].filter((g) => g.getClientRects().length).map((g) => ({ id: g.id, n: [...g.querySelectorAll('[role="radio"]')].filter((b) => b.tabIndex === 0).length })).filter((x) => x.n !== 1)`);
+const plane = async (p) => { await ev(`__cmwSteps(${JSON.stringify(p)}); 1`); await settled({ max: 60000 }); };
+const RADIO = (g) => `(document.querySelector('#${g} [role="radio"][aria-checked="true"]') || {}).focus`;
+const WKEY = `(() => { const k = document.getElementById('wKeyChk'); k.checked = !k.checked; k.dispatchEvent(new Event('change', { bubbles: true })); return k.checked; })()`;
+const PLANE = { scope: 'all', surf: 'plane', go: 0, now: true };
+const CASES = [
+  { name: "the Landscape's Height picked", at: { scope: 'all', surf: 'land', go: 0, now: true }, focus: RADIO('heightSeg'),
+    change: `(() => { const r = [...document.querySelectorAll('#heightSeg [role="radio"]')].find((b) => b.getAttribute('aria-checked') !== 'true'); r.click(); return r.dataset.v; })()`,
+    holds: (w) => w.group === 'heightSeg' && w.checked },
+  { name: 'the Phase style picked, Tiles to Modulus', at: PLANE, pre: `(document.querySelector('#dcSeg [data-v="enhanced"]').click(), 1)`, focus: RADIO('dcSeg'),
+    change: `(document.querySelector('#dcSeg [data-v="classic"]').click(), 'classic')`,
+    holds: (w) => w.group === 'dcSeg' && w.checked },
+  { name: 'the colour key switch changed, the focus on the Phase style', at: PLANE, focus: RADIO('dcSeg'), change: WKEY,
+    holds: (w) => w.group === 'dcSeg' && w.checked },
+  // (a control lent to the open ⋯ pop-up: the layout builds the pop-up again around the new controls, and layoutFootNow's restore
+  // gives the focus to the new one with the same id)
+  { name: "the colour key switch changed, the focus on the sectors in the open ⋯ pop-up", at: PLANE,
+    pre: [`(document.querySelector('#dcSeg [data-v="enhanced"]').click(), 1)`, `(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`],
+    focus: `(document.getElementById('secSel') || {}).focus`, change: WKEY,
+    holds: (w) => w.id === 'secSel' },
+];
+for (const emu of [false, true]) {
+  await send('Emulation.setFocusEmulationEnabled', { enabled: emu });
+  const page = emu ? 'focused page' : 'unfocused page';
+  for (const c of CASES) {
+    await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`);
+    await plane(c.at);
+    for (const p of [].concat(c.pre || [])) { await ev(p); await settle(); }
+    const has = await ev(`(() => { const f = ${c.focus}; if (typeof f !== 'function') return false; ${c.focus.replace(/\.focus$/, '')}.focus(); return true; })()`);
+    await settle();
+    const w0 = await where();
+    ok(`${c.name} (${page}): the strip's control takes the focus`, has && c.holds(w0), { has, w0 });
+    const v = await ev(c.change);
+    await settle();
+    const w = await where();
+    ok(`${c.name} (${page}): after the strip is built again the focus is on the same control, not the page body`, c.holds(w), { v, w0, w });
+    const st = await stops();
+    ok(`${c.name} (${page}): each radio group has one Tab stop`, !st.length, st);
+  }
+}
+// a control that is off after the rebuild (#3700): Outlines in the open ⋯ pop-up has the focus on a plane, and the view goes to the
+// Landscape, where Outlines does not apply. The focus stays on it, which reads off (aria-disabled, with its reason) and does not
+// toggle on a press; back on the plane it is on again, with no trace of the reason
+for (const emu of [false, true]) {
+  await send('Emulation.setFocusEmulationEnabled', { enabled: emu });
+  const page = emu ? 'focused page' : 'unfocused page';
+  const OL = `(() => { const i = document.getElementById('outlineChk'), a = document.activeElement, l = i && i.closest('label'); return { on: !!i && a === i, checked: !!i && i.checked, off: !!i && i.getAttribute('aria-disabled') === 'true', desc: i && i.getAttribute('aria-description'), tip: l && l.dataset.tip, lab: l && l.getAttribute('aria-disabled'), active: a.id || a.tagName }; })()`;
+  await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`);
+  await plane({ scope: 'all', surf: 'plane', go: 0, now: true });
+  await ev(`(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle();
+  await ev(`(document.getElementById('outlineChk').focus(), 1)`); await settle();
+  const o0 = await ev(OL);
+  await plane({ scope: 'all', surf: 'land', go: 0, now: true });
+  const o1 = await ev(OL);
+  ok(`Outlines in the open ⋯ pop-up, the view to the Landscape (${page}): the focus stays on Outlines, now off with its reason`, o0.on && o1.on && o1.off && !!o1.desc, { o0, o1 });
+  await ev(`(document.activeElement.click(), 1)`); await settle();
+  const o2 = await ev(OL);
+  ok(`Outlines off (${page}): a press does not toggle it`, o2.checked === o1.checked, { o1, o2 });
+  await plane({ scope: 'all', surf: 'plane', go: 0, now: true });
+  const o3 = await ev(OL);
+  ok(`Outlines back on the plane (${page}): it is on again, with no reason left (aria-disabled, aria-description, the tip)`, !o3.off && !o3.desc && o3.lab !== 'true' && o3.tip !== o1.tip, { o1, o3 });
+}
+// the Cauchy style's parts for a curve with no pole inside: off, with the reason, and still focusable (#3700). A radio takes the focus, a
+// press or → does not change the choice, and the strip built again (the colour key switch) leaves the focus on the same group
+for (const emu of [false, true]) {
+  await send('Emulation.setFocusEmulationEnabled', { enabled: emu });
+  const page = emu ? 'focused page' : 'unfocused page';
+  const CS = `(() => { const g = document.getElementById('cauchySeg'), a = document.activeElement, r = g && g.querySelector('[role="radio"][aria-checked="true"]'); return { on: !!g && g.contains(a), off: !!r && r.getAttribute('aria-disabled') === 'true', desc: r && r.getAttribute('aria-description'), checked: r && r.dataset.v, active: a.id || a.tagName }; })()`;
+  // (F = z² − 1 over the unit circle, selected: no pole inside, so the parts are off with that reason)
+  const ns = 'footfocuscy' + Date.now();
+  await load(ns, { shapes: [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr: 'z^2 - 1', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 }, nextId: 50, dc: 'cauchy' });
+  await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}`);
+  await settled({ max: 30000, until: 'window.MathJax && !!window.__cmwSteps && __cmwSteps().planes.length > 0' });
+  await ev(`__cmwSelect('s1'); 1`);
+  await settled({ max: 15000, until: '!__cmwSteps().moving' });
+  await ev(`(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle();
+  await ev(`((document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]') || {}).focus || (() => {})).call(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]')), 1`); await settle();
+  const c0 = await ev(CS);
+  ok(`the Cauchy parts off, no pole inside (${page}): the checked radio takes the focus and reads off with its reason`, c0.on && c0.off && !!c0.desc, c0);
+  await ev(`(() => { const a = document.activeElement; a.click(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); return 1; })()`); await settle();
+  const c1 = await ev(CS);
+  ok(`the Cauchy parts off (${page}): a press and → leave the choice as it was`, c1.checked === c0.checked, { c0, c1 });
+  await ev(`(() => { const k = document.getElementById('wKeyChk'); k.checked = !k.checked; k.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()`); await settle();
+  const c2 = await ev(CS);
+  ok(`the Cauchy parts off, the strip built again (${page}): the focus is on the same group`, c2.on && c2.off, { c0, c2 });
+  await ev(`(document.querySelector('.disp-pop') && document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`);
+}
+await send('Emulation.setFocusEmulationEnabled', { enabled: false });
+return { pass: fails.length === 0, fails, info };
