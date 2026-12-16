@@ -560,8 +560,9 @@
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
-      // (a job of the scope not shown, a late tier: put off until svLateOk holds)
-      if (job.scope && !svLateOk()) { setTimeout(again, Math.max(svLateWait(), SV_INV_WARM_AGAIN_MS)); return; }
+      // (a job of the scope not shown, a late tier: put off until svLateOk holds. The jobs ahead of it are done, so a warming
+      // table is taken into use meanwhile, glideRevWarmed: the ready svLateOk waits for waits for it)
+      if (job.scope && !svLateOk()) { glideRevWarmed(); setTimeout(again, Math.max(svLateWait(), SV_INV_WARM_AGAIN_MS)); return; }
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
       // once the GPU has run the warm draws)
       if (job.half) {
