@@ -506,6 +506,8 @@
   // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G
+  // whether job is the regions' mask's, its program asked for and still linking: the jobs after it go on meanwhile
+  const svInvMaskWaits = (job) => !!job.mask && !!job.asked && GLR.inverseRequest(1, SV.surf === 'sphere' ? 'globe' : 'flat', true) === 'pending';
   const svInvPutOff = (job) => !!SV.gate && !job.half && svInvTier(job) === 3 && (!!job.scope || !!job.layer || (job.u == null && !job.land) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // The idle queue's one order (#3627, #3630, #3668): its jobs go by tier, then in their queue order, the scope shown's
   // frames in their states before the frames' own states of the planes next to it (plain) within tier 3. -> the tier of job:
@@ -551,9 +553,9 @@
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (by tier, svInvTier, then the queue's order, the frames' own states last within tier 3: of the jobs a press waiting behind
-      // the gate does not put off, svInvPutOff)
+      // the gate does not put off, svInvPutOff, but the regions' mask's while its program links, svInvMaskWaits)
       let at = -1, rank = Infinity;
-      svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking())) { rank = k; at = i; } });
+      svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking()) && !svInvMaskWaits(j)) { rank = k; at = i; } });
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
@@ -571,7 +573,7 @@
       // landing's frame, which would draw a stand-in until it was)
       if (job.mask) {
         const kind = globe ? 'globe' : 'flat';
-        if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+        if (GLR.inverseRequest(1, kind, true) === 'pending') { job.asked = true; setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
         again();
@@ -607,8 +609,9 @@
           if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
         }
         if (!job.scope && !job.vars) {
-          // (the regions' mask's program asked for as no pane's yet, as its own job asks: a link the gauge does not count)
-          if (svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+          // (the regions' mask's program asked for as no pane's yet, as its own job asks: a link the gauge does not count; the
+          // plots' job, which draws none of it, goes on)
+          if (!job.under && svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
           job.vars = job.under ? (GLR.warmProg && GLR.warmVariant ? svUnderVariants() : []) : svRestVariants(job.b, r, !!job.plain);
         }
         const v = job.vars && job.vars.shift();
