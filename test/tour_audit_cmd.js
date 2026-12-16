@@ -20,9 +20,21 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const CFG = Object.assign({ sizes: [[360, 780], [390, 844], [844, 390], [768, 1024], [1024, 700], [1152, 720], [1440, 900]], themes: ['light', 'dark'], langs: ['en', 'ru'], inputs: ['mouse', 'touch'], shots: null,
   steps: true, spot: true, layers: true, follow: true, focus: true, layerAll: [390, 768, 1440] },
   typeof AUDIT_CFG !== 'undefined' ? AUDIT_CFG : {});
+const os = process.mainModule.require('os');
 const { LUM_JS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'contrast.js'), 'utf8'))();
 const SPOT = eval(fs.readFileSync(DIR + '/../tour_audit_spot.js', 'utf8') + '; SPOT');
-const inject = () => ev(`window.__aud = ${SPOT}; 1`);
+// (window.__audLong: the page's long tasks, kept for stopTour's fault text: what the main thread was doing when a call outran its cap)
+const LONG_KEPT = 20;
+const inject = () => ev(`window.__aud = ${SPOT}; (() => {
+  if (window.__audLong) return;
+  window.__audLong = [];
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) window.__audLong.push({ at: Math.round(e.startTime), ms: Math.round(e.duration) });
+      window.__audLong.splice(0, Math.max(0, window.__audLong.length - ${LONG_KEPT}));
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) { /* no long-task entries here */ }
+})(); 1`);
 const U = `http://localhost:${PORT}/test.html`;
 const R = [], ROWS = [];
 let PINNED = false;
@@ -53,6 +65,39 @@ const shown = async (sel, o = {}) => {
 };
 // after a close, a stop or a key: only what still animates (no condition of its own, so no check is let off)
 const calm = () => settled({ panes: false });
+// The page as it is, for a fault text: whether the tour is still running and where, how long the next frame takes (null: none within 2 s), the
+// visibility, the page's own clock, its last long tasks (start, ms), the animations running (named as the kit names them), and the machine's load (what else runs on it).
+const pageState = async () => {
+  const st = await ev(`(async () => {
+    const t0 = performance.now();
+    const frame = await Promise.race([
+      new Promise((r) => requestAnimationFrame(() => r(Math.round(performance.now() - t0)))),
+      new Promise((r) => setTimeout(() => r(null), 2000)),
+    ]);
+    const on = typeof Tour !== 'undefined' && Tour.isActive();
+    const describe = ${animDescribe};
+    return {
+      tourActive: on, step: on ? Tour.current() : null, nextFrameMs: frame, visibility: document.visibilityState,
+      readyState: document.readyState, pageNowMs: Math.round(performance.now()),
+      longTasks: (window.__audLong || []).slice(-5),
+      animations: document.getAnimations().filter((a) => a.playState === 'running').slice(0, 5).map(describe),
+    };
+  })()`, 5000);
+  const load = os.loadavg().map((v) => Math.round(v * 100) / 100).join(' ');
+  return { page: st && st.__exc !== undefined ? { exc: st.__exc } : st, load };
+};
+// Ends the tour when one runs, then waits for the page's animations to end. Tour.stop() ends the run in the same task and answers an already
+// settled promise (src/tour/04-panels.js), so the call has no wait of its own: STOP_MS is the kit's ev default, the longest a stalled page is let
+// take. A call that outruns it is a failing row of its own (not a kit fault the suite read on from), naming what the page was doing, where
+// the kit's fault says only that the promise did not settle. o.rows and o.ms take the rows and the cap (the pin's probe).
+const STOP_MS = 20000;
+const stopTour = async (o = {}) => {
+  const rows = o.rows || check, ms = o.ms || STOP_MS, t0 = Date.now();
+  const r = await ev('Tour.isActive() && Tour.stop()', ms);
+  const exc = r && typeof r === 'object' ? r.__exc : undefined;
+  if (exc !== undefined) rows(`the tour stops within ${ms} ms`, false, { exc, waitedMs: Date.now() - t0, state: await pageState() });
+  await calm();
+};
 logs();
 const PROBE = `(() => {
   const strip = document.querySelector('.tour-strip');
@@ -153,7 +198,7 @@ for (const cfg of runs) {
   // (the tour has 42 steps: a desk walks all of them, a phone's layout leaves some out; the floors are 42 at a desk and 40 on a phone)
   const floor = phoneSize(w, h) ? 40 : 42;
   check(`${tag}: every step visited (42, less what the layout leaves out)`, n >= floor, n);
-  await ev('Tour.isActive() && Tour.stop()'); await calm();
+  await stopTour();
   }
   // ---- layers (the pass for the strip): during a step, open each layer of the app
   if (CFG.layers && theme === 'light') {
@@ -172,9 +217,21 @@ for (const cfg of runs) {
       check('shown() makes a failing row for a layer that never opens', !nv.visible && never.some(([, pass]) => !pass), { nv, never });
       await toast(4500);
       const slow = [];
-      const sw = await shown('#toastHost > .toast', { rows: (name, pass) => slow.push([name, pass]), calmMs: PROBE_MS });
+      const sw = await shown('#toastHost > .toast', { rows: (name, pass, d) => slow.push([name, pass, d]), calmMs: PROBE_MS });
       check('shown() makes a failing row for an animation that outlasts the calm cap', sw.visible && !sw.calm && slow.some(([n, pass]) => /is calm/.test(n) && !pass), { sw, slow });
+      // (the failing row's detail names the animation that outlasted the cap: its kind, target, duration and currentTime)
+      const named = ((slow.find(([n, pass]) => /is calm/.test(n) && !pass) || [])[2] || {}).anims || [];
+      check('the calm row that ran out names the running animation: its target, duration and currentTime', named.length === 1 && /^div\.toast/.test(named[0].target) && named[0].duration === 4500 && named[0].currentTime >= PROBE_MS * 0.5, { named, slow });
       await clear();
+      // (stopTour(): a Tour.stop() that never answers is a failing row that names the tour's state and the page's, within the cap it is given)
+      await ev(`Tour.start({ chapter: 'basics' })`); await settle();
+      await ev(`window.__audStop = Tour.stop; Tour.stop = () => new Promise(() => {}); 1`);
+      const stuck = [];
+      await stopTour({ rows: (name, pass, d) => stuck.push([name, pass, d]), ms: PROBE_MS });
+      await ev(`Tour.stop = window.__audStop; 1`);
+      const sd = (stuck[0] || [])[2] || {};
+      check('stopTour() makes a failing row for a Tour.stop() that does not settle, naming the page', stuck.length === 1 && !stuck[0][1] && /did not settle within \d+ ms/.test(sd.exc || '') && sd.state && sd.state.page && sd.state.page.tourActive === true && sd.state.page.nextFrameMs !== undefined && Array.isArray(sd.state.page.longTasks) && !!sd.state.load, { stuck });
+      await stopTour();
     }
     const runLayer = async (stepAt, name, open, close, sel) => {
       await ev(`Tour.start(${JSON.stringify(stepAt)})`); await settle();
@@ -205,7 +262,7 @@ for (const cfg of runs) {
       if (opened !== 'na' && after.layer) kinds.push('layerStays');
       LAYERS.push({ tag, id, layer: name, g, after, kinds, na: opened === 'na' });
       check(`${tag} ${id} layer ${name}: the tour covers none of it, its rings masked off it, the tour stays`, !kinds.length, { g, after, kinds });
-      await ev('Tour.isActive() && Tour.stop()'); await calm();
+      await stopTour();
     };
     const esc = async () => { await key('Escape'); return true; };
     const X = { chapter: 'basics', step: 1 };
@@ -253,7 +310,7 @@ for (const cfg of runs) {
     // (the walk starts on Skip, the quiet outlined state of the step's button: Start's own ring is the row after the Help-menu start, which lands on it)
     check(`${tag} focus: a ring drawn over a strip control's own fill tells from it, on every control the Tab walk reaches (a contrast of 3 or more)`, seenF.every((x) => !x || !x.inStrip || x.over == null || x.over >= 3), seenF);
     check(`${tag} focus: the palette from the strip, Esc: the tour stays and the focus is back in the strip`, back.tour && back.inStrip, back);
-    await ev('Tour.isActive() && Tour.stop()'); await calm();
+    await stopTour();
     // the tour started from the Help menu by keyboard: the focus is in the strip (the menu's item is gone with the menu), at a desk, where Help is in the header
     if (!phoneSize(w, h)) {
       await ev(`Tour.reset()`);   // (no tour to continue: the menu's first item starts the first chapter, at its Start)
@@ -271,7 +328,7 @@ for (const cfg of runs) {
         const ring = await ev(RING);
         check(`${tag} focus: the Start the focus lands on shows a ring that tells from its fill (a contrast of 3 or more, or a ring outside its box)`, !!ring && ring.ring && (ring.over == null || ring.over >= 3), ring);
       }
-      await ev('Tour.isActive() && Tour.stop()'); await calm();
+      await stopTour();
       // and from the command palette: its first "Tour: ..." row (the palette lists them all, in the page's language), picked with the arrow keys
       await ev(`document.activeElement && document.activeElement.blur && document.activeElement.blur(); 1`);
       await key('k', 4); await shown('#popHost > .pop.palette');
@@ -284,7 +341,7 @@ for (const cfg of runs) {
       await settle();
       const pLanded = await ev(`({ tour: Tour.isActive(), inStrip: !!(document.activeElement && document.activeElement.closest('.tour-strip')), on: document.activeElement ? document.activeElement.tagName + '.' + document.activeElement.className : null })`);
       check(`${tag} focus: the tour started from the command palette has the focus in the strip`, pOn.ok && pLanded.tour && pLanded.inStrip, pLanded);
-      await ev('Tour.isActive() && Tour.stop()'); await calm();
+      await stopTour();
       // and from the palette or the guide opened while the focus was on a control that keeps it (the palette and the guide hand the focus back to it when they close)
       for (const via of ['palette', 'guide']) {
         await ev(`document.getElementById('examplesBtn').focus(); 1`);
@@ -305,7 +362,7 @@ for (const cfg of runs) {
         await key('Escape'); await calm();
         const vEsc = await ev(`({ tour: Tour.isActive(), on: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null })`);
         check(`${tag} focus: Esc in the tour started from the ${via} opened on the Examples button ends it and gives the focus back to that button`, !vEsc.tour && vEsc.on === 'examplesBtn', vEsc);
-        await ev('Tour.isActive() && Tour.stop()'); await calm();
+        await stopTour();
       }
     }
   }
@@ -315,10 +372,10 @@ for (const cfg of runs) {
     const one = async (stepAt, name, act) => {
       await ev(`Tour.start(${JSON.stringify(stepAt)})`); await settle();
       const r = await act();
-      if (r && r.skip) { FOLLOW.push({ tag, name, skipped: r.skip }); await ev('Tour.isActive() && Tour.stop()'); await calm(); return; }
+      if (r && r.skip) { FOLLOW.push({ tag, name, skipped: r.skip }); await stopTour(); return; }
       FOLLOW.push({ tag, name, r });
       check(`${tag} follow ${name}: the spotlight right in the next frame and after it`, r && r.d1 != null && r.d1 <= 1 && r.d6 != null && r.d6 <= 1, r);
-      await ev('Tour.isActive() && Tour.stop()'); await calm();
+      await stopTour();
     };
     await one({ chapter: 'analysis', step: 4 }, 'scroll', async () => ev(`await (async () => {
       const tg = Tour.lit() && Tour.lit().anchor; if (!tg) return { skip: 'no anchor' };

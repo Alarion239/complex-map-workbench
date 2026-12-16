@@ -264,7 +264,8 @@ H.nav = async (url) => {
 // last carried frame into the plane's or the deeper mesh's swap in (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
-// o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not,
+// o.until (an expression, e.g. '!__cmwSteps().moving') true. At most o.max ms (default 8000): it then answers why not (busy, and anims: the running
+// finite animations, up to five, each with its name, target, duration, iterations and currentTime),
 // and the suite's log says so, so a check after it sees the page as it is. Answers { ok, ms, busy, at }; at is ms when
 // ok and -1 when not, for a check that reads the wait as a time (at >= 0). With o.only the page's quiet is not asked, only
 // o.until (polled without animation frames, so on a hidden page too): the wait for one condition to come true. o.poll:
@@ -273,6 +274,20 @@ H.nav = async (url) => {
 // (a script that answers but takes longer than this after DOMContentLoaded, a slow CDN, also ends the wait early: a suite that reads what
 // such a script makes, MathJax's formulas, waits on it in its own `until`, as the export suites do: window.MathJax && MathJax.tex2svg)
 const LOAD_GRACE_MS = 5000;
+// A running finite animation, named for a fault text (page-side source, for an ev or a settled wait): what it is (a CSS animation's name, a
+// transition's property, else its id), its target element, its duration and iterations (the effect's timing) and its currentTime, so a wait
+// that ran out says which animation outlasted it. `animDescribe` (a command file's helper) is the one describer: tour_audit's page state names animations through it too.
+const ANIM_DESCRIBE = String.raw`(a) => {
+  const e = a.effect, tg = e && e.target, tm = e && e.getTiming();
+  const cls = tg && typeof tg.className === 'string' && tg.className.trim() ? '.' + tg.className.trim().split(/\s+/).join('.') : '';
+  const sel = !tg ? null : tg.tagName.toLowerCase() + (tg.id ? '#' + tg.id : '') + cls + (e.pseudoElement || '');
+  return {
+    name: a.animationName || a.transitionProperty || a.id || a.constructor.name, kind: a.constructor.name, id: a.id || null, target: sel,
+    duration: tm && tm.duration, iterations: tm && tm.iterations, currentTime: a.currentTime == null ? null : Math.round(a.currentTime),
+  };
+}`;
+H.animDescribe = ANIM_DESCRIBE;
+const ANIMS_NAMED = 5;   // (how many running animations a wait that ran out names: the first five)
 H.LOAD_GRACE_MS = LOAD_GRACE_MS;   // (for a suite that holds a request back past it)
 const HUNG = new Map();   // (what the settled calls of the running command file went on with the document still loading: its kitHung)
 const FACES_LANDED = `(document.body.offsetHeight, document.fonts.status === 'loaded')`;
@@ -299,7 +314,8 @@ H.settled = async (o = {}) => {
       if (!open.length) return null;
       return { state: document.readyState, since, open };
     };
-    let hung = null;
+    const describe = ${ANIM_DESCRIBE};
+    let hung = null, anims = [];
     for (;;) {
       if (!only) await frames();
       const busy = [];
@@ -308,17 +324,19 @@ H.settled = async (o = {}) => {
       if (document.readyState !== 'complete') { hung = hungLoad(); if (!hung) busy.push('loading'); }
       if (panes && typeof window.__cmwPaneStatus === 'function') for (const p of ['L', 'R']) { const st = window.__cmwPaneStatus(p); if (st && (st.pending || st.compiling || st.refining || st.fading)) busy.push('pane ' + p + (st.compiling ? ' compiling' : st.refining ? ' refining' : st.fading ? ' fading' : ' pending')); }
       const an = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
-      if (an.length) busy.push(an.length + ' animation(s)');
+      anims = [];
+      if (an.length) { busy.push(an.length + ' animation(s)'); anims = an.slice(0, ${ANIMS_NAMED}).map(describe); }
       }
       if (until) { let u; try { u = until(); } catch (e) { u = false; } if (!u) busy.push('until'); }
       const ms = Math.round(performance.now() - t0);
       if (!busy.length) return { ok: true, ms, busy, hung };
-      if (ms > max) return { ok: false, ms, busy, hung };
+      if (ms > max) return { ok: false, ms, busy, hung, anims };
       await new Promise((r) => setTimeout(r, ${poll}));
     }
   })(${until}, ${max}, ${o.panes !== false}, ${!!o.only}, ${LOAD_GRACE_MS})`, max + 5000);
   if (!r || r.__exc || !r.ok) LOG.push({ t: 'warn', m: `H.settled: ${o.only ? 'condition not met' : 'not quiet'} after ${max} ms (${JSON.stringify(r)})` });
   const ans = r && r.busy ? Object.assign(r, { at: r.ok ? r.ms : -1 }) : { ok: false, ms: max, busy: [(r && r.__exc) || 'no answer'], at: -1 };
+  if (!ans.anims || !ans.anims.length) delete ans.anims;
   if (!ans.hung) delete ans.hung;
   else {
     // (the document is still loading: the answer says what hangs, the log says so, and the command file's result lists it, kitHung)
@@ -327,7 +345,7 @@ H.settled = async (o = {}) => {
     HUNG.set(ans.hung.replace(/ \d+ ms after/, ' after'), true);
     LOG.push({ t: 'warn', m: `H.settled: ${what}; settled on the page's own state` });
   }
-  return ans.ok ? ans : faultAnswer(ans, ['ok', 'at'], `H.settled ${conds.length ? JSON.stringify(conds.join(' && ').slice(0, 160)) : '(quiet)'} did not come within ${max} ms: ${JSON.stringify(ans.busy)}`);
+  return ans.ok ? ans : faultAnswer(ans, ['ok', 'at'], `H.settled ${conds.length ? JSON.stringify(conds.join(' && ').slice(0, 160)) : '(quiet)'} did not come within ${max} ms: ${JSON.stringify(ans.busy)}${ans.anims ? ' running: ' + JSON.stringify(ans.anims) : ''}`);
 };
 // H.reloaded(old, readyExpr, { limitMs }): waits for the page a reload brings: a document other than the one that began at
 // old (its performance.timeOrigin, read before the reload was asked for), loaded, with readyExpr (an expression, default
