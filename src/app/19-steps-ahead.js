@@ -202,7 +202,11 @@
   // visit asks for no live frame. -> draw(the copy)'s result
   function svAheadVisit(M, k, x, draw) {
     const keep = { x: SV.g.x, span: SV.span, anim: SV.anim, play: SV.play, mf: mfDrawn, cm: cutMarksL, ch: cutHandlesL, rec: svGlideRec, rest: svRestRec, held: svHeldOn, hb: svHoldB, dirty: dirty.L, asks: renderAsks };
-    const A = { from: M.from, to: M.to, ms: M.ms, warp: M.warp, t0: 0, el: 0, held: null, drawn: null };
+    // (eased, placeEl: how its place goes and the time of the frame's, for the frame's pattern fade, svPatPlaces)
+    const A = {
+      from: M.from, to: M.to, ms: M.ms, warp: M.warp, eased: M.eased, placeEl: k * AHEAD_DT,
+      t0: 0, el: 0, held: null, drawn: null,
+    };
     svSetElapsed(A, k * AHEAD_DT);
     svOffscreen(1);
     try {

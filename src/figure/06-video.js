@@ -141,7 +141,17 @@
     // (W: the picture's width, the frame's but for the glide's key column at the right; Wf: the frame's)
     const { o, v, H, dpr } = plan, W = plan.picW || plan.W, Wf = plan.W, st = A.state();
     const look = v.look === 'print' ? 'print' : 'light';
-    const base = { dpi: 96 * dpr, T: t, alive: o.alive, raw: true, look: look === 'light' ? 'light' : null, ink: printInkFor(o, st.alpha) };
+    // (run: the thread positions of the video's frames and this one's index, the first at t, whose steps weigh the
+    // frame's pattern as a glide's frames do on the screen; a loop's fade frame keeps the place before it)
+    const i = plan.times.indexOf(t), places = [];
+    for (const e of plan.times) {
+      places.push(tOf(e) != null ? plan.gl.lo + tOf(e) : places.length ? places[places.length - 1] : plan.gl.lo);
+    }
+    const base = {
+      dpi: 96 * dpr, T: t, alive: o.alive, raw: true, look: look === 'light' ? 'light' : null,
+      ink: printInkFor(o, st.alpha),
+      run: i >= 0 ? { xs: places, i } : null,
+    };
     const r = await A.svGlideArt(plan.gl.lo + t, Object.assign(base, plan.pic ? { wpt: W / dpr * 72 / 96, hpt: H / dpr * 72 / 96, landBox: plan.landBox, landRound: roundLandBox } : { box: plan.box, wpt: W / dpr * 72 / 96 }));
     if (!r) return false;
     const s0 = performance.now();
