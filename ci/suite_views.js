@@ -493,6 +493,7 @@ const VIEWS = {
   'figure_ticks_views_cmd.js': steps(),   // (the video's axes on the steps view's glide, and the Landscape figure's)
   'phone_plane_cmd.js': steps({ pin: true }),
   'deform_range_gl_cmd.js': steps({ pin: true }),
+  'steps_ready_draw_cmd.js': steps(),
 
   // to port: interact
   'a11y_axe_cmd.js': steps({ pin: true }),
