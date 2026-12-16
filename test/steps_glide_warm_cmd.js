@@ -6,7 +6,8 @@
 // ready and its glides' jobs are done (__cmwSteps().invWarm), the thread held at u (held_frames.js's hold, which waits for
 // the frame and its links) the first time:
 // - the carried colour's warm draw (svWarmCarry's speck) counts as made (__cmwSvWarm().at) only once a GPU fence asked
-//   for after it (GLR.gpuDone) has resolved: its commands run then, not in the first glide frame's copy to its pane;
+//   for after it (GLR.warmFence, the warm-up's, or GLR.gpuDone) has resolved: its commands run then, not in the first glide
+//   frame's copy to its pane;
 // - before the hold, the view at rest, the warm job has drawn the shapes' outlines at that glide's map (GLR.drawLines
 //   with map mode 1, step 1, t = u: no frame at rest draws a homotopy's outlines but the warm job's);
 // - the frame is the inverse pass's;
@@ -83,10 +84,16 @@ const WRAPS = `(() => {
   window.__warmT = null; window.__fences = []; window.__homLines = [];
   const wrap = (G) => {
     if (!G || G.__warmWraps || !G.drawRegion) return G;
-    const draw = G.drawRegion, done = G.gpuDone, lines = G.drawLines;
+    const draw = G.drawRegion, done = G.gpuDone, warmDone = G.warmFence, lines = G.drawLines;
     G.drawLines = function (res, o) { if (o && o.map && o.map.mode === 1) window.__homLines.push({ hi: o.map.hi, t: o.map.t, at: performance.now(), rest: typeof __cmwSteps === 'function' && typeof __cmwSvX === 'function' && !__cmwSteps().moving && Number.isInteger(__cmwSvX()) }); return lines.apply(this, arguments); };
     G.drawRegion = function (res, o) { if (o && o.lim === 1e30 && o.map && o.map.mode === 1 && o.map.hi === 1 && o.map.t === 0.5) window.__warmT = performance.now(); return draw.apply(this, arguments); };
-    G.gpuDone = function () { const f = { t0: performance.now(), t1: null }; window.__fences.push(f); return done.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; }); };
+    const fenced = (fn) => function () {
+      const f = { t0: performance.now(), t1: null };
+      window.__fences.push(f);
+      return fn.apply(this, arguments).then((r) => { f.t1 = performance.now(); return r; });
+    };
+    G.gpuDone = fenced(done);
+    if (warmDone) G.warmFence = fenced(warmDone);
     G.__warmWraps = true;
     return G;
   };
