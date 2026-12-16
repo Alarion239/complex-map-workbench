@@ -1293,7 +1293,7 @@ const SphereMesh = (() => {
         // a bottom-up merge sort of indices, resumable between pair merges (a 25k-triangle sort in one go took 10-20 ms)
         const T = pub.tris, n0 = T.length;
         if (!pub.ord && pub.cut !== 2) { pub.ord = Int32Array.from({ length: n0 }, (_, i) => i); pub.tmp = new Int32Array(n0); pub.w = 1; pub.lo = 0; }
-        const cmp = (a, b) => (!!T[b].far - !!T[a].far) || (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
+        const cmp = (a, b) => ((T[b].far ? 1 : 0) - (T[a].far ? 1 : 0)) || (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
         while (pub.w < n0) {
           const w = pub.w, src = pub.ord, dst = pub.tmp;
           while (pub.lo < n0) {
