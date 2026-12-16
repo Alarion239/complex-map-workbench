@@ -112,6 +112,8 @@ const SC = {
   // InvOps.NEWT_RAT_MAX, over steps_glide_look's disc at 270 px a unit; their glides Everywhere as rat12 and rat16)
   rat12: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
   rat16: { shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6 }], steps: [{ type: 'custom', params: { expr: '\\frac{z^{16}+z}{z^2+2}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 270 } },
+  // (#4044's row: the Mountain King's chain at its example's view, its glides Everywhere as king)
+  king: { shapes: [], steps: require(path.join(ROOT, 'src', 'seasong.js')).SEASONG.steps.map((st) => ({ type: st.type, params: Object.assign({}, st.params), on: true })), srcView: { cx: 0, cy: 0, s: 380 } },
 };
 const PERF_SCENE = { def: 'default', pull: 'stages3' };
 // a run: [the saved page, the surface ('plane' or 'land'), the scope]
@@ -119,7 +121,7 @@ const RUNS = {
   poly: ['poly', 'plane', 'all'], rat: ['rat', 'plane', 'all'], def: ['def', 'plane', 'all'], pull: ['pull', 'plane', 'all'],
   defin: ['def', 'plane', 'in'], land: ['def', 'land', 'all'], polyland: ['poly', 'land', 'all'],
   gamma: ['gamma', 'plane', 'all'], gammad: ['gammad', 'plane', 'in'], zeta: ['zeta', 'plane', 'all'], zeta4: ['zeta4', 'plane', 'all'], dh: ['dh', 'plane', 'all'],
-  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'],
+  rat12: ['rat12', 'plane', 'all'], rat16: ['rat16', 'plane', 'all'], king: ['king', 'plane', 'all'],
   cbexpin: ['cbexp', 'plane', 'in'], sqexpin: ['sqexp', 'plane', 'in'], cbsinin: ['cbsin', 'plane', 'in'], spanland: ['span', 'land', 'all'], spanlogland: ['spanlog', 'land', 'all'],
 };
 const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneState(PERF_SCENE[k]) : Object.assign({}, BASE, SC[k]); };
