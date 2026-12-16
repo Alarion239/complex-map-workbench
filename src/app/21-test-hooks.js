@@ -87,6 +87,17 @@
   window.__cmwSmChords = (re) => [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
     .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords() : null }));
   window.__cmwSmReset = () => { for (const e of [...sm.entries.values()]) smDrop(e); for (const j of [...sm.jobs.values()]) smCancel(j); sm.want.clear(); Object.assign(sm.stats, { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, idle: 0 }); requestRender('L', 'R'); return true; };
+  // (issue #4134) plane b's frame at rest drawn by the inverse pass alone into a frame no pane shows, as the steps view's
+  // warm job draws it (svRestWarmDraw), from a timer: outside any pane's frame. Its answer lands in __cmwRestWarmDrew:
+  // { t (performance.now() after the draw), drawn, pending: the draw left GLR.frameStatus().pending set }
+  window.__cmwRestWarmDraw = (b) => {
+    window.__cmwRestWarmDrew = null;
+    setTimeout(() => {
+      const drawn = glideRevWarmJob(() => svRestWarmDraw(b, svRestWarmFrame(b), { open: false, offView: false }, true));
+      window.__cmwRestWarmDrew = { t: performance.now(), drawn, pending: !!GLR.frameStatus().pending };
+    }, 0);
+    return true;
+  };
   // (issue #72) a screen pane's own last GPU frame (glStatusNote): {pending, rept, compiling, error, exact, t}, null before one;
   // the left pane's also fading: a glide's hand-over fades the carried picture into the plane's (svHandOver)
   window.__cmwPaneStatus = (role = 'L') => (paneGl[role] ? Object.assign({}, paneGl[role], role === 'L' ? { fading: svHand !== null } : null) : null);
