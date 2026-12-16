@@ -493,7 +493,7 @@
     if (head && home) pop._onClose = () => { for (const b of [unit, regions]) if (b && b.parentNode === pop) home.append(b); };
     $('popHost').append(pop);
     popEl = pop; ft.pop = pop;
-    btn.setAttribute('aria-expanded', 'true');
+    markOpener(pop, btn);
     for (const s of pop.querySelectorAll('.seg')) { const on = s.querySelector(':scope > .on'); if (on) setSeg(s, on.dataset.v ?? on.dataset.mode); }
     // a segmented row wider than the popover (a phone): the chosen segment in view, and a fade where more follows
     for (const s of pop.querySelectorAll(':scope > .seg')) {
