@@ -14,6 +14,7 @@
 // against the rest lines', their buffers' bytes and their splits' tallies.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
+const os = process.mainModule.require('os');
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 // (device px: a piece's chord this far from the curve it stands for is a visible straight side)
 const STRAY_PX = 1;
@@ -21,6 +22,16 @@ const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameS
 const REFINED = "__cmwLines().every((l) => l.id.startsWith('__') || (l.refined && l.current && !l.running))";
 // (the glide polylines of the plane at rest all made: the idle job has none left)
 const MADE = '!__cmwGlideLines().job && !__cmwGlideLines().left';
+// (a wait for the glide polylines made, `until` (MADE and what else): a timeout is a failed row whose detail is what the page read
+// then, as the job's state is the cause: running or not, what it has left, the idle job's and the links', and the machine's load)
+const waitMade = async (what, until, max = 120000) => {
+  const t0 = Date.now(), r = await settled({ max, until });
+  if (r.ok) return r;
+  const g = await ev('__cmwGlideLines()'), idle = await ev('__cmwSvIdle()');
+  const state = await ev('({ x: __cmwSteps().x, anim: !!__cmwSteps().anim, moving: !!__cmwSteps().moving, ready: __cmwSteps().ready.ready, links: GLR.pendingLinks })');
+  ok(`${what}: the glide polylines were made within ${max / 1000} s`, false, { ms: Date.now() - t0, job: g.job, left: g.left, kept: g.kept.length, made: g.made, idle, state, load: os.loadavg().map((v) => +v.toFixed(1)) });
+  return r;
+};
 const CAYLEY_GAMMA = (s) => ({
   shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.6 }],
   steps: [{ type: 'custom', params: { expr: '\\frac{z-i}{z+i}', cut: 180 }, on: true }, { type: 'gamma', params: {}, on: true }],
@@ -36,7 +47,7 @@ const open = async (st, at) => {
   await ev("__cmwSteps({ scope: 'in' }), 1");
   await ev(`__cmwSteps({ go: ${at}, now: true }), 1`);
   await settled({ max: 120000, until: `__cmwSteps().x === ${at} && !__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
-  await settled({ max: 120000, until: MADE });
+  await waitMade('open', MADE, 120000);
 };
 // (the worst stray of the frame held at x)
 const held = async (x) => {
@@ -44,7 +55,7 @@ const held = async (x) => {
   await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
   return +worst(await ev('__cmwRept({ outlineM: true })')).toFixed(3);
 };
-const back = async (at) => { await ev(`__cmwSteps({ x: ${at} }), 1`); await settled({ max: 60000, until: `${DRAWN} && ${MADE}` }); };
+const back = async (at) => { await ev(`__cmwSteps({ x: ${at} }), 1`); await waitMade('back', `${DRAWN} && ${MADE}`, 60000); };
 for (const d of DEVICES) {
   await view(d.w, d.h, false, d.mobile);
   for (const [zoom, s] of [['×¼', 22.5], ['×1', 90]]) {
@@ -68,7 +79,7 @@ await ev('__cmwExample(8), 1');
 await settled({ max: 60000, until: DRAWN });
 await ev('__cmwSteps({ go: 99, now: true }), 1');
 await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
-await settled({ max: 120000, until: MADE });
+await waitMade('Airfoil last glide', MADE, 120000);
 const L = await ev('__cmwSteps().x'), ex8 = {};
 for (const u of [0.975, 0.325]) ex8[u] = await held(L - 1 + u);
 await back(L);
@@ -80,7 +91,7 @@ ok(`the Airfoil example's last glide held at u 0.975 and 0.325: it strays at mos
 await open(CAYLEY_GAMMA(22.5), 1);
 const whole = Math.max(...(await ev('__cmwGlideLines()')).kept.filter((e) => e.bend && e.bend.added > 0).map((e) => e.bend.curve));
 await ev(`__cmwGlideLines({ budget: ${whole - 5000}, drop: true }), 1`);
-await settled({ max: 120000, until: MADE });
+await waitMade('capped budget', MADE, 120000);
 const capped = (await ev('__cmwGlideLines()')).kept.filter((e) => e.bend);
 const glide = [], restLines = [];
 for (let q = 1; q < 20; q++) glide.push(await held(1 + q / 20));
@@ -100,7 +111,7 @@ await ev('__cmwSteps({ go: 2 }), 1');
 await settled({ max: 60000, until: `__cmwSteps().x === 2 && !__cmwSteps().anim && ${DRAWN}` });
 const first = (await ev('__cmwGlideLines()')).drawn - d0;
 await ev('__cmwGlideLines({ hold: false }), 1');
-await settled({ max: 120000, until: `${REFINED} && ${MADE}` });
+await waitMade('polylines made after the hold', `${REFINED} && ${MADE}`, 120000);
 const d1 = (await ev('__cmwGlideLines()')).drawn;
 await ev('__cmwSteps({ go: 1 }), 1');
 await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().anim && ${DRAWN}` });
@@ -137,7 +148,7 @@ await ev('__cmwSteps({ go: 1 }), 1');
 await settled({ max: 60000, until: `__cmwSteps().x === 1 && !__cmwSteps().moving && ${DRAWN}` });
 await ev('__cmwSteps({ go: 0, now: true }), 1');
 const AT0 = `__cmwSteps().x === 0 && !__cmwSteps().moving && ${REFINED} && ${DRAWN} && ${MADE}`;
-await settled({ max: 120000, until: AT0 });
+await waitMade('plane 0', AT0, 120000);
 await settled({ max: 60000, until: '!!__cmwSteps().aheadProbe && __cmwSteps().aheadProbe.state === "done"' });
 await ev("__cmwGlideLines({ drop: true, hold: true }), __cmwSteps({ play: true }), 1");
 await settled({ max: 30000, until: '__cmwSteps().gating && !!__cmwSteps().ahead && __cmwSteps().ahead.n > 0' });
@@ -145,7 +156,7 @@ await ev("__cmwSteps({ holdJobs: ['redraw'] }), 1");
 const played = await ev(`({ gating: __cmwSteps().gating, x: __cmwSteps().x, kept: __cmwGlideLines().kept.length,
   picks: __cmwGlideLines().picks.map((p) => p.glide) })`);
 await ev('__cmwGlideLines({ hold: false }), 1');
-await settled({ max: 60000, until: `__cmwGlideLines().kept.length > 0 && ${MADE}` });
+await waitMade('kept polylines', `__cmwGlideLines().kept.length > 0 && ${MADE}`, 60000);
 const madeAt = await ev('__cmwGlideLines().kept.map((e) => e.bytes)');
 // (the glide's clock held still while its choice is read, then let go)
 await ev("__cmwSteps({ clock: 1e-6 }), __cmwSteps({ go: 1 }), __cmwSteps({ holdJobs: false }), 1");
@@ -167,7 +178,7 @@ await settled({ max: 10000, only: true, until: '!GLR.ok' });
 await ev('(__glLose.restoreContext(), 1)');
 await settled({ max: 120000, until: `GLR.ok && ${DRAWN}` });
 const dead = (await ev('__cmwGlideLines()')).kept.filter((e) => e.live === false).length;
-await settled({ max: 120000, until: `${REFINED} && ${MADE}` });
+await waitMade('after the context restore', `${REFINED} && ${MADE}`, 120000);
 const after = (await ev('__cmwGlideLines()')).kept;
 const d2 = (await ev('__cmwGlideLines()')).drawn;
 await ev('__cmwSteps({ go: 2 }), 1');
@@ -182,7 +193,7 @@ ok('a lost and restored context: no buffer of the lost one is kept, the glide po
 await open(CAYLEY_GAMMA(22.5), 1);
 await ev('__cmwGlideLines({ drop: true, stale: true }), 1');
 await settled({ max: 60000, until: REFINED });
-await settled({ max: 30000, until: `${MADE} && __cmwGlideLines().kept.length > 0` });
+await waitMade('with more shapes than kept', `${MADE} && __cmwGlideLines().kept.length > 0`, 30000);
 const woke = await ev('(() => { const g = __cmwGlideLines(); return { kept: g.kept.length, job: g.job, left: g.left }; })()');
 info['the rest lines refined to the same polylines after the idle job ended'] = woke;
 ok('the rest lines refined again to the same polylines after the idle job ended: the glide polylines are made',
@@ -197,7 +208,7 @@ await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window
 await ev("__cmwSteps({ scope: 'in' }), __cmwGlideLines({ budget: 1 }), 1");
 await ev('__cmwSteps({ go: 1, now: true }), 1');
 await settled({ max: 120000, until: `__cmwSteps().x === 1 && !__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
-await settled({ max: 60000, until: `${MADE} && !__cmwSvIdle({ watch: true }).left` });
+await waitMade('the idle job ended', `${MADE} && !__cmwSvIdle({ watch: true }).left`, 60000);
 const MANY = `(() => { const g = __cmwGlideLines();
   return { kept: g.kept.length, made: g.made, max: g.max, job: g.job, left: g.left, idle: __cmwSvIdle().left }; })()`;
 const many0 = await ev(MANY);
