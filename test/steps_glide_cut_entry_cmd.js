@@ -6,11 +6,11 @@
 //   colour differs from the term-off frame's by more than SAME at some step): a flash is a pixel that changes colour
 //   (by more than CH in a channel) and comes back (within CH / 2 of the colour before) within FLASH_T of t. The target
 //   is TARGET (no flash in S, no step changing more than 20 of its pixels); it is not reached, so the row ratchets at
-//   the measured RATCHET (#3697; the base's glide has 163 to 167 flashes in S and a largest step of 303 to 304). Its
-//   controls: with the term off (globalThis.__svCutInOff) and with |F|'s floor P.big on the peak's walk back
-//   (globalThis.__svCutInFloor), the preimage beside -i is in front from t = 0.3125 and the row fails;
-// - the pixel at w (-1.538, 0), exempt until #3695 (the real axis's tie, which flashes on the base too), pinned to the
-//   base: at most one flash, within t 0.3325 .. 0.36, its largest step at most the base's;
+//   the measured RATCHET (#3697). Its controls: with the term off (globalThis.__svCutInOff) and with |F|'s floor P.big
+//   on the peak's walk back (globalThis.__svCutInFloor), the preimage beside -i is in front from t = 0.3125 and the row
+//   fails;
+// - the pixel at w (-1.538, 0), exempt until #3695 (the real axis's tie, a flash the term does not make), pinned to the
+//   base: at most one flash, within t 0.3325 .. 0.36, its largest step at most EXEMPT.step;
 // - beside it, the keys of the two candidates at the row's w and the order's tie band, t = 0.31 .. 0.34 (info);
 // - the cap row: on a map with a peak on a cut whose |F| grows with t from t = 0, the term reaches back SV_CUT_IN_K
 //   steps (5) from the pole's first point, not to step 0; its control (globalThis.__svCutInNoCap) reaches step 0.
@@ -25,8 +25,8 @@ const CUT_IN_K = 5;
 // flashes left at the cut end's hand-off to the term, t .2675 .. .2825); and the colour difference from the term-off
 // frame that puts a pixel in the footprint)
 const TARGET = { flashes: 0, step: 20 }, RATCHET = { flashes: 46, step: 49 }, SAME = 4;
-// (exempt until #3695: the real axis's tie at w (-1.538, 0) flashes on the base too, its one flash from t 0.3325 back
-// at 0.36; it is pinned to the base's flash count, t range and largest step, every other pixel strict)
+// (exempt until #3695: the real axis's tie at w (-1.538, 0), not the term's, flashes once, from t 0.3325 back at 0.36;
+// it is pinned to that flash count, t range and largest step, every other pixel strict)
 const EXEMPT = { w: [-1.538, 0], issue: '#3695', flashes: 1, from: 0.3325, to: 0.36, step: 38 };
 // (the flick point of steps_carry_exact's Joukowski key row and its two candidates at t = 0.32: the far sheet's A and B,
 // the preimage beside -i)

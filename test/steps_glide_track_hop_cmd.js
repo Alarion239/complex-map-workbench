@@ -1,10 +1,10 @@
 // The glide key's pole tracks (svPoleGen, 19-steps-poles.js, #3649): a track follows its own pole from step to step
 // of t, within a hop bound predicted from its last move, through halved steps where it moves fast; the peaks of |F|
 // it follows must grow as a singular point's (svSingGrows); a track that the bound, the growth test or a second track
-// on its pole ends fades out over its last step, and one whose back-track they stop fades in. Before, Newton's method on
-// 1 / F, which is not local, let a track jump to another pole between two steps, and the key read between them swept a
-// point that is no pole across the plane: on #3423's scene a track went from +41.3 to -12.2 and another from -14 to
-// the -8.7 a second track held, and the front sheet changed over up to 94,759 px for one step of u.
+// on its pole ends fades out over its last step, and one whose back-track they stop fades in. Newton's method on 1 / F is
+// not local: between two steps of t it can settle on another pole, and a key read between them would then sweep a point
+// that is no pole across the plane. Rows (a) to (c') hold the key to the real poles on #3423's scene, where Γ's poles
+// move fast and close together.
 // - the sweep (#3423's scene: Γ(z)^6 coloured from w₁, srcView cx -1 s 22.5, 1200 x 800, Everywhere; the glide held at
 //   u = U0, U0 + DU, ..., U1, each frame's source points read back from its carried draws, GLR._srcRead):
 //   (a) no pixel shows a sheet for one step of u alone: one whose source is more than SHEET_GAP from both neighbouring
@@ -14,8 +14,8 @@
 //       about 1.5 * 64 DU);
 //   (c) the key holds the real poles: at each step the three poles of H_u nearest the key window's centre (found here
 //       by Newton's method on 1 / H_u from starts along the real axis, each kept where |H_u| grows towards it) each have
-//       a key point within D_TRACK at weight at least W_REAL; (c') at u 0.14 that includes the pole at -12.29 that a
-//       track at -14 at t = 8/64 jumped away from;
+//       a key point within D_TRACK at weight at least W_REAL; (c') at u 0.14 that includes the pole at -12.29, which
+//       Newton's method from the track's point at t = 8/64, -14, does not settle on;
 // - the growth test (svSingGrows, through its TEST-HOOK __cmwSvGrows) passes a pole, a root of a Möbius step at its pole
 //   and a logarithm (at 0, and at a Möbius step's pole, by the ln 10 / 2 clause), and fails a bounded branch point
 //   (20 + √z at 0) and a region where F overflows (Σ zⁿ/n, 10⁴ terms, outside the unit disc);
@@ -36,7 +36,6 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }), 1`);
   await settled({ max: 120000, until: `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${x}) < 1e-9; })()` });
   await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSvFixed()' });
-  await ev('await new Promise((r) => setTimeout(r, 1500)), 1');
 };
 // (each step: its frame's source points kept in the page, __thop[i], and the key's points (the carried draws' key) and
 // the real poles of H_u nearest the key window's centre)
@@ -117,7 +116,7 @@ info.realMiss = miss.length;
 ok(`(c) at every step the three real poles of H_u nearest the key's centre are key points within ${D_TRACK} at weight >= ${W_REAL}`, steps.length > 20 && miss.length === 0, miss.slice(0, 6));
 const s14 = steps.find((s) => Math.abs(s.u - 0.14) < 1e-9);
 info.u014 = s14 ? { key: s14.key.map((p) => [+p[0].toFixed(3), +p[2].toFixed(3)]), real: s14.real } : null;
-ok("(c') u 0.14: the pole at -12.29 (a track at -14 at t = 8/64 jumped from it) is in the key at full weight", !!s14 && s14.key.some((q) => Math.abs(q[0] + 12.293) < D_TRACK && q[2] >= W_REAL), info.u014);
+ok("(c') u 0.14: the pole at -12.29 (Newton's method from the track's point at t = 8/64, -14, does not settle on it) is in the key at full weight", !!s14 && s14.key.some((q) => Math.abs(q[0] + 12.293) < D_TRACK && q[2] >= W_REAL), info.u014);
 // the growth test
 const grows = await ev(`(() => {
   const C = CX.C, G = window.__cmwSvGrows;
