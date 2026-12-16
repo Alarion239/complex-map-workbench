@@ -9,9 +9,11 @@
 // disc about 1.4, the colour plane first), each animation frame's GLR.lazyDraws and GLR.lazyOn recorded with the view's
 // state, with the steps view's scope set in the saved state, Inside regions ('in') and then All ('all'):
 // - plane w₁ pressed before the page is ready (control: ready is false at the press, and the scope is the one set): at
-//   the first frame the page is ready, no lazy program has drawn and no key draws lazily; the glide to w₁ draws none;
+//   the first frame the page is ready, no lazy program has drawn and no key draws lazily; the glide to w₁ draws none (judged up to its last
+//   frame at motion);
 // - at rest on w₁, under All: a key draws lazily within IDLE_MS, first seen in a frame at rest after ready; the glide
-//   back to z draws with the lazy programs. Under Inside regions the carried colour draws eagerly (the lazy variant is
+//   back to z, on a fixed clock (CLOCK_MS a frame, so that it has as many frames at any load), draws with the lazy
+//   programs. Under Inside regions the carried colour draws eagerly (the lazy variant is
 //   the whole plane's alone): no key draws lazily within IDLE_MS, and the glide back to z draws no lazy program.
 // Then, at rest on z (the last page, scope 'all'):
 // - once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn for QUIET_MS, the
@@ -19,9 +21,10 @@
 //   lazily again, and one of those calls turned it on): no pane frame is drawn from before the warm until
 //   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too), and each GLR.warmLazy call
 //   leaves the GL state as it found it (the program, vertex array, framebuffer, viewport, scissor, blending and the
-//   capabilities a pass sets: STATE), read on each side of the call, with no program bound before it: a link that lands
-//   between calls (the compile poll's finishInv) binds its program to set its uniforms, as every landing does, which is
-//   not the warm's, and could be the program the warm's last first draw binds;
+//   capabilities a pass sets: STATE), read on each side of the call, with a sentinel program (a trivial one linked here)
+//   bound before it, so that a restore that is missing or that unbinds shows: a link that lands between calls (the compile
+//   poll's finishInv) binds its program to set its uniforms, as every landing does, which is not the warm's, and could be
+//   the program the warm's last first draw binds;
 // - dropped again, their links held (GLR.holdInverse, the lazy variants' ids) and started (GLR.warmLazy; control: a key
 //   waits for its link), plane w₁ pressed with the glide on a fixed clock (CLOCK_MS a frame) and the links released
 //   RELEASE_MS after the press, so they land while it moves (control: the glide has frames after the release): no frame of
@@ -57,6 +60,8 @@ const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'li
 await installLateLinks(send, LINK_MS);
 const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvFixed()`;
 const frames = () => ev('__lz.f.slice()');
+// (the recorder has seen the view arrived on page i: its frame comes after the state, which a loaded page can be slow to show)
+const seen = (i) => `(() => { const l = __lz.f[__lz.f.length - 1]; return !!l && l[3] === ${i} && !l[2]; })()`;
 // the scene's page with the steps view's scope set, and the frame recorder: [t, ready, moving, stage, lazyDraws, lazyOn],
 // a row kept when one of the last five changes
 const openScene = async (scope) => {
@@ -98,11 +103,16 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: control: w₁ is pressed before the page is ready, in scope ${scope}, links run in the background`,
     press.ready === false && press.scope === scope && press.parallel === true, press);
   await settled({ max: READY_MS, until: rested(1) });
+  await settled({ max: READY_MS, until: seen(1) });
   const f1 = await frames(), ready1 = f1.find((r) => r[1]), arrived = f1.find((r) => r[0] > press.t && r[3] === 1 && !r[2]);
   info[scope + ' ready'] = ready1; info[scope + ' arrived'] = arrived;
   ok(`${scope}: at the first frame the page is ready, no lazy program has drawn and no key draws lazily`,
     !!ready1 && ready1[4] === 0 && ready1[5] === 0, ready1);
-  ok(`${scope}: the glide pressed before ready draws no lazy program`, !!arrived && arrived[4] === 0, arrived);
+  // (the rows up to the last frame it moved: a warm drawn in the frame it arrives in is the view's at rest, not the glide's)
+  const glide = arrived ? f1.filter((r) => r[0] > press.t && (r[2] || r[0] < arrived[0])) : [];
+  info[scope + ' glide'] = glide;
+  ok(`${scope}: control: the glide pressed before ready has frames`, glide.some((r) => r[2]), glide);
+  ok(`${scope}: the glide pressed before ready draws no lazy program`, glide.every((r) => r[4] === 0), glide);
   // (under Inside regions the wait is for the steps view's warm-ups, which the upgrade would follow, and IDLE_REST_MS)
   if (scope === 'all') await settled({ max: IDLE_MS, until: 'GLR.lazyOn > 0' }).catch(() => null);
   else {
@@ -115,8 +125,10 @@ for (const scope of ['in', 'all']) {
       !!up && !!ready1 && up[0] > ready1[0] && up[1] && !up[2], up);
   } else ok(`${scope}: Inside regions draws eagerly: no key draws lazily once the warm-ups are done`, !up, up);
   const d0 = await ev('GLR.lazyDraws');
-  await ev(`document.querySelector('#svStrip .sv-plane[data-i="0"]').click(); 1`);
+  // (on a fixed clock: the glide has the same number of frames at any load, as the wall clock would not give it)
+  await ev(`__cmwSteps({ clock: ${CLOCK_MS} }); document.querySelector('#svStrip .sv-plane[data-i="0"]').click(); 1`);
   await settled({ max: READY_MS, until: rested(0) });
+  await ev(`__cmwSteps({ clock: 0 }); 1`);
   const back = info[scope + ' back'] = { before: d0, after: await ev('GLR.lazyDraws'), scope: await ev('__cmwSteps().scope') };
   if (scope === 'all') {
     ok(`${scope}: the glide back to z draws with the lazy programs`, back.after > d0 && back.scope === scope, back);
@@ -136,15 +148,24 @@ const rest = info.rest = await ev(`(async () => {
     GLR.dropLazy();
     c.n = 0;
     // (calls: each call's [keys drawing lazily before it, after it, keys it left waiting])
-    const state = [], calls = [];
+    const state = [], calls = [], gl = GLR.gl;
+    const sentinel = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, 'void main() { gl_Position = vec4(0.0); }'],
+      [gl.FRAGMENT_SHADER, 'precision mediump float; void main() { gl_FragColor = vec4(0.0); }']]) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(sentinel, sh); gl.deleteShader(sh);
+    }
+    gl.linkProgram(sentinel);
+    if (!gl.getProgramParameter(sentinel, gl.LINK_STATUS)) throw new Error('sentinel link: ' + gl.getProgramInfoLog(sentinel));
     for (let n = 0; ; n++) {
-      GLR.gl.useProgram(null);
+      gl.useProgram(sentinel);
       const s0 = ${STATE}(), k0 = GLR.lazyOn, left = GLR.warmLazy(), s1 = ${STATE}();
       calls.push([k0, GLR.lazyOn, left]);
       state.push(...Object.keys(s0).filter((k) => s0[k] !== s1[k]).map((k) => [n, k, s0[k], s1[k]]));
       if (!(left > 0) || n >= 200) break;
       await wait(50);
     }
+    gl.useProgram(null); gl.deleteProgram(sentinel);
     const on = GLR.lazyOn;
     await wait(${IDLE_REST_MS});
     return { on, quiet, calls, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving, state };
@@ -167,6 +188,7 @@ const fl = info.inflight = await ev(`(() => {
 })()`);
 ok('control: with the lazy links held, GLR.warmLazy leaves a key waiting for its link', fl.left > 0 && fl.on === 0, fl);
 await settled({ max: READY_MS, until: rested(1) });
+await settled({ max: READY_MS, until: seen(1) });
 await ev(`__cmwSteps({ clock: 0 }); 1`);
 const rel = await ev('window.__lzReleased || null');
 const f3 = (await frames()).filter((r) => r[0] >= fl.t), arr = f3.find((r) => r[3] === 1 && !r[2]);
