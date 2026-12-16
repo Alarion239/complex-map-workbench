@@ -33,7 +33,7 @@
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const { grab, wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, wordsOff, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const SCALE = 75;                     // px per unit: √ then log's window, #3254's measurement
 const SCALES = [SCALE / 4, SCALE, SCALE * 4];
 const PLACES = [0.03, 0.25];          // the glide's places held (copies' alpha 0.010 and 1/2)
@@ -73,11 +73,8 @@ const at = async (u, lw, fade, tag) => {
   ok(`${tag}: the frame is still`, await grab(tag), null);
   return carried();
 };
-// two kept frames: the pixels apart at all (n), the share of them (share) and the most apart (max)
-const diff = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}]; if (!A || !B || A.length !== B.length) return null;
-  let n = 0, max = 0;
-  for (let i = 0; i < A.length; i += 4) { const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])); if (d) n++; if (d > max) max = d; }
-  return { n, share: n / (A.length / 4), max }; })()`);
+// two kept frames: the pixels apart at all (n), the share of them (share) and the most apart (max) (held_frames' compare over the whole frame)
+const diff = async (a, b) => { const d = await compare(a, b); return d && { n: d.apart, share: d.apart / d.px, max: d.max }; };
 // the specks of kept frame f against kept frame ref where kept frames f and none differ by over COPY_SHOWS (the copies'
 // footprint): n, and the footprint's size
 const specks = (f, ref, none) => ev(`(() => { const F = window.__heldPx[${JSON.stringify(f)}], R = window.__heldPx[${JSON.stringify(ref)}], Z = window.__heldPx[${JSON.stringify(none)}];

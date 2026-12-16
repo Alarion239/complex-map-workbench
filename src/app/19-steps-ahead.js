@@ -293,9 +293,10 @@
   // after AHEAD_TRIES of them it gives up: when none of them was held (a hold passes once the programs link), the frames of a
   // glide across those steps are not exact, and the key of the chain and the steps (svAheadGlideKey) goes into svAheadInexact,
   // so no later motion across the same steps is probed (a motion across others still is: whether a frame is exact depends on
-  // the step it crosses, a d/dz step's never is). A motion, a wait or an
-  // edit stops it: the frames it timed stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the
-  // next place of its own motion. A wait for readiness past its cap measures the chain again after the next motion.
+  // the step it crosses, a d/dz step's never is). A hand-over fade (svHandFading) holds it: its next frame waits for the
+  // fade's end, so no frame of the fade waits for one of its frames. A motion, a wait or an edit stops it: the frames it
+  // timed stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the next place of its own motion.
+  // A wait for readiness past its cap measures the chain again after the next motion.
   // svAheadProbeLog says how the last probe went
   const AHEAD_PROBE_WAIT_MAX_MS = 60000, AHEAD_INEXACT_MAX = 64;
   let svAheadProbeM = null, svAheadProbing = false;
@@ -337,6 +338,9 @@
     };
     const stepOn = async () => {
       if (busy() || svAheadKey(paneL, null) !== key || !svAheadCan(M)) { stop(); return; }
+      // (the hand-over fade under way, svHandOver's: its frames come first; the probe looks again once a frame, after the
+      // next one is drawn, and goes on once the fade has ended)
+      if (svHandFading()) { requestAnimationFrame(() => svAheadIdle(step)); return; }
       if (log.state === 'waiting') {
         log.waited = Math.round(performance.now() - t0);
         // (and while a series-reversion table for the view is built: its frames would be timed by Newton's method in its place)

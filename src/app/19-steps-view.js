@@ -20,7 +20,7 @@
     noValueFade: 1,  // (a test hook's) 0: a glide frame's departure plane's no-value colour keeps its opacity near arrival (svNoValueA)
     glideSeams: 1,   // (a test hook's) 0: a Landscape glide's copies are drawn without their seams (svGlideSeams); any other value draws them
     glideFade: null, // (a test hook's) the alpha of a Landscape glide's copies, fixed over the glide; null: their fade over u
-    landBranches: 1, // (a test hook's) 0: the carried Landscape draws no patches about its map's branch points (svLandPatches); any other value draws them
+    landBranches: 1, landPoleMs: SV_LAND_POLE_MS, landPoleStarts: 0, // (a test hook's) landBranches 0: the carried Landscape draws no patches about its map's branch points (svLandPatches), any other value draws them; landPoleMs, landPoleStarts: the ms and (above 0) the starts svLandPoles' extra search takes at most in a glide's frame
     fits: 0,         // (for a test) the head's fits (svFitHead's) that ran past their key
     i: 0,            // the shown plane, an index into svPlanes()
     at: 0,           // the plane last arrived at (null: parked between two), so 'plane-changed' is sent for a change only
@@ -592,34 +592,43 @@
   }
   // The carried grid's patches for GLR.drawLandscape (CARRY_Z), [x, y, r0, r1] each, from a ten-thousandth of a cell of
   // the box's N x N grid to eight cells: one about each pole of the carry's map (from plane s) in plane s's carried box
-  // src, nearest the box's centre first, at most 4; one about each of the map's branch points (svLandBranches) not within
-  // a cell of one of them, out to svLandBranchReach and marked hole; and with hF, one about each pole of the height map in
-  // the far patches' ring (svLandHeightPoles). Near a pole the map carries a small disc over the far plane, where the
-  // box's cells stretch past the tear limit and are left out; about a branch point the sheets meet and the cells stretch
-  // the same way. On the principal surface's carry a branch point's patch (hole) draws only where the box's cells and
-  // the pole patches leave a hole (GLR.drawLandscape): its coarse outer cells would otherwise lie over finer ones that
-  // draw the surface well. All sheets' carry draws it as it draws a pole's patch.
+  // src or within a patch's reach of it (svLandPoles), nearest the box's centre first, at most 4; one about each of the
+  // map's branch points (svLandBranches) not within a cell of one of them, out to svLandBranchReach and marked hole; and
+  // with hF, one about each pole of the height map in the far patches' ring (svLandHeightPoles). Near a pole the map
+  // carries a small disc over the far plane, where the box's cells stretch past the tear limit and are left out; about a
+  // branch point the sheets meet and the cells stretch the same way. On the principal surface's carry a branch point's
+  // patch (hole) draws only where the box's cells and the pole patches leave a hole (GLR.drawLandscape): its coarse outer
+  // cells would otherwise lie over finer ones that draw the surface well. All sheets' carry draws it as it draws a pole's
+  // patch.
   // The glide map's poles and branch points take the map's seam (svPatchSeam): a patch's rings start at the cut out of
   // its point, so no cell straddles the cut. Each of the other sheets' copies of a glide draws the same patches on its
   // own combo (GLR.drawLandscape), so the sheets' branch point patches meet along the cut's images
-  // The poles are searched for (svPolesIn) once per carry: its map but for t, and src. Then each frame follows the last
-  // frame's poles by Newton's method (svPoleAt; one that does not settle stays where it was): a glide's poles move little
-  // from frame to frame, and a step's own poles (a Möbius step's) not at all. (The glide's pole tracks, svPoleTracks, are
-  // of the map from plane 0 over the camera's window; the carry's map is from plane s over its box)
+  // The poles are searched for (svLandPoles) for each new key, the map with its t and src, so on each frame of a glide; the extra
+  // search stops after SV.landPoleMs (2 ms, once its first start is done, at the next pause: up to one chunk of map evaluations
+  // over; the following of the last poles is not cut short by the time). The last frame's poles are followed by Newton's method
+  // (svPoleAt; one that does not settle stays where it is) in a glide's frames and in the first frame after one (the memo's glide),
+  // and a frame at the same key follows them with no second search: the frame that ends a glide keeps the patches the glide had
+  // while they reach the box (svLandNearest), and a new key at rest chooses the nearest poles again. A search a frame cut short is
+  // the memo's job (svLandKeep) and goes on in idle slices at rest, one that is cut short again on the next key's frame in a
+  // glide starts at the next start (turn). A warm-up frame (warm: svWarmLand's, never shown) searches under the same cap and
+  // keeps nothing, so it does not replace the job of the frame that is shown
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or
-  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured
-  const svLandPoleMemo = { key: '', poles: [], seams: new Map(), runs: 0 };
-  function svLandPatches(map, src, N, hF, hKey, win = src) {
+  // branch point that moved, so a frame drawn again at rest (the camera turned, a readout) measures none. runs: the seams measured.
+  // took, first, searches: the ms the last search took after svPolesIn's, the starts it made, and the searches made (a frame at a key
+  // already searched makes none); only the test hooks read them (__cmwLandPoleState), as they do runs
+  const svLandPoleMemo = { key: '', whole: true, turn: 0, poles: [], seams: new Map(), runs: 0, job: null, pool: [], took: 0, first: 0, searches: 0, glide: false };
+  function svLandPatches(map, src, N, hF, hKey, win = src, warm = false) {
     const F = cpuMap(map);
     if (!F) return [];
-    const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 };
+    const key = JSON.stringify([map.mode, map.base, map.hi, map.a, map.b, map.post, map.t, src.x0, src.x1, src.y0, src.y1]), E = { n: 0, at: 0 }, box = svLandPoleBox(src, N);
     let poles;
-    if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, src, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, src)) || p);
-    else poles = svDrain(svPolesIn(F, src, 16, src, E, true));
+    // (a key searched before is followed, whatever its search left: a search cut short is the memo's job, in a glide's frame too)
+    if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
+    else poles = svDrain(svLandPoles(F, src, N, E, SV.landPoleMs, SV.landPoleStarts || Infinity, svGliding() || svLandPoleMemo.glide ? svLandPoleMemo.poles : [], svGliding() ? svLandPoleMemo.turn : 0));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
-    const near = poles.sort((p, q) => Math.hypot(p.re - cx, p.im - cy) - Math.hypot(q.re - cx, q.im - cy)).slice(0, 4);
+    const near = svLandNearest(F, poles, [cx, cy], E, box);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
-    const R0 = 1e-4, R1 = 8, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
+    const R0 = 1e-4, R1 = LAND_PATCH_R1, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8).filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));
     // (each patch's rings start at the map's cut out of its point, if it has one. The seam is kept by the patch, as
     // svLandPoleMemo says)
@@ -634,7 +643,7 @@
     // narrower ring rounds onto a few points about it, out of their order round it (steps_land_cover's b ≠ 0 row). At 0, none)
     const branch = (b) => { const r1 = svLandBranchReach(b, src, cell), r0 = Math.min(Math.max(cell * 1e-7, svLandF32(b)), r1 / 2), q = svLandReachPatch(map, win, patch(b, r1, r0), step, GLR.CARRY_POLE_N); return Object.assign(seamed(q), { hole: true }); };
     const out = near.map((p) => seamed(svLandReachPatch(map, win, patch(p), step, 0))).concat(branches.map(branch));
-    Object.assign(svLandPoleMemo, { key, poles: near, seams });
+    if (!warm) svLandKeep(F, key, E, poles, [cx, cy], near, seams, box);
     return out.concat(hF ? svLandHeightPoles(hF, hKey, src, cell * 8).map((p) => patch(p)) : []);
   }
   // The reach of a branch point b's patch (svLandPatches) over plane s's carried box src of cells cell wide: eight cells,
@@ -3460,19 +3469,19 @@
   // svWarmWhenIdle's attempts: at most SV_WARM_TRIES unfinished ones made with no program linking, the next one
   // SV_WARM_RETRY_MS after an unfinished one, and a wait for input to stop looked at again after at least SV_WARM_POLL_MS
   const SV_WARM_TRIES = 40, SV_WARM_RETRY_MS = 500, SV_WARM_POLL_MS = 250;
-  // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the
-  // one it was asked for and nothing is being dragged or typed (looked at again when the idle callback runs); step() is
-  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks:
-  // the work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short
-  // after it lands), else again(n + 1, t0). A wait for input to stop calls again(n, t0) after at least SV_WARM_POLL_MS
+  // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the one it
+  // was asked for, nothing is dragged or typed and no hand-over fade runs (svHandFading; all looked at again then); step() is
+  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks: the
+  // work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short after it
+  // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
     const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
-    if (wait() > 0 || interacting()) { waitMore(); return; }
+    if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {
       if (chainSig[nSteps()] !== sig) return;
-      if (wait() > 0 || interacting()) { waitMore(); return; }
+      if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
       if (step() !== true) { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); }
     });
   }
