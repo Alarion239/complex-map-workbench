@@ -388,6 +388,7 @@ const VIEWS = {
   'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
   'toast_keys_cmd.js': steps(),
+  'toast_life_cmd.js': steps(),
   'phone_toast_bar_cmd.js': steps(),
   'phone_toast_lines_cmd.js': steps(),
   'phone_toast_sheet_cmd.js': steps(),
