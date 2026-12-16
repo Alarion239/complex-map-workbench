@@ -10,9 +10,11 @@
   // the menu or popover standing now was opened from this button: pressing the button again closes it
   function popOpenedFrom(anchor) { return !!popEl && popEl.classList.contains('menu') && popEl._opener === anchor; }
   // the button that opened a menu or popover says so while it is open, ARIA's menu button (a button with aria-expanded);
-  // closePalette puts it back
-  function markOpener(pop, opener) {
+  // closePalette puts it back. The pop-up keeps its opener and the opener's focus key (a submenu its root's), so the page-wide
+  // Escape can give the focus back to it, or to its twin when a layout has built the button again
+  function markOpener(pop, opener, key) {
     pop._opener = opener;
+    pop._okey = key || focusKey(opener);
     if (opener && opener.hasAttribute && opener.hasAttribute('aria-expanded')) opener.setAttribute('aria-expanded', 'true');
   }
   function closePalette() {
