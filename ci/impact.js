@@ -105,6 +105,7 @@ const MAP = [
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
+  ['src/app/19-steps-motion.js', ui('views')],                                                  // the steps view's look in a pan or zoom: a moving frame's layers (#3868)
   ['src/app/19-steps-classic.js', ui('views')],                                                 // the classic core's glide frames, a test hook's (the glide scoreboard's classic column, #3441)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out

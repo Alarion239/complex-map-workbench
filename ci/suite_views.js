@@ -634,6 +634,7 @@ const VIEWS = {
   'steps_far_early_cmd.js': steps(),
   'standin_clock_cmd.js': steps({ pin: true }),
   'steps_strip_recheck_cmd.js': steps({ pin: true }),
+  'steps_pan_peel_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),
   'land_standin_cmd.js': steps({ pin: true }),
