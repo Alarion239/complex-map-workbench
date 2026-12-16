@@ -606,6 +606,13 @@
       up: svHalfCan() && GLR.warmProg ? GLR.warmProg({ name: 'invUp' }) : null,
     };
   }
+  // whether svGlideExtra's programs are still to link: asked for (svGlideExtraProgs, whose first ask starts a link) and
+  // one of them not linked while a link's fence is pending (GLR.linkPending); one that failed to link has none pending,
+  // and its frame leaves it out
+  function svGlideExtraLinks() {
+    const { grid, up } = svGlideExtraProgs();
+    return ((!SV.bare && !grid) || (svHalfCan() && !up)) && !!GLR.linkPending && GLR.linkPending();
+  }
   // (WebGL's blend factors, for warmVariant's states)
   const SV_GL_ONE = 1, SV_GL_ONE_MINUS_DST_ALPHA = 0x0305;
   const svInvOff = (sts) => sts.map((x) => Object.assign({}, x, { offView: true }));
@@ -736,8 +743,9 @@
       if (!f) {
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
-        // pass's, svStagedLayer's: a layer job for them once the frame is done)
-        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece, () => svGlideExtra(job))) : 'none';
+        // pass's, svStagedLayer's: a layer job for them once the frame is done; a tier-2 glide's waits while svGlideExtra's
+        // programs link)
+        const m = svInvTier(job) === 2 && svGlideExtraLinks() ? 'pending' : !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece, () => svGlideExtra(job))) : 'none';
         if (m === 'piece') return;
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
@@ -748,7 +756,8 @@
       } else if (!job.asked) { GLR.inverseWarmup(svInvOff(f.sts), { start: true }); job.asked = true; }
       else {
         const st = svInvOff(f.sts).map((x) => GLR.inverseState(x)), w = GLR.inverseWarmup(f.sts);
-        if (st.includes('pending') || w.done < w.total) next = SV_INV_WARM_AGAIN_MS;
+        // (and, a tier-2 glide's, while svGlideExtra's programs link)
+        if (st.includes('pending') || w.done < w.total || (svInvTier(job) === 2 && svGlideExtraLinks())) next = SV_INV_WARM_AGAIN_MS;
         else {
           const all = !globe && st.every((x) => x === 'ready'), pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
           // (the frame into a frame no pane shows: its carried colour, then its outlines over it, the scope shown's; the glide
