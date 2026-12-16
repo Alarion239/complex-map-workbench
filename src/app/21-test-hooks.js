@@ -1363,7 +1363,8 @@
   };
   // the steps view's paths: Paths on, the deformation source (svPathsSource), the last frame's moving points (how many,
   // and how far in px the farthest is from H_T(z) of its start z; globeHeads: how many on a globe; globeEpoch: how many
-  // times the globe's paths were chosen again for an orbit (mfGlobe.epoch); chosen: how many choices have landed;
+  // times the globe's paths were chosen again for an orbit (mfGlobe.epoch); chosen: how many choices have landed (asked:
+  // those that asked for a frame, quiet: those kept for a later one, the source not drawn when they landed);
   // keptZ: the kept starts z ([re, im]); globeError: what the globe's paths threw, or
   // null), the selection's size and whether it is this source's; ahead: how many
   // neighbouring segments' re-traces are made ahead for the selection (none while that job runs)
@@ -1384,7 +1385,7 @@
     const heads = d ? d.heads.length : 0;
     const globeHeads = mfGlobeDrawn ? mfGlobeDrawn.heads : 0, globeError = (mfGlobeDrawn && mfGlobeDrawn.error) || null;
     // (pending: the selection for the view is still to come: its job runs or its wait of 150 ms for stillness is armed)
-    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
+    return { on: pathsOn(), pending: !!(mfCache.job || mfCache.timer), src: src1, T: d ? d.T : null, heads, globeHeads, globeEpoch: mfGlobe.epoch, chosen: mfCache.chosen || 0, asked: mfCache.asked, quiet: mfCache.quiet, keptZ: mfCache.sel ? mfCache.sel.kept.map((k) => [k.sp.z.re, k.sp.z.im]) : null, globeError, err, kept, ready, ahead: mfAhead.sel === mfCache.sel && !mfAhead.job ? mfAhead.done.size : 0 };
   };
   // the steps view's paths figure without the typesetting: the paths chosen for the shown plane's step at a figure's size,
   // and how far their ends are from the planes' images of their starts (the previous plane's, and the shown one's); keepIm:
