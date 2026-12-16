@@ -30,8 +30,9 @@ const BUILD_VECS = 1024;
 // the most vectors besides uChain of each variant's fragment stage over the programs below, held exactly: a count is whole
 // vectors and the same on every run, and one int more (#3765's uCoarseNoFlat) is growth to be seen. A pin goes down with
 // its programs; raising it names the uniforms it adds and why (#3950): the carried variants' pins hold uSingF and uFadeS,
-// the start layer's fade (#3267), which add 2 vectors to zeta's
-const PIN = { plain: 95, carry: 125, whole: 125, staged: 138, lean: 125 };
+// the start layer's fade (#3267), which add 2 vectors to zeta's; the staged pin holds uShBoxS and uIxKeepT, a band pass's
+// far-candidate test (#3952), which add 2 vectors to zeta's
+const PIN = { plain: 95, carry: 125, whole: 125, staged: 140, lean: 125 };
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 const { INV_CARRY, INV_CARRY_WHOLE, INV_CARRY_STAGED } = GLR._src;
 const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
