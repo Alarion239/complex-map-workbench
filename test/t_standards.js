@@ -191,6 +191,10 @@ ok('keydown: a line opted out with a reason is clean', rules('test/a_cmd.js', [K
 ok('keydown: a keydown named in a comment is not read', rules('test/a_cmd.js', ["await key('Escape');   // a new KeyboardEvent('keydown') would not be cancelable"]).length === 0);   // standards-ok: the keydown rule's own test, a planted line
 ok('keydown: outside test/ it is not read', rules('src/app/x.js', ["el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));"]).length === 0);   // standards-ok: the keydown rule's own test, a planted line
 ok('keydown: another event type is not read', rules('test/a_cmd.js', ["el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));"]).length === 0);
+ok('keydown: two keydowns on a line are read one by one (one cancelable, one not: found)', rules('test/a_cmd.js', ["a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));"]).length === 1);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: two keydowns on a line, both cancelable, are clean', rules('test/a_cmd.js', ["a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));"]).length === 0);
+ok('keydown: an event type held in a variable counts as a keydown (found without cancelable)', rules('test/a_cmd.js', ['const press = (t, k) => document.dispatchEvent(new KeyboardEvent(t, { key: k }));']).length === 1);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: an event type in a variable with cancelable is clean', rules('test/a_cmd.js', ['const press = (t, k) => document.dispatchEvent(new KeyboardEvent(t, { key: k, cancelable: true }));']).length === 0);
 
 // opt-out, scope, generated files
 ok('opt-out: a marker with a reason skips its line', rules('src/x.js', ['// now it caches the table (standards-ok: the word is the subject)']).length === 0 && rules('src/x.js', ['// now it caches the table // standards-ok: a quote']).length === 0);

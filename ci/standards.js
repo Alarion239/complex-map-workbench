@@ -17,9 +17,11 @@
 //             the page it is cancelable only when asked, so the preventDefault of the handler that takes it is lost and a later
 //             handler that reads defaultPrevented acts as no key a person presses would make it (#3664). The kit's key() and
 //             escIn(css) press keys as a person does (test/cdp_kit README); a dispatch meant to be non-cancelable says
-//             cancelable: false. Read on the line alone, so a keydown whose options go on the next line says cancelable on its
-//             first
-// Only comments on added lines of src/, ci/, test/ and tools/ are read, and not the generated files. An added line
+//             cancelable: false. Each KeyboardEvent built on a line is read on its own (to the next one built there), and one
+//             whose type is not a quoted name (a variable) counts as a keydown. Read on the line alone, so a keydown whose
+//             options go on the next line says cancelable on its first
+// Only added lines of src/, ci/, test/ and tools/ are read, and not the generated files: their comments for history and
+// plan, a test file's calls for asserts, and code in test/ for keydown. An added line
 // opts out with `standards-ok: <reason>` in its own comment; a test file opts out of the assertion count with the
 // same marker on any line it adds. A marker with no reason is itself a finding.
 //   node ci/standards.js [--ref REV] [--github] [--block]
@@ -75,7 +77,13 @@ const PLAN = [
     /^test\//],
 ];
 const MARKER = /standards-ok:(.*)$/;
-const KEYDOWN = /\bnew\s+KeyboardEvent\(\s*['"`]keydown['"`]/, CANCELABLE = /\bcancelable\s*:/;
+const KEYBOARD = /\bnew\s+KeyboardEvent\(\s*(?:(['"`])(\w+)\1)?/g, CANCELABLE = /\bcancelable\s*:/;
+// the KeyboardEvents a line of code builds without cancelable that are, or may be, a keydown: each from its `new` to the
+// next one's, its type a quoted name other than keydown left out
+function bareKeydowns(code) {
+  const at = [...code.matchAll(KEYBOARD)];
+  return at.filter((m, i) => (m[2] === undefined || m[2] === 'keydown') && !CANCELABLE.test(code.slice(m.index, i + 1 < at.length ? at[i + 1].index : undefined))).length;
+}
 // a call that checks something: check(, ok(, assert( and assert.method(; not a definition (function check(, ok = (...))
 const ASSERT = /(?<![.\w$])(?<!function\s)(?:check|ok|assert)\s*\(|(?<![.\w$])assert\.\w+\s*\(/g;
 
@@ -199,7 +207,7 @@ function check(files, baseOf) {
     if (/^test\/.*\.(js|mjs|cjs)$/.test(f.file)) {
       for (const a of f.added) {
         const m = MARKER.exec(commentOf(a.text, f.file)), code = codeOf(a.text, f.file);
-        if ((m && m[1].trim()) || !KEYDOWN.test(code) || CANCELABLE.test(code)) continue;
+        if ((m && m[1].trim()) || !bareKeydowns(code)) continue;
         found.push({ file: f.file, line: a.n, rule: 'keydown', text: a.text.trim(), why: "a keydown built without cancelable: press it with the kit's key() or escIn(css), or say cancelable" });
       }
     }
