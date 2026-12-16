@@ -15,7 +15,8 @@
 // fix-up landed (__cmwSvFixed), gauge ready, not moving, as the page saw it (its performance.now() in the same poll).
 // --steps JSON: more of __cmwSteps' options in the call that opens the view (a diagnosis: { "warmInv": false }).
 // --delay MS: the click that many ms after the rest event (a Node sleep, no page call).
-// Per run (page clock, ms): restToInput (the rest event to the input's timeStamp), inputToHandler (to the capture handler:
+// Every input carries CDP's timestamp, its send time. Per run (page clock, ms): sentToInput (the send to the input's
+// timeStamp: near 0 when the stamp holds), restToInput (the rest event to the input's timeStamp), inputToHandler (to the capture handler:
 // the main thread's delay), inputToMoved (to the first rAF whose __cmwSvX() > 0.001 and not gating: what a user waits),
 // handlerToMoved (the handler-timed measure the first probe reported); void: the event's timeStamp after the handler's
 // now (a run the measure cannot read). No page-side GL call: the page is read through its JS-state hooks only.
@@ -40,7 +41,7 @@ const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 
 // (the in-page watcher, armed before the rest event: the input's timeStamp and the handler's now at the first pointerdown,
 // then one rAF loop to the first moving frame, JS state only)
-const ARM = `(() => { const w = window.__pw = { ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0, loaf: [] };
+const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0, loaf: [] };
   try {
     new PerformanceObserver((l) => { for (const e of l.getEntries()) w.loaf.push({ start: Math.round(e.startTime), dur: Math.round(e.duration), block: Math.round(e.blockingDuration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0),
       scripts: e.scripts.map((x) => ({ invoker: x.invoker, fn: x.sourceFunctionName, src: String(x.sourceURL).split('/').pop() + ':' + x.sourceCharPosition, ms: Math.round(x.duration), forced: Math.round(x.forcedStyleAndLayoutDuration) })) }); })
@@ -149,13 +150,16 @@ async function one(base, i) {
     // (the pointer over Play before the rest event, as a user's waiting to press: a move at rest would be the first input
     // after it, and CDP answers a move only once the page has handled it, so the press would be timed after any block)
     const pre = await B.until(`(() => { const e = document.querySelector('.sv-play'); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`, 60000, 50);
-    await B.mouse('mouseMoved', pre.x, pre.y);
+    await B.mouse('mouseMoved', pre.x, pre.y, { timestamp: Date.now() / 1000 });
     if (FLUSH) events = await traceStart(B);
     const at = await B.until(REST, 240000, 50);
     const rest = Date.now() - tNav;
     if (DELAY) await sleep(DELAY);
-    await B.mouse('mousePressed', at.x, at.y, { button: 'left', buttons: 1, clickCount: 1 });
-    await B.mouse('mouseReleased', at.x, at.y, { button: 'left', buttons: 0, clickCount: 1 });
+    // (each input stamped with its send time, CDP's timestamp: unstamped, the page's timeStamp is when its renderer takes
+    // it up, which puts a wait behind a busy main thread before the input)
+    const sent = Date.now();
+    await B.mouse('mousePressed', at.x, at.y, { button: 'left', buttons: 1, clickCount: 1, timestamp: sent / 1000 });
+    await B.mouse('mouseReleased', at.x, at.y, { button: 'left', buttons: 0, clickCount: 1, timestamp: Date.now() / 1000 });
     const c0 = cacheStat(cache);
     const w = await B.until('window.__pw && window.__pw.t1 !== null && window.__pw', 180000, 50).catch(() => B.ev('window.__pw'));
     const c1 = cacheStat(cache);
@@ -173,7 +177,7 @@ async function one(base, i) {
     const c2 = cacheStat(cache);
     const r = (a, b) => (a == null || b == null ? null : Math.round(b - a));
     const long = w.loaf && w.rest != null && w.t0 != null ? w.loaf.filter((e) => e.start < w.t0 && e.start + e.dur > w.rest) : null;
-    return { i, ok, rest, restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
+    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
   } finally {
     await B.close().catch(() => {});
     fs.rmSync(cache, { recursive: true, force: true });
