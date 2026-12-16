@@ -332,10 +332,11 @@
   // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
   // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
   // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
-  // rebuilt twin, the new ⋯. The control is noted here, before the layout, or by buildFoot before it empties the strip (foot.had),
-  // so this needs no focusin: the page may not be focused)
+  // rebuilt twin, the new ⋯. The control is the one focused in the strip or the pop-up now, before the layout (a radio's key handler
+  // focuses the radio it picked after the pick's build asked for this layout), else the one buildFoot noted before it emptied the
+  // strip (foot.had), so this needs no focusin: the page may not be focused)
   function layoutFootNow(force) {
-    const had = foot.had || footFocus();
+    const had = footFocus() || foot.had;
     foot.had = null;
     layoutFootRun(force);
     if (had) focusBack(had.el, had.key);
@@ -476,10 +477,11 @@
     f.classList.toggle('collapsed', !n);
     if (inHead) { fitTitle(); ft.pre = pre; }   // (the head's room changed with the controls: the title is fitted again)
     // (the open pop-up follows its controls: built again when its button, the controls it lends or their measure changed, else left
-    // as it is, its focus and its place in a screen reader's reading too)
+    // as it is, its focus and its place in a screen reader's reading too, and only placed again by its button)
     if (open) {
       if (!b) closePalette();
       else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
+      else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
     }
   }
   // the pop-up's place by its button: the strip sits at the bottom of the plot, so it opens upward over the plot, below only when there
