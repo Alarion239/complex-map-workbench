@@ -129,7 +129,13 @@
     sum: r.lpolys ? r.lpolys.reduce((a, p) => p.reduce((b, x, i) => b + x * ((i % 7) + 1), a), 0) : 0,
     // (the stretch-adaptive splits' tally, Lines.refine's: the curves capped, skipped and near a singular point, the
     // evaluations' cost, the samples added, the most one curve spent and the polylines that took a split)
-    bend: (r.lpolys && r.lpolys.bend) || null }));
+    bend: (r.lpolys && r.lpolys.bend) || null,
+    // (the line key's and the refinement's, as numbers: a hold between planes must leave both as they were)
+    lineKeyId: r.lineKey == null ? 0 : [...String(r.lineKey)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0),
+    refKeyId: r.refKey == null ? 0 : [...String(r.refKey)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }));
+  // the settle job (the lines refined for the current spec) run now, as it runs LINE_QUIET after the last input; a held frame's
+  // refinement that a loaded page lands before the next frame, made certain
+  window.__cmwLinesRun = () => { scheduleLines(); return 1; };
   // the cost guard per pane, the timer and the display interval estimate
   window.__cmwGuard = () => ({ R: guard ? guard.state('R') : null, L: guard ? guard.state('L') : null, timer: !!(GLR.timer && GLR.timer.available), inverseDraws: GLR.inverseDraws, log: guardLog.slice() });
   // a fresh cost guard with policy options (GLR.CostGuard opts, e.g. {budget: 1e9}: measure only), for measurements

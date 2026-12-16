@@ -209,4 +209,64 @@ info['14 discs: the glide polylines kept and made, and after the idle job is sta
 ok('14 outlined discs: the idle job ends with none left, keeps at most SV_GLIDE_LINES_MAX polylines, makes no more',
   !many0.job && !many0.left && !many0.idle && many0.kept > 0 && many0.kept <= many0.max && many1.made === many0.made
     && !many1.left && !many1.idle, { many0, many1 });
+// A frame held between planes (__cmwSteps({ x }), no motion) is a glide's: it draws the glide's polylines, which are splits of the rest lines
+// the thread last rested on, and the settle job (__cmwLinesRun: the lines refined for the current spec, as it runs after any quiet moment, and
+// as a loaded page lands it before the next frame) leaves those rest lines as they were: their key (refKeyId) unchanged, the glide polylines
+// kept, none made again, and every held frame draws them (the count of frames drawn by glide polylines goes up at each). Held at u 0.30 to
+// 0.33 and at 0.60 to 0.63, of which one rounds to the plane the thread did not rest at, on the Cayley glide at ×¼ and ×1
+// and on example 15's last glide. Back at rest the rest lines' key is the one before the hold, nothing was made again,
+// and the glide's frame strays no more than before the hold.
+await view(1200, 800, false, false);
+const HOLD_STEPS = 13, HOLD_STEP = 0.0025;
+const SIG = `(() => { const g = __cmwGlideLines();
+  return { kept: g.kept.map((e) => e.pts + ':' + e.base + ':' + e.bytes).join(), made: g.made, drawn: g.drawn,
+    lines: __cmwLines().filter((l) => !l.id.startsWith('__')).map((l) => l.lineKeyId + ':' + l.refKeyId).join() }; })()`;
+// the settle job run, and ended (its timer waits out the quiet moment after the held frame's input)
+const settleLines = async () => { await ev('__cmwLinesRun()'); await sleep(300); await settled({ max: 60000, until: '__cmwLines().every((l) => !l.running)' }); };
+// x0 .. x0 + 12 steps held, the settle job run at each: what each frame read
+const sweep = async (x0) => {
+  const rows = [];
+  for (let k = 0; k < HOLD_STEPS; k++) {
+    const x = +(x0 + k * HOLD_STEP).toFixed(4);
+    await ev(`__cmwSteps({ x: ${x} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+    await settleLines();
+    rows.push(await ev(SIG));
+  }
+  return rows;
+};
+// (the glide held starts at plane `from` and the thread rests at plane `at`, whose glide polylines were made)
+const holds = async (label, at, from) => {
+  for (const u of [0.3, 0.6]) {
+    const x0 = from + u, x1 = x0 + (HOLD_STEPS - 1) * HOLD_STEP;
+    const before = await ev(SIG), strayBefore = await held(x1);
+    const rows = await sweep(x0);
+    const strayAfter = await held(x1);
+    await back(at);
+    const rest = await ev(SIG);
+    const d = rows.map((r, i) => r.drawn - (i ? rows[i - 1].drawn : before.drawn));
+    info[`${label}, held at u ${u}`] = { before, rows: rows.length, last: rows[rows.length - 1], rest, strayBefore, strayAfter, drawnPerFrame: d };
+    ok(`${label}: held at u ${u} to ${u + 0.03}, the settle job left the rest lines' key as it was at every frame`,
+      rows.every((r) => r.lines === before.lines), { before: before.lines, changed: rows.map((r) => r.lines).filter((v) => v !== before.lines).length });
+    ok(`${label}: held at u ${u}, the glide polylines kept were the same at every frame, none made again`,
+      rows.every((r) => r.kept === before.kept && r.made === before.made), { before, last: rows[rows.length - 1] });
+    ok(`${label}: held at u ${u}, every frame drew the glide polylines`, d.every((n) => n >= 1), d);
+    ok(`${label}: back at rest the rest lines' key is the one before the hold and nothing was made again`,
+      rest.lines === before.lines && rest.made === before.made, { before, rest });
+    ok(`${label}: held at u ${u}, the frame strays no more after the hold than before it`, strayAfter <= strayBefore + 0.5, { strayBefore, strayAfter });
+  }
+};
+for (const [zoom, sc] of [['×¼', 22.5], ['×1', 90]]) {
+  await open(CAYLEY_GAMMA(sc), 1);
+  await holds(`[Cayley, Γ] ${zoom}`, 1, 1);
+}
+await go(`http://localhost:${(/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1]}/test.html?ns=glh${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+await ev('__cmwExample(15), 1');
+await settled({ max: 60000, until: DRAWN });
+await ev('__cmwSteps({ go: 99, now: true }), 1');
+await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
+await settled({ max: 120000, until: MADE });
+const L15 = await ev('__cmwSteps().x');
+await holds('example 15, the last glide', L15, L15 - 1);
 return { pass: !fails.length, fails, info };
