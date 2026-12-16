@@ -45,6 +45,10 @@
 //          leaf far from its chord, a straight-edged wedge of its sheet where another shows
 //   paneMidDev (device px, over paneLateDev): once the leaves the pass has left are all within it, the pass stops and
 //          the mesh is published (stats.pane.mid 1); mesh.paneResume() takes it on to paneLateDev and its own publication
+//   paneLines, paneLineDev (the pane pass): the colour plane's lines, z's own ({style: 'modulus' | 'grid', sectors,
+//          grid}): a leaf in the view that no boundary crosses and that lies within paneLateDev of its chord is refined
+//          still where a line crosses it farther than paneLineDev (device px) from its true place (lineDev), once no
+//          other leaf is left, the farthest first
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.paneStart() -> whether a pane pass follows (then
 // step again until done, and publish); mesh.paneResume() -> whether the pass goes on after an interim publication (the
 // same); mesh.stats(), mesh.bytes(), mesh.dispose()
@@ -63,7 +67,8 @@ const SphereMesh = (() => {
     const edge = Math.max(Math.hypot(x1 - x0, y1 - y0), Math.hypot(x2 - x1, y2 - y1), Math.hypot(x0 - x2, y0 - y2));
     return Math.hypot(r * Math.cos(a) - cx, r * Math.sin(a) - cy) > CART_TOL * edge;
   }
-  const FIN = 0, INF = 1, UNDEF = 2;                                 // vertex image status
+  // (FIN, INF, UNDEF: a vertex image's status)
+  const { lift, chord3, atInfOf, probeStep, stagewise, FIN, INF, UNDEF } = SphereStages;
   const PENDING = 0, FINAL = 1, CULLED = 2, OUTSIDE = 3, SAT = 4, DROPPED = 5;
   const STATE_NAMES = ['pending', 'final', 'culled', 'outside', 'saturated', 'dropped'];
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -78,112 +83,8 @@ const SphereMesh = (() => {
   const KCAP = 32;
   const kOf = (alpha) => (alpha >= 1 ? 1 : Math.min(KCAP, Math.max(1, Math.ceil(Math.log(1 / 255) / Math.log(1 - Math.max(1e-3, alpha))))));
 
-  // robust stereographic lift of x + iy onto the unit sphere (0 -> south pole, infinity -> north pole); internal
-  // metric only (the published globe positions use the app's conjugate lift, liftConj)
-  function lift(x, y, out) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) { out[0] = 0; out[1] = 0; out[2] = 1; return out; }
-    const m = Math.max(Math.abs(x), Math.abs(y));
-    if (m <= 1) {
-      const q = x * x + y * y, d = 1 + q;
-      out[0] = 2 * x / d; out[1] = 2 * y / d; out[2] = (q - 1) / d;
-    } else {
-      const xs = x / m, ys = y / m, qs = xs * xs + ys * ys;
-      const ux = xs / (m * qs), uy = -ys / (m * qs), qu = ux * ux + uy * uy, d = 1 + qu;
-      out[0] = 2 * ux / d; out[1] = -2 * uy / d; out[2] = (1 - qu) / d;
-    }
-    return out;
-  }
   // the app's conjugate lift (panels.md 9.0; GLSL lift): P(w) = (2x, -2y, |w|^2 - 1) / (|w|^2 + 1)
   function liftConj(x, y, out) { lift(x, y, out); out[1] = -out[1]; return out; }
-  const chord3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-
-  // ---------- stage-wise evaluation on the Riemann sphere (lead graft, SPEC 8.4) ----------
-  // The limit of every step at infinity: {k: FIN, w} | {k: INF} | {k: UNDEF}. Catalog table; custom formulas and
-  // anything unknown: a numeric probe.
-  function atInfOf(b) {
-    const id = b.def && b.def.id, v = b.vals || {};
-    const fin = (w) => ({ k: FIN, w }), inf = { k: INF }, und = { k: UNDEF };
-    switch (id) {
-      case 'mul': case 'add': case 'affine': case 'conj': case 'joukowski': case 'root': case 'log': return inf;
-      case 'recip': return fin(C(0, 0));
-      case 'mobius': case 'blaschke': {
-        const f = b.f(C(1e154, 1e154)), g = b.f(C(-1e154, 3e153));
-        if (CX.isFin(f) && CX.isFin(g) && CX.abs(CX.sub(f, g)) < 1e-9 * (1 + CX.abs(f))) return fin(f);
-        return inf;
-      }
-      case 'pown': return v.n > 0 ? inf : v.n < 0 ? fin(C(0, 0)) : fin(C(1, 0));
-      case 'powa': { const a = v.alpha; return !a ? und : a.re > 0 ? inf : a.re < 0 ? fin(C(0, 0)) : und; }
-      case 'exp': case 'sin': case 'cos': case 'tan': case 'sinh': case 'cosh': case 'tanh': case 'arctan': case 'artanh': return und;
-      case 'arcsin': case 'arccos': case 'arsinh': case 'arcosh': return inf;
-      case 'zp': {
-        // a ∏(z − ζ)/∏(z − p): ∞ when there are more zeros, a when as many, 0 when fewer (a constant: its value)
-        const zp = b.zp;
-        if (!zp || (b.props && b.props.constant)) break;
-        const nz = zp.zeros.length, np = zp.poles.length;
-        return nz > np ? inf : nz === np ? fin(zp.a) : fin(C(0, 0));
-      }
-    }
-    return probeStep(b.f, null);
-  }
-  // the limit of a single map f at the point u of its input plane (u = null: at infinity), from two rings (radii
-  // 1e-6 and 1e-9 relative to |u|; absolute 1e-3 * eps at u = 0)
-  function probeStep(f, u) {
-    const rings = [];
-    for (const eps of [1e-6, 1e-9]) {
-      const ring = [];
-      for (let k = 0; k < 6; k++) {
-        const t = (k + 0.37) * TAU / 6, c = Math.cos(t), s = Math.sin(t);
-        let x;
-        if (u === null) { const r = 1 / eps; x = C(r * c, r * s); }
-        else { const au = Math.hypot(u.re, u.im), r = (au > 1e-300 ? au : 1e-3) * eps; x = C(u.re + r * c, u.im + r * s); }
-        let w; try { w = f(x); } catch (e) { w = C(NaN, NaN); }
-        if (!w || Number.isNaN(w.re) || Number.isNaN(w.im)) return { k: UNDEF };
-        ring.push(lift(w.re, w.im, [0, 0, 0]));
-      }
-      rings.push(ring);
-    }
-    const spread = (r) => {
-      let mx = 0, my = 0, mz = 0;
-      for (const p of r) { mx += p[0]; my += p[1]; mz += p[2]; }
-      const n = Math.hypot(mx, my, mz) || 1, m = [mx / n, my / n, mz / n];
-      let s = 0; for (const p of r) s = Math.max(s, chord3(p, m));
-      return { s, m };
-    };
-    const a = spread(rings[0]), b = spread(rings[1]);
-    if (!(b.s < 1e-5 && b.s <= a.s * 1.01 + 1e-12)) return { k: UNDEF };
-    const m = b.m;
-    if (m[2] > 1 - 1e-9) return { k: INF };
-    const d = 1 - m[2];
-    return { k: FIN, w: C(m[0] / d, m[1] / d) };
-  }
-  // F as a chain of steps evaluated stage by stage on the sphere: an overflowing step hands infinity to the next one
-  // (its limit at infinity); a step that is not finite at a finite input is classified by a probe of that step alone
-  const INFV = C(Infinity, Infinity), UNDEFV = C(NaN, NaN);
-  function stagewise(steps) {
-    const atInf = steps.map(atInfOf);
-    const ev = (z, zInf, nSteps) => {
-      let w = z, isInf = !!zInf;
-      const n = nSteps == null ? steps.length : nSteps;
-      for (let k = 0; k < n; k++) {
-        if (isInf) {
-          const L = atInf[k];
-          if (L.k === UNDEF) return UNDEFV;
-          if (L.k === FIN) { w = L.w; isInf = false; }
-          continue;
-        }
-        let v; try { v = steps[k].f(w); } catch (e) { v = UNDEFV; }
-        if (v && Number.isFinite(v.re) && Number.isFinite(v.im) && Math.abs(v.re) < 1e300 && Math.abs(v.im) < 1e300) { w = v; continue; }
-        ev.stepProbes++;
-        const L = probeStep(steps[k].f, w);
-        if (L.k === UNDEF) return UNDEFV;
-        if (L.k === INF) isInf = true; else w = L.w;
-      }
-      return isInf ? INFV : w;
-    };
-    ev.stepProbes = 0;
-    ev.atInf = atInf;
-    return ev;
-  }
 
   function create(cfg) {
     const SW = cfg.steps && cfg.steps.length ? stagewise(cfg.steps) : null;
@@ -225,7 +126,7 @@ const SphereMesh = (() => {
     const PANE_MID_DEV = cfg.paneMidDev > PANE_LATE_DEV ? cfg.paneMidDev : 0;
     // (a leaf no boundary crosses goes back on the heap with the key LATE less its deviation, past every depth: it waits
     // for every other leaf, the largest deviation first)
-    const LATE = 1e9, LATE_HALF = LATE / 2;
+    const LATE = 1e9, LATE_HALF = LATE / 2, LINES = 2 * LATE;
     // (the most one leaf of the pass takes, evaluations: its 3 corners and 1 for its refinement, pane.leafMax)
     const PANE_LEAF = 4;
     const pat = cfg.pattern || { id: 0, cell: 1 };
@@ -1022,6 +923,25 @@ const SphereMesh = (() => {
       for (let k = 0; k < 3; k++) { const p = S[k], q = S[(k + 1) % 3], m = Sm[k]; dev = Math.max(dev, Math.hypot(m[0] - (p[0] + q[0]) / 2, m[1] - (p[1] + q[1]) / 2, m[2] - (p[2] + q[2]) / 2)); }
       return dev;
     }
+    // the offset of the colour plane's lines (cfg.paneLines: {style 'modulus' or 'grid', sectors, grid}, z's own) at a
+    // leaf's edge midpoints, device px, the line-aware bound of the pane pass (paneLineDev), SphereLines.offset of the
+    // attribute its triangle carries (polar, z or u = 1 / z, polarFails) at its corners and midpoints; 0 where no line
+    // crosses it
+    const PL = flat && cfg.paneLines ? cfg.paneLines : null, PL_GRID = !!PL && PL.style === 'grid';
+    const PL_Q = PL ? (PL_GRID ? PL.grid : TAU / PL.sectors) : 1, PANE_LINE_DEV = PL ? cfg.paneLineDev || 0 : 0;
+    const PL_A = new Float64Array(12);
+    function lineDev(t) {
+      const v = [TA[t], TB[t], TC[t]], pts = [...v, midV(v[0], v[1]), midV(v[1], v[2]), midV(v[2], v[0])];
+      const Z = pts.map((i) => [ZX[i], ZY[i]]), cross = [0, 1].map((f) => SphereLines.crosses(Z, PL_GRID, PL_Q, f));
+      if (!cross[0] && !cross[1]) return 0;
+      const P = pts.map((i) => vs(i, S3())), A = pts.map((i) => polarOf(i, [0, 0]));
+      if (!P.every(Boolean)) return 0;
+      for (const a of A) a[1] += 16 * Math.round((A[0][1] - a[1]) / 16);
+      for (let j = 0; j < 3; j++) PL_A.set(A[j], 4 * j + 2);
+      const kind = patId === 4 ? 1 : polarFails(v, PL_A, 0), X = kind === 2 ? UX : ZX, Y = kind === 2 ? UY : ZY;
+      if (kind) for (let j = 0; j < 6; j++) A[j] = [X[pts[j]], Y[pts[j]]];
+      return SphereLines.offset(A, P, Z, kind, PL_GRID, cross);
+    }
     function processT(t) {
       counts.processed++;
       const a = TA[t], b = TB[t], c = TC[t];
@@ -1220,7 +1140,8 @@ const SphereMesh = (() => {
     // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n,
     // late: the leaves no boundary crosses that it refined, waiting: the leaves on the heap still to be seen, cut: the
     // late ones taken while one waited, left: the leaves on the heap when it ended, leafMax: the most work one leaf's
-    // refinement took, workEnd: the work when it ended, before its publication, grid: tieGrid's})
+    // refinement took, workEnd: the work when it ended, before its publication, lined, scan and kept: lineScan's, grid:
+    // tieGrid's})
     const expired = [];
     let pane = null;
     // the drawn leaves by the TIE_CELL px cells of the view their image box meets, with each one's sheet key range and
@@ -1326,7 +1247,8 @@ const SphereMesh = (() => {
       if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], late: 0, waiting: hn, cut: 0, left: 0, leafMax: 0, n: 0, noImage: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
+      pane = { work0: workDone(), held: [], late: 0, waiting: hn, cut: 0, left: 0, leafMax: 0, n: 0, noImage: 0,
+        lined: false, scan: 0, kept: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1348,6 +1270,27 @@ const SphereMesh = (() => {
         newT(N, E[(k + 1) % 4], E[k], PENDING, 0, 0);
       }
     }
+    // (the lines' band, paneLines: a leaf held within PANE_LATE_DEV of its chord whose lines lie past PANE_LINE_DEV
+    // goes back on the heap with the key LINES less their offset, past every other. The held leaves are read once the
+    // heap has nothing else left (pane.lined), after the interim publication, and those it holds after are read as it
+    // holds them, so a pass with no interim publication ends on the same mesh)
+    function lineBand(t) {
+      const lo = lineDev(t);
+      if (lo > PANE_LINE_DEV) heapPush(t, LINES - lo);
+      return lo > PANE_LINE_DEV;
+    }
+    // (the scan of the held leaves, resumable: -> false when the deadline passed first)
+    function lineScan(deadline) {
+      const H = pane.held;
+      for (let i = 0; pane.scan < H.length; pane.scan++, i++) {
+        if ((i & 63) === 63 && now() > deadline) return false;
+        const t = H[pane.scan], b = TCH[t] < 0 && TST[t] === PENDING && imgBox(t, TB4);
+        if (!(b && b[2] >= 0 && b[3] >= 0 && b[0] <= VW && b[1] <= VH && lineBand(t))) H[pane.kept++] = t;
+      }
+      H.length = pane.kept;
+      pane.lined = true;
+      return true;
+    }
     // runs for about ms milliseconds (the refinement, then the publication's phases); {done, partial}: partial when a
     // budget ended the refinement. The published data is ready when done.
     function step(ms = Infinity) {
@@ -1366,7 +1309,12 @@ const SphereMesh = (() => {
       if (!started) { started = true; init(); }
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
-      while (hn > 0) {
+      while (hn > 0 || (pane && PANE_LINE_DEV && !pane.lined)) {
+        if (hn === 0 && !lineScan(deadline)) {
+          msUsed += now() - t0;
+          return false;
+        }
+        if (hn === 0) continue;
         // (the interim publication: the band's head within PANE_MID_DEV, so every leaf left is, pane.mid 1; read before the
         // pop, so the heap goes on in the order it had)
         if (pane && PANE_MID_DEV && !pane.mid && hk[0] > LATE_HALF && LATE - hk[0] <= PANE_MID_DEV) { pane.mid = 1; break; }
@@ -1397,8 +1345,9 @@ const SphereMesh = (() => {
             if (!crossed) {
               // (noImage: those held with no box for a corner whose image was never evaluated)
               if (!b && (WS[TA[t]] < 0 || WS[TB[t]] < 0 || WS[TC[t]] < 0)) pane.noImage++;
-              if (!inView || dev <= PANE_LATE_DEV) pane.held.push(t);
-              else heapPush(t, LATE - dev);
+              const held = !inView || dev <= PANE_LATE_DEV;
+              if (held && !(inView && pane.lined && lineBand(t))) pane.held.push(t);
+              else if (!held) heapPush(t, LATE - dev);
               const el = now() - t0;
               if (el > ms) { msUsed += el; return false; }
               continue;
@@ -1644,11 +1593,18 @@ const SphereMesh = (() => {
     // draw interpolates them (polar, z or 1/z by pub.cart; z itself for patId 4), its image by F against the triangle's
     // own (device px). crossed: the leaves a boundary crosses (tieLeaf); other: the rest. n and the largest (max) of
     // each; its evaluations count in no budget. Read on a mesh kept from dispose (the app's __cmwSmKeep)
+    // lines (optional, {style: 'modulus' | 'grid', sectors, grid}: the colour plane's lines, z's own): out.lines, n of
+    // those triangles that a line of a family crosses (Re or Im of g = log z / q, q = tau / sectors, or of z / grid,
+    // through an integer among the points' values, arg continued from the first point) and the largest offset (max,
+    // device px) of such a family's lines at the points: the value's error over its gradient, |Re or Im of
+    // h (F(s) - p)| / |h|, h = g' / F' (F' by a difference)
     const CH_N = 6;
-    chordStats = () => {
+    chordStats = (lines) => {
       const D = pubCache;
       if (!D || !flat || !D.pos || !pane || !pubLeaf || !TA) return null;
       const n0 = nEval, out = { crossed: { n: 0, max: 0 }, other: { n: 0, max: 0 } }, kind = new Map(), B = [0, 0, 0, 0];
+      const lg = !!lines && lines.style !== 'grid', lq = lines ? (lg ? TAU / lines.sectors : lines.grid) : 1;
+      if (lines) out.lines = { n: 0, max: 0 };
       const ox = D.origin[0], oy = D.origin[1], sc = view.s, sg = TAU / 16;
       for (let k = 0; k < D.n; k++) {
         const t = pubLeaf[k];
@@ -1659,8 +1615,8 @@ const SphereMesh = (() => {
         }
         const o = kind.get(t);
         if (!o) continue;
-        const c = D.cart[k] & 3, a = D.attr, p = D.pos;
-        let dev = 0;
+        const c = D.cart[k] & 3, a = D.attr, p = D.pos, V = [[Infinity, -Infinity], [Infinity, -Infinity]];
+        let dev = 0, off0 = 0, off1 = 0, a0 = null;
         for (let i = 0; i <= CH_N; i++) {
           for (let j = 0; i + j <= CH_N; j++) {
             const l = [i / CH_N, j / CH_N, (CH_N - i - j) / CH_N];
@@ -1675,10 +1631,28 @@ const SphereMesh = (() => {
             else { const r = Math.exp(x * sg); z = C(r * Math.cos(y * sg), r * Math.sin(y * sg)); }
             const w = Fz(z);
             if (isFiniteW(w)) dev = Math.max(dev, Math.hypot(w.re - wx, w.im - wy) * sc);
+            if (!lines || !isFiniteW(w)) continue;
+            const e = 1e-7 * Math.max(1e-3, Math.hypot(z.re, z.im)), w1 = Fz(C(z.re + e, z.im));
+            if (!isFiniteW(w1)) continue;
+            // (1 / h = F' / g' up to scale: z F' for Contours, F' for Grid)
+            const fr = (w1.re - w.re) / e, fi = (w1.im - w.im) / e, gr = lg ? z.re : 1, gi = lg ? z.im : 0;
+            const dr = gr * fr - gi * fi, di = gr * fi + gi * fr, dq = dr * dr + di * di, hr = dr / dq, hi = -di / dq;
+            const Dr = w.re - wx, Di = w.im - wy, hh = Math.hypot(hr, hi) / sc;
+            if (!(hh > 0 && hh < Infinity)) continue;
+            off0 = Math.max(off0, Math.abs(hr * Dr - hi * Di) / hh);
+            off1 = Math.max(off1, Math.abs(hi * Dr + hr * Di) / hh);
+            const v0 = (lg ? Math.log(Math.hypot(z.re, z.im)) : z.re) / lq;
+            const v1 = (lg ? Math.atan2(z.im, z.re) : z.im) / lq;
+            if (a0 == null) a0 = v1;
+            const v = [v0, lg ? v1 + Math.round((a0 - v1) * lq / TAU) * TAU / lq : v1];
+            for (let f = 0; f < 2; f++) V[f] = [Math.min(V[f][0], v[f]), Math.max(V[f][1], v[f])];
           }
         }
         o.n++;
         if (dev > o.max) o.max = dev;
+        const x0 = Math.floor(V[0][0]) < Math.floor(V[0][1]), x1 = Math.floor(V[1][0]) < Math.floor(V[1][1]);
+        if (lines && (x0 || x1)) out.lines.n++;
+        if (lines && (x0 || x1)) out.lines.max = Math.max(out.lines.max, x0 ? off0 : 0, x1 ? off1 : 0);
       }
       nEval = n0;
       return out;
@@ -1711,7 +1685,7 @@ const SphereMesh = (() => {
       // accessors for the tests (12.3)
       V: () => ({ ZX, ZY, UX, UY, PX, PY, PZ, WX, WY, WS, PRI, LV }), T: () => ({ TA, TB, TC, TCH, TST, TD, nt }),
       Fz, zOf3, cartOf, polarOf, leafTris, view, left,
-      chords: () => (chordStats ? chordStats() : null),
+      chords: (lines) => (chordStats ? chordStats(lines) : null),
     };
   }
   // the app's budgets (8.4, deterministic): map evaluations and nodes per screen mesh, and the guard (app.js reads
@@ -1725,4 +1699,6 @@ const SphereMesh = (() => {
 })();
 import { CX } from './cx.js';
 import { Region } from './region.js';
+import { SphereStages } from './spherestages.js';
+import { SphereLines } from './spherelines.js';
 export { SphereMesh, SphereMesh as 'module.exports' };
