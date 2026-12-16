@@ -57,10 +57,12 @@ out.v8.back = await ev(selState);
 // verify-9: F = (e^z - 1)/(e^z + 1): the F list at 1440 and 1024
 ns = 'pr9' + Date.now();
 await open(ns, { shapes: SH, steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }], sel: 'F' });
-out.v9 = {};
+out.v9 = {}; out.v9typeset = {};
 for (const [w, hh] of [[1440, 900], [1024, 768]]) {
   await view(w, hh, false); await settle(1500);
-  out.v9[w] = await ev(`(() => { const f = document.querySelector('#propsPanel .iform'); if (!f) return null; const fr = f.getBoundingClientRect(); return { ftex: (f.querySelector('.ftex') || {}).dataset ? f.querySelector('.ftex').dataset.tex : null, wl: [...f.querySelectorAll('.wl > div')].map((d) => { const s = d.firstElementChild || d; const r = (s.querySelector('mjx-container') || s).getBoundingClientRect(); return { tex: s.dataset && s.dataset.tex, w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), formRight: Math.round(fr.right), fs: s.style && s.style.fontSize }; }) }; })()`);
+  // (the read below takes the boxes of the typeset formulas: MathJax loads after the page, so the wait is for each of the list's entries to hold its mjx-container)
+  out.v9typeset[w] = (await settled({ only: true, max: 30000, until: `(() => { const l = [...document.querySelectorAll('#propsPanel .iform .wl > div')]; return l.length === 2 && l.every((d) => { const s = d.firstElementChild || d; return s.tagName === 'MJX-CONTAINER' || !!s.querySelector('mjx-container'); }); })()` })).ok;
+  out.v9[w] = await ev(`(() => { const f = document.querySelector('#propsPanel .iform'); if (!f) return null; const fr = f.getBoundingClientRect(); return { ftex: (f.querySelector('.ftex') || {}).dataset ? f.querySelector('.ftex').dataset.tex : null, wl: [...f.querySelectorAll('.wl > div')].map((d) => { const s = d.firstElementChild || d; const r = (s.querySelector('mjx-container') || s).getBoundingClientRect(); return { tex: s.dataset && s.dataset.tex, mj: s.tagName === 'MJX-CONTAINER' || !!s.querySelector('mjx-container'), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), formRight: Math.round(fr.right), fs: s.style && s.style.fontSize }; }) }; })()`);
   await shot(`pr-${P.tag}-v9-${w}`, { x: w - 300, y: 40, width: 300, height: 420 });
 }
 await view(1440, 900, false);
@@ -78,6 +80,6 @@ ok('verify-7: a look-alike of a known number (а for a) still reads as that numb
 ok('verify-7: a Latin unknown name keeps its message', /^q не задано/.test(out.v7.latinQ.err), out.v7.latinQ);
 const same = (a, b) => a && b && a.stage === b.stage && a.sel === b.sel && a.k === b.k;
 ok('verify-8: the switch keeps f2 selected while plane w₁ is shown (and back)', out.v8.before.stage === 1 && out.v8.before.sel === 2 && same(out.v8.before, out.v8.after) && same(out.v8.before, out.v8.back) && /Нули и полюсы/.test(sp(out.v8.after.insp)), out.v8);
-for (const w of ['1440', '1024']) ok(`verify-9 ${w}: the w list is in display style and fits its well`, out.v9[w] && out.v9[w].wl.length === 2 && out.v9[w].wl.every((x) => /^\\displaystyle /.test(x.tex) && x.right <= x.formRight), out.v9[w]);
+for (const w of ['1440', '1024']) ok(`verify-9 ${w}: the w list is in display style and fits its well`, out.v9[w] && out.v9[w].wl.length === 2 && out.v9typeset[w] && out.v9[w].wl.every((x) => x.mj && /^\\displaystyle /.test(x.tex) && x.right <= x.formRight), out.v9[w]);
 ok('no exceptions', out.logs.length === 0, out.logs);
 return { pass: fails.length === 0, fails, info: out };
