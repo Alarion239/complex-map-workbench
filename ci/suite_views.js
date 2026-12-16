@@ -91,6 +91,7 @@ const VIEWS = {
   'steps_glide_warm_cmd.js': steps(),
   'steps_glide_first_key_cmd.js': steps(),
   'steps_warm_idle_cmd.js': steps(),
+  'steps_late_tiers_cmd.js': steps(),
   'steps_mesh_warm_budget_cmd.js': steps(),
   'steps_pre_rest_frames_cmd.js': steps(),
   'steps_pre_ahead_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
