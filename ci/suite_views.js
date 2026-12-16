@@ -361,6 +361,7 @@ const VIEWS = {
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
+  'steps_lazy_idle_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
