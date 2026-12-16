@@ -48,7 +48,9 @@
   //    (the composite reads the rough bucket only at a pixel with no smooth candidate);
   //  - the walked members are known: the whole member line from ms, uIxN of them alternately up and down, or a finite range
   //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
-  // The GLSL (no comments of its own: the published script's template strings hold few), under IX_STSKIP (stCompiled) inside IX_STAGED. Its uniforms: uStJ, the plan's additive
+  // The GLSL (no comments of its own: the published script's template strings hold few), under IX_STSKIP (stCompiled) inside
+  // IX_STAGED; ixRangeAdd (02-glsl-inverse.js) calls ixStSkip last, under IX_STSKIP, and empties the range of a branch it
+  // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
   // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
   // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT.x, T px. ixStIv narrows [mlo, mhi] to the integers m with lo
@@ -149,15 +151,20 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // admit it (stSpec's static part: an additive SIN, EXP or EXPM1 family behind an AFF of its own step, that step at rest sin,
   // cos or exp), so the other staged programs carry none of its text (FXC inlines it whole). Either way the draws stay right:
   // a program without it walks every branch, one with it and no admitted draw has uStJ -1
+  // stIds(info) -> each step's catalog id from the chain's key (GLChain's: each step's plan signature, its id first; an off
+  // or failed step's a string), or null
+  function stIds(info) {
+    try { return JSON.parse(info.key)[1].map((sg) => (Array.isArray(sg) && typeof sg[0] === 'string' ? sg[0] : null)); } catch (e) { return null; }
+  }
   function stCompiled(info) {
-    const ops = info && info.inverse && info.inverse.ops, ids = info && info.ids;
+    const ops = info && info.inverse && info.inverse.ops, ids = info && stIds(info);
     if (!ops || !ids) return '';
     const can = ops.some((o, j) => j >= 1 && (o.kind === 'SIN' || o.kind === 'EXP' || o.kind === 'EXPM1') && ops[j - 1].kind === 'AFF' && ops[j - 1].step === o.step
       && ['sin', 'cos', 'exp'].includes(ids[o.step - 1]));
     return can ? '#define IX_STSKIP 1\n' : '';
   }
   // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T}, or null
-  // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (GLChain's info.ids)
+  // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (stIds)
   const ST_REAL = 1e-9;
   function stSpec(st, rec, ids, secAlone) {
     const plan = st.plan, prep = st.prep, map = st.map || {}, sh = st.shape, b = map.b;
@@ -190,10 +197,10 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, 0], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
       T: half + 0.5 + (st.grow || 0) };
   }
-  // the exclusion's test switches (GLR.stSkipTest; none on the published page): off (every walk runs), and the reach's terms left
-  // out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked)
-  let stTest = {};
   // TEST-HOOK (dropped from the published page by build.py)
+  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (every walk runs), and the reach's terms
+  // left out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked)
+  let stTest = {};
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
   // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
   const stTally = { on: 0, off: 0, plain: 0 };

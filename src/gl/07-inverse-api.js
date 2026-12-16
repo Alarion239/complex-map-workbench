@@ -1011,15 +1011,19 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (a staged draw's exclusion, 02-glsl-inverse-staged.js: its family, curve and reach from the plan, the shape and the pass, or
     // uStJ -1: every walk runs)
     if (P.loc.uStJ) {
-      const sp = staged && !stTest.off ? stSpec(st, rec, cur.info && cur.info.ids, d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
-      u1i(P, 'uStJ', sp ? sp.j : -1);
+      let sp = staged ? stSpec(st, rec, stIds(cur.info), d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
       // TEST-HOOK (dropped from the published page by build.py)
+      if (sp && stTest.off) sp = null;
+      if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
+        const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
+        sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
+      }
       stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
       // TEST-HOOK
+      u1i(P, 'uStJ', sp ? sp.j : -1);
       if (sp) {
-        const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
-        u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0);
-        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', stTest.noGrow ? T - g : T, 0, 0, 0);
+        u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', ...sp.pre);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, 0, 0, 0);
       }
     }
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);

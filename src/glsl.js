@@ -2170,8 +2170,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       slots,
       fill(out) { const v = values(); for (let i = 0; i < v.length; i++) out[i] = v[i]; return out; },
       // live d/dz steps (chainIsDeriv), whether the first is the exact chain rule
-      // (ids: each step's catalog id, null for a failed step: a staged draw's exclusion reads step b's, stSpec)
-      derivs: dks, derivExact: exact, ids: built.map((b) => (b && !b.error && b.def ? b.def.id : null)),
+      derivs: dks, derivExact: exact,
       cutKinds,
       // multivalued pieces for the sheet view: steps [{k, n, node}] (n sheets, 0: a window of 2W + 1),
       // combos(W, b, a): number of surfaces of the steps in (a, b] (capped at Funcs.SHEET_MAX; total(...) uncapped)
@@ -3233,9 +3232,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         isLog
           ? `${i2}  ixRangeLog(${j}, ${cur}, ${s('u0')}, ${s('st')}, uInv[${c}], uInv[${c + 1}], ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')});`
           : `${i2}  ixRangeAdd(${j}, ${cur}, ${s('u0')}, ${s('st')}, ${s('d0')}, ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')});`,
-        // (and under IX_STSKIP, a staged draw's exclusion, 02-glsl-inverse-staged.js: a branch none of whose members can reach the
-        // shape is not walked)
-        `${i2}  if (${s('lo')} > ${s('hi')}) continue;` + (isLog ? '' : `\n#ifdef IX_STSKIP\n${i2}  if (uStJ == ${j} && ixStSkip(${j}, ${cur}, ${s('u0')}, ${s('st')}, ${s('d0')}, ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')}, uIxN[${j}])) continue;\n#endif`),
+        `${i2}  if (${s('lo')} > ${s('hi')}) continue;`,
         `${i2}}`,
         `${i2}float ${s('up')} = ${s('ms')}, ${s('dn')} = ${s('ms')} - 1.0;`,
         `${i2}if (${s('dn')} >= ${s('hl')} && ${s('dn')} <= ${s('hh')}) ${s('dn')} = ${s('hl')} - 1.0;`,
