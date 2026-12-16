@@ -827,6 +827,7 @@
    "steps_srcview_parked_cmd.js",
    "sv_land_sin_sheets_cmd.js"
   ],
+  "src/gl/06-warm-first.js": "broad",
   "src/gl/07-inverse-api.js": "broad"
  }
 }
