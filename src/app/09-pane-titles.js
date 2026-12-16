@@ -526,9 +526,13 @@
       if (next) return;
       e.preventDefault(); closePalette(); btn.focus();
     });
-    // (focus moves into the pop-up, whichever way it was opened, onto the first control Tab would reach: the checked choice of a
-    // segmented row, whose other buttons are tabindex -1)
-    if (!refresh) { const first = tabStops()[0]; if (first) /** @type {HTMLElement} */ (first).focus({ preventScroll: true }); }
+    // (focus moves into the pop-up, whichever way it was opened, onto the first control Tab would reach that is on: the checked
+    // choice of a segmented row, whose other buttons are tabindex -1. An off control (aria-disabled) is a Tab stop too, so its reason
+    // can be read, but the pop-up does not open onto it)
+    if (!refresh) {
+      const stops = tabStops(), first = stops.find((x) => x.getAttribute('aria-disabled') !== 'true') || stops[0];
+      if (first) /** @type {HTMLElement} */ (first).focus({ preventScroll: true });
+    }
     armOutside(btn);
   }
   // the focused map has a multivalued step the Landscape can show all sheets of (GLR.sheetInfo): {infinite} or null
