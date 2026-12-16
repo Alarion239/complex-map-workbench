@@ -1107,12 +1107,20 @@ float frontA() { return uFront > 0 && texelFetch(uBehind, ivec3(ivec2(gl_FragCoo
   // the carried surface's depth and its discards (LAND_FS's carry forms, and the depth-only program LAND_CARRY_DEPTH_FS,
   // which the fading copies' depth pass draws): the key's depth (fdep), the peel's (ldep, LAND_PEEL), the block's sides
   // and, with drawn, a far ring's second pass (vDrawn: the carried relief's, not its stand-in's). One function in the
-  // carried relief's program and the depth-only one, so that both write the same depth to the ulp: a colour fragment a
-  // ulp behind its depth pass's would fail LEQUAL and leave a speck
-  const carryDepthGlsl = (drawn) => `float carryDepth() {
+  // carried relief's program and the depth-only one, which the fading copies' colour pass tests against (depth EQUAL
+  // when they draw by cover, else LEQUAL): unkeyed (uKeyOn 0) or plain, the depth is gl_FragCoord.z of an invariant
+  // gl_Position, the same in both programs; keyed, it is fdep's arithmetic, the same text in both, which ESSL's
+  // invariant (vertex outputs alone) does not make the same to the ulp in two programs: a colour fragment off its depth
+  // pass's would leave a copy out of that sample. clipCov: the pixel's cover by the box, from its
+  // distance to the box's sides in px (0.5 on a side); with uClipCov 0 a fragment past a side is dropped, else only one
+  // that covers nothing, and LAND_FS draws the rest by their cover
+  const carryDepthGlsl = (drawn) => `uniform int uClipCov; float clipCov = 1.0;
+float carryDepth() {
+  vec2 cd = uClipA - abs(vPos.xy), cg = vec2(length(vec2(dFdx(vPos.x), dFdy(vPos.x))), length(vec2(dFdx(vPos.y), dFdy(vPos.y))));
+  clipCov = clamp(0.5 + min(cd.x / max(cg.x, 1e-12), cd.y / max(cg.y, 1e-12)), 0.0, 1.0);
   float tieK = 0.0, keyK = uKeyOn > 0 ? preKeyDepth(vZ, true, tieK) : 0.0;
   float fdep = uKeyOn > 0 ? min(gl_FragCoord.z + (1.0 - gl_FragCoord.z) * (uKeyEps * keyK + uKeyTie * tieK), 1.0) : gl_FragCoord.z;
-${LAND_PEEL}  if (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y${drawn ? ' || vDrawn > 0.0' : ''}) discard;
+${LAND_PEEL}  if ((uClipCov > 0 ? clipCov <= 0.0 : (abs(vPos.x) > uClipA.x || abs(vPos.y) > uClipA.y))${drawn ? ' || vDrawn > 0.0' : ''}) discard;
   return ldep;
 }
 `;
@@ -1292,7 +1300,10 @@ ${carry ? `  vec2 er = (uClipA - abs(vPos.xy)) / max(fwidth(vPos.xy), vec2(1e-9)
   // (a point the region mask marks unresolved: the flat planes' no-value hatch, opaque and unlit, in o's colour as it is
   // premultiplied: by a copy's fade, not by the front surface's alpha)
   o.rgb = mix(o.rgb, nanHatch(gl_FragCoord.xy, uDpr)${carry === true ? ' * (1.0 - uFade)' : ''}, noValueAt(vZ));
-${carry ? '  gl_FragDepth = ldep;\n' : ''}}
+  // (carried: the box's sides drawn by the pixel's cover, uClipCov 1: the cover as the alpha, which alpha to coverage
+  // turns into the samples drawn; 3, a fading copy's colour: the colour as it is, in the samples its depth pass took;
+  // 2, a test's: magenta where the box covers the fragment in part)
+${carry ? '  if (uClipCov == 1) o.a = clipCov; else if (uClipCov == 2) o = clipCov < 1.0 ? vec4(1.0, 0.0, 1.0, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);\n  gl_FragDepth = ldep;\n' : ''}}
 `;
   // the carried surface's depth alone (the program landCarryZ, with LAND_CARRY_VS): what the fading copies' depth pass
   // draws. The carried form of LAND_FS writes the same depth (carryDepth) and leaves out the same fragments, the region
@@ -1305,7 +1316,8 @@ ${PRE_KEY_DECL}${LAND_PEEL_DECL}out vec4 o;
 ${carryDepthGlsl(true)}void main() {
   float ldep = carryDepth();
   if (uMaskCut > 0.5 && inRegions(vZ) < 0.5) discard;
-  o = vec4(0.0);
+  // (the cover as the alpha: with alpha to coverage on, the samples that take this depth)
+  o = vec4(0.0, 0.0, 0.0, clipCov);
   gl_FragDepth = ldep;
 }
 `;
