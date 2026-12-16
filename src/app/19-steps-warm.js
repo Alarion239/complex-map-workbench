@@ -440,18 +440,24 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // first: 1 while a job of tier 1 or 2 (svInvTier: the regions' mask's program, and what a press draws first) is queued or
-  // its frame still runs on the GPU: one unit with nothing counted inside it, in ready (with M or without), never in rest, so
-  // every program and state the press's first frame draws is warm when ready reads true, but the one compile in flight
+  // first: 1 while a job of the press's first frame (svInvFirstTier: the regions' mask's program, and the places of the
+  // press's own glide) is queued or its frame still runs on the GPU: one unit with nothing counted inside it, in ready
+  // (with M or without), never in rest, so every program and state the press's first moving frame draws is warm when ready
+  // reads true, but the one compile in flight. The rest of tier 2, the frame at rest the press lands on, its variants and
+  // the plots under the mask (tier 2b), goes next in the queue, after ready: on lavapipe they held ready 3-4 s and its first
+  // moving frame draws none of them (#3630)
   // whether a job of tier 1 or 2 is left: queued (jobs) or its frame still running on the GPU (flush), each job's tier by
   // tier (svInvTier); svInvCount's first (test/t_sv_first.js)
   const svInvFirstLeft = (jobs, flush, tier) => [flush, ...jobs].some((j) => !!j && tier(j) <= 2);
+  // a job's tier for first: svInvTier's, but a tier-2 job of no glide place (the landing's frame at rest, its variants, the
+  // plots under the mask) counts as tier 3
+  const svInvFirstTier = (j) => { const t = svInvTier(j); return t === 2 && j.u == null ? 3 : t; };
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier) ? 1 : 0;
+    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvFirstTier) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
     return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
@@ -530,6 +536,10 @@
   // whether a warm-up's draw is still on the GPU: a pipeline variant's (GLR.warmPending) or the idle queue's frame
   // (svInvFlushing). The frames nothing asked for wait for it (warmDefers): their copy to the pane would wait for it.
   const svWarmFencing = () => svInvFlushing || (!!GLR.warmPending && GLR.warmPending());
+  // whether a warm draw goes in pieces: once the gauge reads ready. Before it a press waits behind the gate (SV.gate) for
+  // the warm-up whatever is on the GPU, and a frame's whole batch lets the renderer build its pipelines together (on
+  // lavapipe, one at a time took about 6 s more before ready); after it, a press waits behind one piece at most
+  const svWarmSplit = () => !!GLR.warmRecord && svReady(null, true).ready;
   // a promise settled once no warm-up's draw is on the GPU (svWarmFencing), looked at every SV_WARM_FREE_MS
   const SV_WARM_FREE_MS = 8;
   const svWarmFree = () => /** @type {Promise<void>} */ (new Promise((res) => {
@@ -540,6 +550,8 @@
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
   // The job's draw asks for them as its frame's own.
+  // (WebGL's blend factors, for warmVariant's states)
+  const SV_GL_ONE = 1, SV_GL_ONE_MINUS_DST_ALPHA = 0x0305;
   const svInvOff = (sts) => sts.map((x) => Object.assign({}, x, { offView: true }));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   // (soon: at once, not in an idle moment: the next piece of a job whose last one the GPU has just run, so the GPU does not
@@ -585,7 +597,7 @@
       // one fence a step (GLR.warmReplay), before the frame is drawn whole, which then builds none, svWarmPiece's way) ->
       // whether a variant went
       const piece = (draw) => {
-        if (!GLR.warmRecord) return false;
+        if (!svWarmSplit()) return false;
         // (one warm draw on the GPU at a time, whoever made it: svWarmPiece's too)
         if (svWarmFencing()) { svWarmFree().then(() => svInvWarmNext(gen, true)); return true; }
         if (!job.rec) job.rec = GLR.warmRecord(draw);
@@ -683,9 +695,14 @@
             const warmFrame = { open: false, offView: !!job.scope };
             const drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn';
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
-            // (and, for the press's own glide, the upsample of a half-resolution frame's colour layer (GLR.layerDraw: the
-            // static program invUp, no blending), which no other warm draw makes in that state)
-            if (drawn && svInvTier(job) === 2 && GLR.warmProg) { const up = GLR.warmProg({ name: 'invUp' }); if (up) GLR.warmVariant(up, { blend: false }); }
+            // (and, for the press's own glide, the states its moving frames draw that no other warm draw makes: the grid under
+            // the carried colour (GLR.drawGrid's st.under: ONE_MINUS_DST_ALPHA, ONE), and, where those frames would be drawn
+            // at half resolution (svHalfLikely), the upsample of their colour layer (GLR.layerDraw: invUp, no blending))
+            if (drawn && svInvTier(job) === 2 && GLR.warmProg) {
+              const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfLikely() && GLR.warmProg({ name: 'invUp' });
+              if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE] });
+              if (up) GLR.warmVariant(up, { blend: false });
+            }
             return drawn;
           };
           // (first its pipeline variants, one a step, the job kept in the queue)
@@ -812,7 +829,7 @@
   // variant at most.
   const svWarmRecs = new Map();
   function svWarmPiece(name, key, draw) {
-    if (!GLR.warmRecord) return null;
+    if (!svWarmSplit()) return null;
     // (one warm draw on the GPU at a time, the idle queue's too: looked at again a little later)
     if (svWarmFencing()) return svWarmFree();
     let r = svWarmRecs.get(name);

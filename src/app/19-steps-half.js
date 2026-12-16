@@ -68,6 +68,16 @@
   const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
   // whether the frame of pane draws its colour layer at half resolution (still: the frame is at rest, on a plane or parked between
   // two: never); feeds the guard the reading of the frame before
+  // whether a glide's moving frames on the left pane would draw their colour at half resolution, read with nothing changed:
+  // the setting a test forces, or the guard's level, or its floor where the pane's measured cost is over the ahead budget
+  // (svHalfOn's inputs). The warm-up's tier-2 glide job makes the half frames' upsample then (19-steps-warm.js)
+  function svHalfLikely() {
+    if (SV.offscreen || SV.surf !== 'plane' || !lFlat() || !GLR.layerKeep || !paneL) return false;
+    if (svHalf.force !== null) return svHalf.force;
+    if (!svHalfGuard) return false;
+    const c = svAheadCost.get(svAheadKey(paneL, null));
+    return svHalfGuard.state(SV_HALF).half || (c != null && c > aheadMs());
+  }
   function svHalfOn(pane, still) {
     const st = svHalf;
     if (still || pane !== paneL || SV.offscreen || SV.surf !== 'plane' || !lFlat() || !GLR.layerKeep) {

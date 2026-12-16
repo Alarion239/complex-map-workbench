@@ -2,8 +2,10 @@
 // (GLR.warmRecord) and made one at a time, each behind its own fence (GLR.warmReplay), before the frame is drawn whole. A
 // renderer that builds a pipeline at its first draw in a state (llvmpipe: 2-7 s for one of the carried colour's inverse
 // programs with a cold shader cache) then holds whatever is queued behind it on the GPU for one variant at most, not for
-// a frame's whole batch. On EXAMPLES, in the steps view, Everywhere, on the plane, the thread on plane 0, on a page just
-// opened, from the warm-up's first recording until its end (__cmwSteps().invWarm):
+// a frame's whole batch. Before the gauge reads ready a warm frame is drawn whole (a press waits behind the gate then
+// whatever the GPU runs, and a batch builds its pipelines together). On EXAMPLES, in the steps view, Everywhere, on the
+// plane, the thread on plane 0, on a page just opened, from the gauge's first ready until the warm-up's end
+// (__cmwSteps().invWarm):
 // - every pipeline state drawn outside an animation frame (the warm-up's draws) was first drawn by a replay: no warm
 //   frame drawn whole builds a pipeline, the colour-less sheet-key pass (colour mask 0000) and the depth-tested and
 //   instanced passes among them. A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument,
@@ -61,7 +63,7 @@ const RECORDER = `(() => {
     const f = P[k];
     P[k] = function () {
       const key = keyOf(this, /Instanced/.test(k));
-      if (key && !R.keys.has(key)) R.keys.set(key, R.inReplay ? 'replay' : R.inRaf ? 'raf' : R.recs.length ? 'other' : 'before');
+      if (key && !R.keys.has(key)) R.keys.set(key, R.inReplay ? 'replay' : R.inRaf ? 'raf' : R.ready ? 'other' : 'before');
       return f.apply(this, arguments);
     };
   }
@@ -69,6 +71,9 @@ const RECORDER = `(() => {
   R.hook = () => {
     if (R.hooked || !window.GLR || !GLR.warmReplay || !GLR.warmRecord) return R.hooked;
     const rp = GLR.warmReplay, rc = GLR.warmRecord, wv = GLR.warmVariant;
+    // (the gauge's first ready, looked at every 20 ms)
+    const look = () => { try { if (__cmwSteps().ready.ready) { R.ready = true; return; } } catch (e) { /* not up yet */ } setTimeout(look, 20); };
+    look();
     GLR.warmVariant = function () { R.inReplay++; try { return wv.apply(this, arguments); } finally { R.inReplay--; } };
     GLR.warmReplay = function () { R.replays.push(!!GLR.warmPending()); R.inReplay++; try { return rp.apply(this, arguments); } finally { R.inReplay--; } };
     GLR.warmRecord = function () { const t = performance.now(); try { return rc.apply(this, arguments); } finally { R.recs.push(Math.round((performance.now() - t) * 10) / 10); } };
