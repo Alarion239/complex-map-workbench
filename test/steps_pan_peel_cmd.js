@@ -8,9 +8,10 @@
 // - R1, cost: a pan's frames (PAN_STEPS moves of the left pane), PAIRS alternating pairs of the frames peeled as moving
 //   frames and as at rest (__cmwSteps({ peelMoving: false })): the median of the pairs' differences of the frames'
 //   mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames peeled as moving take at most
-//   PAN_MS[dpr], the largest of 6 runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe (or a renderer whose name
-//   cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the pairs' start
-//   (after waiting up to QUIET_MS for it, quietWait) and end; else they make no check, returned in noCheck;
+//   PAN_MS[dpr], the largest of the gate machines' quiet runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe
+//   (or a renderer whose name cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's
+//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and end; else they make no
+//   check, returned in noCheck;
 // - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions peel the moving frame's
 //   layers (layerN 1, layerMoved) once the press's fade (a layer's, PEEL_FADE_MS) is over, and the frames at rest after
 //   them all of theirs (the frame at rest's before the motion: 3 Everywhere, 2 Inside);
@@ -34,8 +35,12 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, R7_W = 480, R7_H = 360;
-// (R1's bar: a pan frame's mean ms peeled as moving, the largest of 6 runs + 75 ms, rounded down to 5 ms; llvmpipe, Vulkan 1.4.318)
-const PAN_MS = { 1: 400, 2: 655 };
+// (R1's bar: a pan frame's mean ms peeled as moving, the largest of every quiet run on the gate machines + 75 ms, rounded
+// down to 5 ms (llvmpipe, a 4-core Xeon, the 1-min load 0.9-3.9). dpr 2: 612.0, 570.2, 585.5, 648.3, 663.5, 611.2, 668.3,
+// 667.7, 685.0, 675, 686.8, 718.2, 677.2, 630.8 (the largest 718.2); dpr 1: 243.8, 265.3, 243.7, 261.3, 243.2, 239.0 (the
+// largest 265.3). Each cap is under halfway to the frame peeled as at rest (about 1,060 and 414 ms), so the pair's median
+// stays the row's must-fail guard and the cap its ceiling against a regression)
+const PAN_MS = { 1: 340, 2: 790 };
 const FINE = '__cmwSteps().ready.ready && !__cmwClipWin().pending && __cmwSvFixed() && !__cmwSteps().layerMoved && !__cmwSteps().layerFading && __cmwStripFrame().fine';
 const settle = async () => { for (let i = 0; i < 2; i++) { await settled({ max: 180000, until: FINE }); await settled({ max: 30000 }); } };
 // (in the page: each frame the pane draws, its time from the start, its layers, whether it moved and faded, and the view's
