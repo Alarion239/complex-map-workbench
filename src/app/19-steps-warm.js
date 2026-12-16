@@ -693,12 +693,15 @@
             const drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn';
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             // (and, for the press's own glide, the states its moving frames draw that no other warm draw makes: the grid under
-            // the carried colour (GLR.drawGrid's st.under: ONE_MINUS_DST_ALPHA, ONE), and, where those frames would be drawn
-            // at half resolution (svHalfLikely), the upsample of their colour layer (GLR.layerDraw: invUp, no blending))
+            // the carried colour (GLR.drawGrid's st.under: ONE_MINUS_DST_ALPHA, ONE), and, where those frames can be drawn at
+            // half resolution (svHalfCan), the upsample of their colour layer (GLR.layerDraw: invUp, no blending))
+            // (drawn into this frame, which the job fences once, fence false; under Inside regions the upsample writes the colour
+            // alone too)
             if (drawn && svInvTier(job) === 2 && GLR.warmProg) {
-              const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfLikely() && GLR.warmProg({ name: 'invUp' });
-              if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE] });
-              if (up) GLR.warmVariant(up, { blend: false });
+              const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfCan() && GLR.warmProg({ name: 'invUp' });
+              if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE], fence: false });
+              if (up) GLR.warmVariant(up, { blend: false, fence: false });
+              if (up && svMaskOn()) GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
             }
             return drawn;
           };

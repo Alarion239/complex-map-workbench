@@ -14,7 +14,8 @@
   //       depth: false | [func, write], stencil: false | [func, ref, mask, fail, zfail, zpass, writeMask] (front and back
   //       alike), cull: false | the face culled, offset: polygon offset on,
   //       layout: the vertex layout, [[index, size, type, normalized, stride, offset, integer, divisor]] (a vertex
-  //       array of those attributes over a buffer of zeros, warmZeros: every vertex at one point) }
+  //       array of those attributes over a buffer of zeros, warmZeros: every vertex at one point),
+  //       fence: false for a draw inside a frame its caller flushes and fences itself (no fence of its own, answered true) }
   // -> a promise of true (the GPU ran it), false (no context, a lost one, no program, or the fence cap reached).
   // The GL state it touched is put back as the frames expect it (resetState, all four colour channels, no scissor, the
   // drawing buffer bound and the frame's viewport).
@@ -54,6 +55,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(vpX, vpY, fw, fh);
     }
+    if (st.fence === false) return Promise.resolve(true);
     warmVariants++;
     // (an inverse entry drawn into the drawing buffer is warm, as warmInverse's draw leaves it: a live frame no longer leaves
     // it out as cold, drawInverse; its first draw in the state warmed builds nothing)
