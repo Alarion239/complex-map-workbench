@@ -47,7 +47,7 @@ const Inverse = (() => {
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, prePrefix, preCert, boxDist, rayBoxDist, powStopSet, addStopSet, addStopLB, mobStopLB,
     opFeatures } = InvPatterns;
-  const { perReduce, keyRamp, KEY_RAMP_H, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, secRange, entireOp, halfCover } = InvPatterns;
+  const { perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, secRange, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -466,14 +466,20 @@ const Inverse = (() => {
   // (per: the key's period, or null. A chain periodic in z, F(z + per) = F(z), has its points P in classes modulo per,
   // one listed for each; a point's distance to p is then its distance to the nearest point of p's class, so every copy
   // z + k per of a point beside a pole takes the same penalty and the copies rank by their distance to c alone)
-  function sheetKey(prep, z, lam) {
+  // (a glide's fading point that is a pole of the map up to the glide's source plane (fade: the start key's share of
+  // the frame, the steps view's svPolesOn, #3267) is left out of this key, the end key; with start, the start key, it
+  // counts at ks, its track's own weight. The frame draws the end key's composite mixed with the start key's front by
+  // fade (prep.fadeS), so the weight never enters an argmin: no edge moves with it)
+  function sheetKey(prep, z, lam, start = false) {
     const { win, R, rs, sing, per } = prep;
     if (lam && lam.re > LAM_CUT) return (lam.re - Math.log(R)) / LN2;
     if (!isFin(z)) return Infinity;
     let D = Math.log2(1 + Math.hypot(z.re - (win.x0 + win.x1) / 2, z.im - (win.y0 + win.y1) / 2) / R);
     if (sing) for (const p of sing) {
-      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * keyRamp(Math.log2(rs) - lam.re / LN2);
-      else D += keyW(p) * keyRamp(Math.log2(rs / abs(perReduce(sub(z, p), per))));
+      if (p.fade && !start) continue;
+      const w = p.fade ? p.ks : keyW(p);
+      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += w * keyRamp(Math.log2(rs) - lam.re / LN2);
+      else D += w * keyRamp(Math.log2(rs / abs(perReduce(sub(z, p), per))));
     }
     return D;
   }
@@ -497,23 +503,9 @@ const Inverse = (() => {
   }
   // Inverse.keyW(p) -> the weight of the key's point p: p.w, or 1 when it has none
   const keyW = (p) => (p.w === undefined ? 1 : p.w);
-  // Inverse.keyClasses(sing, per) -> sing with one point of each class modulo per (the first, in sing's order, with the
-  // largest weight of its class), points within KEY_SAME (1 + |p|) of each other one, in the inverse pass's key and the
-  // steps view's alike, so the two order a place's points the same way. A multiple point found by Newton's method settles
-  // as a spread of copies (J(z^2)'s double pole at 0 as four points 2e-7 to 5e-7 apart, from the steps view's pole
-  // tracks), each of which would add its term to the key. The inverse pass's own points come exact (a multiple one once,
-  // dedupe, 1e-9), and two distinct ones nearer than KEY_SAME (1 + |p|) are one here too: a view tells them apart only
-  // zoomed in past about 1e6 (500 px apart at the deepest, s 1e9), where the key then weighs them as one point
-  const KEY_SAME = 1e-6;
-  function keyClasses(sing, per) {
-    const out = [];
-    for (const p of sing) {
-      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
-      if (j < 0) out.push(p);
-      else if (keyW(p) > keyW(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) });
-    }
-    return out;
-  }
+  // Inverse.keyClasses(sing, per): InvPatterns.keyClasses with this file's weight, keyW (one point of each class modulo
+  // per; KEY_SAME, its nearness)
+  const keyClasses = (sing, per) => InvPatterns.keyClasses(sing, per, keyW);
   // The sheet order. Keys are compared in octaves of the sheet key D. Two keys tie when they differ by at most the tie
   // band: ORDER_D (2^-17 octave) plus the same part of D itself. The front is the candidate with the largest Im z (then
   // the largest Re z) among all those whose key is within the band of the smallest key: a map symmetric about the
@@ -1221,7 +1213,9 @@ const Inverse = (() => {
     const rf = refsOf(plan, win, o.ref);
     prep.refs = rf.refs; prep.cRef = rf.cRef;
     prep.per = o.per !== undefined ? o.per : keyPeriod(plan);
-    prep.sing = o.sing ? keyClasses(o.sing, prep.per).slice(0, 4) : keySing(plan, win, prep.per);
+    // (fadeS: the start key's share of the frame, its fading poles' fade, sheetKey's start; at 0 those points drop out)
+    prep.fadeS = o.sing ? (o.sing.find((p) => p.fade !== undefined) || { fade: 0 }).fade : 0;
+    prep.sing = o.sing ? keyClasses(o.sing.filter((p) => p.fade === undefined || prep.fadeS > 0), prep.per).slice(0, 4) : keySing(plan, win, prep.per);
     prep.fam = ops.map((x) => x.fam);
     if (!shape) { prep.reason = 'no shape'; return prep; }
     prep.ev = shapePx(shape);
@@ -1377,7 +1371,7 @@ const Inverse = (() => {
         if (!isZero(T[2])) {
           const pAcc = div(T[0], T[2]); prep.stopOp = inner;
           // (pInP: the weight of pAcc in the key's points P, keyW; 0 when it is not one of them)
-          const inP = prep.sing.find((p) => abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
+          const inP = prep.sing.find((p) => !p.fade && abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
           prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP ? keyW(inP) : 0 };
         }
       } else if (fam[inner].type === 'add' && powStopSet(prep, pre, affOf, win)) prep.stopOp = inner;
@@ -1527,7 +1521,8 @@ const Inverse = (() => {
   //  family ended, out.ends [{j, b, n (members walked), cU, cD (each side's run of covering members), aU, aD (each side
   //  still running), tl (the tail rule's stop), kEnd (kRange's end)}].
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
-  //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
+  //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D (DS: the start
+  //  key's, a covering leaf's with fading poles)}. start: the start key's front leaf (prep.fadeS > 0), or null.
   //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the transmittance of the
   //  covering candidates the buffer did not keep (InvPatterns.restAcc: 1 - alpha cv / U each, a run of one set as its
   //  union; opts.alpha, default 1).
@@ -1547,7 +1542,9 @@ const Inverse = (() => {
     const admitLimit = Math.min(B, K + 2);
     // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
     // stops at the B-th key)
-    const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
+    // (with fading poles, prep.fadeS, the start key's front too, st (InvPatterns.frontTake): no stop before the
+    // smallest start key, which is at least its end key)
+    const st = { c: null, m: prep.fadeS > 0 ? Infinity : -Infinity }, DK = () => Math.max(noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0), st.m);
     const restA = InvPatterns.restAcc(alphaR), rest = (e) => restA.add(e.cv, e.g, U);
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
@@ -1608,6 +1605,7 @@ const Inverse = (() => {
       lf.D = sheetKey(prep, z, lam);
       if (keep) leaves.push(lf);
       if (lf.cov) {
+        if (prep.fadeS > 0) InvPatterns.frontTake(st, { lf, D: (lf.DS = sheetKey(prep, z, lam, true)), z, lam }, dTie, tieBefore);
         nCov++;
         if (cv > U) U = cv;
         admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp, g: InvPatterns.setDir(cv, z, lgi, sh) });
@@ -1804,7 +1802,7 @@ const Inverse = (() => {
               // side still in range up to infinity without a hole, its last three members covering, and every member to
               // come behind the buffer's last key: the full walk would close the tail there anyway
               if (!stop && noStop && prep.tail && dk === Infinity && !(hlo <= hhi) && (goUp ? lp.cU >= 3 && hi === Infinity : lp.cD >= 3 && lo === -Infinity)
-                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D, tw)) { stop = true; tailInf = true; lp.tl = true; }
+                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > Math.max(ent[B - 1].D, st.m) + stopBand(Math.max(ent[B - 1].D, st.m), tw)) { stop = true; tailInf = true; lp.tl = true; }
             } else if (isFin(lf.z)) {
               const sm = prep.stopMob, du = sub(mem.u, sm.uPole), dir = goUp ? 1 : -1;
               if ((du.re * F.p.re + du.im * F.p.im) * dir >= 0) {
@@ -1824,7 +1822,7 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U) };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf };
     if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
@@ -1867,7 +1865,7 @@ const Inverse = (() => {
     let lb = Math.log2(1 + rayBoxDist(z, sub(za, z), 1, W) / prep.R);
     for (const p of prep.sing || []) {
       const far = Math.max(abs(sub(z, p)), abs(sub(za, p)));
-      if (far < prep.rs) lb += keyW(p) * Math.log2(prep.rs / far);
+      if (far < prep.rs && !p.fade) lb += keyW(p) * Math.log2(prep.rs / far);
     }
     return lb;
   }

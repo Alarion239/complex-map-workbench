@@ -697,6 +697,8 @@ const VIEWS = {
   'smoke_cmd.js': steps({ pin: true }),
   'zeta_logk_cmd.js': steps(),
   'warm_bar_cmd.js': steps({ pin: true }),
+  'steps_key_fade_lens_cmd.js': steps(),
+  'steps_key_fade_play_cmd.js': steps(),
 };
 
 // the entries' faults against the runnable suites: a suite with no entry, an entry for no runnable suite, a bad entry,
