@@ -1,0 +1,37 @@
+diff --git b/test/steps_arrive_pipes_cmd.js a/test/steps_arrive_pipes_cmd.js
+index ad73c556..8a2924b0 100644
+--- b/test/steps_arrive_pipes_cmd.js
++++ a/test/steps_arrive_pipes_cmd.js
+@@ -11,12 +11,12 @@
+ // and stencil tests, and tells a draw of an animation frame (requestAnimationFrame's callbacks: the panes' frames) from
+ // the others (the warm-up's idle steps and timers). From the page's start: each key with the time of its first draw.
+ // - z³ on a disc about 0 and a small disc about 1.4 (steps_opacity_cmd.js's scene), plane w₁ pressed before the page is
+-//   ready (control: ready false, the press behind the Play gate), Inside regions and Everywhere: every key the animation
+-//   frames draw from the first frame on w₁ to 1.5 s after the thread rests there was drawn before the glide's first moving
+-//   frame (the keys its moving frames draw, info's moving, are #3630's);
++//   ready (control: ready false, the press behind the Play gate), Inside regions and Everywhere: every key the glide's
++//   moving frames draw (#3630: its carried colour's and inverse programs), and every key the animation frames draw from
++//   the first frame on w₁ to 1.5 s after the thread rests there, was drawn before the glide's first moving frame;
+ // - z³ then z + 1 (planes z, w₁, w₂), the thread at rest on w₁, Inside regions, no press: once the warm-up's jobs are done
+ //   (__cmwSteps().invWarm), a press to each plane next to the thread (w₂; on a page of its own, z) glides and lands with
+-//   every key its frames from the first there to 1.5 s after rest draw drawn before the press.
++//   every key its moving frames, and its frames from the first there to 1.5 s after rest, draw drawn before the press.
+ // - Inside regions, w₁ pressed before ready, once the warm-up has drained: each inverse program a frame drew with the colour or
+ //   the alpha alone written was drawn with all four too (the warm-up's last jobs, the frames' own states, plain);
+ // - the Mountain King (example 15), Inside regions, Play pressed in the first tick that reads ready: no state its frames draw in
+@@ -146,6 +146,7 @@ for (const scope of ['in', 'all']) {
+   ok(`${scope}: control: the glide moves before it lands (a first moving frame, then the first frame on w₁)`, r.g.anim != null && r.g.arrive > r.g.anim, r.g);
+   r.readyAt = await ev(`__pk.readyAt == null ? null : Math.round(__pk.readyAt)`);
+   ok(`${scope}: Play's ready (the gauge with no motion) reads true within ${READY_MS} ms of the page's start, and the press behind the gate has moved`, r.readyAt != null && r.readyAt < READY_MS && r.g.anim != null, { readyAt: r.readyAt, anim: r.g.anim });
++  ok(`${scope}: every pipeline state the glide's moving frames draw in was drawn before its first moving frame`, r.moving.length === 0, r.moving);
+   // (Inside regions, the press behind the gate: the warm-up's last jobs, plain: each inverse program the landing drew with the
+   // colour or the alpha alone, drawn in the frames' own state, all four channels and the same blending, too, once the queue has
+   // drained; instanced draws, the forward fills', aside)
+@@ -185,6 +186,7 @@ for (const to of [2, 0]) {
+   ok(`next to w₁ (${to}): control: at rest on w₁ of three planes, Inside regions, the warm-up's jobs done`, w.ok && at.stage === 1 && at.scope === 'in' && at.invWarm && at.planes === 3, at);
+   await ev(`(window.__pkPress = performance.now(), __pk.press(${to}), document.querySelector('#svStrip .sv-plane[data-i="${to}"]').click(), 1)`);
+   const r = info['next ' + to] = await landing(to, 'window.__pkPress');
++  ok(`next to w₁ (${to}): with no press until the warm-up is done, every pipeline state the glide's moving frames draw in was drawn before the press`, r.moving.length === 0, r.moving);
+   ok(`next to w₁ (${to}): with no press until the warm-up is done, every pipeline state the landing's frames draw in was drawn before the press`, r.fresh.length === 0, r.fresh);
+ }
+ 
