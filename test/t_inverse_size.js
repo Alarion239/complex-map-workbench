@@ -75,8 +75,7 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // (and the walker's stop test and loop end as functions, ixStopsAt and ixCapped, for two periodic families' stop and
 // leaf total (#3187), with the stop's uniforms in the walk's library: the rows with an AFF op
 // rose about 0.16 KB, under 0.3 %, and their lean twins about 0.1 KB, and the others' sizes held; the Everywhere
-// row's lean twin, recorded at its full size before, links 0.5 KB under it, as IX_LEAN's ixKindLevel cut does in the
-// others)
+// row's lean twin links 0.5 KB under its full program, as IX_LEAN's ixKindLevel cut does in the others)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 56.93, globe: 60.05 }, lean: { plane: 53.06, globe: 56.18 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 51.89, globe: 55.01 }, lean: { plane: 51.39, globe: 54.51 } },
