@@ -54,9 +54,12 @@
   //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
   // The GLSL (no comments of its own: the published script's template strings hold few), under IX_STSKIP (stCompiled) inside
   // IX_STAGED; ixRangeAdd (02-glsl-inverse.js) calls ixStSkip last, under IX_STSKIP, and empties the range of a branch it
-  // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
+  // excludes, so the walker's own test of an empty range skips that branch; with every copy at once ixStSkip narrows the
+  // branch's range in place instead (its lo, hi, hole and ms are inout: ixStAll, below). Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
-  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo;
+  // b1); uStPre, (n, |B| or |B1|, the root's draw: 0 none, 1 a sector copy alone (or its own branch walked alone), 2 a
+  // copy whose members past a side are kept (a test switch's), 3 every copy at once (ixStAll), round(q)'s parity); uStSec, the
+  // copy's edge rays, with every copy at once the principal sector's (cos, sin of s lo;
   // cos, sin of s hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, T's terms beside uEdgeW and uEdgeCW (stTUni): x,
   // half the kept walk's reach px, set by a draw that keeps its walk and read in that walk alone, so the draws of other
   // bands keep it as it was; y, 0, or a test switch's change of T; z, q's fraction (ST_AT_GLSL's); w, 1 with the members
@@ -68,6 +71,27 @@
   // draw's bend, the grown box against the curve, else the walked members' points one by one (those of the copy's own sector).
   // Its magnitudes are length()'s, not cx_abs's (a copy each, inlined): one that overflows to infinity or underflows to 0 fails a
   // guard, and the branch walks.
+  //
+  // Every copy at once (#3954; uStPre.z 3: Everywhere draws a later plane's region's band and tint once for all of a root's
+  // sector copies, stSpec's all, for sin and cos; exp walks). Each member is a candidate, tested at F = f(rho y), rho turning y
+  // into the root's principal sector (chainRange's root at rest): ixStRed reduces the members of that sector alone and drops
+  // none (ixStPast stays false). ixStSkip computes the window, the line and its footprint as above, then ixStAll(y0, dy, m0,
+  // m1, ymax, ymin, n, ey, ep, lo, hi, hl, hh, ms), in order:
+  //  - the edge guard at each of the n rays (the principal sector's two turned by 2 pi / n each): a window member within 3 e'
+  //    of any of them, its differences across a cut, keeps the window whole (false);
+  //  - the principal members' test (okP): the line's ellipse over the window and the grown box, with the rounding and bend
+  //    bounds as above; where they fail, every principal member walks;
+  //  - the other sectors' test (okR): rho y_m lies on the line turned by a multiple of 2 pi / n, and |sin y|, |cos y| >=
+  //    sinh |Im y| while |f'| <= 1 + |F|, so a member whose level reaches T has |F| <= (R + A + K) / (1 - K): R the box's
+  //    farthest corner, A the float margin, K = T (sqrt 2 e' e^e' + 4.8e-7) + 4e-6 e^e' (ymax + 1) the reach per unit of
+  //    |f'| over its tube; while K < 1/2 none past |Im rho y| = Q = asinh of that (plus a float margin) can reach. An excluded
+  //    one's rounding and bend bounds take |F| / |f'| and |f''| / |f'| <= coth(Q - e'); where they or K fail, every such
+  //    member walks;
+  //  - each window member, by its sector (its angle from the principal sector's first ray): a principal one is kept where
+  //    its reduced point lies in the grown box (or okP fails), another where |Im rho y_m| <= Q (or okR fails);
+  //  - the kept members' hull and its widest gap as the one hole, inside the walk's own window (never past it), ms clamped
+  //    into it and out of the hole; any member cut sets ixSmooth (in a band pass: every member is a candidate); none kept,
+  //    true (the branch skipped). stAllTwin is its float64 twin (test/t_st_skip.js).
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
 #ifdef IX_STSKIP
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
@@ -76,7 +100,81 @@ void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float m
   mlo = max(mlo, ceil(min(t0, t1) - 1e-3)); mhi = min(mhi, floor(max(t0, t1) + 1e-3));
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
+bool ixStAll(vec2 y0, vec2 dy, float m0, float m1, float ymax, float ymin, float n, float ey, float ep, inout float lo, inout float hi, inout float hl, inout float hh, inout float ms) {
+  float D = 3.0 * ep + 1e-6 * (ymax + 1.0), w = CX_TAU / n;
+  for (int k = 0; k < 16; k++) {
+    if (float(k) >= n) break;
+    vec2 e = cmul(uStSec.xy, vec2(cos(w * float(k)), sin(w * float(k))));
+    float a0 = m0, a1 = m1;
+    ixStIv(ixStX(e, y0), ixStX(e, dy), -D, D, a0, a1);
+    ixStIv(dot(e, y0), dot(e, dy), -D, 1e38, a0, a1);
+    if (a0 <= a1) return false;
+  }
+  bool edge = uEdgeOnly >= 1;
+  vec4 bx = uStBox;
+  float T = (edge ? max(max(uEdgeW, uEdgeCW), uEdgeOnly == 2 ? uStT.x : 0.0) : 0.0) + 0.5 + uStageGrow + uStT.y;
+  float bm = max(max(abs(bx.x), abs(bx.z)), max(abs(bx.y), abs(bx.w))), A = 1e-5 * (1.0 + bm);
+  float R = length(vec2(max(abs(bx.x), abs(bx.z)), max(abs(bx.y), abs(bx.w))));
+  float nr = n > 1.5 ? (n - 1.0) / ymin : 0.0;
+  float eA = IX_ULP2 * (ymax + uStPre.y / pow(max(ymin, 1e-30), n - 1.0)) / (n * ey);
+  bool rA = !edge || eA < IX_ROUGH_PX;
+  vec2 ya = y0 + m0 * dy, yb = y0 + m1 * dy;
+  float fe = 1e-6 * (ymax + 1.0), pa = ya.y, pb = yb.y;
+  float qlo = max(0.0, (pa * pb <= 0.0 ? 0.0 : min(abs(pa), abs(pb))) - fe), qhi = max(abs(pa), abs(pb)) + fe;
+  float s1 = cosh(qhi + ep), i1 = qlo > ep ? sinh(qlo - ep) : 0.0, sF = cosh(qhi);
+  bool okP = rA && s1 < 1e30 && (!edge || i1 > 0.0);
+  if (okP && edge) {
+    float eB = IX_ULP2 * sF / (0.5 * i1 * ey), bend = (s1 / i1 * (1.0 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+    okP = eB < IX_ROUGH_PX && (uCoarse != 1 || bend <= 0.5 * IX_BEND);
+  }
+  float dl = T * (1.4143 * s1 * ep + 4.8e-7 * sF) + A + 4e-6 * s1 * (ymax + 1.0);
+  okP = okP && dl < 1e30;
+  vec4 g = vec4(bx.xy - dl, bx.zw + dl);
+  vec2 q = vec2(clamp(0.0, g.x, g.z), clamp(0.0, g.y, g.w));
+  float cA = cosh(qhi), cB = sinh(qhi), ca = cosh(qlo), cb = sinh(qlo);
+  float Eo = q.x * q.x / (cA * cA) + (q.y == 0.0 ? 0.0 : q.y * q.y / (cB * cB));
+  float ax = max(g.x * g.x, g.z * g.z), ay = max(g.y * g.y, g.w * g.w);
+  bool miss = Eo > 1.0001 || (cb > 0.0 && ax / (ca * ca) + ay / (cb * cb) < 0.9999);
+  float ee = exp(ep), K = T * (1.4143 * ep * ee + 4.8e-7) + 4e-6 * ee * (ymax + 1.0);
+  float Q = K < 0.5 ? asinh((R + A + K) / (1.0 - K)) : 0.0;
+  bool okR = rA && K < 0.5 && Q > ep && Q < 80.0;
+  if (okR && edge) {
+    float ct = 1.0 / tanh(Q - ep), eB = IX_ULP2 * ct / (0.5 * ey), bend = (ct * (1.0 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+    okR = eB < IX_ROUGH_PX && (uCoarse != 1 || bend <= 0.5 * IX_BEND);
+  }
+  float Qm = Q + 4e-6 * (ymax + 1.0), a = 1e38, b = -1e38, gl = 1e38, gh = -1e38;
+  bool cut = false;
+  for (int i = 0; i < 64; i++) {
+    float m = m0 + float(i);
+    if (m > m1) break;
+    vec2 y = y0 + m * dy;
+    float an = atan(ixStX(uStSec.xy, y), dot(uStSec.xy, y));
+    if (an < 0.0) an += CX_TAU;
+    float k = floor(an / w);
+    bool keep;
+    if (k < 0.5) {
+      if (!okP) keep = true;
+      else if (miss) keep = false;
+      else {
+        vec2 yr = ixStRy(y0, dy, m), F = csin(uStK == 3 ? yr + vec2(CX_HALF_PI, 0.0) : yr);
+        keep = !ixFin(F) || (F.x >= g.x && F.x <= g.z && F.y >= g.y && F.y <= g.w);
+      }
+    } else keep = !okR || !(abs(y.y * cos(w * k) - y.x * sin(w * k)) > Qm);
+    if (!keep) { cut = true; continue; }
+    if (a > 1e37) a = m;
+    else if (m - b > 1.0 && m - b - 1.0 > gh - gl + 1.0) { gl = b + 1.0; gh = m - 1.0; }
+    b = m;
+  }
+  if (edge && cut) ixSmooth = true;
+  if (a > 1e37) return true;
+  if (!cut) return false;
+  lo = a; hi = b;
+  if (gl <= gh) { hl = gl; hh = gh; }
+  ms = clamp(ms, a, b);
+  if (ms >= hl && ms <= hh) ms = (ms - hl <= hh - ms) ? hl - 1.0 : hh + 1.0;
+  return false;
+}
+bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, inout float lo, inout float hi, inout float hl, inout float hh, inout float ms, int nmax) {
   if (uStT.w > 1.5) return false;
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
@@ -97,6 +195,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   float rr = n > 1.5 ? n * ey / ymin : 0.0;
   if (!(rr <= 0.5)) return false;
   float ep = ey / (1.0 - rr);
+  if (uStPre.z > 2.5) return ixStAll(y0, dy, m0, m1, ymax, ymin, n, ey, ep, lo, hi, hl, hh, ms);
   bool cand = m0 <= m1;
   if (uStPre.z > 0.5) {
     float D = 3.0 * ep + 1e-6 * (ymax + 1.0);
@@ -296,7 +395,9 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     if (aff.kind !== 'AFF' || aff.step !== b) return null;
     const pre = ops.slice(0, j - 1), nr = pre.filter((o) => o.kind === 'ROOTPOW').length;
     if (pre.some((o) => o.step >= b || (o.kind !== 'AFF' && o.kind !== 'ROOTPOW')) || nr > 1 || (nr && pre[pre.length - 1].kind !== 'ROOTPOW')) return null;
-    if (nr ? prep.secRoot >= 0 && !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
+    // (all: a sector copy's root drawn with every copy at once, secAlone false: each member is the root's own point, ixStAll)
+    const all = !!nr && prep.secRoot === j - 2 && !secAlone;
+    if (nr ? prep.secRoot >= 0 && prep.secRoot !== j - 2 : prep.secRoot >= 0) return null;
     // the prefix's affine part: y = A z + B (no root), or the root's argument A1 z + B1
     let A = CX.C(1, 0), B = CX.C(0, 0);
     for (const o of pre) if (o.kind === 'AFF') { A = CX.mul(o.p.a, A); B = CX.add(CX.mul(o.p.a, B), o.p.b); }
@@ -310,11 +411,11 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     const id = ids[b - 1], ia = CX.div(CX.C(1, 0), aff.p.a), dyp = CX.mul(ops[j].fam.p, ia), da = CX.abs(dyp);
     if (!(da > 0) || !CX.isFin(ia)) return null;
     const k = (id === 'sin' || id === 'cos') && Math.abs(dyp.im) <= ST_REAL * da ? (id === 'sin' ? 1 : 3) : id === 'exp' && Math.abs(dyp.re) <= ST_REAL * da ? 2 : 0;
-    if (!k) return null;
+    if (!k || (all && k === 2)) return null;
     // (q: dy's part along f's period over 2 pi (sin's and cos's real, exp's imaginary, by k's test), less its nearest whole
     // number: ixStRy's)
     const half = stHalf(st), q = (k === 2 ? dyp.im : dyp.re) / (2 * Math.PI);
-    return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, ((Math.round(q) % 2) + 2) % 2], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
+    return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? (all ? 3 : 1) : 0, ((Math.round(q) % 2) + 2) % 2], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
       T: half + 0.5 + (st.grow || 0), q: q - Math.round(q), c: [sec[0] * dyp.im - sec[1] * dyp.re, dyp.re * sec[3] - dyp.im * sec[2]] };
   }
   // TEST-HOOK (dropped from the published page by build.py)
@@ -357,6 +458,75 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     stProbe.push({ prog: stProbeIds.get(P.loc), sp: P.loc.uStJ ? gl.getUniform(P.p, P.loc.uStJ) >= 0 : false, x: P.loc.uStT ? gl.getUniform(P.p, P.loc.uStT)[0] : null,
       held: held && held.uStT ? held.uStT[0] : null, walk: e && st.dist ? (st.dist.keep ? 'keep' : 'use') : null, reach: e ? e.reach ?? null : null });
   }
+  // the twin of ixStAll (every copy at once, spec.pre[2] 3): the same steps -> {skip: true, smooth} (no member kept), {skip:
+  // false, why} (no narrowing) or {skip: false, range: {lo, hi, hl, hh, ms}, smooth} (the window narrowed, or as it was when
+  // nothing is cut). a.mf, a must-fail row's change: 'dropRun' (the run of the sector after the principal one cut whole),
+  // 'K0' (Q without the reach, K 0), 'redOther' (every member tested as a principal one, at f of its reduced point) or
+  // 'guardPrin' (the edge guard at the principal sector's two rays alone)
+  function stAllTwin(spec, a, o) {
+    const { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, cm } = o, C = CX.C, mf = a.mf;
+    const D = 3 * ep + 1e-6 * (ymax + 1), w = 2 * Math.PI / n, e0 = C(spec.sec[0], spec.sec[1]);
+    for (let k = 0; k < n && k < 16; k++) {
+      if (mf === 'guardPrin' && k > 1) break;
+      const e = cm(e0, C(Math.cos(w * k), Math.sin(w * k))), win = [m0, m1];
+      iv(X(e, y0), X(e, dy), -D, D, win); iv(dot(e, y0), dot(e, dy), -D, 1e38, win);
+      if (win[0] <= win[1]) return { skip: false, why: 'edge' };
+    }
+    const edge = !!a.bk, bx = spec.box, T = spec.T, ULP = 2.384e-7, RP = 0.25;
+    const bm = Math.max(Math.abs(bx[0]), Math.abs(bx[2]), Math.abs(bx[1]), Math.abs(bx[3])), A = 1e-5 * (1 + bm);
+    const R = Math.hypot(Math.max(Math.abs(bx[0]), Math.abs(bx[2])), Math.max(Math.abs(bx[1]), Math.abs(bx[3])));
+    const nr = n > 1.5 ? (n - 1) / ymin : 0, eA = ULP * (ymax + spec.pre[1] / Math.pow(Math.max(ymin, 1e-30), n - 1)) / (n * ey), rA = !edge || eA < RP;
+    const ya = CX.add(y0, CX.scale(dy, m0)), yb = CX.add(y0, CX.scale(dy, m1)), fe = 1e-6 * (ymax + 1), pa = ya.im, pb = yb.im;
+    const qlo = Math.max(0, (pa * pb <= 0 ? 0 : Math.min(Math.abs(pa), Math.abs(pb))) - fe), qhi = Math.max(Math.abs(pa), Math.abs(pb)) + fe;
+    const s1 = Math.cosh(qhi + ep), i1 = qlo > ep ? Math.sinh(qlo - ep) : 0, sF = Math.cosh(qhi);
+    let okP = rA && s1 < 1e30 && (!edge || i1 > 0);
+    if (okP && edge) {
+      const eB = ULP * sF / (0.5 * i1 * ey), bend = (s1 / i1 * (1 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+      okP = eB < RP && (!a.coarse || bend <= 0.5 * a.IX_BEND);
+    }
+    const dl = T * (1.4143 * s1 * ep + 4.8e-7 * sF) + A + 4e-6 * s1 * (ymax + 1);
+    okP = okP && dl < 1e30;
+    const g = [bx[0] - dl, bx[1] - dl, bx[2] + dl, bx[3] + dl], q = [Math.min(Math.max(0, g[0]), g[2]), Math.min(Math.max(0, g[1]), g[3])];
+    const cA = Math.cosh(qhi), cB = Math.sinh(qhi), ca = Math.cosh(qlo), cb = Math.sinh(qlo);
+    const Eo = q[0] * q[0] / (cA * cA) + (q[1] === 0 ? 0 : q[1] * q[1] / (cB * cB)), ax = Math.max(g[0] * g[0], g[2] * g[2]), ay = Math.max(g[1] * g[1], g[3] * g[3]);
+    const miss = Eo > 1.0001 || (cb > 0 && ax / (ca * ca) + ay / (cb * cb) < 0.9999);
+    const ee = Math.exp(ep), K = mf === 'K0' ? 0 : T * (1.4143 * ep * ee + 4.8e-7) + 4e-6 * ee * (ymax + 1);
+    const Q = K < 0.5 ? Math.asinh((R + A + K) / (1 - K)) : 0;
+    let okR = rA && K < 0.5 && Q > ep && Q < 80;
+    if (okR && edge) {
+      const ct = 1 / Math.tanh(Q - ep), eB = ULP * ct / (0.5 * ey), bend = (ct * (1 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
+      okR = eB < RP && (!a.coarse || bend <= 0.5 * a.IX_BEND);
+    }
+    const Qm = Q + 4e-6 * (ymax + 1);
+    let lo = Infinity, hi = -Infinity, ga = Infinity, gb = -Infinity, cut = false;
+    for (let m = m0; m <= m1 && m < m0 + 64; m++) {
+      const y = CX.add(y0, CX.scale(dy, m));
+      let an = Math.atan2(X(e0, y), dot(e0, y));
+      if (an < 0) an += 2 * Math.PI;
+      const k = mf === 'redOther' ? 0 : Math.floor(an / w);
+      let keep;
+      if (k < 0.5) {
+        if (!okP) keep = true;
+        else if (miss) keep = false;
+        else {
+          const rq = spec.q == null ? null : m * spec.q - Math.round(m * spec.q), yr = rq == null ? y : CX.add(y0, C(2 * Math.PI * rq, m * dy.im));
+          const F = spec.k === 3 ? CX.cos(yr) : CX.sin(yr);
+          keep = !CX.isFin(F) || (F.re >= g[0] && F.re <= g[2] && F.im >= g[1] && F.im <= g[3]);
+        }
+      } else keep = mf === 'dropRun' && k === 1 ? false : !okR || !(Math.abs(y.im * Math.cos(w * k) - y.re * Math.sin(w * k)) > Qm);
+      if (!keep) { cut = true; continue; }
+      if (lo === Infinity) lo = m;
+      else if (m - hi > 1 && m - hi - 1 > gb - ga + 1) { ga = hi + 1; gb = m - 1; }
+      hi = m;
+    }
+    const cutS = edge && cut;
+    if (lo === Infinity) return { skip: true, smooth: cutS };
+    if (!cut) return { skip: false, why: 'none', smooth: false };
+    let ms = Math.min(hi, Math.max(lo, a.ms)), hl = a.hl, hh = a.hh;
+    if (ga <= gb) { hl = ga; hh = gb; }
+    if (ms >= hl && ms <= hh) ms = (ms - hl <= hh - ms) ? hl - 1 : hh + 1;
+    return { skip: false, range: { lo, hi, hl, hh, ms }, smooth: cutS };
+  }
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's (its members' points reduced by spec.q, ixStRy's; none
   // with q null), a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
   // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or
@@ -387,6 +557,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     const rr = n > 1.5 ? n * ey / ymin : 0;
     if (!(rr <= 0.5)) return { skip: false, why: 'root' };
     const ep = ey / (1 - rr);
+    if (spec.pre[2] > 2.5) return stAllTwin(spec, a, { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, cm });
     let cand = m0 <= m1;
     if (spec.pre[2] > 0.5) {
       const D = 3 * ep + 1e-6 * (ymax + 1), s = spec.sec;
