@@ -2,7 +2,7 @@
   // A staged draw (IX_STAGED: the carried program for a shape of a later plane, uShStage > 0) tests each leaf z of the walk at
   // F(z) = F_{uGs -> uShStage}(z), the chain at rest from the walk's plane to the shape's. Its walks have no tail rule (ixDKTail is
   // compiled out: coverage at F(z) is not monotone along a member line), so a family whose members never cover walks its whole
-  // budget, uIxN members, at every pixel: about 95 % of the pixels of ∛z then sin's glide frames, each member through ixChain3.
+  // budget, uIxN members, at every pixel: about 95 % of the pixels of z^(1/3) then sin's glide frames, each member through ixChain3.
   // ixStSkip proves, per pixel and branch, that no member of the family's line comes within reach of the shape, and the walker
   // then skips that branch's walk: the frame is the walk's, byte for byte, as nothing the skipped members would add can show.
   //
@@ -48,20 +48,23 @@
   //    (the composite reads the rough bucket only at a pixel with no smooth candidate);
   //  - the walked members are known: the whole member line from ms, uIxN of them alternately up and down, or a finite range
   //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
+  // The GLSL (no comments of its own: the published script's template strings hold few). Its uniforms: uStJ, the plan's additive
+  // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
+  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
+  // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT.x, T px. ixStIv narrows [mlo, mhi] to the integers m with lo
+  // < a + b m < hi (taken a little wide: a member at an end counts). ixStSkip(j, L, u0, p, d0, lo, hi, hl, hh, ms, nmax): whether
+  // no member of op j's line u0 + m p (its range, hole, start and budget; L the walk state before the op, d0 = du/dv) can
+  // reach the staged shape; in order: the walked window, the line in y and its footprint, the sector's edge rays, the curve's
+  // parameter over the window (c = |Im y| or r = Re y, with the floats' margin), the band passes' rounding and the coarse
+  // draw's bend, the grown box against the curve, else the walked members' points one by one (those of the copy's own sector).
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
-// uStJ: the plan's additive family op whose walk ixStSkip may skip (-1: none); uStK: f, 1 sin and 3 cos (the ellipse), 2 exp
-// (the circle); uStY: (1 / a1, b1); uStPre: (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec: the copy's edge rays
-// (cos, sin of s lo; cos, sin of s hi); uStBox: the shape's box at plane b (x0, y0, x1, y1); uStT.x: T px (02-glsl-inverse-staged.js)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
-// the integers of [mlo, mhi] with lo < a + b m < hi narrow it (taken a little wide: a member at an end counts)
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
   if (b == 0.0) { if (!(a > lo && a < hi)) { mlo = 1.0; mhi = 0.0; } return; }
   float t0 = (lo - a) / b, t1 = (hi - a) / b;
   mlo = max(mlo, ceil(min(t0, t1) - 1e-3)); mhi = min(mhi, floor(max(t0, t1) + 1e-3));
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
-// whether no member of op j's line u0 + m p (its range lo, hi, hole hl..hh, start ms, budget nmax) can reach the staged shape,
-// the walk state L before the op, d0 = du/dv
 bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
@@ -97,7 +100,6 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     ixStIv(ixStX(y0, uStSec.zw), ixStX(dy, uStSec.zw), 0.0, 1e38, c0, c1);
     cand = c0 <= c1;
   }
-  // the curve's parameter over the walked members: c = |Im y| (ellipse) or r = Re y (circle), with the floats' margin
   float fe = 1e-6 * (ymax + 1.0), qlo, qhi;
   if (uStK != 2) { float pa = ya.y, pb = yb.y; qlo = max(0.0, (pa * pb <= 0.0 ? 0.0 : min(abs(pa), abs(pb))) - fe); qhi = max(abs(pa), abs(pb)) + fe; }
   else { qlo = min(ya.x, yb.x) - fe; qhi = max(ya.x, yb.x) + fe; }
@@ -105,7 +107,6 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   if (uStK != 2) { s1 = cosh(qhi + ep); s2 = s1; i1 = qlo > ep ? sinh(qlo - ep) : 0.0; sF = cosh(qhi); }
   else { s1 = exp(qhi + ep); s2 = s1; i1 = exp(qlo - ep); sF = exp(qhi); }
   if (!(s1 < 1e30) || (uEdgeOnly >= 1 && !(i1 > 0.0))) return false;
-  // (the band passes' buckets: ixRough is theirs alone, and ixNonLin's ixNearAll the coarse draw's)
   if (uEdgeOnly >= 1) {
     float eA = IX_ULP2 * (ymax + uStPre.y / pow(max(ymin, 1e-30), n - 1.0)) / (n * ey), eB = IX_ULP2 * sF / (0.5 * i1 * ey);
     float nr = n > 1.5 ? (n - 1.0) / ymin : 0.0, bend = (s2 / i1 * (1.0 + nr * ep) + nr) * ep * (ep / ey) / 0.9;
@@ -127,7 +128,6 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     float dn = cx_abs(q), df = sqrt(max(k0.x * k0.x, k1.x * k1.x) + max(k0.y * k0.y, k1.y * k1.y));
     miss = dn > exp(qhi) * 1.00001 || df < exp(qlo) * 0.99999;
   }
-  // (else the walked members' points one by one: those of the copy's own sector, the others having no share)
   if (!miss) for (int i = 0; i < 64; i++) {
     float m = m0 + float(i);
     if (m > m1) break;

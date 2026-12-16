@@ -7,15 +7,16 @@
 // - grazing shapes on ∛z then sin, where the members' curves (the ellipses sin(x + i c), one per pixel row of c) pass by
 //   the shape at every distance: a disc about 0 inside the ellipses that clear it, a disc beside them outside, and an
 //   annulus about 0 crossing them; off and on equal at x 1.5 and 1.05;
-// - the must-fails: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge rays not
-//   walked (noEdge), some frame of these differs from the walk's (the rows above can fail).
+// - the must-fails, at x 1.5: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge
+//   rays not walked (noEdge), some frame of these differs from the walk's (the rows above can fail).
+// The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
-const { hold, grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
+const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05], MF_X = 1.5;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT3 = S('root', { n: 3, cut: 180, k: 0 });
 const disc = (c, r) => ({ id: 'd2', kind: 'disc', c, r, stage: 2 });
@@ -28,7 +29,8 @@ const GRAZE = [
   ['∛z then sin, a disc beside them', [ROOT3, S('sin')], disc([1.9, 0.2], 0.35)],
   ['∛z then sin, a crossing annulus', [ROOT3, S('sin')], { id: 'a2', kind: 'annulus', c: [0, 0], r1: 0.8, r2: 1.25, stage: 2 }],
 ];
-const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: d, mobile: false });
+// (a small window: the rows compare pixels, and a frame walked whole at dpr 2 costs seconds on a software renderer)
+const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 760, height: 480, deviceScaleFactor: d, mobile: false });
 const open = async (steps, shape, tag) => {
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], lines: true, unit: true, snap: true,
     alpha: 1, outline: true, sheets: false, shapes: [shape], srcView: { cx: 0, cy: 0, s: 240 }, steps };
@@ -41,19 +43,17 @@ const open = async (steps, shape, tag) => {
   need(await ev("(__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)"), 'the steps view');
   await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
 };
-// the frame at x under the exclusion's switch sw, kept as tag (held at x - 0.01 first, so the frame at x is drawn anew) ->
-// { ok, on (the draws with the exclusion engaged during it) }
+// the frame at x under the exclusion's switch sw, kept as tag: the thread parked at x (__cmwSteps({ x }), which draws the frame
+// anew) -> { ok, on, off (the staged draws during it with the exclusion engaged, and without) }
 const frame = async (x, sw, tag) => {
   need(await ev(`(GLR.stSkipTest(${JSON.stringify(sw)}), 1)`), 'the switch');
-  await hold(x - 0.01);
-  await ev('window.__svScrubUp(), 1');
-  const on0 = (await ev('GLR.stSkipStats().on'));
-  const h = await hold(x);
+  const t0 = await ev('GLR.stSkipStats()');
+  need(await ev(`(__cmwSteps({ x: ${x} }), 1)`), 'the place');
+  const s = await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${x}) < 1e-6` });
   const g = await grab(tag);
-  const on1 = (await ev('GLR.stSkipStats().on'));
+  const t1 = await ev('GLR.stSkipStats()');
   await keep(tag);
-  await ev('window.__svScrubUp(), 1');
-  return { ok: h.ok && g, on: on1 - on0 };
+  return { ok: s.ok && g, on: t1.on - t0.on, off: t1.off - t0.off };
 };
 for (const dpr of [1, 2]) {
   await setDpr(dpr);
@@ -63,7 +63,7 @@ for (const dpr of [1, 2]) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
-      ok(`${at}: the frame with the exclusion on was drawn with it engaged`, on.on > 0 && off.on === 0, { off: off.on, on: on.on });
+      ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
       const d = info[at] = compareKept(`off${x}`, `on${x}`);
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
     }
@@ -81,7 +81,8 @@ for (const [name, steps, shape] of GRAZE.concat([SCENES[0]])) {
       ok(`${at}: both frames held and read, the exclusion engaged`, off.ok && on.ok && on.on > 0, { off, on });
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
     }
-    for (const k of Object.keys(mustFail)) {
+    // (each must-fail until a frame differs: at MF_X only)
+    if (x === MF_X) for (const k of Object.keys(mustFail)) if (!mustFail[k]) {
       await frame(x, { [k]: true }, `m${k}${x}`);
       const dm = compareKept(`g${x}`, `m${k}${x}`);
       if (dm && dm.apart > 0) mustFail[k]++;
