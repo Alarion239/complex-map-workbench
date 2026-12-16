@@ -387,6 +387,8 @@
   // that started before they were built draws full resolution, and they are built once it ends)
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
+    // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
+    // svInvSteps is empty; a glide pressed before its check is done is the carried meshes' to its end, glideMeshWhy)
     const steps = svInvSteps.filter((b) => !G || G.includes(b)), seed = glideSeedLeft(steps);
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
