@@ -442,6 +442,9 @@
   // would run its slices between the scrub's frames)
   const fixBusy = () => !!(tweens.length || camTweens.length || drag || svGliding());
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
+  // fixGen's deepest subdivision of a failing triangle (FIX_DEPTH; a test hook's fixDepth makes a deeper reference)
+  const FIX_DEPTH = 5;
+  let fixMaxDepth = FIX_DEPTH;
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
   async function computeFix(mesh, F, token, keepFailed, tol = null) {
@@ -483,7 +486,7 @@
     const flags = new Float32Array(nt);
     const extra = [];
     let budget = 200000, tolBudget = SV_FIX_BUDGET;
-    const maxDepth = 5;
+    const maxDepth = fixMaxDepth;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
     // midpoint test at depth 5 (view-independent: the mesh and the map only)
     let trouble = false;
