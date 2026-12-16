@@ -118,7 +118,8 @@ ok('what held it back at the start was the link and nothing else (the snapshot: 
 const HOLD_MS = CAP_MS + 15000, SAMPLE_MS = 250;
 await go(`http://localhost:${PORT}/test.html?glprof&ns=lwb${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
-await ev(`__cmwSlowLinks(true); Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); 1`);
+// (the page's own pendingLinks kept, put back at the end of the section)
+await ev(`window.__lwLinks = Object.getOwnPropertyDescriptor(GLR, 'pendingLinks') || null; __cmwSlowLinks(true); Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); 1`);
 // (the idle queue has ended, invWarm: the full warm is what runs, and its own gate is the one tried; the queue's steps wait for no input
 // and no typing, which would hold the twins back before it ever ran)
 await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSteps().invWarm' });
@@ -153,5 +154,8 @@ await settled({ max: CAP_MS + 15000, until: 'GLR.leanStats().starts.length > 0' 
 const late = await ev('GLR.leanStats().starts[0] || null');
 info.busyAfter = { ms: Date.now() - tEnd, snap: late };
 ok("once nothing was held, a twin link began, within the cap and 15 s, its snapshot not busy and the gauge full", !!late && late.busy === false && late.ready === true && info.busyAfter.ms <= CAP_MS + 15000, info.busyAfter);
-await ev('__cmwSlowLinks(null); 1');
+await ev(`__cmwSlowLinks(null); if (window.__lwLinks) Object.defineProperty(GLR, 'pendingLinks', window.__lwLinks); else delete GLR.pendingLinks; 1`);
+// (a link in flight from the twin just begun may be pending: what is read is the property, not its value)
+const restored = await ev(`(() => { const d = Object.getOwnPropertyDescriptor(GLR, 'pendingLinks'), w = window.__lwLinks; return { same: w ? !!d && d.get === w.get && d.value === w.value : !d }; })()`);
+ok('the section puts back the page\'s own pendingLinks, which it had replaced', restored.same === true, restored);
 return { pass: fails.length === 0, fails, info };
