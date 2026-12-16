@@ -5,7 +5,8 @@
 // - the Phase style picked from Tiles to Modulus with the focus on the style's group (pickPhaseStyle);
 // - the colour key switch in the legend chip changed with the focus on the style's group (its change handler), and with the
 //   focus on the sectors' choice in the open ⋯ pop-up;
-// Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays focusable.
+// Then a control off after the rebuild (Outlines on the Landscape) and the Cauchy parts off for a curve with no pole inside: each stays
+// focusable, and on the focused page its focus ring is drawn as an on control's of the same kind, at full opacity.
 // Each first on the page as the suites have it, unfocused (no focus events, so the focus keeper hears nothing), then focused, as a
 // user's is. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -19,6 +20,10 @@ const settle = async () => { await settled({ max: 8000, only: true }); await ev(
 const where = () => ev(`(() => { const a = document.activeElement, g = a && a.closest && a.closest('[role="radiogroup"]'); return { tag: a && a.tagName, id: a && a.id || null, group: g ? g.id : null, checked: !!a && a.getAttribute('aria-checked') === 'true' }; })()`);
 // every radio group of the strip and of the open ⋯ pop-up has exactly one Tab stop (tabIndex 0)
 const stops = () => ev(`[...document.querySelectorAll('#leftFoot [role="radiogroup"], .disp-pop [role="radiogroup"]')].filter((g) => g.getClientRects().length).map((g) => ({ id: g.id, n: [...g.querySelectorAll('[role="radio"]')].filter((b) => b.tabIndex === 0).length })).filter((x) => x.n !== 1)`);
+// the focused control's ring: the opacity it is drawn at (the product of its own and its ancestors'), and its outline
+const RING = `(() => { const a = document.activeElement; let o = 1; for (let n = a; n && n !== document.documentElement; n = n.parentElement) o *= +getComputedStyle(n).opacity; const c = getComputedStyle(a); return { o: Math.round(o * 100) / 100, fv: a.matches(':focus-visible'), style: c.outlineStyle, width: c.outlineWidth, color: c.outlineColor }; })()`;
+// (an off control's ring is drawn as an on one's of the same kind: at full opacity, in the same colour)
+const ringAsOn = (r, ref) => r.fv && r.o === 1 && r.style !== 'none' && r.style === ref.style && r.width === ref.width && r.color === ref.color;
 const plane = async (p) => { await ev(`__cmwSteps(${JSON.stringify(p)}); 1`); await settled({ max: 60000 }); };
 const RADIO = (g) => `(document.querySelector('#${g} [role="radio"][aria-checked="true"]') || {}).focus`;
 const WKEY = `(() => { const k = document.getElementById('wKeyChk'); k.checked = !k.checked; k.dispatchEvent(new Event('change', { bubbles: true })); return k.checked; })()`;
@@ -72,6 +77,13 @@ for (const emu of [false, true]) {
   const o0 = await ev(OL);
   await plane({ scope: 'all', surf: 'land', go: 0, now: true });
   const o1 = await ev(OL);
+  if (emu) {
+    const ring = await ev(RING);
+    await ev(`(document.getElementById('unitChk').focus(), 1)`);
+    const ref = await ev(RING);
+    await ev(`(document.getElementById('outlineChk').focus(), 1)`);
+    ok(`Outlines off and focused (${page}): its focus ring is drawn as an on checkbox's, at full opacity`, ringAsOn(ring, ref), { ring, ref });
+  }
   ok(`Outlines in the open ⋯ pop-up, the view to the Landscape (${page}): the focus stays on Outlines, now off with its reason`, o0.on && o1.on && o1.off && !!o1.desc, { o0, o1 });
   await ev(`(document.activeElement.click(), 1)`); await settle();
   const o2 = await ev(OL);
@@ -96,6 +108,13 @@ for (const emu of [false, true]) {
   await ev(`(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`); await settle();
   await ev(`((document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]') || {}).focus || (() => {})).call(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]')), 1`); await settle();
   const c0 = await ev(CS);
+  if (emu) {
+    const ring = await ev(RING);
+    await ev(`(document.querySelector('#dcSeg [role="radio"][aria-checked="true"]').focus(), 1)`);
+    const ref = await ev(RING);
+    await ev(`(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]').focus(), 1)`);
+    ok(`the Cauchy parts off and focused (${page}): the radio's focus ring is drawn as an on radio's, at full opacity`, ringAsOn(ring, ref), { ring, ref });
+  }
   ok(`the Cauchy parts off, no pole inside (${page}): the checked radio takes the focus and reads off with its reason`, c0.on && c0.off && !!c0.desc, c0);
   await ev(`(() => { const a = document.activeElement; a.click(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); return 1; })()`); await settle();
   const c1 = await ev(CS);
