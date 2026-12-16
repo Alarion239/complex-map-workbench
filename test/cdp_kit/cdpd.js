@@ -240,8 +240,8 @@ H.nav = async (url) => {
 };
 // [#504] H.settled(o): wait until the page is quiet, instead of a fixed sleep: after o.floor ms (default 0), until two
 // animation frames find the document loaded (a document still loading LOAD_GRACE_MS after its DOMContentLoaded, with the app's hooks up,
-// is held by a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
-// answer's hung says what is unanswered), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
+// and a request nothing answers, a CDN that hangs where it would refuse: the wait goes on the page's own state then, and the
+// answer's hung says what is unanswered; a document whose every request has answered is slow, not held, and is waited for), neither pane's last GPU frame pending, compiling or awaiting its Landscape refinement, nor the left pane fading a glide's
 // last carried frame into the plane's (__cmwPaneStatus; not
 // with o.panes false, for a check that needs no GL frame),
 // no finite animation or transition running (document.getAnimations(); an endless one, a spinner, never ends), and
@@ -263,15 +263,21 @@ H.settled = async (o = {}) => {
   const max = o.max || 8000, until = conds.length ? `() => (${conds.map((c) => `(${c})`).join(' && ')})` : 'null', poll = o.poll || 50;
   const r = await H.ev(`await (async (until, max, panes, only, grace) => {
     const t0 = performance.now(), frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up: what it waits on (the scripts and sheets with no resource entry
-    // yet; Resource Timing keeps 250 entries, so on a page past that an answered request can be named here: the message's text only, not the wait's decision)
+    // a document still loading grace ms after its DOMContentLoaded, with the app's hooks up, that has a request nothing answers: the elements that
+    // hold the load event (a script, a stylesheet, a preload or modulepreload link, a non-lazy img not yet complete, an iframe, an object, an embed)
+    // with no resource entry yet. A document whose every request has answered is slow, not held (a slowed CPU): null, and the wait is for it.
+    // What the list cannot see (an image a stylesheet asks for, a media element) leaves 'loading' busy to the end of the wait: it fails loudly, the safe direction.
+    // Resource Timing keeps 250 entries, so on a page past that an answered request is listed as unanswered, which fires the waiver
     const hungLoad = () => {
       const n = performance.getEntriesByType('navigation')[0];
       if (!n || !(n.domContentLoadedEventEnd > 0) || typeof window.__cmwPaneStatus !== 'function') return null;
       const since = Math.round(performance.now() - n.domContentLoadedEventEnd);
       if (since <= grace) return null;
       const answered = new Set(performance.getEntriesByType('resource').map((e) => e.name));
-      const open = [...document.querySelectorAll('script[src], link[rel=stylesheet][href]')].map((e) => e.src || e.href).filter((u) => !answered.has(u)).map((u) => (u.length > 90 ? u.slice(0, 90) + '…' : u));
+      const holders = document.querySelectorAll('script[src], link[rel=stylesheet][href], link[rel=preload][href], link[rel=modulepreload][href], img[src]:not([loading=lazy]), iframe[src], object[data], embed[src]');
+      const open = [...holders].filter((e) => !(e.tagName === 'IMG' && e.complete)).map((e) => e.src || e.href || e.data)
+        .filter((u) => u && !/^(data|blob|about|javascript):/.test(u) && !answered.has(u)).map((u) => (u.length > 90 ? u.slice(0, 90) + '…' : u));
+      if (!open.length) return null;
       return { state: document.readyState, since, open };
     };
     let hung = null;
@@ -297,7 +303,7 @@ H.settled = async (o = {}) => {
   if (!ans.hung) delete ans.hung;
   else {
     // (the document is still loading: the answer says what hangs, the log says so, and the command file's result lists it, kitHung)
-    const what = `the document is still ${ans.hung.state} ${ans.hung.since} ms after DOMContentLoaded; unanswered: ${ans.hung.open.join(', ') || '(none listed)'}`;
+    const what = `the document is still ${ans.hung.state} ${ans.hung.since} ms after DOMContentLoaded; unanswered: ${ans.hung.open.join(', ')}`;
     ans.hung = what;
     HUNG.set(ans.hung.replace(/ \d+ ms after/, ' after'), true);
     LOG.push({ t: 'warn', m: `H.settled: ${what}; settled on the page's own state` });
@@ -356,6 +362,17 @@ H.key = async (k, mods = 0) => {
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: kc, modifiers: mods }, S);
 };
 H.type = async (s) => { await send('Input.insertText', { text: s }, S); };
+// escIn(css): Escape in the page as a key press gives it: a keydown that bubbles and is cancelable, on the element css finds
+// (the focused element for null). An in-page KeyboardEvent is cancelable only when asked, so the preventDefault of the handler
+// that takes the key is lost on it, and a later handler that reads defaultPrevented (a message's Esc, 15-examples-guide.js) acts
+// as no key a person presses would make it (#3664). Answers whether a handler took the key (defaultPrevented), or null where css
+// finds nothing.
+H.escIn = (sel = null) => H.ev(`(() => {
+  const e = ${sel == null ? 'document.activeElement || document.body' : `document.querySelector(${JSON.stringify(sel)})`};
+  if (!e) return null;
+  const k = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true, composed: true });
+  e.dispatchEvent(k);
+  return k.defaultPrevented; })()`);
 H.click = async (x, y, opts = {}) => {
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, S);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, modifiers: opts.mods || 0 }, S);
