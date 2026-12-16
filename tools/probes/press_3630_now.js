@@ -27,6 +27,9 @@
 // what held the input. --stacks: the trace (as --flush) also samples the page's JS (V8's CPU profiler, 1 ms), and stacks =
 // the samples of the page's process between the page's marks cmw-rest and cmw-press, grouped by their 8 innermost frames,
 // the 6 most sampled with their ms, and busy = all such samples' ms (idle and GC samples left out of the groups).
+// fences: the warm-up's fences from the watcher's arming (the view opened) to the first moving frame (GLR.warmVariant's and GLR.gpuDone's
+// promises, wrapped from the page): n, the largest one's ms (submit to settle) and kind, their p95, and those settled
+// between the rest event and the first moving frame.
 // cache: lavapipe's shader-cache files and KB in the run's MESA_SHADER_CACHE_DIR just after the click, at the first moving frame
 // and 1 s later. Each run: a fresh Chrome profile (test/regress/perf/cdp.js) and an empty MESA_SHADER_CACHE_DIR.
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -47,6 +50,9 @@ const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, 
       scripts: e.scripts.map((x) => ({ invoker: x.invoker, fn: x.sourceFunctionName, src: String(x.sourceURL).split('/').pop() + ':' + x.sourceCharPosition, ms: Math.round(x.duration), forced: Math.round(x.forcedStyleAndLayoutDuration) })) }); })
       .observe({ type: 'long-animation-frame', buffered: false });
   } catch (e) { w.loaf = null; }
+  w.fences = [];
+  const fenced = (k) => { const f = GLR[k]; if (f) GLR[k] = function () { const t = performance.now(), p = f.apply(this, arguments); if (p && p.then) p.then(() => w.fences.push({ k, t, ms: performance.now() - t })); return p; }; };
+  fenced('warmVariant'); fenced('gpuDone');
   const tick = () => { w.frames++; if (__cmwSvX() > 0.001) { if (__cmwSteps().gating) w.gating++; else { w.t1 = performance.now(); performance.mark('cmw-moved'); return; } }
     if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick); };
   addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; performance.mark('cmw-press'); requestAnimationFrame(tick); } }, { capture: true, once: true });
@@ -176,8 +182,12 @@ async function one(base, i) {
     await sleep(1000);
     const c2 = cacheStat(cache);
     const r = (a, b) => (a == null || b == null ? null : Math.round(b - a));
+    const fms = w.fences.map((f) => f.ms).sort((a, b) => a - b);
+    const fences = { n: fms.length, max: Math.round(fms[fms.length - 1] || 0), p95: Math.round(fms[Math.min(fms.length - 1, Math.floor(fms.length * 0.95))] || 0),
+      maxKind: (w.fences.find((f) => f.ms === fms[fms.length - 1]) || {}).k || null,
+      atRest: w.fences.filter((f) => f.t + f.ms > w.rest && (w.t1 == null || f.t < w.t1)).map((f) => [f.k, Math.round(f.t - w.rest), Math.round(f.ms)]) };
     const long = w.loaf && w.rest != null && w.t0 != null ? w.loaf.filter((e) => e.start < w.t0 && e.start + e.dur > w.rest) : null;
-    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
+    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, fences, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
   } finally {
     await B.close().catch(() => {});
     fs.rmSync(cache, { recursive: true, force: true });

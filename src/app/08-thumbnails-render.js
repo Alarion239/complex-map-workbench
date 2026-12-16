@@ -166,17 +166,17 @@
     c.pitch = Math.max(pitchMin(c), Math.min(88 * DEG, c.pitch + c.vpitch * ((1 - f) / (1 - SPIN_DECAY))));
     c.vyaw *= f; c.vpitch *= f;
   }
-  // While a warm-up's pipeline variant still runs on the GPU (GLR.warmPending: one at a time, GLR.warmVariant), a frame
-  // nothing asked for (a program landing, a warm-up's own redraw) waits for it, the panes keeping their picture: its copy
-  // to the pane would wait for that compile on the main thread (#3627). Looked at again every WARM_DEFER_MS, and drawn
-  // WARM_DEFER_MAX_MS after its first deferral whatever the fence says (a fence can report signalled long after the GPU ran
-  // its commands). A frame of motion (a glide, a drag, a tween, a spin) or within WARM_INPUT_MS of an input is drawn at
-  // once, and waits for the one variant in flight at most. (warmDeferT: when the frame waiting was first deferred, or 0)
+  // While a warm-up's draw still runs on the GPU (svWarmFencing: a pipeline variant, one at a time, GLR.warmVariant, or a
+  // frame of the steps view's idle queue), a frame nothing asked for (a program landing, a warm-up's own redraw) waits for
+  // it, the panes keeping their picture: its copy to the pane would wait for that draw on the main thread (#3627, #3630).
+  // Looked at again every WARM_DEFER_MS, and drawn WARM_DEFER_MAX_MS after its first deferral whatever the fence says (a
+  // fence can report signalled long after the GPU ran its commands). A frame of motion (a glide, a drag, a tween, a spin)
+  // or within WARM_INPUT_MS of an input is drawn at once, and waits for the one warm draw in flight at most. (warmDeferT: when the frame waiting was first deferred, or 0)
   const WARM_DEFER_MS = 50, WARM_INPUT_MS = 500, WARM_DEFER_MAX_MS = 2000;
   let warmDeferT = 0;
   function warmDefers() {
     const now = performance.now();
-    const wait = !!GLR.warmPending && GLR.warmPending() && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
+    const wait = svWarmFencing() && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
     if (!wait) { warmDeferT = 0; return false; }
     if (!warmDeferT) warmDeferT = now;
     if (now - warmDeferT < WARM_DEFER_MAX_MS) return true;
