@@ -933,6 +933,10 @@ const RegionLines = (host) => {
         if (pts.length < 4) continue;
         let list = sing ? sing.slice().sort((a, b) => boxDist(win, a.z) - boxDist(win, b.z)) : yield* jumpScanGen(pts, Fs[0], maxEval, pc);
         const sps = nearPoints(pts, list, R);
+        // (a curve of straight pieces is split along its chords, which is exact: a segment, line or ray (c.a and c.b,
+        // c.long) is straight, and a curve given by its points (c.pts: a freehand curve, a traced one) is those
+        // points' polyline, Region.polyCurve's f linear between them, so a point on a chord between two of them is
+        // on the curve)
         const straight = !!(c.long || c.pts || (c.a && c.b)), n = pts.length / 2 - 1;
         // (a curve sampled uniformly in its parameter, sampleCurve's, is split along the curve)
         const param = !straight && !c.gsamp && typeof c.f === 'function';
