@@ -74,6 +74,29 @@ info['hand after an edit, Undo'] = { s, chain: await chain() };
 ok('Undo after a scope chosen by hand undoes the chain edit before it (the step back as it was) and keeps the scope chosen', isScope(s, 'in'), info['hand after an edit, Undo']);
 await press('redoBtn', after);
 
+// a step added as the palette adds it is an edit of the chain shown: the scope, the colour plane T and the surface stay, in each
+// scope; Undo and Redo keep the scope
+const place = () => ev(`(() => { const o = __cmwSteps(); return { scope: o.scope, T: o.T, last: o.planes[o.planes.length - 1], surf: o.surf }; })()`);
+for (const v of ['in', 'all']) {
+  await hand(v);
+  const was = await chain(), p0 = await place();
+  await ev(`(__cmwAddStep('sin'), 1)`);
+  await rest(`a step added in ${v}`, `__cmwP().steps.length === ${was.split(',').length + 1}`);
+  s = await scope();
+  const p1 = await place();
+  info[`add in ${v}`] = { s, p0, p1 };
+  ok(`a step added from the palette in ${v} leaves the scope ${v}`, isScope(s, v), s);
+  // (T shown on the last plane stays on the last plane, which the added step is now)
+  ok(`a step added in ${v} leaves T on the last plane and the surface`, p0.T === p0.last && p1.T === p1.last && p1.surf === p0.surf, { p0, p1 });
+  await press('undoBtn', was);
+  s = await scope();
+  ok(`Undo of a step added in ${v} keeps the scope ${v}`, isScope(s, v), s);
+  await press('redoBtn', was + ',sin');
+  s = await scope();
+  ok(`Redo of a step added in ${v} keeps the scope ${v}`, isScope(s, v), s);
+  await press('undoBtn', was);
+}
+
 // an edit that changed the scope: the example (Joukowski airfoil) opened from Everywhere brings Inside regions. Undo shows the
 // scope before it, Redo the scope after it; a scope chosen by hand in between does not change either
 await hand('all');
