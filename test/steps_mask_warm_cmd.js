@@ -30,7 +30,7 @@ await ev(`(() => {
 await settled({ max: 240000, until: '__mw.held.length > 0' });
 // (every link landed and the first variant still held: a short rest for any other link to begin)
 await settled({ max: 60000, until: 'GLR.pendingLinks === 0' });
-await sleep(1500);
+await sleep(1500);   // (a negative: the gauge stays not full over a rest, with no event to wait for)
 const held = await ev(`(() => { const r = __cmwSteps().ready, p = (r.parts || {}).inverse || {}; return { ready: r.ready, pending: GLR.pendingLinks, held: __mw.held.length, first: p.first || 0, seq: __mw.seq.slice() }; })()`);
 info.held = held;
 ok('a variant of the mask frame is held, no program pending', held.held > 0 && held.pending === 0, held);
