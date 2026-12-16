@@ -3,7 +3,8 @@
 // tools/lib/gl_trace_inject.js (#3692, #3065): the in-page half of tools/probes/gl_trace.js, a script for the browser's
 // Page.addScriptToEvaluateOnNewDocument (test/regress/perf/cdp.js launch({ inject })): what the page's warm jobs ask of the GPU.
 // It keeps window.__glt:
-//   gd     [[submit, resolve|null, stack, signalled]]  GLR.gpuDone()'s fences: the call's time, when its promise settled, the 4 frames that asked, and
+//   gd     [[submit, resolve|null, stack, signalled]]  the fences GLR.gpuDone(), GLR.warmFence() and GLR.warmVariant() make: the call's
+//          time, when its promise settled, the 4 frames that asked, and
 //          what it settled with (true: the GPU signalled; false: gpuDone's cap ran out, or no fence could be made; null while unresolved)
 //   keys   [[t, key, fs hash, stack, fs length]]  the first use of each draw state; key = 'ctx|program|colorMask|blend|target|draw fn'
 //          (+ '|depth' / '|stencil' where that test is on); the program's id is the order its first draw came in
@@ -82,18 +83,21 @@ function install(opts) {
     };
   }
 
-  // the fences, once the page has made GLR
+  // the fences, once the page has made GLR: GLR.gpuDone, and the warm fences the idle queue goes through (GLR.warmFence, GLR.warmVariant)
   const wait = setInterval(() => {
     if (!window.GLR || !GLR.gpuDone) return;
     clearInterval(wait);
-    const gpuDone = GLR.gpuDone;
-    GLR.gpuDone = function (...a) {
-      const e = [now(), null, stack(4), null];
-      T.gd.push(e);
-      const p = gpuDone.apply(this, a);
-      Promise.resolve(p).then((ok) => { e[1] = now(); e[3] = typeof ok === 'boolean' ? ok : null; });
-      return p;
-    };
+    for (const name of ['gpuDone', 'warmFence', 'warmVariant']) {
+      const fn = GLR[name];
+      if (typeof fn !== 'function') continue;
+      GLR[name] = function (...a) {
+        const e = [now(), null, stack(4), null];
+        T.gd.push(e);
+        const p = fn.apply(this, a);
+        Promise.resolve(p).then((ok) => { e[1] = now(); e[3] = typeof ok === 'boolean' ? ok : null; });
+        return p;
+      };
+    }
   }, 1);
 
   // the idle queue
