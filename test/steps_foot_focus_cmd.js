@@ -24,6 +24,13 @@ const stops = () => ev(`[...document.querySelectorAll('#leftFoot [role="radiogro
 // product of its own and its ancestors', with the ones below 1), and its outline
 const RING = `(async () => { const still = []; for (let n = document.activeElement; n && n !== document.documentElement; n = n.parentElement) for (const an of n.getAnimations()) if (an.effect && an.effect.getComputedTiming().iterations !== Infinity) still.push(an.finished.catch(() => 0)); await Promise.all(still); const a = document.activeElement; let o = 1; for (let n = a; n && n !== document.documentElement; n = n.parentElement) o *= +getComputedStyle(n).opacity; const c = getComputedStyle(a); const dim = []; for (let n = a; n && n !== document.documentElement; n = n.parentElement) if (+getComputedStyle(n).opacity < 1) dim.push((n.id || n.tagName) + ' ' + getComputedStyle(n).opacity); return { o: Math.round(o * 100) / 100, dim, fv: a.matches(':focus-visible'), style: c.outlineStyle, width: c.outlineWidth, color: c.outlineColor }; })()`;
 // (an off control's ring is drawn as an on one's of the same kind: at full opacity, in the same colour)
+// a control's ink: how strongly its box (a check's fill and edge) and its words are drawn, its colours' alpha times the opacity it
+// is drawn at. A focused off control keeps the ink it has unfocused: only its ring is at full strength
+const INK = (sel) => `(() => { const el = ${sel}, eff = (n) => { let o = 1; for (; n && n !== document.documentElement; n = n.parentElement) o *= +getComputedStyle(n).opacity; return o; };
+  const al = (c) => (c === 'transparent' ? 0 : c.includes('/') ? parseFloat(c.split('/').pop()) : c.startsWith('rgba') ? parseFloat(c.split(',').pop()) : 1), r = (x) => Math.round(x * 100) / 100;
+  if (el.type === 'checkbox') { const sp = el.parentElement.querySelector(':scope > span'), c = getComputedStyle(el); return { box: r(eff(el) * al(c.backgroundColor)), edge: r(eff(el) * al(c.borderTopColor)), words: sp ? r(eff(sp) * al(getComputedStyle(sp).color)) : null }; }
+  const c = getComputedStyle(el); return { words: r(eff(el) * al(c.color)), fill: r(eff(el) * al(c.backgroundColor)), edge: r(eff(el) * al(c.borderTopColor)) }; })()`;
+const inkSame = (a, b) => Object.keys(b).every((k) => (a[k] === null && b[k] === null) || Math.abs(a[k] - b[k]) <= 0.03);
 const ringAsOn = (r, ref) => r.fv && r.o === 1 && r.style !== 'none' && r.style === ref.style && r.width === ref.width && r.color === ref.color;
 const plane = async (p) => { await ev(`__cmwSteps(${JSON.stringify(p)}); 1`); await settled({ max: 60000 }); };
 const RADIO = (g) => `(document.querySelector('#${g} [role="radio"][aria-checked="true"]') || {}).focus`;
@@ -79,11 +86,12 @@ for (const emu of [false, true]) {
   await plane({ scope: 'all', surf: 'land', go: 0, now: true });
   const o1 = await ev(OL);
   if (emu) {
-    const ring = await ev(RING);
+    const ring = await ev(RING), inkFocused = await ev(INK(`document.getElementById('outlineChk')`));
     await ev(`(document.getElementById('unitChk').focus(), 1)`);
-    const ref = await ev(RING);
+    const ref = await ev(RING), inkOff = await ev(INK(`document.getElementById('outlineChk')`));
     await ev(`(document.getElementById('outlineChk').focus(), 1)`);
     ok(`Outlines off and focused (${page}): its focus ring is drawn as an on checkbox's, at full opacity`, ringAsOn(ring, ref), { ring, ref });
+    ok(`Outlines off and focused (${page}): its box and words keep the off ink they have unfocused`, inkSame(inkFocused, inkOff), { inkFocused, inkOff });
   }
   ok(`Outlines in the open ⋯ pop-up, the view to the Landscape (${page}): the focus stays on Outlines, now off with its reason`, o0.on && o1.on && o1.off && !!o1.desc, { o0, o1 });
   await ev(`(document.activeElement.click(), 1)`); await settle();
@@ -113,11 +121,13 @@ for (const emu of [false, true]) {
   await ev(`((document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]') || {}).focus || (() => {})).call(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]')), 1`); await settle();
   const c0 = await ev(CS);
   if (emu) {
-    const ring = await ev(RING);
+    const CR = `document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]')`;
+    const ring = await ev(RING), inkFocused = await ev(INK(CR));
     await ev(`(document.querySelector('#dcSeg [role="radio"][aria-checked="true"]').focus(), 1)`);
-    const ref = await ev(RING);
-    await ev(`(document.querySelector('#cauchySeg [role="radio"][aria-checked="true"]').focus(), 1)`);
+    const ref = await ev(RING), inkOff = await ev(INK(CR));
+    await ev(`(${CR}.focus(), 1)`);
     ok(`the Cauchy parts off and focused (${page}): the radio's focus ring is drawn as an on radio's, at full opacity`, ringAsOn(ring, ref), { ring, ref });
+    ok(`the Cauchy parts off and focused (${page}): the radio's words, fill and edge keep the off ink they have unfocused`, inkSame(inkFocused, inkOff), { inkFocused, inkOff });
   }
   ok(`the Cauchy parts off, no pole inside (${page}): the checked radio takes the focus and reads off with its reason`, c0.on && c0.off && !!c0.desc, c0);
   await ev(`(() => { const a = document.activeElement; a.click(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); return 1; })()`); await settle();
