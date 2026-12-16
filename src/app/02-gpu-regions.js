@@ -737,8 +737,10 @@
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
-        if (r.hold && holdCovered(r)) dropHold(r);
-        requestRender(tg.pane || tg.role);
+        // (an install that drops a hold draws at once; any other refines what the shape drew, refineAsk)
+        if (askNote) askNote('fix install');
+        if (r.hold && holdCovered(r)) { dropHold(r); requestRender(tg.pane || tg.role); }
+        else { refineStats.installs++; refineAsk(tg.pane || tg.role); }
       }
     }
   }
@@ -1123,6 +1125,8 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
+    const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
@@ -1130,7 +1134,8 @@
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
     if (sm.cpuBytes > SM_CPU_BYTES) for (const x of [...sm.entries.values()].sort((a, b) => a.t - b.t)) { if (sm.cpuBytes <= SM_CPU_BYTES) break; if (x !== e) smDrop(x); }
-    requestRender(job.role === 'R' ? 'R' : 'L');
+    if (refines) { refineStats.meshes++; refineAsk(job.role === 'R' ? 'R' : 'L'); }
+    else requestRender(job.role === 'R' ? 'R' : 'L');
   }
   // the export meshes, once the figure is drawn (or abandoned)
   function smDropExport(gen = null) { for (const e of [...sm.entries.values()]) if (e.exp && (gen == null || e.expGen === gen)) smDrop(e); }

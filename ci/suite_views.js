@@ -109,6 +109,7 @@ const VIEWS = {
   'steps_ahead_exact_cmd.js': steps(),
   'steps_ahead_handover_cmd.js': steps(),
   'steps_ahead_sound_cmd.js': steps(),
+  'steps_refine_gate_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
