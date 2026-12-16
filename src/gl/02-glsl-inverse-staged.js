@@ -57,6 +57,8 @@
   // reach the staged shape; in order: the walked window, the line in y and its footprint, the sector's edge rays, the curve's
   // parameter over the window (c = |Im y| or r = Re y, with the floats' margin), the band passes' rounding and the coarse
   // draw's bend, the grown box against the curve, else the walked members' points one by one (those of the copy's own sector).
+  // Its magnitudes are length()'s, not cx_abs's (a copy each, inlined): one that overflows to infinity or underflows to 0 fails a
+  // guard, and the branch walks.
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
@@ -72,15 +74,15 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   else if (hi - lo + 1.0 <= nm) { m0 = lo; m1 = hi; }
   else return false;
   vec2 y0 = cmul(u0 - uStY.zw, uStY.xy), dy = cmul(p, uStY.xy);
-  if (!ixFin(y0) || !ixFin(dy) || !(cx_abs(dy) > 0.0)) return false;
+  if (!ixFin(y0) || !ixFin(dy) || !(length(dy) > 0.0)) return false;
   vec4 J = L.J;
   float jn = sqrt(abs(J.x * J.w - J.y * J.z)), ja = abs(J.x) + abs(J.y) + abs(J.z) + abs(J.w);
   if (!(abs(J.x - J.w) + abs(J.y + J.z) <= 1e-3 * ja || abs(J.x + J.w) + abs(J.y - J.z) <= 1e-3 * ja)) return false;
-  float ey = cx_abs(cmul(d0, uStY.xy)) * jn * max(cx_abs(ixDwX), cx_abs(ixDwY));
+  float ey = length(cmul(d0, uStY.xy)) * jn * max(length(ixDwX), length(ixDwY));
   if (!(ey > 0.0 && ey < 1e30)) return false;
   vec2 ya = y0 + m0 * dy, yb = y0 + m1 * dy, yd = yb - ya;
-  float ymax = max(cx_abs(ya), cx_abs(yb));
-  float ymin = cx_abs(ya + clamp(-dot(ya, yd) / max(dot(yd, yd), 1e-37), 0.0, 1.0) * yd);
+  float ymax = max(length(ya), length(yb));
+  float ymin = length(ya + clamp(-dot(ya, yd) / max(dot(yd, yd), 1e-37), 0.0, 1.0) * yd);
   float n = uStPre.x;
   float rr = n > 1.5 ? n * ey / ymin : 0.0;
   if (!(rr <= 0.5)) return false;
@@ -125,7 +127,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     float ax = max(k0.x * k0.x, k1.x * k1.x), ay = max(k0.y * k0.y, k1.y * k1.y);
     miss = Eo > 1.0001 || (b > 0.0 && ax / (a * a) + ay / (b * b) < 0.9999);
   } else {
-    float dn = cx_abs(q), df = sqrt(max(k0.x * k0.x, k1.x * k1.x) + max(k0.y * k0.y, k1.y * k1.y));
+    float dn = length(q), df = sqrt(max(k0.x * k0.x, k1.x * k1.x) + max(k0.y * k0.y, k1.y * k1.y));
     miss = dn > exp(qhi) * 1.00001 || df < exp(qlo) * 0.99999;
   }
   if (!miss) for (int i = 0; i < 64; i++) {
@@ -133,7 +135,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     if (m > m1) break;
     vec2 y = y0 + m * dy;
     if (uStPre.z > 0.5 && !(ixStX(uStSec.xy, y) > 0.0 && ixStX(y, uStSec.zw) > 0.0)) continue;
-    vec2 F = uStK == 2 ? cexp(y) : uStK == 3 ? ccos(y) : csin(y);
+    vec2 F = uStK == 2 ? cexp(y) : csin(uStK == 3 ? y + vec2(CX_HALF_PI, 0.0) : y);
     if (!ixFin(F) || (F.x >= g.x && F.x <= g.z && F.y >= g.y && F.y <= g.w)) return false;
   }
   if (uEdgeOnly >= 1 && cand) ixSmooth = true;
