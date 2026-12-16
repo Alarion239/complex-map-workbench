@@ -1319,8 +1319,12 @@ float wabs(vec2 w) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
     if ((carry && st.carry.w && (!res.wBuf || carryCauchyOn(st.carry))) || (st.posed && (sph || !res.gvao))) return false;
-    const P = carry ? (st.carry.w ? program('regionPW') : program(carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK', st.map)) : program(sph ? 'regionSP' : 'regionP');
+    const name = preProgName(st), P = program(name, DEFS[name].chain ? st.map : undefined);
     if (!P) return false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sm_warm_cmd.js) api._preNames = []: the program each draw is made with, in order
+    if (api._preNames) api._preNames.push(name);
+    // TEST-HOOK
     // (moved to the end: preAll is kept least recently drawn first, the order its byte cap drops meshes in)
     preAll.delete(res); preAll.set(res, true);
     if (carry) use(P, st.map); else use(P);
@@ -1379,6 +1383,24 @@ float wabs(vec2 w) {
     gl.bindVertexArray(null);
     if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;
+  }
+  // the program drawPreMapped draws with under st
+  function preProgName(st) {
+    if (st.sphere) return 'regionSP';
+    if (!st.carry) return 'regionP';
+    return st.carry.w ? 'regionPW' : carryCauchyOn(st.carry) ? 'regionPKZ' : st.carry.s === st.carry.T ? 'regionPKid' : 'regionPK';
+  }
+  // drawPreMapped's first draw with st's program made ahead, on res (a speck's): 'pending' while that program links (its
+  // link started if it was not, no frame marked waiting for it and no stand-in drawn), 'error' when it cannot link, else
+  // 'drawn' (false from drawPreMapped: 'none'); res null draws nothing: 'ready' once the program has linked
+  function warmPreMapped(res, st) {
+    if (!ok || lost || !cur.info) return 'error';
+    const name = preProgName(st), map = DEFS[name].chain ? st.map : undefined;
+    let P = null;
+    try { P = getProg(name, DEFS[name].chain ? cur : null, true, map); } catch (e) { return 'error'; }
+    if (!P) { const e = progs.get(progId(name, cur, map)); return e && e.state === 'error' ? 'error' : 'pending'; }
+    if (!res) return 'ready';
+    return drawPreMapped(res, st) ? 'drawn' : 'none';
   }
   // the carried colour's stand-in on pre-mapped mesh res: w, each vertex's colour-plane point G (PRE_VS's aW), 3 floats a
   // vertex in the mesh's order: the point in a form its triangle shares (the third float: 0, (ln |G|, arg G) * 16 / tau,

@@ -1373,8 +1373,10 @@
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
         if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
-        // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
+        // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw; the steps view's
+        // carried colour's is linked and first drawn then too, svSmWarm)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
+        if (job.role === 'SV' && job.kind === 'flat' && job.why !== 'linking') svSmWarm();
         // TEST-HOOK (dropped from the published page by build.py)
         // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
         // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work,
