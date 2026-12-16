@@ -48,7 +48,7 @@
   //    (the composite reads the rough bucket only at a pixel with no smooth candidate);
   //  - the walked members are known: the whole member line from ms, uIxN of them alternately up and down, or a finite range
   //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
-  // The GLSL (no comments of its own: the published script's template strings hold few). Its uniforms: uStJ, the plan's additive
+  // The GLSL (no comments of its own: the published script's template strings hold few), under IX_STSKIP (stCompiled) inside IX_STAGED. Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
   // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
   // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT.x, T px. ixStIv narrows [mlo, mhi] to the integers m with lo
@@ -60,6 +60,7 @@
   // Its magnitudes are length()'s, not cx_abs's (a copy each, inlined): one that overflows to infinity or underflows to 0 fails a
   // guard, and the branch walks.
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
+#ifdef IX_STSKIP
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
   if (b == 0.0) { if (!(a > lo && a < hi)) { mlo = 1.0; mhi = 0.0; } return; }
@@ -142,7 +143,19 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   return true;
 }
 #endif
+#endif
 `;
+  // stCompiled(info) -> the define a staged program compiles ixStSkip under, or '': only for a chain whose inverse ops can
+  // admit it (stSpec's static part: an additive SIN, EXP or EXPM1 family behind an AFF of its own step, that step at rest sin,
+  // cos or exp), so the other staged programs carry none of its text (FXC inlines it whole). Either way the draws stay right:
+  // a program without it walks every branch, one with it and no admitted draw has uStJ -1
+  function stCompiled(info) {
+    const ops = info && info.inverse && info.inverse.ops, ids = info && info.ids;
+    if (!ops || !ids) return '';
+    const can = ops.some((o, j) => j >= 1 && (o.kind === 'SIN' || o.kind === 'EXP' || o.kind === 'EXPM1') && ops[j - 1].kind === 'AFF' && ops[j - 1].step === o.step
+      && ['sin', 'cos', 'exp'].includes(ids[o.step - 1]));
+    return can ? '#define IX_STSKIP 1\n' : '';
+  }
   // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T}, or null
   // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (GLChain's info.ids)
   const ST_REAL = 1e-9;

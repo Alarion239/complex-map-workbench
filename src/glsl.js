@@ -3233,9 +3233,9 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         isLog
           ? `${i2}  ixRangeLog(${j}, ${cur}, ${s('u0')}, ${s('st')}, uInv[${c}], uInv[${c + 1}], ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')});`
           : `${i2}  ixRangeAdd(${j}, ${cur}, ${s('u0')}, ${s('st')}, ${s('d0')}, ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')});`,
-        // (and under IX_STAGED, a staged draw's exclusion, 02-glsl-inverse-staged.js: a branch none of whose members can reach the
+        // (and under IX_STSKIP, a staged draw's exclusion, 02-glsl-inverse-staged.js: a branch none of whose members can reach the
         // shape is not walked)
-        `${i2}  if (${s('lo')} > ${s('hi')}) continue;` + (isLog ? '' : `\n#ifdef IX_STAGED\n${i2}  if (uStJ == ${j} && ixStSkip(${j}, ${cur}, ${s('u0')}, ${s('st')}, ${s('d0')}, ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')}, uIxN[${j}])) continue;\n#endif`),
+        `${i2}  if (${s('lo')} > ${s('hi')}) continue;` + (isLog ? '' : `\n#ifdef IX_STSKIP\n${i2}  if (uStJ == ${j} && ixStSkip(${j}, ${cur}, ${s('u0')}, ${s('st')}, ${s('d0')}, ${s('lo')}, ${s('hi')}, ${s('hl')}, ${s('hh')}, ${s('ms')}, uIxN[${j}])) continue;\n#endif`),
         `${i2}}`,
         `${i2}float ${s('up')} = ${s('ms')}, ${s('dn')} = ${s('ms')} - 1.0;`,
         `${i2}if (${s('dn')} >= ${s('hl')} && ${s('dn')} <= ${s('hh')}) ${s('dn')} = ${s('hl')} - 1.0;`,
