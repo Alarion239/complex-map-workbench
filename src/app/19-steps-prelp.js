@@ -49,7 +49,8 @@
     out.push(...svKeyAcc(b, src, k.win));
     try { for (const q of Inverse.singular(invPlan(src, b), k.win, ['branch', 'pole'])) out.push(q.z); } catch (e) { /* none pulled back */ }
     const L = src ? null : svPoleLast.get(b);
-    if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t));
+    // (a cut's entry term is the key's alone, svCutIn: no pole of the map)
+    if (L && L.sig === chainSig[b]) out.push(...svTracksAt(L.tr, t).filter((p) => !p.keyOnly));
     return out;
   }
   // box b's log-polar grid, its map f (source point -> image, or null) at view v in a pw x ph pane, about the point of
