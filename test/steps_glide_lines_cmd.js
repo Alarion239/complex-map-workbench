@@ -236,12 +236,21 @@ const sweep = async (x0) => {
   return rows;
 };
 // (the glide held starts at plane `from` and the thread rests at plane `at`, whose glide polylines were made)
-const holds = async (label, at, from) => {
+// (draws: whether the glide's polylines have a buffer of their own to draw, bytes > 0; at ×1 they add no split to the rest lines and draw none)
+// (stray: the frame's stray measured, __cmwRept's outlineM, which costs the Cayley glide milliseconds and example 15's outline 20 s or more
+// a frame: its stray is measured by the glide ratchet's suite)
+const holds = async (label, at, from, draws, stray) => {
   for (const u of [0.3, 0.6]) {
     const x0 = from + u, x1 = x0 + (HOLD_STEPS - 1) * HOLD_STEP;
-    const before = await ev(SIG), strayBefore = await held(x1);
+    const frame = async () => {
+      if (stray) return held(x1);
+      await ev(`__cmwSteps({ x: ${x1} }), 1`);
+      await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${x1}) < 1e-9 && ${DRAWN}` });
+      return 0;
+    };
+    const before = await ev(SIG), strayBefore = await frame();
     const rows = await sweep(x0);
-    const strayAfter = await held(x1);
+    const strayAfter = await frame();
     await back(at);
     const rest = await ev(SIG);
     const d = rows.map((r, i) => r.drawn - (i ? rows[i - 1].drawn : before.drawn));
@@ -250,15 +259,17 @@ const holds = async (label, at, from) => {
       rows.every((r) => r.lines === before.lines), { before: before.lines, changed: rows.map((r) => r.lines).filter((v) => v !== before.lines).length });
     ok(`${label}: held at u ${u}, the glide polylines kept were the same at every frame, none made again`,
       rows.every((r) => r.kept === before.kept && r.made === before.made), { before, last: rows[rows.length - 1] });
-    ok(`${label}: held at u ${u}, every frame drew the glide polylines`, d.every((n) => n >= 1), d);
+    const drawable = /:[1-9]\d*(,|$)/.test(before.kept);
+    ok(`${label}: the glide polylines ${draws ? 'have a buffer of their own' : 'add no split to the rest lines'}`, drawable === draws, before.kept);
+    if (draws) ok(`${label}: held at u ${u}, every frame drew the glide polylines`, d.every((n) => n >= 1), d);
     ok(`${label}: back at rest the rest lines' key is the one before the hold and nothing was made again`,
       rest.lines === before.lines && rest.made === before.made, { before, rest });
-    ok(`${label}: held at u ${u}, the frame strays no more after the hold than before it`, strayAfter <= strayBefore + 0.5, { strayBefore, strayAfter });
+    if (stray) ok(`${label}: held at u ${u}, the frame strays no more after the hold than before it`, strayAfter <= strayBefore + 0.5, { strayBefore, strayAfter });
   }
 };
 for (const [zoom, sc] of [['×¼', 22.5], ['×1', 90]]) {
   await open(CAYLEY_GAMMA(sc), 1);
-  await holds(`[Cayley, Γ] ${zoom}`, 1, 1);
+  await holds(`[Cayley, Γ] ${zoom}`, 1, 1, zoom === '×¼', true);
 }
 await go(`http://localhost:${(/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1]}/test.html?ns=glh${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
@@ -268,5 +279,5 @@ await ev('__cmwSteps({ go: 99, now: true }), 1');
 await settled({ max: 120000, until: `!__cmwSteps().anim && ${REFINED} && ${DRAWN}` });
 await settled({ max: 120000, until: MADE });
 const L15 = await ev('__cmwSteps().x');
-await holds('example 15, the last glide', L15, L15 - 1);
+await holds('example 15, the last glide', L15, L15 - 1, true, false);
 return { pass: !fails.length, fails, info };
