@@ -238,7 +238,7 @@
     // Views.svOf, concept §6)
     const areas = S.shapes.some((s) => s.visible !== false && kindType(s) === 'area');
     const o = Views.svOf(S.view, areas, S.steps.length === 0);
-    SV.T = svAdopted('T', o.T); SV.scope = svAdopted('scope', o.scope); SV.surf = svAdopted('surf', o.surf); SV.links = STACK_LINK_DEFAULT;
+    SV.T = svAdopted('T', o.T); SV.scope = svAdopted('scope', o.scope, force); SV.surf = svAdopted('surf', o.surf); SV.links = STACK_LINK_DEFAULT;
     if (SV.els) setSeg(SV.els.scope, SV.scope);   // (the head's switch shows what the view opened on)
     // (the thread on plane 0, which it has arrived at: the next arrival at another plane is a change, and starts that
     // plane's glides' warm-up, svArrive)
