@@ -23,7 +23,9 @@
 //   no state its frames draw in the first REST_MS of motion is first drawn after the press (every program and state the press's
 //   frames draw is warm by ready, rvC's rule on #3668, but the one compile in flight); in each, no fence (GLR.gpuDone's, GLR.warmVariant's) of
 //   a job of the warm-up's tier 1 or 2 is pending in that tick (ready counts them until their draws have run, so the press's
-//   frame waits for none of them); a fence's job is the one the queue (__cmwSteps().invJobs) lost or changed as it was made;
+//   frame waits for none of them); a fence's job is the one the queue (__cmwSteps().invJobs) lost or changed as it was made; and
+//   before ready, with the warm-up's queue built, one read of Play's gauge (__cmwSteps().ready: svReady with svInvCount, svInvTier
+//   and first) takes GAUGE_READ_MS or less, the median of GAUGE_READS reads;
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -39,6 +41,8 @@
 // Prints {pass, fails, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
+// (the gauge's reads timed per Mountain King page, and the bound on their median, ms)
+const GAUGE_READS = 50, GAUGE_READ_MS = 1;
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
@@ -192,6 +196,12 @@ for (const mk of ['in', 'all']) {
   await go(`http://localhost:${PORT}/test.html?ns=svpkmk${Date.now()}&lang=en&view=steps&pk=1`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
   await ev(`(__cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
+  // (one read of Play's gauge, svReady with svInvCount, svInvTier and first, with the warm-up's queue as it stands before ready:
+  // GAUGE_READS reads back to back, each timed, from one __cmwSteps() result so that only its ready is read)
+  await settled({ max: 60000, panes: false, until: `__cmwSteps().invJobs.length >= 3` });
+  const gauge = info['gauge read ' + mk] = await ev(`(() => { const s = __cmwSteps(), t = []; for (let k = 0; k < ${GAUGE_READS}; k++) { const a = performance.now(); s.ready; t.push(performance.now() - a); }
+    t.sort((x, y) => x - y); return { jobs: s.invJobs.length, ready: s.ready.ready, median: +t[t.length >> 1].toFixed(3), max: +t[t.length - 1].toFixed(3) }; })()`);
+  ok(`Play's gauge (the Mountain King, ${mk}): one read with the warm-up's queue before ready takes ${GAUGE_READ_MS} ms or less (median of ${GAUGE_READS})`, gauge.jobs >= 3 && gauge.median <= GAUGE_READ_MS, gauge);
   // (the press: the first tick that reads ready and at rest, the click in that tick, so nothing comes between them)
   await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); __pk.g.fencesAt = [...__pk.fences].map((e) => [e.tier, Math.round(__pk.g.pressAt - e.t)]); document.querySelector('.sv-play').click(); __pk.g.gating = s.gating; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
