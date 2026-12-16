@@ -19,6 +19,11 @@
 //   the carried meshes are keyed in, svSrcWin): no job is queued; zoomed to a quarter of its scale (#3671's x1/4): the
 //   press's own glide's jobs are queued again (b the next plane, a place u each), and only those, and the warm-up runs to
 //   its end again (a frame keyed by the new window, svMeshWarm's).
+// - on a page of its own, every warm fence held (GLR.warmFenceTest: stuck, settling unsignalled at FENCE_MS): from the
+//   warm-up's first warm draw (a GLR.warmFence, warmVariant or warmReplay call, those drawn into a frame fenced as a whole
+//   aside), no second one is submitted, and the gauge does not read ready, for HELD_MS; once the fence has settled at its
+//   cap, the cap is counted (GLR.warmStats().capped) and a warm draw goes on. The warm-up's own fences go through the warm
+//   fence, whose cap is the only way one settles unsignalled.
 // info keeps each recording's ms and the keys first drawn by a whole frame.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
@@ -26,7 +31,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const EXAMPLES = ['In the Hall of the Mountain King'];
-const DRAIN_MS = 300000, PAN = 0.1, LOOK_MS = 3000;
+const DRAIN_MS = 300000, PAN = 0.1, LOOK_MS = 3000, FENCE_MS = 8000, HELD_MS = 7500;
 await view(1200, 800, false, false);
 const names = exampleNames();
 // (the recorder: window.__wp = { keys: Map key -> where it was first drawn ('replay', 'raf' or 'other'), replays: [warm
@@ -74,12 +79,16 @@ const RECORDER = `(() => {
   // (wrapped once GLR is up: its replays, each with whether a warm draw was on the GPU as it was made, and its recordings' ms)
   R.hook = () => {
     if (R.hooked || !window.GLR || !GLR.warmReplay || !GLR.warmRecord) return R.hooked;
-    const rp = GLR.warmReplay, rc = GLR.warmRecord, wv = GLR.warmVariant;
+    const rp = GLR.warmReplay, rc = GLR.warmRecord, wv = GLR.warmVariant, wf = GLR.warmFence;
+    // (each warm draw submitted with a fence of its own: its time)
+    R.subs = [];
+    const sub = () => R.subs.push(performance.now());
+    if (wf) GLR.warmFence = function () { sub(); return wf.apply(this, arguments); };
     // (the gauge's first ready, looked at every 20 ms)
     const look = () => { try { if (__cmwSteps().ready.ready) { R.ready = true; return; } } catch (e) { /* not up yet */ } setTimeout(look, 20); };
     look();
-    GLR.warmVariant = function () { R.inReplay++; try { return wv.apply(this, arguments); } finally { R.inReplay--; } };
-    GLR.warmReplay = function () { R.replays.push(!!GLR.warmPending()); R.inReplay++; try { return rp.apply(this, arguments); } finally { R.inReplay--; } };
+    GLR.warmVariant = function (p, st) { if (!(st && st.fence === false)) sub(); R.inReplay++; try { return wv.apply(this, arguments); } finally { R.inReplay--; } };
+    GLR.warmReplay = function () { sub(); R.replays.push(!!GLR.warmPending()); R.inReplay++; try { return rp.apply(this, arguments); } finally { R.inReplay--; } };
     GLR.warmRecord = function () { const t = performance.now(); try { return rc.apply(this, arguments); } finally { R.recs.push(Math.round((performance.now() - t) * 10) / 10); } };
     return (R.hooked = true);
   };
@@ -126,5 +135,24 @@ for (const name of EXAMPLES) {
   ok(`${name}: a zoom to a quarter at rest queues the press's own glide's jobs again, and only those`, zoom.gens >= 1 && first.length > 0 && first.every(([b, u, k]) => b === 1 && u != null && k === ''), zoom);
   const again = await settled({ max: DRAIN_MS, only: true, until: '__cmwSteps().invWarm && !GLR.warmPending()' });
   ok(`${name}: after the zoom, the warm-up runs to its end again`, again.ok, again);
+}
+// ---- every warm fence held: one warm draw at a time, ready held, the cap counted ----
+{
+  const name = EXAMPLES[0], ex = names.indexOf(name);
+  await go(`http://localhost:${PORT}/test.html?view=steps&wp=1&ns=wpheld${Date.now()}`);
+  await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR && !!window.__wp && __wp.hook()' });
+  await ev(`(GLR.warmFenceTest({ stuck: true, cap: ${FENCE_MS} }), __cmwExample(${ex}), 1)`);
+  await adopted();
+  await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
+  const first = await settled({ max: DRAIN_MS, only: true, until: '__wp.subs.length > 0' });
+  await settled({ max: HELD_MS + 5000, only: true, until: `performance.now() - __wp.subs[0] > ${HELD_MS}` });
+  const h = info['held'] = await ev(`(() => { const t1 = __wp.subs[0]; return { first: Math.round(t1), more: __wp.subs.slice(1).filter((t) => t < t1 + ${HELD_MS}).map((t) => Math.round(t - t1)), ready: __cmwSteps().ready.ready, capped: GLR.warmStats().capped }; })()`);
+  ok(`every warm fence held: control: a warm draw is submitted`, first.ok, h);
+  ok(`every warm fence held: no second warm draw is submitted within ${HELD_MS} ms of the first`, h.more.length === 0, h);
+  ok(`every warm fence held: the gauge does not read ready within ${HELD_MS} ms of the first warm draw`, h.ready === false, h);
+  const after = await settled({ max: FENCE_MS * 3, only: true, until: `GLR.warmStats().capped > 0 && __wp.subs.length > 1` });
+  h.after = await ev('({ capped: GLR.warmStats().capped, subs: __wp.subs.length })');
+  ok(`every warm fence held: the fence settles at its cap, counted (capped), and a warm draw goes on`, after.ok, h);
+  await ev('(GLR.warmFenceTest({}), 1)');
 }
 return { pass: fails.length === 0, fails, info };

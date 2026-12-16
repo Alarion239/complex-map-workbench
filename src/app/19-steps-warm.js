@@ -574,9 +574,12 @@
   // Where links do not run in the background, an inverse program's link status is read once a fence after its link has
   // signalled (07-inverse-api.js, linkFence): a warm draw submitted while that fence is pending is queued ahead of the
   // next link, and so ahead of ready (0.8 s of ready on lavapipe, #3630). The warm-up submits no draw while one is
-  // pending (GLR.linkPending); an ask, which starts a link, goes on. svWarmLinked: a promise settled once none is
+  // pending (GLR.linkPending); an ask, which starts a link, goes on
   const svWarmLinkHeld = () => !!GLR.linkPending && GLR.linkPending();
-  const svWarmLinked = () => svWarmUntil(svWarmLinkHeld);
+  // whether a warm draw waits: one on the GPU at a time, whole or a piece, whoever made it (svWarmFencing), and none while
+  // a link fence is pending (svWarmLinkHeld). svWarmIdle: a promise settled once none waits
+  const svWarmBusy = () => svWarmFencing() || svWarmLinkHeld();
+  const svWarmIdle = () => svWarmUntil(svWarmBusy);
   // A job's states as no pane's (offView), which its asks and its looks at their programs use: no frame shown draws them,
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
@@ -632,12 +635,13 @@
       svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking()) && !svInvMaskWaits(j)) { rank = k; at = i; } });
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
-      // (the next step once the GPU has run what this one submitted: p, a fence's promise (GLR.gpuDone's, GLR.warmVariant's),
-      // polled, never waited on; meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
+      // (the next step once the GPU has run what this one submitted: p, a warm fence's promise (GLR.warmFence's,
+      // GLR.warmVariant's: polled, never waited on, settled at warmFenceCap with a warning where a driver hangs); meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
       // frames nothing asked for wait for it, svWarmFencing)
-      // (a job past its ask, or one that asks nothing and draws: none while a link fence is pending, svWarmLinkHeld)
-      if (!job.mask && (job.asked || job.half || job.layer || job.under || job.plot) && svWarmLinkHeld()) {
-        svWarmLinked().then(() => svInvWarmNext(gen, true));
+      // (a job past its ask, or one that asks nothing and draws: none while a warm draw or a link fence is pending,
+      // svWarmBusy)
+      if (!job.mask && (job.asked || job.half || job.layer || job.under || job.plot) && svWarmBusy()) {
+        svWarmIdle().then(() => svInvWarmNext(gen, true));
         return;
       }
       const flush = (p, now = false) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; svInvWarmNext(gen, now); }); };
@@ -660,7 +664,7 @@
         if (GLR.warmInverse(true)) requestRender('L');
         if (GLR.inverseHalfCold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         done();
-        if (GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+        if (GLR.warmFence) { flush(GLR.warmFence()); return; }
         again();
         return;
       }
@@ -685,7 +689,7 @@
         GLR.wantHalfSince(mark);
         if (GLR.inverseHalfCold() > 0) svHalfJob();
         done();
-        if (GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+        if (GLR.warmFence) { flush(GLR.warmFence()); return; }
         again();
         return;
       }
@@ -703,7 +707,7 @@
         if (whole && piece(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope))) return;
         if (!job.drew && !job.plain) {
           job.drew = true;
-          if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+          if (r && !(svMaskOn() && !job.scope) && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.warmFence) { flush(GLR.warmFence()); return; }
         }
         if (!job.scope && !job.vars) {
           // (the regions' mask's program asked for as no pane's yet, as its own job asks: a link the gauge does not count; the
@@ -729,7 +733,7 @@
         else {
           done();
           if (!globe && !job.scope) svLayerJob(job);
-          if (m === 'drawn' && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+          if (m === 'drawn' && GLR.warmFence) { flush(GLR.warmFence()); return; }
         }
       } else if (!job.asked) { GLR.inverseWarmup(svInvOff(f.sts), { start: true }); job.asked = true; }
       else {
@@ -760,7 +764,7 @@
             // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half
             // frames into the pane's own target, svHalfColour)
             if (drawn && !job.scope) svLayerJob(job);
-            if (drawn && GLR.gpuDone) { flush(GLR.gpuDone()); return; }
+            if (drawn && GLR.warmFence) { flush(GLR.warmFence()); return; }
           }
         }
       }
@@ -831,7 +835,7 @@
   // glide a press would start from the thread's plane (to the next plane; All at once, to the last; from the last, back)
   // at SV_WARM_LAND_U of its way, where the copies fade in: render3D's warm frame, on a grid of SV_WARM_LAND_CELLS a side
   // (the machine code does not depend on the grid's size), into the GL canvas, which no pane shows, never copied to a pane;
-  // its commands sent (GLR.gpuDone's flush), never waited on. GLR.drawLandWarm draws it on grids of its own, so the rest
+  // its commands sent behind a warm fence (GLR.warmFence), never waited on. GLR.drawLandWarm draws it on grids of its own, so the rest
   // frame's grids, refinement and records stay as they are, and what render3D sets for the screen is put back after it:
   // the camera's fit (cam's and its tweens' distance, CAM3's) and render3D.linear. Not while the pane draws a stand-in
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
@@ -844,7 +848,7 @@
   function svWarmLand(n, t0) {
     if (SV.surf !== 'land' || svWarmLandSig === svWarmLandKey() || n > SV_WARM_TRIES || !GLR.ok || svPlanes().length < 2) return;
     svWarmWhenIdle(svWarmLand, n, t0, () => {
-      if (svWarmLinkHeld()) return svWarmLinked();
+      if (svWarmBusy()) return svWarmIdle();
       if (SV.surf !== 'land' || !lLand() || !render3D.box || render3D.standIn || !paneL || svMoving()) return false;
       if (!GLR.linked(['landCarryTF', 'landCarry'], { mode: 1 }) || !GLR.linked(['landCarryNrm', 'landCullTiles', 'landCullFlags'])) return false;
       const last = svPlanes().length - 1, from = Math.round(SV.g.x), to = homAll() ? (from < last ? last : 0) : from < last ? from + 1 : from - 1;
@@ -858,8 +862,13 @@
       try { info = render3D(paneL, svLandCopies(g, svLandCarryNow(g)), SV_WARM_LAND_CELLS); } catch (e) { info = null; }
       put();
       if (!info) return false;
-      if (GLR.gpuDone) GLR.gpuDone();
-      svWarmLandSig = svWarmLandKey();
+      // (made once the GPU has run the frame's commands, its warm fence done; else drawn again, svWarmLand's next try)
+      const key = svWarmLandKey();
+      if (!GLR.warmFence) { svWarmLandSig = key; return true; }
+      GLR.warmFence().then((done) => {
+        if (done !== true) svWarmLand(n + 1, t0);
+        else if (svWarmLandKey() === key) svWarmLandSig = key;
+      });
       return true;
     });
   }
@@ -893,7 +902,7 @@
     const sig = chainSig[nSteps()];
     if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
     svWarmWhenIdle(svWarmCarry, n, t0, () => {
-      if (svWarmLinkHeld()) return svWarmLinked();
+      if (svWarmBusy()) return svWarmIdle();
       const pane = paneL;
       const draw = () => {
         const r = shapeGPU(SV_WARM, { base: 2 });
@@ -910,12 +919,17 @@
       // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
       dropShapeGPU(SV_WARM.id);
       if (!done) return false;
-      // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
-      // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
-      // first glide frame's, and that frame would wait for the carried colour's machine code after all)
-      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
+      // (made once the GPU has run the draw's commands, its warm fence done (GLR.warmFence: polled, never waited on): left in
+      // the queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
+      // first glide frame's, and that frame would wait for the carried colour's machine code after all. A fence that settles
+      // at its cap is no proof: the draw is made again, svWarmCarry's next try)
+      const made = (done) => {
+        svWarmFlushing = null;
+        if (done !== true) { svWarmCarry(n + 1, t0); return; }
+        if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); }
+      };
       svWarmFlushing = sig;
-      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
+      if (GLR.warmFence) GLR.warmFence().then(made); else made(true);
       return true;
     });
   }
@@ -927,7 +941,7 @@
   // GL canvas, which no pane shows until a frame copies it), in an idle moment as svWarmCarry's: a renderer that builds a
   // pipeline at its first draw in a state builds it then, not in the glide's first frame, whose copy would wait for it
   // (#3531). Not while the view moves, nor while a program links: the links ready waits for go first, as the one idle
-  // queue of #3065 has them. Made once GLR.gpuDone's fence has passed; once a chain, place, colour plane, look and pane
+  // queue of #3065 has them. Made once its warm fence (GLR.warmFence) is done; once a chain, place, colour plane, look and pane
   // (svWarmPlotsSig)
   let svWarmPlotsSig = null;
   const svWarmPlotsKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, svT(), S.dc, S.sectors, dcGridStep(), TH.dark,
@@ -935,7 +949,7 @@
   function svWarmPlots(n, t0) {
     if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
     svWarmWhenIdle(svWarmPlots, n, t0, () => {
-      if (svWarmLinkHeld()) return svWarmLinked();
+      if (svWarmBusy()) return svWarmIdle();
       if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
       const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
@@ -945,8 +959,12 @@
         GLR.begin(paneL.pw, paneL.ph);
         if (!ks.map((k) => GLR.warmColorPlot(svPlotSt(paneL, svColourMap(k)))).every(Boolean)) return false;
       }
-      const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
-      if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
+      // (made once its warm fence is done; one settled at its cap is drawn again, svWarmPlots' next try)
+      const made = (done) => {
+        if (done !== true) { svWarmPlots(n + 1, t0); return; }
+        if (svWarmPlotsKey() === key) svWarmPlotsSig = key;
+      };
+      if (ks.length && GLR.warmFence) GLR.warmFence().then(made); else made(true);
       return true;
     });
   }
