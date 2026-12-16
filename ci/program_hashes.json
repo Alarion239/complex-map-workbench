@@ -134,6 +134,92 @@
      }
     }
    }
+  },
+  "v17.0-beta.33": {
+   "changedSincePrevious": [
+    "shared / inverse head",
+    "scenarios / default example / prestart / regionP:0",
+    "scenarios / default example / prestart / regionP:1",
+    "scenarios / default example / prestart / color:0",
+    "scenarios / default example / prestart / color:1",
+    "scenarios / default example / prestart / regionP",
+    "scenarios / default example / prestart / regionPKid",
+    "scenarios / default example / glide / carried",
+    "scenarios / default example / glide / plain",
+    "scenarios / Mountain King / prestart / regionP:0",
+    "scenarios / Mountain King / prestart / regionP:1",
+    "scenarios / Mountain King / prestart / color:0",
+    "scenarios / Mountain King / prestart / color:1",
+    "scenarios / Mountain King / prestart / regionP",
+    "scenarios / Mountain King / prestart / regionPKid",
+    "scenarios / Mountain King / glide / carried",
+    "scenarios / Mountain King / glide / plain"
+   ],
+   "shared": {
+    "GLChain.LIB": "08ea338d73a2",
+    "inverse head": "4e4abdf76bf7",
+    "inverse main": "2f7131690278"
+   },
+   "scenarios": {
+    "default example": {
+     "prestart": {
+      "region0:0": "bf152f6661cd",
+      "region0:1": "bf152f6661cd",
+      "regionC:0": "7e6e6176d6a5",
+      "regionC:1": "7e6e6176d6a5",
+      "regionP:0": "9c5bd08f061c",
+      "regionP:1": "9c5bd08f061c",
+      "line0:0": "42a20188bab5",
+      "line0:1": "42a20188bab5",
+      "lineC:0": "49516465ae3d",
+      "lineC:1": "49516465ae3d",
+      "tfRegion:0": "a210ab661ca4",
+      "tfRegion:1": "dfd7c0c91835",
+      "tfLine:0": "112f4157294c",
+      "tfLine:1": "615a49fe4ca6",
+      "color:0": "27c4ce17f5b6",
+      "color:1": "9fb7407e2e3a",
+      "pre:0": "bb084e177fc6",
+      "pre:1": "180f9509f494",
+      "regionP": "9c5bd08f061c",
+      "keepA": "aaf2f0cd5163",
+      "regionPKid": "c50ede0f9f74"
+     },
+     "glide": {
+      "carried": "5cc6ca1b29eb",
+      "plain": "f03e58a14073"
+     }
+    },
+    "Mountain King": {
+     "prestart": {
+      "region0:0": "bf152f6661cd",
+      "region0:1": "bf152f6661cd",
+      "regionC:0": "7e6e6176d6a5",
+      "regionC:1": "7e6e6176d6a5",
+      "regionP:0": "9c5bd08f061c",
+      "regionP:1": "9c5bd08f061c",
+      "line0:0": "42a20188bab5",
+      "line0:1": "42a20188bab5",
+      "lineC:0": "49516465ae3d",
+      "lineC:1": "49516465ae3d",
+      "tfRegion:0": "c6f54a68cf47",
+      "tfRegion:1": "7d87f9e23f3a",
+      "tfLine:0": "2ad372b890ea",
+      "tfLine:1": "b20b81f94ac2",
+      "color:0": "621b97cb4ca3",
+      "color:1": "ddde268740b9",
+      "pre:0": "9dbf181636bb",
+      "pre:1": "03e8de77618a",
+      "regionP": "9c5bd08f061c",
+      "keepA": "aaf2f0cd5163",
+      "regionPKid": "c50ede0f9f74"
+     },
+     "glide": {
+      "carried": "d73795982c99",
+      "plain": "71ae80adfb1d"
+     }
+    }
+   }
   }
  }
 }
