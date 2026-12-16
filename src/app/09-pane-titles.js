@@ -320,11 +320,15 @@
     list.forEach((k, i) => { const at = f.children[i]; if (at === k) return; if (k.parentNode === f) f.moveBefore(k, at || null); else f.insertBefore(k, at || null); });
     while (f.children.length > list.length) f.lastElementChild.remove();
   }
-  // (a browser without moveBefore blurs the strip's focused control when it is laid out: the control that had it takes it again)
+  // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
+  // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
+  // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
+  // rebuilt twin, the new ⋯. The control is noted here, before the layout, so this needs no focusin: the page may not be focused)
   function layoutFootNow(force) {
-    const f = $('leftFoot'), a = document.activeElement;
+    const f = $('leftFoot'), pop = foot.pop, a = document.activeElement;
+    const had = a && a !== document.body && ((f && f.contains(a)) || (pop && pop.isConnected && pop.contains(a))) ? { el: a, key: focusKey(a) } : null;
     layoutFootRun(force);
-    if (f && a && a !== document.body && a.isConnected && document.activeElement !== a && f.contains(a)) /** @type {HTMLElement} */ (a).focus({ preventScroll: true });
+    if (had) focusBack(had.el, had.key);
   }
   function layoutFootRun(force) {
     const f = $('leftFoot'), ft = foot, pane = paneL;
@@ -489,7 +493,7 @@
     if (head && home) pop._onClose = () => { for (const b of [unit, regions]) if (b && b.parentNode === pop) home.append(b); };
     $('popHost').append(pop);
     popEl = pop; ft.pop = pop;
-    btn.setAttribute('aria-expanded', 'true');
+    markOpener(pop, btn);
     for (const s of pop.querySelectorAll('.seg')) { const on = s.querySelector(':scope > .on'); if (on) setSeg(s, on.dataset.v ?? on.dataset.mode); }
     // a segmented row wider than the popover (a phone): the chosen segment in view, and a fade where more follows
     for (const s of pop.querySelectorAll(':scope > .seg')) {
