@@ -388,6 +388,7 @@ const VIEWS = {
   'phone_toast_lines_cmd.js': steps(),
   'phone_toast_sheet_cmd.js': steps(),
   'phone_toast_dialog_cmd.js': steps({ pin: true }),
+  'phone_toast_layer_cmd.js': steps({ pin: true }),
   'phone_toast_lane_cmd.js': steps({ pin: true }),
   'phone_ctx_resize_cmd.js': steps({ pin: true }),
   'phone_toast_said_cmd.js': steps({ pin: true }),
