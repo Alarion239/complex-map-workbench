@@ -311,6 +311,126 @@
     }
     return out;
   }
+  // The poles of F in box that a Newton start at each interior point of an n x n grid over it finds (svPoleFound, kept within lim),
+  // nearest the box's centre first, for a pole the starts of svPolesIn miss: its starts are the grid's maxima, dips and its largest
+  // SV_POLE_TOP ratios, which a grid coarser than the poles' spacing (period 2 pi, a cell 4.2) leaves without one beside half of
+  // them. A find counts only within SV_POLE_HOP cells of its start (Newton's method on 1 / F is not local: from a start between the
+  // poles of a map with many it hops to another's), and not if it is one of known's or out's (svPoleOne: Newton's method ends
+  // anywhere in the stop region of a multiple pole, so its finds from different starts differ). Its finds go to out as they come,
+  // and the search stops when known and out are SV_POLE_ALL poles (a map with hundreds, a series' natural boundary, costs about
+  // 100 ms otherwise, for a carry that draws a patch about the SV_LAND_KEPT of them nearest the box's centre, svLandNearest)
+  const SV_POLE_HOP = 1.5, SV_POLE_ALL = 16;
+  function* svPolesAll(F, box, n, lim, E, known, out, from = 0) {
+    const dx = (box.x1 - box.x0) / n, dy = (box.y1 - box.y0) / n, cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, starts = [];
+    for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) starts.push([Math.hypot(box.x0 + i * dx - cx, box.y0 + j * dy - cy), C(box.x0 + i * dx, box.y0 + j * dy)]);
+    starts.sort((u, v) => u[0] - v[0]);
+    for (let k = 0; k < starts.length && known.length + out.length < SV_POLE_ALL; k++) {
+      const at = (from + k) % starts.length, z = starts[at][1];
+      E.next = at;
+      E.starts = (E.starts || 0) + 1;
+      const p = yield* svPoleFound(F, z, lim, E);
+      E.next = (at + 1) % starts.length;
+      if (!p || CX.abs(CX.sub(p, z)) > SV_POLE_HOP * Math.max(dx, dy)) continue;
+      if (!known.some((q) => svPoleOne(F, q, p, E)) && !out.some((q) => svPoleOne(F, q, p, E))) out.push(p);
+    }
+  }
+  // The poles of a carry's map F from plane s, for svLandPatches: those svPolesIn finds in plane s's carried box src, on a grid of
+  // LAND_POLE_GRID cells a side, and those svPolesAll finds over svLandPoleBox. The extra search of a frame stops after ms (the time
+  // is read once per SV_POLE_CHUNK of map evaluations, so it overshoots by up to one chunk) or after most starts, but it always
+  // finishes its first start, so each call advances by at least one. E.whole says whether it ran whole or is cut short; a cut
+  // search is paused in E.rest (with its finds, E.more), and E.took is the ms the call took after the svPolesIn search. In a glide's
+  // frames, and in the first frame after one, the last frame's poles prev, those it had a patch about, are followed by Newton's
+  // method first (not time-checked), so that the frame that ends a glide keeps the patches it had (svLandNearest). In motion the
+  // extra search starts at the start from where the last frame's stopped (E.next, for the next call's from): its starts are taken nearest the box's
+  // centre first, so what a few frames' cut-short searches cover together is every start, and a pole the box's far edge has is not
+  // left to the last.
+  // The patch about a pole reaches LAND_PATCH_R1 cells of the box's N x N grid, so a pole just outside src still draws over it.
+  // SV_POLE_ALL is more than the 4 poles svLandPatches keeps, the nearest to the box's centre, so those are chosen from the poles
+  // found over the whole grown box
+  const LAND_PATCH_R1 = 8, LAND_POLE_GRID = 16, SV_LAND_POLE_MS = 2;
+  function svLandPoleBox(src, N) {
+    const g = (LAND_PATCH_R1 * Math.max(src.x1 - src.x0, src.y1 - src.y0)) / (N - 1);
+    return { x0: src.x0 - g, x1: src.x1 + g, y0: src.y0 - g, y1: src.y1 + g };
+  }
+  function* svLandPoles(F, src, N, E, ms = Infinity, most = Infinity, prev = [], from = 0) {
+    const out = yield* svPolesIn(F, src, LAND_POLE_GRID, src, E, true), box = svLandPoleBox(src, N), more = [], t0 = performance.now();
+    for (const p of prev) {
+      const q = yield* svPoleAt(F, p, box, E);
+      if (!q) continue;
+      let o = out.find((r) => svPoleOne(F, r, q, E));
+      if (!o) out.push(o = q);
+      o.last = true;
+    }
+    // (E counts the map's evaluations, which pause a search every SV_POLE_CHUNK of them: the time is read at a pause, once the first
+    // start of the call is done, so that each call goes on from where the last one's stopped by at least one start)
+    const counted = (z) => { E.n++; return F(z); };
+    const step = svPolesAll(counted, box, LAND_POLE_GRID, box, E, out, more, from);
+    for (let r = step.next(); !r.done; r = step.next()) {
+      if (E.starts > 1 && (performance.now() - t0 > ms || E.starts >= most)) {
+        E.whole = false;
+        E.rest = step;
+        E.more = more;
+        break;
+      }
+    }
+    E.took = performance.now() - t0;
+    return out.concat(more);
+  }
+  // The search a frame cut short is the memo's job: the paused svPolesAll (E.rest), with the poles found so far (pool) and how many
+  // of the search's finds those hold (seen). It goes on in idle slices (svLandSliceAhead, one of the idle job's, svPolesAhead) at
+  // rest; while a glide moves they wait (each frame's key replaces the job), and the one the glide ends on goes on. A slice's finds
+  // join the pool, the nearest SV_LAND_KEPT to the box's centre c are the ones svLandPatches draws a patch about, and a frame is
+  // asked for. The memo's whole turns true when the job ends. A new key replaces the job (svLandKeep), so a search for another
+  // map never ends into the frame of a newer one; a frame at the same key (a hit) leaves it, and the memo's searches count says how
+  // many searches were made
+  const SV_LAND_KEPT = 4;
+  // the SV_LAND_KEPT poles that svLandPatches draws a patch about, one for each pole: a find in another's stop region (svPoleOne) is its
+  // copy, which Newton's method leaves anywhere in the region of a multiple pole, and does not take a patch from a pole of its own.
+  // Nearest the point c first; but in a glide, and in the frame that ends one, a pole the last frame had a patch about (the following
+  // of it, marked last) keeps its slot while it lies in box, the carried box grown by a patch's reach, where its patch is drawn: the new
+  // finds take the free slots, so a search that has not reached every pole yet, or the arrival, does not move a patch off the sheet it
+  // covers when it reaches an inner pole. At rest a new memo or a new key has none marked, and selection is nearest first
+  function svLandNearest(F, poles, c, E, box) {
+    const near = [], take = (p) => { if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
+    for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p);
+    for (const p of poles.slice().sort((a, b) => svLandCloser(a, b, c))) take(p);
+    return near;
+  }
+  // whether pole a is nearer the point c than b, as a number for sort: by distance, two distances 1e-9 (1 + d) apart or less being
+  // equal (the finds are Newton iterates: poles at one distance from c differ in the last bits), then by the angle about c in
+  // [0, 2 pi), then by im, then by re, so that the poles taken for a fresh key do not depend on the order they were found in
+  function svLandCloser(a, b, c) {
+    const da = Math.hypot(a.re - c[0], a.im - c[1]), db = Math.hypot(b.re - c[0], b.im - c[1]);
+    if (Math.abs(da - db) > 1e-9 * (1 + Math.max(da, db))) return da - db;
+    const angle = (p) => { const t = Math.atan2(p.im - c[1], p.re - c[0]); return t < 0 ? t + 2 * Math.PI : t; };
+    return angle(a) - angle(b) || a.im - b.im || a.re - b.re;
+  }
+  function svLandKeep(F, key, E, poles, c, near, seams, box) {
+    const M = svLandPoleMemo;
+    if (E.took === undefined) return Object.assign(M, { key, poles: near, seams, glide: svGliding() });
+    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box } : null;
+    Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
+    Object.assign(M, { took: E.took, first: E.starts || 0, searches: M.searches + 1, glide: svGliding() });
+    if (job) svPolesWatch();
+  }
+  const svLandSliceLeft = () => !!svLandPoleMemo.job && !svGliding();
+  function svLandSliceAhead(ms) {
+    const M = svLandPoleMemo, J = M.job;
+    if (!J || svGliding()) return false;
+    const t0 = performance.now();
+    try {
+      let r;
+      do r = J.step.next(); while (!r.done && performance.now() - t0 < ms);
+      if (r.done) { M.job = null; M.whole = true; }
+    } catch (e) { M.job = null; M.whole = true; }
+    if (J.more.length > J.seen) {
+      M.pool.push(...J.more.slice(J.seen));
+      J.seen = J.more.length;
+      M.poles = svLandNearest(J.F, M.pool, J.c, J.E, J.box);
+      requestRender('L');
+    }
+    return true;
+  }
   // how many of the four directions along the axes |F| grows towards p from as a pole's does: at least 3 times from 10 d to
   // d off it (a simple pole's 10 times)
   function* svPoleGrowDirs(F, p, E, d) {
@@ -1041,16 +1161,16 @@
           // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
           // far)
           if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
-          else if (!svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
+          else if (!svLandSliceAhead(left()) && !svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
         }
-        if (svPolesLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
+        if (svPolesLeft() || svLandSliceLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
       } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
       svPoleBusy = false;
     };
     idle(next);
   }
   // whether the idle job has work left: pole tracks, ring sizes, meshes, preimage grids or glide polylines to make
-  const svIdleLeft = () => !!(svPolesLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
+  const svIdleLeft = () => !!(svPolesLeft() || svLandSliceLeft() || svRingLeft() || svMeshNext() || svPreLeft() || svGlideLinesLeft());
   // the idle job started again where its inputs changed since it ended (a frame of the view calls it)
   function svPolesWatch() {
     if (!svPoleBusy && svIdleLeft()) svPolesAhead();
