@@ -2129,9 +2129,8 @@
     // (a waiting frame: its colour layer, glideRevWaitDraw, with the grid and the outlines; drawn as any other when that layer
     // cannot be)
     if ((wait && glideRevWaitDraw(pane, wait, frame, grid, () => { if (!bare) svOutlines(pane, map, frame, col); })) || (mask && svMask(pane, map, still ? a : undefined, {
-      exact,
-      // (at rest, as svCarryRegions takes F: the carried meshes have the steps view's fix-up, so the mask's fills take it too)
-      fix: rest && !!F,
+      // (fix: at rest, as svCarryRegions takes F, the carried meshes have the steps view's fix-up, so the mask's fills take it too)
+      exact, fix: rest && !!F,
       // (under the colour, the plane's paper and, past the colour plane, its grid, as the 2D path leaves the pane's
       // showing where none lands: a pixel of the regions the colour layer leaves empty (the inverse pass found no point
       // there) reads as the paper, never as the frame's cleared black; the colour layer stays in this frame)
