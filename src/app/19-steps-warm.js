@@ -278,6 +278,7 @@
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
     // half-resolution colour layer would link it in its first frame, GLR.layerDraw)
     if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && glides.length) GLR.prestart(['invUp'], true);
+    if (glides.length) svGlideExtraProgs();
     svInvWarmNext();
   }
   // the places in step b's glide whose homotopy has ops of their own kinds (Inverse.homOps), {first, extra}: for a
@@ -571,10 +572,10 @@
     look();
   }));
   const svWarmFree = () => svWarmUntil(svWarmFencing);
-  // Where links do not run in the background, an inverse program's link status is read once a fence after its link has
-  // signalled (07-inverse-api.js, linkFence): a warm draw submitted while that fence is pending is queued ahead of the
-  // next link, and so ahead of ready (0.8 s of ready on lavapipe, #3630). The warm-up submits no draw while one is
-  // pending (GLR.linkPending); an ask, which starts a link, goes on
+  // Where links do not run in the background, an inverse program's link status, or that of a program the warm-up asks
+  // for by name, is read once a fence after its link has signalled (07-inverse-api.js, linkFence): a warm draw submitted
+  // while that fence is pending is queued ahead of the next link, and so ahead of ready (0.8 s of ready on lavapipe,
+  // #3630). The warm-up submits no draw while one is pending (GLR.linkPending); an ask, which starts a link, goes on
   const svWarmLinkHeld = () => !!GLR.linkPending && GLR.linkPending();
   // whether a warm draw waits: one on the GPU at a time, whole or a piece, whoever made it (svWarmFencing), and none while
   // a link fence is pending (svWarmLinkHeld). svWarmIdle: a promise settled once none waits
@@ -591,10 +592,19 @@
   // under Inside regions too). job: a glide job; nothing for one of another tier than 2
   function svGlideExtra(job) {
     if (svInvTier(job) !== 2 || !GLR.warmProg) return;
-    const grid = !SV.bare && GLR.warmProg({ name: 'grid' }), up = svHalfCan() && GLR.warmProg({ name: 'invUp' });
+    const { grid, up } = svGlideExtraProgs();
     if (grid) GLR.warmVariant(grid, { blend: [SV_GL_ONE_MINUS_DST_ALPHA, SV_GL_ONE], fence: false });
     if (up) GLR.warmVariant(up, { blend: false, fence: false });
     if (up && svMaskOn()) GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
+  }
+  // the programs svGlideExtra draws with, {grid, up}, each null until it has linked: GLR.warmProg's first ask starts its
+  // link as no pane's, which no ask waits for (svPrestartInv asks when it queues the glides' jobs, so their draws find
+  // them linked, the jobs held meanwhile by the link's fence, svWarmLinkHeld)
+  function svGlideExtraProgs() {
+    return {
+      grid: !SV.bare && GLR.warmProg ? GLR.warmProg({ name: 'grid' }) : null,
+      up: svHalfCan() && GLR.warmProg ? GLR.warmProg({ name: 'invUp' }) : null,
+    };
   }
   // (WebGL's blend factors, for warmVariant's states)
   const SV_GL_ONE = 1, SV_GL_ONE_MINUS_DST_ALPHA = 0x0305;

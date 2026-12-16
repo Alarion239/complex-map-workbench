@@ -346,12 +346,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       progs.delete(e.id);
     }
   }
-  // Where links do not run in the background (no KHR_parallel_shader_compile), an inverse program's link status is read
-  // only once a fence issued after its link has signalled (e.linked; gpuDone's, polled, never waited on): the GPU
+  // Where links do not run in the background (no KHR_parallel_shader_compile), the link status of an inverse program, or
+  // of a program without the chain the warm-up starts (getProg's warm), is read only once a fence issued after its link has signalled (e.linked; gpuDone's, polled, never waited on): the GPU
   // process has run the link by then, so the read does not hold the main thread for it (11.8-13.7 s for a 168 KB program
   // on lavapipe, read in the steps view's warm-up just after its link, #3630). A fence still unsignalled after
   // warmFenceCap ms (warmFence's, 60 s) lets the read wait, with a warning, so a hung driver leaves no program pending for
-  // ever (GLR.warmFenceTest's stuck fence holds this one too). The status is read as the fence settles (finishInv), so a
+  // ever (GLR.warmFenceTest's stuck fence holds this one too). The status is read as the fence settles (finishInv, finishLink), so a
   // program nothing asks for again (one a warm job looked at last) is not left pending, where progStatus would count it
   // for ever; a program a pane draws then tells the app (GLR.onReady), as the compile poll does where links run in the
   // background. A held one (holdInverse) is read at its release. The tests that wait for programs (syncDepth) read it at once
@@ -380,7 +380,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
       e.linked = true;
       if (e.state !== 'pending' || heldOf(e) || lost) return;
-      finishInv(e);
+      (e.inv ? finishInv : finishLink)(e);
       if (!e.offView && api.onReady) api.onReady({ main: true, side: false });
     });
   }

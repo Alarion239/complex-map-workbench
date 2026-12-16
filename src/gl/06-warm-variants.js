@@ -180,15 +180,15 @@
   // what.inv, an inverse path's state (inverseWarmup's st): its entry; what.mask, the tiling's inverse program at opacity
   // what.mask on the flat plane (inverseRequest's, the regions' mask's): its entry; what.plot, a colour plot's state
   // (drawColorPlot's st): the plot's own program; what.name, a static program's (drawGrid's 'grid'), which no frame may
-  // have drawn yet: asked for here, as its first draw would (a link in the background with KHR_parallel_shader_compile,
-  // and null until it lands; else linked now)
+  // have drawn yet: started here as no pane's (getProg's warm), and null until it has linked (in the background with
+  // KHR_parallel_shader_compile; else once its link fence has signalled)
   function warmProg(what) {
     if (!ok || lost || !what) return null;
     let r = null;
     if (what.inv) { const { B, globe, extra } = invArgs(what.inv, null); r = invProgram(B, globe, false, extra, what.inv.inv, !!what.inv.offView); }
     else if (what.mask) r = invProgram(invB(what.mask), false, false, undefined, null, false);
     else if (what.plot) return getProg(colorPlotOf(what.plot).pname, cur, false, what.plot.map) || null;
-    else if (what.name) return getProg(what.name, cur, true) || null;
+    else if (what.name) return getProg(what.name, cur, true, undefined, true, true) || null;
     return r && r.state === 'ready' ? r.P : null;
   }
   // a fence after the commands issued so far, polled between tasks (gpuDone's), never waited on: -> a promise of whether

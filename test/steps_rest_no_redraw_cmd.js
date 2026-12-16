@@ -17,7 +17,9 @@
 // - where links do not run in the background (GLR.parallelCompile false), each inverse program's link status
 //   (getProgramParameter LINK_STATUS from finishInv) is read only once a fence issued after its link (fenceSync, after
 //   linkProgram) has been seen signalled (getSyncParameter SIGNALED), so the read does not hold the main thread for the
-//   link; from the page's start until the warm-up's end, with at least one such read (control); and the scissor box is never
+//   link; from the page's start until the warm-up's end, with at least one such read (control); a program the warm-up
+//   asks for by name (GLR.warmProg: svGlideExtra's), linked under such a fence (window.__cmwLinkFences, control), has its
+//   status read by no warm ask (invUp's read took 1.2-2.4 s in an idle step on lavapipe; #3630); and the scissor box is never
 //   read from GL (getParameter SCISSOR_BOX), whose answer waits for whatever the GPU runs then (scissorBox's, set at the
 //   context's init). A recorder installed
 //   before the page's own scripts (Page.addScriptToEvaluateOnNewDocument, on pages opened with lk=1) numbers each
@@ -35,7 +37,7 @@ const names = exampleNames();
 // before the read)
 const RECORDER = `(() => {
   if (!/[?&]lk=1/.test(location.search)) return;
-  const R = window.__lk = { reads: [], scissor: [] }, P = WebGL2RenderingContext.prototype;
+  const R = window.__lk = { reads: [], warm: [], scissor: [] }, P = WebGL2RenderingContext.prototype;
   const linkAt = new WeakMap(), fenceAt = new WeakMap();
   let seq = 0, signalled = 0;
   const link = P.linkProgram, fence = P.fenceSync, sync = P.getSyncParameter, param = P.getProgramParameter, get = P.getParameter;
@@ -51,9 +53,11 @@ const RECORDER = `(() => {
     return v;
   };
   P.getProgramParameter = function (p, pname) {
-    if (pname !== this.LINK_STATUS || !(new Error().stack || '').includes('finishInv')) return param.apply(this, arguments);
+    const at = pname === this.LINK_STATUS ? new Error().stack || '' : '';
+    const inv = at.includes('finishInv'), warm = at.includes('warmProg');
+    if (!inv && !warm) return param.apply(this, arguments);
     const t = performance.now(), v = param.apply(this, arguments);
-    R.reads.push({ ok: signalled > (linkAt.get(p) || 0), ms: Math.round(performance.now() - t) });
+    (warm ? R.warm : R.reads).push({ ok: signalled > (linkAt.get(p) || 0), ms: Math.round(performance.now() - t) });
     return v;
   };
 })()`;
@@ -138,6 +142,9 @@ for (const name of EXAMPLES) {
     const lk = info[name + ' links'] = await ev('window.__lk.reads');
     ok(`${name}: an inverse program's link status is read (control)`, lk.length > 0, lk);
     ok(`${name}: with no background links, each inverse program's link status is read only once a fence after its link has signalled`, lk.every((x) => x.ok), lk);
+    const named = info[name + ' warm links'] = await ev('({ reads: window.__lk.warm, fenced: (window.__cmwLinkFences || []).filter((x) => /[|]static$/.test(x[2])).map((x) => x[2]) })');
+    ok(`${name}: a program the warm-up asks for by name (GLR.warmProg) is linked under a fence (control)`, named.fenced.length > 0, named);
+    ok(`${name}: with no background links, the warm-up's asks by name read no link status (its fence's settling does)`, named.reads.length === 0, named);
   } else info[name + ' links'] = 'links run in the background: no row';
   // ---- a press of Play at the rest event: the main thread free ----
   await open(name, 'nopress');
