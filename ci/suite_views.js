@@ -120,6 +120,7 @@ const VIEWS = {
   'steps_land_still_redraw_cmd.js': steps(),
   'steps_warm_rest_requeue_cmd.js': steps(),
   'steps_rest_no_redraw_cmd.js': steps(),
+  'steps_warm_pieces_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
