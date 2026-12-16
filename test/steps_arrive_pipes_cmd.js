@@ -19,9 +19,11 @@
 //   every key its frames from the first there to 1.5 s after rest draw drawn before the press.
 // - Inside regions, w₁ pressed before ready, once the warm-up has drained: each inverse program a frame drew with the colour or
 //   the alpha alone written was drawn with all four too (the warm-up's last jobs, the frames' own states, plain);
-// - the Mountain King (example 15), Inside regions, Play pressed in the first tick that reads ready: no state its frames draw in
-//   the first REST_MS of motion is first drawn after the press (every program and state the press's frames draw is warm by
-//   ready, rvC's rule on #3668, but the one compile in flight);
+// - the Mountain King (example 15), Inside regions and Everywhere, Play pressed in the first tick that reads ready: Inside regions,
+//   no state its frames draw in the first REST_MS of motion is first drawn after the press (every program and state the press's
+//   frames draw is warm by ready, rvC's rule on #3668, but the one compile in flight); in each, no fence (GLR.gpuDone's, GLR.warmVariant's) of
+//   a job of the warm-up's tier 1 or 2 is pending in that tick (ready counts them until their draws have run, so the press's
+//   frame waits for none of them); a fence's job is the one the queue (__cmwSteps().invJobs) lost or changed as it was made;
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -103,11 +105,35 @@ const RECORDER = `(() => {
   // the keys the animation frames first drew in [a, b), and whether each was drawn before t0
   // GLR.warmVariant's calls, each with the warm fences pending as it was made (GLR.warmStats), and GLR.blit's copies to a
   // pane, each with its time; wrapped once GLR is up (R.hook())
-  R.calls = []; R.blits = [];
+  R.calls = []; R.blits = []; R.fences = new Set(); R.prev = [];
+  // the warm-up's queue as each frame and each fence left it ([job, its JSON]), and the tier of the job a fence is made for, from the
+  // queue alone (the tier table of svInvTier's comment, at rest with no press waiting): the job gone from the queue since, else the
+  // job changed since (its frame drawn, its variants shifted); 'out' when none moved, a fence made outside the queue
+  R.snap = () => { try { R.prev = __cmwSteps().invJobs.map((j) => [j, JSON.stringify(j)]); } catch (e) { R.prev = []; } };
+  R.tierOf = (j) => {
+    if (j.mask) return 1;
+    if (j.under) return 2;
+    if (j.scope || j.layer || j.half || j.plain || j.plot) return 3;
+    const s = __cmwSteps(), P = s.planes, i = Math.max(0, Math.min(P.length - 1, Math.round(s.x)));
+    return (j.u != null ? j.b === P[i + 1] : !!j.land) ? 2 : 3;
+  };
+  R.tag = () => {
+    let now = null;
+    try { now = new Set(__cmwSteps().invJobs); } catch (e) { return 'out'; }
+    const gone = R.prev.find(([j]) => !now.has(j)), changed = R.prev.find(([j, js]) => now.has(j) && JSON.stringify(j) !== js);
+    const hit = gone || changed;
+    const tier = hit ? R.tierOf(hit[0]) : 'out';
+    R.snap();
+    return tier;
+  };
   R.hook = () => {
     if (R.hooked || !window.GLR || !GLR.blit) return !!R.hooked;
-    const wv = GLR.warmVariant, bl = GLR.blit;
-    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); return wv.apply(this, arguments); };
+    const wv = GLR.warmVariant, bl = GLR.blit, gd = GLR.gpuDone;
+    // (GLR.gpuDone's and GLR.warmVariant's fences pending, each with its time and its job's tier: kept until its promise settles)
+    if (gd) GLR.gpuDone = function () { const t = R.tag(), p = gd.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
+    const snapLoop = () => { R.snap(); requestAnimationFrame(snapLoop); };
+    requestAnimationFrame(snapLoop);
+    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); const t = R.tag(), p = wv.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
     GLR.blit = function () { R.blits.push(performance.now()); return bl.apply(this, arguments); };
     return (R.hooked = true);
   };
@@ -161,18 +187,22 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: every pipeline state the landing's frames on w₁ draw in was drawn before the glide's first moving frame`, r.fresh.length === 0, r.fresh);
 }
 
-// ---- Play pressed the moment ready reads true: the Mountain King (example 15), Inside regions, on the plane ----
-{
+// ---- Play pressed the moment ready reads true: the Mountain King (example 15), on the plane, in each scope ----
+for (const mk of ['in', 'all']) {
   await go(`http://localhost:${PORT}/test.html?ns=svpkmk${Date.now()}&lang=en&view=steps&pk=1`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
-  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)`);
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
   // (the press: the first tick that reads ready and at rest, the click in that tick, so nothing comes between them)
-  await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); document.querySelector('.sv-play').click(); __pk.g.gating = s.gating; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); __pk.g.fencesAt = [...__pk.fences].map((e) => [e.tier, Math.round(__pk.g.pressAt - e.t)]); document.querySelector('.sv-play').click(); __pk.g.gating = s.gating; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
   await ev(`window.__pkMk = performance.now(), 1`);
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__pkMk > ${REST_MS}` });
-  const r = info['play at ready'] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
-  ok('Play pressed at ready (the Mountain King, Inside regions): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press', r.fresh.length === 0, r.fresh);
+  const r = info['play at ready ' + mk] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fences: g.fencesAt, fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
+  // (Everywhere's keys, info's fresh, are #3630's: its glide's half-resolution upsample among them)
+  if (mk === 'in') ok('Play pressed at ready (the Mountain King, Inside regions): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press', r.fresh.length === 0, r.fresh);
+  // (ready counts the warm-up's jobs of tier 1 and 2 until their draws have run on the GPU, svInvCount's first: no fence of theirs is
+  // pending in the first frame that reads ready; info keeps every fence then pending, [its job's tier or 'out', ms pending])
+  ok(`Play pressed at ready (the Mountain King, ${mk}): no fence of the warm-up's tier 1 or 2 is pending in the first frame that reads ready`, Array.isArray(r.fences) && !r.fences.some((f) => f[0] === 1 || f[0] === 2), r.fences);
 }
 
 // ---- the thread at rest on w₁ of three planes, no press: the planes next to it, once the warm-up is done ----
