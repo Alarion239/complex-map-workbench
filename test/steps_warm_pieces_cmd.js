@@ -15,6 +15,10 @@
 //   on the stack) and an animation frame's from the others;
 // - control: the warm-up replayed some variants, and recorded them (GLR.warmRecord);
 // - each replay is made with no variant's warm draw on the GPU (GLR.warmPending false): one compile in flight at a time.
+// - then, at rest with the warm-up done, the source view panned by PAN of its width at the same scale (within the window
+//   the carried meshes are keyed in, svSrcWin): no job is queued; zoomed to a quarter of its scale (#3671's x1/4): the
+//   press's own glide's jobs are queued again (b the next plane, a place u each), and only those, and the warm-up runs to
+//   its end again (a frame keyed by the new window, svMeshWarm's).
 // info keeps each recording's ms and the keys first drawn by a whole frame.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
@@ -22,7 +26,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const EXAMPLES = ['In the Hall of the Mountain King'];
-const DRAIN_MS = 300000;
+const DRAIN_MS = 300000, PAN = 0.1, LOOK_MS = 3000;
 await view(1200, 800, false, false);
 const names = exampleNames();
 // (the recorder: window.__wp = { keys: Map key -> where it was first drawn ('replay', 'raf' or 'other'), replays: [warm
@@ -96,5 +100,31 @@ for (const name of EXAMPLES) {
   ok(`${name}: the warm-up runs to its end, recording and replaying variants (control)`, drain.ok && r.replayed > 0 && r.recs.length > 0, r);
   ok(`${name}: every pipeline state the warm-up draws was first drawn by a replay (no warm frame drawn whole builds one)`, r.whole.length === 0, r);
   ok(`${name}: each replay is made with no warm draw on the GPU`, r.busyReplays === 0, r);
+  // ---- a change of the source view at rest: a pan within the window, then a zoom to a quarter ----
+  // (in the page: the queue's generation, and every job list seen while LOOK_MS pass, looked at every 5 ms)
+  const watch = (set) => ev(`(() => {
+    const v = __cmwClipWin().srcView, w = window.__wpq = { gen: __cmwSteps().invGens.gen, seen: [], done: false };
+    __cmwSet('srcView', ${set});
+    const t0 = performance.now();
+    const look = () => {
+      const j = __cmwSteps().invJobs.map((q) => [q.b, q.u, q.scope ? 'scope' : q.layer ? 'layer' : q.u == null ? 'rest' : '']);
+      if (j.length && !w.seen.some((x) => JSON.stringify(x) === JSON.stringify(j))) w.seen.push(j);
+      if (performance.now() - t0 < ${LOOK_MS}) setTimeout(look, 5); else { w.gens = __cmwSteps().invGens.gen - w.gen; w.done = true; }
+    };
+    look();
+    return v;
+  })()`);
+  const v0 = await watch(`Object.assign({}, __cmwClipWin().srcView, { cx: __cmwClipWin().srcView.cx + ${PAN} * __cmwClipWin().pane[0] / __cmwClipWin().srcView.s })`);
+  await settled({ max: LOOK_MS + 5000, only: true, until: 'window.__wpq.done' });
+  const pan = info[name + ' pan'] = await ev('window.__wpq');
+  ok(`${name}: a pan within the window at rest queues no warm-up job`, pan.gens === 0 && pan.seen.length === 0, pan);
+  await watch(`Object.assign({}, __cmwClipWin().srcView, { s: __cmwClipWin().srcView.s / 4 })`);
+  await settled({ max: LOOK_MS + 5000, only: true, until: 'window.__wpq.done' });
+  const zoom = info[name + ' zoom'] = await ev('window.__wpq');
+  zoom.v0 = v0;
+  const first = zoom.seen[0] || [];
+  ok(`${name}: a zoom to a quarter at rest queues the press's own glide's jobs again, and only those`, zoom.gens >= 1 && first.length > 0 && first.every(([b, u, k]) => b === 1 && u != null && k === ''), zoom);
+  const again = await settled({ max: DRAIN_MS, only: true, until: '__cmwSteps().invWarm && !GLR.warmPending()' });
+  ok(`${name}: after the zoom, the warm-up runs to its end again`, again.ok, again);
 }
 return { pass: fails.length === 0, fails, info };

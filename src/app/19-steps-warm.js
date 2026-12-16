@@ -233,15 +233,38 @@
   // warm-up's idle step when it drops the jobs of a key that is no longer svInvKey's, with no frame drawn. Another key
   // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady
   function svInvRequeue() {
-    if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
+    if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null) return;
+    if (svInvWarmKey === svInvKey()) { svInvRequeueWin(); return; }
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
+  }
+  // The window a glide's carried meshes are keyed in at the scale of the source view (svSrcWin: taken again past
+  // WIN_RETAKE_ZOOM), in steps of WIN_RETAKE_ZOOM: a zoom past one changes the meshes a glide's frame draws (#3671's route
+  // 2), a pan or a smaller zoom does not. svInvWinKey: the one the warm-up's jobs were queued under
+  let svInvWinKey = null;
+  function svWarmWinKey() {
+    const vb = viewBox(S.srcView);
+    return Math.round(Math.log(Math.hypot(vb.x1 - vb.x0, vb.y1 - vb.y0) / 2) / Math.log(WIN_RETAKE_ZOOM));
+  }
+  // at rest under the jobs' own key, a window other than theirs (svWarmWinKey): the press's own glide's jobs (svInvTier's
+  // tier 2) queued again, which ready's first counts, their carried meshes' frame drawn in the new window (svMeshWarm's key
+  // has it); the rest of the queue is not, its programs and states being the window's own
+  function svInvRequeueWin() {
+    if (svInvWinKey === null || svInvWinKey === svWarmWinKey()) return;
+    svInvWinKey = svWarmWinKey();
+    const jobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false })).filter((j) => svInvTier(j) === 2);
+    if (!jobs.length) return;
+    svInvJobs = jobs;
+    svInvQueuedAt = performance.now();
+    svInvGen++;
+    svInvWarmNext(svInvGen);
   }
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
     // first, so its jobs wait for the rest's own work and the last input alone)
     svInvQueuedAt = svInvWarmKey === null ? 0 : performance.now();
     svInvWarmKey = svInvKey();
+    svInvWinKey = svWarmWinKey();
     svInvQueuedParked = svParked();
     svInvGen++;
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
@@ -374,7 +397,7 @@
   // budget (GLR.carryOver): the sweep would free them a second after the draw, so the glide's first frame makes them.
   // The left pane's count of pre-mapped draws and its last carried frame's plane stay the screen frame's
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
-  // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
+  // u and the window (svWarmWinKey), -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
   function svMeshWarm(b, u, piece = null) {
     const list = svCarryShapes() || [];
@@ -384,7 +407,7 @@
     const layers = svOpacity() < 0.999 && !!GLR.carryLayers, ties = !layers && GLR.carryResolve && !svCarrySrc(map, T, list) ? svCarryTies(map, b, svSheetKey(b)) : 0;
     const state = GLR.carryProgsState(map, { peel: layers || !!ties, layers, carry: svCarryStyle(T), got });
     if (state !== 'ready') return state === 'pending' ? 'pending' : 'none';
-    const key = `${chainSig[nSteps()]}|${SV.scope}|${T}|${S.dc}|${b}|${u}`, was = svMeshDrawn.get(key);
+    const key = `${chainSig[nSteps()]}|${SV.scope}|${T}|${S.dc}|${b}|${u}|${svWarmWinKey()}`, was = svMeshDrawn.get(key);
     if (was && was.length === got.length && was.every((p, i) => p === got[i])) return 'none';
     if (GLR.carryOver && GLR.carryOver()) return 'none';
     const pre = svCarryPre, read = svCarryRead;
