@@ -374,12 +374,21 @@
   function svLandNearest(F, poles, c, E, box) {
     const near = [], take = (p) => { if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
     for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p);
-    for (const p of poles.slice().sort((a, b) => Math.hypot(a.re - c[0], a.im - c[1]) - Math.hypot(b.re - c[0], b.im - c[1]))) take(p);
+    for (const p of poles.slice().sort((a, b) => svLandCloser(a, b, c))) take(p);
     return near;
+  }
+  // whether pole a is nearer the point c than b, as a number for sort: by distance, two distances 1e-9 (1 + d) apart or less being
+  // equal (the finds are Newton iterates: poles at one distance from c differ in the last bits), then by the angle about c in
+  // [0, 2 pi), then by im, then by re, so that the poles taken for a fresh key do not depend on the order they were found in
+  function svLandCloser(a, b, c) {
+    const da = Math.hypot(a.re - c[0], a.im - c[1]), db = Math.hypot(b.re - c[0], b.im - c[1]);
+    if (Math.abs(da - db) > 1e-9 * (1 + Math.max(da, db))) return da - db;
+    const angle = (p) => { const t = Math.atan2(p.im - c[1], p.re - c[0]); return t < 0 ? t + 2 * Math.PI : t; };
+    return angle(a) - angle(b) || a.im - b.im || a.re - b.re;
   }
   function svLandKeep(F, key, E, poles, c, near, seams, box) {
     const M = svLandPoleMemo;
-    if (E.took === undefined) return Object.assign(M, { key, poles: near, seams });
+    if (E.took === undefined) return Object.assign(M, { key, poles: near, seams, glide: svGliding() });
     const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box } : null;
     Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
     Object.assign(M, { took: E.took, first: E.starts || 0, searches: M.searches + 1, glide: svGliding() });

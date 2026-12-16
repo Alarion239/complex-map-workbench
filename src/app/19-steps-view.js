@@ -608,7 +608,8 @@
   // over; the following of the last poles is not cut short by the time). The last frame's poles are followed by Newton's method
   // (svPoleAt; one that does not settle stays where it is) in a glide's frames and in the first frame after one (the memo's glide),
   // and a frame at the same key follows them with no second search: the frame that ends a glide keeps the patches the glide had
-  // while they reach the box (svLandNearest), and a new key at rest chooses the nearest poles again. A search a frame cut short is the memo's job (svLandKeep) and goes on in idle slices at rest, one that is cut short again on the next key's frame in a
+  // while they reach the box (svLandNearest), and a new key at rest chooses the nearest poles again. A search a frame cut short is
+  // the memo's job (svLandKeep) and goes on in idle slices at rest, one that is cut short again on the next key's frame in a
   // glide starts at the next start (turn). A warm-up frame (warm: svWarmLand's, never shown) searches under the same cap and
   // keeps nothing, so it does not replace the job of the frame that is shown
   // Each patch's seam (svPatchSeam) is kept with them, by the patch: it is measured again only for a new key or a pole or

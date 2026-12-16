@@ -12,7 +12,7 @@
 //   -6 - 3i and 5 - 5i;
 // - a pole that comes in as the glide moves: 1 / z glided from plane 0, the carry's map has its pole at -i cot(pi x / 2) for the glide's
 //   place x (0 < x < 1), which comes up from below the carried box and into it. Frames held mid-glide (held_frames' hold: the
-//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound, ENTER_MS, in force) from x = ENTER_X0 in
+//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' cap on starts, ENTER_STARTS, the whole grid, in force) from x = ENTER_X0 in
 //   steps of ENTER_DX: a patch is drawn about the pole within ENTER_FRAMES frames of its coming within a patch's reach of the box (the
 //   grown box of __cmwLandPoles' cells), and on the first frame of it, when it is still outside the box itself (without svPolesAll's box
 //   the patch waits for the pole to be in it).
@@ -27,7 +27,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { hold, grab, compare, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const MS_MAX = 100, ENTER_MS = 25, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, CHAIN = 8;
+const MS_MAX = 100, ENTER_STARTS = 225, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, CHAIN = 8;
 await view(1440, 900, false, false);
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= TOL * (1 + Math.hypot(b[0], b[1]));
 const park = async (at, x, scale) => {
@@ -66,10 +66,10 @@ await scene('ring', Array.from({ length: 12 }, (_, k) => [5 * Math.cos(k * Math.
 const SEVEN = [{ type: 'custom', params: { expr: '\\frac{300000}{(z-3)(z+4)(z-5i)(z+6i)(z-6-4i)(z+6+3i)(z-5+5i)}' }, on: true }];
 await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5]], SEVEN, 1, 0, 1);
 // the pole that comes in (1 / z from plane 0): its place -i cot(pi x / 2); the grown box is the carried box and the patch's reach (8 cells of the mesh).
-// Frames held mid-glide (hold: a glide's own frames, the extra search stopping after ENTER_MS) from x = ENTER_X0 in steps of ENTER_DX
+// Frames held mid-glide (hold: a glide's own frames, the extra search taking ENTER_STARTS starts of the grid, no time bound) from x = ENTER_X0 in steps of ENTER_DX
 await page('enter', [{ type: 'custom', params: { expr: '\\frac{1}{z}' }, on: true }]);
 await park(0, 0, 1);
-await ev(`__cmwSteps({ landPoleMs: ${ENTER_MS} }), 1`);
+await ev(`__cmwSteps({ landPoleMs: 1e9, landPoleStarts: ${ENTER_STARTS} }), 1`);
 const R1 = (await evJson('JSON.stringify(__cmwLandPoleState())')).r1;
 const frames = [];
 let last = null;
@@ -227,10 +227,18 @@ const landed = async (tag, steps) => {
   r.drawn = (await evJson('JSON.stringify((__cmwLandCarry() || {}).polar || [])')).map((p) => [p[0], p[1]]);
   return r;
 };
+// which of two poles is nearer the point c, as svLandCloser says it for a sort: by distance (two 1e-9 (1 + d) apart or less are equal), then by
+// the angle about c in [0, 2 pi), then by im, then by re
+const closer = (u, v, c) => {
+  const du = Math.hypot(u[0] - c[0], u[1] - c[1]), dv = Math.hypot(v[0] - c[0], v[1] - c[1]);
+  if (Math.abs(du - dv) > 1e-9 * (1 + Math.max(du, dv))) return du - dv;
+  const angle = (p) => { const t = Math.atan2(p[1] - c[1], p[0] - c[0]); return t < 0 ? t + 2 * Math.PI : t; };
+  return angle(u) - angle(v) || u[1] - v[1] || u[0] - v[0];
+};
 // the n poles of a list nearest the point c, one for each (a pole within 1e-3 (1 + |p|) of one taken is its copy)
 const nearest = (list, c, n = SV_PATCHES) => {
   const took = [];
-  for (const p of list.slice().sort((u, v) => Math.hypot(u[0] - c[0], u[1] - c[1]) - Math.hypot(v[0] - c[0], v[1] - c[1]))) {
+  for (const p of list.slice().sort((u, v) => closer(u, v, c))) {
     if (took.length < n && took.every((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-3 * (1 + Math.hypot(p[0], p[1])))) took.push(p);
   }
   return took;
@@ -279,6 +287,11 @@ const kept = await slots([...IN, NEW]), left = await slots([[3, 0, 1], [-3, 0, 1
 const has = (list, p) => list.some((q) => q[0] === p[0] && q[1] === p[1]);
 ok('slots: the poles the last frame had patches about keep them against a nearer find while they lie in the grown box', IN.every((p) => has(kept, p)) && kept.length === SV_PATCHES && !has(kept, [NEW[0], NEW[1]]), { kept });
 ok('slots: a pole that has left the box gives its slot to the nearer find, and the ones in it keep theirs', has(left, [0.5, 0.5]) && !has(left, [0, -3]) && [[3, 0], [-3, 0], [0, 3]].every((p) => has(left, p)), { left });
+// a fresh key at rest takes the same slots whatever order the finds came in: six poles at one distance from the centre (one a Newton iterate's
+// last bits nearer), four slots: the four of least angle about it
+const TIE = [[5, 0], [0, -5 + 1e-12], [3, 4], [-5, 0], [4, 3], [0, 5]], TIE_SLOTS = [[5, 0], [4, 3], [3, 4], [0, 5]];
+const tieA = await slots(TIE), tieB = await slots(TIE.slice().reverse());
+ok('slots: poles at one distance from the centre take the same four slots in whatever order they were found: those of least angle', [tieA, tieB].every((t) => t.length === SV_PATCHES && TIE_SLOTS.every((p) => has(t, p))), { tieA, tieB });
 const sweep = [];
 for (let k = 0; k < SWEEP_N; k++) {
   const x = SWEEP_X0 + k * SWEEP_DX;
