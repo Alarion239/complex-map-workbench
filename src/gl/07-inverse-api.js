@@ -351,9 +351,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // process has run the link by then, so the read does not hold the main thread for it (11.8-13.7 s for a 168 KB program
   // on lavapipe, read in the steps view's warm-up just after its link, #3630). A fence still unsignalled after
   // warmFenceCap ms (warmFence's, 60 s) lets the read wait, with a warning, so a hung driver leaves no program pending for
-  // ever (GLR.warmFenceTest's stuck fence holds this one too). A program a pane draws tells the app once it can be read
-  // (GLR.onReady), as the compile poll does where links run in the background. The tests that wait for programs
-  // (syncDepth) read it at once
+  // ever (GLR.warmFenceTest's stuck fence holds this one too). The status is read as the fence settles (finishInv), so a
+  // program nothing asks for again (one a warm job looked at last) is not left pending, where progStatus would count it
+  // for ever; a program a pane draws then tells the app (GLR.onReady), as the compile poll does where links run in the
+  // background. A held one (holdInverse) is read at its release. The tests that wait for programs (syncDepth) read it at once
   // (linkFences: the fences not yet settled; linkPending(), GLR's: whether one is, while which the steps view's warm-up
   // submits no draw, so none is queued ahead of a later link)
   let linkFences = 0;
@@ -378,7 +379,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       }
       if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
       e.linked = true;
-      if (e.state === 'pending' && !e.offView && api.onReady) api.onReady({ main: true, side: false });
+      if (e.state !== 'pending' || heldOf(e) || lost) return;
+      finishInv(e);
+      if (!e.offView && api.onReady) api.onReady({ main: true, side: false });
     });
   }
   // the inverse program for the current chain, B and view kind with the current formula bundle. start: begin its
