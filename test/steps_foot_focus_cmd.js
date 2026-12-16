@@ -1,6 +1,6 @@
-// The steps view's strip keeps the keyboard focus when it is built again (#3700): a control of the strip that has the focus has
-// it after the strip is rebuilt, on the control with the same id (a radio group's: its checked radio), not on the page body.
-// The rebuilds, each from one of rebuildFoot's callers, made in the page (as a program, a pointer or another control makes them):
+// The steps view's strip keeps the keyboard focus when its state changes (#3700): a control of the strip that has the focus keeps
+// it, the same element (a radio group's radio too, when another radio of its group is picked without moving the focus), not the page
+// body. The changes, each from one of the strip's callers, made in the page (as a program, a pointer or another control makes them):
 // - the Landscape's Height, a radio picked with the focus on the group (updateFocusUI);
 // - the Phase style picked from Tiles to Modulus with the focus on the style's group (pickPhaseStyle);
 // - the colour key switch in the legend chip changed with the focus on the style's group (its change handler), and with the
@@ -18,7 +18,8 @@ await go(`http://localhost:${PORT}/test.html?view=steps&ns=footfocus${Date.now()
 await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
 const settle = async () => { await settled({ max: 8000, only: true }); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 // where the focus is: its id, the radio group it is in and whether that radio is checked
-const where = () => ev(`(() => { const a = document.activeElement, g = a && a.closest && a.closest('[role="radiogroup"]'); return { tag: a && a.tagName, id: a && a.id || null, group: g ? g.id : null, checked: !!a && a.getAttribute('aria-checked') === 'true' }; })()`);
+// and whether it is the element this case marked when it focused it (a new mark each case: the strip keeps its elements)
+const where = () => ev(`(() => { const a = document.activeElement, g = a && a.closest && a.closest('[role="radiogroup"]'); return { tag: a && a.tagName, id: a && a.id || null, group: g ? g.id : null, checked: !!a && a.getAttribute('aria-checked') === 'true', same: !!a && !!a.__fk && a.__fk === window.__fkN }; })()`);
 // every radio group of the strip and of the open ⋯ pop-up has exactly one Tab stop (tabIndex 0)
 const stops = () => ev(`[...document.querySelectorAll('#leftFoot [role="radiogroup"], .disp-pop [role="radiogroup"]')].filter((g) => g.getClientRects().length).map((g) => ({ id: g.id, n: [...g.querySelectorAll('[role="radio"]')].filter((b) => b.tabIndex === 0).length })).filter((x) => x.n !== 1)`);
 // the focused control's ring, once its ancestors' finite animations (a pop-up's fade in) are over: the opacity it is drawn at (the
@@ -40,18 +41,17 @@ const PLANE = { scope: 'all', surf: 'plane', go: 0, now: true };
 const CASES = [
   { name: "the Landscape's Height picked", at: { scope: 'all', surf: 'land', go: 0, now: true }, focus: RADIO('heightSeg'),
     change: `(() => { const r = [...document.querySelectorAll('#heightSeg [role="radio"]')].find((b) => b.getAttribute('aria-checked') !== 'true'); r.click(); return r.dataset.v; })()`,
-    holds: (w) => w.group === 'heightSeg' && w.checked },
+    holds: (w) => w.group === 'heightSeg' && w.checked, after: (w) => w.group === 'heightSeg' && w.same },
   { name: 'the Phase style picked, Tiles to Modulus', at: PLANE, pre: `(document.querySelector('#dcSeg [data-v="enhanced"]').click(), 1)`, focus: RADIO('dcSeg'),
     change: `(document.querySelector('#dcSeg [data-v="classic"]').click(), 'classic')`,
-    holds: (w) => w.group === 'dcSeg' && w.checked },
+    holds: (w) => w.group === 'dcSeg' && w.checked, after: (w) => w.group === 'dcSeg' && w.same },
   { name: 'the colour key switch changed, the focus on the Phase style', at: PLANE, focus: RADIO('dcSeg'), change: WKEY,
-    holds: (w) => w.group === 'dcSeg' && w.checked },
-  // (a control lent to the open ⋯ pop-up: the layout builds the pop-up again around the new controls, and layoutFootNow's restore
-  // gives the focus to the new one with the same id)
+    holds: (w) => w.group === 'dcSeg' && w.checked, after: (w) => w.group === 'dcSeg' && w.checked && w.same },
+  // (a control lent to the open ⋯ pop-up: the pop-up keeps it, or is built again around it, and the focus stays on it)
   { name: "the colour key switch changed, the focus on the sectors in the open ⋯ pop-up", at: PLANE,
     pre: [`(document.querySelector('#dcSeg [data-v="enhanced"]').click(), 1)`, `(document.querySelector('#paneL .pane-head .opts-btn:not(.pat-btn)').click(), 1)`],
     focus: `(document.getElementById('secSel') || {}).focus`, change: WKEY,
-    holds: (w) => w.id === 'secSel' },
+    holds: (w) => w.id === 'secSel', after: (w) => w.id === 'secSel' && w.same },
 ];
 for (const emu of [false, true]) {
   await send('Emulation.setFocusEmulationEnabled', { enabled: emu });
@@ -61,13 +61,13 @@ for (const emu of [false, true]) {
     await plane(c.at);
     for (const p of [].concat(c.pre || [])) { await ev(p); await settle(); }
     const has = await ev(`(() => { const f = ${c.focus}; if (typeof f !== 'function') return false; ${c.focus.replace(/\.focus$/, '')}.focus(); return true; })()`);
-    await settle();
+    await ev(`(document.activeElement.__fk = window.__fkN = (window.__fkN || 0) + 1, 1)`); await settle();
     const w0 = await where();
     ok(`${c.name} (${page}): the strip's control takes the focus`, has && c.holds(w0), { has, w0 });
     const v = await ev(c.change);
     await settle();
     const w = await where();
-    ok(`${c.name} (${page}): after the strip is built again the focus is on the same control, not the page body`, c.holds(w), { v, w0, w });
+    ok(`${c.name} (${page}): after the change the focus is on the same control, not the page body`, c.after(w), { v, w0, w });
     const st = await stops();
     ok(`${c.name} (${page}): each radio group has one Tab stop`, !st.length, st);
   }
