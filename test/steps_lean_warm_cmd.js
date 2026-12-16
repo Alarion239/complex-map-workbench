@@ -112,9 +112,10 @@ ok('what held it back at the start was the link and nothing else (the snapshot: 
 // - a pointer press held on the plane (the page's drag: interacting()) for longer than the cap: none begins, the plane's cursor is the
 //   grab's at every sample;
 // - then a field typed in, a keystroke (an input event on the thread's formula field with its text unchanged: the chain stays) every
-//   KEY_MS, below the commit's wait, for longer than the cap: none begins, the field is focused at every sample;
+//   SAMPLE_MS, below the commit's wait, for longer than the cap: none begins, the field is focused at every sample;
 // - then, with both let go, one begins, its snapshot not busy.
-const HOLD_MS = CAP_MS + 3000, KEY_MS = 400, SAMPLE_MS = 250;
+// (a hold lasts as long as the stuck-link row allows the first begin to take after the gauge is full: the cap and 15 s)
+const HOLD_MS = CAP_MS + 15000, SAMPLE_MS = 250;
 await go(`http://localhost:${PORT}/test.html?glprof&ns=lwb${Date.now()}&lang=en&view=steps`);
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
 await ev(`__cmwSlowLinks(true); Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); 1`);
