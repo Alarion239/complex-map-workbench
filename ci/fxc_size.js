@@ -53,8 +53,13 @@ const STAGED = [['∛z → sin', [ST('root', { n: 3, cut: 180, k: 0 }), ST('sin'
 // a step is settled when no link is pending, the steps view is ready (its programs and its warm-up draw: svReady), the
 // app's background warm-up has started every group (the deformation's, the globe's and the Landscape's programs:
 // __cmwWarm's phase 'done') and no link has started for QUIET_MS; one still linking after STEP_MS is left as it is. A
-// page's last step waits DRAIN_MS.
+// page's last step waits DRAIN_MS. Then the carried colour's lazy variants are made (GLR.warmLazy, up to LAZY_TRIES asks, each
+// waiting for the links it starts), and the step is quiet again.
 const QUIET_MS = 800, DRAIN_MS = 3000, STEP_MS = 30000;
+// the lazy variants' asks per step: at most LAZY_TRIES (a step needed 2 at most in two walks of 190 steps, 1 in 184 of them; 20 is ten
+// times that, under the app's own SV_WARM_TRIES, 40, src/app/19-steps-view.js), and LAZY_RETRY_MS (twice LATE_LINK_MS, below: the
+// links the stub finishes late have reported by then) between an ask and the wait for the links it started
+const LAZY_TRIES = 20, LAZY_RETRY_MS = 200;
 const GB = 1024 ** 3;
 const PAGES_AT_ONCE = Math.max(1, Math.min(Math.floor(os.cpus().length / 2), Math.floor(os.totalmem() / (4 * GB))));
 const TOP = 20;
@@ -114,7 +119,8 @@ async function walkPage(base, page) {
   const B = await launch({ inject: INJECT });
   const out = { renderer: '', steps: [], links: [] };
   let n0 = 0;   // (the links read so far)
-  const settle = async (label, quiet) => {
+  // (no link pending, the steps view ready, the background warm-up done, and no link started for `quiet` ms; STEP_MS at most)
+  const quietLinks = async (quiet) => {
     const s0 = Date.now();
     for (let n = -1, since = s0; ;) {
       await sleep(100);
@@ -123,6 +129,26 @@ async function walkPage(base, page) {
       if (s.n !== n) { n = s.n; since = Date.now(); }
       if ((!s.pending && s.ready && Date.now() - since >= quiet) || Date.now() - s0 > STEP_MS) break;
     }
+  };
+  const settle = async (label, quiet) => {
+    const s0 = Date.now();
+    await quietLinks(quiet);
+    // (the carried colour's lazy variants (IX_LAZY, GLR.warmLazy) are the app's own upgrade at a quiet moment it picks: here they are made at
+    // the end of each step, as the app asks for them, so that every walk links the same variants whatever its timing. Each ask starts the
+    // links of the keys that have none and answers how many still wait; the links it started are waited for, and it is asked again. An
+    // answer that is not 0 after LAZY_TRIES asks, or a link still pending after STEP_MS, fails the walk: its rows would differ)
+    let asks = 0;
+    for (let left = 1; left; ) {
+      left = await B.ev('typeof GLR.warmLazy === "function" ? GLR.warmLazy() : 0');
+      asks++;
+      if (!left) break;
+      if (asks >= LAZY_TRIES) throw new Error(`${label}: GLR.warmLazy() still answers ${left} after ${asks} asks`);
+      await sleep(LAZY_RETRY_MS);
+      for (const t0 = Date.now(); await B.ev('GLR.pendingLinks'); await sleep(100)) {
+        if (Date.now() - t0 > STEP_MS) throw new Error(`${label}: a lazy variant's link is still pending after ${STEP_MS} ms`);
+      }
+    }
+    await quietLinks(quiet);
     // (GLR.profile() has a record per linkProgram call, in the same order: their sizes must agree)
     const recs = await B.ev(`(() => { const p = GLR.profile(), l = __fxcLinks; return p.length !== l.length ? { p: p.length, l: l.length } : p.slice(${n0}).map((r, i) => Object.assign(r, { src: l[${n0} + i] })); })()`);
     if (!Array.isArray(recs)) throw new Error(`${label}: GLR.profile() has ${recs.p} links, the capture ${recs.l}`);
@@ -131,8 +157,8 @@ async function walkPage(base, page) {
       out.links.push({ step: label, name: r.name, key: r.key, mode: r.mode, inv: r.inv, vs: r.src[0], fs: r.src[1] });
     }
     n0 += recs.length;
-    out.steps.push({ label, ms: Date.now() - s0, links: recs.length });
-    console.log(`[fxc_size] ${label}: ${recs.length} links, ${((Date.now() - s0) / 1000).toFixed(1)} s`);
+    out.steps.push({ label, ms: Date.now() - s0, links: recs.length, lazyAsks: asks });
+    console.log(`[fxc_size] ${label}: ${recs.length} links, ${((Date.now() - s0) / 1000).toFixed(1)} s, ${asks} lazy asks`);
   };
   try {
     const ns = `fxc${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
@@ -175,8 +201,8 @@ function stage(src) {
 // what an inverse program's key holds past GLR.profile()'s 40 characters, read from its fragment stage: the carried,
 // staged, whole-plane, lazy-shaded (IX_LAZY), NR-pass and lean (IX_LEAN) variants and the B class (src/gl/07-inverse-api.js, invProgKey);
 // '' for any other program. The other IX_ defines a program's source opens with are the chain's own (its key names it: IX_REPT, IX_LAM,
-// IX_MOB, IX_POW, IX_PRE, IX_ANC, IX_SEC, IX_FORMS, IX_STSKIP, IX_ANISO) or the machine's (IX_CHAIN3_CALLS, left out by stage, and IX_NR_N,
-// the draw buffers a pass writes)
+// IX_MOB, IX_POW, IX_PRE, IX_ANC, IX_SEC, IX_FORMS, IX_STSKIP, IX_ANISO), a constant of every program (IX_POW_EPS) or the machine's
+// (IX_CHAIN3_CALLS, left out by stage, and IX_NR_N, the draw buffers a pass writes)
 function variantOf(fsSrc) {
   const b = /\bconst int IX_B = (\d+);/.exec(fsSrc);
   if (!b) return '';
@@ -279,6 +305,16 @@ function report(head, ref, { fails, walk: walkOnly }) {
         L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${f ? k1(big(f)) : '-'} | ${k1(big(p))} | ${f ? `${big(p) >= big(f) ? '+' : ''}${((big(p) / big(f) - 1) * 100).toFixed(1)} %` : '-'} |`);
       }
     }
+    const lazy = head.programs.filter((p) => /\blazy\b/.test(p.variant || '')).slice(0, TOP);
+    if (lazy.length) {
+      L.push('', `The lazy (IX_LAZY) programs this walk linked, the ${lazy.length} largest, each against its eager program (the reference's, else this build's):`, '',
+        '| program | scene | eager KB | lazy KB | change |', '|---|---|---|---|---|');
+      const mine = new Map(head.programs.map((p) => [p.id, p]));
+      for (const p of lazy) {
+        const e = old.get(p.id.replace(',lazy,', ',')) || mine.get(p.id.replace(',lazy,', ','));
+        L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${e ? k1(big(e)) : '-'} | ${k1(big(p))} | ${e ? `${big(p) >= big(e) ? '+' : ''}${((big(p) / big(e) - 1) * 100).toFixed(1)} %` : '-'} |`);
+      }
+    }
     L.push('', fails.length ? `**FAIL**: ${fails.length} stages over the limits (new over ${LIMITS.NEW_KB} KB, or over ${LIMITS.GROW_KB} KB and +${Math.round((LIMITS.GROW - 1) * 100)} %):` : `PASS: no stage is new over ${LIMITS.NEW_KB} KB or grew past +${Math.round((LIMITS.GROW - 1) * 100)} % over ${LIMITS.GROW_KB} KB.`);
     for (const f of fails) L.push(`- ${f.id} ${f.stage} (${f.scene}): ${f.was === null ? 'new' : k1(f.was) + ' KB →'} ${k1(f.now)} KB`);
   }
@@ -314,4 +350,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(2); });
-module.exports = { compare, programs, LIMITS };
+module.exports = { compare, programs, report, LIMITS };

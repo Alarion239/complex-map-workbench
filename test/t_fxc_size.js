@@ -17,7 +17,7 @@
 //     as they are; one layout's and another's, and a comment's, the same; a use that runs onto the next line refused.
 // Run: node test/t_fxc_size.js
 const { preprocess, inline, expanded } = require('../ci/glsl_inline.js');
-const { compare, programs, LIMITS } = require('../ci/fxc_size.js');
+const { compare, programs, report, LIMITS } = require('../ci/fxc_size.js');
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
@@ -154,6 +154,15 @@ void main() {
   const run = (head, ref) => { const c = compare(head, ref); return [c.fails.map((f) => [f.id, f.stage, f.now, f.was]), c.walk.length]; };
   eq(run([lz(61 * 1024)], [full]), [[], 0], '(j) a lazy program a little above its eager twin passes, and is not listed apart as only this walk\'s or new');
   eq(run([lz(75 * 1024)], [full]), [[['inv|k|carry,whole,lazy,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(j) a lazy program over 40 KB and 20 % above its eager twin fails');
+}
+
+// (k) the report lists the lazy programs each against its eager program (the reference's, else this build's)
+{
+  const row = (id, size, variant) => ({ id, name: 'inv', mode: 0, key: 'k', variant, scene: 'fixture', vs: { size: 100, src: 10, top: [], loops: [] }, fs: { size, src: 10, top: [], loops: [] } });
+  const eager = row('inv|k|carry,whole,B5 @ s', 60 * 1024, 'carry,whole,B5'), lazy = row('inv|k|carry,whole,lazy,B5 @ s', 61 * 1024, 'carry,whole,lazy,B5');
+  const mk = (programs) => ({ renderer: 'x', programs, links: [], steps: [], ms: 1, at: 1, memory: { peak: 1, start: 1 } });
+  const text = report(mk([eager, lazy]), { sha: '0123456789abcdef', programs: [eager] }, { fails: [], walk: [] });
+  ok((/The lazy \(IX_LAZY\) programs this walk linked, the 1 largest/.test(text)) && text.includes('| 60.0 | 61.0 | +1.7 % |'), '(k) the lazy table names its eager program\'s size and the change');
 }
 
 // (g) a stage is sized as Direct3D 11 gets it: without the inverse program's SwiftShader-only define (IX_CHAIN3_CALLS),
