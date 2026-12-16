@@ -1021,7 +1021,8 @@
     sm.jobs.delete(job.key);
     sm.stats.cancelled++;
   }
-  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
+  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled. A draw that wants
+  // the key its slot already wants goes on with that job; a slot that wants another key cancels its job first
   // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
   function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
@@ -1076,10 +1077,11 @@
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
-        // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
+        // live nodes across the other jobs, each its slot's want (one runs at a time; SPEC 8.4: 1.5M live): past the bound,
+        // the deeper meshes' jobs go
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
-        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && (j.deep || sm.want.get(j.slot) !== j.key)) smCancel(j);
+        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         const t0 = performance.now();
