@@ -968,7 +968,8 @@
       }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else if (!ph) {
-      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      // (the key goes before the strip, [key][controls][⋯], whichever of the two came to the head first)
+      if (leg.parentNode !== head) { head.insertBefore(leg, ft.parentNode === head ? ft : led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else {
       const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');

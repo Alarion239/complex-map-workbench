@@ -20,6 +20,7 @@ const VIEWS = {
   'example_lane_cut_cmd.js': steps(),
   'example_blurb_title_cmd.js': steps(),
   'example_blurb_first_cmd.js': steps(),
+  'head_key_order_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
