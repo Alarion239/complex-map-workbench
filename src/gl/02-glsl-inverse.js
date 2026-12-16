@@ -626,7 +626,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
       if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) { ixNonLin = false; ixBendX = true; }
     }
-    if (ixNonLin) ixNearAll = true;
+    if (ixNonLin && !IX_FAR_BEND(g0, max(max(cx_abs(gx), cx_abs(gbx)), max(cx_abs(gy), cx_abs(gby))))) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
   }
 #elif IX_LAM
@@ -1327,9 +1327,9 @@ float invLeaf(Lf L, out bool cov) {
     }
     float e = on * clamp(uEdgeW - abs(s) + 0.5, 0.0, 1.0), ec = clamp(uEdgeCW - abs(s) + 0.5, 0.0, 1.0), f = cutIn ? clamp(s + 0.5, 0.0, 1.0) : 0.0;
     // (a rough candidate, ixShapePx's: its own bucket (a widened one's fill alone), and its fill alone beyond its rounding
-    // and the band's reach)
+    // and the band's reach; out beyond them, IX_FAR_ROUGH, it leaves the pixel unmarked)
     if (!done && ixRough) {
-      ixRoughAny = true;
+      ixRoughAny = ixRoughAny || !IX_FAR_ROUGH(sLin);
       if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
       if (cutIn && sLin > ixErrPx + ixReach()) ixFill = 1.0;
