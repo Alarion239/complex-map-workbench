@@ -304,7 +304,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + ST_AT_GLSL + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -1020,8 +1020,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       const tn = e.tint || [0, 0, 0, 0];
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
     }
-    // (a staged draw's exclusion, 02-glsl-inverse-staged.js: its family, curve and reach from the plan, the shape and the pass, or
-    // uStJ -1: every walk runs)
+    // (a staged draw's exclusion and its family's members reduced, 02-glsl-inverse-staged.js: its family, curve and reach from the
+    // plan, the shape and the pass, or uStJ -1: every walk runs, its members as they are)
     if (P.loc.uStJ) {
       let sp = staged ? stSpec(st, rec, stIds(cur.info), d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
       // TEST-HOOK (dropped from the published page by build.py)
@@ -1033,7 +1033,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box);
         const tu = stTUni(st, sp.T, P.stTx);
         P.stTx = tu[0];
-        u4f(P, 'uStT', tu[0], tu[1], 0, 0);
+        u4f(P, 'uStT', tu[0], tu[1], sp.q ?? 0, (sp.q == null ? 0 : 1) + (sp.off ? 2 : 0)); u2f(P, 'uStC', ...sp.c);
       }
     }
     // TEST-HOOK (dropped from the published page by build.py)
