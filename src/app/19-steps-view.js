@@ -3342,8 +3342,11 @@
   }
   // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
   // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
-  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
-  function svPrestart() {
+  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv).
+  // id: the svPrestartSoon timer that asked for it, which it clears; a callback a later request has superseded (another
+  // timer armed) returns at once, as that request's svPrestart runs
+  function svPrestart(id) {
+    if (id === svPrestartTimer) svPrestartTimer = 0; else if (id !== undefined && svPrestartTimer) return;
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
@@ -3388,15 +3391,15 @@
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
   // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
-  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit).
+  // svPrestartTimer: the timer, kept set until the svPrestart it asks for has started (so it also covers the idle wait)
   let svPrestartTimer = 0;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
-      svPrestartTimer = 0;
       if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
-      (window.requestIdleCallback || setTimeout)(svPrestart);
+      (window.requestIdleCallback || setTimeout)(svPrestart.bind(null, svPrestartTimer));
     }, ms);
   }
   // a program of the main panes landed (GLR.onReady) and the left pane has drawn no frame since (svDrawPlane clears it)
