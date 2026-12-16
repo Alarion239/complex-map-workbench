@@ -27,6 +27,7 @@
 // what held the input. --stacks: the trace (as --flush) also samples the page's JS (V8's CPU profiler, 1 ms), and stacks =
 // the samples of the page's process between the page's marks cmw-rest and cmw-press, grouped by their 8 innermost frames,
 // the 6 most sampled with their ms, and busy = all such samples' ms (idle and GC samples left out of the groups).
+// jobs: the warm-up's queue at the rest event ([b, u, kind]).
 // fences: the warm-up's fences from the watcher's arming (the view opened) to the first moving frame (GLR.warmVariant's and GLR.gpuDone's
 // promises, wrapped from the page): n, the largest one's ms (submit to settle) and kind, their p95, and those settled
 // between the rest event and the first moving frame.
@@ -59,7 +60,7 @@ const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, 
   return 1; })()`;
 // (the rest poll: once at rest, the page's now kept as the rest event and the Play button's centre answered)
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
-  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__pw.rest = performance.now(); performance.mark('cmw-rest');
+  const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__pw.rest = performance.now(); performance.mark('cmw-rest'); window.__pw.jobs = s.invJobs.map((q) => [q.b, q.u, q.mask ? 'mask' : q.layer ? 'layer' : q.half ? 'half' : q.scope ? 'scope' : q.plain ? 'plain' : q.plot ? 'plot' : q.land ? 'land' : '']);
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
 
 async function traceStart(B) {
@@ -187,7 +188,7 @@ async function one(base, i) {
       maxKind: (w.fences.find((f) => f.ms === fms[fms.length - 1]) || {}).k || null,
       atRest: w.fences.filter((f) => f.t + f.ms > w.rest && (w.t1 == null || f.t < w.t1)).map((f) => [f.k, Math.round(f.t - w.rest), Math.round(f.ms)]) };
     const long = w.loaf && w.rest != null && w.t0 != null ? w.loaf.filter((e) => e.start < w.t0 && e.start + e.dur > w.rest) : null;
-    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, flush, fences, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
+    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, jobs: w.jobs, flush, fences, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
   } finally {
     await B.close().catch(() => {});
     fs.rmSync(cache, { recursive: true, force: true });
