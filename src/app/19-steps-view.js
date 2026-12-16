@@ -3460,19 +3460,19 @@
   // svWarmWhenIdle's attempts: at most SV_WARM_TRIES unfinished ones made with no program linking, the next one
   // SV_WARM_RETRY_MS after an unfinished one, and a wait for input to stop looked at again after at least SV_WARM_POLL_MS
   const SV_WARM_TRIES = 40, SV_WARM_RETRY_MS = 500, SV_WARM_POLL_MS = 250;
-  // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the
-  // one it was asked for and nothing is being dragged or typed (looked at again when the idle callback runs); step() is
-  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks:
-  // the work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short
-  // after it lands), else again(n + 1, t0). A wait for input to stop calls again(n, t0) after at least SV_WARM_POLL_MS
+  // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the one it
+  // was asked for, nothing is dragged or typed and no hand-over fade runs (svHandFading; all looked at again then); step() is
+  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks: the
+  // work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short after it
+  // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
     const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
-    if (wait() > 0 || interacting()) { waitMore(); return; }
+    if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {
       if (chainSig[nSteps()] !== sig) return;
-      if (wait() > 0 || interacting()) { waitMore(); return; }
+      if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
       if (step() !== true) { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); }
     });
   }
