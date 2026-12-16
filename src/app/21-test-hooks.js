@@ -72,6 +72,9 @@
   // the SphereMesh verdict (SPEC 8.1) of every visible area shape for a role's map (SV: the steps view's shown plane's; L: X's)
   window.__cmwSmVerdict = (role = 'SV') => S.shapes.filter((s) => s.visible !== false && kindType(s) === 'area').map((s) => ({ id: s.id, why: smNeed(s, gpu.get(s.id), role, normalizeMap(stageMap(role === 'SV' ? svStage() : leftStage()))) }));
   window.__cmwSmPaneWork = (n) => { if (n != null) smPaneWork = n; return smPaneWork; };   // (the linking stand-in's pane pass budget, evaluations: 02-gpu-regions.js)
+  // the steps view's finer linking meshes' published arrays, as drawn (sphere.js's publication: pos, attr, cart, origin, n) and
+  // each one's view: test/lib/standin_sheets.js rasterizes them
+  window.__cmwSmData = () => [...sm.entries.values()].filter((e) => /^__sv(All|Ring)\|/.test(e.slot) && e.key.includes('|link+|') && e.data && e.data.pos).map((e) => ({ slot: e.slot.split('|')[0], view: e.view, d: { pos: e.data.pos, attr: e.data.attr, cart: e.data.cart, origin: e.data.origin, n: e.data.n } }));
   window.__cmwSmDiag = (on) => { if (on != null) smDiag = !!on; return smDiag; };   // (the meshes' publish-time diagnostics, SphereMesh's cfg.diag: devPane, tie)
   // (the finer meshes kept after their pane passes, one a slot, smFinish: on keeps them; off disposes those kept)
   window.__cmwSmKeep = (on) => {
