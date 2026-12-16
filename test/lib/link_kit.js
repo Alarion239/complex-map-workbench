@@ -3,7 +3,8 @@
 // - BASE: the daemon's page address, http://localhost:PORT;
 // - linkOf(s, zip = true): a link's payload for the figure state s, as the app makes it: #cmw=0.<base64url JSON> (zip false) or
 //   #cmw=1.<base64url of deflate-raw JSON>;
-// - reloadedFigure(old, toastText): waits for the page a link or a scene opens in: openFigure writes the state and reloads the page, so
+// - reloadedFigure(old, toastText): waits for the page a link or a scene opens in: a link navigated to opens in the new page (in a fresh
+//   namespace, before the app starts), and openFigure (a scene, a link opened in the open page) writes the state and reloads the page, so
 //   the read waits, through the cdp kit's reloaded(old, ...) (old: performance.timeOrigin of the page before the link was opened), for
 //   a document other than old with that load's own toast (toastText) and the steps view on it at rest; the deadline is 30 s;
 // - openLinked(state, ns): opens the figure state in the steps view through a deflate-raw link in a fresh namespace and answers
