@@ -8,6 +8,8 @@
 // - ready is unchanged by it: the gauge stays full, with the same parts counted, from the moment it first fills to the last twin's;
 // - a plan that leaves the predicate (setLeanFull: every carried draw asks for its full program) draws the full programs without a link,
 //   a program or a stand-in: no program pending, none more in the profile, and the glide's frame is the inverse pass's.
+// - the twins wait while the page's own hold state is on (a pointer press held on the plane, a field typed in), past the wait for a link
+//   that never lands, and one begins once nothing is held (the last section, svFullWarmBusy).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -104,4 +106,56 @@ info.stuck = { ms: tStart, samples: ls.length, snap: (await ev('GLR.leanStats().
 ok('with a link that never lands, no twin link began for most of the wait (CAP_MS less 5 s)', tStart >= CAP_MS - 5000, info.stuck);
 ok('and it began once the wait was over, not later than CAP_MS and 15 s', tStart <= CAP_MS + 15000, info.stuck);
 ok('what held it back at the start was the link and nothing else (the snapshot: pending, no job, no svReady program linking, the gauge full)', !!info.stuck.snap && info.stuck.snap.pending === true && !info.stuck.snap.jobs && !info.stuck.snap.linking && info.stuck.snap.ready === true, info.stuck.snap);
+// the busy gate of the full warm (svFullWarmBusy): while the page's own hold state is on, the wait for a link that never lands does not
+// run out, and no twin link begins; it begins once the hold has ended. The same page, with the links forced slow (the typed edit's hold,
+// typingHold, counts only there: __cmwSlowLinks) and GLR.pendingLinks stubbed to 1, as above, so that the twins wait behind the cap.
+// - a pointer press held on the plane (the page's drag: interacting()) for longer than the cap: none begins, the plane's cursor is the
+//   grab's at every sample;
+// - then a field typed in, a keystroke (an input event on the thread's formula field with its text unchanged: the chain stays) every
+//   SAMPLE_MS, below the commit's wait, for longer than the cap: none begins, the field is focused at every sample;
+// - then, with both let go, one begins, its snapshot not busy.
+// (a hold lasts as long as the stuck-link row allows the first begin to take after the gauge is full: the cap and 15 s)
+const HOLD_MS = CAP_MS + 15000, SAMPLE_MS = 250;
+await go(`http://localhost:${PORT}/test.html?glprof&ns=lwb${Date.now()}&lang=en&view=steps`);
+await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!window.GLR` });
+// (the page's own pendingLinks kept, put back at the end of the section)
+await ev(`window.__lwLinks = Object.getOwnPropertyDescriptor(GLR, 'pendingLinks') || null; __cmwSlowLinks(true); Object.defineProperty(GLR, 'pendingLinks', { get: () => 1, configurable: true }); 1`);
+// (the idle queue has ended, invWarm: the full warm is what runs, and its own gate is the one tried; the queue's steps wait for no input
+// and no typing, which would hold the twins back before it ever ran)
+await settled({ max: 240000, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSteps().invWarm' });
+const FIELD = 'document.getElementById("formulaInput")', GRAB = 'document.getElementById("overlayL").style.cursor === "grabbing"';
+const wait0 = await ev(`(() => { const s = GLR.leanStats(); return { slow: __cmwSlowLinks().on, ready: __cmwSteps().ready.ready, queue: __cmwSteps().invWarm, links: GLR.pendingLinks, starts: s.starts.length, wanted: s.twins.wanted, handed: s.twins.handed, text: ${FIELD}.value }; })()`);
+info.busyStart = wait0;
+ok('the rows below are not vacuous: slow links on, the gauge full, the idle queue ended, a link pending, a full twin noted and none begun', wait0.slow === true && wait0.ready === true && wait0.queue === true && wait0.links === 1 && wait0.wanted > 0 && wait0.handed < wait0.wanted && wait0.starts === 0, wait0);
+const rect = await ev('(() => { const r = document.getElementById("overlayL").getBoundingClientRect(); return { x: Math.round(r.left + r.width * 0.2), y: Math.round(r.top + r.height * 0.35) }; })()');
+const mouse = (type, buttons) => send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: 1, pointerType: 'mouse' });
+const startsNow = () => ev('GLR.leanStats().starts.length');
+// a hold for HOLD_MS: what `act` does every sample, and what each sample found: [twin links begun, the hold's mark]
+const hold = async (act, mark) => {
+  const seen = [], t = Date.now();
+  while (Date.now() - t < HOLD_MS) { await act(); seen.push([await startsNow(), await ev(mark)]); await sleep(SAMPLE_MS); }
+  return seen;
+};
+await mouse('mouseMoved', 0);
+await mouse('mousePressed', 1);
+const pressed = await hold(async () => {}, GRAB);
+await mouse('mouseReleased', 0);
+info.busyPress = { samples: pressed.length, starts: pressed.filter((x) => x[0] > 0).length, notHeld: pressed.filter((x) => x[1] !== true).length };
+ok('the press was held for longer than the cap, the plane\'s cursor the grab\'s at every sample', pressed.length >= HOLD_MS / (4 * SAMPLE_MS) && info.busyPress.notHeld === 0, info.busyPress);
+ok('no twin link began while the pointer was held down, past the cap', info.busyPress.starts === 0, info.busyPress);
+const typedAt = await ev(`(() => { const i = ${FIELD}; i.focus(); window.__lwSig = __cmwSvWarm().now; return i.value; })()`);
+const typing = await hold(() => ev(`(() => { const i = ${FIELD}; i.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`), `document.activeElement === ${FIELD}`);
+info.busyType = { samples: typing.length, starts: typing.filter((x) => x[0] > 0).length, notFocused: typing.filter((x) => x[1] !== true).length, text: typedAt };
+const afterType = await ev(`({ same: __cmwSvWarm().now === window.__lwSig && ${FIELD}.value === ${JSON.stringify(typedAt)}, ready: __cmwSteps().ready.ready })`);
+ok('the field kept the focus and its text (the chain unchanged, the gauge full) through the typing', info.busyType.notFocused === 0 && afterType.same && afterType.ready, { info: info.busyType, afterType });
+ok('no twin link began while a field was being typed in, past the cap', info.busyType.starts === 0, info.busyType);
+const tEnd = Date.now();
+await settled({ max: CAP_MS + 15000, until: 'GLR.leanStats().starts.length > 0' });
+const late = await ev('GLR.leanStats().starts[0] || null');
+info.busyAfter = { ms: Date.now() - tEnd, snap: late };
+ok("once nothing was held, a twin link began, within the cap and 15 s, its snapshot not busy and the gauge full", !!late && late.busy === false && late.ready === true && info.busyAfter.ms <= CAP_MS + 15000, info.busyAfter);
+await ev(`__cmwSlowLinks(null); if (window.__lwLinks) Object.defineProperty(GLR, 'pendingLinks', window.__lwLinks); else delete GLR.pendingLinks; 1`);
+// (a link in flight from the twin just begun may be pending: what is read is the property, not its value)
+const restored = await ev(`(() => { const d = Object.getOwnPropertyDescriptor(GLR, 'pendingLinks'), w = window.__lwLinks; return { same: w ? !!d && d.get === w.get && d.value === w.value : !d }; })()`);
+ok('the section puts back the page\'s own pendingLinks, which it had replaced', restored.same === true, restored);
 return { pass: fails.length === 0, fails, info };
