@@ -3,8 +3,11 @@
 // #hdrMoreBtn again; the Display sheet open, the header's More opened over it and Escape: the focus is on #hdrMoreBtn (the key of the
 // sheet that was showing), not on <body> and not on a control of the hidden sheet; then the Display sheet opened again and closed
 // gives it back to the Display key (no stale opener); and the tool row's More, opened from the keyboard and closed by Escape, gives it
-// back to its key as before. On a phone in portrait (390 × 844) and at the phone layout's widest (740 × 900). A command file for a
-// CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// back to its key as before. The Edit sheet (#3832) gives it back to the chip of the step it shows, from inside the sheet: opened from
+// the chip, by the step's ⋯ menu's Open in the Inspector and by its Repeat… (the focus in the sheet's N field), closed by Escape or ✕;
+// with the step removed while the sheet is open, to the chip now at its place; the header's More opened over it, to More's key; and a
+// focus the user moved out of the sheet (the plane's readout) stays there. On a phone in portrait (390 × 844) and at the phone
+// layout's widest (740 × 900). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -18,9 +21,22 @@ const opened = (k) => wait(`(() => { const s = ${SHEET}; return !!s && !s.hidden
 const closed = () => wait(`(() => { const s = ${SHEET}; return !s || (s.hidden && !s.classList.contains('open')); })()`);
 // where the focus is: the element's name for the rows, and whether it is inside a sheet
 const FOCUS = `(() => { const a = document.activeElement, sh = a && a.closest && a.closest('.ph-sheet');
-  const name = a === document.body ? 'BODY' : a.id === 'hdrMoreBtn' ? 'hdrMore' : a.classList.contains('ph-dsp') ? 'display' : a.closest && a.closest('#toolMore') && a.tagName === 'SUMMARY' ? 'toolMore' : (a.getAttribute('aria-label') || a.className || a.tagName);
+  const st = a && a.closest && a.closest('.sv-step');
+  const name = a === document.body ? 'BODY' : a.id === 'hdrMoreBtn' ? 'hdrMore' : a.id === 'leftReadout' ? 'readout' : st && a.classList.contains('sv-fchip') ? 'chip' + st.dataset.k : a.classList.contains('sv-wholemap') ? 'whole' : a.classList.contains('ph-dsp') ? 'display' : a.closest && a.closest('#toolMore') && a.tagName === 'SUMMARY' ? 'toolMore' : (a.getAttribute('aria-label') || a.className || a.tagName);
   return { name, inSheet: !!sh, sheetHidden: !!sh && (sh.hidden || !sh.classList.contains('open')), open: (document.querySelector('.ph-sheet.open') || {}).dataset ? document.querySelector('.ph-sheet.open').dataset.k : null }; })()`;
 const press = async (sel, k = 'Enter') => { await ev(`(document.querySelector(${JSON.stringify(sel)}).focus(), 1)`); await key(k); };
+// the Edit sheet: a chain of three steps, the second repeated (its ⋯ menu has Repeat…); a step's chip and its ⋯ key
+const CHAIN = { v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 1, visible: true }], nextId: 50, focus: 0,
+  steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'add', params: { c: '0.2+0.1i' }, on: true, repeat: { n: 2, len: 1 } }, { type: 'add', params: { c: '-0.1i' }, on: true }] };
+const CHIP = (k) => `.sv-step[data-k="${k}"] .sv-fchip`, MORE = (k) => `.sv-step[data-k="${k}"] .sv-more`;
+// the Edit sheet open (it is not modal: the focus stays where it was)
+const editOpen = () => wait(`(() => { const s = ${SHEET}; return !!s && !s.hidden && s.classList.contains('open') && s.dataset.k === 'edit'; })()`);
+// the focus moved to the Edit sheet's first shown control, as a keyboard user editing the step leaves it; answers its name, or null
+const intoSheet = () => ev(`(() => { const b = document.querySelector('.ph-sb[data-k="edit"]'), c = b && [...b.querySelectorAll('input, select, textarea, button, summary')].find((e) => e.getClientRects().length && !e.disabled);
+  if (!c) return null; c.focus({ preventScroll: true }); return document.activeElement === c ? (c.getAttribute('aria-label') || c.className || c.tagName) : null; })()`);
+// a step menu's item, by the start of its text, clicked once the menu is up; answers whether it was found
+const menuPick = async (label) => (await wait(`[...document.querySelectorAll('#popHost [role^="menuitem"]')].some((b) => b.textContent.trim().startsWith(${JSON.stringify(label)}) && b.getClientRects().length)`))
+  && ev(`(() => { const it = [...document.querySelectorAll('#popHost [role^="menuitem"]')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)}) && b.getClientRects().length); if (!it) return false; it.click(); return true; })()`);
 for (const [w, h] of [[390, 844], [740, 900]]) {
   const tag = `${w} × ${h}`;
   await view(w, h, false, true);
@@ -60,5 +76,64 @@ for (const [w, h] of [[390, 844], [740, 900]]) {
   const w8 = await closed(), r3 = await ev(FOCUS);
   info[`${tag} tools`] = { w7, w8, r3 };
   ok(`${tag}: the tool row's More, opened from the keyboard and closed by Escape: the focus is on its key`, w7 && w8 && r3.open === null && r3.name === 'toolMore', { w7, w8, r3 });
+  // the Edit sheet (#3832): its key is the chip of the step it shows
+  await loadView('steps', 'phfocusE' + w + Date.now(), CHAIN, { lang: 'en' });
+  const upE = (await settled({ max: 30000, until: `typeof __cmwSteps === "function" && !!window.GLR && !!document.querySelector(${JSON.stringify(CHIP(3))})` })).ok && await closed();
+  ok(`${tag}: the page with three steps is up with no sheet open`, upE, upE);
+  for (const route of ['Escape', '✕']) {
+    await press(CHIP(2));
+    const e0 = await editOpen(), into = await intoSheet();
+    if (route === 'Escape') await key('Escape'); else await press('.ph-sheet .ph-sh .ph-x');
+    const e1 = await closed(), r = await ev(FOCUS);
+    info[`${tag} edit chip ${route}`] = { e0, into, e1, r };
+    ok(`${tag}: step 2's Edit sheet, opened from its chip, the focus moved into the sheet, closed by ${route}: the focus is on step 2's chip`, e0 && !!into && e1 && r.name === 'chip2', { e0, into, e1, r });
+  }
+  // from the step's ⋯ menu: Open in the Inspector (the menu is gone by the close: the step's chip)
+  await press(MORE(2));
+  const m0 = await menuPick('Open in the Inspector'), e2 = await editOpen(), into2 = await intoSheet();
+  await key('Escape');
+  const e3 = await closed(), r4 = await ev(FOCUS);
+  info[`${tag} edit menu`] = { m0, e2, into2, e3, r4 };
+  ok(`${tag}: step 2's Edit sheet, opened by its ⋯ menu's Open in the Inspector, closed by Escape from inside: the focus is on step 2's chip`, m0 && e2 && !!into2 && e3 && r4.name === 'chip2', { m0, e2, into2, e3, r4 });
+  // from the step's ⋯ menu: Repeat…, which puts the focus in the sheet's N field (inside the closing sheet: the step's chip)
+  await press(MORE(2));
+  // (Repeat… is in the menu, or under its Repeat)
+  const direct = await wait(`[...document.querySelectorAll('#popHost [role^="menuitem"]')].some((b) => b.getClientRects().length)`)
+    && await ev(`[...document.querySelectorAll('#popHost [role^="menuitem"]')].some((b) => b.textContent.trim().startsWith('Repeat…') && b.getClientRects().length)`);
+  const m1 = direct || await menuPick('Repeat'), m2 = m1 && await menuPick('Repeat…'), e4 = await editOpen();
+  const inField = await wait(`(() => { const a = document.activeElement; return !!a && a.tagName === 'INPUT' && ${SHEET}.contains(a); })()`);
+  await key('Escape');
+  const e5 = await closed(), r5 = await ev(FOCUS);
+  info[`${tag} edit repeat`] = { m1, m2, e4, inField, e5, r5 };
+  ok(`${tag}: step 2's Edit sheet, opened by its ⋯ menu's Repeat… (the focus in its N field), closed by Escape: the focus is on step 2's chip`, m1 && m2 && e4 && inField && e5 && r5.name === 'chip2', { m1, m2, e4, inField, e5, r5 });
+  // the header's More over the Edit sheet: More's own key, not the step's chip
+  await press(CHIP(2));
+  const e6 = await editOpen(), into3 = await intoSheet();
+  await press('#hdrMoreBtn');
+  const o1 = await opened('more');
+  await key('Escape');
+  const e7 = await closed(), r6 = await ev(FOCUS);
+  info[`${tag} edit then more`] = { e6, into3, o1, e7, r6 };
+  ok(`${tag}: step 2's Edit sheet, the header's More opened over it, Escape: the focus is on the header's More key, not the step's chip`, e6 && !!into3 && o1 && e7 && r6.name === 'hdrMore', { e6, into3, o1, e7, r6 });
+  // the focus moved out of the Edit sheet to a key of the plane, then Escape: it stays where it was put
+  await press(CHIP(2));
+  const e8 = await editOpen(), into4 = await intoSheet();
+  // (the plane's key shown beside the Edit sheet on a phone: its readout, which copies the reading)
+  const plane = (await ev(`(() => { const b = document.getElementById('leftReadout'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); return 1; })()`)) && (await ev(FOCUS)).name;
+  await key('Escape');
+  const e9 = await closed(), r7 = await ev(FOCUS);
+  info[`${tag} edit plane`] = { e8, into4, plane, e9, r7 };
+  ok(`${tag}: step 2's Edit sheet, the focus moved to the plane's key, Escape: the focus stays on that key`, e8 && !!into4 && plane === 'readout' && e9 && r7.name === 'readout' && !r7.inSheet, { e8, into4, plane, e9, r7 });
+  // step 2 removed while its Edit sheet is open: the chip now at its place (step 3's, renumbered 2)
+  await press(CHIP(2));
+  const e10 = await editOpen();
+  await press(MORE(2));
+  const m3 = await menuPick('Remove');
+  const gone = await wait(`!document.querySelector(${JSON.stringify(CHIP(3))}) && !!document.querySelector(${JSON.stringify(CHIP(2))})`);
+  const stillOpen = await editOpen(), into5 = stillOpen ? await intoSheet() : null;
+  await key('Escape');
+  const e11 = await closed(), r8 = await ev(FOCUS);
+  info[`${tag} edit removed`] = { e10, m3, gone, stillOpen, into5, e11, r8 };
+  ok(`${tag}: step 2 removed while its Edit sheet is open, the focus in the sheet, Escape: the focus is on the chip now at its place`, e10 && m3 && gone && stillOpen && !!into5 && e11 && r8.name === 'chip2', { e10, m3, gone, stillOpen, into5, e11, r8 });
 }
 return { pass: fails.length === 0, fails, info };
