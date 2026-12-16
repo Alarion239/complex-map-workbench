@@ -6,6 +6,9 @@
 // - 'ready': the same page with no press: the time from the navigation's start (performance.now) to the first rAF tick at
 //   which __cmwSteps().ready.ready (Play's ready, the gauge with no motion) -> info.readyAt
 // - 'drained': as 'press', but w₁ pressed once ready and the warm-up's queue drained (__cmwSteps().invWarm)
+// - 'switch' (rvC's row on #3682): as 'press' (scope 'in'), then at rest on w₁ the scope switched to Everywhere
+//   (__cmwSteps({ scope: 'all' })) and z pressed at once: info.sw: { t: the switch, long: [[start, ms]] from the switch to
+//   10 s after the glide back has landed, times from the switch }
 // Each 'press'/'drained' run also keeps g.rest (the first tick on w₁ at rest: not moving, ready, the view fixed) and
 // g.hand ([t, n]: each tick at which the hand-over fade's frame count, __cmwSteps().hand.length, changed); the analysis's
 // settled arrival is the latest of g.rest, the fade's last frame and the end of the last task >= 200 ms in the 10 s after
@@ -50,5 +53,13 @@ if (SCENE === 'ready') {
   await ev(`window.__prT = performance.now(), 1`);
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__prT > 10000` });
   info.g = await ev(`(() => { const g = __pr.g; return Object.assign({}, g, { long: __pr.long.slice(), noLong: __pr.noLong || null }); })()`);
+  if (SCENE === 'switch') {
+    await settled({ max: 60000, panes: false, until: `(() => { const s = __cmwSteps(); return s.stage === 1 && !s.moving && s.ready.ready; })()` });
+    await ev(`(window.__swT = performance.now(), __cmwSteps({ scope: 'all' }), __pr.press(0), document.querySelector('#svStrip .sv-plane[data-i="0"]').click(), 1)`);
+    await settled({ max: 120000, panes: false, until: `!!(__pr.g && __pr.g.arrive != null)` });
+    await ev(`window.__prT = performance.now(), 1`);
+    await settled({ max: 20000, panes: false, until: `performance.now() - window.__prT > 10000` });
+    info.sw = await ev(`({ scope: __cmwSteps().scope, stage: __cmwSteps().stage, long: __pr.long.filter((l) => l.start >= __swT).map((l) => [Math.round(l.start - __swT), l.ms]) })`);
+  }
 }
 return { pass: true, fails: [], info };
