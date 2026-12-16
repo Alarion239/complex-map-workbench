@@ -586,9 +586,13 @@ button.pal-ctx:hover { background: var(--hover, var(--well)); }
 .sv-choice[aria-disabled="true"], .sv-add[aria-disabled="true"], .sv-wholemap[aria-disabled="true"], .sv-thumb[aria-disabled="true"] { opacity: .4; }
 .sv-add[aria-disabled="true"], .sv-wholemap[aria-disabled="true"] { cursor: default; }
 label.check[aria-disabled="true"] { opacity: .4; cursor: default; }
-/* (an off check with the keyboard's focus: its words dimmed, the box and its focus ring at full strength) */
+/* (an off check with the keyboard's focus: its ring at full strength, its box and words in their off look, the box's colours
+   at the opacity above) */
 label.check[aria-disabled="true"]:has(> input:focus-visible) { opacity: 1; }
 label.check[aria-disabled="true"]:has(> input:focus-visible) > span { opacity: .4; }
+label.check[aria-disabled="true"] > input[type="checkbox"]:focus-visible { background: color-mix(in srgb, var(--surface) 40%, transparent); border-color: color-mix(in srgb, var(--line-strong) 40%, transparent); }
+label.check[aria-disabled="true"] > input[type="checkbox"]:focus-visible:checked { background: color-mix(in srgb, var(--inverse) 40%, transparent); border-color: color-mix(in srgb, var(--inverse) 40%, transparent); }
+.pane-head > .options label.check.ic-tg[aria-disabled="true"]:has(input:checked:focus-visible) { background: color-mix(in srgb, var(--seg-on) 40%, transparent); border-color: color-mix(in srgb, var(--line-strong) 40%, transparent); }
 .sv-plane.sv-skip { opacity: .4; }
 @media (pointer: coarse) { .sv-wholemap { height: 44px; width: 44px; border-radius: 22px; } .sv-more { width: 32px; height: 32px; } .sv-more::after { inset: -6px; } .sv-fwrap { height: 44px; border-radius: 22px; } .sv-fwrap .sv-fchip { height: 42px; } .sv-add, .sv-whole { height: 44px; border-radius: 22px; } }
 /* play along the thread: the band of the range, its clear button, the loop toggle, a touch's hold */
