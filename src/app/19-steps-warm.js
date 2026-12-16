@@ -465,8 +465,18 @@
   // it has passed. svWarmWhenIdle, svInvWarmNext and the late tiers, svLateWait, wait with it)
   const svIdleWait = (t) => Math.max(t, lastInputT) + SV_WARM_IDLE_MS - performance.now();
   const svLateWait = () => (svFirstReadyAt ? svIdleWait(svFirstReadyAt) : SV_WARM_IDLE_MS);
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (__cmwSteps({ lateHold }): the late tiers held while set, as by any hold below, so a test finds the queue with only
+  // their jobs left however late the jobs ahead of them end; test/steps_late_tiers_cmd.js)
+  let svLateTest = false;
+  // TEST-HOOK
   // (the late tiers' holds, as above; svLateOk waits for none of them to be on)
-  const svLateHeld = () => !!SV.gate || interacting() || svGliding() || svHandFading() || typingHold() > 0;
+  function svLateHeld() {
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (svLateTest) return true;
+    // TEST-HOOK
+    return !!SV.gate || interacting() || svGliding() || svHandFading() || typingHold() > 0;
+  }
   const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !svLateHeld() && svReady(null, true).ready;
   // (a job of the scope not shown starts the programs of its states sts one at a time: true while one of them links or is
   // still to start, which this call starts)
