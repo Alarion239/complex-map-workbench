@@ -13,9 +13,10 @@
   }
   // A still carried frame's refinement: each carried grid (the box's, the pole patches', the far rings') is
   // refined as the rest grid is (landRefine), in its places' program (landCarryTFr, carryRf): its levels from the
-  // carried point's chord error at the fitted scale, read back fenced (a frame or two later, rfPoll), then the refined
-  // cells' vertex records group by group, which landCarry draws (uRef 1) where the base draw leaves their cells
-  // (uRefOn). Only a frame that has stood still CARRY_STILL_MS is refined (carryStill): the same carried state and
+  // carried point's chord error at the fitted scale, read back fenced (a frame or two later, rfPoll; made between
+  // frames at the still wait's end, carryRfLevels), then the refined cells' vertex records group by group, which
+  // landCarry draws (uRef 1) where the base draw leaves their cells (uRefOn). Only a frame that has stood still
+  // CARRY_STILL_MS, and not while the Play gate waits (carryHeld), is refined (carryStill): the same carried state and
   // scale, and nothing moving, so a glide's frames, played or dragged, never run a pass, and a held, parked or arrived
   // one is refined once, its redraws drawing what was built (rkey). A grid's refinement is held while its carried state
   // stands (o.rfStill, the state without the scale): an orbit or a zoom draws it, and once the camera stands still it is
@@ -28,15 +29,46 @@
   const CARRY_STILL_MS = 350;
   let carryStillKey = null, carryStillT = 0;
   const carryRfStats = { passes: 0, trace: null, pending: false };
-  // (true once the frame's carried state, key, has stood CARRY_STILL_MS; else a redraw is asked for: while moving, soon;
-  // still, when the wait is over, so the still frame is not drawn again before it can be refined: the redraw the
-  // motion's frames asked for, sooner, is dropped)
-  function carryStill(key, rf) {
+  // (true once the frame's carried state, key, has stood CARRY_STILL_MS. Else, while moving, a redraw is asked for soon;
+  // while the Play gate waits (carryHeld: the glide or the gate's end draws next), nothing is; still, the wait's end
+  // runs again, the frame's own refinement call (carryRfLevels), so the still frame is not drawn again before it is
+  // refined: the redraw the motion's frames asked for, sooner, is dropped)
+  function carryStill(key, rf, again) {
     const now = performance.now();
     if (key !== carryStillKey) { carryStillKey = key; carryStillT = now; }
+    carryRfAgain = null;
     if (rf.motion) { rfLater(); return false; }
-    if (now - carryStillT < CARRY_STILL_MS) { rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1, true); return false; }
+    if (carryHeld) return false;
+    if (now - carryStillT < CARRY_STILL_MS) {
+      carryRfAgain = { key, again };
+      rfLater(Math.ceil(CARRY_STILL_MS - (now - carryStillT)) + 1, true, carryRfLevels);
+      return false;
+    }
     return true;
+  }
+  // The still wait's end, between frames: the last still frame's refinement call (carryRfAgain: its key and the call)
+  // made again, now past the wait, makes the grids' levels passes with no screen frame, and the frame that reads them and
+  // draws the refined grids is asked for once the GPU has done them (gpuDone). It runs after the next animation frame
+  // (a timeout started in its callback), so a frame the page has asked for by then is drawn first: one of another
+  // carried state (a scrub's next place) waits on its own, and one of this state is refined itself; either replaces
+  // carryRfAgain, and the call then does nothing. None while the Play gate waits; a redraw at once when no pass was made
+  let carryRfAgain = null;
+  function carryRfLevels() {
+    const a = carryRfAgain;
+    if (!a) return;
+    const run = () => {
+      if (carryRfAgain !== a) return;
+      carryRfAgain = null;
+      if (carryHeld || a.key !== carryStillKey) return;
+      const p0 = carryRfStats.passes;
+      a.again();
+      if (carryRfStats.passes === p0) { if (api.onReady) api.onReady({ main: true }); return; }
+      // (the passes' own redraw, rfPoll's 24 ms on, goes: that frame would find their levels still on the GPU under load)
+      clearTimeout(pollTimer);
+      pollTimer = 0;
+      gpuDone().then(() => { if (!carryHeld && api.onReady) api.onReady({ main: true }); });
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(run, 0)); else run();
   }
   // grid o (N points a side; polar: a patch, null the box's) of the carried frame st, in the carried state held (its key
   // without the scale): with run, its refinement made or advanced, at most cap evaluations. o.rfCur: its refinement is
@@ -104,6 +136,7 @@
   // refinement goes, as it would in another carried state's first frame
   function carryRfDrop() {
     carryRfStats.pending = false;
+    carryRfAgain = null;
     for (const o of [landC, ...landPP]) if (o && o.rfStill != null) { rfFree(o); o.rfStill = null; }
   }
   // the GL bytes the carried grids' refinement holds: the levels, the list, the vertex records, the levels pass's
@@ -131,7 +164,7 @@
     // (the carried state held, without the scale, which an orbit or a zoom changes; the still wait's, with it)
     const held = rf && !rf.full && !st.card && !g.off ? JSON.stringify([cur.key, cur.hash, mapKeyOf(c.map), c.s, c.T, c.hT, c.u, c.lim, c.src || null, g.box, c.polar || [], c.far || [], g.N, g.mode, g.H, g.mu, landHComp]) : null;
     const stillKey = held != null ? held + '|' + rf.pxW : null;
-    const run = stillKey != null && carryStill(stillKey, rf);
+    const run = stillKey != null && carryStill(stillKey, rf, () => carryRefineFrame(st, rf, hd, farPatches, pp, g));
     let cap = RF_REST;
     for (const [o, n, polar] of grids) {
       // (a grid's refinement is held while its carried state stands and freed in the first screen frame of another:
