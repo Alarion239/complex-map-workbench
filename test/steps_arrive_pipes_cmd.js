@@ -19,6 +19,9 @@
 //   every key its moving frames, and its frames from the first there to 1.5 s after rest, draw drawn before the press.
 // - Inside regions, w₁ pressed before ready, once the warm-up has drained: each inverse program a frame drew with the colour or
 //   the alpha alone written was drawn with all four too (the warm-up's last jobs, the frames' own states, plain);
+// - the Mountain King (example 15), Inside regions, Play pressed in the first tick that reads ready: no state its frames draw in
+//   the first REST_MS of motion is first drawn after the press (every program and state the press's frames draw is warm by
+//   ready, rvC's rule on #3668, but the one compile in flight);
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -157,6 +160,20 @@ for (const scope of ['in', 'all']) {
   r.calls = await ev(`__pk.calls.slice()`);
   ok(`${scope}: the warm-up's variants go one at a time (each warmVariant call made with no warm fence pending)`, r.calls.length > 0 && r.calls.every((n) => n === 0), r.calls);
   ok(`${scope}: every pipeline state the landing's frames on w₁ draw in was drawn before the glide's first moving frame`, r.fresh.length === 0, r.fresh);
+}
+
+// ---- Play pressed the moment ready reads true: the Mountain King (example 15), Inside regions, on the plane ----
+{
+  await go(`http://localhost:${PORT}/test.html?ns=svpkmk${Date.now()}&lang=en&view=steps&pk=1`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)`);
+  // (the press: the first tick that reads ready and at rest, the click in that tick, so nothing comes between them)
+  await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); document.querySelector('.sv-play').click(); __pk.g.gating = s.gating; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
+  await ev(`window.__pkMk = performance.now(), 1`);
+  await settled({ max: 20000, panes: false, until: `performance.now() - window.__pkMk > ${REST_MS}` });
+  const r = info['play at ready'] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
+  ok('Play pressed at ready (the Mountain King, Inside regions): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press', r.fresh.length === 0, r.fresh);
 }
 
 // ---- the thread at rest on w₁ of three planes, no press: the planes next to it, once the warm-up is done ----
