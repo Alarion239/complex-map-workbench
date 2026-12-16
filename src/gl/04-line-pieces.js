@@ -18,14 +18,15 @@
     }
     return { data, pts, ix };
   }
-  // the template of M pieces in GPU buffers: buf (data), count (its vertices), pts (P points), ix (its index, put in a
-  // buffer by lineEbo)
+  // the template of M pieces in GPU buffers: buf (data), count (its vertices), pts (P points; ptsData, the same as
+  // floats, for tplTexOf), ix (its index, put in a buffer by lineEbo)
   function lineTemplate(M) {
     const key = 'l' + M;
     if (tplCache.has(key)) return tplCache.get(key);
     const { data, pts, ix } = lineTemplateData(M);
     const t = { buf: makeBuf(new Float32Array(data)), count: data.length / 8, P: pts.length / 2, ix, ebo: null };
-    t.pts = makeBuf(new Float32Array(pts));
+    t.ptsData = new Float32Array(pts);
+    t.pts = makeBuf(t.ptsData);
     tplCache.set(key, t);
     return t;
   }

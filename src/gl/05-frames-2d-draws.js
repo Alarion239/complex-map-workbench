@@ -323,10 +323,10 @@
     const d = progs.get(progId(name, cur, map));
     if (!d || d.state !== 'pending' || sideMode) return null;   // a failed compile is reported, never covered up
     for (const h of hist) {
-      const T = getProg(isMesh ? 'tfRegion' : 'tfLine', h, false, map);
+      const T = getProg(tfName(isMesh), h, false, map);
       if (T) return tfEntry(res, isMesh, L, map, 'stand-in', T);
     }
-    const T = modeOf(map) ? getProg(isMesh ? 'tfRegion' : 'tfLine', cur, false, startOf(map)) : null;
+    const T = modeOf(map) ? getProg(tfName(isMesh), cur, false, startOf(map)) : null;
     if (T) return tfEntry(res, isMesh, L, map, 'stand-in', T);
     return !isMesh && cpuOf ? cpuEntry(res, L, map, cpuOf) : null;
   }
@@ -383,7 +383,7 @@
   function cached(res, isMesh, L, map, cacheKey) {
     const e = cacheKey ? tfEntry(res, isMesh, L, map, cacheKey) : tmpEntry(res, isMesh, L, map);
     if (e) return e;
-    const s = progs.get(progId(isMesh ? 'tfRegion' : 'tfLine', cur, map));
+    const s = progs.get(progId(tfName(isMesh), cur, map));
     return s && s.state === 'pending' ? PENDING : null;
   }
   // draw() once inside each of the rects (device px of the pane, bottom-left origin; intersected with a scissor already
@@ -1068,8 +1068,8 @@
       const pend = e === PENDING;
       if (pend) e = null;
       const nameOf = () => (flo ? (ident ? 'lineF' : e ? 'lineFC' : 'lineFM') : sph ? (e ? 'lineSC' : 'lineS') : (ident ? 'line0' : e ? 'lineC' : 'line'));
-      let P = pend ? readyProg(nameOf(), st.map, 'tfLine') : program(nameOf(), st.map);
-      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? 'tfLine' : nameOf(), st.cpu))) P = program(nameOf(), st.map);
+      let P = pend ? readyProg(nameOf(), st.map, tfName(false)) : program(nameOf(), st.map);
+      if (!P && !ident && !e && (e = stand(res, false, M, st.map, pend ? tfName(false) : nameOf(), st.cpu))) P = program(nameOf(), st.map);
       if (!P) return;
       use(P, st.map);
       if (e) bindCache(P, e);

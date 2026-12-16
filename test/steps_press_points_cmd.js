@@ -1,10 +1,10 @@
 // A Play pressed once the warm-up's outline is made draws its glide's first frame with no map-cache point pass it has
 // not drawn before (#3779). A glide's frame draws each shape's outline through the lines' map cache with no cache key
-// (GLR.drawLines, tmpEntry's point pass: the template points as POINTS into an RG32F texture), a pipeline state of its
-// own; a renderer that makes a draw's machine code at its first use in a state (llvmpipe) holds the first frame that
-// draws it. The warm-up's speck draws its outline in it once svWarmCarry's draw has run and the gauge reads ready
-// (19-steps-warm.js's svWarmLines: its build just before ready held ready back); Play's gauge does not wait for it, so
-// a press in the first moment after ready may still build it (#3932).
+// (GLR.drawLines, tmpEntry's point pass: the template points into an RG32F texture, as POINTS or, in tfRegion's line
+// mode, a full-pane triangle), a pipeline state of its own; a renderer that makes a draw's machine code at its first use
+// in a state (llvmpipe) holds the first frame that draws it. The warm-up's speck draws its outline in it once
+// svWarmCarry's draw has run and the gauge reads ready (19-steps-warm.js's svWarmLines: its build just before ready held
+// ready back); Play's gauge does not wait for it, so a press in the first moment after ready may still build it (#3932).
 // A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
 // framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
 // format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
@@ -33,8 +33,8 @@
 // - the lines' point pass (each map-cache point pass first drawn in a GLR.drawLines call) is first drawn outside any
 //   animation frame, by a warm-up: svWarmLines, or the outlines over svInvWarmNext's or svRestWarmDraw's warm frame,
 //   which race it (info.who names it: svWarmLines when the draw falls in one of its steps that drew, with the callers);
-// - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
-//   the press, by either form (which one judged, info.main);
+// - no map-cache point pass (a POINTS or full-pane TRIANGLES draw into a float target: RG32F or RGBA32F) is first drawn
+//   in the REST_MS after the press, by either form (which one judged, info.main);
 // - must-fail: with the outlines left out of every warm-up (__cmwSteps({ warmLines: false, warmOutlines: false }), the
 //   latter a test slot's), an animation frame first draws the lines' point pass (which, in info; the glide's point
 //   passes after the press, too);
@@ -107,11 +107,19 @@ const RECORDER = `(() => {
     fbs.set(fb, col);
     return col;
   };
+  // (tfRegion's line mode, the lines' map cache: its uP uniform reads below 0; the key ends ' L1' then)
+  const upLoc = new WeakMap();
+  const lineMode = (gl) => {
+    const p = gl.getParameter(gl.CURRENT_PROGRAM);
+    if (!upLoc.has(p)) upLoc.set(p, gl.getUniformLocation(p, 'uP'));
+    const l = upLoc.get(p);
+    return l && gl.getUniform(p, l) < 0 ? ' L1' : '';
+  };
   const keyOf = (gl, mode, inst) => {
     const b = gl.isEnabled(gl.BLEND);
     return [label(gl, gl.getParameter(gl.CURRENT_PROGRAM)), fbOf(gl), Array.from(gl.getParameter(gl.COLOR_WRITEMASK)).map(Number).join(''),
       b ? [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA, gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((q) => gl.getParameter(q)).join('/') : 'noblend',
-      'm' + mode, inst ? 'inst' : 'flat'].join(' ');
+      'm' + mode, inst ? 'inst' : 'flat'].join(' ') + lineMode(gl);
   };
   // (the named functions of the caller's stack under GLR.drawLines, a few, to name the code that drew)
   const by = () => { const l = Error.stackTraceLimit; Error.stackTraceLimit = 40; const st = String(new Error().stack); Error.stackTraceLimit = l;
@@ -165,9 +173,10 @@ const openMk = async (pp, o) => {
 // of its glide -> the record, with readyAt, the first frame at ready, and linesAt, the outline made)
 // (keyed: every draw keyed, pp=1; else pp=2, the cost's page)
 // (svWarmLines' steps, __cmwSvWarm().log; the programs linked from the first ready frame to the outline made (#3932's
-// cost, for #3942's carried variants); and the lines' point pass: each map-cache point pass (a POINTS draw into a
-// float target) first drawn in a GLR.drawLines call, [key, whether an animation frame drew it, when, by whom])
-const LINES_WHO = `({ steps: __cmwSvWarm().log, links: __pp.links.filter(([at]) => __pp.readyAt != null && at >= __pp.readyAt && at <= (__cmwSvWarm().linesAt || Infinity)), linesFirst: [...__pp.lk].filter(([k]) => / 32\\.\\d+\\.5126 /.test(k) && / m0 /.test(k)).map(([k, v]) => [k, ...v]) })`;
+// cost, for #3942's carried variants); and the lines' point pass: each map-cache point pass (a POINTS draw, or tfRegion's
+// line-mode full-pane triangle, into a float target) first drawn in a GLR.drawLines call, [key, whether an animation
+// frame drew it, when, by whom])
+const LINES_WHO = `({ steps: __cmwSvWarm().log, links: __pp.links.filter(([at]) => __pp.readyAt != null && at >= __pp.readyAt && at <= (__cmwSvWarm().linesAt || Infinity)), linesFirst: [...__pp.lk].filter(([k]) => / 32\\.\\d+\\.5126 /.test(k) && (/ m0 /.test(k) || / m4 flat L1$/.test(k))).map(([k, v]) => [k, ...v]) })`;
 const pressAtReady = async (o, keyed = true, early = false) => {
   await openMk(keyed ? 1 : 2, o);
   // (__pp.tr: each change of ready-at-rest (R) and the outline made (L), [ms, R, L], for a page that never presses)
@@ -186,7 +195,7 @@ const pressAtReady = async (o, keyed = true, early = false) => {
     const L = __cmwSvWarm();
     return { pressed: ${JSON.stringify(w.ok)}, ready: R.ready, scope: __cmwSteps().scope, press: Math.round(t0), frame0: moved ? Math.round(moved[0] - t0) : null,
       readyToLines: L.linesAt && R.readyAt != null ? Math.round(L.linesAt - R.readyAt) : null, pressAfterReady: Math.round(t0 - R.readyAt), form: R.form,
-      points: [...R.all].filter(([k, t]) => t >= t0 && t < t0 + ${REST_MS} && / 32\\.\\d+\\.5126 /.test(k) && / m0 /.test(k)).map(([k, t]) => [k, Math.round(t - t0)]),
+      points: [...R.all].filter(([k, t]) => t >= t0 && t < t0 + ${REST_MS} && / 32\\.\\d+\\.5126 /.test(k) && (/ m0 /.test(k) || / m4 flat L1$/.test(k))).map(([k, t]) => [k, Math.round(t - t0)]),
       fresh: [...R.all].filter(([, t]) => t >= t0 && t < t0 + ${REST_MS}).map(([k, t]) => [k, Math.round(t - t0)]),
       warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0), ...(${LINES_WHO}) }; })()`);
 };
