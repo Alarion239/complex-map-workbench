@@ -25,7 +25,15 @@
 //   a job of the warm-up's tier 1 or 2 is pending in that tick (ready counts them until their draws have run, so the press's
 //   frame waits for none of them); a fence's job is the one the queue (__cmwSteps().invJobs) lost or changed as it was made; and
 //   before ready, with the warm-up's queue built, one read of Play's gauge (__cmwSteps().ready: svReady with svInvCount, svInvTier
-//   and first) takes GAUGE_READ_MS or less, the median of GAUGE_READS reads;
+//   and first) takes GAUGE_READ_MS or less, the median of GAUGE_READS reads; Inside regions, where links run in the background,
+//   GLR.warmProgState of the colour plot's program reads 'pending' while it links, then 'ready';
+// - the Mountain King, Inside regions, the plots' job (under) reading its colour plot's program as still linking (the page's
+//   GLR.warmProgState 'pending', GLR.warmProg null): it stays queued with no variants kept and first counts it; once that
+//   program reads as linked, the job warms it at the colour alone, blended, and leaves the queue; reading it as never asked for
+//   ('none'), the job leaves the queue and ready reads true without it; while it waits, the jobs after it go on;
+// - the Mountain King, Inside regions, on a fixed glide clock (its frames between two planes many, so the plots' layer is kept
+//   and drawn back, GLR.layerDraw's invUp), Play pressed at ready: no state first drawn after the press within REST_MS of the
+//   glide's time, and each state svPlotsUnderFaded draws there one the plots' job warmed;
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -43,6 +51,10 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 // (the gauge's reads timed per Mountain King page, and the bound on their median, ms)
 const GAUGE_READS = 50, GAUGE_READ_MS = 1;
+// (how long the plots' job is watched with its program still linking, ms)
+const PLOT_HELD_MS = 2000;
+// (the fixed glide clock's ms a frame, for the glide that draws its plots' layer back)
+const CLOCK_MS = 40;
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
@@ -85,6 +97,9 @@ const RECORDER = `(() => {
     P[k] = function () {
       const key = keyOf(this, /Instanced/.test(k));
       if (key && !R.keys.has(key)) R.keys.set(key, { t: performance.now(), raf: R.inRaf > 0 });
+      if (key && R.inUnder) R.underKeys.add(key);
+      // (while R.watchPlots, an animation frame's draws made within svPlotsUnderFaded, each key's first time; layerDraw's among them)
+      if (key && R.watchPlots && R.inRaf > 0) { const st = String(new Error().stack); if (st.includes('svPlotsUnderFaded')) { if (!R.plotKeys.has(key)) R.plotKeys.set(key, performance.now()); if (st.includes('layerDraw')) R.layerKeys.add(key); } }
       return f.apply(this, arguments);
     };
   }
@@ -109,7 +124,7 @@ const RECORDER = `(() => {
   // the keys the animation frames first drew in [a, b), and whether each was drawn before t0
   // GLR.warmVariant's calls, each with the warm fences pending as it was made (GLR.warmStats), and GLR.blit's copies to a
   // pane, each with its time; wrapped once GLR is up (R.hook())
-  R.calls = []; R.blits = []; R.fences = new Set(); R.prev = [];
+  R.calls = []; R.blits = []; R.fences = new Set(); R.prev = []; R.lastJob = null; R.inUnder = false; R.underKeys = new Set(); R.watchPlots = false; R.plotKeys = new Map(); R.layerKeys = new Set();
   // the warm-up's queue as each frame and each fence left it ([job, its JSON]), and the tier of the job a fence is made for, from the
   // queue alone (the tier table of svInvTier's comment, at rest with no press waiting): the job gone from the queue since, else the
   // job changed since (its frame drawn, its variants shifted); 'out' when none moved, a fence made outside the queue
@@ -126,6 +141,7 @@ const RECORDER = `(() => {
     try { now = new Set(__cmwSteps().invJobs); } catch (e) { return 'out'; }
     const gone = R.prev.find(([j]) => !now.has(j)), changed = R.prev.find(([j, js]) => now.has(j) && JSON.stringify(j) !== js);
     const hit = gone || changed;
+    R.lastJob = hit ? hit[0] : null;
     const tier = hit ? R.tierOf(hit[0]) : 'out';
     R.snap();
     return tier;
@@ -137,7 +153,8 @@ const RECORDER = `(() => {
     if (gd) GLR.gpuDone = function () { const t = R.tag(), p = gd.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
     const snapLoop = () => { R.snap(); requestAnimationFrame(snapLoop); };
     requestAnimationFrame(snapLoop);
-    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); const t = R.tag(), p = wv.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
+    // (the keys the plots' job, under, warms: its warmVariant calls' draws)
+    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); const t = R.tag(); R.inUnder = !!(R.lastJob && R.lastJob.under); let p; try { p = wv.apply(this, arguments); } finally { R.inUnder = false; } const e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
     GLR.blit = function () { R.blits.push(performance.now()); return bl.apply(this, arguments); };
     return (R.hooked = true);
   };
@@ -195,6 +212,14 @@ for (const scope of ['in', 'all']) {
 for (const mk of ['in', 'all']) {
   await go(`http://localhost:${PORT}/test.html?ns=svpkmk${Date.now()}&lang=en&view=steps&pk=1`);
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  // (Inside regions: GLR.warmProgState of the colour plot's program the page draws last, every 5 ms from the example's load, each change
+  // kept: it reads 'pending' while that program links and 'ready' once it has)
+  // (whether links run in the background here, KHR_parallel_shader_compile: GLR.parallelCompile)
+  if (mk === 'in') info.parallel = await ev('!!GLR.parallelCompile');
+  if (mk === 'in') await ev(`(() => { const W = window.__wps = { st: null, seq: [] }, dp = GLR.drawColorPlot;
+    GLR.drawColorPlot = function (st) { if (st && st.map) W.st = Object.assign({}, st, { standIn: null }); return dp.apply(this, arguments); };
+    const iv = setInterval(() => { if (!W.st) return; const s = GLR.warmProgState({ plot: W.st }), L = W.seq[W.seq.length - 1]; if (!L || L[1] !== s) W.seq.push([Math.round(performance.now()), s]); if (performance.now() > 180000) clearInterval(iv); }, 5);
+    return 1; })()`);
   await ev(`(__cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
   // (one read of Play's gauge, svReady with svInvCount, svInvTier and first, with the warm-up's queue as it stands before ready:
   // GAUGE_READS reads back to back, each timed, from one __cmwSteps() result so that only its ready is read)
@@ -210,9 +235,76 @@ for (const mk of ['in', 'all']) {
   const r = info['play at ready ' + mk] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fences: g.fencesAt, fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
   // (Everywhere's keys, info's fresh, are #3630's: its glide's half-resolution upsample among them)
   if (mk === 'in') ok('Play pressed at ready (the Mountain King, Inside regions): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press', r.fresh.length === 0, r.fresh);
+  if (mk === 'in') {
+    // (where links run in the background (GLR.parallelCompile); where they are synchronous, a link completes inside the call that
+    // asks for it and no sample can fall within it: the predicate's own rows are test/t_warm_prog_state.js's)
+    const seq = info['warmProgState colour plot'] = await ev('window.__wps.seq');
+    const p = seq.findIndex((x) => x[1] === 'pending');
+    if (info.parallel) ok(`GLR.warmProgState (the Mountain King's colour plot): 'pending' while its program links, then 'ready' (sampled every 5 ms from the example's load)`, p >= 0 && seq.slice(p + 1).some((x) => x[1] === 'ready') && seq[seq.length - 1][1] === 'ready', seq);
+    else info['warmProgState colour plot'] = { seq, note: 'links synchronous here (no KHR_parallel_shader_compile): pending not observable from the page' };
+  }
   // (ready counts the warm-up's jobs of tier 1 and 2 until their draws have run on the GPU, svInvCount's first: no fence of theirs is
   // pending in the first frame that reads ready; info keeps every fence then pending, [its job's tier or 'out', ms pending])
   ok(`Play pressed at ready (the Mountain King, ${mk}): no fence of the warm-up's tier 1 or 2 is pending in the first frame that reads ready`, Array.isArray(r.fences) && !r.fences.some((f) => f[0] === 1 || f[0] === 2), r.fences);
+}
+
+// ---- the Mountain King, Inside regions: the plots' job (under) while the colour plot's program still links, then once it has
+// linked; and with that program not asked for. The page's GLR.warmProgState and GLR.warmProg, which the job reads its programs
+// through, answer for a colour plot's program as a link in flight does ('pending', null) while PLOT.on, or as one never asked for
+// ('none', null) with PLOT.none. (A link held for real, GLR.holdLinks, holds the gauge's programs part too, and with it the
+// whole warm-up: nothing to tell apart.) ----
+for (const none of [false, true]) {
+  await go(`http://localhost:${PORT}/test.html?ns=svpkplot${Date.now()}&lang=en&view=steps&pk=1`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  await ev(`(() => { const S = window.__plot = { on: true, none: ${none}, asked: 0 }, wp = GLR.warmProg, ws = GLR.warmProgState;
+    GLR.warmProg = function (w) { if (S.on && w && w.plot) { S.asked++; return null; } return wp.apply(this, arguments); };
+    if (ws) GLR.warmProgState = function (w) { if (S.on && w && w.plot) { S.asked++; return S.none ? 'none' : 'pending'; } return ws.apply(this, arguments); };
+    return 1; })()`);
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, half: false }), 1)`);
+  const tag = none ? 'not asked for' : 'still linking';
+  if (none) {
+    // (not asked for: the job warms nothing of it and leaves the queue, and ready reads true without it)
+    const r = info['plot none'] = await settled({ max: READY_MS * 2, panes: false, until: `__cmwSteps().ready.ready && !__cmwSteps().invJobs.some((j) => j.under)` });
+    ok(`the plots' job, its colour plot's program ${tag}: the job leaves the queue and ready reads true without it`, r.ok && (await ev('window.__plot.asked')) > 0, Object.assign({ asked: await ev('window.__plot.asked') }, r));
+    continue;
+  }
+  // (still linking: once the jobs ahead of it are done (the glides of the scope shown, the regions' mask's) and the job has read
+  // its programs, it stays queued with nothing kept (no variants cached), and first counts it, so ready waits)
+  const ahead = await settled({ max: READY_MS * 2, panes: false, until: `window.__plot.asked > 0 && (() => { const s = __cmwSteps(), P = s.planes, i = Math.round(s.x); return !s.invJobs.some((j) => j.mask || (j.u != null && !j.scope && !j.layer && j.b === P[i + 1])); })()` });
+  await ev('window.__plotT = performance.now(), 1');
+  await settled({ max: 5000, panes: false, until: `performance.now() - window.__plotT > ${PLOT_HELD_MS}` });
+  const held = info['plot held'] = await ev(`(() => { const s = __cmwSteps(), u = s.invJobs.find((j) => j.under), inv = s.ready.parts.inverse || {};
+    return { ahead: ${JSON.stringify(ahead.ok)}, asked: window.__plot.asked, under: !!u, vars: u ? (u.vars == null ? null : u.vars.length) : 'gone', first: inv.first || 0, ready: s.ready.ready }; })()`);
+  ok(`the plots' job, its colour plot's program ${tag}: it stays queued with no variants kept, and first counts it (ready waits)`, held.ahead && held.under && held.vars === null && held.first === 1 && !held.ready, held);
+  // (and the queue goes on meanwhile: the glides of the scope shown past the next plane, tier 3, are asked for or done)
+  const past = info['plot held, tier 3'] = await settled({ max: READY_MS, panes: false, until: `(() => { const s = __cmwSteps(), P = s.planes, i = Math.round(s.x); return !s.invJobs.some((j) => j.u != null && !j.scope && !j.layer && j.b !== P[i + 1] && !j.asked); })()` });
+  ok(`the plots' job, its colour plot's program ${tag}: the jobs after it go on (the glides past the next plane asked for)`, past.ok, Object.assign({ jobs: await ev('__cmwSteps().invJobs.map((j) => JSON.stringify(j).slice(0, 60))') }, past));
+  // (linked: the job collects its programs again and warms them, the colour-only blended state by the warm-up, not a frame,
+  // and leaves the queue)
+  await ev('(window.__plotOff = performance.now(), window.__plot.on = false, 1)');
+  const left = await settled({ max: READY_MS, panes: false, until: `!__cmwSteps().invJobs.some((j) => j.under)` });
+  const warmed = info['plot linked'] = await ev(`[...__pk.keys].filter(([k, v]) => !v.raf && v.t >= window.__plotOff && / 1110 1\\/771\\/1\\/771\\//.test(k)).map(([k]) => k)`);
+  ok(`the plots' job, once its colour plot's program has linked: it warms that program at the colour alone, blended, and leaves the queue`, left.ok && warmed.length > 0, { left, warmed });
+}
+
+// ---- the Mountain King, Inside regions, a glide that draws its plots' layer back: on a fixed glide clock (CLOCK_MS a frame, so
+// the glide's frames between two planes are many, and from the second on svPlotsUnderFaded draws the plots it kept,
+// GLR.layerDraw's invUp under the regions' mask), Play pressed at ready ----
+{
+  await go(`http://localhost:${PORT}/test.html?ns=svpklayer${Date.now()}&lang=en&view=steps&pk=1`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.GLR && !!window.__pk && __pk.hook()` });
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, clock: ${CLOCK_MS} }), 1)`);
+  await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { __pk.press(-1); __pk.g.pressAt = performance.now(); __pk.watchPlots = true; document.querySelector('.sv-play').click(); return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
+  // (to REST_MS of the glide's own time, its fixed clock's, or Play's end)
+  await settled({ max: 180000, panes: false, until: `(() => { const s = __cmwSteps(); return !s.play || (s.playRec && s.playRec.el >= ${REST_MS}); })()` });
+  const r = info['layer'] = await ev(`(() => { __pk.watchPlots = false; const p = __pk.g.pressAt, now = performance.now();
+    return { press: Math.round(p), fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= p && v.t <= now).map(([k, v]) => [k, Math.round(v.t - p)]),
+      plots: [...__pk.plotKeys.keys()], layer: [...__pk.layerKeys], under: [...__pk.underKeys] }; })()`);
+  ok(`a glide that draws its plots' layer back (the Mountain King, Inside regions, a fixed glide clock): control, the layer is drawn back within ${REST_MS} ms of the glide`, r.layer.length > 0, r);
+  ok(`a glide that draws its plots' layer back, Play pressed at ready: no pipeline state its frames draw in the first ${REST_MS} ms of the glide is first drawn after the press`, r.fresh.length === 0, r.fresh);
+  const miss = r.plots.filter((k) => !r.under.includes(k));
+  ok(`a glide that draws its plots' layer back: every state svPlotsUnderFaded draws in it is one the plots' job (under) warmed before ready`, r.plots.length > 0 && miss.length === 0, { miss, plots: r.plots, under: r.under });
 }
 
 // ---- the thread at rest on w₁ of three planes, no press: the planes next to it, once the warm-up is done ----

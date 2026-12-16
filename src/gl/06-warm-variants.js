@@ -59,6 +59,17 @@
     else if (what.name) return getProg(what.name, cur, true) || null;
     return r && r.state === 'ready' ? r.P : null;
   }
+  // the link of warmProg's program for what: 'ready'; 'pending', asked for and still linking (warmProg's null meaning
+  // "not yet"); 'none', not asked for or failed (nothing will come of waiting)
+  function warmProgState(what) {
+    if (!ok || lost || !what) return 'none';
+    if (warmProg(what)) return 'ready';
+    let e = null;
+    if (what.inv) { const { B, globe, extra } = invArgs(what.inv, null); e = invProgram(B, globe, false, extra, what.inv.inv, !!what.inv.offView); }
+    else if (what.mask) e = invProgram(invB(what.mask), false, false, undefined, null, false);
+    else e = progs.get(progId(what.plot ? colorPlotOf(what.plot).pname : what.name, cur, what.plot ? what.plot.map : undefined));
+    return e && e.state === 'pending' ? 'pending' : 'none';
+  }
   // a fence after the commands issued so far, polled between tasks (gpuDone's), never waited on: -> a promise of whether
   // the GPU ran them. A lost context settles it at once (the poll reads isContextLost); a fence still unsignalled after
   // warmFenceCap ms settles false with a warning, so a hung driver leaves neither the warm queue nor the frames deferred
