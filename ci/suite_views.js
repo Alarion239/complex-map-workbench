@@ -409,6 +409,7 @@ const VIEWS = {
   'phone_hint_globe_cmd.js': steps(),
   'phone_chip_words_cmd.js': steps(),
   'steps_seg_focus_cmd.js': steps(),
+  'steps_foot_focus_cmd.js': steps(),
   'steps_shapekeys_cmd.js': steps(),
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
