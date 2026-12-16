@@ -248,6 +248,23 @@ check('a segment bent at one end is walked and split to within BEND_PX; one bent
     && parabola.bend.added === 0 && parabola.bend.cost === FIRST_PASS,
   [stray(unit(), powerMap(8)), lopsided.bend, stray(lopsided, powerMap(8)), parabola.bend]);
 
+// (a curve given by its points, a freehand curve (c.pts), is their polyline: refined by the splits where F's loops
+// stretch it, at a vertex of this octagon of radius 0.7, every point added lies on one of its sides)
+const octagon = Array.from({ length: 9 }, (_, k) => [0.7 * Math.cos(k * Math.PI / 4), 0.7 * Math.sin(k * Math.PI / 4)]);
+const freehand = Region.curvesOf({ id: 'p', visible: true, kind: 'curve', pts: octagon }, win, { reach: 'sphere' });
+const onSides = Region.Lines.refine(freehand, F, [],
+  { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16) });
+const offSides = onSides.flatMap((p) => Array.from({ length: p.length / 2 }, (_, i) => {
+  const x = p[2 * i], y = p[2 * i + 1];
+  return Math.min(...octagon.slice(1).map(([bx, by], k) => {
+    const [ax, ay] = octagon[k], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  }));
+}));
+check('a freehand curve (c.pts) is split along its sides: every point the splits add lies on its polyline',
+  onSides.bend.added > 0 && Math.max(...offSides) <= 1e-12, [onSides.bend, Math.max(...offSides)]);
+
 // (the GPU's jump test, LINE_VS, and the splits' copy of it are one rule)
 const vs = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
 const jm = vs.match(/len2\(qm - 0\.5 \* q0 - 0\.5 \* q1\) <= ([\d.]+) \* len \+ ([\d.]+) \* uDpr/);
