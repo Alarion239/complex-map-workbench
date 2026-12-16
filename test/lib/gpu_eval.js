@@ -51,4 +51,43 @@ const GPU_EVAL = `(() => {
   };
   return 1;
 })()`;
-module.exports = { GPU_EVAL };
+
+// The near-point reading of Γ's and ζ's suites (glsl_gamma_poles_cmd.js, glsl_zeta_zeros_cmd.js), run in the command file
+// (ev: its page call; GPU_EVAL already loaded by it). At z = −n + δ e^(ia), n in o.centres, δ in o.dists, a in o.angles,
+// float32 points: the GPU's rows o.rows of the chain [[o.step, {}]] against o.refs (CX function names, double values at
+// the same point); per function (o.names) and distance, the largest relative error |w/ref − 1| over the points, against
+// o.tol[name]. Returns { err } (the page's error, if any) or { rows: [{ name, pass, worst }] }, a row's name as the suites
+// state it ('<fn> at distance d from the <o.kind> …: relative error under tol'), worst { rel, z, w, ref }.
+async function nearPoints(o) {
+  const pts = [];
+  for (const d of o.dists) {
+    for (const n of o.centres) {
+      for (const a of o.angles) pts.push([Math.fround(-n + d * Math.cos(a)), Math.fround(d * Math.sin(a)), d]);
+    }
+  }
+  const got = JSON.parse(await o.ev(`(() => {
+  const pts = ${JSON.stringify(pts)};
+  try {
+    const gpu = __gpuEval([['${o.step}', {}]], pts.map((p) => [p[0], p[1]]), { rows: ${JSON.stringify(o.rows)} });
+    const ref = pts.map(([x, y]) => [${o.refs.map((f) => `${f}(CX.C(x, y))`).join(', ')}].map((c) => [c.re, c.im]));
+    return JSON.stringify({ gpu, ref });
+  } catch (e) { return JSON.stringify({ err: String(e && e.message).slice(0, 400) }); }
+})()`));
+  if (!got || got.err) return { err: got && got.err };
+  const rows = [];
+  o.names.forEach((fn, r) => {
+    for (const d of o.dists) {
+      let worst = { rel: -1 };
+      pts.forEach(([x, y, pd], i) => {
+        if (pd !== d) return;
+        const [wx, wy, fin] = got.gpu[r][i], [rx, ry] = got.ref[i][r];
+        const rel = fin ? Math.hypot(wx - rx, wy - ry) / Math.hypot(rx, ry) : Infinity;
+        if (!(rel <= worst.rel)) worst = { rel, z: [x, y], w: [wx, wy], ref: [rx, ry] };
+      });
+      const name = `${fn} at distance ${d} from the ${o.kind} ${o.centres.map((n) => -n).join(', ')}: relative error under ${o.tol[fn]}`;
+      rows.push({ name, key: `${fn} ${d}`, pass: worst.rel < o.tol[fn], worst });
+    }
+  });
+  return { rows };
+}
+module.exports = { GPU_EVAL, nearPoints };

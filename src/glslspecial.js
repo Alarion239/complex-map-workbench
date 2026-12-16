@@ -18,14 +18,17 @@ const GLSLSpecial = (() => {
   // ---- [issue #4] Γ, ψ, ζ and ζ′ in float32, after CX.lgamma, CX.digamma, CX.zeta, CX.zetaDeriv: put in front of a
   // chain's (or a region formula's) source only when it calls them, so no other program compiles them (specialLib)
   // sin(πz) and sin(πs/2) with the real part reduced first (float32 keeps the phase). cx_pimod: π(z − n), n the integer
-  // nearest Re z (z − n is exact near n, so a small offset from a pole of Γ keeps its bits); for sine, times (−1)^n, so
-  // that its sine is sin(πz) (without, its tangent is tan(πz))
+  // nearest Re z (z − n is exact near n, so a small offset from a pole of Γ or a zero of ζ keeps its bits); for sine, times
+  // (−1)^n, so that its sine is sin(πz) (without, its tangent is tan(πz)). cx_halfpimod: cx_pimod(s/2), (−1)^n in sg
   const GAMMA_LIB = glsl`
 vec2 cx_pimod(vec2 z, bool sine) {
   float n = floor(z.x + 0.5);
   return CX_PI * vec2(z.x - n, z.y) * (sine && fract(0.5 * n) != 0.0 ? -1.0 : 1.0);
 }
-vec2 cx_halfpimod(vec2 s) { return vec2(CX_HALF_PI * (s.x - 4.0 * floor(0.25 * s.x)), CX_HALF_PI * s.y); }
+vec2 cx_halfpimod(vec2 s, out float sg) {
+  sg = fract(0.5 * floor(0.5 * s.x + 0.5)) != 0.0 ? -1.0 : 1.0;
+  return cx_pimod(0.5 * s, false);
+}
 // log sin w, some branch, without overflow for large |Im w|
 vec2 cx_logsin(vec2 w) {
   if (abs(w.y) <= 10.0) return clog(csin(w), CX_PI, 0.0);
@@ -146,13 +149,14 @@ vec2 cx_zetaEMd(vec2 s) {
 vec2 cx_zeta(vec2 s) {
   if (!cfin(s) || abs(s.y) > CX_ZETA_TMAX) return vec2(cx_nan());
   bool fe = s.x < 0.0;
+  float sg;
   if (fe && s.y == 0.0 && s.x == 2.0 * floor(0.5 * s.x)) return vec2(0.0);
   vec2 one = vec2(1.0, 0.0) - s;
   vec2 Z = cx_zetaEM(fe ? one : s);
   if (!fe) return Z;
-  vec2 L = s * 0.6931471805599453 + (s - vec2(1.0, 0.0)) * 1.1447298858494002 + cx_logsin(cx_halfpimod(s)) + cx_lgamma1(one);
+  vec2 L = s * 0.6931471805599453 + (s - vec2(1.0, 0.0)) * 1.1447298858494002 + cx_logsin(cx_halfpimod(s, sg)) + cx_lgamma1(one);
   if (L.x > 88.7) return vec2(cx_inf());
-  return cmul(cexp(L), Z);
+  return sg * cmul(cexp(L), Z);
 }
 // ζ′(s): for Re s < 0, from ζ = χ ζ(1 − s): χ (L′ ζ(1 − s) − ζ′(1 − s)), near the real axis without the log form
 vec2 cx_zetad(vec2 s) {
@@ -162,16 +166,17 @@ vec2 cx_zetad(vec2 s) {
   if (s.x >= 0.0) return z1d;
   vec2 z1 = cx_zetaEM(one), lg1 = cx_lgamma1(one);
   vec2 base = vec2(0.6931471805599453 + 1.1447298858494002, 0.0) - cx_digamma(one);
-  vec2 hs = cx_halfpimod(s);
+  float sg;
+  vec2 hs = cx_halfpimod(s, sg);
   if (abs(s.y) < 1.0) {
     vec2 A = cexp(s * 0.6931471805599453 + (s - vec2(1.0, 0.0)) * 1.1447298858494002 + lg1);
     vec2 sn = csin(hs), cs = ccos(hs);
-    return cmul(A, cmul(cmul(sn, base), z1) + CX_HALF_PI * cmul(cs, z1) - cmul(sn, z1d));
+    return sg * cmul(A, cmul(cmul(sn, base), z1) + CX_HALF_PI * cmul(cs, z1) - cmul(sn, z1d));
   }
   vec2 L = s * 0.6931471805599453 + (s - vec2(1.0, 0.0)) * 1.1447298858494002 + cx_logsin(hs) + lg1;
   if (L.x > 88.7) return vec2(cx_inf());
   vec2 Ld = base + CX_HALF_PI * cinv(ctan(hs));
-  return cmul(cexp(L), cmul(Ld, z1) - z1d);
+  return sg * cmul(cexp(L), cmul(Ld, z1) - z1d);
 }
 `;
   // [issue #5] the series' helpers: w^e for an integer e held as a float (binary powers, at most 31 squarings; |e| past

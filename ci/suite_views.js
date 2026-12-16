@@ -409,6 +409,7 @@ const VIEWS = {
   'glsl_zoom_closed_cmd.js': steps({ pin: true }),
   'glsl_exp_small_cmd.js': steps({ pin: true }),
   'glsl_gamma_poles_cmd.js': steps({ pin: true }),
+  'glsl_zeta_zeros_cmd.js': steps({ pin: true }),
   'series_limit_cmd.js': steps({ pin: true }),
   'steps_zeta_member0_cmd.js': steps(),
   'newt_ab_cmd.js': steps({ pin: true }),

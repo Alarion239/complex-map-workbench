@@ -16,35 +16,14 @@ const POLES = [0, 1, 2, 7];                                        // the poles 
 const DISTS = [1e-3, 1e-4, 1e-6];
 const ANGLES = [0, Math.PI, 0.25, Math.PI - 0.25, -0.25, Math.PI + 0.25];
 // relative, at every distance: 2 L, rounded up (a deterministic reading, SD 0), L the largest reading over the distances,
-// the same in 6 runs on llvmpipe (Vulkan 1.4.318), 25 Dec 2026, #4067. Γ at 1e-3 / 1e-4 / 1e-6: 1.46e-6 / 1.34e-6 /
-// 2.28e-6; ψ: 8.5e-8 / 1.86e-7 / 1.05e-7. (The guard's reduction reads 6.1e-5 / 8.1e-4 / 0.17 for each.)
-const REL_TOL = { 'Γ': 5e-6, 'ψ': 4e-7 };
+// the same in 6 runs on llvmpipe (Vulkan 1.4.318), 27 Dec 2026, #4148. Γ at 1e-3 / 1e-4 / 1e-6: 1.02e-6 / 1.13e-6 /
+// 1.03e-6; ψ: 8.5e-8 / 1.86e-7 / 1.05e-7. (The guard's reduction reads 6.1e-5 / 8.1e-4 / 0.17 for each.)
+const REL_TOL = { 'Γ': 2.5e-6, 'ψ': 4e-7 };
 const GE = (() => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'gpu_eval.js'), 'utf8')); return module.exports; })();
-const pts = [];
-for (const d of DISTS) for (const n of POLES) for (const a of ANGLES) pts.push([Math.fround(-n + d * Math.cos(a)), Math.fround(d * Math.sin(a)), d]);
 await nav(`http://localhost:${PORT}/glsl-inverse-test.html`);
 await ev(GE.GPU_EVAL);
-const got = JSON.parse(await ev(`(() => {
-  const pts = ${JSON.stringify(pts)};
-  try {
-    const gpu = __gpuEval([['gamma', {}]], pts.map((p) => [p[0], p[1]]), { rows: ['cx_gamma(z)', 'cx_digamma(z)'] });
-    const ref = pts.map(([x, y]) => [CX.gamma(CX.C(x, y)), CX.digamma(CX.C(x, y))].map((c) => [c.re, c.im]));
-    return JSON.stringify({ gpu, ref });
-  } catch (e) { return JSON.stringify({ err: String(e && e.message).slice(0, 400) }); }
-})()`));
-if (ok('the GPU values were read', got && !got.err, got && got.err)) {
-  ['Γ', 'ψ'].forEach((fn, r) => {
-    for (const d of DISTS) {
-      let worst = { rel: -1 };
-      pts.forEach(([x, y, pd], i) => {
-        if (pd !== d) return;
-        const [wx, wy, fin] = got.gpu[r][i], [rx, ry] = got.ref[i][r];
-        const rel = fin ? Math.hypot(wx - rx, wy - ry) / Math.hypot(rx, ry) : Infinity;
-        if (!(rel <= worst.rel)) worst = { rel, z: [x, y], w: [wx, wy], ref: [rx, ry] };
-      });
-      info[`${fn} ${d}`] = worst;
-      ok(`${fn} at distance ${d} from the poles ${POLES.map((n) => -n).join(', ')}: relative error under ${REL_TOL[fn]}`, worst.rel < REL_TOL[fn], worst);
-    }
-  });
+const got = await GE.nearPoints({ ev, step: 'gamma', rows: ['cx_gamma(z)', 'cx_digamma(z)'], refs: ['CX.gamma', 'CX.digamma'], names: ['Γ', 'ψ'], kind: 'poles', centres: POLES, dists: DISTS, angles: ANGLES, tol: REL_TOL });
+if (ok('the GPU values were read', !got.err, got.err)) {
+  for (const r of got.rows) { info[r.key] = r.worst; ok(r.name, r.pass, r.worst); }
 }
 return { pass: fails.length === 0, fails, info };
