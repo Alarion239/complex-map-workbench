@@ -218,7 +218,7 @@
     add(pop, items);
     $('popHost').append(pop);
     popEl = pop;
-    markOpener(pop, opener);
+    markOpener(pop, opener, okey);
     if (sub) {
       // in the parent's place, its top at the item that opened it: the submenu takes the parent's place
       // where the pointer already is, rather than jumping beside it (and onto whatever lies there, a divider's tooltip)

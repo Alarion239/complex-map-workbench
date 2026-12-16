@@ -14,8 +14,8 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true }, GAMMA = { type: 'gamma', params: {}, on: true };
 const Z_DISC = { id: 'd0', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true };
-// the bound on ready after a change of the window: 0.2 to 0.8 s on llvmpipe at 36eb50fc9 (no seed check) and with the
-// seed job; at 6d7317f49 (the check, no seed job) never after a zoom or a pan (#3702: inverse 2 of 3 for 180 s)
+// the bound on ready after a change of the window (measured 0.2 to 0.8 s on llvmpipe); without a seed job (svSeedJob)
+// ready never comes after a zoom or a pan (#3702)
 const READY_MS = 10000;
 const S1 = 90, S4 = 22.5, PAN = 1.5, PARK_X = 0.5;
 const START_WAIT = 30000, DRAWN_WAIT = 120000, POLL_MS = 50;
@@ -87,5 +87,6 @@ const pr = await readyIn();
 info.parkedRest = { ms: pr.ms, r: pr.r, seed: await gammaCheck() };
 ok(`parked, zoomed, then at rest on z: ready within ${READY_MS} ms`, pr.ms != null, info.parkedRest);
 ok('parked, zoomed, then at rest on z: Γ\'s check for that window is done', !!info.parkedRest.seed && info.parkedRest.seed.done, info.parkedRest);
+
 
 return { pass: fails.length === 0, fails, info };
