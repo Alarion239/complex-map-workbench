@@ -443,8 +443,7 @@
   // X's LED's changes are said in the polite region #ledLive once its state has not changed for LED_SAY_MS, with the
   // pane's title before it when the pane has one; a pane that is not shown says nothing. A page that starts up
   // to date says nothing, and a state that comes and goes within the wait is not said
-  const LED_SAY_MS = 500, ledSaid = {}, ledNow = {};
-  let ledSayT = 0;
+  const LED_SAY_MS = 500, ledSaid = {}, ledNow = {}; let ledSayT = 0;
   // The tip of a GPU error without the driver's log: the GPU-error sentence's words before and after the log, in the page's language
   function ledCause(tip) {
     const [pre, post] = $t('The GPU could not compile this chain ({err}).', { err: '\u0000' }).split('\u0000');
@@ -460,14 +459,15 @@
     const same = !!ledNow.L && ledNow.L.key === key;
     ledNow.L = { key, tip: said };
     if (same) return;
-    clearTimeout(ledSayT);
-    ledSayT = setTimeout(ledFlush, LED_SAY_MS);
+    ledArm();
   }
+  const ledArm = () => { clearTimeout(ledSayT); ledSayT = setTimeout(ledFlush, LED_SAY_MS); };
+  const ledSaidKey = () => (ledSaid.L === undefined ? 'ok' : ledSaid.L);
   function ledFlush() {
-    const parts = [];
-    // (X's pane, when it is shown: its LED may not be, on a phone, whose pane heads show none, and its words are heard all the same)
-    const el = $('leftLed'), pane = el && el.closest('.pane'), n = ledNow.L;
-    if (n && pane && pane.getClientRects().length > 0 && (ledSaid.L === undefined ? 'ok' : ledSaid.L) !== n.key) {
+    // (X's pane, when it is shown: its LED may not be, on a phone, whose pane heads show none. "Up to date" waits while
+    // "Preparing the glide…" shows, said when the wait ends (svLedResume); busy and error are said at once)
+    const parts = [], el = $('leftLed'), pane = el && el.closest('.pane'), n = ledNow.L;
+    if (n && pane && pane.getClientRects().length > 0 && ledSaidKey() !== n.key && !(n.key === 'ok' && svWaitShown())) {
       ledSaid.L = n.key;
       const t = document.querySelector('#leftTitle .ptitle'), title = t && t.getClientRects().length ? t.textContent.trim() : '';
       parts.push(title ? `${title}: ${n.tip}` : n.tip);
