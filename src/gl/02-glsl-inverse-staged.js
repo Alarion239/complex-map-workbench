@@ -190,7 +190,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
       const t0 = (lo - a0) / b0, t1 = (hi - a0) / b0;
       w[0] = Math.max(w[0], Math.ceil(Math.min(t0, t1) - 1e-3)); w[1] = Math.min(w[1], Math.floor(Math.max(t0, t1) + 1e-3));
     };
-    const no = { skip: false, cand: false }, INF = 1e30;
+    const INF = 1e30;
     if (!(a.hl > a.hh)) return { skip: false, why: 'hole' };
     const nm = Math.min(a.nmax, 64);
     let m0, m1;
