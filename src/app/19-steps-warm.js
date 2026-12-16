@@ -563,12 +563,20 @@
   // the warm-up whatever is on the GPU, and a frame's whole batch lets the renderer build its pipelines together (on
   // lavapipe, one at a time took about 6 s more before ready); after it, a press waits behind one piece at most
   const svWarmSplit = () => !!GLR.warmRecord && svReady(null, true).ready;
-  // a promise settled once no warm-up's draw is on the GPU (svWarmFencing), looked at every SV_WARM_FREE_MS
+  // a promise settled once busy() is false, looked at every SV_WARM_FREE_MS; svWarmFree: once no warm-up's draw is on the
+  // GPU (svWarmFencing)
   const SV_WARM_FREE_MS = 8;
-  const svWarmFree = () => /** @type {Promise<void>} */ (new Promise((res) => {
-    const look = () => { if (svWarmFencing()) setTimeout(look, SV_WARM_FREE_MS); else res(); };
+  const svWarmUntil = (busy) => /** @type {Promise<void>} */ (new Promise((res) => {
+    const look = () => { if (busy()) setTimeout(look, SV_WARM_FREE_MS); else res(); };
     look();
   }));
+  const svWarmFree = () => svWarmUntil(svWarmFencing);
+  // Where links do not run in the background, an inverse program's link status is read once a fence after its link has
+  // signalled (07-inverse-api.js, linkFence): a warm draw submitted while that fence is pending is queued ahead of the
+  // next link, and so ahead of ready (0.8 s of ready on lavapipe, #3630). The warm-up submits no draw while one is
+  // pending (GLR.linkPending); an ask, which starts a link, goes on. svWarmLinked: a promise settled once none is
+  const svWarmLinkHeld = () => !!GLR.linkPending && GLR.linkPending();
+  const svWarmLinked = () => svWarmUntil(svWarmLinkHeld);
   // A job's states as no pane's (offView), which its asks and its looks at their programs use: no frame shown draws them,
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
@@ -627,6 +635,11 @@
       // (the next step once the GPU has run what this one submitted: p, a fence's promise (GLR.gpuDone's, GLR.warmVariant's),
       // polled, never waited on; meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
       // frames nothing asked for wait for it, svWarmFencing)
+      // (a job past its ask, or one that asks nothing and draws: none while a link fence is pending, svWarmLinkHeld)
+      if (!job.mask && (job.asked || job.half || job.layer || job.under || job.plot) && svWarmLinkHeld()) {
+        svWarmLinked().then(() => svInvWarmNext(gen, true));
+        return;
+      }
       const flush = (p, now = false) => { svInvFlushing = true; svInvFlushJob = job; p.then(() => { svInvFlushing = false; svInvFlushJob = null; svInvWarmNext(gen, now); }); };
       // (the job's frame recorded once, job.rec (GLR.warmRecord: nothing drawn), then its next pipeline variant made alone,
       // one fence a step (GLR.warmReplay), before the frame is drawn whole, which then builds none, svWarmPiece's way) ->
@@ -831,6 +844,7 @@
   function svWarmLand(n, t0) {
     if (SV.surf !== 'land' || svWarmLandSig === svWarmLandKey() || n > SV_WARM_TRIES || !GLR.ok || svPlanes().length < 2) return;
     svWarmWhenIdle(svWarmLand, n, t0, () => {
+      if (svWarmLinkHeld()) return svWarmLinked();
       if (SV.surf !== 'land' || !lLand() || !render3D.box || render3D.standIn || !paneL || svMoving()) return false;
       if (!GLR.linked(['landCarryTF', 'landCarry'], { mode: 1 }) || !GLR.linked(['landCarryNrm', 'landCullTiles', 'landCullFlags'])) return false;
       const last = svPlanes().length - 1, from = Math.round(SV.g.x), to = homAll() ? (from < last ? last : 0) : from < last ? from + 1 : from - 1;
@@ -879,6 +893,7 @@
     const sig = chainSig[nSteps()];
     if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
     svWarmWhenIdle(svWarmCarry, n, t0, () => {
+      if (svWarmLinkHeld()) return svWarmLinked();
       const pane = paneL;
       const draw = () => {
         const r = shapeGPU(SV_WARM, { base: 2 });
@@ -920,6 +935,7 @@
   function svWarmPlots(n, t0) {
     if (SV.surf !== 'plane' || svWarmPlotsSig === svWarmPlotsKey() || n > SV_WARM_TRIES || !GLR.ok || !GLR.warmColorPlot) return;
     svWarmWhenIdle(svWarmPlots, n, t0, () => {
+      if (svWarmLinkHeld()) return svWarmLinked();
       if (SV.surf !== 'plane' || !paneL || !paneL.view || svMoving() || GLR.pendingLinks > 0) return false;
       const key = svWarmPlotsKey(), P = svPlanes(), x = Math.round(SV.g.x);
       const ks = [P[x - 1], P[x], P[x + 1]].filter((k) => k !== undefined && svColoured(k));
