@@ -440,24 +440,18 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // first: 1 while a job of the press's first frame (svInvFirstTier: the regions' mask's program, and the places of the
-  // press's own glide) is queued or its frame still runs on the GPU: one unit with nothing counted inside it, in ready
-  // (with M or without), never in rest, so every program and state the press's first moving frame draws is warm when ready
-  // reads true, but the one compile in flight. The rest of tier 2, the frame at rest the press lands on, its variants and
-  // the plots under the mask (tier 2b), goes next in the queue, after ready: on lavapipe they held ready 3-4 s and its first
-  // moving frame draws none of them (#3630)
+  // first: 1 while a job of tier 1 or 2 (svInvTier: the regions' mask's program, and what a press draws first) is queued or
+  // its frame still runs on the GPU: one unit with nothing counted inside it, in ready (with M or without), never in rest, so
+  // every program and state the press's first frame draws is warm when ready reads true, but the one compile in flight
   // whether a job of tier 1 or 2 is left: queued (jobs) or its frame still running on the GPU (flush), each job's tier by
   // tier (svInvTier); svInvCount's first (test/t_sv_first.js)
   const svInvFirstLeft = (jobs, flush, tier) => [flush, ...jobs].some((j) => !!j && tier(j) <= 2);
-  // a job's tier for first: svInvTier's, but a tier-2 job of no glide place (the landing's frame at rest, its variants, the
-  // plots under the mask) counts as tier 3
-  const svInvFirstTier = (j) => { const t = svInvTier(j); return t === 2 && j.u == null ? 3 : t; };
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvFirstTier) ? 1 : 0;
+    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier) ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
     return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
