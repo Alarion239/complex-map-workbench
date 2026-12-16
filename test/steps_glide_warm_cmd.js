@@ -61,7 +61,7 @@
 // inverse.js refuses the unbounded outer family), whose frames there are the carried meshes' (svCarryRegions, with the
 // layers' programs below full opacity). At rest on plane z
 // until its jobs are done, the thread held at u = MESH_U:
-// - the frame is the carried meshes' (control);
+// - the frame is the carried meshes' (control), refused by the planner with STAGED_REFUSAL;
 // - no program was made from the rest to the held frame (every GLR.landProgs entry but invUp, the half-resolution
 //   upsample: a frame over its time budget on this machine asks for half resolution, and GLR.warmInverse makes invUp then,
 //   at a quiet moment, not the frame).
@@ -317,7 +317,7 @@ try {
   }
 
   // ---- Inside regions with a region of a later plane: the glide's frames the carried meshes draw, their programs linked at rest
-  const MESH_U = 0.75;
+  const MESH_U = 0.75, STAGED_REFUSAL = 'unbounded range outside the innermost family';
   {
     const late = await installLateLinks(send, MASK_LINK_MS);
     try {
@@ -333,6 +333,8 @@ try {
       const k = info['staged region: the carried meshes\' frame'] = { settled: r.ok, held: h.ok, glide: g, made: p1.filter((x) => !p0.includes(x)) };
       ok('staged region: plane z rests with its jobs done', r.ok, k);
       ok(`staged region u = ${MESH_U}: the frame is the carried meshes' (control)`, h.ok && !!g && g.path === 'mesh', k);
+      // (the control's refusal itself: a planner that came to plan this chain fails here, not as a frame that is not the meshes')
+      ok(`staged region u = ${MESH_U}: the control is still refused ("${STAGED_REFUSAL}")`, h.ok && !!g && g.reason === STAGED_REFUSAL, k);
       ok(`staged region u = ${MESH_U}: the glide's frames make no program`, h.ok && k.made.length === 0, k);
       await ev('window.__svScrubUp(), 1');
     } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }
