@@ -3422,7 +3422,7 @@
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
   // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
-  // G: the steps of the glides the wait is for (svGlideSteps; a Play's first step), null for all: with G, the
+  // G: the steps of the glides the wait is for (svGlideSteps; a Play's, svPlayG), null for all: with G, the
   // inverse part counts those glides and the planes they land on alone (svInvList's G). Programs counted that no job
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
   // ran before its paths were ready, or every job left is one that waits for ready, the scope not shown's (svLateOk), or one
@@ -3678,8 +3678,8 @@
   function svPlay() {
     if (SV.play || svPlanes().length < 2) return;
     // (from rest, its frames may be drawn ahead while it waits; resumed where a play paused on frames drawn ahead, it goes
-    // on with that play's schedule and frames. Its wait is for its first step's glide and landing (svPlayG), as a
-    // single step's; each later glide waits at its start, in svLinkHold's hold, for its own programs)
+    // on with that play's schedule and frames. Its wait is for every glide and landing it plays (svPlayG); a later glide
+    // past the jobs' cap (svInvGlides) waits at its start, in svLinkHold's hold, for its own programs)
     const R = svAhead, q = svPlayFrom();
     const resume = R && R.paused && R.state === 'done' && Math.abs(SV.g.x - R.paused.x) < 1e-12 && R.key === svAheadKey(paneL, R.M) ? { M: R.M, el: R.paused.el } : null;
     const M = SV.anim || svReduced() ? null : resume ? resume.M : { from: q.from, to: q.end, ms: svPerPlane() * (q.end - q.from), eased: false, span: svSpanOf(q.from, q.end) };
