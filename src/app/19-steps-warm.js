@@ -578,6 +578,8 @@
       // whether a variant went
       const piece = (draw) => {
         if (!GLR.warmRecord) return false;
+        // (one warm draw on the GPU at a time, whoever made it: svWarmPiece's too)
+        if (svWarmFencing()) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return true; }
         if (!job.rec) job.rec = GLR.warmRecord(draw);
         const v = job.rec.shift();
         if (!v) return false;
@@ -800,6 +802,8 @@
   const svWarmRecs = new Map();
   function svWarmPiece(name, key, draw) {
     if (!GLR.warmRecord) return null;
+    // (one warm draw on the GPU at a time, the idle queue's too: looked at again a little later)
+    if (svWarmFencing()) return new Promise((res) => setTimeout(res, SV_INV_WARM_AGAIN_MS));
     let r = svWarmRecs.get(name);
     if (!r || r.key !== key) { r = { key, left: GLR.warmRecord(draw) }; svWarmRecs.set(name, r); }
     const v = r.left.shift();

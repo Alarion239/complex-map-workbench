@@ -15,6 +15,10 @@
 // fix-up landed (__cmwSvFixed), gauge ready, not moving, as the page saw it (its performance.now() in the same poll).
 // --steps JSON: more of __cmwSteps' options in the call that opens the view (a diagnosis: { "warmInv": false }).
 // --delay MS: the click that many ms after the rest event (a Node sleep, no page call).
+// --at MS: the click at that page time instead (ms after the navigation began, the page's performance.now()), rest or
+// not: a press before ready waits behind the Play gate, and that wait counts. Each run also gives firstPic (the left
+// pane's first drawn frame) and ready (the gauge ready, the fix-up landed), page times, polled every 20 ms from the
+// watcher's arming.
 // Every input carries CDP's timestamp, its send time. Per run (page clock, ms): sentToInput (the send to the input's
 // timeStamp: near 0 when the stamp holds), restToInput (the rest event to the input's timeStamp), inputToHandler (to the capture handler:
 // the main thread's delay), inputToMoved (to the first rAF whose __cmwSvX() > 0.001 and not gating: what a user waits),
@@ -28,7 +32,7 @@
 // the samples of the page's process between the page's marks cmw-rest and cmw-press, grouped by their 8 innermost frames,
 // the 6 most sampled with their ms, and busy = all such samples' ms (idle and GC samples left out of the groups).
 // jobs: the warm-up's queue at the rest event ([b, u, kind]).
-// fences: the warm-up's fences from the watcher's arming (the view opened) to the first moving frame (GLR.warmVariant's and GLR.gpuDone's
+// fences: the warm-up's fences from the watcher's arming (the view opened) to the first moving frame (GLR.warmVariant's, GLR.warmReplay's and GLR.gpuDone's
 // promises, wrapped from the page): n, the largest one's ms (submit to settle) and kind, their p95, and those settled
 // between the rest event and the first moving frame.
 // cache: lavapipe's shader-cache files and KB in the run's MESA_SHADER_CACHE_DIR just after the click, at the first moving frame
@@ -36,7 +40,7 @@
 const fs = require('fs'), path = require('path'), os = require('os');
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const ROOT = path.resolve(opt('root', '.')), RUNS = +opt('runs', '4'), DELAY = +opt('delay', '0');
+const ROOT = path.resolve(opt('root', '.')), RUNS = +opt('runs', '4'), DELAY = +opt('delay', '0'), AT = +opt('at', '0');
 const STACKS = argv.includes('--stacks'), FLUSH = STACKS || argv.includes('--flush'), LABEL = opt('label', path.basename(ROOT)), MK = +opt('example', '15');
 const STEPS = Object.assign({ scope: 'all', surf: 'plane', go: 0, now: true }, JSON.parse(opt('steps', '{}')));
 const FAST_MS = 1500;
@@ -45,7 +49,7 @@ const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 
 // (the in-page watcher, armed before the rest event: the input's timeStamp and the handler's now at the first pointerdown,
 // then one rAF loop to the first moving frame, JS state only)
-const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0, loaf: [] };
+const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, firstPic: null, ready: null, ts: null, t0: null, t1: null, rest: null, frames: 0, gating: 0, loaf: [] };
   try {
     new PerformanceObserver((l) => { for (const e of l.getEntries()) w.loaf.push({ start: Math.round(e.startTime), dur: Math.round(e.duration), block: Math.round(e.blockingDuration), render: Math.round(e.renderStart ? e.startTime + e.duration - e.renderStart : 0),
       scripts: e.scripts.map((x) => ({ invoker: x.invoker, fn: x.sourceFunctionName, src: String(x.sourceURL).split('/').pop() + ':' + x.sourceCharPosition, ms: Math.round(x.duration), forced: Math.round(x.forcedStyleAndLayoutDuration) })) }); })
@@ -53,11 +57,15 @@ const ARM = `(() => { const w = window.__pw = { origin: performance.timeOrigin, 
   } catch (e) { w.loaf = null; }
   w.fences = [];
   const fenced = (k) => { const f = GLR[k]; if (f) GLR[k] = function () { const t = performance.now(), p = f.apply(this, arguments); if (p && p.then) p.then(() => w.fences.push({ k, t, ms: performance.now() - t })); return p; }; };
-  fenced('warmVariant'); fenced('gpuDone');
+  fenced('warmVariant'); fenced('warmReplay'); fenced('gpuDone');
+  const times = () => { try { const p = window.__cmwPaneStatus && __cmwPaneStatus('L'); if (w.firstPic === null && p && !p.pending) w.firstPic = performance.now(); if (w.ready === null && __cmwSvFixed() && __cmwSteps().ready.ready) w.ready = performance.now(); } catch (e) { /* not up yet */ } if (w.ready === null || w.firstPic === null) setTimeout(times, 20); };
+  times();
   const tick = () => { w.frames++; if (__cmwSvX() > 0.001) { if (__cmwSteps().gating) w.gating++; else { w.t1 = performance.now(); performance.mark('cmw-moved'); return; } }
     if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick); };
   addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; performance.mark('cmw-press'); requestAnimationFrame(tick); } }, { capture: true, once: true });
   return 1; })()`;
+// (the poll for --at: the page's time reached, the Play button's centre answered)
+const AT_POLL = `(() => { if (performance.now() < ${AT}) return null; const e = document.querySelector('.sv-play'); if (!e) return null; window.__pw.rest = performance.now(); performance.mark('cmw-rest'); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`;
 // (the rest poll: once at rest, the page's now kept as the rest event and the Play button's centre answered)
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
   const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__pw.rest = performance.now(); performance.mark('cmw-rest'); window.__pw.jobs = s.invJobs.map((q) => [q.b, q.u, q.mask ? 'mask' : q.layer ? 'layer' : q.half ? 'half' : q.scope ? 'scope' : q.plain ? 'plain' : q.plot ? 'plot' : q.land ? 'land' : '']);
@@ -159,7 +167,7 @@ async function one(base, i) {
     const pre = await B.until(`(() => { const e = document.querySelector('.sv-play'); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`, 60000, 50);
     await B.mouse('mouseMoved', pre.x, pre.y, { timestamp: Date.now() / 1000 });
     if (FLUSH) events = await traceStart(B);
-    const at = await B.until(REST, 240000, 50);
+    const at = await B.until(AT ? AT_POLL : REST, 240000, AT ? 5 : 50);
     const rest = Date.now() - tNav;
     if (DELAY) await sleep(DELAY);
     // (each input stamped with its send time, CDP's timestamp: unstamped, the page's timeStamp is when its renderer takes
@@ -186,9 +194,11 @@ async function one(base, i) {
     const fms = w.fences.map((f) => f.ms).sort((a, b) => a - b);
     const fences = { n: fms.length, max: Math.round(fms[fms.length - 1] || 0), p95: Math.round(fms[Math.min(fms.length - 1, Math.floor(fms.length * 0.95))] || 0),
       maxKind: (w.fences.find((f) => f.ms === fms[fms.length - 1]) || {}).k || null,
+      byKind: Object.fromEntries(['warmVariant', 'warmReplay', 'gpuDone'].map((k) => { const m = w.fences.filter((f) => f.k === k).map((f) => f.ms); return [k, { n: m.length, sum: Math.round(m.reduce((x, y) => x + y, 0)), max: Math.round(Math.max(0, ...m)) }]; })),
+      first: w.fences.length ? Math.round(Math.min(...w.fences.map((f) => f.t)) - w.rest) : null, last: w.fences.length ? Math.round(Math.max(...w.fences.map((f) => f.t + f.ms)) - w.rest) : null,
       atRest: w.fences.filter((f) => f.t + f.ms > w.rest && (w.t1 == null || f.t < w.t1)).map((f) => [f.k, Math.round(f.t - w.rest), Math.round(f.ms)]) };
     const long = w.loaf && w.rest != null && w.t0 != null ? w.loaf.filter((e) => e.start < w.t0 && e.start + e.dur > w.rest) : null;
-    return { i, ok, rest, sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, jobs: w.jobs, flush, fences, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
+    return { i, ok, rest, at: AT || null, firstPic: w.firstPic == null ? null : Math.round(w.firstPic), ready: w.ready == null ? null : Math.round(w.ready), firstMotion: w.t1 == null ? null : Math.round(w.t1), sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), restToInput: r(w.rest, w.ts), inputToHandler: r(w.ts, w.t0), inputToMoved: r(w.ts, w.t1), handlerToMoved: r(w.t0, w.t1), void: w.ts != null && w.t0 != null && w.ts > w.t0, frames: w.frames, gating: w.gating, drawn, jobs: w.jobs, flush, fences, long, loafN: w.loaf && w.loaf.length, stacks, cache: { files: [c0.n, c1.n, c2.n], kb: [c0.kb, c1.kb, c2.kb] } };
   } finally {
     await B.close().catch(() => {});
     fs.rmSync(cache, { recursive: true, force: true });
