@@ -237,9 +237,10 @@
   // hook's, Newton's method draws it instead, as REV's reference)
   const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
   // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
-  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans
-  // ask glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
-  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1
+  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it; scope: the
+  // scope it is drawn in, the one shown by default, a warm job's for the scope not shown its own). Its plans ask
+  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
+  const glideRevServes = (a, k, skel, scope = SV.scope) => scope === 'in' && a === 0 && k === 1
     && revStep((skel || invHomSkeleton(a, k) || [])[0]);
   function glideRevOf(b) {
     if (revOff || !revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;
