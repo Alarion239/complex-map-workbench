@@ -382,9 +382,9 @@
   // the next task (WEBGL_lose_context); o.ci: the first shape's colour index (a look change, the cache's control);
   // o.outline: the refinements of a Repeat's outlines run so far, and the last one's vertices (outlineRes);
   // o.land: the Landscape mask's unresolved pixels (null: no mask) and the mask's pixels marked no-value (opaque and
-  // dark, svLandMask); o.ws [[re, im]]: the CPU twin of the left plane's
-  // REPT searches (Inverse.enumerate) at those plane points, per shape drawn by a REPT plan: the most and the total root
-  // solves, the pruned children, and the pixels covered, empty and unresolved
+  // dark, svLandMask); o.ws [[re, im]]: the CPU twin of the left plane's REPT searches (Inverse.enumerate) at those plane
+  // points, per shape drawn by a REPT plan: the most and the total root solves, the pruned children, the pixels covered, empty
+  // and unresolved, and first: each point's first leaf that covers in full, in the search's order, as [re, im] (null: none)
   /** @type {any} */ (window).__cmwScene = (spec) => tourLoadScene(spec);   // a scene as the tour loads it (a spec of shapes, steps, params, view)
   /** @type {any} */ (window).__cmwDropTargets = () => { for (const t of S.targets.slice()) deleteShape(t.id); return S.targets.length === 0; };   // the w-plane targets deleted, as a user would
   // the Repeat of step k (1-based) set to N passes of its block (len steps, the block it has, else 1), as the Inspector's Repeat row does; N 0 ends it
@@ -565,9 +565,12 @@
     for (const s of S.shapes) {
       const m = shapeMap(s, map0), p = m && pathOf(s, m, 'L');
       if (!p || p.path !== 'inverse' || !p.plan.ops.some((x) => x.kind === 'REPT')) continue;
-      const r = { shape: s.id, nodesMax: 0, nodes: 0, pruned: 0, covered: 0, empty: 0, unresolved: 0 };
+      const r = { shape: s.id, nodesMax: 0, nodes: 0, pruned: 0, covered: 0, empty: 0, unresolved: 0, first: [] };
       for (const [re, im] of o.ws) {
-        const e = Inverse.enumerate(p.plan, p.prep, C(re, im), pix, { leaves: false }).rept;
+        const E = Inverse.enumerate(p.plan, p.prep, C(re, im), pix, { leaves: true });
+        const e = E.rept;
+        const f = E.leaves.find((l) => l.cv >= 1);
+        r.first.push(f ? [f.z.re, f.z.im] : null);
         r.nodesMax = Math.max(r.nodesMax, e.nodes); r.nodes += e.nodes; r.pruned += e.pruned;
         if (e.verdict > 0) r.covered++; else if (e.verdict === 0) r.empty++; else r.unresolved++;
       }
