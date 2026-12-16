@@ -202,7 +202,9 @@ const MAP = [
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/{first_visit_prof,fv_marks}.js', T0],                    // the first visit's profile (#3065, #3668), and its marks: by hand, no CI job runs them
-  ['tools/{probes/*,lib/gl_trace_inject,lib/gl_trace_stats}.js', T0],       // the warm jobs' GPU fences, gaps and first-use states (#3692, #3065): by hand, no CI job runs it
+  // the by-hand probes (tools/probes/*: what the warm jobs ask of the GPU, the click's delays; #3692, #3065) and their libs: unit tests only, no CI job
+  // runs them, so a change to one needs no browser floor (a probe that becomes a gate runs under its gate's own row)
+  ['tools/{probes/*,lib/gl_trace_inject,lib/gl_trace_stats,lib/press_timing}.js', T0],
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
   // the docs (a README beside the tests or the CI scripts too)
