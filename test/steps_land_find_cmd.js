@@ -12,7 +12,7 @@
 //   -6 - 3i and 5 - 5i;
 // - a pole that comes in as the glide moves: 1 / z glided from plane 0, the carry's map has its pole at -i cot(pi x / 2) for the glide's
 //   place x (0 < x < 1), which comes up from below the carried box and into it. Frames held mid-glide (held_frames' hold: the
-//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound in force) from x = ENTER_X0 in
+//   thread held at x, a glide's own frames, which the planner searches on each, svLandPoles' time bound, ENTER_MS, in force) from x = ENTER_X0 in
 //   steps of ENTER_DX: a patch is drawn about the pole within ENTER_FRAMES frames of its coming within a patch's reach of the box (the
 //   grown box of __cmwLandPoles' cells), and on the first frame of it, when it is still outside the box itself (without svPolesAll's box
 //   the patch waits for the pole to be in it).
@@ -25,9 +25,9 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { hold, grab, compare, wordsOff, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const rAF2 = 'new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))';
-const MS_MAX = 100, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, CHAIN = 8;
+const MS_MAX = 100, ENTER_MS = 25, TOL = 0.01, ENTER_X0 = 0.08, ENTER_DX = 0.005, ENTER_STEPS = 8, ENTER_FRAMES = 5, LAND_STARTS = 60, CHAIN = 8;
 await view(1440, 900, false, false);
 const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= TOL * (1 + Math.hypot(b[0], b[1]));
 const park = async (at, x, scale) => {
@@ -66,9 +66,10 @@ await scene('ring', Array.from({ length: 12 }, (_, k) => [5 * Math.cos(k * Math.
 const SEVEN = [{ type: 'custom', params: { expr: '\\frac{300000}{(z-3)(z+4)(z-5i)(z+6i)(z-6-4i)(z+6+3i)(z-5+5i)}' }, on: true }];
 await scene('seven', [[3, 0], [-4, 0], [0, 5], [0, -6], [6, 4], [-6, -3], [5, -5]], SEVEN, 1, 0, 1);
 // the pole that comes in (1 / z from plane 0): its place -i cot(pi x / 2); the grown box is the carried box and the patch's reach (8 cells of the mesh).
-// Frames held mid-glide (hold: a glide's own frames, the extra search stopping after 2 ms) from x = ENTER_X0 in steps of ENTER_DX
+// Frames held mid-glide (hold: a glide's own frames, the extra search stopping after ENTER_MS) from x = ENTER_X0 in steps of ENTER_DX
 await page('enter', [{ type: 'custom', params: { expr: '\\frac{1}{z}' }, on: true }]);
 await park(0, 0, 1);
+await ev(`__cmwSteps({ landPoleMs: ${ENTER_MS} }), 1`);
 const R1 = (await evJson('JSON.stringify(__cmwLandPoleState())')).r1;
 const frames = [];
 let last = null;
@@ -118,8 +119,8 @@ ok(`cap: a search with no time left still advances: ${CHAIN} chained calls each 
 await ev('window.__svScrubUp(), 1');
 // the idle slices: a landing frame's search is cut (2 ms and the first start, or SLICE_STARTS starts) and the rest goes on while the page is
 // idle. __cmwLandDrop runs the searches and the slices in one task, so the idle job cannot run between them. On seven (the pole [0, -6] is
-// the 4th nearest the centre: svPolesIn does not find it, nor do the first starts, which are nearest the centre), the poles the slices end with are the whole
-// search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
+// the 4th nearest the centre: svPolesIn does not find it, nor do the first starts, which are nearest the centre), the poles the slices
+// end with are the whole search's; on a map with no pole and a costly value (a sum of 100 terms) the landing frame's share of the search is at most SHARE_MS
 // (one frame at 60 Hz, 16.7 ms. Measured with a timer around the landing's svLandPoles search, E.took, on llvmpipe 1.4.318, one run each:
 // 2.2 ms on this map, cut after 9 starts; 7.4 ms and 15.3 ms (the landing and the warm-up frame) on a sum of 2000 terms)
 // and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
@@ -247,7 +248,7 @@ const tn = await landed('twin near', TWIN_NEAR);
 ok('distinct: two poles 0.05 apart stay two as well: both found, one for each', tn.end && NEAR_POLES.every((p) => tn.pool.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < TWIN_TOL * (1 + p[0]))) && apart(tn.pool, 1e-3), tn);
 // the following of the last frame's poles in a glide (svLandPoles' prev) adds no copy of a pole the search has: the last frame's find of the double
 // pole, 3.3e-5 off it, is followed to the stop region of the 0 that svPolesIn found, and is that pole (svPoleOne), not one more
-const COPY = [3.3e-5, 0], GLIDE_XS = [0.2, 0.4, 0.6, 0.8], SWEEP_X0 = 0.9, SWEEP_DX = 0.01, SWEEP_N = 10, SWEEP_STARTS = 40, SWEEP_MATCH = 0.15;
+const COPY = [3.3e-5, 0], GLIDE_XS = [0.2, 0.4, 0.6, 0.8], SWEEP_X0 = 0.9, SWEEP_DX = 0.01, SWEEP_N = 10, SWEEP_STARTS = 40, SWEEP_MATCH = 0.15, ARRIVE_X = 0.999, ARRIVE_FRAC = 0.004, ZOOM_AT_REST = 0.9;
 const ex = await example();
 const centre = [(ex.src.x0 + ex.src.x1) / 2, (ex.src.y0 + ex.src.y1) / 2], want = nearest(ex.pool, centre);
 const fol = await evJson(`JSON.stringify(__cmwLandPoles(1e9, 0, 0, ${JSON.stringify([COPY, ...want])}))`);
@@ -294,8 +295,35 @@ for (let k = 0; k + 1 < sweep.length; k++) {
   }
 }
 await ev('__cmwSteps({ landPoleStarts: 0 }), 1');
+await wordsOff();
+await hold(ARRIVE_X);
+const g1 = JSON.parse(await ev('JSON.stringify((({ polar }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]) }))(__cmwLandCarry() || {}))'));
+await grab('glide');
 info['motion sweep'] = { sweep, lost };
 ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length === SV_PATCHES) && lost.length === 0, { lost, sweep });
+// the arrival: the first rest frame after the glide keeps the patches the glide's last frame had, those whose poles lie in its grown box
+// (a rest frame that chooses the nearest poles again swaps them, and the thin layers about them rearrange in one frame), and the frame
+// differs from the glide's last by no more than the one place's step (ARRIVE_FRAC, the share of the pane's pixels more than DIFF_TOL apart)
+await ev('window.__svScrubUp(), 1');
+await ev('__cmwSteps({ go: 1, now: true }), 1');
+await settled({ max: 120000, until: `!__cmwSteps().moving && __cmwSvX() === 1 && ${UNHELD}` });
+await ev(rAF2);
+await grab('rest');
+const rest1 = (await evJson('JSON.stringify((({ polar, src, cells }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))'));
+const arrive24 = await compare('glide', 'rest');
+const lostAtRest = g1.polar.filter((p) => p[0] >= rest1.src.x0 - R1 * (rest1.src.x1 - rest1.src.x0) / (rest1.cells - 1) && p[0] <= rest1.src.x1 + R1 * (rest1.src.x1 - rest1.src.x0) / (rest1.cells - 1) && p[1] >= rest1.src.y0 - R1 * (rest1.src.x1 - rest1.src.x0) / (rest1.cells - 1) && p[1] <= rest1.src.y1 + R1 * (rest1.src.x1 - rest1.src.x0) / (rest1.cells - 1) && !rest1.polar.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= SWEEP_MATCH));
+info['arrival'] = { glide: g1.polar, rest: rest1.polar, lostAtRest, pixels: arrive24 };
+ok('arrival: the first rest frame keeps the patches of the glide\'s last frame while their poles lie in its grown box', rest1.polar.length === SV_PATCHES && lostAtRest.length === 0, info['arrival']);
+ok(`arrival: and the frame differs from the glide's by no more than ${ARRIVE_FRAC} of the pane's pixels, the one place's step (a rest frame that swaps the patches: 0.0073)`, arrive24.frac <= ARRIVE_FRAC, info['arrival']);
+// the arrival keeps the glide's slots; a new key at rest (the camera zoomed) chooses the nearest poles again
+const v0 = await evJson('JSON.stringify(__cmwFigureState().srcView)');
+await ev(`__cmwSet('srcView', { cx: ${v0.cx}, cy: ${v0.cy}, s: ${v0.s * ZOOM_AT_REST} }), 1`);
+await settled({ max: 120000, until: '!__cmwLandPoleState().pending' });
+await ev(rAF2);
+const z1 = await evJson('JSON.stringify((({ polar, src }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]), src }))(__cmwLandCarry() || {}))'), pool1 = (await evJson('JSON.stringify(__cmwLandPoleState())')).pool;
+const want1 = nearest(pool1, [(z1.src.x0 + z1.src.x1) / 2, (z1.src.y0 + z1.src.y1) / 2]);
+info['arrival zoom'] = { polar: z1.polar, want: want1 };
+ok('arrival: a new key at rest, the camera zoomed, chooses the nearest poles again', want1.length === SV_PATCHES && want1.every((p) => z1.polar.some((q) => near(q, p))), info['arrival zoom']);
 ok('distinct: Newton z^3 - 1, example 24: the double pole at 0 and the roots of 2 z^3 + 1 (-0.794, 0.397 +- 0.687 i) are found', ex.end && ROOTS.every((p) => ex.pool.some((q) => near(q, p))), ex);
 ok('distinct: and its four patches are about the four poles nearest the centre, one each (a find within 1e-3 of another is its copy)', want.length === SV_PATCHES && want.every((p) => ex.drawn.slice(0, SV_PATCHES).some((q) => near(q, p))) && apart(ex.drawn.slice(0, SV_PATCHES), 1e-3), Object.assign({ want }, ex));
 return { pass: fails.length === 0, fails, info };
