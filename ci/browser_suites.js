@@ -92,6 +92,8 @@ const SUITES = {
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
   // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
   'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (example 15's fill across u = 1/3, held at each ratio, and #3728's rows on shipped example 10)
+  'steps_glide_cut_scene_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (steps_member_union's guard, the kept walk's band against the walk's own, is red at dpr 2 only)
   'steps_member_union_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
