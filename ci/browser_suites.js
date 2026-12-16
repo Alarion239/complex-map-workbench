@@ -236,6 +236,7 @@ const TIMING = {
   'zp_cmd.js': [t(/^drag at 60 fps/)],
   'v15_params_cmd.js': [t(/^slider drag: (rAF work|input handler) p95/)],
   'p5_accept_cmd.js': [t(/: no slice over 6 ms$/), t(/^8\.8: the slices of the rebuild stay within 6 ms/)],
+  'steps_ready_mask_cmd.js': [t(/^[^:]+: timing: the warm-up's queue drains within/)],
 };
 
 const s = (re, why, measured) => ({ re, why, measured });
