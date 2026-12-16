@@ -885,6 +885,16 @@
   const focusDeriv = () => S.focus > 0 && isDeriv(S.focus);
   // (the steps view shows one plane of the chain: its stage, 19; a glide that waits on a plane drawn as at rest, that plane's)
   const leftStage = () => svStage(SV.restHeld >= 0 ? SV.restHeld : Math.round(SV.g.x));
+  // (the stage the shapes' rest lines are specified for (lineSpec, lineBendKey): leftStage, kept at the plane the thread last rested on
+  // while it is between planes. A frame held or glided between planes is a glide's, drawn by glide polylines that are splits of the rest
+  // lines of that plane: specified for the stage the pane rounds to, they would be refined again and their key would change under the
+  // glide's)
+  let lineStageRest = -1;
+  const lineStage = () => {
+    const k = leftStage();
+    if (!svMoving()) { lineStageRest = k; return k; }
+    return lineStageRest >= 0 ? Math.min(lineStageRest, nSteps()) : k;
+  };
   // (while ‹ › have Y on the plane after a step, that step's stage, which every reader of Y's stage then follows: its
   // exports, its variable's name, its overlays; trans.at is -1 except then, 08)
   const rightStage = () => (trans.at >= 0 ? trans.at : S.focus === 0 ? nSteps() : S.focus);

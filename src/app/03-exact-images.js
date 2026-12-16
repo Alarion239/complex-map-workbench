@@ -198,7 +198,7 @@
     const v = paneL.view;
     if (!(paneL.w > 0)) return '-';
     const q = paneL.w / 4 / v.s;
-    return [leftStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
+    return [lineStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
       .join(',');
   }
   // (o, a glide's: its camera v, the stage k its views are made for, and one flat budget with its pool for every curve)

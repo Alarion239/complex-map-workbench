@@ -1203,7 +1203,7 @@
   // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
   // too)
   function lineSpec(a = 0, win = clipWin) {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
+    const ks = [...new Set([rightStage(), lineStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
     const plan = invPlan(a, top);
@@ -1222,7 +1222,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks, { k: lineStage() }) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1231,7 +1231,7 @@
   let lineSpecCtx = '';
   function lineSpecNow(s) {
     const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
-    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    const ctx = `${rightStage()}|${lineStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
     const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
