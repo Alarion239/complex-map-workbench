@@ -7,8 +7,10 @@
 // - grazing shapes on ∛z then sin, where the members' curves (the ellipses sin(x + i c), one per pixel row of c) pass by
 //   the shape at every distance: a disc about 0 inside the ellipses that clear it, a disc beside them outside, and an
 //   annulus about 0 crossing them; off and on equal at x 1.5 and 1.05;
-// - the must-fails, at x 1.5: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge
-//   rays not walked (noEdge), some frame of these differs from the walk's (the rows above can fail).
+// - the must-fails: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge rays not
+//   walked (noEdge), each tried until a frame differs: noReach's must (the rows above can fail); noGrow's and noEdge's are
+//   recorded (the bands over the grown fringe and the sector edge keep their frames the same; t_st_skip.js fails them).
+// - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -16,7 +18,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05], MF_X = 1.5;
+const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT3 = S('root', { n: 3, cut: 180, k: 0 });
 const disc = (c, r) => ({ id: 'd2', kind: 'disc', c, r, stage: 2 });
@@ -28,6 +30,10 @@ const GRAZE = [
   ['∛z then sin, a disc inside the ellipses', [ROOT3, S('sin')], disc([0, 0], 0.6)],
   ['∛z then sin, a disc beside them', [ROOT3, S('sin')], disc([1.9, 0.2], 0.35)],
   ['∛z then sin, a crossing annulus', [ROOT3, S('sin')], { id: 'a2', kind: 'annulus', c: [0, 0], r1: 0.8, r2: 1.25, stage: 2 }],
+  // (a disc of 0.004 about its centre, whose grown fringe lies outside its box nearly all round; and a disc over sin of the
+  // points along the root's sector edge, arg y = 60°: sin(0.8 e^{i pi / 3}) is about 0.49 + 0.69i)
+  ['∛z then sin, a tiny disc', [ROOT3, S('sin')], disc([0.5, 0.3], 0.004)],
+  ['∛z then sin, a disc over the sector edge', [ROOT3, S('sin')], disc([0.49, 0.69], 0.3)],
 ];
 // (a small window: the rows compare pixels, and a frame walked whole at dpr 2 costs seconds on a software renderer)
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 760, height: 480, deviceScaleFactor: d, mobile: false });
@@ -81,8 +87,8 @@ for (const [name, steps, shape] of GRAZE.concat([SCENES[0]])) {
       ok(`${at}: both frames held and read, the exclusion engaged`, off.ok && on.ok && on.on > 0, { off, on });
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
     }
-    // (each must-fail until a frame differs: at MF_X only)
-    if (x === MF_X) for (const k of Object.keys(mustFail)) if (!mustFail[k]) {
+    // (each must-fail until a frame differs)
+    for (const k of Object.keys(mustFail)) if (!mustFail[k]) {
       await frame(x, { [k]: true }, `m${k}${x}`);
       const dm = compareKept(`g${x}`, `m${k}${x}`);
       if (dm && dm.apart > 0) mustFail[k]++;
@@ -90,6 +96,8 @@ for (const [name, steps, shape] of GRAZE.concat([SCENES[0]])) {
   }
 }
 info.mustFail = mustFail;
-for (const k of Object.keys(mustFail)) ok(`must-fail: with ${k} some frame differs from the walk's`, mustFail[k] > 0, mustFail);
+// (noGrow and noEdge are recorded, not asserted: the bands of the edge passes, drawn over the fill's grown fringe and the
+// sector edge's partial members, keep the frames these change the same; test/t_st_skip.js holds those two terms' must-fails)
+ok(`must-fail: with noReach some frame differs from the walk's`, mustFail.noReach > 0, mustFail);
 await ev('(GLR.stSkipTest({}), 1)');
 return { pass: fails.length === 0, fails, info };

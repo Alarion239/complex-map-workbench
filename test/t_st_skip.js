@@ -6,7 +6,7 @@
 // px below -T, and none lies within a footprint of the sector's edge rays. A member's level is the GPU's, in float64:
 // z = y^n (the prefix's inverse), F = f(root(z)) with the root on its branch, its footprints' forward differences gx, gy,
 // and s = L / |J^T grad L| with L the shape's signed distance at F. The must-fail rows: with the reach's grow and band terms
-// left out (T at 0.5), with the sector's edges not walked, with |f'| taken on the line instead of over its tube, or with
+// left out (T at 0.5, and each alone), with the sector's edges not walked, with |f'| taken on the line instead of over its tube, or with
 // exp's circle about -1 (the glide's EXPM1 op in place of the step's exp, which F is), some skipped case has a member in
 // reach. 15 % of the cases have the line's c about 0 (the ellipse a segment), 15 % dense members at a sector edge, 10 % a
 // wide footprint by the top of sin's ellipse.
@@ -67,7 +67,7 @@ function makeCase() {
   const rmax = sh.kind === 'disc' ? sh.r : sh.r2;
   const grow = rnd() < 0.5 ? 0 : U(0, 2), half = rnd() < 0.4 ? 0 : U(0.5, 4), T = half + 0.5 + grow;
   const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0],
-    sec: sector ? [Math.cos(s * lo), Math.sin(s * lo), Math.cos(s * hi), Math.sin(s * hi)] : [0, 0, 0, 0], box: [cx - rmax, cy - rmax, cx + rmax, cy + rmax], T };
+    sec: sector ? [Math.cos(s * lo), Math.sin(s * lo), Math.cos(s * hi), Math.sin(s * hi)] : [0, 0, 0, 0], box: [cx - rmax, cy - rmax, cx + rmax, cy + rmax], T, _g: grow, _h: half };
   // the walk from the member nearest the apex y = 0 of y_m = (u_m - b1) / a1 (the sector's start; without a root, its stand-in)
   const y0 = mul(sub(u0, b1), ia), dy = mul(p, ia), ms = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dy.re * dy.re + dy.im * dy.im));
   const a = { u0: [u0.re, u0.im], p: [p.re, p.im], d0: [d0.re, d0.im], J, dwX: [pix, 0], dwY: [0, pix], lo: -1e30, hi: 1e30, hl: 1e30, hh: -1e30, ms, nmax: 64, IX_BEND: 0.25, bk: rnd() < 0.5, coarse: rnd() < 0.3 };
@@ -119,12 +119,17 @@ ok(`every skipped case: each walked member of the copy's own sector below -T px,
 // the must-fail rows: the reach's terms left out, the sector's edges not walked
 const mfT = run({ spec: (s) => ({ T: 0.5 }) });
 ok(`must-fail: with T at 0.5 (no grow, no band) some skipped case has a member in reach (${mfT.bad})`, mfT.bad > 0, mfT);
+// (each term alone: the case's grow and band half width, as makeCase draws them, kept on the spec as _g and _h)
+const mfG = run({ spec: (s) => ({ T: s.T - s._g }) });
+ok(`must-fail: with the grow term left out some skipped case has a member in reach (${mfG.bad})`, mfG.bad > 0, mfG);
+const mfR = run({ spec: (s) => ({ T: s.T - s._h }) });
+ok(`must-fail: with the band term left out some skipped case has a member in reach (${mfR.bad})`, mfR.bad > 0, mfR);
 const mfE = run({ spec: (s) => ({ pre: [s.pre[0], s.pre[1], 0, 0] }) });
 const mfL = run({ mf: 'lineFp' });
 ok(`must-fail: with |f'| on the line, not over its tube, some skipped case has a member in reach (${mfL.bad})`, mfL.bad > 0, mfL);
 const mfC = run({ mf: 'circM1' });
 ok(`must-fail: with exp's circle about -1 (the family op's EXPM1, not the step's exp) some skipped case has a member in reach (${mfC.bad})`, mfC.bad > 0, mfC);
 ok(`must-fail: with the sector's edges not walked some skipped case has a member by an edge ray (${mfE.bad})`, mfE.bad > 0, mfE);
-console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
+console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfG.bad} (no grow), ${mfR.bad} (no band), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log('the staged exclusion holds on every skipped case');
