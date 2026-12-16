@@ -135,16 +135,20 @@
   }
   function setSeg(el, value) {
     if (!el) return;
-    let on = null;
+    let on = null, first = null;
     for (const b of el.children) {
       if (!b.dataset || b.dataset.mode === undefined && b.dataset.v === undefined) continue;
       const sel = (b.dataset.mode ?? b.dataset.v) === String(value);
       b.classList.toggle('on', sel);
       b.setAttribute('aria-checked', String(sel));
-      b.tabIndex = sel ? 0 : -1;   // (one Tab stop: the checked one, as roveRadios keeps every radio group)
+      b.tabIndex = sel ? 0 : -1;
       if (sel) on = b;
+      first = first || b;
       if (!segSeen.has(b)) { segSeen.add(b); segRO.observe(b); }
     }
+    // one Tab stop, as roveRadios keeps every radio group: the checked one, or the first when none is (a group lent to the ⋯
+    // pop-up is outside the roots roveRadios watches)
+    if (!on && first) first.tabIndex = 0;
     if (on) {
       segPending.set(el, on);
       if (!segRaf) segRaf = requestAnimationFrame(placeSegs);
