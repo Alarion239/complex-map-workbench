@@ -363,8 +363,19 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     e.linked = false;
     linkFences++;
     const t0 = performance.now();
+    let rec = null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (window.__cmwLinkFences: each link fence as [start, settle (null while pending), program, its source's size,
+    // signalled before the cap], page times; loadkit's gl_trace tool reads it)
+    rec = [t0, null, e.id, e.srcLen || 0, null];
+    if (typeof window !== 'undefined') (window.__cmwLinkFences = window.__cmwLinkFences || []).push(rec);
+    // TEST-HOOK
     (warmFenceStuck ? new Promise((res) => setTimeout(() => res(false), warmFenceCap)) : gpuDone(warmFenceCap)).then((done) => {
       linkFences--;
+      if (rec) {
+        rec[1] = performance.now();
+        rec[4] = !!done;
+      }
       if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
       e.linked = true;
       if (e.state === 'pending' && !e.offView && api.onReady) api.onReady({ main: true, side: false });
