@@ -422,6 +422,7 @@ const VIEWS = {
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
   'steps_seg_thumb_cmd.js': steps(),
+  'seg_arrow_none_cmd.js': steps(),
   'steps_width_cmd.js': steps(),
   'steps_strip_layout_cmd.js': steps(),
   'sv_curve_menu_cmd.js': steps(),
