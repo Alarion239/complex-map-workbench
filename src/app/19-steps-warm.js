@@ -530,6 +530,9 @@
   // whether a warm-up's draw is still on the GPU: a pipeline variant's (GLR.warmPending) or the idle queue's frame
   // (svInvFlushing). The frames nothing asked for wait for it (warmDefers): their copy to the pane would wait for it.
   const svWarmFencing = () => svInvFlushing || (!!GLR.warmPending && GLR.warmPending());
+  // a promise settled once no warm-up's draw is on the GPU (svWarmFencing), looked at every SV_WARM_FREE_MS
+  const SV_WARM_FREE_MS = 8;
+  const svWarmFree = () => new Promise((res) => { const look = () => { if (svWarmFencing()) setTimeout(look, SV_WARM_FREE_MS); else res(); }; look(); });
   // A job's states as no pane's (offView), which its asks and its looks at their programs use: no frame shown draws them,
   // so their links tell the app nothing. Asked for as a pane's, a link that lands at rest has GLR.onReady draw both panes
   // again, and that frame's copy to its pane waits on the GPU for the job's draw ahead of it, an input with it (#3630).
@@ -579,7 +582,7 @@
       const piece = (draw) => {
         if (!GLR.warmRecord) return false;
         // (one warm draw on the GPU at a time, whoever made it: svWarmPiece's too)
-        if (svWarmFencing()) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return true; }
+        if (svWarmFencing()) { svWarmFree().then(again); return true; }
         if (!job.rec) job.rec = GLR.warmRecord(draw);
         const v = job.rec.shift();
         if (!v) return false;
@@ -803,7 +806,7 @@
   function svWarmPiece(name, key, draw) {
     if (!GLR.warmRecord) return null;
     // (one warm draw on the GPU at a time, the idle queue's too: looked at again a little later)
-    if (svWarmFencing()) return new Promise((res) => setTimeout(res, SV_INV_WARM_AGAIN_MS));
+    if (svWarmFencing()) return svWarmFree();
     let r = svWarmRecs.get(name);
     if (!r || r.key !== key) { r = { key, left: GLR.warmRecord(draw) }; svWarmRecs.set(name, r); }
     const v = r.left.shift();
