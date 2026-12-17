@@ -4,8 +4,9 @@
   // view (smFinish, smRefines).
   // Where a plane's redraw at rest is slow (refineSlow: the largest of the last REFINE_COST_N timed, svDrawPlane through
   // GLR.blit, which waits for the GPU on the main thread, at REFINE_SLOW_MS or more), such a redraw is held until
-  // REFINE_GRACE_MS after the thread came to rest (refineAsk), and a fix-up job's installs ask for two redraws at most
-  // (REFINE_GRACE_MS after its first install while it runs, and at its end or when its token moves on). A press in the
+  // REFINE_GRACE_MS after the thread came to rest (refineAsk): those asked within the grace are drawn in one redraw at
+  // its end, and each asked after it draws at once, with what is installed then (a refinement that shows first draws
+  // first, as without the gate). A press in the
   // grace then meets no refinement frame in flight: motion drops the held redraw, and the glide's frames replace it. A
   // draw at rest meanwhile draws the refinement installed, in place of the held redraw. Where a redraw is fast, or none
   // has been timed yet, each asks at once. Anything else that asks for the pane (an edit, the view, a landing, a
@@ -24,7 +25,7 @@
   const refineRestMs = [];
   let refineMovedAt = -Infinity, refineTimer = 0, refineTestMs = null;
   const refineHeld = new Set();
-  const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, direct: 0, covered: 0, dropped: 0,
+  const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0, dropped: 0,
     meshes: 0 };
   // whether a refinement redraw waits (the test hook's cost in place of the timed one when set)
   const refineCost = () => (refineTestMs != null ? refineTestMs : refineRestMs.length ? Math.max(...refineRestMs) : null);
@@ -91,15 +92,14 @@
   // one); o.inGrace, the pane taken as just at rest for a long while (its grace not over: every refinement held); o.reset,
   // the counts zeroed -> { restMs, ms (the cost read), slow, movedAt, graceMs, slowMs, held (a redraw waiting), pending
   // (its panes), stats: { now, held, drawn, drawnAt: when a held redraw was last asked for, firstAt: the first
-  // refinement redraw asked for, installs: the fix-up installs whose redraws were gathered, direct: those that asked at
-  // once, covered: held redraws a draw at rest made instead, dropped: those motion dropped, meshes: the SphereMeshes
-  // taken as refinement }, fix: { running, done }
-  // (the fix-up job, svFixDone) }
+  // refinement redraw asked for, installs: the fix-up installs asked for as refinement, covered: held redraws a draw at
+  // rest made instead, dropped: those motion dropped, meshes: the SphereMeshes taken as refinement }, fix: { running,
+  // done } (the fix-up job, svFixDone) }
   window.__cmwRefine = (o = {}) => {
     if ('ms' in o) refineTestMs = o.ms;
     if (o.inGrace) refineMovedAt = performance.now() + 1e8;
     if (o.reset) {
-      Object.assign(refineStats, { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, direct: 0, covered: 0,
+      Object.assign(refineStats, { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0,
         dropped: 0, meshes: 0 });
     }
     return { restMs: refineRestMs.slice(), ms: refineCost(), slow: refineSlow(), movedAt: refineMovedAt,

@@ -717,30 +717,7 @@
     fixJob.running = true; updateLeds();
     try { await runFixInner(token); } finally { if (token === fixJob.token) { fixJob.running = false; updateLeds(); } }
   }
-  // (where a plane's redraw is slow, refineSlow, the installs of shapes that drew from their unrefined meshes ask for at
-  // most two redraws, refineAsk: one REFINE_GRACE_MS after the first install while the job still runs, and one at the
-  // job's end or when its token moves on; an install that drops a hold draws at once)
   async function runFixInner(token) {
-    let ask = null, cap = 0, capped = false;
-    const flush = () => { if (ask) { const pane = ask; ask = null; refineAsk(pane); } };
-    try {
-      await runFixLoop(token, (pane, dropped) => {
-        if (dropped || !refineSlow()) { refineStats.direct++; requestRender(pane); return; }
-        refineStats.installs++;
-        if (askNote) askNote('fix install');
-        ask = pane;
-        if (!cap && !capped) {
-          cap = setTimeout(() => { cap = 0; capped = true; if (askNote) askNote('fix cap'); flush(); }, REFINE_GRACE_MS);
-        }
-      });
-    } finally {
-      clearTimeout(cap);
-      if (askNote) askNote('fix end');
-      flush();
-    }
-  }
-  // the fix-up job's loop: each install's pane given to asked(pane, whether the install dropped a hold)
-  async function runFixLoop(token, asked) {
     for (const tg of fixTargets()) {
       for (const s of tg.shapes || S.shapes) {
         if (s.visible === false || kindType(s) !== 'area' || shapeStage(s)) continue;   // (a later plane's shapes: forward, no fix-ups)
@@ -758,9 +735,10 @@
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
-        const dropped = !!r.hold && holdCovered(r);
-        if (dropped) dropHold(r);
-        asked(tg.pane || tg.role, dropped);
+        // (an install that drops a hold draws at once; any other refines what the shape drew, refineAsk)
+        if (askNote) askNote('fix install');
+        if (r.hold && holdCovered(r)) { dropHold(r); requestRender(tg.pane || tg.role); }
+        else { refineStats.installs++; refineAsk(tg.pane || tg.role); }
       }
     }
   }
