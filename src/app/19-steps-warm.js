@@ -290,14 +290,16 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
-    // (a program ready counts that is not linked, while the jobs that warmed it are memo-done: it was dropped since (a program
-    // cache keeps so many), so the memo no longer says what is warm, and it is let go, the jobs queued and asking again)
-    if (svInvDone.size && GLR.inverseWarmup) { const inv = GLR.inverseWarmup(svInvList(null)); if (inv.done < inv.total) svInvDone.clear(); }
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svUnderJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })),
       svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides),
-      svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []).filter(svInvQueued);
+      svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []);
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
+    // (a program that list counts not linked, while the jobs that would ask for it are memo-done: dropped since (a program
+    // cache keeps so many) or not yet asked for under this key, so the memo no longer says what is warm: it is let go, and
+    // every job is queued and asks again; else the queue holds only work, svInvQueued)
+    if (svInvDone.size && GLR.inverseWarmup) { const inv = GLR.inverseWarmup(svInvList(null)); if (inv.done < inv.total) svInvDone.clear(); }
+    svInvJobs = svInvJobs.filter(svInvQueued);
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's
     // half-resolution colour layer would link it in its first frame, GLR.layerDraw)
     if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && glides.length) GLR.prestart(['invUp'], true);
