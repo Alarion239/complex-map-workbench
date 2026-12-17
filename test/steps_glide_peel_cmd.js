@@ -170,11 +170,12 @@ await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
 // (the render-ahead probe (__cmwSteps().aheadProbe): the glide above, over a chain whose frame cost is not measured, armed
 // it, and an arrival sets it off, drawing frames of that glide off-screen, as moving frames, in idle moments after the
-// screen's frame at rest; the layers' state stays that frame's)
+// screen's frame at rest (whatever svAheadExact says of Γ's glide, the test hook's ahead: { pre: false }); the layers'
+// state stays that frame's)
 {
   const name = 'Γ, the render-ahead probe after an arrival';
   const before = need(await ev('(p => (p ? p.drawn : 0))(__cmwSteps().aheadProbe)'), 'the probe before');
-  need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the arrival');
+  need(await ev('(__cmwSteps({ ahead: { pre: false }, go: 0, now: true, peelMoving: null }), 1)'), 'the arrival');
   await settled({ max: 120000, until: `(p => !!p && p.drawn > ${before} && p.state !== 'waiting' && p.state !== 'drawing')(__cmwSteps().aheadProbe)` });
   const r = info[name] = need(await ev('(s => ({ probe: s.aheadProbe, n: s.layerN, moved: s.layerMoved, fading: s.layerFading, moving: s.moving }))(__cmwSteps())'), 'the state');
   ok(`${name}: the probe drew frames off-screen, and the layers' state is the screen's frame at rest (3 layers, not moved, no fade)`, r.probe.drawn > before && !r.moving && r.n === 3 && r.moved === false && r.fading === false, r);
