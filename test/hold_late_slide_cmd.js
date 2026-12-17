@@ -17,7 +17,8 @@ const H = (expr) => ev(`__cmwPlaneMenu().${expr}`);
 const touch = (type, x, y) => send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
 const slide = async (x, y) => { for (let k = 1; k <= 6; k++) { await touch('touchMove', x + (SLIDE * k) / 6, y); await sleep(16); } };
 // (the next timer of the ring's time the page arms is kept, not run: __holdRun() runs it, as a page that ran it late; clearTimeout of
-// its id drops it, as the page's own endHold does)
+// its id drops it, as the page's own endHold does. The ring's time is HOLD_MS in src/app/14-interaction.js, 450 ms with the plane
+// menu and 500 without; the control row's one timer run (n === 1) shows the stub caught it)
 const STUB = `(() => {
   const st = window.__stOrig || (window.__stOrig = window.setTimeout), ct = window.__ctOrig || (window.__ctOrig = window.clearTimeout);
   window.__held = new Map(); window.__holdNext = true; let n = 1e7;
@@ -67,15 +68,17 @@ for (const [lay, w, h] of [['phone', 390, 844], ['desk', 1200, 800]]) {
     await ev(STUB);
     await touch('touchStart', x, y);
     await slide(x, y);
+    // (what the late timer and the release do is read once the page is quiet, not after a set time: a late probe or menu would show)
     await ev('window.__holdRun()');
-    await sleep(300);
+    await settled({ max: 30000 });
     const s = await state();
     await touch('touchEnd');
     await ev(UNSTUB);
-    const menu = await settled({ until: `!!document.querySelector('#popHost .pop.menu.pm')`, only: true, max: 600 });
-    info[lay + ' inside'] = Object.assign(s, { menu: menu.ok });
+    await settled({ max: 30000 });
+    const menu = await ev(`!!document.querySelector('#popHost .pop.menu.pm')`);
+    info[lay + ' inside'] = Object.assign(s, { menu });
     ok(`${lay}: a slide stamped inside the ring's time is a pan: the view pans, no probe values, the ring is gone, no menu, the late timer does nothing`,
-      Math.abs(s.view.cx - v0.cx) > 0.2 && s.lines === 0 && !s.ring && !menu.ok, { s, v0 });
+      Math.abs(s.view.cx - v0.cx) > 0.2 && s.lines === 0 && !s.ring && !menu, { s, v0 });
   }
   // control: a still finger, the timer run by hand: a probe
   {
