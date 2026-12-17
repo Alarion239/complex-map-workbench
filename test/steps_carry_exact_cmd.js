@@ -418,20 +418,51 @@ async function farPart() {
     ok("Joukowski all 0.5: control: a cross-fade of the two planes' frames does not pass the judge", !c.pass && c.n >= JUDGE_MIN_N, c);
     await setup('__cmwSteps({ bare: false }), 1');
   }
-  // The key along t in [0.3, 0.7]: the steps view's key at t (__cmwSvKey(1, t)) has plane w1's point and the path's pole,
-  // no other (within 2e-3: the page reads the pole between its 64 steps of t on a line, off the curve by under 1e-3
-  // here); and at 40 points w across the pane, in steps of 0.01, the front point changes with t only once at a time,
-  // never back on the next step
+  // The key along t in [0.3, 0.7]: the steps view's key at t (__cmwSvKeyPts(1, t)) has, besides a cut's entry term
+  // (keyOnly, svCutIn: the path's pole comes out of the cut at -i), plane w1's point and the path's pole, no other
+  // (within 2e-3: the page reads the pole between its 64 steps of t on a line, off the curve by under 1e-3 here); the
+  // entry term is one, on its cut's segment, inside its steps alone, its weight in (0, 1) and never falling; and at 40
+  // points w across the pane, in steps of 0.01, the front point changes with t only once at a time, never back on the
+  // next step
   async function keyAlongT(P0, J) {
     // (the key reads the glide's pole tracks once the idle moments have made them whole; until then it reads a fallback)
     const whole = await settled({ max: 30000, until: '(() => { const k = __cmwSvKey(1, 0.5); return !!k.tracks && k.tracks.k === k.tracks.of; })()' });
     ok("Joukowski key along t: the idle moments make plane w1's pole tracks whole", whole.ok, whole);
-    const keyOff = [];
-    for (let s = 30; s <= 70; s += 5) {
-      const got = (await ev(`__cmwSvKey(1, ${s / 100})`)).sing, want = J.poleAt(s / 100);
-      if (got.length !== want.length || got.some((p, i) => Math.hypot(p[0] - want[i][0], p[1] - want[i][1]) > 2e-3)) keyOff.push({ t: s / 100, got, want });
-    }
-    ok("Joukowski key along t: its points are J's pole and the path's pole at t", keyOff.length === 0, keyOff);
+    // (the key's points with their weights and whether each is a cut's entry term, keyOnly (svCutIn): the poles are the
+    // others; and the cut entries of the tracks, made again with their log on)
+    const pts = (t) => ev(`__cmwSvKeyPts(1, ${t})`);
+    const cuts = await ev('(() => { globalThis.__svCutIns = []; __cmwSteps({ dropTracks: true }); __cmwSvKey(1, 0.5, true); const c = globalThis.__svCutIns; globalThis.__svCutIns = null; return c; })()', 300000);
+    info['Joukowski cut entries'] = cuts;
+    const keyRows = async (tag) => {
+      const keyOff = [];
+      for (let s = 30; s <= 70; s += 5) {
+        const got = (await pts(s / 100)).filter((p) => !p[3]), want = J.poleAt(s / 100);
+        if (got.length !== want.length || got.some((p, i) => Math.hypot(p[0] - want[i][0], p[1] - want[i][1]) > 2e-3)) keyOff.push({ t: s / 100, got, want });
+      }
+      ok(`Joukowski key along t${tag}: its points are J's pole and the path's pole at t`, keyOff.length === 0, keyOff);
+      // (a cut's entry term: inside its steps [k0, startK] exactly one, on the line from the cut's end to the track's
+      // first point, its weight in (0, 1) and never falling with t; outside them, at rest and past the glide, none)
+      const c = cuts.length === 1 ? cuts[0] : null, termOff = [];
+      let wLast = 0;
+      for (let t = 0.25; t <= 0.4001; t += 0.0025) {
+        const tt = +t.toFixed(5), k = tt * 64, terms = (await pts(tt)).filter((p) => p[3]), inside = !!c && k > c.k0 && k < c.startK;
+        if (!inside) { if (terms.length) termOff.push({ t: tt, outside: terms }); continue; }
+        const q = terms[0], seg = q && (() => { const ax = c.first[0] - c.cut[0], ay = c.first[1] - c.cut[1], s = Math.max(0, Math.min(1, ((q[0] - c.cut[0]) * ax + (q[1] - c.cut[1]) * ay) / (ax * ax + ay * ay))); return Math.hypot(q[0] - c.cut[0] - s * ax, q[1] - c.cut[1] - s * ay); })();
+        if (terms.length !== 1 || !(seg < 1e-6) || !(q[2] > 0 && q[2] < 1) || q[2] < wLast) termOff.push({ t: tt, terms, seg, wLast });
+        if (q) wLast = q[2];
+      }
+      for (const t of [0, 1]) { const terms = (await pts(t)).filter((p) => p[3]); if (terms.length) termOff.push({ t, rest: terms }); }
+      ok(`Joukowski key along t${tag}: one cut entry, its term on the cut's segment inside [k0, startK] at a weight in (0, 1) that never falls, none elsewhere`, !!c && termOff.length === 0, { cuts, termOff: termOff.slice(0, 4) });
+    };
+    await keyRows('');
+    // (the control: a real pole marked as a cut's entry term, globalThis.__svKeyOnlyMutant, turns the rows red)
+    const before = fails.length;
+    await ev('globalThis.__svKeyOnlyMutant = true; 1');
+    await keyRows(' (control)');
+    await ev('globalThis.__svKeyOnlyMutant = false; 1');
+    const caught = fails.length > before;
+    fails.length = before;
+    ok("Joukowski key along t: the control (a real pole marked as a cut's entry term) turns the key rows red", caught, null);
     const ws = grid(P0, 8, 5, 0.9), seq = ws.map(() => []);
     for (let s = 30; s <= 70; s++) {
       const cs = ws.map(J.candAt(s / 100)), F = await fronts(cs.map((L) => L.map((e) => e.z)), 1, null, s / 100);
