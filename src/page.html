@@ -925,7 +925,17 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 .seg[style*="--seg-w"] > button.on, .seg[style*="--seg-w"] > button[aria-checked="true"] { background: transparent; border-color: transparent; }
 .seg[style*="--seg-w: 0px"] > button.on, .seg[style*="--seg-w: 0px"] > button[aria-checked="true"] { background: var(--seg-on); border-color: var(--line-strong); }
 .seg > button:focus-visible { outline-offset: -1px; }
-.seg > button:disabled { opacity: 0.4; }
+.seg > button:disabled, .seg > button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+/* (the thumb of an off chosen radio is dimmed as the radio is: the chip it draws is the chip the radio draws in a row not yet
+   measured, focused or not) */
+.seg:has(> button[aria-checked="true"]:is(:disabled, [aria-disabled="true"]))::before { opacity: 0.4; }
+/* (an off radio with the keyboard's focus: its ring at full strength, the radio in its off look, its colours at the opacity
+   above) */
+.seg > button[aria-disabled="true"]:focus-visible { opacity: 1; color: color-mix(in srgb, var(--muted) 40%, transparent); }
+.seg > button[aria-disabled="true"][aria-checked="true"]:focus-visible { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.seg:is(:not([style*="--seg-w"]), [style*="--seg-w: 0px"]) > button[aria-disabled="true"][aria-checked="true"]:focus-visible {
+  background: color-mix(in srgb, var(--seg-on) 40%, transparent); border-color: color-mix(in srgb, var(--line-strong) 40%, transparent);
+}
 .seg > button > .mic, .seg > button > svg { width: 14px; height: 14px; flex: 0 0 14px; display: block; }
 .seg.small, .options .seg, .pop .seg { height: 26px; padding: 0 2px; }
 .seg.small::before, .options .seg::before, .pop .seg::before { top: 0; bottom: 0; }

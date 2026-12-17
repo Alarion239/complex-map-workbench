@@ -56,7 +56,8 @@ for (const [lang, w] of [['en', 1440], ['ru', 1440], ['en', 390], ['ru', 390]]) 
   if (tag === 'en 1440') {
     await ev(`window.__cmwPaneStatusOwn = window.__cmwPaneStatus; window.__cmwPaneStatus = () => ({ pending: false, compiling: false, refining: true }); document.querySelector('#svHead .sv-surf1').click(); 1`);
     const held = await menuThere(), quiet = await settled({ until: 'true', max: 800 });
-    await ev(`window.__cmwPaneStatus = window.__cmwPaneStatusOwn; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+    await ev('window.__cmwPaneStatus = window.__cmwPaneStatusOwn; 1');
+    await key('Escape');
     ok(`${tag}: the menu wait answers while a pane is held refining (the kit's quiet does not: ${quiet.ok})`, held.ok && !quiet.ok, { held, quiet });
   }
   // the surface: the head's one button opens a menu of the four (Plane, Sphere, Landscape, Stack); a pick changes the surface

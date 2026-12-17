@@ -131,7 +131,7 @@ for (const [tag, shape] of [['a circle', CIRCLE[0]], ['a disc', { id: 's1', kind
   await ev(`document.querySelector('#leftFoot .opts-btn').click(); 1`);
   await settled({ until: '!!document.querySelector(".opts-pop")', max: 15000 });
   const note = await ev(`(() => { const n = document.querySelector('.opts-pop .foot-note'); return n ? n.textContent : null; })()`);
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   const name = await ev(`(() => { const k = document.querySelector('#shapeList .shape[data-id="s1"] .k'); return k ? k.textContent.trim() : null; })()`);
   info[`ru ${tag}`] = { role, note, name };
   ok(`ru, ${tag}: the title is «интеграл Коши по контуру «<its name>»»`, !!name && role === `интеграл Коши по контуру «${name}»`, info[`ru ${tag}`]);

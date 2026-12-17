@@ -63,7 +63,7 @@ R.out = await ev(`(() => {
   const vs = '#version 300 es\\nvoid main() { vec2 p = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 4.0 - 1.0; gl_Position = vec4(p, 0.0, 1.0); }';
   // (the entry's colour slot holds its index in the buffer; the pixel x = 0 holds the places 0..3, x = 1 the places 4..7, as index + 1.
   // The pass's entry also has its front value q (bQ) and its cover's direction g (bG), which the order moves with the entry
-  // and reads not: each entry here is a full cover (bC 1), so its q is its key and its g a full cover's, 100)
+  // but does not read: each entry here is a full cover (bC 1), so its q is its key and its g a full cover's, 100)
   const fs = '#version 300 es\\nprecision highp float; precision highp int; precision highp sampler2D;\\nuniform sampler2D uT; out vec4 o;\\n'
     + 'const int IX_B = ' + N + ';\\n' + GLR._src.IX_TIE_BAND + 'int nb; float bD[IX_B]; float bQ[IX_B]; vec2 bZ[IX_B]; float bC[IX_B]; float bG[IX_B]; highp uint bCol[IX_B];\\n'
     + GLR._src.IX_TIE_ORDER
