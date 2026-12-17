@@ -3409,8 +3409,9 @@
   // svInvWarmNext's jobs ask for; their first draw is the jobs' own, and a cold program is drawn by the glide's frame,
   // svLinkHold; no part while a frame is held between planes or a glide runs); while a pane's last frame had a REPT
   // draw still drawing its tiles (__cmwPaneStatus's rept), that draw as a part not done; while svRedrawDue, the left
-  // pane's frame that draws with the program that landed, or a warm-up's redraw waits for its fence (warmRedraws), a part
-  // not done. The programs of a view no pane shows are no part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
+  // pane's frame that draws with the program that landed, a part not done, and while a warm-up's redraw waits for its
+  // fence (warmRedraws), a unit of ready but not of rest. The programs of a view no pane shows are no part of it (GLR's
+  // offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
   // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
@@ -3434,7 +3435,7 @@
     parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
-    if (svRedrawDue || warmRedraws > 0 || held('redraw')) parts.redraw = { done: 0, total: 1, whole: true };
+    if (svRedrawDue || held('redraw')) parts.redraw = { done: 0, total: 1, whole: true };
     // (M: the motion the gate is about to start, whose frames may be drawn ahead once all else is ready, svAheadPart)
     const ahead = M ? svAheadPart(M) : null;
     if (ahead) parts.ahead = ahead;
@@ -3451,7 +3452,8 @@
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
+    // (a warm-up's redraw waiting for its fence, warmRedraws: a unit of ready, not of rest, so the idle queue goes on)
+    return { done, total: total + (warmRedraws > 0 ? 1 : 0), parts, ready: total > 0 && done === total && !(warmRedraws > 0), rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
