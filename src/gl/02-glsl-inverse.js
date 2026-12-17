@@ -1285,7 +1285,7 @@ float invLeaf(Lf L, out bool cov) {
       ixRoughAny = true;
       if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
-      if (cutIn && sLin > ixErrPx + max(uEdgeW, uEdgeCW) + 0.5) ixFill = 1.0;
+      if (cutIn && sLin > ixErrPx + max(uEdgeW, uEdgeCW) + IX_DEEP) ixFill = 1.0;
     } else {
       ixSmooth = true;
       ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f); ixDMin = min(ixDMin, abs(s));

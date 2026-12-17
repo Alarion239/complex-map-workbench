@@ -339,6 +339,7 @@ const VIEWS = {
   'steps_member_range_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
   'steps_staged_skip_cmd.js': steps(),
+  'steps_member_union_cmd.js': steps({ pin: true }),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),

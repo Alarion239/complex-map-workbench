@@ -11,10 +11,12 @@
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
-// (device px per dpr²: the ink allowed in the union's interior, the corners' short tails, where a rim within the band's
-// reach of its neighbour's boundary keeps its band (52 px on sqexpin at x 1.9, 2 on cbsinin); the interior keeps REACH
-// css px from the background)
-const INK_MAX = 64, REACH = 6;
+// (device px per dpr² in the union's interior, the pixels with no background within REACH css px: on cbsinin at most
+// INK_MAX, a few anti-aliasing pixels (2 measured); on sqexpin at x 1.9 at most TAIL_RATCHET, a ratchet on the
+// corners' short tails, where a rim keeps its band until it lies deeper than the band reaches inside its neighbour
+// (52 measured), its target TAIL_TARGET, the tails' own bound: about two band widths at each of a corner's two
+// crossings; where the members do not overlap, none)
+const INK_MAX = 8, TAIL_RATCHET = 56, REACH = 6;
 const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
   return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
 const disc = (c, r) => ({ id: 's2', kind: 'disc', c, r, stage: 2 });
@@ -80,8 +82,12 @@ const sq = await held('sqexp', [1.9]);
 info.cbsin = sin;
 info.cbexp = exp;
 info.sqexp = sq;
-ok('sqexpin held at x 1.9, neighbouring members just overlapping: the arcs inside a neighbour take no ink, the corners '
-  + 'where the rims cross do', sq[1.9].inside <= INK_MAX * sq[1.9].dpr * sq[1.9].dpr && sq[1.9].ring > 0, sq[1.9]);
+// (the tails' bound: two crossings a corner, each a tail of about two band widths (1.5 css px) along a rim of one
+// band's width, per corner of the ring of copies, measured in device px per dpr²)
+const TAIL_TARGET = 'two band widths a crossing';
+ok(`ratchet: sqexpin held at x 1.9, neighbouring members just overlapping: the arcs inside a neighbour take no ink `
+  + `but the corners' tails, at most ${TAIL_RATCHET} px per dpr² (target: ${TAIL_TARGET}), and the corners where the `
+  + 'rims cross do', sq[1.9].inside <= TAIL_RATCHET * sq[1.9].dpr * sq[1.9].dpr && sq[1.9].ring > 0, sq[1.9]);
 for (const x of [1.9, 1.97, 1.995]) {
   const r = sin[x];
   ok(`cbsinin held at x ${x}: no member's rim inside the union is stroked (interior ink at most ${INK_MAX} px `
@@ -92,7 +98,7 @@ for (const x of [1.9, 1.97, 1.995]) {
 for (const [name, rows] of [['cbsinin', { 1.05: sin[1.05], 1.5: sin[1.5] }], ['cbexpin', exp]]) {
   for (const [x, r] of Object.entries(rows)) {
     ok(`control: ${name} held at x ${x}, members apart: no ink in the interior, the boundary stroked`,
-      r.inside <= INK_MAX * r.dpr * r.dpr && r.ring > 0, r);
+      r.inside === 0 && r.ring > 0, r);
   }
 }
 return { pass: fails.length === 0, fails, info };
