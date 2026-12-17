@@ -32,7 +32,7 @@ ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ =
 ${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
-${pre && key ? PRE_FAR_COL('o = vec4(uFarRGB, 1.0)') : ''}}
+${pre && key ? PRE_FAR_COL('o = vec4(vFarRGB, 1.0)') : ''}}
 `;
   // TEST-HOOK (dropped from the published page by build.py)
   // (05-frames-2d-draws.js' source readback, srcVariant) a $src variant of a CARRY_FS program: CARRY_SRC_DECL after its

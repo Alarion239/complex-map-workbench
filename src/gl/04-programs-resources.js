@@ -1056,7 +1056,7 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return lutTex;
   }
-  // the colour of a pre-mapped mesh's far leaves (PRE_FAR_DECL's uFarRGB): a grey of colour c's Rec. 709 luma (of its
+  // the colour of a pre-mapped mesh's far leaves (PRE_VS's uFarRGB): a grey of colour c's Rec. 709 luma (of its
   // encoded channels; setFarRGB; readTheme gives the theme's well), no hue at all, so nothing reads it as a colour of the
   // plane
   let farRGB = [237 / 255, 237 / 255, 237 / 255];
