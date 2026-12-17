@@ -1272,7 +1272,7 @@
     const span = inv ? svSpanPaths(g) : null, h = inv ? svHomPaths(g.b, g.u, span).h : null;
     // (the Cauchy style's carried programs too, its own variants: while they link, nothing past z draws its colour)
     const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + svHoldPathWaits(q, g, span ? span.a : g.b - 1), svHoldLand(g)) : (svMeshLinking(g.map, null) ? 1 : 0))
-      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking(svRestPremaps()) && !!svCauchyCarry() ? 1 : 0);
+      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking(svRestPremaps()) && !!svCauchyCarry() ? 1 : 0) + svHoldPassWaits(g);
     const linking = waits > 0;
     const P = inv && !linking ? svTracksMissing(g.b, h, span) : null;
     svHoldLeft = waits + (P ? 1 : 0);
