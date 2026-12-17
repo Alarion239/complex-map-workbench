@@ -32,7 +32,7 @@
   // a full draw of the left pane took ms (renderLeft's svDrawPlane, its blit included): at rest, the cost timed, and a
   // held redraw of the left pane drawn by it (with every refinement installed before it)
   function refineDrawn(ms) {
-    if (askRing) askNote(svMoving() ? 'draw moving' : 'draw', Math.round(ms));
+    if (askNote) askNote(svMoving() ? 'draw moving' : 'draw', Math.round(ms));
     if (svMoving()) return;
     refineRestMs.push(ms);
     if (refineRestMs.length > REFINE_COST_N) refineRestMs.shift();

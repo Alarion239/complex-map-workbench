@@ -727,15 +727,15 @@
       await runFixLoop(token, (pane, dropped) => {
         if (dropped || !refineSlow()) { refineStats.direct++; requestRender(pane); return; }
         refineStats.installs++;
-        if (askRing) askNote('fix install');
+        if (askNote) askNote('fix install');
         ask = pane;
         if (!cap && !capped) {
-          cap = setTimeout(() => { cap = 0; capped = true; if (askRing) askNote('fix cap'); flush(); }, REFINE_GRACE_MS);
+          cap = setTimeout(() => { cap = 0; capped = true; if (askNote) askNote('fix cap'); flush(); }, REFINE_GRACE_MS);
         }
       });
     } finally {
       clearTimeout(cap);
-      if (askRing) askNote('fix end');
+      if (askNote) askNote('fix end');
       flush();
     }
   }
