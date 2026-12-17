@@ -7,21 +7,24 @@
   // pull-back colours plane b: b at or before T, no d/dz step from a on to T, on the flat plane. Elsewhere svGlideStill
   // draws nothing, the carry core draws the frame, and the reason is counted (svClassic.fell), which the scoreboard
   // shows as "n/a" with that reason.
-  // The published page has no hooks, so there svGlideStill answers false (the carry core draws every glide frame) and
-  // svStillMap stays null (focusMap answers svMap()): the two are all of this part it keeps, the call sites' names.
+  // The published page has no hooks, so there svGlideStill gives every glide frame to the carry core and svStillMap
+  // stays null (focusMap answers svMap()): the two are all of this part it keeps, the call sites' names.
   // svStillMap: the map focusMap answers while the classic core draws a frame
   let svStillMap = null;
-  // a glide frame drawn by the classic core (still, svDrawPlane's) where the test page's flag is on; false where the
-  // carry core is to draw it
+  // the core that draws a moving glide frame, set in SV.core: the classic core, which draws it here (still,
+  // svDrawPlane's) and answers true, where the test page's flag is on and it can; else the carry core, false
   /** @type {(pane: any, still: (pane: any) => void) => boolean} */
-  let svGlideStill = () => false;
+  let svGlideStill = () => {
+    SV.core = 'carry';
+    return false;
+  };
   // TEST-HOOK (dropped from the published page by build.py)
   // svClassic: the flag (on), the frames the classic core drew while it was on (drawn), the frames it left to the
   // carry core by reason (fell) and the map of its last frame (map)
   const svClassic = { on: false, drawn: 0, fell: {}, map: null };
   // the hook's switch: the flag set, its counts started afresh
   function svClassicSet(core) {
-    svClassic.on = core === 'still'; svClassic.drawn = 0; svClassic.fell = {}; svClassic.map = null;
+    Object.assign(svClassic, { on: core === 'still', drawn: 0, fell: {}, map: null });
   }
   // the classic map of a glide g (svBetween's) toward T, or the reason the classic core cannot draw it
   function svClassicOf(g, T = svT()) {
@@ -34,12 +37,23 @@
   }
   // (svStillMap is set for the length of the still() call alone, which draws the frame before it returns)
   svGlideStill = (pane, still) => {
+    SV.core = 'carry';
     if (!svClassic.on) return false;
     const c = svClassicOf(svBetween());
-    if (!c.map) { svClassic.fell[c.why] = (svClassic.fell[c.why] || 0) + 1; return false; }
-    SV.core = 'still'; svGlidePlotsDrop();
-    svClassic.drawn++; svClassic.map = c.map; svStillMap = c.map;
-    try { still(pane); } finally { svStillMap = null; }
+    if (!c.map) {
+      svClassic.fell[c.why] = (svClassic.fell[c.why] || 0) + 1;
+      return false;
+    }
+    SV.core = 'still';
+    svGlidePlotsDrop();
+    svClassic.drawn++;
+    svClassic.map = c.map;
+    svStillMap = c.map;
+    try {
+      still(pane);
+    } finally {
+      svStillMap = null;
+    }
     return true;
   };
   // TEST-HOOK
