@@ -141,12 +141,22 @@ uniform vec2 uIxK;
 // running is past the range: the members left cover nothing, so the full walk would reset each side's count on its next
 // member, which each side reaches with two members of the budget left, and end with no tail; it ends there with both
 // counts 0
+// IX_KOP_IS(j): op j's family has the draw's member range (uIxKOp; false without a sector)
+#define IX_KOP_IS(j) (uIxKOp == j)
 #define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
-  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n';
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n#define IX_KOP_IS(j) false\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
+#endif
+uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
+uniform bool uIxStopMobOn; uniform float uIxPAccInP;
+#if IX_PRE
+// two periodic families (Inverse.prepare's stopPre): the outer family's op and its prefix stop's data
+// (InvPatterns.prefixStopLB), the per-pixel total of leaves (leafCap) and the leaves walked (invLeaf counts them)
+uniform int uIxPreOp; uniform vec4 uIxPreT[2]; uniform int uIxLeafCap;
+int ixLeafN = 0;
 #endif
 const float IX_LN2 = 0.6931471805599453;
 const float IX_BIG = 1e9;
@@ -336,6 +346,9 @@ ${CURVE_GEOM}#endif
 // the pass's boundary draw strokes the curve itself. Kind 16, polylines: n vertices (x, y, 1 where a polyline starts)
 // after the boxes of their groups of ${CURVE_GROUP} segments; a group whose box is no nearer than the point found is skipped)
 vec3 ixKindLevel(vec2 z) {
+#ifdef IX_LEAN
+  return vec3(-1.0, 0.0, 0.0);
+#else
   int kind = uShape.x;
 #ifdef IX_STAGED
   if (kind >= 11 && kind <= 18) {
@@ -436,6 +449,7 @@ vec3 ixKindLevel(vec2 z) {
     return res;
   }
   return vec3(-1.0, 0.0, 0.0);
+#endif
 }
 // IX_FORMS (a program whose formula bundle is not empty: programs are built per bundle, and a formula shape, kind 7,
 // is drawn only by one whose bundle holds its level): the formula shapes' path, ixFormLevel and ixCentral
@@ -714,7 +728,7 @@ float ixMobCentre(vec2 base, vec2 p, vec2 uc, float ms) {
   }
   return best;
 }
-// additive family: members u_m = base + m p; d0 = du/dw
+${ST_SKIP_GLSL}// additive family: members u_m = base + m p; d0 = du/dw
 void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float hi, out float hlo, out float hhi, out float ms) {
   lo = -IX_INF; hi = IX_INF; hlo = IX_INF; hhi = -IX_INF;
   vec2 ref = uIxRef[j];
@@ -736,12 +750,16 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
     if (!ixShapeClip(z0, q, mt * qa, tl, th, tl2, th2)) { lo = 1.0; hi = 0.0; return; }
     lo = max(lo, ceil(tl) - 1.0); hi = min(hi, floor(th) + 1.0);
     if (tl2 <= th2) { hlo = floor(tl2) + 2.0; hhi = ceil(th2) - 2.0; }
+#ifdef IX_LEAN
+  }
+#else
   } else if (rk == 2) {
     vec4 bx = uIxBox[j];
     float pa = cx_abs(p), t0 = dot(base, p) / pa;
     if (bx.z > -IX_INF) lo = max(lo, ceil((bx.z - t0) / pa) - 1.0);
     if (bx.w < IX_INF) hi = min(hi, floor((bx.w - t0) / pa) + 1.0);
   }
+#endif
 #if IX_POW
   else if (rk == 4) {
     // a root's sector (InvPatterns.sectorRange; compiled with the power prefix's stop, IX_POW, whose ops hold every
@@ -752,6 +770,9 @@ void ixRangeAdd(int j, Lf L, vec2 base, vec2 p, vec2 d0, out float lo, out float
   }
 #endif
   ixRangeFinish(lo, hi, hlo, hhi, ms);
+#ifdef IX_STSKIP
+  if (uStJ == j && ixStSkip(j, L, base, p, d0, lo, hi, hlo, hhi, ms, uIxN[j])) { lo = 1.0; hi = 0.0; }
+#endif
 }
 // log family (ROOTPOW): L_m = L0 + m S; P = (beta, branch lo, hi), Q = (|s|, mode 0 int / 1 finite / 2 inf, S)
 float ixToM(float t, vec2 L0, vec2 S) { return t >= IX_INF ? (S.x > 0.0 ? IX_INF : -IX_INF) : (log(t) - L0.x) / S.x; }
@@ -789,6 +810,9 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
       float ha = rhl > 0.0 ? ixToM(rhl, L0, S) : (S.x > 0.0 ? -IX_INF : IX_INF), hb = ixToM(rhh, L0, S);
       hlo = floor(min(ha, hb)) + 2.0; hhi = ceil(max(ha, hb)) - 2.0;
     }
+#ifdef IX_LEAN
+  }
+#else
   } else if (rk == 2) {
     vec4 bx = uIxBox[j];
     float a = bx.z > -IX_INF ? (bx.z - L0.x) / S.x : (S.x > 0.0 ? -IX_INF : IX_INF);
@@ -797,6 +821,7 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
     if (mn > -IX_INF) lo = max(lo, ceil(mn) - 1.0);
     if (mx < IX_INF) hi = min(hi, floor(mx) + 1.0);
   }
+#endif
   ixRangeFinish(lo, hi, hlo, hhi, ms);
 }
 // ---- compositing buffer (4.2): in key steps during the walk (ties larger Im z, then larger Re z); ixTieOrder puts it front to back ----
@@ -940,23 +965,50 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   }
   return lb;
 }
-// additive family at the stop op: the Mobius rule (members on an arc converging to pAcc) or the AFF rule (a proven
-// lower bound of the keys still to come on the ray z_m + s dir q)
-bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
-#if IX_POW
-  // (a prefix's stop, uIxPAccInP < 0, InvPatterns.prefixStopLB: y = al u + be (uIxStopT[0]); 1 / |A1'|, 1 / q (q the
-  // IPOW's n or the ROOTPOW's s), F and the kind (uIxStopT[1]: 0, a power prefix, r = |y|^(1/q) / |A1'|; any other, no
-  // stop); r - F less its float32 rounding, IX_POW_EPS (r + F), glsl.js's define of the CPU twin's POW_EPS. Not in a
-  // boundary pass: a band is every candidate's, not the K front ones')
-  if (uIxStopMobOn && uIxPAccInP < 0.0) {
+#if IX_POW || IX_PRE
+// a prefix's stop (InvPatterns.prefixStopLB; the power prefix's at the stop op, uIxStopT, and the outer of two periodic
+// families', uIxPreT): y = al u + be (t0); 1 / |A1'|, 1 / q (a power prefix's q, the IPOW's n or the ROOTPOW's s), F
+// and the kind (t1): 0, a power prefix, r = |y|^(1/q) / |A1'|; 1, exp, r = ln|y| / |A1'|; 2, sin, cos, sinh, cosh,
+// r = acosh(max(1, |y|)) / |A1'|, or ln|y| / |A1'| past |y| = 1e18, where float32's acosh overflows (ln stays below
+// acosh); r - F less its float32 rounding, IX_POW_EPS (|r| + |F|), glsl.js's define of the CPU twin's POW_EPS. Not in a
+// boundary pass: a band is every candidate's, not the K front ones'
+bool ixPrefixStop(vec4 t0, vec4 t1, vec2 p, bool goUp, vec2 umem, float dk) {
 #ifdef IX_STAGED
-    if (uEdgeOnly >= 1) return false;
+  if (uEdgeOnly >= 1) return false;
 #endif
-    vec2 y = cmul(uIxStopT[0].xy, umem) + uIxStopT[0].zw, ap = cmul(uIxStopT[0].xy, p) * (goUp ? 1.0 : -1.0);
-    if (dot(y, ap) < 0.0 || uIxStopT[1].w != 0.0) return false;
-    float r = pow(cx_abs(y + ap), uIxStopT[1].y) * uIxStopT[1].x, F = uIxStopT[1].z;
-    return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (r + F)) / uWinR) > dk + ixStopBand(dk);
-  }
+  vec2 y = cmul(t0.xy, umem) + t0.zw, ap = cmul(t0.xy, p) * (goUp ? 1.0 : -1.0);
+  if (dot(y, ap) < 0.0) return false;
+  float a = cx_abs(y + ap), F = t1.z;
+  float r = (t1.w == 0.0 ? pow(a, t1.y) : t1.w == 1.0 || a > 1e18 ? log(a) : acosh(max(1.0, a))) * t1.x;
+  return log2(1.0 + max(0.0, r - F - IX_POW_EPS * (abs(r) + abs(F))) / uWinR) > dk + ixStopBand(dk);
+}
+#endif
+// whether the walker tries a stop at op j after a member: the stop op, once the member's walk ended on a leaf
+// (ixLastOk), and with two periodic families the outer one's after every member (its prefix stop, ixStopAdd, reads the
+// member alone, as Inverse.enumerate's does)
+bool ixStopsAt(int j) {
+#if IX_PRE
+  if (j == uIxPreOp) return true;
+#endif
+  return j == uIxStopOp && ixLastOk;
+}
+// an active family loop ends at the per-pixel total of leaves (Inverse.enumerate's leafCap; the same count and place)
+bool ixCapped(bool act) {
+#if IX_PRE
+  return act && uIxLeafCap > 0 && ixLeafN >= uIxLeafCap;
+#else
+  return false;
+#endif
+}
+// additive family at a stop op: the outer of two periodic families' prefix stop, the Mobius rule (members on an arc
+// converging to pAcc) or the AFF rule (a proven lower bound of the keys still to come on the ray z_m + s dir q)
+bool ixStopAdd(int j, vec2 p, bool goUp, vec2 umem, float dk) {
+#if IX_PRE
+  if (j == uIxPreOp) return ixPrefixStop(uIxPreT[0], uIxPreT[1], p, goUp, umem, dk);
+#endif
+#if IX_POW
+  // (a power prefix's stop, uIxPAccInP < 0: ixPrefixStop)
+  if (uIxStopMobOn && uIxPAccInP < 0.0) return ixPrefixStop(uIxStopT[0], uIxStopT[1], p, goUp, umem, dk);
 #endif
 #if IX_MOB
   if (uIxStopMobOn) {
@@ -1157,6 +1209,9 @@ ${B >= 8 ? `  if (fast) {
   nb = min(nb + 1, IX_B);
 }
 float invLeaf(Lf L, out bool cov) {
+#if IX_PRE
+  ixLeafN++;
+#endif
   vec2 z = L.u;
   bool zf = ixFin(z);
   vec2 dX = vec2(L.J.x * ixDwX.x + L.J.y * ixDwX.y, L.J.z * ixDwX.x + L.J.w * ixDwX.y);
