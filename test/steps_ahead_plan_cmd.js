@@ -52,7 +52,7 @@ const VIEW_W = 1200, VIEW_H = 800, WAIT_MS = 120000, PROBE_WAIT_MS = 30000, NEAR
 const WAIT_SLACK_MS = 250;
 // how much later than the warm-up's last signalled fence of tier 1 or 2 an immediate press's first moving frame may come: the
 // largest of 12 pooled runs (53 ms) and 75 ms, rounded down to a multiple of 5 (llvmpipe, Vulkan 1.4.318). Gated on llvmpipe
-// alone (IMMEDIATE_GATED, or a name not read); another renderer's figure is reported
+// (IMMEDIATE_GATED), or a name not read; another renderer's figure is reported
 const IMMEDIATE_OVER_MS = 125;
 // the same with a job of tier 3 queued at the press (the loaded row): the largest of 12 runs (107 ms) and 75 ms, rounded down to
 // a multiple of 5 (llvmpipe, Vulkan 1.4.318)
@@ -323,9 +323,10 @@ if (!ALL) {
       const last = sig.length ? Math.max(...sig.map(([t]) => t)) : F.press;
       return { pressMs: F.move ? Math.round(F.move - F.press) : null, fenceMs: Math.round(last - F.press), overMs: F.move ? Math.round(F.move - last) : null,
         fences: F.marks.filter(([t]) => t >= F.press).map(([t, tier, ok]) => [Math.round(t - F.press), tier, ok]).slice(0, 40) }; })()`);
-    // (the renderer's name from the page's own context, GLR.gl; a name that cannot be read is judged, as on llvmpipe)
+    // (the renderer's name from the page's own context, GLR.gl, unmasked; with no WEBGL_debug_renderer_info it is not read,
+    // and is judged, as on llvmpipe)
     const renderer = await ev(`(() => { const gl = GLR.gl, x = gl && gl.getExtension('WEBGL_debug_renderer_info');
-      return gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '') : ''; })()`);
+      return gl && x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`);
     const gated = !renderer || IMMEDIATE_GATED.test(renderer);
     info.immediate = Object.assign({ renderer, gated, plan, waitMs: await ev('(__cmwSteps().aheadPlan || {}).waitMs'), t0: q.t0, t1: q.t1, keys, fresh }, F);
     ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0 && F.pressMs != null, info.immediate);
