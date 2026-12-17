@@ -821,6 +821,12 @@
     const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
     return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
   }
+  // the kept View row (in the strip, or lent to the closed ⋯ pop-up) put to the camera's preset when that has changed since the row was
+  // last put to it: called by a frame that draws the Landscape, so the row follows a drag, a spin and a turn without a strip build
+  function viewSegFollow() {
+    const k = keptCtl.get('viewSeg'), p = camPreset(cam);
+    if (k && k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
+  }
   // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
   function buildFootL() {
     const out = [];
