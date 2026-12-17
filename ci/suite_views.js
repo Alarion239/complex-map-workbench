@@ -108,9 +108,12 @@ const VIEWS = {
   'steps_tie_read_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
+  'steps_ahead_handover_cmd.js': steps(),
+  'steps_ahead_sound_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
+  'steps_idle_err_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -423,6 +426,7 @@ const VIEWS = {
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
   'steps_seg_thumb_cmd.js': steps(),
+  'seg_arrow_none_cmd.js': steps(),
   'steps_width_cmd.js': steps(),
   'steps_strip_layout_cmd.js': steps(),
   'sv_curve_menu_cmd.js': steps(),

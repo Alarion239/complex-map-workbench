@@ -270,6 +270,12 @@
       onMove(pane, side, e);
     });
     const up = (e) => {
+      // (a release the finger made at or past the ring's time, within the slop, finds a timer the busy page runs late: the ring's
+      // work is done first, and the release goes on as after a timer on time; a pointercancel is no release)
+      if (hold && e.pointerId === hold.id && e.type === 'pointerup' && e.timeStamp - hold.t00 >= HOLD_MS()) {
+        const [x, y] = evXY(pane, e);
+        if (Math.hypot(x - hold.x, y - hold.y) <= holdSlop()) hold.fire();
+      }
       if (fired && e.pointerId === fired.id) fired = null;
       if (hold && e.pointerId === hold.id) endHold();
       const rg = ring && e.pointerId === ring.id ? ring : null;
