@@ -3,14 +3,18 @@
   // renderAsks: how many times a frame of the left pane has been asked for by a change (requestRender, a view tween, a
   // motion remapped onto an edited chain); the frames a held glide draws over and over count only through their place,
   // the view and the chain (svRenderMoving keeps the held frame on the pane while none of these changed)
-  let rafId = 0, renderAsks = 0;
-  function requestRender(...which) {
+  let rafId = 0, renderAsks = 0, plainAsks = 0;
+  function requestRender(...which) { plainAsks++; askRender(which); }
+  // an ask made by the idle side alone: a job's landing (a preimage grid, a mesh or a fix-up published in the idle slices, the
+  // warm-up's own redraw). A frame only those asked for may wait for a warm-up's draw on the GPU past WARM_DEFER_MAX_MS (warmDefers)
+  function requestRenderIdle(...which) { askRender(which); }
+  function askRender(which) {
     for (const w of which.length ? which : ['L', 'R']) if (w) { dirty[w] = true; if (w === 'L') renderAsks++; }
     if (!rafId) { rafId = requestAnimationFrame(frame); rafReqT = performance.now(); }
   }
   // the left pane's picture changed in the frame under way: drawn in it, and counted (renderAsks) so that a held frame
   // is not kept over it. Every direct write of dirty.L that changes what the pane shows goes through here
-  function leftChanged() { dirty.L = true; renderAsks++; }
+  function leftChanged() { dirty.L = true; renderAsks++; plainAsks++; }
   let lastInputT = 0, motionInT = 0;
   // motionInT: the last CONTINUOUS input (a wheel, a pointer moved with a button down, a range slider's input, a held
   // key); a hover or a single click is not motion (interacting(): a ready inverse program is not held back for it)
@@ -20,6 +24,12 @@
     if (ev === 'wheel' || (ev === 'pointermove' && e.buttons) || (ev === 'input' && e.target && e.target.type === 'range') || (ev === 'keydown' && e.repeat)) motionInT = t;
     if (ev === 'input' && typedField(e.target)) { typedEl = e.target; typedT = t; }
   }, { passive: true, capture: true });
+  // The changes a person makes that no input event above carries: a resize (it clears the canvas), the back button or a link
+  // (popstate, hashchange), the page shown again (visibilitychange), an example opened (loadExample calls userChanged, whether a
+  // click or a fetch finishes it more than WARM_INPUT_MS after the input). Their frames are drawn at once, as an input's (warmDefers)
+  const userChanged = () => { lastInputT = performance.now(); };
+  for (const ev of ['resize', 'popstate', 'hashchange']) window.addEventListener(ev, userChanged, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', userChanged, { passive: true, capture: true });
   // A formula typed into a field (a step's, a parameter's) is applied at each keystroke, and the plane drawn follows
   // it. Where links are slow (GLR.slowLinks), the programs started ahead of their use wait until the edit is committed:
   // Enter or leaving the field (its change or focusout, typedCommit), or TYPED_COMMIT_MS without a keystroke. Those are
@@ -170,22 +180,27 @@
   // nothing asked for (a program landing, a warm-up's own redraw) waits for it, the panes keeping their picture: its copy
   // to the pane would wait for that compile on the main thread (#3627). Looked at again every WARM_DEFER_MS, and drawn
   // WARM_DEFER_MAX_MS after its first deferral whatever the fence says (a fence can report signalled long after the GPU ran
-  // its commands). A frame of motion (a glide, a drag, a tween, a spin) or within WARM_INPUT_MS of an input is drawn at
-  // once, and waits for the one variant in flight at most. (warmDeferT: when the frame waiting was first deferred, or 0)
-  const WARM_DEFER_MS = 50, WARM_INPUT_MS = 500, WARM_DEFER_MAX_MS = 2000;
+  // its commands); a frame that only the idle side asked for (requestRenderIdle: nothing else asked since the last frame drawn)
+  // waits up to WARM_IDLE_DEFER_MAX_MS, the warm fence's own cap: a job's frame with first-use pipelines holds the GPU for
+  // seconds (4 pipelines: 6 to 10 s on lavapipe), and a frame released at 2 s waits out the rest in its copy to the pane
+  // (#3724). A frame of motion (a glide, a drag, a tween, a spin) or within WARM_INPUT_MS of an input or of a change a person
+  // made (userChanged) is drawn at once, and waits for the one variant in flight at most. (warmDeferT: when the frame
+  // waiting was first deferred, or 0)
+  const WARM_DEFER_MS = 50, WARM_INPUT_MS = 500, WARM_DEFER_MAX_MS = 2000, WARM_IDLE_DEFER_MAX_MS = 60000;
   let warmDeferT = 0;
   function warmDefers() {
     const now = performance.now();
     const wait = !!GLR.warmPending && GLR.warmPending() && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
     if (!wait) { warmDeferT = 0; return false; }
     if (!warmDeferT) warmDeferT = now;
-    if (now - warmDeferT < WARM_DEFER_MAX_MS) return true;
+    if (now - warmDeferT < (plainAsks ? WARM_DEFER_MAX_MS : WARM_IDLE_DEFER_MAX_MS)) return true;
     warmDeferT = 0;
     return false;
   }
   function frame(ts) {
     rafId = 0;
     if (warmDefers()) { setTimeout(() => { if (!rafId) { rafId = requestAnimationFrame(frame); rafReqT = performance.now(); } }, WARM_DEFER_MS); return; }
+    plainAsks = 0;
     let again = false;
     liveMsUsed = 0;
     const frameT0 = performance.now();

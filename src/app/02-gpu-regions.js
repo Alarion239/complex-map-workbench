@@ -128,7 +128,7 @@
       r.hold = { mesh: job.mesh, meshRes: job.meshRes, meshKey: job.meshKey, fix, fadeBox: job.fadeBox || null, skey: job.skey, lref: job.lref };
     }
     gcLines(r);
-    requestRender(job.role);
+    requestRenderIdle(job.role);
   }
   // advance the dragged shape's fix-up inside this frame (at most LIVE_SLICE ms per frame for all panes)
   function liveFix(s, r) {
@@ -733,7 +733,7 @@
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
         if (r.hold && holdCovered(r)) dropHold(r);
-        requestRender(tg.pane || tg.role);
+        requestRenderIdle(tg.pane || tg.role);
       }
     }
   }
@@ -1117,7 +1117,7 @@
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
     if (sm.cpuBytes > SM_CPU_BYTES) for (const x of [...sm.entries.values()].sort((a, b) => a.t - b.t)) { if (sm.cpuBytes <= SM_CPU_BYTES) break; if (x !== e) smDrop(x); }
-    requestRender(job.role === 'R' ? 'R' : 'L');
+    requestRenderIdle(job.role === 'R' ? 'R' : 'L');
   }
   // the export meshes, once the figure is drawn (or abandoned)
   function smDropExport(gen = null) { for (const e of [...sm.entries.values()]) if (e.exp && (gen == null || e.expGen === gen)) smDrop(e); }

@@ -330,7 +330,7 @@
         if (r && r.meshRes) { svPreRes.add(id); svPreFail.delete(id); } else svPreFailSet(id, (svPreFail.get(id) || 0) + 1);
         if (r && r.meshRes && GLR.carryReserve) GLR.carryReserve(r.meshRes, SV_CARRY_L, n.build.lp ? svPreLpSkip(r) : (svPreSkip(r, n.build.box, null) || {}).skip || null);
         // (the frame drawn without it, a parked one too, is drawn again with it)
-        if (svPreShown(n)) requestRender('L');
+        if (svPreShown(n)) requestRenderIdle('L');
         return true;
       }
       svPreJob = { key: n.key, on: n.on || null, slow: n.slow || null, ms: 0, gen: svPreBoxes(n.g, n.q, n.v, n.pw, n.ph, n.src) };
@@ -357,7 +357,7 @@
         if (svPreMemo.size >= SV_PRE_KEEP) { svPreMemo.clear(); svPreStand.clear(); }
         svPreMemo.set(svPreJob.key, r.value || []);
         svPreStand.set(svPreBase(svPreJob.key), r.value || []);
-        if (svPreShown(job)) requestRender('L');
+        if (svPreShown(job)) requestRenderIdle('L');
         svPreJob = null;
         return true;
       }

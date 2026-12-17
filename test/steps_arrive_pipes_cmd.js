@@ -46,7 +46,9 @@ const GAUGE_READS = 50, GAUGE_READ_MS = 1;
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 90000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
-const FENCE_MS = 1200;      // the held fence's settling, under the app's longest deferral of a frame (2 s)
+const FENCE_MS = 1200;      // the held fence's settling, under the app's longest deferral of a frame nothing asked for (2 s)
+const LONG_FENCE_MS = 6000; // a held fence that outlasts that deferral: a job's frame with first-use pipelines holds the GPU for seconds (#3724)
+const DEFER_MS = 2000;      // that deferral, WARM_DEFER_MAX_MS
 const FRAME_MS = 400;       // how soon a frame drawn at once is copied (a frame of the left pane at rest, on lavapipe)
 const SWITCH_REST_MS = 3000; // the frames after the glide back lands that count as the switch's
 const SWITCH_MAX_MS = 1000;  // the longest task after a switch of scope once the warm-up has drained (#3627's bar)
@@ -232,7 +234,7 @@ for (const to of [2, 0]) {
 if (!(await ev(`!!(GLR.warmVariant && GLR.warmFenceTest && GLR.warmProg)`))) ok('a held fence: control: the page has GLR.warmVariant, warmFenceTest and warmProg', false, null);
 else {
   const rect = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
-  const hold = async () => ev(`(() => { GLR.warmFenceTest({ stuck: true, cap: ${FENCE_MS} }); window.__pkF = GLR.warmVariant(GLR.warmProg({ name: 'grid' }), {}).then(() => (window.__pkFT = performance.now())); window.__pkFT = 0; window.__pkT0 = performance.now(); return GLR.warmPending(); })()`);
+  const hold = async (ms = FENCE_MS) => ev(`(() => { GLR.warmFenceTest({ stuck: true, cap: ${ms} }); window.__pkF = GLR.warmVariant(GLR.warmProg({ name: 'grid' }), {}).then(() => (window.__pkFT = performance.now())); window.__pkFT = 0; window.__pkT0 = performance.now(); return GLR.warmPending(); })()`);
   await settled({ max: READY_MS * 2, until: `__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSteps().invWarm && !GLR.warmPending()` });
   const at = await ev(`({ stage: __cmwSteps().stage, moving: __cmwSteps().moving, invWarm: __cmwSteps().invWarm, pending: GLR.warmPending() })`);
   ok('a held fence: control: at rest, the warm-up done, no fence pending', !at.moving && at.invWarm && !at.pending, at);
@@ -249,6 +251,25 @@ else {
   await settled({ max: FENCE_MS + 3000, panes: false, until: `window.__pkFT > 0` });
   const w = info.input = await ev(`({ ft: Math.round(__pkFT - __pkT0), blits: __pk.blits.filter((t) => t >= __pkT0).map((t) => Math.round(t - __pkT0)) })`);
   ok('a held fence: a wheel over the left pane has its frame copied at once, while the fence is pending', w.blits.some((t) => t < Math.min(w.ft, FRAME_MS)), w);
+  // (a fence that outlasts the 2 s deferral, #3724: a frame only the idle side asked for waits for it; any other ask is released at 2 s;
+  // a resize, and an example opened, are drawn at once)
+  const long = async (name, ask, until) => {
+    ok(`a long held fence (${name}): control: the fence is pending`, await hold(LONG_FENCE_MS) === true, null);
+    await ask();
+    await settled({ max: LONG_FENCE_MS + 3000, panes: false, until });
+    return ev(`({ ft: Math.round(__pkFT - __pkT0), blits: __pk.blits.filter((t) => t >= __pkT0).map((t) => Math.round(t - __pkT0)) })`);
+  };
+  const settledAndCopied = `window.__pkFT > 0 && performance.now() - window.__pkFT > ${FRAME_MS}`;
+  const idle = info.idleLong = await long('idle ask', () => ev(`(__cmwRenderIdle('L'), 1)`), settledAndCopied);
+  ok('a long held fence: a frame only the idle side asked for copies nothing to the pane while the fence is pending, past 2 s', idle.ft > DEFER_MS && idle.blits.every((t) => t >= idle.ft), idle);
+  ok('a long held fence: that frame is copied to the pane once the fence has settled', idle.blits.some((t) => t >= idle.ft && t <= idle.ft + FRAME_MS), idle);
+  const plain = info.plainLong = await long('other ask', () => ev(`(__cmwSteps({ bare: false }), 1)`), settledAndCopied);
+  ok('a long held fence: a redraw any other ask made is copied at the 2 s deferral, with the fence still pending', plain.blits.some((t) => t >= DEFER_MS - 200 && t <= DEFER_MS + FRAME_MS && t < plain.ft), plain);
+  const resize = info.resizeLong = await long('resize', () => send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 760, deviceScaleFactor: 1, mobile: false }), settledAndCopied);
+  ok('a long held fence: a resize has its frame copied at once, while the fence is pending', resize.blits.some((t) => t < Math.min(resize.ft, FRAME_MS)), resize);
+  await view(1200, 800, false, false);
+  const opened = info.exampleLong = await long('example', () => ev(`(__cmwExample(1), 1)`), settledAndCopied);
+  ok('a long held fence: an example opened has its frame copied at once, while the fence is pending', opened.blits.some((t) => t < Math.min(opened.ft, FRAME_MS)), opened);
   await ev(`(GLR.warmFenceTest({}), 1)`);
 }
 

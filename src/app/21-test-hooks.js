@@ -1427,6 +1427,8 @@
   // whether a frame of the left pane is still to be drawn: the animation frame asked for (raf, rafId; 0 for none) and
   // the pane marked changed (dirtyL); asks: the frames of it asked for so far (renderAsks)
   /** @type {any} */ (window).__cmwRenderQueued = () => ({ raf: rafId, dirtyL: dirty.L, asks: renderAsks });
+  // a frame asked for as the idle side's alone (requestRenderIdle: a job's landing)
+  /** @type {any} */ (window).__cmwRenderIdle = (...which) => requestRenderIdle(...which);
   // the parts of the gauge the Play gate waits on (svReady for the gate's motion M and glides G, peeked), null when no gate waits
   /** @type {any} */ (window).__cmwGateParts = () => (SV.gate ? svReady(SV.gate.M, true, SV.gate.G).parts : null);
   // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate

@@ -1174,6 +1174,7 @@
   function firstExample(...args) { return EXM.firstExample(...args); }
   // (opening an example discards the chain of the scene on the page: its programs, cached evaluations and caches are freed)
   function loadExample(...args) {
+    userChanged();
     redoChains.clear();
     if (GLR.ok) GLR.discardChains();
     svDiscardCaches();
