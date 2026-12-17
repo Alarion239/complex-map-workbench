@@ -44,7 +44,8 @@
   }
   // after a change in the number of steps, the shown plane and the colour plane stay on their stages: stages from `from` on
   // moved by d (a remove: the removed stage's plane goes to the one before), and a stage that is gone to the one before it
-  function svEdit(from, d, n) { SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now() }; }
+  // (P: the planes before the change, for a glide or play under way: svShifted)
+  function svEdit(from, d, n) { SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now(), P: svPlanes() }; }
   // a formula step k split into n steps (splitStep): the thread keeps its place, as the planes keep their pictures
   // (Funcs.splitSvPlace). A glide or a play under way is remapped through the same map and goes on from the same picture
   // (svRemapMotion); svSplitEdit is called before the chain changes. An undo of that split while one is under way remaps it
@@ -122,10 +123,22 @@
     if (sh.alone) SV.alone = sh.d < 0 && sh.alone === sh.from ? 0 : m(sh.alone);
     if (SV.alone) return;
     SV.T = m(sh.T);
+    // (a glide or play under way goes on in the new planes: svRemapMotion, through svShiftPlace)
+    if (SV.anim || SV.play || SV.g.moving()) { svRemapMotion((x) => svShiftPlace(sh, m, x)); return; }
     const st = m(sh.st), P = svPlanes();
     let i = P.indexOf(st);
     if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }
     SV.i = i; SV.g.set(i);
+  }
+  // a place x on the thread before the shift sh (m: its map of stages) -> the place after it: a plane, its stage's plane
+  // (a plane that is gone, the plane before it); a place in a step's glide, the same progress in that step's glide (the
+  // step now at its new place); a place in the glide of a step that is gone (removed, or bypassed), the plane before it
+  function svShiftPlace(sh, m, x) {
+    const P = svPlanes(), O = sh.P, i = Math.max(0, Math.min(O.length - 1, Math.floor(x))), u = x - i;
+    const at = (st) => { let j = P.indexOf(st); if (j < 0) { j = 0; P.forEach((y, k) => { if (y <= st) j = k; }); } return j; };
+    if (!(u > 0) || i + 1 >= O.length) return at(m(O[i]));
+    const b = O[i + 1], gone = sh.d <= 0 && b === sh.from;
+    return gone ? at(m(O[i])) : at(m(b)) - 1 + u;
   }
   // an element of the thread: the chip or the ⋯ of step k, "+ Add function", the "Whole chain" chip
   function svEl(k, part) {
