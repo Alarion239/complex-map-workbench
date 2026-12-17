@@ -52,12 +52,12 @@
     if (!P) { if (run) rfLater(); return 0; }
     const M = N - 1, Mq = (M + 3) >> 2, sb = c.src || st.box, b = st.box;
     const pk = polar ? [...polar, polar.dup ? polar.dup.join(',') : '', polar.walls ? [...polar.walls.d, polar.walls.e, polar.walls.b].join(',') : '', polar.seam ? [...polar.seam, polar.seam.end].join(',') : ''].join(',') : (c.polar || []).filter((p) => p.seam).map((p) => p.join(',')).join(';');
-    const key = [P.ch.key, P.ch.hash, mapKeyOf(mapIn(P, c.map)), sb.x0, sb.x1, sb.y0, sb.y1, b.x0, b.x1, b.y0, b.y1, aspect[0], aspect[1], pk, N, mode, H, mu, landHComp, c.s, c.T, c.hT, c.lim, rf.pxW, rf.minPx].join('|');
+    const key = [P.ch.key, P.ch.hash, mapKeyOf(mapIn(P, c.map)), sb.x0, sb.x1, sb.y0, sb.y1, (c.trim || []).join(','), b.x0, b.x1, b.y0, b.y1, aspect[0], aspect[1], pk, N, mode, H, mu, landHComp, c.s, c.T, c.hT, c.lim, rf.pxW, rf.minPx].join('|');
     if (o.rkey === key && o.rf) { o.rfCur = true; o.rfOn = o.rf.groups.length > 0; return 0; }
     const setUp = (pass) => {
       use(P, c.map);
       u1i(P, 'uN', N);
-      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0); trimUniform(P, c, polar);
       polarUniforms(P, polar, true); wallUniforms(P, polar, N);
       heightUniforms(P, mode, mu, H);
       u1i(P, 'uGs', c.s); u1i(P, 'uGt', c.hT == null ? c.T : c.hT);

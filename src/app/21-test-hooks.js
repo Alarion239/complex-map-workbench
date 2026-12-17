@@ -726,7 +726,10 @@
       for (const t of out) stepped(g, ...t);
     };
     const s = c.src, n = c.cells, discs = withDiscs ? landSeamDiscs(c) : [];
-    grid('box', n, (i, j) => [s.x0 + (i / (n - 1)) * (s.x1 - s.x0), s.y0 + (j / (n - 1)) * (s.y1 - s.y0)], discs, null, boxJump && c.jump ? c.jump.J : 0);
+    // (the box's lattice, with its trimmed edges' skirts as CARRY_ZIN's carryLat places them: c.trim, svLandTrim)
+    const tr = c.trim || [0, 0, 0, 0], M = n - 1, lat = (i, lo, hi) => { const a = Math.max(lo, 1), b = M - Math.max(hi, 1); return i <= 1 ? i * a : i >= M - 1 ? b + (i - M + 1) * (M - b) : a + (i - 1) * (b - a) / (M - 2); };
+    const at = c.trim ? (i, j) => [lat(i, tr[0], tr[1]), lat(j, tr[2], tr[3])] : (i, j) => [i, j];
+    grid('box', n, (i, j) => { const [x, y] = at(i, j); return [s.x0 + (x / (n - 1)) * (s.x1 - s.x0), s.y0 + (y / (n - 1)) * (s.y1 - s.y0)]; }, discs, null, boxJump && c.jump ? c.jump.J : 0);
     const ring = (name) => (p, k) => { const m = Math.round((p[4] || c.patchN || 96) * share); grid(name + k, m, (i, j) => svPatchZ(p, i, j, m), [], p.dup || p.cols ? p : null); };
     if (patches) (c.polar || []).slice(0, c.patches || 0).forEach(ring('pole'));
     if (patches && patches !== 'poles') (c.far || []).forEach(ring('far'));
@@ -761,10 +764,10 @@
     landKeptTris(c, cpuMap(c.map), fill, { patches, more });
     if (copies) for (const [k, cp] of (c.sheetCopies || []).entries()) cp.draw(() => {
       const F = cpuMap(c.map);
-      if (!cp.seam) landKeptTris(Object.assign({}, c, { patches: c.copyPatches }), F, fill, { patches, discs: false, share: c.copyPatch || 1 });
+      if (!cp.seam) landKeptTris(Object.assign({}, c, { patches: c.copyPatches, trim: null }), F, fill, { patches, discs: false, share: c.copyPatch || 1 });
       else if (c.seamFar && c.seamFar[k]) {
         const sf = c.seamFar[k], far = sf.far.map((q) => Object.assign([...q.polar.slice(0, 4), q.N], { cols: q.cols, dup: q.polar.dup || null, walls: q.walls || null }));
-        landKeptTris(Object.assign({}, c, { src: sf.box, cells: sf.n, patches: 0, far }), F, fill, { patches, boxJump: sf.jump });
+        landKeptTris(Object.assign({}, c, { src: sf.box, cells: sf.n, patches: 0, far, trim: null }), F, fill, { patches, boxJump: sf.jump });
       }
     });
     let bare = 0, counted = 0;
@@ -861,6 +864,39 @@
   // wall narrower than its cell is parametrically far from the points of the same z, and geometrically close to the
   // surface it draws. A left-out triangle is measured against its own grid's drawn triangles only: where another grid
   // draws its surface (the inner ring's overlap with the box, a pole patch's disc), it reads high
+  // The carried box's kept cells (landKeptTris, the box alone, with the draw's height step) as the last frame's camera
+  // projects them (landWorldPx, device px): {n, trim (svLandTrim's), cells, verts (the box's vertices the kept cells
+  // use), sub (the cells under a pixel's area), spot (those whose corners all lie within half a pixel of their centre:
+  // a pile-up on one spot, #3482), col: the same of the cells whose centre lies in [x0, x1] x [y0, y1] (css px)}, or null
+  // with no carried frame
+  // the carried box's trim (svLandTrim): {k, ms, off, px}, its last k and the ms it took; with off given, the trim off
+  // (true) or on, and with px its bound in px in place of TRIM_PX (0: TRIM_PX), the frame drawn again
+  window.__cmwLandTrim = (off, px) => {
+    if (off != null) { Object.assign(svLandTrimMemo, { off: !!off, key: '' }, px != null ? { px: +px || 0 } : {}); requestRender('L'); }
+    return { k: svLandTrimMemo.k, ms: +svLandTrimMemo.ms.toFixed(2), off: svLandTrimMemo.off, px: svLandTrimMemo.px };
+  };
+  window.__cmwLandSubPx = ({ x0 = -Infinity, x1 = Infinity, y0 = -Infinity, y1 = Infinity } = {}) => {
+    const c = render3D.carried, f = render3D.floor;
+    if (!c || !c.map || c.sheets || !f) return null;
+    const h = cpuMap(c.hmap), k = paneL.dpr || 1, cells = new Map();
+    const hgt = (z) => { const v = h(z); return CX.isFin(v) ? f.info.heightOf(landValue(v)) : NaN; };
+    let n = 0;
+    landKeptTris(c, cpuMap(c.map), (g, a, d, e) => {
+      if (g.name !== 'box') return;
+      n = g.n;
+      const q = [a, d, e].map((v) => landWorldPx(f, g.P[2 * v], g.P[2 * v + 1], g.Hv[v]));
+      if (q.some((p) => !p)) return;
+      const o = cells.get(a) || (cells.set(a, { A: 0, q: [], v: new Set() }), cells.get(a));
+      o.A += k * k * Math.abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1])) / 2;
+      o.q.push(...q); [a, d, e].forEach((v) => o.v.add(v));
+    }, { patches: false, step: c.step != null && c.step < 1e30 ? c.step : Infinity, hgt });
+    const of = (L) => {
+      const sub = L.filter((o) => o.A < 1), spot = sub.filter((o) => { const m = [0, 1].map((r) => o.q.reduce((s, p) => s + p[r], 0) / o.q.length); return o.q.every((p) => k * Math.hypot(p[0] - m[0], p[1] - m[1]) <= 0.5); });
+      return { cells: L.length, verts: new Set(L.flatMap((o) => [...o.v])).size, sub: sub.length, spot: spot.length };
+    };
+    const all = [...cells.values()].map((o) => Object.assign(o, { x: o.q.reduce((s, p) => s + p[0], 0) / o.q.length, y: o.q.reduce((s, p) => s + p[1], 0) / o.q.length }));
+    return Object.assign({ n, trim: c.trim || null }, of(all), { col: of(all.filter((o) => o.x >= x0 && o.x <= x1 && o.y >= y0 && o.y <= y1)) });
+  };
   window.__cmwLandChordPx = ({ tol = 3, where = null, refined = true } = {}) => {
     const c = render3D.carried, f = render3D.floor;
     if (!c || !c.map || c.sheets || !f) return null;

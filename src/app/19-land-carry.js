@@ -284,3 +284,77 @@
     if (p) carry.key = { win: p.win, R: p.R, rs: p.rs, sing: p.sing, per: p.per };
     return carry;
   }
+  // ---------------- the carried box's trimmed edges (#3482) ----------------
+  // An edge band of the carried box whose image lies within a spot under a pixel (exp's left edge: every column with
+  // Re z ≪ 0 lands on w = 0) spends the box's cells where the picture shows nothing. The box keeps its N x N grid and its
+  // extent; a trimmed side's first column (row) is a skirt: lattice column 0 stays on the box's edge and column 1 goes k
+  // cells of the even lattice in (CARRY_ZIN's uTrim), the columns between spread over the rest, so the skirt's cells still
+  // cover the band's image and the cells it spared draw the visible box finer. svLandTrim(carry, src, N, polar, sc) ->
+  // [kL, kR, kB, kT], the even lattice's cells each side gives its skirt, or null for none. A side is trimmed by the widest
+  // band (of whole columns or rows, at most TRIM_MAX of the lattice) whose image, its places and heights in device px
+  // (sc, svLandTrimScale), lies within TRIM_PX of its points' centre, where all three hold:
+  // - no patch of the carry (polar, svLandPatches: the map's poles and branch points, the height map's poles) reaches it;
+  // - its boundary, read at every lattice place round it, lies within: the map is holomorphic on a band with no pole, so
+  //   |F − c| is greatest on the boundary; a cut that crosses the band crosses the boundary, where its jump shows;
+  // - an 8 x 8 grid inside it lies within too: a pole the finder missed escapes the boundary, and so may the heights.
+  //   Of the height's forms, Re G and Im G are harmonic (bounded by the boundary both ways), ln |G| harmonic away from
+  //   G's zeros and poles, |G| subharmonic only (its maximum on the boundary, its least value possibly inside, at a zero).
+  // It is stable: the band's key (the glide's ends, s, T, hT, the box, N and the scale) keeps its trim while the band still
+  // lies within TRIM_PX, and a trim that no longer does narrows to the widest within TRIM_PX / 2. So an orbit (the scale is
+  // the fitted distance's, without the camera's turn or zoom) reads the same bands and keeps the lattice, and a glide's
+  // next frame keeps it until a band reaches TRIM_PX
+  const TRIM_PX = 0.5, TRIM_IN = 8, TRIM_MAX = 0.45;
+  // (the last trim: its key, k and ms; a test's (__cmwLandTrim): off, no trim; px, the bound in place of TRIM_PX)
+  const svLandTrimMemo = { key: '', k: null, ms: 0, off: false, px: 0 };
+  function svLandTrim(carry, src, N, polar, sc) {
+    const F = cpuMap(carry.map), t0 = performance.now();
+    if (!F || !sc || N < 16 || svLandTrimMemo.off) return null;
+    const key = JSON.stringify([mapKeyOf(svLandEnd(carry.map)), carry.s, carry.T, carry.hT, src.x0, src.x1, src.y0, src.y1, N, +sc.px.toPrecision(4), +sc.pxH.toPrecision(4), svLandTrimMemo.px]);
+    const M = N - 1, dx = (src.x1 - src.x0) / M, dy = (src.y1 - src.y0) / M, K = Math.floor(TRIM_MAX * M);
+    // (the image of lattice place (i, j) in device px: its place and its height; null where either is not finite, or where
+    // a value on the way passes the float32 bound, as svLandReach reads it (svLandInner): the GPU's places are not the CPU's
+    // there)
+    const inner = svLandInner(svLandEnd(carry.map), carry.map);
+    const at = (i, j) => {
+      const z = C(src.x0 + i * dx, src.y0 + j * dy), w = F(z), h = sc.hgt(z);
+      return CX.isFin(w) && Number.isFinite(h) && CX.abs(w) <= F32_STAGE_MAX && !inner.some((I) => I(z) > F32_STAGE_MAX) ? [w.re * sc.px, w.im * sc.px, h * sc.pxH] : null;
+    };
+    // (side s's band of k columns, or rows: 0 left, 1 right, 2 bottom, 3 top)
+    const band = (s, k) => (s < 2 ? { i0: s === 0 ? 0 : M - k, i1: s === 0 ? k : M, j0: 0, j1: M } : { i0: 0, i1: M, j0: s === 2 ? 0 : M - k, j1: s === 2 ? k : M });
+    const fits = (s, k, r) => {
+      const b = band(s, k), x0 = src.x0 + b.i0 * dx, x1 = src.x0 + b.i1 * dx, y0 = src.y0 + b.j0 * dy, y1 = src.y0 + b.j1 * dy;
+      if ((polar || []).some((p) => p[0] + p[3] >= x0 && p[0] - p[3] <= x1 && p[1] + p[3] >= y0 && p[1] - p[3] <= y1)) return false;
+      const pts = [];
+      for (let i = b.i0; i <= b.i1; i++) pts.push(at(i, b.j0), at(i, b.j1));
+      for (let j = b.j0 + 1; j < b.j1; j++) pts.push(at(b.i0, j), at(b.i1, j));
+      for (let a = 0; a < TRIM_IN; a++) for (let c = 0; c < TRIM_IN; c++) pts.push(at(b.i0 + (a + 0.5) / TRIM_IN * (b.i1 - b.i0), b.j0 + (c + 0.5) / TRIM_IN * (b.j1 - b.j0)));
+      if (pts.some((p) => !p)) return false;
+      const m = [0, 1, 2].map((q) => pts.reduce((t, p) => t + p[q], 0) / pts.length);
+      return pts.every((p) => Math.hypot(p[0] - m[0], p[1] - m[1], p[2] - m[2]) <= r);
+    };
+    // (the widest band of side s within r: a band holds the narrower ones, so by bisection)
+    const widest = (s, r) => {
+      if (!fits(s, 1, r)) return 0;
+      let lo = 1, hi = K;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (fits(s, mid, r)) lo = mid; else hi = mid - 1; }
+      return lo;
+    };
+    const was = svLandTrimMemo.key === key ? svLandTrimMemo.k : null;
+    const R = svLandTrimMemo.px || TRIM_PX;
+    const k = [0, 1, 2, 3].map((s) => (!was ? widest(s, R) : was[s] > 0 && !fits(s, was[s], R) ? widest(s, R / 2) : was[s]));
+    // (opposite sides leave at least a quarter of the lattice between their skirts: the narrower one goes)
+    for (const [p, q] of [[0, 1], [2, 3]]) if (k[p] + k[q] > M - (M >> 2)) k[k[p] < k[q] ? p : q] = 0;
+    Object.assign(svLandTrimMemo, { key, k, ms: performance.now() - t0 });
+    return k.some((v) => v > 0) ? k : null;
+  }
+  // svLandTrim's scale for a Landscape frame of box (geo, GLR.landGeom's) on pane, with the frame's height rules st
+  // ({scale, heightMode, mu, heightComp}): px, the device px a place unit spans, and pxH, a unit of height, both at the
+  // camera's fitted distance (landFitDist: the camera's turn and zoom are not in it); hgt(z), the height the frame draws
+  // over the point z of plane s (the carry's height map through GLR.landHeightAt), NaN where it has none
+  function svLandTrimScale(carry, box, geo, pane, st) {
+    const hF = cpuMap(carry.hmap), hOf = GLR.landHeightAt(Object.assign({ box }, st));
+    if (!hF || !hOf) return null;
+    const pxH = (pane.h * (pane.dpr || 1)) / (2 * Math.tan(CAM3.fov / 2) * landFitDist(geo, pane));
+    const hgt = (z) => { const v = hF(z); return CX.isFin(v) ? hOf(landValue(v)) : NaN; };
+    return { px: (2 / geo.Mx) * pxH, pxH, hgt };
+  }
