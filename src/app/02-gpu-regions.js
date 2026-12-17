@@ -978,6 +978,9 @@
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile). linkOf:
   // smNeed's.
+  // A job lives while its slot wants it: where the slot draws a published mesh and wants no job it is still making (a
+  // linking stand-in's finer mesh, the deeper one), its job goes, whatever content it was for (another plane's, left
+  // before its mesh was made), and a return to that content makes it again. The published meshes are not touched
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
@@ -1004,7 +1007,7 @@
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
-      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
@@ -1023,7 +1026,8 @@
     sm.jobs.delete(job.key);
     sm.stats.cancelled++;
   }
-  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
+  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled. A draw that wants
+  // the key its slot already wants goes on with that job; a slot that wants another key cancels its job first
   // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
   function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
@@ -1082,10 +1086,11 @@
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
-        // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
+        // live nodes across the other jobs, each its slot's want (one runs at a time; SPEC 8.4: 1.5M live): past the bound,
+        // the deeper meshes' jobs go
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
-        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && (j.deep || sm.want.get(j.slot) !== j.key)) smCancel(j);
+        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         const t0 = performance.now();
