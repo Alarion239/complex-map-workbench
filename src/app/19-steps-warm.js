@@ -290,6 +290,9 @@
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
     // shown is not)
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
+    // (a program ready counts that is not linked, while the jobs that warmed it are memo-done: it was dropped since (a program
+    // cache keeps so many), so the memo no longer says what is warm, and it is let go, the jobs queued and asking again)
+    if (svInvDone.size && GLR.inverseWarmup) { const inv = GLR.inverseWarmup(svInvList(null)); if (inv.done < inv.total) svInvDone.clear(); }
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svUnderJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })),
       svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides),
       svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []).filter(svInvQueued);
