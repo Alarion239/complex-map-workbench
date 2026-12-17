@@ -311,10 +311,13 @@
     if (!F || !sc || N < 16 || svLandTrimMemo.off) return null;
     const key = JSON.stringify([mapKeyOf(svLandEnd(carry.map)), carry.s, carry.T, carry.hT, src.x0, src.x1, src.y0, src.y1, N, +sc.px.toPrecision(4), +sc.pxH.toPrecision(4)]);
     const M = N - 1, dx = (src.x1 - src.x0) / M, dy = (src.y1 - src.y0) / M, K = Math.floor(TRIM_MAX * M);
-    // (the image of lattice place (i, j) in device px: its place and its height; null where either is not finite)
+    // (the image of lattice place (i, j) in device px: its place and its height; null where either is not finite, or where
+    // a value on the way passes the float32 bound, as svLandReach reads it (svLandInner): the GPU's places are not the CPU's
+    // there)
+    const inner = svLandInner(svLandEnd(carry.map), carry.map);
     const at = (i, j) => {
       const z = C(src.x0 + i * dx, src.y0 + j * dy), w = F(z), h = sc.hgt(z);
-      return CX.isFin(w) && Number.isFinite(h) ? [w.re * sc.px, w.im * sc.px, h * sc.pxH] : null;
+      return CX.isFin(w) && Number.isFinite(h) && CX.abs(w) <= F32_STAGE_MAX && !inner.some((I) => I(z) > F32_STAGE_MAX) ? [w.re * sc.px, w.im * sc.px, h * sc.pxH] : null;
     };
     // (side s's band of k columns, or rows: 0 left, 1 right, 2 bottom, 3 top)
     const band = (s, k) => (s < 2 ? { i0: s === 0 ? 0 : M - k, i1: s === 0 ? k : M, j0: 0, j1: M } : { i0: 0, i1: M, j0: s === 2 ? 0 : M - k, j1: s === 2 ? k : M });
