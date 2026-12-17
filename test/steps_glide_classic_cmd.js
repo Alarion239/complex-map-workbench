@@ -3,6 +3,8 @@
 // the window of the plane it leaves, coloured through the glide's steps at t = 1 - u and on to the colour plane T.
 // z³ then cos, colour from w₂ (the last plane), the view about 0 at s 80, where every plane shows the same window.
 // Rows, on the desk (1200 x 800) and the phone (390 x 844, dpr 3):
+// - the scene's planes at rest share one window (cx, cy, s): the classic frame keeps the window of the plane it leaves,
+//   so its end at the other plane is that plane's rest frame only where the two share a window;
 // - the flag on, the thread parked at u = 1/4 from z to w₁: the classic core draws (core 'still'), its map
 //   { mode 1, base 0, hi 1, t 3/4, post 2 };
 // - its ends: at u = END_U from z and from w₁, the frame is that plane's rest frame, each channel of each of the
@@ -48,13 +50,20 @@ const run = async (label, metrics) => {
   await send('Emulation.setDeviceMetricsOverride', metrics);
   await openSteps(PORT, STEPS);
   await ev(`__cmwSteps({ T: 2 }); 1`);
-  const rest = {};
+  const rest = {}, win = {};
   let pts = null;
   for (const i of [2, 1, 0]) {
     await toPlane(i, { fixedMs: 60000 });
-    if (!pts) pts = grid(await paneOf(), NX, NY);
+    const P = await paneOf();
+    win[i] = P.v;
+    if (!pts) pts = grid(P, NX, NY);
     rest[i] = (await lpx(pts)).px;
   }
+  // (the classic frame stays in the window of the plane it leaves: its end at the other plane is that plane's rest frame
+  // where the two share a window, as every plane does in this scene; a plane fitted to its own window would differ)
+  R.windows = win;
+  const shared = [1, 2].every((i) => ['cx', 'cy', 's'].every((k) => Math.abs(win[i][k] - win[0][k]) < 1e-9));
+  ok(`${label}: the scene's planes share one window, where the classic frame's ends are the planes' rest frames`, shared, win);
   await ev(`__cmwSteps({ glideCore: 'still' }); 1`);
   // step by step, z to w₁
   const mid = await at(0.25, pts);
