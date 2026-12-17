@@ -24,6 +24,8 @@ eq('a lost context is named before a blocked main thread', W.classify(series(60,
 eq('hooks missing while the main thread was blocked: still the missing hooks (the page never got that far)',
   W.classify(series(60, { lat: 9000 })).cause, 'hooks-missing');
 eq('a call of exactly 5 s is a block', W.classify(series(60, { steps: 'function', lat: 5000 })).cause, 'main-thread-blocked');
+eq('a block early in the open that recovered is no block at the end: no first draw',
+  W.classify(series(60, (i) => ({ steps: 'function', lat: i >= 5 && i <= 10 ? 9000 : 3 }))).cause, 'no-first-draw');
 eq('a slow call (under 5 s) is no block', W.classify(series(60, { steps: 'function', lat: 4999 })).cause, 'no-first-draw');
 eq('what is missing: the hook and the first draw', W.classify(series(3, {})).missing, ['__cmwSteps', '__perf.draws > 0']);
 eq('what is missing once the hooks are there: the first draw', W.classify(series(3, { steps: 'function' })).missing, ['__perf.draws > 0']);
@@ -39,6 +41,9 @@ eq('the series has a line for the first sample, each change and the last', lines
 eq('the printed line names what changed', lines.find((l) => l.t === 30000).text.includes('__cmwSteps function'), true);
 eq('a call of over 1 s is printed with its ms', lines.find((l) => l.t === 40000).text.includes('2500'), true);
 eq('a long task is printed with its ms', lines.find((l) => l.t === 45000).text.includes('6000'), true);
+eq('a GLR that appears is printed', W.format([S({ glr: false }), S({ t: 1000, glr: true }), S({ t: 2000, glr: true })]).map((l) => l.t), [0, 1000, 2000]);
+eq('a context that is lost is printed', W.format([S({}), S({ t: 1000, lost: true }), S({ t: 2000, lost: true })]).map((l) => l.t), [0, 1000, 2000]);
+eq('a call of exactly 1 s is printed', W.format([S({}), S({ t: 1000, lat: 1000 }), S({ t: 2000, lat: 3 }), S({ t: 3000, lat: 3 })]).map((l) => l.t), [0, 1000, 3000]);
 eq('an unchanging series prints its first and last sample only', W.format(series(60, { steps: 'function' })).map((l) => l.t), [0, 59000]);
 
 // the error text: the cause, what is missing, the series, the log
@@ -47,6 +52,11 @@ const msg = W.explain(run, { loadFired: false, logs: [{ t: 'EXC', m: 'TypeError:
 eq('the message says it timed out and what it waited for', msg.startsWith('timeout (60000 ms) waiting for: typeof __cmwSteps'), true);
 eq('the message names the cause and what is missing', msg.includes('cause: no-first-draw; missing: __perf.draws > 0'), true);
 eq('the message says the load event did not fire', msg.includes('load event: not fired'), true);
+const noise = [{ t: 'log', m: 'plain log' }, { t: 'warning', m: 'a warning' }, { t: 'log-warning', m: 'GPU stall' }];
+eq('the console lines that are no error or exception are left out', ['plain log', 'a warning', 'GPU stall'].some((m) => W.explain(run, { logs: noise }, 1, 'x').includes(m)), false);
+const many = Array.from({ length: 15 }, (_, i) => ({ t: 'EXC', m: `exception ${i}` }));
+const manyMsg = W.explain(run, { logs: many }, 1, 'x');
+eq('only the last 10 exceptions are printed', [manyMsg.includes('exception 4'), manyMsg.includes('exception 5'), manyMsg.includes('exception 14')], [false, true, true]);
 eq('the message carries the console and exception lines', msg.includes('TypeError: x is not a function'), true);
 eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [] }, 60000, 'x').includes('load event: fired'), true);
 
@@ -70,10 +80,33 @@ eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [
     [/^timeout \(150 ms\) waiting for: cond-expr/.test(m), m.includes('cause: hooks-missing'), m.includes('ReferenceError: boom')], [true, true, true]);
   eq('the series in the message has the first and the last sample', m.split('\n').filter((l) => l.startsWith('  t ')).length >= 2, true);
   err = null;
-  try { await W.waitOpen(fake(() => new Error('target closed')), 'c', { timeout: 100, every: 5, sampleMs: 20 }); } catch (e) { err = e; }
-  eq('a browser that no longer answers is named so, not a page that is loading', err && err.message.includes('cause: evaluate-failed'), true);
+  const te = Date.now();
+  try { await W.waitOpen(fake(() => new Error('page eval failed: ReferenceError: __perf is not defined')), 'c', { timeout: 60000, every: 5, sampleMs: 20 }); } catch (e) { err = e; }
+  eq('an evaluation error fails at once, as B.until does, not at the limit', Date.now() - te < 2000 && !!err, true);
+  eq('and its text is in the message, with the cause', [err.message.includes('ReferenceError: __perf is not defined'), err.message.includes('cause: evaluate-failed')], [true, true]);
   const noLoad = await W.waitOpen(fake(() => page({ load: false })), 'c', { timeout: 60, every: 5, sampleMs: 20 }).catch((e) => e.message);
   eq('the load event the page saw is in the message', noLoad.includes('load event: not fired'), true);
-  console.log(`t_open_wait: ${rows - fails} passed, ${fails} failed`);
+  
+// the long-task observer: off once the open is judged (the timed glide that follows runs without it)
+{
+  const state = { observing: false, disconnects: 0 };
+  class FakeObserver { constructor(f) { this.f = f; } observe() { state.observing = true; } disconnect() { state.observing = false; state.disconnects++; } }
+  const win = { addEventListener: () => {} };
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'PerformanceObserver', 'addEventListener', W.INIT)(win, FakeObserver, () => {});
+  eq('the page\'s observer is on after INIT', state.observing, true);
+  // eslint-disable-next-line no-new-func
+  new Function('window', W.STOP)(win);
+  eq('and off after the stop expression', [state.observing, state.disconnects], [false, 1]);
+  const seen = [];
+  const B = { ev: async (e) => { seen.push(e); return e.includes('ok:') ? { ok: true, steps: 'function', draws: 1, rs: 'complete', glr: true, lost: false, long: 0, load: true } : null; }, logs: () => [] };
+  await W.waitOpen(B, 'c', { timeout: 1000, every: 1 });
+  eq('waitOpen stops the observer before it returns', seen[seen.length - 1], W.STOP);
+  const seen2 = [];
+  const B2 = { ev: async (e) => { seen2.push(e); return e.includes('ok:') ? { ok: false, steps: 'undefined', draws: 0, rs: 'complete', glr: true, lost: false, long: 0, load: true } : null; }, logs: () => [] };
+  await W.waitOpen(B2, 'c', { timeout: 30, every: 1, sampleMs: 5 }).catch(() => {});
+  eq('and when it throws at the limit', seen2[seen2.length - 1], W.STOP);
+}
+console.log(`t_open_wait: ${rows - fails} passed, ${fails} failed`);
   process.exit(fails ? 1 : 0);
 })();

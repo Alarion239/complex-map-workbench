@@ -12,12 +12,15 @@
 // longest long task so far, ms), ok (the awaited condition); the context is the first one the perf suite's inject.js saw (__perf.gls)
 const BLOCK_MS = 5000, TAIL = 15;
 
-const INIT = `(() => { window.__ow = { long: 0, load: false };
+const INIT = `(() => { window.__ow = { long: 0, load: false, obs: null };
   try {
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ow.long = Math.max(window.__ow.long, Math.round(e.duration)); })
-      .observe({ type: 'longtask' });
+    window.__ow.obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ow.long = Math.max(window.__ow.long, Math.round(e.duration)); });
+    window.__ow.obs.observe({ type: 'longtask' });
   } catch (e) { /* none */ }
   addEventListener('load', () => { window.__ow.load = true; }); })();`;
+
+// the observer off once the open is judged: the timed run that follows has no observer on its page
+const STOP = '(() => { try { if (window.__ow && window.__ow.obs) window.__ow.obs.disconnect(); } catch (e) { /* none */ } return 1; })()';
 
 const sampleExpr = (cond) => `(() => { let lost = null;
   try { lost = window.__perf && __perf.gls[0] ? __perf.gls[0].isContextLost() : null; } catch (e) { /* unknown */ }
@@ -65,6 +68,7 @@ function explain(samples, extra, timeout, cond) {
   const logs = (extra.logs || []).filter((l) => kinds.includes(l.t)).slice(-10);
   return [`timeout (${timeout} ms) waiting for: ${cond.slice(0, 200)}`,
     `cause: ${c.cause}; missing: ${c.missing.join(', ') || 'nothing'}; longest sampling call ${c.blockedMs} ms`,
+    ...(extra.error ? [`evaluation failed: ${extra.error}`] : []),
     `load event: ${extra.loadFired ? 'fired' : 'not fired'}`,
     'samples (one a second, the first, each change and the last):', ...lines,
     ...(logs.length ? ['console and exceptions (last 10):', ...logs.map((l) => `  [${l.t}] ${l.m}`)] : [])].join('\n');
@@ -74,23 +78,25 @@ function explain(samples, extra, timeout, cond) {
 async function waitOpen(B, cond, { timeout = 60000, every = 50, sampleMs = 1000 } = {}) {
   const t0 = Date.now(), samples = [];
   let nextSample = 0, last = null;
+  const stop = () => B.ev(STOP).catch(() => {});
   for (;;) {
     const t = Date.now() - t0, c0 = Date.now();
-    let r = null;
-    try { r = await B.ev(sampleExpr(cond)); } catch (e) { r = null; }
+    let r = null, error = null;
+    try { r = await B.ev(sampleExpr(cond)); } catch (e) { error = String((e && e.message) || e); }
     const lat = Date.now() - c0;
-    if (r && r.ok) return true;
+    if (r && r.ok) { await stop(); return true; }
     if (r) last = r;
-    if (t >= nextSample) {
+    if (t >= nextSample || error) {
       samples.push(Object.assign({ t, lat }, r || { ok: false, steps: 'error', draws: null, rs: 'error', glr: false, lost: null, long: null }));
       nextSample = t + sampleMs;
     }
-    if (Date.now() - t0 > timeout) {
-      const logs = B.logs(false);
-      throw new Error(explain(samples, { loadFired: !!(last && last.load), logs }, timeout, cond));
+    // (an evaluation that throws, a missing __perf or a browser that is gone, fails at once as B.until does, with its text)
+    if (error || Date.now() - t0 > timeout) {
+      await stop();
+      throw new Error(explain(samples, { loadFired: !!(last && last.load), logs: B.logs(false), error }, timeout, cond));
     }
     await new Promise((res) => setTimeout(res, every));
   }
 }
 
-module.exports = { INIT, classify, format, explain, waitOpen, BLOCK_MS };
+module.exports = { INIT, STOP, classify, format, explain, waitOpen, BLOCK_MS };
