@@ -15,7 +15,10 @@
 // - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
 //   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
-//   the thread taken to plane 1: the warm-up of plane 1's glides starts on arriving, and ready reads true;
+//   the thread taken to plane 1: ready reads false in that very tick, and first reads true only once plane 1's warm-up
+//   queue is made (a newer queue's generation; plane 0's queue gone, ready read true at once with plane 1's jobs never
+//   queued), and ready reads true; read by peeks alone, plane 1's queue is made within PRESTART_MS of the jump (the
+//   prestart's timer fires whoever reads);
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
 //   up waits while the chain's programs link, and then the glide's inverse programs, which together take longer than a
 //   warm-up's tries would last if each try spent on a pending link counted; ready never reads false for READY_AFTER_MS
@@ -23,6 +26,8 @@
 //   Retry; a control on a ready page holds its ready flag false and checks that this assertion then fails.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+// (how soon after a jump the new place's queue is made: the prestart's 300 ms, its idle callback, the frames between)
+const PRESTART_MS = 2000;
 const GO_LAST = 99, VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000;
 const LATE_MS = 40000, READY_AFTER_MS = 10000, PLAY_MS = 120000;
 const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
@@ -91,12 +96,22 @@ await settled({ max: LOAD_MS, until: up });
 const opened = await ev('__cmwSteps().x');
 await ev('(__cmwExample(1), 1)');
 const atZero = await settled({ max: READY_MS, only: true, until: '__cmwSteps().x === 0 && __cmwSteps().ready.ready === true' });
-await ev('(__cmwSteps({ go: 1, now: true }), 1)');
-const arrived = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true' });
-const onOne = await ev('(() => { const s = __cmwSteps(); return { x: s.x, inverse: s.ready.parts.inverse, invWarm: s.invWarm }; })()');
-info.reopened = { opened, atZero, arrived, onOne };
+// (ready read in the evaluate that takes the thread there, before any frame or idle step: plane 1's warm-up queue is not made yet)
+// (and from that tick, every 5 ms, the warm-up queue's generation the first time ready reads true)
+// (the reads are peeks alone (__cmwSteps().ready): the queue's making waits on the prestart's timer firing, not on a reader;
+// the times from the jump of plane 1's queue being made, made, and of ready, readyMs)
+const onTick = await ev(`(() => { const t0 = performance.now(); __cmwSteps({ go: 1, now: true }); const s = __cmwSteps(), w = window.__sviGen = { at: null, made: null, readyMs: null };
+  const t = () => { const r = __cmwSteps(), now = performance.now() - t0; if (w.made === null && r.invGens.gen > s.invGens.gen) w.made = Math.round(now); if (r.ready.ready) { w.at = r.invGens.gen; w.readyMs = Math.round(now); } else setTimeout(t, 5); }; setTimeout(t, 5);
+  return { x: s.x, ready: s.ready.ready, inverse: s.ready.parts.inverse, gen: s.invGens.gen }; })()`);
+const arrived = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true && window.__sviGen.at !== null' });
+const genAtReady = await ev('window.__sviGen.at'), made = await ev('({ made: window.__sviGen.made, readyMs: window.__sviGen.readyMs })');
+const onOne = await ev('(() => { const s = __cmwSteps(); return { x: s.x, inverse: s.ready.parts.inverse, invWarm: s.invWarm, gen: s.invGens.gen }; })()');
+info.reopened = { opened, atZero, onTick, arrived, genAtReady, made, onOne };
 ok('a page opened on plane 1 (control)', opened === 1, opened);
 ok('an example loaded there puts the thread on plane 0, and ready reads true (control)', atZero.ok, atZero);
+ok('taken from there to plane 1: ready reads false on that tick, the warm-up having no queue for plane 1 yet (not plane 0\'s ready, stale)', onTick.x === 1 && onTick.ready === false, onTick);
+ok('taken from there to plane 1: ready first reads true once plane 1\'s queue is made (a queue newer than the one at the jump), not on plane 0\'s', arrived.ok && genAtReady > onTick.gen, { tick: onTick.gen, atReady: genAtReady, arrivedMs: arrived.ms });
+ok(`taken from there to plane 1, read by peeks alone: plane 1's queue is made within ${PRESTART_MS} ms of the jump (the prestart's delay, its idle callback and the frames between), and ready reads true within the queue's own time after it`, arrived.ok && made.made !== null && made.made <= PRESTART_MS && made.readyMs !== null, made);
 ok('taken from there to plane 1: the warm-up of its glides starts, and ready reads true', arrived.ok && onOne.x === 1 && onOne.inverse && onOne.inverse.total > 0 && onOne.inverse.done === onOne.inverse.total, onOne);
 // Play from plane 0 of the default page (exp, then a Möbius map: three planes) once ready reads true: every inverse
 // program it draws, its glides' and its landings', was counted, so none links after the press

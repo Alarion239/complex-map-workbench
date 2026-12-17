@@ -52,6 +52,9 @@
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvFlushJob = null, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
+  // (the place and chain the queue was made for: svInvKey but the series-reversion table's part, svInvPlaceKey, which a
+  // table's arrival and its taking in change, 03-glide-rev.js)
+  let svInvWarmPlace = null;
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
   const svInvStepGens = [];
@@ -68,7 +71,12 @@
     if (sig !== svChainSeen) { svChainAt = svChainSeen === null ? 0 : performance.now(); svChainSeen = sig; }
     return svChainAt;
   }
-  const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
+  const svInvPlaceKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}`;
+  const svInvKey = () => `${svInvPlaceKey()}|${glideRevWarmKey()}:${glideRevKey()}`;
+  // whether a prestart scheduled (timer: svPrestartTimer, 19-steps-view.js) holds ready: it is for a place the queue was
+  // not made for (svInvWarmPlace; none made yet included). A series-reversion table's arrival or taking in is no new place
+  // (svInvKey's part alone), and the timer always fires, so a reader that only peeks waits for it at most
+  const svPrestartHolds = (timer) => !!timer && svInvWarmPlace !== svInvPlaceKey();
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
   // the index in planes P of the plane a place x draws from (svBetween): the plane below x, within SV_PLANE_TOL, or the
@@ -264,6 +272,7 @@
     // first, so its jobs wait for the rest's own work and the last input alone)
     svInvQueuedAt = svInvWarmKey === null ? 0 : performance.now();
     svInvWarmKey = svInvKey();
+    svInvWarmPlace = svInvPlaceKey();
     svInvWinKey = svWarmWinKey();
     svInvQueuedParked = svParked();
     svInvGen++;
