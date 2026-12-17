@@ -4,13 +4,13 @@
 // - a glide's tracks made by the idle job (the control: it made slices) leave no error: a silent error in a normal glide
 //   is a red here;
 // - a slice planted to throw (__cmwSvPoleSlices({ fail })) ends the job and is read back: count 1, its message, a stack, the
-//   job's pole tracks (a planted slice throws before it has any: null); a second one is counted and is the last kept;
+//   job's pole tracks (a planted slice throws before it has any: null); two planted in steps are counted (the tracks' step records its tracks, a later one none);
 // - the page keeps working as before: the job is not running after the error, and once the error is cleared and the job
 //   started again, it makes the tracks whole and records nothing.
 // A command file for a CDP daemon (test/cdp_kit README); in the steps view (ci/suite_views.js). Prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const IDLE_MS = 300000;
+const IDLE_MS = 90000;
 const DONE = '(() => { const i = __cmwSvIdle({ watch: true }); return !i.busy && !i.left; })()';
 const WHOLE = '(() => { const t = __cmwSvKey(1, 0.5, false).tracks; return !!t && t.k >= t.of; })()';
 await view(1200, 800, false, false);
@@ -37,12 +37,17 @@ ok('and the error is recorded once, with its message', !!e.err && e.err.n === 1 
 ok('with its stack', !!e.err && /planted idle error/.test(e.err.stack) && /\bat\b/.test(e.err.stack), e.err);
 ok('and the job it was making (none yet at a planted slice)', !!e.err && 'tracks' in e.err && e.err.tracks === null, e.err);
 ok('the work it left is still there (control: the tracks are not whole)', e.left === true, e);
-// a second planted slice: the count goes on and the last error stands
-await ev('(__cmwSteps({ dropTracks: true }), __cmwSvPoleSlices({ fail: "second planted error" }), __cmwSvIdle({ watch: true }), 1)');
-await settled({ only: true, max: 60000, until: '!__cmwSvIdle().busy' });
-const e2 = await ev('__cmwSvIdle().err');
-info.second = e2;
-ok('a second error is counted and is the last one kept', !!e2 && e2.n === 2 && e2.message === 'second planted error', e2);
+// planted steps: an error in the step that makes pole tracks records those tracks; one in a step after it records none (the
+// tracks it made before are not the step that threw)
+const plant = async (at, msg) => {
+  await ev(`(__cmwSteps({ dropTracks: true }), __cmwSvPoleSlices({ fail: ${JSON.stringify(msg)}, at: ${JSON.stringify(at)} }), __cmwSvIdle({ watch: true }), 1)`);
+  await settled({ only: true, max: 60000, until: '!__cmwSvIdle().busy' });
+  return ev('__cmwSvIdle().err');
+};
+const eIn = await plant('in', 'planted step error'), eAfter = await plant('after', 'planted later error');
+info.steps = { eIn, eAfter };
+ok('an error in the tracks\' step is counted, the last one kept, and records the tracks being made', !!eIn && eIn.n === 2 && eIn.message === 'planted step error' && !!eIn.tracks && typeof eIn.tracks.b === 'number' && typeof eIn.tracks.k === 'number', eIn);
+ok('an error in a step after a tracks\' step records no tracks', !!eAfter && eAfter.n === 3 && eAfter.message === 'planted later error' && eAfter.tracks === null, eAfter);
 // the page goes on: started again, the job makes the tracks whole
 await ev('(__cmwSvIdle({ clearErr: true }), 1)');
 ok('clearing drops the error', (await ev('__cmwSvIdle().err')) === null, await ev('__cmwSvIdle()'));

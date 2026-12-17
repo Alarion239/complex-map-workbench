@@ -1138,10 +1138,14 @@
   // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm),
   // so a glide finds them made. One job at a time (svPoleJob, its token: a new one ends the one before); it reads
   // its inputs (the chain, clipWin, the camera) afresh each slice, and svPolesWatch starts it again once they
-  // change after it ended. An error ends the job (a map that cannot be evaluated has nothing more to make) and is kept
-  // in svPoleErr, the last one with its count and the pole tracks the job was making (null: a slice of another kind),
-  // for a test to read (__cmwSvIdle)
-  let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false, svPoleErr = null;
+  // change after it ended. An error ends the job: a map that cannot be evaluated has nothing more to make
+  let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (the last error that ended the job, svPoleErr, with its count and the pole tracks the step that threw was making (null: a step
+  // of another kind), for a test to read, __cmwSvIdle; svPoleDoing, the tracks the step under way makes; svIdleFault, an error a
+  // test plants in a step, { at: 'in' (the tracks' step) | 'after' (a step later), msg })
+  let svPoleErr = null, svPoleDoing = null, svIdleFault = null;
+  // TEST-HOOK
   // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag
   // or held key for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth
   // of the time; where nothing is drawn that is paid for with the first glide's wait for its tracks, which the
@@ -1156,18 +1160,33 @@
       const t0 = performance.now(), calm = svPoleCalm(), budget = calm ? SV_POLE_CALM : SV_POLE_BUDGET;
       // (a callback the browser ran for its timeout, not in an idle moment, has no time remaining and still runs one slice)
       const left = () => Math.min(budget - (performance.now() - t0), dl && !dl.didTimeout ? dl.timeRemaining() : budget);
-      let P = null;
       try {
         if (svPoleSpy) svPoleSpy(budget, calm);
         while (left() > 0) {
-          P = svPolesLeft();
+          // TEST-HOOK (dropped from the published page by build.py)
+          svPoleDoing = null;
+          // TEST-HOOK
+          const P = svPolesLeft();
+          // TEST-HOOK (dropped from the published page by build.py)
+          svPoleDoing = P ? { b: P.b, k: P.k } : null;
+          if (svIdleFault && svIdleFault.at === 'in') { const m = svIdleFault.msg; svIdleFault = null; throw new Error(m); }
+          // TEST-HOOK
           // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
           // far)
           if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
           else if (!svLandSliceAhead(left()) && !svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
+          // TEST-HOOK (dropped from the published page by build.py)
+          svPoleDoing = null;
+          if (svIdleFault && svIdleFault.at === 'after') { const m = svIdleFault.msg; svIdleFault = null; throw new Error(m); }
+          // TEST-HOOK
         }
         if (svPolesLeft() || svLandSliceLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
-      } catch (e) { svPoleErr = { n: (svPoleErr ? svPoleErr.n : 0) + 1, err: e, tracks: P ? { b: P.b, k: P.k } : null }; }
+      } catch (e) {
+        // TEST-HOOK (dropped from the published page by build.py)
+        svPoleErr = { n: (svPoleErr ? svPoleErr.n : 0) + 1, err: e, tracks: svPoleDoing };
+        svPoleDoing = null;
+        // TEST-HOOK
+      }
       svPoleBusy = false;
     };
     idle(next);
