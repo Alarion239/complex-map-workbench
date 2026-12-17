@@ -152,6 +152,9 @@
     if (on) {
       segPending.set(el, on);
       if (!segRaf) segRaf = requestAnimationFrame(placeSegs);
+    } else {
+      // (nothing chosen, as the View row of a camera turned by hand: no thumb, and none placed later)
+      segPending.delete(el); el.style.removeProperty('--seg-x'); el.style.removeProperty('--seg-w');
     }
   }
   // (opt.cls: more classes; opt.loop: ↑ ↓ move too, as the steps view's scope switch does. The arrows ← → wrap in every row, as a
