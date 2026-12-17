@@ -30,8 +30,17 @@
 //   Play has ended (control): no state is first drawn after the press on its glide to w₁ (the bar), and past w₁, where w₂'s
 //   glide is drawn by the carried meshes at half resolution, only CROSS_KEYS are, and no interval between two frames is over
 //   CROSS_MS. Those two are ratchets on #3724's crossing (the list only shrinks, the bound only falls): an allowlist, a
-//   deviation from rvC's rule of none, by rvC's ruling 7784083935 on #3698. Then each scope again with the glides' frames forced
-//   to half resolution (__cmwSteps({ half: true })): the same rows but the gauge's and the two ratchets;
+//   deviation from rvC's rule of none, by rvC's ruling 7784083935 on #3698. In each scope, around that tick (the press is
+//   at it): no main-thread task of 300 ms or more from READY_WIN_MS before it to AFTER_MS after it but for the link waits
+//   in it (long tasks, PerformanceObserver; the waits, getProgramParameter's LINK_STATUS), and, where the page has no
+//   KHR_parallel_shader_compile, none over LINK_TASK_MS with them (a ratchet of #3753's, falling to 300 ms); no draw state
+//   first drawn by a pane's frame in the READY_WIN_MS before it (every draw keyed), nor, Inside regions, by the regions'
+//   mask's frame (the frames whose copy to the pane comes from svMask), wherever it falls; no fence of the warm-up's tier
+//   1 or 2 signalled more than 100 ms after ready (#3668's honest ready; one settled at its cap is reported, not counted);
+//   and no copy to the left pane within FLIP_MS of it over FLIP_BAR, its scope's (the ordinary copies' max + 20 ms on
+//   lavapipe; control: ORDINARY_N copies at rest after the Play timed; rvC 7797041928). Then each scope again with the
+//   glides' frames forced to half resolution (__cmwSteps({ half: true })): the same rows but the gauge's, the two
+//   ratchets and those around the tick;
 // - in each of those pages, the warm-up's variants go one at a time: each GLR.warmVariant call is made with no warm fence
 //   pending (GLR.warmStats().pending 0), so a frame that waits for the GPU waits for one compile at most;
 // - at rest, the warm-up done, a warm fence held pending (GLR.warmFenceTest's stuck fence, settling at FENCE_MS): a redraw
@@ -60,6 +69,11 @@ const CROSS_KEYS = [
   'fs77711#83adfac9 8.8.35863DS 0000 noblend m4 inst depth515w   poff', 'fs85751#a801fcca 8.8.35863DS 1111 noblend m4 inst depth514w   poff',
   'fs867#308545fe default 1111 1/771/1/771/32774/32774 m4 flat    '];
 const CROSS_MS = 8500, PLAY_MS = 60000;
+// (the windows around ready of the rows on long tasks, first draws and the copies at the flip, ms)
+const READY_WIN_MS = 3500, AFTER_MS = 400, FLIP_MS = 300;
+// (the bound on the longest task with its link waits, a ratchet of #3753's that only falls, to 300 ms; the copies at the flip's
+// bar per scope, rvC 7797041928; the ordinary copies timed at rest)
+const LINK_TASK_MS = 3500, FLIP_BAR = { in: 139, all: 200 }, ORDINARY_N = 30;
 const REST_MS = 1500;       // the frames after the thread rests on the plane that count as its landing's (the hand-over's fade)
 const FENCE_MS = 1200;      // the held fence's settling, under the app's longest deferral of a frame (2 s)
 const FRAME_MS = 400;       // how soon a frame drawn at once is copied (a frame of the left pane at rest, on lavapipe)
@@ -72,7 +86,7 @@ const RECORDER = `(() => {
   if (!/[?&]pk=1/.test(location.search)) return;
   const R = window.__pk = { keys: new Map(), inRaf: 0, readyAt: null };
   const raf = window.requestAnimationFrame;
-  window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; try { return cb(t); } finally { R.inRaf--; } }); };
+  window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; R.fid = t; try { return cb(t); } finally { R.inRaf--; } }); };
   const P = WebGL2RenderingContext.prototype, labels = new WeakMap();
   const label = (gl, p) => {
     if (!p) return 'none';
@@ -126,7 +140,7 @@ const RECORDER = `(() => {
       const all = allOf(this, mode, /Instanced/.test(k));
       if (!R.all.has(all)) {
         const s = typeof __cmwSteps === 'function' ? __cmwSteps() : null;
-        R.all.set(all, { t: performance.now(), raf: R.inRaf > 0, x: typeof __cmwSvX === 'function' ? __cmwSvX() : null, play: !!(s && s.play) });
+        R.all.set(all, { t: performance.now(), raf: R.inRaf > 0, f: R.inRaf > 0 ? R.fid : null, x: typeof __cmwSvX === 'function' ? __cmwSvX() : null, play: !!(s && s.play) });
       }
       return f.apply(this, arguments);
     };
@@ -159,7 +173,25 @@ const RECORDER = `(() => {
   // the keys the animation frames first drew in [a, b), and whether each was drawn before t0
   // GLR.warmVariant's calls, each with the warm fences pending as it was made (GLR.warmStats), and GLR.blit's copies to a
   // pane, each with its time; wrapped once GLR is up (R.hook())
-  R.calls = []; R.blits = []; R.fences = new Set(); R.prev = [];
+  // (each link's status read, getProgramParameter's LINK_STATUS and getShaderParameter's COMPILE_STATUS: [start, ms], the
+  // main thread's wait for a link, R.linkW; every other such call of the context's, or a 2-D copy, of 50 ms or more, R.slow:
+  // [start, ms, name], what a long task holds; and whether the page got KHR_parallel_shader_compile, R.pcExt, null where it
+  // never asked)
+  R.linkW = []; R.slow = []; R.pcExt = null;
+  const timed = (O, k) => { const f = O[k]; if (typeof f !== 'function') return;
+    O[k] = function (a, pn) { const t = performance.now(); try { return f.apply(this, arguments); } finally {
+      const d = performance.now() - t;
+      if ((k === 'getProgramParameter' && pn === this.LINK_STATUS) || (k === 'getShaderParameter' && pn === this.COMPILE_STATUS)) R.linkW.push([t, d]);
+      else if (d >= 50 && R.slow.length < 400) R.slow.push([t, d, k]); } }; };
+  // (the calls that can wait for the GPU process: a query, a read back, a sync, an upload, a link or a compile)
+  for (const k of ['getProgramParameter', 'getShaderParameter', 'getError', 'readPixels', 'finish', 'flush', 'clientWaitSync', 'getSyncParameter', 'getBufferSubData', 'getQueryParameter',
+    'linkProgram', 'compileShader', 'texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'useProgram', 'getUniformLocation', 'getAttribLocation', 'getActiveUniform']) timed(P, k);
+  timed(CanvasRenderingContext2D.prototype, 'drawImage');
+  { const ge = P.getExtension;
+    P.getExtension = function (n) { const e = ge.apply(this, arguments); if (n === 'KHR_parallel_shader_compile') R.pcExt = !!e; return e; }; }
+  R.calls = []; R.blits = []; R.blitMs = []; R.maskF = new Set(); R.fences = new Set(); R.settled = []; R.prev = []; R.lt = [];
+  // (the long tasks from the page's start: [start, ms])
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.lt.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { R.lt = null; }
   // the warm-up's queue as each frame and each fence left it ([job, its JSON]), and the tier of the job a fence is made for, from the
   // queue alone (the tier table of svInvTier's comment, at rest with no press waiting): the job gone from the queue since, else the
   // job changed since (its frame drawn, its variants shifted); 'out' when none moved, a fence made outside the queue
@@ -182,13 +214,17 @@ const RECORDER = `(() => {
   };
   R.hook = () => {
     if (R.hooked || !window.GLR || !GLR.blit) return !!R.hooked;
-    const wv = GLR.warmVariant, bl = GLR.blit, gd = GLR.gpuDone;
+    const wv = GLR.warmVariant, bl = GLR.blit, gd = GLR.gpuDone, wf = GLR.warmFence;
     // (GLR.gpuDone's and GLR.warmVariant's fences pending, each with its time and its job's tier: kept until its promise settles)
-    if (gd) GLR.gpuDone = function () { const t = R.tag(), p = gd.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
+    // (and each fence's settling, R.settled: [submit, settle, tier, signalled (its promise's true)], GLR.warmFence's too)
+    const settle = (e, p) => Promise.resolve(p).then((v) => { R.fences.delete(e); R.settled.push([e.t, performance.now(), e.tier, v === true]); });
+    if (gd) GLR.gpuDone = function () { const t = R.tag(), p = gd.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); settle(e, p); return p; };
+    if (wf) GLR.warmFence = function () { const t = R.tag(), p = wf.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); settle(e, p); return p; };
     const snapLoop = () => { R.snap(); requestAnimationFrame(snapLoop); };
     requestAnimationFrame(snapLoop);
-    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); const t = R.tag(), p = wv.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); Promise.resolve(p).then(() => R.fences.delete(e)); return p; };
-    GLR.blit = function () { R.blits.push(performance.now()); return bl.apply(this, arguments); };
+    if (wv && GLR.warmStats) GLR.warmVariant = function () { R.calls.push(GLR.warmStats().pending); const t = R.tag(), p = wv.apply(this, arguments), e = { t: performance.now(), tier: t }; R.fences.add(e); settle(e, p); return p; };
+    // (each copy to a pane: its time, and R.blitMs [time, ms])
+    GLR.blit = function () { const t = performance.now(); R.blits.push(t); if (R.inRaf > 0 && /svMask/.test(new Error().stack || '')) R.maskF.add(R.fid); try { return bl.apply(this, arguments); } finally { R.blitMs.push([t, performance.now() - t]); } };
     return (R.hooked = true);
   };
   R.newIn = (a, b, t0) => [...R.keys].filter(([, v]) => v.raf && v.t >= a && v.t < b).map(([k]) => k).filter((k) => !(R.keys.get(k).t < t0));
@@ -262,7 +298,47 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
   await settled({ max: READY_MS * 2, until: `!!(__pk.g && __pk.g.pressAt)` });
   await ev(`window.__pkMk = performance.now(), 1`);
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__pkMk > ${REST_MS}` });
+  // (ORDINARY_N copies of the left pane at rest once the Play has ended, each a redraw that changes nothing: the ordinary
+  // copies the flip's are read against)
+  if (!half) {
+    await ev('(__pk.ordFrom = performance.now(), 1)');
+    for (let k = 0; k < ORDINARY_N * 3 && (await ev('__pk.blitMs.filter(([b]) => b >= __pk.ordFrom).length')) < ORDINARY_N; k++) {
+      await ev('(__cmwSteps({ fix: __cmwSteps().fix }), 1)');
+      await ev('new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80)))');
+    }
+  }
   const r = info['play at ready ' + mk + hf] = await ev(`(() => { const g = __pk.g; return { press: Math.round(g.pressAt), fences: g.fencesAt, fresh: [...__pk.keys].filter(([, v]) => v.raf && v.t >= g.pressAt).map(([k, v]) => [k, Math.round(v.t - g.pressAt)]) }; })()`);
+  // (the 3.5 s before ready, unforced: the main thread's long tasks; the draw states a pane's frame first drew, framebuffer
+  // draws included (the regions' mask's frame, the frame at the flip); the warm-up's fences of tier 1 or 2, each its submit,
+  // settle and whether it signalled (one settled at its cap is not), and the copies to the left pane, timed; the bar for
+  // those of the last 300 ms: 50 ms where the copies before the window have a p95 of 30 ms or less, else their max + 20)
+  if (!half) {
+    const a = info['before ready ' + mk] = await ev(`(() => { const t = __pk.g.pressAt, lt = __pk.lt;
+      // (each long task in the window: its start from ready, its ms, and its ms but the link waits inside it)
+      const inWin = lt ? lt.filter(([s, d]) => s + d > t - ${READY_WIN_MS} && s < t + ${AFTER_MS}) : null;
+      const linkIn = (s, d) => __pk.linkW.filter(([w]) => w >= s && w < s + d).reduce((m, [, w]) => m + w, 0);
+      const slowIn = (s, d) => __pk.slow.filter(([w]) => w >= s && w < s + d).map(([w, m, k]) => k + ' ' + Math.round(m));
+      const long = inWin ? inWin.map(([s, d]) => [Math.round(s - t), Math.round(d), Math.round(d - linkIn(s, d)), slowIn(s, d)]) : null;
+      const sig = __pk.settled.filter((f) => (f[2] === 1 || f[2] === 2) && f[3] && f[0] < t), last = sig.length ? Math.max(...sig.map((f) => f[1])) : null;
+      const capped = __pk.settled.filter((f) => (f[2] === 1 || f[2] === 2) && !f[3] && f[0] < t).length;
+      const fresh = [...__pk.all].filter(([, v]) => v.raf && v.t >= t - ${READY_WIN_MS} && v.t < t).map(([k, v]) => [k, Math.round(v.t - t)]);
+      const mask = [...__pk.all].filter(([, v]) => v.raf && __pk.maskF.has(v.f) && v.t < t).map(([k, v]) => [k, Math.round(v.t - t)]);
+      const ord = __pk.blitMs.filter(([b]) => b >= __pk.ordFrom).map(([, d]) => d).sort((x, y) => x - y);
+      const p95 = ord.length ? ord[Math.min(ord.length - 1, Math.floor(ord.length * 0.95))] : null, max = ord.length ? ord[ord.length - 1] : null;
+      const flip = __pk.blitMs.filter(([b]) => b >= t - ${FLIP_MS} && b < t + ${FLIP_MS}).map(([b, d]) => [Math.round(b - t), Math.round(d)]);
+      return { long, longest: long ? Math.max(0, ...long.map((x) => x[1])) : null, longestBar: long ? Math.max(0, ...long.map((x) => x[2])) : null, pcExt: __pk.pcExt,
+        lastSignalled: last == null ? null : Math.round(last - t), capped, fresh, maskFrames: [...__pk.maskF].filter((f) => f < t).map((f) => Math.round(f - t)), mask,
+        blit: { n: ord.length, p95: p95 == null ? null : Math.round(p95), max: max == null ? null : Math.round(max), flip } }; })()`);
+    ok(`Play pressed at ready (the Mountain King, ${mk}): no main-thread task of 300 ms or more from ${READY_WIN_MS} ms before ready to ${AFTER_MS} ms after it, but for the link waits inside it (getProgramParameter's LINK_STATUS)`, !!a && a.long !== null && a.longestBar < 300, a.long);
+    // (a ratchet, #3753: the longest such task with its link waits, where links are waited on (no KHR_parallel_shader_compile);
+    // the bound only falls, to 300 ms)
+    if (a && a.pcExt === false) ok(`Play pressed at ready (the Mountain King, ${mk}): ratchet (#3753, no parallel compile): no main-thread task, link waits included, over ${LINK_TASK_MS} ms in that window`, a.long !== null && a.longest <= LINK_TASK_MS, { longest: a.longest, long: a.long });
+    ok(`Play pressed at ready (the Mountain King, ${mk}): no draw state, framebuffer draws included, is first drawn by a pane's frame in the ${READY_WIN_MS} ms before ready`, !!a && a.fresh.length === 0, a.fresh);
+    if (mk === 'in') ok(`Play pressed at ready (the Mountain King, ${mk}): the regions' mask frame first draws no draw state, framebuffer draws included (control: a mask frame before ready)`, !!a && a.maskFrames.length > 0 && a.mask.length === 0, { frames: a.maskFrames, mask: a.mask });
+    ok(`Play pressed at ready (the Mountain King, ${mk}): ready reads true no earlier than 100 ms before the last signalled fence of the warm-up's tier 1 or 2`, !!a && (a.lastSignalled === null || a.lastSignalled <= 100), a.lastSignalled);
+    ok(`Play pressed at ready (the Mountain King, ${mk}): control: ${ORDINARY_N} ordinary copies to the left pane or more were timed at rest`, !!a && a.blit.n >= ORDINARY_N, a.blit);
+    ok(`Play pressed at ready (the Mountain King, ${mk}): no copy to the left pane within ${FLIP_MS} ms of ready takes over ${FLIP_BAR[mk]} ms (the ordinary copies' max + 20 ms on lavapipe)`, !!a && a.blit.flip.every(([, d]) => d <= FLIP_BAR[mk]), a.blit);
+  }
   if (mk === 'in') ok(`Play pressed at ready (the Mountain King, Inside regions${hf}): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press`, r.fresh.length === 0, r.fresh);
   // (Everywhere: every draw keyed, framebuffer draws included, until the Play has ended. Its glide to w₁ first draws no state;
   // the crossing into w₂'s glide, a known defect of #3724, first draws CROSS_KEYS at most and its frame takes CROSS_MS at most:
