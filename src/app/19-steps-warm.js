@@ -707,7 +707,7 @@
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
       // once the GPU has run the warm draws)
       if (job.half) {
-        if (GLR.warmInverse(true)) requestRender('L');
+        if (GLR.warmInverse(true)) warmRedraw('L');
         if (GLR.inverseHalfCold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         done();
         if (GLR.warmFence) { flush(GLR.warmFence()); return; }

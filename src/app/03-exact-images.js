@@ -533,6 +533,19 @@
   // next quiet moment: its motion frames are half resolution from the first gesture on.)
   const WARM_HALF_IDLE = 1000;
   let warmT = 0, warmDue = 0, warmGlideT = 0;
+  // the panes' redraw after a warm-up's draws (GLR.warmInverse's), asked for once a warm fence after them has signalled
+  // or settled at its cap (GLR.warmFence): asked for at once, the frame's copy to its pane waits on the GPU for the
+  // pipelines they build (the steps view's regions' mask, 3 s on lavapipe; the half-resolution pipelines, 0.1 s at
+  // ready, #3630). warmRedraws: those still waiting, which the steps view's ready counts (svReady's redraw part)
+  let warmRedraws = 0;
+  function warmRedraw(...which) {
+    if (!GLR.warmFence) { requestRender(...which); return; }
+    warmRedraws++;
+    GLR.warmFence().then(() => {
+      warmRedraws--;
+      requestRender(...which);
+    });
+  }
   const halfPred = { L: 0, R: 0 };
   function scheduleWarm(delay = 100) {
     const due = performance.now() + delay;
@@ -548,8 +561,8 @@
       const pred = halfPred.L > 0 || halfPred.R > 0;
       if (pred && GLR.wantHalf) GLR.wantHalf();
       if (need === 1 && !pred && idle < WARM_HALF_IDLE) { scheduleWarm(Math.max(50, WARM_HALF_IDLE - idle)); return; }
-      if ((need === 1 || pred) && svInvLinking()) { if (need === 2 && GLR.warmInverse(false)) requestRender('L', 'R'); scheduleWarm(); return; }
-      if (GLR.warmInverse(need === 1 || pred)) requestRender('L', 'R');
+      if ((need === 1 || pred) && svInvLinking()) { if (need === 2 && GLR.warmInverse(false)) warmRedraw('L', 'R'); scheduleWarm(); return; }
+      if (GLR.warmInverse(need === 1 || pred)) warmRedraw('L', 'R');
     }, delay);
   }
   // the settle frame of a pane that drew half resolution in motion
