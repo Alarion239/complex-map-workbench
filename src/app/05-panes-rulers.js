@@ -758,7 +758,7 @@
     const src = carry ? landBox(carry.vs) : null;
     const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs)) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs), !!warm) : null, far = carry ? svLandFar(src, carry) : null;
     // (the box's edges whose image is under a pixel, each a skirt: svLandTrim, at the fitted camera's scale)
     const trim = carry && !warm ? svLandTrim(carry, src, cells, polar, svLandTrimScale(carry, box, geo, pane, { scale: lscale, heightMode: render3D.linear ? `${S.height}Lin` : S.height, mu, heightComp: hComp })) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the

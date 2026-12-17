@@ -44,7 +44,7 @@ for (const [name, secondJs, k] of [
   await ev(`(() => { ${smgChoose}; ${secondJs}; return 1; })()`);
   const got = await smgOpen();
   ok(`desk: ${name}, right after a choice in step 1's menu, opens its menu`, got.join() === smgLabel(k), got);
-  await ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
 }
 
 // phone: the long press and the contextmenu of the same press. The contextmenu is sent the moment the long press's menu is in
@@ -67,7 +67,8 @@ await settled({ max: 10000, until: `!!window.__same` });
 const same = await ev(`window.__same`);
 ok("phone: a long press on step 1's chip raises its menu", !!same && same.label === smgLabel(1), same);
 ok("phone: the contextmenu of the same press neither raises step 1's menu again nor closes it", !!same && same.n === 1 && same.same, same);
-await ev(`${smgChip(1)}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 11 })); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+await ev(`${smgChip(1)}.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 11 })); 1`);
+await key('Escape');
 await settled({ max: 5000, until: `!document.querySelector('.pop.menu')` });
 await ev(smgPress(2, 12));
 await settled({ max: 10000, until: `!!document.querySelector('.pop.menu')` });

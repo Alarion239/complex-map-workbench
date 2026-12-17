@@ -156,6 +156,9 @@ window.__invTestRun = async (opts = {}) => {
   chains.push({ name: 'rat5 zp zeros 1, 2, i, -i, 0.5 poles 0, 3', steps: [St('zp', { a: '1', zeros: '1, 2, i, -i, 0.5', poles: '0, 3' })] });
   chains.push({ name: 'rat6 rational (z^6+z)/(z^6-z^2+2)', steps: [St('custom', { expr: '\\frac{z^6+z}{z^6-z^2+2}', cut: 180 })] });
   chains.push({ name: 'rat12 rational (z^12+z)/(z^2-3)', steps: [St('custom', { expr: '\\frac{z^{12}+z}{z^2-3}', cut: 180 })] });
+  // two periodic families on the whole plane (the steps view's Everywhere; Inverse.prepare's outer prefix stop and leaf
+  // total, granted at K 3): every case's shape is the whole plane, and no exact-form disc follows
+  for (const [a, b] of [['sin', 'exp'], ['exp', 'exp'], ['sin', 'sin'], ['cos', 'exp'], ['exp', 'sin']]) chains.push({ name: `whole ${a} > ${b}`, steps: [St(a), St(b)], whole: true });
   // ---- shapes ----
   const SH = [];
   const GDISC = typeof Constr !== 'undefined' && opts.gdisc !== false;   // (the exact-form discs, when constr.js is loaded)
@@ -404,6 +407,8 @@ void main() {
   // random stream of its own (the other cases stay the same cases); the GPU packs it at the window's centre, as the app does
   let gSaved = null, gLeft = GDISC ? (opts.gChains ?? 60) : 0;
   R.gWalk = { cases: 0 };
+  const LEAN_CASES = opts.leanCases ?? 24;
+  R.leanParity = GLR.leanProbe ? { cases: 0, equal: 0, diff: 0, errors: 0, sameProgram: 0 } : null;   // (a build without the lean variant: none)
   // (test/glsl_tiers.js: the whole page, tier all, walks every chain on one random stream, as it always did; a tier or a
   // part walks the chains it keeps, each on a stream seeded by its name, so a chain's cases do not depend on which
   // other chains run; the clip test after the walk starts from the page's seed either way, so its sample does not depend
@@ -428,16 +433,17 @@ void main() {
     if (RA) { RA.chains++; const k = plan.ops.map((o) => o.kind).join('>'); RA.kinds[k] = (RA.kinds[k] || 0) + 1; }
     GLR.setChain(GLChain.build(steps, built));
     const F = (z) => plan.ops.reduce((u, o) => o.fwd(u), z);
-    const gx = !RA && gLeft > 0 ? 1 : 0;
+    const gx = !RA && !ch.whole && gLeft > 0 ? 1 : 0;
     for (let si = 0; si < SPC + gx; si++) {
       if (si === SPC) { gSaved = seed; seed = (seed ^ 0x5bd1e995) | 0; gLeft--; R.gWalk.cases++; }
       R.cases++; if (RA) RA.cases++;
-      const shape = si < SPC ? randShape(si + 1) : shapeOfKind(si + 1, pick(['gdisc', 'gdisc', 'gfar', 'gcomp']), [rf(-1, 1), rf(-1, 1)]);
+      const shape = ch.whole ? { id: si + 1, kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true }
+        : si < SPC ? randShape(si + 1) : shapeOfKind(si + 1, pick(['gdisc', 'gdisc', 'gfar', 'gcomp']), [rf(-1, 1), rf(-1, 1)]);
       const ctr = [rf(-1, 1), rf(-1, 1)], s = rf(40, 120);
       const win = { x0: ctr[0] - 205 / s, x1: ctr[0] + 205 / s, y0: ctr[1] - 258 / s, y1: ctr[1] + 258 / s };
       if (si === SPC && GLR.setFormAnchor) GLR.setFormAnchor([ctr[0], ctr[1]]);
       let prep;
-      try { prep = Inverse.prepare(plan, { win, shape }); } catch (e) { R.errors.push(`${ch.name}: prepare ${e.message}`); continue; }
+      try { prep = Inverse.prepare(plan, { win, shape, K: ch.whole ? 3 : undefined }); } catch (e) { R.errors.push(`${ch.name}: prepare ${e.message}`); continue; }
       if (!prep.ok) { R.skipped.ineligible++; continue; }
       R.eligibleCases++; if (RA) RA.eligibleCases++;
       const pk = GLR.packShapes([shape], { debounce: false });
@@ -468,6 +474,23 @@ void main() {
       const g = await gpuRun(st, data, NP, ROWS);
       if (g.error) { gpuFailed(ch.name, g); continue; }
       R.programs.add(GLR.inverseInfo && GLR.inverseInfo.key);
+      // the lean variant (IX_LEAN) of the same program on the same points, where the app would draw it (GLR.leanProbe.refusal: no
+      // plan piece but clips, a formula shape): the output is equal to the full program's, bit for bit
+      if (R.leanParity && R.leanParity.cases < LEAN_CASES && !GLR.leanProbe.refusal(st, pk.recs.get(shape.id))) {
+        const leanExtra = Object.assign({}, EXTRA_WALK, { pre: PRE + '#define IX_LEAN 1\n' });
+        const gl2 = await gpuRun(Object.assign({}, st, { extra: leanExtra }), data, NP, ROWS);
+        const LP = R.leanParity;
+        LP.cases++;
+        if (gl2.error) { gpuFailed(ch.name + ' (lean)', gl2); LP.errors++; }
+        else {
+          const a32 = new Uint32Array(g.out.buffer), b32 = new Uint32Array(gl2.out.buffer);
+          let diff = 0;
+          for (let k = 0; k < a32.length; k++) if (a32[k] !== b32[k]) diff++;
+          if (GLR.leanProbe.key(leanExtra) === GLR.leanProbe.key(EXTRA_WALK)) { LP.sameProgram++; R.errors.push(`${ch.name}: the lean twin is the full program`); }
+          if (diff) { LP.diff++; R.failCount++; R.fails.unshift({ chain: ch.name + ' (lean)', bad: [`${diff} of ${a32.length} output values differ from the full program's`] }); }
+          else LP.equal++;
+        }
+      }
       const px32 = Math.fround(pix);
       // (at the walk's alpha: the early stops' front is the entries whose transmittance falls below half a level, #3496)
       const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, alpha, paths: true });

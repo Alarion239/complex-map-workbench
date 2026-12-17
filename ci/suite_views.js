@@ -62,6 +62,8 @@ const VIEWS = {
   'views_busy_cmd.js': steps({ pin: true }),
   'steps_carry_exact_cmd.js': steps(),
   'steps_carry_src_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
   'steps_link_wait_cmd.js': steps(),
@@ -154,6 +156,7 @@ const VIEWS = {
   'steps_keep_band_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_dcolor_top_cmd.js': steps({ pin: true }),   // (its page, openSteps, asks ?view=steps itself)
   'steps_inv_keep_cmd.js': steps({ pin: true }),
+  'steps_lean_warm_cmd.js': steps({ pin: true }),
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -171,6 +174,7 @@ const VIEWS = {
   'steps_land_specks_cmd.js': steps({ pin: true }),
   'steps_land_plaster_cmd.js': steps({ pin: true }),
   'steps_land_poles_cmd.js': steps(),
+  'steps_land_find_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
   'steps_land_near_cmd.js': steps({ pin: true }),
@@ -224,6 +228,8 @@ const VIEWS = {
   'steps_split_all_cmd.js': steps({ pin: true }),
   'steps_all_exact_cmd.js': steps(),
   'steps_all_newt_cmd.js': steps(),
+  'steps_seed_window_cmd.js': steps(),
+  'steps_press_route_cmd.js': steps(),
   'steps_glide_labels_cmd.js': steps(),
   'steps_all_regions_cmd.js': steps(),
   'steps_all_globe_cmd.js': steps(),
@@ -262,6 +268,7 @@ const VIEWS = {
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
   'steps_headpop_place_cmd.js': steps({ pin: true }),
   'steps_headpop_relayout_cmd.js': steps({ pin: true }),
+  'pop_esc_body_cmd.js': steps({ pin: true }),
   'steps_zp_paths_cmd.js': steps({ pin: true }),
   'steps_legend_glyph_cmd.js': steps({ pin: true }),
   'steps_layout_483_cmd.js': steps({ pin: true }),
@@ -315,10 +322,12 @@ const VIEWS = {
   'steps_glide_root_sector_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
+  'steps_glide_periodic_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_pre_boxes_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),
+  'steps_mask_fixup_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
   'steps_glide_copy_front_cmd.js': steps(),
@@ -330,6 +339,7 @@ const VIEWS = {
   'steps_glide_sector_alone_cmd.js': steps(),
   'steps_member_range_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
+  'steps_staged_skip_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
@@ -406,6 +416,8 @@ const VIEWS = {
   'phone_hint_globe_cmd.js': steps(),
   'phone_chip_words_cmd.js': steps(),
   'steps_seg_focus_cmd.js': steps(),
+  'steps_foot_focus_cmd.js': steps(),
+  'seg_off_thumb_cmd.js': steps(),
   'steps_shapekeys_cmd.js': steps(),
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
@@ -629,6 +641,7 @@ const VIEWS = {
   'kit_load_cmd.js': steps({ pin: true }),
   'hooks_before_init_cmd.js': steps({ pin: true }),   // (the test hooks answer not-ready before the app has started, #2444)
   'kit_fault_cmd.js': steps({ pin: true }),
+  'kit_escape_cmd.js': steps({ pin: true }),
   'line_slice_cmd.js': steps({ pin: true }),
   'mj_ranges_cmd.js': steps({ pin: true }),
   'offline_cmd.js': steps({ pin: true }),
