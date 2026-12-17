@@ -178,6 +178,7 @@ const VIEWS = {
   'steps_land_h_frag_cmd.js': steps({ pin: true }),
   'steps_rt_pts_cmd.js': steps({ pin: true }),
   'steps_land_chord_cmd.js': steps(),
+  'steps_land_pileup_cmd.js': steps({ pin: true }),
   'steps_land_sheets_far_cmd.js': steps({ pin: true }),
   'steps_land_rf_edge_cmd.js': steps(),
   'steps_land_far_copies_cmd.js': steps(),

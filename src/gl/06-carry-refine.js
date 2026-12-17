@@ -57,7 +57,7 @@
     const setUp = (pass) => {
       use(P, c.map);
       u1i(P, 'uN', N);
-      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0); trimUniform(P, c, polar);
       polarUniforms(P, polar, true); wallUniforms(P, polar, N);
       heightUniforms(P, mode, mu, H);
       u1i(P, 'uGs', c.s); u1i(P, 'uGt', c.hT == null ? c.T : c.hT);

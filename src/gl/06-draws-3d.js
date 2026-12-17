@@ -269,7 +269,7 @@
     if (part & 1) {
       use(P1, c.map);
       u1i(P1, 'uN', N);
-      u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      u4f(P1, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0); trimUniform(P1, c, polar);
       polarUniforms(P1, polar, true); wallUniforms(P1, polar, N); u4f(P1, 'uDup', ...((polar && polar.dup) || [0, 0, 0, 0])); u1i(P1, 'uGap', gapOf(polar, N));
       heightUniforms(P1, mode, mu, H);
       u1i(P1, 'uGs', c.s); u1i(P1, 'uGt', c.hT == null ? c.T : c.hT);
@@ -306,6 +306,8 @@
   };
   // a grid's patch uniforms (CARRY_ZIN): uPolar, and the seam along the glide map's cut (polar.seam, svPatchSeam) with
   // seam; the box's grid (polar null) and the sheets' patches (their cuts are the sheets') take none
+  // (the box's trimmed edges, carry c's [kL, kR, kB, kT] (svLandTrim): a patch or a ring, or a carry with none, has no trim)
+  const trimUniform = (P, c, polar) => u4f(P, 'uTrim', ...((!polar && c && c.trim) || [0, 0, 0, 0]));
   function polarUniforms(P, polar, seam) {
     u4f(P, 'uPolar', ...(polar || [0, 0, 0, 0]));
     const s = seam && polar && polar.seam;
@@ -355,7 +357,7 @@
     if (!P) return CP_NONE;
     use(P, c.map);
     u1i(P, 'uN', N);
-    u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+    u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0); trimUniform(P, c, polar);
     polarUniforms(P, polar, false);
     runTF(P, empty(), gl.POINTS, N * N, 0, N * N * 16, landCP[slot], N, N, gl.RGBA32F, gl.RGBA);
     gl.activeTexture(gl.TEXTURE11); gl.bindTexture(gl.TEXTURE_2D, landCP[slot]);
@@ -709,6 +711,22 @@
     const ext = [aspect[0] + 0.16, aspect[1] + 0.16];
     return { aspect, H, floorZ, ext, Mx, center: [0, 0, 0.5 * (H + floorZ)], radius: Math.hypot(ext[0], ext[1], 0.5 * (H - floorZ)) };
   }
+  const HEIGHT_MODES = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 };
+  // the drawn height of a value v (|F|, Re F or Im F as the mode reads it), LAND_FS's formulas: mode, the block's height H,
+  // the scale mu and the linear form's compression hComp
+  const landHeightOf = (mode, H, mu, hComp) => (v) => {
+    if (mode === 0) return H * (2 / Math.PI) * Math.atan(Math.log(Math.max(v, 1e-300)) / 1.4);
+    if (mode === 1) return H * ((4 / Math.PI) * Math.atan(v / mu) - 1);
+    if (mode >= 6) { const x = v / mu, a = Math.abs(x), c = 0.5 / Math.PI; return H * Math.sign(x) * (a <= 1 ? a : 1 + c * Math.atan((a - 1) / c)); }
+    if (mode >= 4) { const l = Math.max(-1.25, Math.min(1.25, v / mu)); return H * (hComp > 0 ? l + (Math.atan(v / mu) * 2 / Math.PI - l) * hComp : l); }
+    return H * (2 / Math.PI) * Math.atan(v / mu);
+  };
+  // the heights a frame drawn with st (drawLandscape's box, scale, heightMode, mu, heightComp) gives its values (the
+  // carried box's trim reads them, svLandTrim)
+  const landHeightAt = (st) => {
+    const mode = HEIGHT_MODES[st.heightMode || 'log'] ?? 0;
+    return landHeightOf(mode, landGeom(st.box, st.scale).H, st.mu > 0 ? st.mu : 1, mode === 4 || mode === 5 ? clamp(+st.heightComp || 0, 0, 1) : 0);
+  };
   // Camera distance at which a sphere of radius r fits a pw x ph frame (vertical fov) with a margin factor.
   function fitDist(r, fov, pw, ph, margin) {
     const asp = pw > 0 && ph > 0 ? Math.min(1, pw / ph) : 1;
@@ -847,7 +865,7 @@
     const BW = box.x1 - box.x0, BH = box.y1 - box.y0;
     const { aspect, H, floorZ, Mx } = geom;
     const modeName = st.heightMode || 'log';
-    const mode = { log: 0, abs: 1, re: 2, im: 3, reLin: 4, imLin: 5, reKnee: 6, imKnee: 7 }[modeName] ?? 0;
+    const mode = HEIGHT_MODES[modeName] ?? 0;
     const mu = st.mu > 0 ? st.mu : 1;
     landHComp = mode === 4 || mode === 5 ? clamp(+st.heightComp || 0, 0, 1) : 0;
     const hComp = landHComp;
@@ -858,13 +876,7 @@
     const lt = { sky: toLin3(C.hemiSky), ground: toLin3(C.hemiGround) };
     // (the relief programs' light: the material's specular strength and exponent, the rim)
     const landLight = (P) => lightUniforms(P, lt, material === 2 ? 0.05 : 0.16, material === 2 ? 12 : 48, 0.10);
-    const heightOf = (v) => {
-      if (mode === 0) return H * (2 / Math.PI) * Math.atan(Math.log(Math.max(v, 1e-300)) / 1.4);
-      if (mode === 1) return H * ((4 / Math.PI) * Math.atan(v / mu) - 1);
-      if (mode >= 6) { const x = v / mu, a = Math.abs(x), c = 0.5 / Math.PI; return H * Math.sign(x) * (a <= 1 ? a : 1 + c * Math.atan((a - 1) / c)); }
-      if (mode >= 4) { const l = Math.max(-1.25, Math.min(1.25, v / mu)); return H * (hComp > 0 ? l + (Math.atan(v / mu) * 2 / Math.PI - l) * hComp : l); }
-      return H * (2 / Math.PI) * Math.atan(v / mu);
-    };
+    const heightOf = landHeightOf(mode, H, mu, hComp);
     const info = { MVP, eye, aspect, floorZ, top: H, H, hs: H, heightOf, sheets: null };
     // All sheets (st.sheets: {W}): the covering surface, when the chain and the map allow it (else the principal
     // branch, info.sheets null); while its programs compile the principal branch stands in
@@ -1060,7 +1072,7 @@
       u3(P, 'uCut', C.cut);
       u1f(P, 'uLim', c.lim); u1f(P, 'uStep', carryStep(mode, H, info, c));
       u2f(P, 'uClipA', aspect[0], aspect[1]);
-      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0);
+      u4f(P, 'uSrc', sb.x0, sb.y0, sb.x1 - sb.x0, sb.y1 - sb.y0); trimUniform(P, c, null);
       polarUniforms(P, null, false);
     };
     // (the fading copies' depth and colour passes, which relief sets and drawLandscape draws: seen from above, last,
@@ -1089,10 +1101,10 @@
         // takes the same uniforms but those of the colour; the copies' cull flags (uCullAt) are set on P, so both read them)
         const kitOf = (P) => {
           // (the program and uniforms, with the chain the GPU holds; over the box sb, discs: its cells in the seamed
-          // patches' discs left to them)
-          const setUp = (sb, discs = true) => {
+          // patches' discs left to them; copy: a sheet's copy, whose box keeps the even lattice, svLandTrim's being the principal's)
+          const setUp = (sb, discs = true, copy = false) => {
             use(P, st.carry.map);
-            carryUniforms(P, st.carry, sb, Pc.ch.info);
+            carryUniforms(P, copy ? Object.assign({}, st.carry, { trim: null }) : st.carry, sb, Pc.ch.info);
             u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T);
             // (where the places fold, the sheet key orders the points on one spot: LAND_FS's carry; 10 % of the
             // distance)
@@ -1156,7 +1168,7 @@
           if (!carryReady(st.carry.map)) return null;
           const band = cp.band == null ? null : seamBand(sb, cp.band, N);
           if (cp.band != null && !band) return null;
-          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = band ? Object.assign({}, st, { carry: Object.assign({}, st.carry, { src: band }) }) : st;
+          const n = band ? SEAM_N : coarse ? ((N - 1) >> 1) + 1 : N, sc = Object.assign({}, st, { carry: Object.assign({}, st.carry, band ? { src: band, trim: null } : { trim: null }) });
           return { band, n, h: copyH[i] || (copyH[i] = copyHeights(st, sc, cp, i, n, band, pp, farPatches, mode, H, mu, aspect, part)) };
         };
         // (pass: 'opaque', 'depth' or 'colour', drawn with the kit K; coarse: as copyGrids'. A copy's heights and its
@@ -1168,7 +1180,7 @@
           const g = copyGrids(cp, i, 3, coarse);
           if (!g) return;
           const { band, n, h } = g;
-          K.setUp(band || sb, cp.seam);
+          K.setUp(band || sb, cp.seam, true);
           gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, h.o.tex1);
           gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, h.o.tex2);
           u1i(K.P, 'uN', h.o.N);
@@ -1327,7 +1339,7 @@
         const LC = program('landCarryS'), sb = carryWait.src || box;
         if (LC) {
           use(LC);
-          carryUniforms(LC, carryWait, sb, cur && cur.info);
+          carryUniforms(LC, Object.assign({}, carryWait, { trim: null }), sb, cur && cur.info);   // (the stand-in's nodes are on the even lattice)
           discUniforms(LC, null); u4f(LC, 'uDup', 0, 0, 0, 0); u1i(LC, 'uRef', 0); u1i(LC, 'uRefOn', 0);
           // (the sheet key orders the folded places as landCarry's does; keyUniforms set the 2D layer, the relief's is the pass's)
           keyUniforms(LC, carryWait.key || null); u1f(LC, 'uKeyEps', 1e-1); u1f(LC, 'uKeyTie', LAND_KEY_TIE);

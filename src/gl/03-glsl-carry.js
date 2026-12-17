@@ -15,7 +15,10 @@
   // end at the cut and no cell straddles it; past its end the ring closes round. uDup (n.x, n.y, half-width, 1: an outer
   // far ring with its copies' strip, svLandFar) puts its columns on the two arcs outside the strip, the gap column
   // uGap (dupGap) between them (svDupTheta). uDup.w is the switch: a program that never sets uGap reads 0 (the sheets'
-  // programs), and with uDup unset (w 0) that path is off
+  // programs), and with uDup unset (w 0) that path is off. uTrim (kL, kR, kB, kT; svLandTrim) trims the box's edges: with kL
+  // > 0 lattice column 0 stays on the box's edge and column 1 is kL cells of the even lattice in (a skirt cell over the
+  // band whose image is under a pixel), the columns between spread evenly to column N - 2, kR cells (or 1) from the far
+  // edge; likewise kB and kT for the rows. With no trim each place is the even lattice's, as without it (carryLat)
   const SEAM_EPS = 1e-4;   // (radians: a seam's columns this far inside the cut, so each is evaluated on its own side)
   const CARRY_DISCS = 4;   // (the seamed patches' discs the box's draw leaves to them, LAND_CARRY_VS)
   // (a carried grid edge crosses a jump of the carry's map when its step on the plane is over CARRY_JUMP_J times the larger
@@ -24,11 +27,19 @@
   const SEAM_RINGS = 9;    // (the rings a patch's seam is measured on, svPatchSeam, and given to CARRY_ZIN as uSeam)
   const WALL_SLOTS = 4;    // (the walls an outer far ring's layout holds: CARRY_ZIN's vec4 uniforms uWallS, uWallD, uWallL, uWallK)
   const CARRY_ZIN = `
-uniform vec4 uPolar; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd; uniform vec4 uDup; uniform int uGap;
+uniform vec4 uPolar; uniform vec4 uTrim; uniform int uSeamOn; uniform float uSeam[${SEAM_RINGS}]; uniform float uSeamEnd; uniform vec4 uDup; uniform int uGap;
 uniform int uWallN; uniform vec4 uWallS; uniform vec4 uWallD; uniform vec4 uWallL; uniform vec4 uWallK; uniform float uWallB; uniform float uWallE;
+float carryLat(float i, float lo, float hi, float M) {
+  float a = max(lo, 1.0), b = M - max(hi, 1.0);
+  return i <= 1.0 ? i * a : i >= M - 1.0 ? b + (i - M + 1.0) * (M - b) : a + (i - 1.0) * (b - a) / (M - 2.0);
+}
 vec2 carryZIn(vec4 src, vec2 ij) {
   float f = 1.0 / float(uN - 1);
-  if (uPolar.w <= 0.0) return src.xy + ij * f * src.zw;
+  if (uPolar.w <= 0.0) {
+    if (uTrim == vec4(0.0)) return src.xy + ij * f * src.zw;
+    float M = float(uN - 1);
+    return src.xy + vec2(carryLat(ij.x, uTrim.x, uTrim.y, M), carryLat(ij.y, uTrim.z, uTrim.w, M)) * f * src.zw;
+  }
   float th = -6.283185307179586 * ij.x * f, r = uPolar.z * pow(uPolar.w / uPolar.z, ij.y * f);
   if (uSeamOn == 1) {
     float t = clamp(ij.y * f, 0.0, 1.0) * ${SEAM_RINGS - 1}.0;
