@@ -909,7 +909,7 @@
   // the root never carries a style attribute): the message covers no control of the layer, wherever it stands (the foot on a phone, the plot's
   // foot on a desktop). It is set when a message comes (or a taller one replaces the one up) and unset when it goes, not on every placement
   const layerOpen = () => !!(document.querySelector('.modal-bg') || (document.documentElement.classList.contains('ph') && !document.documentElement.classList.contains('ph-land') && document.querySelector('.ph-sheet[data-k="more"].open')));
-  let yieldSheet = null, yieldPx = 0;
+  let yieldSheet = null, yieldPx = 0, yieldTop = null, yieldFree = 0;
   function toastYield() {
     const host = $('toastHost'), t = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
     let px = 0;
@@ -926,9 +926,19 @@
       }
     }
     if (px === yieldPx) return;
+    const was = yieldPx;
     yieldPx = px;
+    clearTimeout(yieldFree);
+    // (a dialog that sits in the middle keeps its top where it is: only its foot gives way, so its title, × and preview stay put;
+    // it is let go once the edge has eased back, or it would centre again while it is still short)
+    if (px && !was) {
+      const bg = document.querySelector('.modal-bg'), m = bg && bg.querySelector('.modal');
+      yieldTop = m && getComputedStyle(bg).alignItems === 'center' ? Math.round(m.getBoundingClientRect().top) : null;
+    }
     if (!yieldSheet) { if (!px) return; yieldSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, yieldSheet]; }
-    yieldSheet.replaceSync(px ? ':root { --layer-b: ' + px + 'px; }' : '');
+    const top = yieldTop === null ? '' : ':root .modal-bg { align-items: start; padding-top: ' + yieldTop + 'px; } :root .modal, :root .modal.xf { max-height: calc(100svh - ' + yieldTop + 'px - max(var(--mbg-b, 12px), var(--layer-b, 0px))); }';
+    yieldSheet.replaceSync((px ? ':root { --layer-b: ' + px + 'px; }' : '') + top);
+    if (!px && yieldTop !== null) yieldFree = setTimeout(() => { if (!yieldPx) { yieldTop = null; yieldSheet.replaceSync(''); } }, 170);
     // (once the edge has eased: the message's liveness is judged against the layer's new place; the layer's body keeps its scroll, and a
     // focused control that the new edge hides is scrolled into view, the focus staying where it is)
     setTimeout(() => {

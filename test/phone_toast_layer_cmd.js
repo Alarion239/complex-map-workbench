@@ -7,7 +7,8 @@
 //  - 390 x 844 (en, ru, it; en at dpr 2), 390 x 600, 667 x 375 landscape (the dialog), 1200 x 800 and 1024 x 700 (desktop):
 //    the message's top is at or below the layer's bottom, and the point under the message's centre is no part of the layer;
 //  - the message's action is reachable: its centre is the action's own point, and a press on it in its first 300 ms does nothing, then closes it;
-//  - the dialog's scroll position is kept; the focused control is in view; a same-height replacement moves nothing.
+//  - the dialog's scroll position is kept; the focused control is in view; a same-height replacement moves nothing;
+//  - a desktop dialog in the middle keeps its top within 1 px before the message, mid-way, settled and after it leaves (1440 x 900, 1200 x 800).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -100,6 +101,29 @@ await rowsFor('1024 x 700 desktop, en', 1024, 700, false, 'en', 1, false);
   const samples = [];
   for (let i = 0; i < 6; i++) { await sleep(60); samples.push((await ev(READ) || {}).layer); }
   ok(`${tag}: a message replaced by one of the same height moves the dialog's edge by nothing`, !!a0 && samples.every((x) => x && x.join() === a0.layer.join()), { a0: a0 && a0.layer, samples });
+  await closeLayer();
+}
+// a desktop dialog in the middle keeps its top where it is while the message comes and goes: only its foot gives way (before, at once,
+// 75 ms into the ease, settled, then after the message leaves, in the same frames)
+for (const [w, h] of [[1440, 900], [1200, 800]]) {
+  const tag = `${w} x ${h} desktop`;
+  const TOP = `(() => { const m = document.querySelector('.modal-bg .modal'); return m ? Math.round(m.getBoundingClientRect().top * 10) / 10 : null; })()`;
+  await loadPage(w, h, false, 'en', 1);
+  ok(`${tag}: the export dialog opens`, await openExport(), null);
+  await sleep(600);
+  const t0 = await ev(TOP), seen = [];
+  await say('LaTeX copied.');
+  for (const d of [0, 75, 75, 400]) { await sleep(d); seen.push(await ev(TOP)); }
+  await up();
+  await settled({ only: true, max: EDGE_MS, until: `(() => { const r = ${READ}; return !!r && r.clear; })()` });
+  seen.push(await ev(TOP));
+  await ev(`document.querySelector('#toastHost .toast .toast-x').click(), 1`);
+  for (const d of [0, 75, 75, 400]) { await sleep(d); seen.push(await ev(TOP)); }
+  await settled({ only: true, max: 5000, until: `!document.querySelector('#toastHost .toast')` });
+  await sleep(500);
+  seen.push(await ev(TOP));
+  info[tag + ' top'] = { t0, seen };
+  ok(`${tag}: the dialog's top stays within 1 px of ${t0} before, mid-way, settled and after the message leaves`, t0 !== null && seen.every((x) => x !== null && Math.abs(x - t0) <= 1), { t0, seen });
   await closeLayer();
 }
 return { pass: fails.length === 0, fails, info };
