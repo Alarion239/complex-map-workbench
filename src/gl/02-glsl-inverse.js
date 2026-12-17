@@ -229,14 +229,18 @@ float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
 // wider of the band and its casing, IX_DEEP more): a rim that lies inside another member takes none, and where two rims
 // cross, the union's boundary turns its true corner. A member that ixStSkip leaves out lies more than its margin outside
 // the shape, so it holds no pixel. A walk that stops at its budget of members, its cap, unions the members it reached:
-// a rim that a member past the cap covers is still drawn, as it was before)
+// a rim that a member past the cap covers is still drawn, as it was before. A candidate whose chain bends over its
+// footprint and keeps its band because a boundary crosses that footprint, ixBendX, adds its level to ixDMax no deeper
+// than the band's reach, ixReach: its boundary is within a px, while its level, linear in a footprint that bends, may
+// read tens of px, as at two near-coincident copies of a rim. Its fill, which a kept walk reads from ixDMax, stays)
 const float IX_DEEP = 0.5;
-bool ixDeep(float dmax) { return dmax < 1e37 && dmax > max(uEdgeW, uEdgeCW) + IX_DEEP; }
+float ixReach() { return max(uEdgeW, uEdgeCW) + IX_DEEP; }
+bool ixDeep(float dmax) { return dmax < 1e37 && dmax > ixReach(); }
 const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)
 bool ixRoughAny;   // (a rough candidate at this pixel, ixShapePx's: a uEdgeOnly 2 pass writes its own look there, marked)
 // (ixShapePx: the band pass's candidate is where the chain to the shape's plane is not linear over the footprints, its
 // forward and backward differences more than IX_BEND of the larger apart)
-bool ixNonLin;
+bool ixNonLin, ixBendX;
 const float IX_BEND = ${MAP_BEND.toExponential()};
 // (ixShapePx: a rough candidate of the band pass is one whose own float32 rounding, ixErrPx, is over IX_ROUGH_PX and over
 // IX_ROUGH_K times the frame's own, ixWErr (two ulps of the pixel's point w, in px). ixErrPx is the larger of the rounding
@@ -547,7 +551,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
   float cs = uShape.y == 1 ? -1.0 : 1.0;
   s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-  ixNonLin = false; ixRough = false; ixWide = false;
+  ixNonLin = false; ixBendX = false; ixRough = false; ixWide = false;
   if (uShStage > 0) {
     // (the shape's level at the point's image on its plane, along the image of the footprints)
     if (!zf) return;
@@ -584,7 +588,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
       ixArcQ = aq;
       float reach = max(max(cx_abs(gx), cx_abs(gbx)), max(cx_abs(gy), cx_abs(gby)));
       bool curve = (uShape.x >= 11 && uShape.x <= 18) || uShape.x == 20;
-      if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) ixNonLin = false;
+      if (!fin || (curve ? hi >= -reach : lo <= 0.0 && hi >= 0.0)) { ixNonLin = false; ixBendX = true; }
     }
     if (ixNonLin) ixNearAll = true;
     z = g0; dX = gx; dY = gy;
@@ -1249,7 +1253,7 @@ float invLeaf(Lf L, out bool cov) {
   if (noShare) {
     s = -1e38; n = vec2(0.0);
 #ifdef IX_STAGED
-    ixNonLin = false; ixRough = false; ixWide = false;
+    ixNonLin = false; ixBendX = false; ixRough = false; ixWide = false;
 #endif
   } else if (!done) ixShapePx(z, zf, dX, dY, L, dLX, dLY, s, n);
   // (sh: the candidate's share of its layer, ixOwn in a copy drawn alone, else 1. A candidate is drawn where sh is more
@@ -1272,7 +1276,7 @@ float invLeaf(Lf L, out bool cov) {
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   bool cutIn = sh > 0.5 || (sh == 0.5 && shHi), bandIn = uCoarse == 1 ? sh > 0.0 : cutIn;
   if (uEdgeOnly >= 1 && s == s && bandIn) {
-    if (cutIn) ixDMax = max(ixDMax, s);
+    if (cutIn) ixDMax = max(ixDMax, !done && ixBendX ? min(s, ixReach()) : s);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
@@ -1285,7 +1289,7 @@ float invLeaf(Lf L, out bool cov) {
       ixRoughAny = true;
       if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
-      if (cutIn && sLin > ixErrPx + max(uEdgeW, uEdgeCW) + IX_DEEP) ixFill = 1.0;
+      if (cutIn && sLin > ixErrPx + ixReach()) ixFill = 1.0;
     } else {
       ixSmooth = true;
       ixEdge = max(ixEdge, e); ixEdgeC = max(ixEdgeC, ec); ixFill = max(ixFill, f); ixDMin = min(ixDMin, abs(s));
