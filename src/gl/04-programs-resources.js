@@ -63,8 +63,9 @@
   }
   // ?glprof: every program's link timed, for slow shader compilers (ANGLE's Direct3D 11 runs FXC at link
   // time). A record per link: the program (name, its chain version's key, map mode, inverse or not, source sizes), when
-  // it started, its link read's wait where one waited (wait0, waitMs, caller: linkRead), and when it was done: KHR_parallel_shader_compile's COMPLETION_STATUS seen by a 5 ms poll, or the
-  // return of a link read that waited (no extension, tests, exports). GLR.profile() returns them; ci/glprof.js reads them.
+  // it started, its link read's wait where one waited (wait0, waitMs, caller: linkRead), and when it was done:
+  // KHR_parallel_shader_compile's COMPLETION_STATUS seen by a 5 ms poll, or the return of a link read that waited (no
+  // extension, tests, exports). GLR.profile() returns them; ci/glprof.js reads them.
   const PROF = (() => { try { return new URLSearchParams(location.search).has('glprof'); } catch (err) { return false; } })();
   const profRecs = [];
   let profT = 0;
@@ -103,8 +104,8 @@
   }
   const profile = () => profRecs.map(({ e, ...r }) => r);
   // Starts compiling and linking. Nothing here waits for the driver: with KHR_parallel_shader_compile the work
-  // runs in the background until finishLink reads the result.
-  function startLink(e, vsSrc, fsSrc, tf) {
+  // runs in the background until finishLink reads the result. fence: the link read waits for a link fence (linkFence)
+  function startLink(e, vsSrc, fsSrc, tf, fence = false) {
     profStart(e, vsSrc, fsSrc);
     const p = gl.createProgram();
     e.vs = shader(gl.VERTEX_SHADER, vsSrc); e.fs = shader(gl.FRAGMENT_SHADER, fsSrc);
@@ -112,6 +113,7 @@
     if (tf) gl.transformFeedbackVaryings(p, ['tfOut'], gl.INTERLEAVED_ATTRIBS);
     gl.linkProgram(p);
     e.p = p;
+    if (fence) linkFence(e);
   }
   // Reads the link status (blocks until the driver is done) and the uniform locations.
   function finishLink(e) {

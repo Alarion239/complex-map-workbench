@@ -223,3 +223,42 @@
   const warmStats = () => ({ variants: warmVariants, pending: warmFencePending, capped: warmFenceCaps, cap: warmFenceCap });
   const warmFenceTest = (o = {}) => { warmFenceStuck = !!o.stuck; warmFenceCap = o.cap > 0 ? +o.cap : WARM_FENCE_MS; };
   // TEST-HOOK
+  // ---- link fences: an inverse program's link read once the GPU has run the link ----
+  // Where links do not run in the background (no KHR_parallel_shader_compile), the link status of an inverse program, or
+  // of a program without the chain the warm-up starts (getProg's warm), is read only once a fence issued after its link has signalled (e.linked; gpuDone's, polled, never waited on): the GPU
+  // process has run the link by then, so the read does not hold the main thread for it (11.8-13.7 s for a 168 KB program
+  // on lavapipe, read in the steps view's warm-up just after its link, #3630). A fence still unsignalled after
+  // warmFenceCap ms (warmFence's, 60 s) lets the read wait, with a warning, so a hung driver leaves no program pending for
+  // ever (GLR.warmFenceTest's stuck fence holds this one too). The status is read as the fence settles (finishInv, finishLink), so a
+  // program nothing asks for again (one a warm job looked at last) is not left pending, where progStatus would count it
+  // for ever; a program a pane draws then tells the app (GLR.onReady), as the compile poll does where links run in the
+  // background. A held one (holdInverse) is read at its release. The tests that wait for programs (syncDepth) read it at once
+  // (linkFences: the fences not yet settled; linkPending(), GLR's: whether one is, while which the steps view's warm-up
+  // submits no draw, so none is queued ahead of a later link)
+  let linkFences = 0;
+  const linkPending = () => linkFences > 0;
+  function linkFence(e) {
+    if (pcExt || syncDepth > 0) return;
+    e.linked = false;
+    linkFences++;
+    const t0 = performance.now();
+    let rec = null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (window.__cmwLinkFences: each link fence as [start, settle (null while pending), program, its source's size,
+    // signalled before the cap], page times; loadkit's gl_trace tool reads it)
+    rec = [t0, null, e.id, e.srcLen || 0, null];
+    if (typeof window !== 'undefined') (window.__cmwLinkFences = window.__cmwLinkFences || []).push(rec);
+    // TEST-HOOK
+    (warmFenceStuck ? new Promise((res) => setTimeout(() => res(false), warmFenceCap)) : gpuDone(warmFenceCap)).then((done) => {
+      linkFences--;
+      if (rec) {
+        rec[1] = performance.now();
+        rec[4] = !!done;
+      }
+      if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
+      e.linked = true;
+      if (e.state !== 'pending' || heldOf(e) || lost) return;
+      (e.inv ? finishInv : finishLink)(e);
+      if (!e.offView && api.onReady) api.onReady({ main: true, side: false });
+    });
+  }
