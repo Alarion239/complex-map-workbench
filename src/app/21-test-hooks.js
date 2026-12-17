@@ -869,11 +869,11 @@
   // use), sub (the cells under a pixel's area), spot (those whose corners all lie within half a pixel of their centre:
   // a pile-up on one spot, #3482), col: the same of the cells whose centre lies in [x0, x1] x [y0, y1] (css px)}, or null
   // with no carried frame
-  // the carried box's trim (svLandTrim): {k, ms, off}, its last k and the ms it took; with off given, the trim off (true)
-  // or on, and the frame drawn again
-  window.__cmwLandTrim = (off) => {
-    if (off != null) { Object.assign(svLandTrimMemo, { off: !!off, key: '' }); requestRender('L'); }
-    return { k: svLandTrimMemo.k, ms: +svLandTrimMemo.ms.toFixed(2), off: svLandTrimMemo.off };
+  // the carried box's trim (svLandTrim): {k, ms, off, px}, its last k and the ms it took; with off given, the trim off
+  // (true) or on, and with px its bound in px in place of TRIM_PX (0: TRIM_PX), the frame drawn again
+  window.__cmwLandTrim = (off, px) => {
+    if (off != null) { Object.assign(svLandTrimMemo, { off: !!off, key: '' }, px != null ? { px: +px || 0 } : {}); requestRender('L'); }
+    return { k: svLandTrimMemo.k, ms: +svLandTrimMemo.ms.toFixed(2), off: svLandTrimMemo.off, px: svLandTrimMemo.px };
   };
   window.__cmwLandSubPx = ({ x0 = -Infinity, x1 = Infinity, y0 = -Infinity, y1 = Infinity } = {}) => {
     const c = render3D.carried, f = render3D.floor;

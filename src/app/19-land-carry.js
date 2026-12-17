@@ -304,12 +304,12 @@
   // the fitted distance's, without the camera's turn or zoom) reads the same bands and keeps the lattice, and a glide's
   // next frame keeps it until a band reaches TRIM_PX
   const TRIM_PX = 0.5, TRIM_IN = 8, TRIM_MAX = 0.45;
-  // (the last trim: its key, k and ms; off, a test's: no trim, __cmwLandTrim)
-  const svLandTrimMemo = { key: '', k: null, ms: 0, off: false };
+  // (the last trim: its key, k and ms; a test's (__cmwLandTrim): off, no trim; px, the bound in place of TRIM_PX)
+  const svLandTrimMemo = { key: '', k: null, ms: 0, off: false, px: 0 };
   function svLandTrim(carry, src, N, polar, sc) {
     const F = cpuMap(carry.map), t0 = performance.now();
     if (!F || !sc || N < 16 || svLandTrimMemo.off) return null;
-    const key = JSON.stringify([mapKeyOf(svLandEnd(carry.map)), carry.s, carry.T, carry.hT, src.x0, src.x1, src.y0, src.y1, N, +sc.px.toPrecision(4), +sc.pxH.toPrecision(4)]);
+    const key = JSON.stringify([mapKeyOf(svLandEnd(carry.map)), carry.s, carry.T, carry.hT, src.x0, src.x1, src.y0, src.y1, N, +sc.px.toPrecision(4), +sc.pxH.toPrecision(4), svLandTrimMemo.px]);
     const M = N - 1, dx = (src.x1 - src.x0) / M, dy = (src.y1 - src.y0) / M, K = Math.floor(TRIM_MAX * M);
     // (the image of lattice place (i, j) in device px: its place and its height; null where either is not finite, or where
     // a value on the way passes the float32 bound, as svLandReach reads it (svLandInner): the GPU's places are not the CPU's
@@ -340,7 +340,8 @@
       return lo;
     };
     const was = svLandTrimMemo.key === key ? svLandTrimMemo.k : null;
-    const k = [0, 1, 2, 3].map((s) => (!was ? widest(s, TRIM_PX) : was[s] > 0 && !fits(s, was[s], TRIM_PX) ? widest(s, TRIM_PX / 2) : was[s]));
+    const R = svLandTrimMemo.px || TRIM_PX;
+    const k = [0, 1, 2, 3].map((s) => (!was ? widest(s, R) : was[s] > 0 && !fits(s, was[s], R) ? widest(s, R / 2) : was[s]));
     // (opposite sides leave at least a quarter of the lattice between their skirts: the narrower one goes)
     for (const [p, q] of [[0, 1], [2, 3]]) if (k[p] + k[q] > M - (M >> 2)) k[k[p] < k[q] ? p : q] = 0;
     Object.assign(svLandTrimMemo, { key, k, ms: performance.now() - t0 });
