@@ -213,7 +213,7 @@ for (const label of ['SVG', 'PNG · 300 dpi', 'Save LaTeX (.txt)']) {
   await clickSel('#xfMore'); await sleep(250);
   await ev(`(() => { const b = [...document.querySelectorAll('.pop.menu button, .pop.menu [role="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (b) b.click(); return !!b; })()`);
   for (let i = 0; i < 50; i++) { await sleep(200); if (await ev(`window.__saved.length >= ${['SVG', 'PNG · 300 dpi', 'Save LaTeX (.txt)'].indexOf(label) + 1}`)) break; }
-  await sleep(500);   // (the message that says the file is saved takes no press for 300 ms, and the dialog's edge eases for 150 ms under it)
+  await settled({ max: 5000, only: true, until: `!document.querySelector('#toastHost .toast[data-fresh]')` });   // (the message that says the file is saved takes no press while it is fresh, and the dialog's edge eases under it)
 }
 const mf = await ev('window.__saved.map((s) => s.name)');
 ok('More formats: .svg, .png and LaTeX as .txt (the allowed download types)', mf.some((n) => /\.svg$/.test(n)) && mf.some((n) => /\.png$/.test(n)) && mf.some((n) => /-latex\.txt$/.test(n)), mf);
