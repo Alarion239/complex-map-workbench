@@ -683,14 +683,6 @@
     if (up) GLR.warmVariant(up, { blend: false, fence: false });
     if (up && svMaskOn()) GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
   }
-  // what a tier-2 glide job draws into its carried meshes' frame (svMeshWarm's extra) after them: svGlideExtra's states, and
-  // under Inside regions the shapes' outlines into that open frame (svOutlines), which the glide's first frame draws over
-  // its mask (a lines program's state no other warm draw makes)
-  function svMeshExtra(job) {
-    svGlideExtra(job);
-    if (svInvTier(job) !== 2 || SV.bare || !svMaskOn()) return;
-    try { svOutlines(paneL, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, {}, false); } catch (e) { /* the glide's first frame draws them */ }
-  }
   // the programs svGlideExtra draws with, {grid, up}, each null until it has linked: GLR.warmProg's first ask starts its
   // link as no pane's, which no ask waits for (svPrestartInv asks when it queues the glides' jobs, so their draws find
   // them linked, the jobs held meanwhile by the link's fence, svWarmLinkHeld)
@@ -873,9 +865,8 @@
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
         // pass's, svStagedLayer's: a layer job for them once the frame is done; a tier-2 glide's waits while svGlideExtra's
-        // programs link, and draws the outlines over its meshes too, as the glide's frames draw them over the regions' mask
-        // (svOutlines into the open frame), where the inverse pass's job draws them over its frame)
-        const m = svInvTier(job) === 2 && svGlideExtraLinks() ? 'pending' : !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece, () => svMeshExtra(job))) : 'none';
+        // programs link)
+        const m = svInvTier(job) === 2 && svGlideExtraLinks() ? 'pending' : !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, piece, () => svGlideExtra(job))) : 'none';
         if (m === 'piece') return;
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
