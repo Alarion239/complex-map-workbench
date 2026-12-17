@@ -33,15 +33,15 @@
 //   is drawn by the carried meshes at half resolution, only CROSS_KEYS are, and no interval between two frames is over
 //   CROSS_MS. Those two are ratchets on #3724's crossing (the list only shrinks, the bound only falls): an allowlist, a
 //   deviation from rvC's rule of none, by rvC's ruling 7784083935 on #3698. In each scope, around that tick (the press is
-//   at it): no main-thread task of 300 ms or more from READY_WIN_MS before it to the press's first moving frame (rvC
-//   7800417964; AFTER_MS after it where none moved) but for the link waits in it (long tasks, PerformanceObserver; the
+//   at it): no main-thread task of 300 ms or more from READY_WIN_MS before it to the start of the glide's first frame (its
+//   animation frame's task; rvC 7810136811; AFTER_MS after it where none came) but for the link waits in it (long tasks, PerformanceObserver; the
 //   waits, getProgramParameter's LINK_STATUS), and, where the page has no KHR_parallel_shader_compile, none over
 //   LINK_TASK_MS with them (a ratchet of #3753's, falling to 300 ms); no draw state first drawn by a pane's frame in the
 //   READY_WIN_MS before it (every draw keyed), nor, Inside regions, by the regions' mask's frames after the first
 //   picture's (the frames whose copy to the pane comes from svMask; the first picture's is a first visit), wherever they
 //   fall, each mask frame's copy recorded with what the warm-up had on the GPU; no fence of the warm-up's tier 1 or 2
 //   signalled more than 100 ms after ready (#3668's honest ready; one settled at its cap is reported, not counted); and no
-//   copy to the left pane from FLIP_MS before it to the press's first moving frame over FLIP_BAR, its scope's (the
+//   copy to the left pane from FLIP_MS before it to the start of the glide's first frame over FLIP_BAR, its scope's (the
 //   ordinary copies' max + 20 ms on lavapipe; control: ORDINARY_N copies at rest after the Play timed; rvC 7797041928).
 //   Then each scope again with the glides' frames forced to half resolution (__cmwSteps({ half: true })): the same rows
 //   but the gauge's, the two ratchets and those around the tick;
@@ -104,6 +104,10 @@ const RECORDER = `(() => {
   const raf = window.requestAnimationFrame;
   window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; R.fid = t; try { return cb(t); } finally { R.inRaf--; } }); };
   const P = WebGL2RenderingContext.prototype, labels = new WeakMap();
+  // (each shader's type as it was created, read without asking the context: a query of an unlinked program's shader waits
+  // for its compile, which the recorder would then time as the page's)
+  const types = new WeakMap(), cs = P.createShader;
+  P.createShader = function (type) { const sh = cs.apply(this, arguments); if (sh) types.set(sh, type); return sh; };
   const label = (gl, p) => {
     if (!p) return 'none';
     let l = labels.get(p);
@@ -112,8 +116,9 @@ const RECORDER = `(() => {
     const t0 = performance.now(), late = !!(R.g && R.g.pressAt != null && t0 >= R.g.pressAt);
     let h = 0, n = 0;
     for (const s of gl.getAttachedShaders(p) || []) {
-      if (gl.getShaderParameter(s, gl.SHADER_TYPE) !== gl.FRAGMENT_SHADER) continue;
-      const src = gl.getShaderSource(s) || ''; n = src.length;
+      const src = gl.getShaderSource(s) || '';
+      if (types.has(s) ? types.get(s) !== gl.FRAGMENT_SHADER : src.includes('gl_Position')) continue;
+      n = src.length;
       for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
     }
     l = 'fs' + n + '#' + (h >>> 0).toString(16);
@@ -266,8 +271,10 @@ const RECORDER = `(() => {
     // (a copy of the regions' mask's frame, R.maskB: its time and ms, the warm fences then pending ([tier, ms pending]), the
     // tier of the warm-up's job on the GPU (__cmwSteps().flushJob), and whether a warm variant or a link fence was pending)
     GLR.blit = function () {
-      const t = performance.now(), mask = R.inRaf > 0 && /svMask/.test(new Error().stack || '');
+      const t = performance.now(), st = R.inRaf > 0 ? String(new Error().stack || '') : '', mask = /svMask/.test(st);
       R.blits.push(t);
+      // (a Play pressed at ready: the start of the task, its animation frame's, that copies the glide's first frame, glide0)
+      if (R.g && R.g.pressAt != null && R.g.glide0 == null && /svRenderMoving/.test(st)) R.g.glide0 = R.fid;
       let m = null;
       if (mask) {
         R.maskF.add(R.fid);
@@ -374,8 +381,8 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
   // settle and whether it signalled (one settled at its cap is not), and the copies to the left pane, timed; the bar for
   // those of the last 300 ms: 50 ms where the copies before the window have a p95 of 30 ms or less, else their max + 20)
   if (!half) {
-    const a = info['before ready ' + mk] = await ev(`(() => { const t = __pk.g.pressAt, lt = __pk.lt, end = __pk.g.move != null ? __pk.g.move : t + ${AFTER_MS};
-      // (each long task in the window, to the press's first moving frame: its start from ready, its ms, and its ms but the link
+    const a = info['before ready ' + mk] = await ev(`(() => { const t = __pk.g.pressAt, lt = __pk.lt, end = __pk.g.glide0 != null ? __pk.g.glide0 : __pk.g.move != null ? __pk.g.move : t + ${AFTER_MS};
+      // (each long task in the window, to the start of the glide's first frame: its start from ready, its ms, and its ms but the link
       // waits inside it)
       const inWin = lt ? lt.filter(([s, d]) => s + d > t - ${READY_WIN_MS} && s < end) : null;
       const linkIn = (s, d) => __pk.linkW.filter(([w]) => w >= s && w < s + d).reduce((m, [, w]) => m + w, 0);
@@ -393,18 +400,21 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
       const p95 = ord.length ? ord[Math.min(ord.length - 1, Math.floor(ord.length * 0.95))] : null, max = ord.length ? ord[ord.length - 1] : null;
       const flip = __pk.blitMs.filter(([b]) => b >= t - ${FLIP_MS} && b < end).map(([b, d]) => [Math.round(b - t), Math.round(d)]);
       return { long, longest: long ? Math.max(0, ...long.map((x) => x[1])) : null, longestBar: long ? Math.max(0, ...long.map((x) => x[2])) : null, pcExt: __pk.pcExt,
-        lastSignalled: last == null ? null : Math.round(last - t), capped, fresh, moving: Math.round(end - t),
+        lastSignalled: last == null ? null : Math.round(last - t), capped, fresh, moving: Math.round(end - t), gap: Math.round(__pk.g.gap || 0),
+        allAfter: [...__pk.all].filter(([, v]) => v.raf && v.t >= t && v.t < t + ${REST_MS} + Math.max(0, end - t)).map(([k, v]) => [k, Math.round(v.t - t)]),
         maskFrames: mf.map((f) => Math.round(f - t)), mask, firstPicture: first, maskB, newProgs: __pk.newProgs.slice(),
         blit: { n: ord.length, p95: p95 == null ? null : Math.round(p95), max: max == null ? null : Math.round(max), flip } }; })()`);
-    ok(`Play pressed at ready (the Mountain King, ${mk}): no main-thread task of 300 ms or more from ${READY_WIN_MS} ms before ready to the press's first moving frame, but for the link waits inside it (getProgramParameter's LINK_STATUS)`, !!a && a.long !== null && a.longestBar < 300, a.long);
+    ok(`Play pressed at ready (the Mountain King, ${mk}): no main-thread task of 300 ms or more from ${READY_WIN_MS} ms before ready to the start of the glide's first frame, but for the link waits inside it (getProgramParameter's LINK_STATUS)`, !!a && a.long !== null && a.longestBar < 300, a.long);
     // (a ratchet, #3753: the longest such task with its link waits, where links are waited on (no KHR_parallel_shader_compile);
     // the bound only falls, to 300 ms)
     if (a && a.pcExt === false) ok(`Play pressed at ready (the Mountain King, ${mk}): ratchet (#3753, no parallel compile): no main-thread task, link waits included, over ${LINK_TASK_MS} ms in that window`, a.long !== null && a.longest <= LINK_TASK_MS, { longest: a.longest, long: a.long });
     ok(`Play pressed at ready (the Mountain King, ${mk}): no draw state, framebuffer draws included, is first drawn by a pane's frame in the ${READY_WIN_MS} ms before ready`, !!a && a.fresh.length === 0, a.fresh);
+    // (every draw keyed, framebuffer draws included: from the press to REST_MS of motion past the glide's first frame)
+    if (mk === 'in') ok(`Play pressed at ready (the Mountain King, ${mk}): no draw state, framebuffer draws included, is first drawn by the press's frames from the press to ${REST_MS} ms past the glide's first frame`, !!a && a.allAfter.length === 0, a.allAfter);
     if (mk === 'in') ok(`Play pressed at ready (the Mountain King, ${mk}): the regions' mask's frames after the first picture's first draw no draw state, framebuffer draws included (control: two mask frames before ready)`, !!a && a.maskFrames.length > 1 && a.mask.length === 0, { frames: a.maskFrames, mask: a.mask, copies: a.maskB });
     ok(`Play pressed at ready (the Mountain King, ${mk}): ready reads true no earlier than 100 ms before the last signalled fence of the warm-up's tier 1 or 2`, !!a && (a.lastSignalled === null || a.lastSignalled <= 100), a.lastSignalled);
     ok(`Play pressed at ready (the Mountain King, ${mk}): control: ${ORDINARY_N} ordinary copies to the left pane or more were timed at rest`, !!a && a.blit.n >= ORDINARY_N, a.blit);
-    ok(`Play pressed at ready (the Mountain King, ${mk}): no copy to the left pane from ${FLIP_MS} ms before ready to the press's first moving frame takes over ${FLIP_BAR[mk]} ms (the ordinary copies' max + 20 ms on lavapipe)`, !!a && a.blit.flip.every(([, d]) => d <= FLIP_BAR[mk]), a.blit);
+    ok(`Play pressed at ready (the Mountain King, ${mk}): no copy to the left pane from ${FLIP_MS} ms before ready to the start of the glide's first frame takes over ${FLIP_BAR[mk]} ms (the ordinary copies' max + 20 ms on lavapipe)`, !!a && a.blit.flip.every(([, d]) => d <= FLIP_BAR[mk]), a.blit);
   }
   if (mk === 'in') ok(`Play pressed at ready (the Mountain King, Inside regions${hf}): no pipeline state its frames draw in the first 1.5 s of motion is first drawn after the press`, r.fresh.length === 0, r.fresh);
   // (Everywhere: every draw keyed, framebuffer draws included, until the Play has ended. Its glide to w₁ first draws no state;
