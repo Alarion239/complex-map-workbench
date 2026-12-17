@@ -13,6 +13,8 @@
 //  - [eᶻ, z²], whose first step has infinitely many preimages: no levels, no tubes, and the card says so of step 1;
 //    [z + eᶻ, z²], whose first step has no exact inverse: the card says that of step 1;
 //  - straight down no middle level is drawn, so the frame is Look down's.
+//  - each scene's page is ready on plane z within READY_MS: a wait that runs out names what the gauge still lacked, then
+//    and 3 s later, and whether it was progressing.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const LOAD_MS = 40000, READY_MS = 60000;
