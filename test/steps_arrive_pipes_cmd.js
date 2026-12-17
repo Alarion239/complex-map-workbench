@@ -401,6 +401,7 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
       const flip = __pk.blitMs.filter(([b]) => b >= t - ${FLIP_MS} && b < end).map(([b, d]) => [Math.round(b - t), Math.round(d)]);
       return { long, longest: long ? Math.max(0, ...long.map((x) => x[1])) : null, longestBar: long ? Math.max(0, ...long.map((x) => x[2])) : null, pcExt: __pk.pcExt,
         lastSignalled: last == null ? null : Math.round(last - t), capped, fresh, moving: Math.round(end - t), gap: Math.round(__pk.g.gap || 0),
+        linkW: __pk.linkW.filter(([w, m]) => m >= 200 && w > t - ${READY_WIN_MS} - 8000 && w < end).map(([w, m]) => [Math.round(w - t), Math.round(m)]),
         allAfter: [...__pk.all].filter(([, v]) => v.raf && v.t >= t && v.t < t + ${REST_MS} + Math.max(0, end - t)).map(([k, v]) => [k, Math.round(v.t - t)]),
         maskFrames: mf.map((f) => Math.round(f - t)), mask, firstPicture: first, maskB, newProgs: __pk.newProgs.slice(),
         blit: { n: ord.length, p95: p95 == null ? null : Math.round(p95), max: max == null ? null : Math.round(max), flip } }; })()`);
