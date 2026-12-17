@@ -17,7 +17,8 @@ const INERT_MAX = 5;        // pixels a key the steps view does not read may cha
 const REST_WAIT = 15000;    // ms: the longest the frame takes to rest once drawn
 // the plane at rest, as its path reads it: stage 1, not moving, the tiling's fix-up in (__cmwSvFixed), and the left pane with no
 // program pending or compiling. The capture waits on it, not on quiet alone, as quiet can come before a fix-up asked at rest is in
-const PLANE_AT_REST = `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed() && (() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+const PANE_QUIET = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+const PLANE_AT_REST = `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed() && ${PANE_QUIET}`;
 await view(1200, 800, false, false);
 const STATE = (extra) => Object.assign({ v3: true, v4: true, v5: true, v6: true,
   shapes: [{ id: 's2', kind: 'disc', c: [0.3, 0.1], r: 1, ci: 0, visible: true }, { id: 's3', kind: 'disc', c: [1.4, 0], r: 0.3, ci: 1, visible: true }],
@@ -41,13 +42,12 @@ const open = async (extra, surf) => {
     await ev(`document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); 1`);
     await settled({ max: 15000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed()` });
     await ev(`document.querySelector('#svHead .sv-scope [data-v="in"]').click(); 1`);
-    await settled({ max: 60000, until: `__cmwSvFixed() && (() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()` });
+    await settled({ max: 60000, until: `__cmwSvFixed() && ${PANE_QUIET}` });
   }
   const rest = await restWait(surf);
   // (a plane that never came to rest is not captured: every row compares against this frame)
   if (surf !== 'land' && !rest.ok) {
-    const st = await ev(`(() => { const s = __cmwSteps(), g = __cmwPaneStatus('L'); return { stage: s.stage, moving: s.moving, fixed: __cmwSvFixed(), pane: g && { pending: !!g.pending, compiling: !!g.compiling } }; })()`);
-    throw new Error(`the plane did not come to rest before its capture (${JSON.stringify(rest.busy)}; ${JSON.stringify(st)})`);
+    throw new Error(`the plane did not come to rest before its capture (${JSON.stringify(rest.busy)}; ${JSON.stringify(await ev(AT))})`);
   }
   const shapes = await ev(`(__cmwFigureState() || {}).shapes ? __cmwFigureState().shapes.length : -1`);
   if (shapes !== 2) throw new Error(`the saved scene did not load (shapes: ${JSON.stringify(shapes)})`);
