@@ -11,8 +11,8 @@
 // - at scale 90, the coarse stand-in shows no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more
 //   than HUE_OFF degrees off the frame's once the programs link, outside TIP_R, are under HUE_MAX of the pane. A far
 //   leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in that colour, it
-//   shows sharp shards of the wrong hue; drawn in the neutral it has (the theme's well), it shows none. Control: there
-//   the coarse frame has pixels of the well's colour, the far leaves'. (At scale 360 the tip fan held on #3498 is wrong
+//   shows sharp shards of the wrong hue; drawn in the grey it has (the theme's well's lightness), it shows none.
+//   Control: there the coarse frame has pixels of that grey, the far leaves'. (At scale 360 the tip fan held on #3498 is wrong
 //   sheet, not the fill: a classifier's row, not this one.)
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
@@ -45,16 +45,16 @@ const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coar
   requestAnimationFrame(tick); return 1; })()`;
 
 // (the coarse frame's pixels of a confident hue over HUE_OFF degrees off the linked frame's, outside TIP_R; well: its
-// pixels of the theme's well colour)
+// pixels of the grey of the theme's well's lightness, the far leaves')
 const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementById('canvasL'), W = c.width, H = c.height, x = c.getContext('2d').getImageData(0, 0, W, H).data, t = B.coarse.tipAt;
   const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
-  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wr = parseInt(wl.slice(1, 3), 16), wg = parseInt(wl.slice(3, 5), 16), wb = parseInt(wl.slice(5, 7), 16);
+  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
   let n = 0, off = 0, well = 0;
   for (let i = 0; i < a.length; i += 4) {
     const p = i / 4, X = p % W, Y = (p - X) / W;
     if (Math.hypot(X + 0.5 - t[0], Y + 0.5 - t[1]) <= ${TIP_R}) continue;
     n++;
-    if (Math.abs(a[i] - wr) <= 2 && Math.abs(a[i + 1] - wg) <= 2 && Math.abs(a[i + 2] - wb) <= 2) well++;
+    if (Math.abs(a[i] - wy) <= 2 && Math.abs(a[i + 1] - wy) <= 2 && Math.abs(a[i + 2] - wy) <= 2) well++;
     const h1 = hue(a, i), h2 = hue(x, i);
     if (h1 === null || h2 === null) continue;
     const d = Math.abs(h1 - h2) % 360;
@@ -85,7 +85,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   if (s === 90) {
     B.hue = await ev(`(${HUE})()`);
     ok(`${name}: the coarse stand-in shows no wrong colour: under ${100 * HUE_MAX} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's`, !!B.hue && B.hue.off < HUE_MAX * B.hue.n, B.hue);
-    if (name === 'desk, scale 90') ok(`${name}: control: the coarse frame has pixels of the theme's well colour (the far leaves, neutral)`, !!B.hue && B.hue.well > 0, B.hue);
+    if (name === 'desk, scale 90') ok(`${name}: control: the coarse frame has pixels of the far leaves' grey`, !!B.hue && B.hue.well > 0, B.hue);
   }
 }
 return { pass: fails.length === 0, fails, info };

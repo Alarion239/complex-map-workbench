@@ -1056,9 +1056,10 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return lutTex;
   }
-  // the colour of a pre-mapped mesh's far leaves (PRE_FAR_DECL's uFarRGB): the theme's well, a neutral (setFarRGB, readTheme)
-  let farRGB = [233 / 255, 238 / 255, 240 / 255];
-  const setFarRGB = (c) => { farRGB = col3(c, farRGB); };
+  // the colour of a pre-mapped mesh's far leaves (PRE_FAR_DECL's uFarRGB): a grey of colour c's lightness (setFarRGB;
+  // readTheme gives the theme's well), no hue at all, so nothing reads it as a colour of the plane
+  let farRGB = [237 / 255, 237 / 255, 237 / 255];
+  const setFarRGB = (c) => { const q = col3(c, farRGB), y = 0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]; farRGB = [y, y, y]; };
   // ---------------- Phase colors (issue 8): the chosen palette, an Arb one baked in its own texture (unit 14) ----------------
   let palId = 0, palData = null, palTex = null, palUp = false;
   // id: one of Palette.LIST's; true when the choice changed
