@@ -26,12 +26,14 @@ const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameS
 // (52 measured), its target TAIL_TARGET, the tails' own bound: about two band widths at each of a corner's two
 // crossings; where the members do not overlap, none)
 const INK_MAX = 8, TAIL_RATCHET = 56, REACH = 6;
-// (specks off the seam at dpr 1, per frame: on the desk x 1.02 5 and x 1.05 4 measured, on the phone x 1.02 3, where
-// the inner of two copies of the rim lies just deeper than the band reaches inside the outer one and drops its band
-// pixel by pixel, and on the desk at x 1.02 one stray leaf's level; 0 on the base before the union rule, and 35 on the
-// desk at x 1.02 before a bending candidate's level was capped. Target 0: #3776. SPECK_K, FILL_K device px per dpr;
-// SEAM_R css px from the cut's line)
-const LONE_RIM_SPECK_MAX = { desk: { 1.02: 5, 1.05: 4 }, phone: { 1.02: 3 } }, SPECK_TARGET = '0 (#3776)';
+// (specks off the seam at dpr 1, per frame, measured, by cause: rim, where the inner of two copies of the rim lies just
+// deeper than the band reaches inside the outer one and drops its band pixel by pixel (desk x 1.02 4, x 1.05 4; phone
+// x 1.02 3); stray, a linear leaf found at one pixel alone, whose level reads 18.8 px deep at the stroke's outer edge
+// on the row where the fill turns to the next member's colour (desk x 1.02, 1). 0 on the base before the union rule,
+// and 35 on the desk at x 1.02 before a bending candidate's level was capped. Target 0: #3776. SPECK_K, FILL_K device
+// px per dpr; SEAM_R css px from the cut's line)
+const LONE_RIM_SPECK_MAX = { desk: { 1.02: { rim: 4, stray: 1 }, 1.05: { rim: 4 } }, phone: { 1.02: { rim: 3 } } };
+const SPECK_TARGET = '0 (#3776)';
 const SPECK_K = 2, SEAM_R = 6, FILL_K = 3;
 const GUARD_APART = 0;
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
@@ -108,6 +110,7 @@ const side = (im, x, y, dx, dy, K, test) => {
 const specksOf = (im, dpr) => {
   const K = Math.round(SPECK_K * dpr), S = Math.round(SEAM_R * dpr);
   let rim = 0, seam = 0;
+  const where = [];
   for (let y = 0; y < im.h; y++) {
     for (let x = 0; x < im.w; x++) {
       const c = rgb(im, x, y);
@@ -115,10 +118,13 @@ const specksOf = (im, dpr) => {
       const lr = side(im, x, y, -1, 0, K, isInk) && side(im, x, y, 1, 0, K, isInk);
       if (!lr && !(side(im, x, y, 0, -1, K, isInk) && side(im, x, y, 0, 1, K, isInk))) continue;
       if (nearRed(im, x, y, S)) seam++;
-      else rim++;
+      else {
+        rim++;
+        if (where.length < 16) where.push([x, y]);
+      }
     }
   }
-  return { rim, seam };
+  return { rim, seam, at: where };
 };
 // (fill holes: a background pixel with the fill's colour within FILL_K device px per dpr on each of its four sides,
 // off the cut's line and its label, SEAM_R css px)
@@ -157,7 +163,7 @@ const held = async (name, xs, guard = []) => {
     const w0 = await ev('GLR.bandWalks');
     await at(x);
     const w1 = await ev('GLR.bandWalks'), box = await ev(PANE), im = await img(box);
-    out[x] = Object.assign(inkOf(im, dpr), { specks: specksOf(im, dpr), fillHoles: fillHolesOf(im, dpr), dpr });
+    out[x] = Object.assign(inkOf(im, dpr), { specks: specksOf(im, dpr), fillHoles: fillHolesOf(im, dpr), dpr, box });
     if (!guard.includes(x)) continue;
     // (the same frame drawn again with the walk's own band: a nudge of the thread and back)
     await ev('GLR.setBandWalkTarget(false); 1');
@@ -198,8 +204,9 @@ for (const x of [1.9, 1.97, 1.995]) {
 const frames = [['desk', 'cbsinin', sin], ['desk', 'cbexpin', exp], ['desk', 'sqexpin', sq], ['phone', 'cbsinin', phone]];
 for (const [dev, name, rows] of frames) {
   for (const [x, r] of Object.entries(rows)) {
-    const lone = name === 'cbsinin' && r.dpr === 1 ? LONE_RIM_SPECK_MAX[dev][x] || 0 : 0;
-    const tag = lone ? `ratchet: ${dev}, ${name} held at x ${x} at dpr 1, two copies of the rim a few px apart: at most ${lone}`
+    const max = name === 'cbsinin' && r.dpr === 1 ? LONE_RIM_SPECK_MAX[dev][x] : null;
+    const lone = max ? Object.values(max).reduce((a, n) => a + n, 0) : 0;
+    const tag = lone ? `ratchet: ${dev}, ${name} held at x ${x} at dpr 1, two copies of the rim a few px apart: at most ${lone} (${JSON.stringify(max)})`
       : `${dev}, ${name} held at x ${x}: no`;
     ok(`${tag} specks in the stroke off the cut's seam (target: ${SPECK_TARGET}; the seam's counted apart)`,
       r.specks.rim <= lone, r);
