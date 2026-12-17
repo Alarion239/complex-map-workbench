@@ -165,7 +165,7 @@ await ev(`document.getElementById('examplesBtn').click(); 1`); await quiet();
 await press('ArrowRight');
 const pop = await S();
 ok('→ with the Examples gallery open leaves the plane alone', pop.x === before && !pop.anim, pop);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(400);
+await key('Escape'); await settle(400);
 // reduced motion: a move is a jump
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await press('ArrowRight');
