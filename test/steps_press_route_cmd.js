@@ -51,7 +51,8 @@ info.judged = judged;
 info.load = [process.mainModule.require('os').loadavg()];
 
 // (one press: the arm set, at rest on w₁ at ×1 with ready, then the window win and the press in one call; ms to the move,
-// and the glide's path)
+// and the glide's path. A press that has not moved by MOVE_WAIT gives where it waits, stall: the gate on, ready, the gate's
+// inverse part (done of total) and the warm-up queue's length)
 let fresh = 0;
 async function press(off, zoom) {
   await ev(`(__cmwSteps({ seedOff: ${off} }), __cmwSet('srcView', { cx: 0, cy: 0, s: ${S1} }), __cmwSteps({ go: 1, now: true }), 1)`);
@@ -67,7 +68,11 @@ async function press(off, zoom) {
         done({ ms: Math.round(performance.now() - t0), path: q.glide && q.glide.path, half: q.half.force, size: q.half.size });
         return;
       }
-      if (performance.now() - t0 > ${MOVE_WAIT}) { done({ ms: null }); return; }
+      if (performance.now() - t0 > ${MOVE_WAIT}) {
+        const r = q.ready || {}, inv = (r.parts || {}).inverse;
+        done({ ms: null, stall: { gating: !!q.gating, ready: !!r.ready, inverse: inv ? { done: inv.done, total: inv.total } : null, jobs: (q.invJobs || []).length } });
+        return;
+      }
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -90,7 +95,8 @@ for (const cs of ['still', 'zoom']) {
     const first = i % 2 === 0;
     const a = await press(!first, cs === 'zoom'), b = await press(first, cs === 'zoom');
     const route = first ? a : b, forced = first ? b : a;
-    rows.push({ route: route.ms, forced: forced.ms, paths: [route.path, forced.path], half: [route.half, forced.half], size: [route.size, forced.size] });
+    const stall = route.stall || forced.stall ? { route: route.stall || null, forced: forced.stall || null } : undefined;
+    rows.push({ route: route.ms, forced: forced.ms, stall, paths: [route.path, forced.path], half: [route.half, forced.half], size: [route.size, forced.size] });
   }
   const kept = rows.slice(1).filter((r) => r.route != null && r.forced != null);
   const d = kept.map((r) => r.route - r.forced), m = median(d);
