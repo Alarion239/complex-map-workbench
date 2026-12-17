@@ -375,7 +375,7 @@ await section('P10', async () => {
   const p = await W(0.5, -0.8);
   await tStart(p[0], p[1]); await sleep(800);
   const pHeld = await bothLines('#leftReadout > .rln');
-  await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]); await sleep(200);
+  await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]);
   const pWait = await bothLines('#leftReadout > .rln');
   info.p10probe = await ev(rlnOf('#leftReadout > .rln'));
   const wid = await ev(`(() => { const c = document.getElementById('leftReadout'); return [...c.children].every((k) => { const rg = document.createRange(); rg.selectNodeContents(k); return rg.getBoundingClientRect().width <= k.getBoundingClientRect().width + 0.01; }); })()`);
@@ -392,7 +392,7 @@ await section('P10', async () => {
   const q = await W(0.5, -0.8);
   await tStart(q[0], q[1]); await sleep(800);
   const lHeld = await bothLines('#leftReadout .rln');
-  await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]); await sleep(200);
+  await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]);
   const lWait = await bothLines('#leftReadout .rln');
   const land = await ev(`(() => { const c = document.getElementById('leftReadout'), r = c.getBoundingClientRect(), p = c.parentElement.getBoundingClientRect(); return { lines: [...c.querySelectorAll('.rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim()), whole: [...c.children].every((k) => k.scrollWidth <= k.clientWidth + 1), inside: r.right <= p.right && r.bottom <= p.bottom }; })()`);
   await shot('ux10-phone-landscape-probe');
