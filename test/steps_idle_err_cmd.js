@@ -19,6 +19,11 @@ const up = await settled({ max: 30000, until: 'typeof __cmwSteps === "function" 
 if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
 await ev("(__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)");
 await settled({ max: 90000, until: '(() => { const s = __cmwSteps(); return !s.moving && s.ready.ready; })()' });
+// the page's own first idle job (at load, before anything here clears an error) ends with no error recorded
+const first = await settled({ only: true, max: IDLE_MS, until: DONE });
+info.first = { first, idle: await ev('__cmwSvIdle()') };
+ok('the idle job that runs as the page opens ends (control)', first.ok, info.first);
+ok('and records no error', (await ev('__cmwSvIdle().err')) === null, info.first);
 // a normal glide: the idle job makes the tracks from nothing, and no error ends it
 await ev('(__cmwSteps({ dropTracks: true }), __cmwSvPoleSlices({ reset: true }), __cmwSvIdle({ clearErr: true }), 1)');
 await ev('(__cmwSteps({ x: 0.5 }), 1)');

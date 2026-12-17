@@ -1,6 +1,6 @@
 'use strict';
 // The standards check: what CONTRIBUTING.md's Code rules and Review checklist let a script see, read from the lines a
-// change adds (the Plan job runs it; ci/README.md, Standards check). Three rules:
+// change adds (the Plan job runs it; ci/README.md, Standards check). Its rules:
 //   history   a comment that tells the code's history: the words, version and wave labels and changelog issue numbers
 //             of HISTORY below
 //   plan      a plan label in a comment: the labels of PLAN below (an entry's third part: the files it leaves alone)
@@ -13,7 +13,15 @@
 //             exists, so its ledger line alone retires it. A ledger entry the diff adds for a file it does not delete is a
 //             finding, unless the file is at neither end (absent at the base and not in the diff: a suite added and
 //             retired inside the range, as a wave's diff holds them)
-// Only comments on added lines of src/, ci/, test/ and tools/ are read, and not the generated files. An added line
+//   keydown   a line of code in test/ that builds a keydown (new KeyboardEvent('keydown', ...)) without cancelable: dispatched in
+//             the page it is cancelable only when asked, so the preventDefault of the handler that takes it is lost and a later
+//             handler that reads defaultPrevented acts as no key a person presses would make it (#3664). The kit's key() and
+//             escIn(css) press keys as a person does (test/cdp_kit README); a dispatch meant to be non-cancelable says
+//             cancelable: false. Each KeyboardEvent built on a line is read on its own (to the next one built there), and one
+//             whose type is not a quoted name (a variable) counts as a keydown. Read on the line alone, so a keydown whose
+//             options go on the next line says cancelable on its first
+// Only added lines of src/, ci/, test/ and tools/ are read, and not the generated files: their comments for history and
+// plan, a test file's calls for asserts, and code in test/ for keydown. An added line
 // opts out with `standards-ok: <reason>` in its own comment; a test file opts out of the assertion count with the
 // same marker on any line it adds. A marker with no reason is itself a finding.
 //   node ci/standards.js [--ref REV] [--github] [--block]
@@ -69,6 +77,13 @@ const PLAN = [
     /^test\//],
 ];
 const MARKER = /standards-ok:(.*)$/;
+const KEYBOARD = /\bnew\s+KeyboardEvent\(\s*(?:(['"`])(\w+)\1)?/g, CANCELABLE = /\bcancelable\s*:/;
+// the KeyboardEvents a line of code builds without cancelable that are, or may be, a keydown: each from its `new` to the
+// next one's, its type a quoted name other than keydown left out
+function bareKeydowns(code) {
+  const at = [...code.matchAll(KEYBOARD)];
+  return at.filter((m, i) => (m[2] === undefined || m[2] === 'keydown') && !CANCELABLE.test(code.slice(m.index, i + 1 < at.length ? at[i + 1].index : undefined))).length;
+}
 // a call that checks something: check(, ok(, assert( and assert.method(; not a definition (function check(, ok = (...))
 const ASSERT = /(?<![.\w$])(?<!function\s)(?:check|ok|assert)\s*\(|(?<![.\w$])assert\.\w+\s*\(/g;
 
@@ -99,12 +114,14 @@ function commentParts(line, file) {
 }
 const commentOf = (line, file) => commentParts(line, file).join(' ');
 
-// the assertions on one line of code: how many calls it holds
-function assertionsOf(line, file) {
+// one line with its comments taken out
+function codeOf(line, file) {
   let code = line;
   for (const c of commentParts(line, file)) code = code.replace(c, '');
-  return (code.match(ASSERT) || []).length;
+  return code;
 }
+// the assertions on one line of code: how many calls it holds
+const assertionsOf = (line, file) => (codeOf(line, file).match(ASSERT) || []).length;
 
 // unified diff (-U0) -> [{ file, deleted, created, renamedFrom, added: [{ n, text }], removed: [text] }]: a renamed file under its
 // new name (renamedFrom its old one), a deleted file under its old one with only removed lines
@@ -187,6 +204,13 @@ function check(files, baseOf) {
         }
       }
     }
+    if (/^test\/.*\.(js|mjs|cjs)$/.test(f.file)) {
+      for (const a of f.added) {
+        const m = MARKER.exec(commentOf(a.text, f.file)), code = codeOf(a.text, f.file);
+        if ((m && m[1].trim()) || !bareKeydowns(code)) continue;
+        found.push({ file: f.file, line: a.n, rule: 'keydown', text: a.text.trim(), why: "a keydown built without cancelable: press it with the kit's key() or escIn(css), or say cancelable" });
+      }
+    }
     // (a file git reads as renamed from a retired suite is a new file: its old lines are the retired suite's)
     if (TEST_FILE.test(f.file) && !marked && !retired.has(f.file) && !retired.has(f.renamedFrom)) {
       const count = (lines) => lines.reduce((s, l) => s + assertionsOf(l, f.file), 0);
@@ -206,7 +230,7 @@ function check(files, baseOf) {
 }
 
 function report(found) {
-  const rules = { history: 'history words in a comment', plan: 'plan label in a comment', asserts: 'dropped test assertions', retired: 'ledger entry for a file kept', marker: 'opt-out without a reason' };
+  const rules = { history: 'history words in a comment', plan: 'plan label in a comment', asserts: 'dropped test assertions', retired: 'ledger entry for a file kept', marker: 'opt-out without a reason', keydown: 'keydown without cancelable' };
   if (!found.length) return '### Standards check: nothing found\n\nA finding fails the Gate, which runs this check with --block. Opt a line out with `standards-ok: <reason>` in its comment.\n';
   const rows = found.map((x) => `| ${x.rule} | \`${x.file}:${x.line}\` | ${esc(x.why)} | ${x.text ? '`' + esc(x.text.slice(0, SHOWN_CHARS)) + '`' : ''} |`);
   const by = Object.entries(rules).map(([k, v]) => [v, found.filter((x) => x.rule === k).length]).filter(([, c]) => c).map(([v, c]) => `${c} ${v}`);

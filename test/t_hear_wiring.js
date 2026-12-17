@@ -26,7 +26,7 @@ function constText(name) { const m = HOOKS.match(new RegExp(`\\n  const ${name} 
 // onDown's pan button, onUp's query on a click, and the long press's timer
 const panBtnM = APP.match(/\n\s*const panBtn = ([^;\n]+);/);
 const upM = APP.match(/\n(\s*if \(e && e\.pointerType !== 'touch'[^\n]*sndQueryClick\(pane, side, qx, qy\);[^\n]*)\n/);
-const holdAt = APP.indexOf('t: setTimeout(() => {');
+const holdAt = APP.indexOf('const fire = () => {');
 check('the app\'s text has the pan button, the click\'s query and the long press\'s timer', !!(panBtnM && upM && holdAt > 0));
 // (Y's pane takes no input: X's press is the one pan-button press there is, and a click on X the one that plays;
 // standards-ok: the rows for a press and a click on Y have no pane to check)
@@ -36,13 +36,13 @@ function app() {
     pane: { id: 'paneL' }, side: 'L', x0: 120, y0: 80, t00: 1000, fired: null, cv: { getBoundingClientRect: () => ({ left: 0, top: 0 }) }, V: { right: {} }, menu: false };
   Object.assign(ctx, {
     evXY: (pane, e) => [e.x, e.y], sndQueryClick: (pane, side, x, y) => ctx.queried.push([pane.id, side, x, y]),
-    PM: () => null, cancelDrawing: () => false, leftView: () => ({ cx: 0, cy: 0 }), requestRender() {}, camOf: () => ({}), setCursor() {},
+    PM: () => null, clearTimeout() {}, cancelDrawing: () => false, leftView: () => ({ cx: 0, cy: 0 }), requestRender() {}, camOf: () => ({}), setCursor() {},
     openIntegralMenu: () => ctx.menu, onMove: (pane, side, ev) => ctx.moved.push(ev),
     // (a mouse: the touch screen's edge strip, onDown's edgeTouch at the press's x, y, never pans)
     edgeTouch: () => false, x: 120, y: 80,
   });
   vm.createContext(ctx);
-  vm.runInContext(`globalThis.panBtnOf = (e) => (${panBtnM[1]});\nglobalThis.upQuery = (pane, side, e, d) => {${upM[1]}\n};\nglobalThis.holdFire = ${braced(APP, holdAt + 't: setTimeout('.length, 'hold')};`, ctx);
+  vm.runInContext(`globalThis.panBtnOf = (e) => (${panBtnM[1]});\nglobalThis.upQuery = (pane, side, e, d) => {${upM[1]}\n};\nglobalThis.holdFire = ${braced(APP, holdAt + 'const fire = '.length, 'hold')};`, ctx);
   return ctx;
 }
 // a press and its release on X with the Select tool, no drag: the down event's pan button as onDown marks it

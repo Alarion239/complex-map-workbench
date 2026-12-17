@@ -114,7 +114,7 @@ const task = async (id, text, fn, ready, glides = false) => {
     const c = await center('#svStrip .sv-add', { shown: true });
     await mdrag(c[0], c[1], c[0], c[1]);
   });
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await key('Escape');
   await task('reorder', 'In the ⋯ menu of f₂, choose Move left.', async () => {
     const m = await center('#svStrip .sv-step[data-k="2"] .sv-more', { shown: true });
     await mdrag(m[0], m[1], m[0], m[1]);

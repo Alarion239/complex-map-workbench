@@ -442,6 +442,9 @@
   // would run its slices between the scrub's frames)
   const fixBusy = () => !!(tweens.length || camTweens.length || drag || svGliding());
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
+  // fixGen's deepest subdivision of a failing triangle (FIX_DEPTH; a test hook's fixDepth makes a deeper reference)
+  const FIX_DEPTH = 5;
+  let fixMaxDepth = FIX_DEPTH;
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
   async function computeFix(mesh, F, token, keepFailed, tol = null) {
@@ -483,11 +486,11 @@
     const flags = new Float32Array(nt);
     const extra = [];
     let budget = 200000, tolBudget = SV_FIX_BUDGET;
-    const maxDepth = 5;
+    const maxDepth = fixMaxDepth;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
-    // midpoint test at depth 5 (view-independent: the mesh and the map only)
+    // midpoint test at the deepest subdivision, maxDepth (FIX_DEPTH; view-independent: the mesh and the map only)
     let trouble = false;
-    // depth-first subdivision of one bad triangle (up to 4^5 pieces) on an explicit stack, so the time slice is
+    // depth-first subdivision of one bad triangle (up to 4^maxDepth pieces) on an explicit stack, so the time slice is
     // checked inside it too
     const stack = [];
     function* refine(ax0, ay0, bx0, by0, cx0, cy0, wa0, wb0, wc0) {
@@ -741,7 +744,7 @@
   // ---------------- the forward fallback: SphereMesh (SPEC 8) ----------------
   // An area shape drawn forward (an ineligible chain or shape, one forced forward by the test hook, the cost guard's last resort, a morph
   // paused inside a step) that is unbounded or stretched (bboxOf null, or wider than 3 windows), or whose fix-up found
-  // trouble (fixGen: a vertex without a finite image, or a piece still failing the midpoint test at depth 5; the
+  // trouble (fixGen: a vertex without a finite image, or a piece still failing the midpoint test at its deepest subdivision, FIX_DEPTH; the
   // verdict depends on the shape, the map and the window, never on the right view), is drawn from a SphereMesh: the
   // sphere-native NVB mesher of src/sphere.js, refined on the CPU in the image metric, drawn as pre-mapped triangles
   // (GLR.createPreMesh / drawPreMapped). Playing homotopy frames (morph) keep the direct GPU path, and so
@@ -973,6 +976,9 @@
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile). linkOf:
   // smNeed's.
+  // A job lives while its slot wants it: where the slot draws a published mesh and wants no job it is still making (a
+  // linking stand-in's finer mesh, the deeper one), its job goes, whatever content it was for (another plane's, left
+  // before its mesh was made), and a return to that content makes it again. The published meshes are not touched
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
@@ -999,7 +1005,7 @@
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
       const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
-      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
+      if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
@@ -1018,7 +1024,8 @@
     sm.jobs.delete(job.key);
     sm.stats.cancelled++;
   }
-  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
+  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled. A draw that wants
+  // the key its slot already wants goes on with that job; a slot that wants another key cancels its job first
   // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
   function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
@@ -1050,10 +1057,13 @@
   }
   // a frame after the interaction settles requests the jobs the motion frames could not (sm.kickT: its timer, 0 once
   // that frame is asked for)
-  function smKick() {
-    clearTimeout(sm.kickT);
-    sm.kickT = setTimeout(() => { sm.kickT = 0; if (interacting() || fixBusy()) smKick(); else requestRender('L', 'R'); }, 160);
+  // a render once the motion ends: holder h's timer (h.kickT), set again at each call, asks for one 160 ms after the last,
+  // or waits on while the view moves or busy() holds (smKick's, and 03-exact-images' certKick)
+  function quietKick(h, busy = () => false) {
+    clearTimeout(h.kickT);
+    h.kickT = setTimeout(() => { h.kickT = 0; if (interacting() || busy()) quietKick(h, busy); else requestRender('L', 'R'); }, 160);
   }
+  function smKick() { quietKick(sm, fixBusy); }
   let smPumpT = 0;
   function smPumpLater() { if (!smPumpT && !sm.running) smPumpT = setTimeout(() => { smPumpT = 0; smPump(); }, 0); }
   // the idle driver: one job at a time, SM_SLICE ms per slice, waiting out any motion between slices
@@ -1073,10 +1083,11 @@
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
         if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
-        // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
+        // live nodes across the other jobs, each its slot's want (one runs at a time; SPEC 8.4: 1.5M live): past the bound,
+        // the deeper meshes' jobs go
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
-        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && (j.deep || sm.want.get(j.slot) !== j.key)) smCancel(j);
+        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         const t0 = performance.now();
@@ -1203,7 +1214,7 @@
   // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
   // too)
   function lineSpec(a = 0, win = clipWin) {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
+    const ks = [...new Set([rightStage(), lineStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
     const plan = invPlan(a, top);
@@ -1222,7 +1233,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks, { k: lineStage() }) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1231,7 +1242,7 @@
   let lineSpecCtx = '';
   function lineSpecNow(s) {
     const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
-    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    const ctx = `${rightStage()}|${lineStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
     const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
@@ -1323,6 +1334,10 @@
       if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
       todo.push([s, r, spec]);
     }
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the passes that looked at every shape's lines against the spec, once the quiet moment came: __cmwLinesRun)
+    lineJob.passes = (lineJob.passes || 0) + 1;
+    // TEST-HOOK
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
     let t0 = performance.now();

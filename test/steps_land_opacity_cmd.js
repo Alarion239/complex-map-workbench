@@ -51,7 +51,7 @@ const setOpacity = async (v, x) => {
   }
   const t0 = await ev('performance.now()');
   await ev(`(() => { const r = document.querySelector('#popHost #opacityRange'); r.value = '${v}'; r.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   if (x != null) await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: SETTLE_MAX, until: `(__cmwPaneStatus('L') || {}).t > ${t0}` }); await ev(rAF2); await settled({ max: SETTLE_MAX }); await ev(rAF2);
   return ev('(() => { const s = __cmwLandSheets(); return { layers: s.layers, frames: s.layerFrames }; })()');
