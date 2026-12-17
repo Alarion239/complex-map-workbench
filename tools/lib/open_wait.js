@@ -4,7 +4,7 @@
 // throws, with the cause named from the samples and the series printed, so a timeout says what the page was doing instead of only that it
 // ran out. classify, format and explain are pure (test/t_open_wait.js).
 //   const W = require('./lib/open_wait.js');
-//   await B.nav(url);   // after W.INIT was added (B.addInit), so the page records its long tasks from the start
+//   await B.nav(url);   // with W.INIT given to B.addInit first, so the page records its long tasks from the start
 //   await W.waitOpen(B, 'typeof __cmwSteps === "function" && __perf.draws > 0', { timeout: 60000 });
 
 // a sample: t (ms since the wait began), lat (ms the sampling call took: a blocked main thread makes it long), steps (typeof __cmwSteps),
