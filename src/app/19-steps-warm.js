@@ -268,13 +268,16 @@
   function svInvRequeueWin() {
     if (svInvWinKey === null || svInvWinKey === svWarmWinKey()) return;
     svInvWinKey = svWarmWinKey();
-    const jobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false })).filter((j) => svInvTier(j) === 2);
+    const jobs = svInvGlides().map((g) => ({ b: g.b, u: g.u, asked: false })).filter((j) => svInvTier(j) === 2 && svInvQueued(j));
     if (!jobs.length) return;
     svInvJobs = jobs;
     svInvQueuedAt = performance.now();
     svInvGen++;
     svInvWarmNext(svInvGen);
   }
+  // whether a job is queued: not one that warms nothing new (svInvWarmDone: the queue holds only work), but the regions'
+  // mask's, whose work is its program's link, and the half job, which reads its own pipelines' state
+  const svInvQueued = (j) => !!j.mask || !!j.half || !svInvWarmDone(j);
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
     // first, so its jobs wait for the rest's own work and the last input alone)
@@ -289,7 +292,7 @@
     const glides = svInvGlides(), land = svInvLandOffsets(glides), landed = new Set(svRestWarmPlanes(land));
     svInvJobs = /** @type {any[]} */ (glides.map((g) => ({ b: g.b, u: g.u, asked: false }))).concat(svMaskJobs(glides), svUnderJobs(), svRestWarmPlanes([...new Set([1, ...land, -1])]).map((k) => ({ b: k, u: null, asked: false, land: landed.has(k) })),
       svRestPlotPlanes().map((k) => ({ b: k, u: null, plot: true })), svOtherScopeJobs(glides),
-      svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []);
+      svMaskOn() ? svRestWarmPlanes([0, 1, -1]).map((k) => ({ b: k, u: null, plain: true })) : []).filter(svInvQueued);
     // (svReady's list built again against these jobs: a plane they land on whose paths are not ready yet is late)
     svInvStates = null;
     // (where links are slow, the half-resolution upsample links with the glides' programs, as no pane's yet: the glide's

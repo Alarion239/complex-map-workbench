@@ -5,7 +5,7 @@
 // A queued job the memo calls done (warms nothing new: done(j)) is not counted; the job flushing always is.
 // The helper's text is taken from the app's source and run with each job's tier given by the job itself. And ready's hold
 // for a prestart scheduled (svPrestartHolds): only one for a place the queue was not made for; a series-reversion table's
-// arrival is no new place.
+// arrival is no new place. And the memo's key: a new chain or scope is another key, whose jobs are queued again.
 const { appText } = require('./src_text');
 
 let bad = 0, n = 0;
@@ -42,6 +42,19 @@ check('a prestart pending at the same place and key: ready not held', holds({ ti
 check('a prestart pending for another place (the plane shown changed): ready held', holds({ timer: 7, place0: 'p0', place: 'p1', rev0: '7:7', rev: '7:7' }) === true);
 check('a prestart pending with no queue made yet: ready held', holds({ timer: 7, place0: null, place: 'p1', rev0: '0:0', rev: '0:0' }) === true);
 check('no prestart pending, another place: ready not held (the timer has fired, and its queue goes on)', holds({ timer: 0, place0: 'p0', place: 'p1', rev0: '7:7', rev: '7:7' }) === false);
+
+// the memo's key (svInvDoneKey): a key changed after the memo was filled (a new chain, another scope, surface, colour plane,
+// style or half resolution) is another key, so that key's jobs are queued again and first counts them; the same state and job
+// is the same key (rvC 7809554991's guard)
+const kat = APP.indexOf('  const svInvDoneKey = ');
+if (kat < 0) throw new Error('src/app: no svInvDoneKey');
+const keyOf = (st, j) => new Function('chainSig', 'nSteps', 'SV', 'svT', 'S', 'svHalfCan', `${APP.slice(kat, APP.indexOf('\n', kat))}\nreturn svInvDoneKey;`)(
+  [st.chain], () => 0, { surf: st.surf, scope: st.scope }, () => st.T, { dc: st.dc }, () => st.half)(j);
+const st0 = { chain: 'c1', surf: 'plane', scope: 'in', T: 0, dc: 'hue', half: false }, job = { b: 1, u: 0.5 };
+check('memo key: the same state and job is the same key', keyOf(st0, job) === keyOf(Object.assign({}, st0), Object.assign({}, job)));
+check('memo key: a new chain is another key (its jobs queued again)', keyOf(st0, job) !== keyOf(Object.assign({}, st0, { chain: 'c2' }), job));
+check('memo key: another scope is another key (its jobs queued again)', keyOf(st0, job) !== keyOf(Object.assign({}, st0, { scope: 'all' }), job));
+check('memo key: another job kind at the same place is another key', keyOf(st0, { b: 1, u: null }) !== keyOf(st0, { b: 1, u: null, under: true }));
 
 console.log(bad ? `t_sv_first: ${bad} of ${n} failed` : `t_sv_first: ${n} passed, 0 failed`);
 process.exit(bad ? 1 : 0);

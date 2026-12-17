@@ -18,7 +18,8 @@
 //   the thread taken to plane 1: ready reads false in that very tick, and first reads true only once plane 1's warm-up
 //   queue is made (a newer queue's generation; plane 0's queue gone, ready read true at once with plane 1's jobs never
 //   queued), and ready reads true; read by peeks alone, plane 1's queue is made within PRESTART_MS of the jump (the
-//   prestart's timer fires whoever reads);
+//   prestart's timer fires whoever reads); then, at rest there, the scope switched: the first queue for it holds jobs of
+//   tier 2, queued again under the new key, and first counts them;
 // - the warm-up off (no inverse work): after a jump between planes, ready reads true within JUMP_MS;
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
 //   up waits while the chain's programs link, and then the glide's inverse programs, which together take longer than a
@@ -116,6 +117,15 @@ ok('taken from there to plane 1: ready reads false on that tick, the warm-up hav
 ok('taken from there to plane 1: ready first reads true once plane 1\'s queue is made (a queue newer than the one at the jump), not on plane 0\'s', arrived.ok && genAtReady > onTick.gen, { tick: onTick.gen, atReady: genAtReady, arrivedMs: arrived.ms });
 ok(`taken from there to plane 1, read by peeks alone: plane 1's queue is made within ${PRESTART_MS} ms of the jump (the prestart's delay, its idle callback and the frames between), and ready reads true within the queue's own time after it`, arrived.ok && made.made !== null && made.made <= PRESTART_MS && made.readyMs !== null, made);
 ok('taken from there to plane 1: the warm-up of its glides starts, and ready reads true', arrived.ok && onOne.x === 1 && onOne.inverse && onOne.inverse.total > 0 && onOne.inverse.done === onOne.inverse.total, onOne);
+// (rvC 7809554991's guard: at rest there with the memo of done jobs filled, the scope switched: the first queue made for the
+// new scope holds jobs of tier 2, queued again under its key, and first counts them)
+await ev(`(() => { const s = __cmwSteps(), w = window.__sviScope = { gen: s.invGens.gen, tier2: null, first: null };
+  __cmwSteps({ scope: s.scope === 'in' ? 'all' : 'in' });
+  const t = () => { const r = __cmwSteps(); if (r.invGens.gen > w.gen) { w.tier2 = r.invJobs.filter((j) => r.tierOf(j) === 2).length; w.first = (r.ready.parts.inverse || {}).first || 0; return; } setTimeout(t, 5); }; setTimeout(t, 5);
+  return 1; })()`);
+const scoped = await settled({ max: READY_MS, only: true, until: 'window.__sviScope.tier2 !== null' });
+const scope2 = info.scopeSwitch = Object.assign({ wait: scoped }, await ev('({ ...window.__sviScope })'));
+ok('at rest with the memo filled, the scope switched: its first queue holds jobs of tier 2, queued again, and first counts them', scoped.ok && scope2.tier2 > 0 && scope2.first === 1, scope2);
 // the warm-up off (warmInv: false: no inverse work to queue, the queue made empty), the thread taken from plane 0 to the
 // last plane and back: each time, ready reads true within JUMP_MS
 await nav(`${base}/test.html?ns=${ns}w&view=steps`);
