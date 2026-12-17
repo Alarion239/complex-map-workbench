@@ -4,7 +4,8 @@
 // frames it shows, the main thread's time in each frame and the GPU's, and the GL calls a frame makes.
 //
 //   node tools/glide_perf.js [--dist DIR | --url URL] [--scenes a,b,...] [--reps N] [--dpr N] [--sync 0|1] [--setup EXPR]
-//                            [--until EXPR] [--read EXPR] [--prof] [--scale F] [--label L] [--out FILE]
+//                            [--until EXPR] [--read EXPR] [--prof] [--scale F] [--core carry|still] [--label L]
+//                            [--out FILE]
 //   node tools/glide_perf.js --frames [--scales f,f,...] [--centre x,y] [--half MS] [--shots DIR] [--dist DIR | --url URL]
 //                            [--scenes ...] [--dpr N] [--setup EXPR] [--label L] [--out FILE]
 //
@@ -26,6 +27,11 @@
 // --scale F    the glides at F times the scene's own srcView scale, about its centre (default 1), as --frames' --scales zoom
 //              (tools/glide_scoreboard.js's columns: 0.25, 1, 4); the Landscape (land, polyland) keeps its own camera, so its
 //              rows are at 1 whatever F is, and each result says the scale it ran at (scale)
+// --core still the glides drawn by the classic core where it can draw them (#3441: __cmwSteps({ glideCore: 'still' }),
+//              set before --setup): the window of the plane a glide leaves, coloured through the glide's map; each
+//              result's classic is the frames it drew over the measured glides and those it left to the carry core
+//              by reason (classicCount), and meta.core says the core; tools/glide_scoreboard.js's classic column.
+//              Default carry
 // --label L    the name of this run in the output lines (default: the name of the folder that holds dist/, e.g. a worktree's;
 //              'url' with --url)
 // --out FILE   the results as JSON (per scene: the rows below, gl: calls per frame, seq: each glide's frame ms, probe: the
@@ -165,6 +171,17 @@ async function zoomRun(B, run, f, centre = null) {
   await B.ev(`(__cmwSet('srcView', ${JSON.stringify({ cx: centre ? centre[0] : v.cx, cy: centre ? centre[1] : v.cy, s: v.s * f })}), 1)`);
   return f;
 }
+// the classic core's counts (19-steps-classic.js), read before and after the measured glides; a build without the
+// hook reads null
+const CLASSIC = '(() => { const c = __cmwSteps().classic; return c ? { drawn: c.drawn, fell: c.fell } : null; })()';
+// the classic core's frames over the measured glides: its counts after them (b) less those before (a), each reason with
+// frames left to the carry core kept; an error where the build has no hook
+function classicCount(a, b) {
+  if (!a || !b) return { error: 'the build has no classic core hook (__cmwSteps().classic)' };
+  const fell = {};
+  for (const [why, n] of Object.entries(b.fell || {})) if (n - ((a.fell || {})[why] || 0) > 0) fell[why] = n - ((a.fell || {})[why] || 0);
+  return { drawn: b.drawn - a.drawn, fell };
+}
 // the expression that is true once the steps view rests with the Play gate's chain prepared
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 // waits (at most maxMs) for a page with no GL draw for 800 ms and no busy job (__cmwJobsBusy: read, never set; a build
@@ -185,12 +202,13 @@ async function main() {
   const scenes = opt('scenes', DEFAULT_SCENES.join()).split(',');
   for (const s of scenes) if (!RUNS[s]) throw new Error(`no scene ${s}: ${Object.keys(RUNS).join(', ')}`);
   const FRAMES = argv.includes('--frames'), SCALES = opt('scales', '0.25,1,4,20,40,200').split(',').map(Number), CENTRE = opt('centre', null), SHOTS = opt('shots', null), HALF = opt('half', null);
-  const REPS = +opt('reps', '3'), SCALE = +opt('scale', '1'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
+  const REPS = +opt('reps', '3'), SCALE = +opt('scale', '1'), DPR = +opt('dpr', '1'), SYNC = opt('sync', '1') === '1', SETUP = opt('setup', ''), CORE = opt('core', 'carry'), UNTIL = opt('until', ''), READ = opt('read', ''), PROF = argv.includes('--prof');
+  if (CORE !== 'carry' && CORE !== 'still') throw new Error(`--core ${CORE}: carry or still`);
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR });
   const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()');
-  const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, setup: SETUP, chrome: B.version.product, renderer, base } };
+  const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
   console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   try {
     if (FRAMES) {
@@ -209,6 +227,7 @@ async function main() {
         const go = await stepsScene(B, base, key);
         const scale = SCALE === 1 ? 1 : await zoomRun(B, key, SCALE);
         if (scale !== 1) await B.until(READY, 180000, 250).catch(() => {});
+        if (CORE === 'still') await B.ev("(__cmwSteps({ glideCore: 'still' }), 1)");
         if (SETUP) await B.ev(SETUP);
         if (UNTIL) await B.until(UNTIL, 180000, 250);
         await settle(B);
@@ -246,12 +265,13 @@ async function main() {
         await glide(0);
         await settle(B, 10000);
         if (PROF) await B.send('Profiler.enable'), await B.send('Profiler.setSamplingInterval', { interval: 200 }), await B.send('Profiler.start');
-        const G = [];
+        const G = [], cl0 = CORE === 'still' ? await B.ev(CLASSIC) : null;
         for (let i = 0; i < REPS; i++) { G.push(await glide('last')); await settle(B, 8000); G.push(await glide(0)); await settle(B, 8000); }
         if (PROF) {
           const { profile } = await B.send('Profiler.stop');
           fs.writeFileSync(path.join(path.dirname(path.resolve(OUT || 'x')), `${LABEL}.${key}.cpuprofile`), JSON.stringify(profile));
         }
+        const classic = CORE === 'still' ? classicCount(cl0, await B.ev(CLASSIC)) : undefined;
         const all = (k) => G.flatMap((g) => g[k]);
         const nfr = G.reduce((s, g) => s + g.n, 0);
         const glPer = {};
@@ -263,10 +283,11 @@ async function main() {
           cpu50: r1(q(all('cpu'), 0.5)), cpu95: r1(q(all('cpu'), 0.95)), gpu50: r1(q(all('gpu'), 0.5)), gpu95: r1(q(all('gpu'), 0.95)),
           gl: glPer, seq: G.map((g) => g.gpu.map((x, i) => r1(x + g.cpu[i]))), perFrame: perFrame(G),
           probe: await B.ev(`(() => { const s = __cmwSteps(); return { cost: s.aheadCost, plan: s.aheadPlan, ahead: s.ahead, probe: s.aheadProbe, half: s.half${READ ? `, read: (${READ})` : ''} }; })()`).catch(() => null),
+          classic,
           exceptions: B.logs().filter((l) => l.t === 'EXC').map((l) => l.m).slice(0, 3),
         };
         out[key] = res;
-        console.log(`${LABEL} ${key}${scale === 1 ? '' : ` x${scale}`}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} isEn ${glPer.isEnabled} pp ${glPer.getProgramParameter} sp ${glPer.getShaderParameter} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}`);
+        console.log(`${LABEL} ${key}${scale === 1 ? '' : ` x${scale}`}: WAIT first ${res.firstWait} med ${res.wait50} max ${res.waitMax} | motion ${res.mdur} ms, shown int ${res.vint50}/${res.vint95} max ${res.vintMax} || fr ${nfr} | int ${res.int50}/${res.int95} | cpu ${res.cpu50}/${res.cpu95} gpu ${res.gpu50}/${res.gpu95} | gl/frame draw ${glPer.draw} uni ${glPer.uniform} buf ${glPer.bufferData}+${glPer.bufferSubData} ${Math.round(glPer.bufBytes / 1024)}KB tex ${glPer.texImage}+${glPer.texSub} ${Math.round(glPer.texBytes / 1024)}KB rp ${glPer.readPixels} err ${glPer.getError} gp ${glPer.getParameter}/${glPer.getParameterAll} dj ${glPer.disjointReads} fbs ${glPer.checkFramebufferStatus} isEn ${glPer.isEnabled} pp ${glPer.getProgramParameter} sp ${glPer.getShaderParameter} fb ${glPer.bindFramebuffer} prog ${glPer.useProgram} wait ${glPer.clientWait}${classic ? ` | classic ${classic.error || `${classic.drawn} drawn${Object.entries(classic.fell).map(([w, n]) => `, ${n} ${w}`).join('')}`}` : ''}`);
       } catch (e) {
         out[key] = { error: String(e).slice(0, 300) };
         console.log(`${LABEL} ${key}: ERROR ${String(e).slice(0, 300)}`);
@@ -279,5 +300,5 @@ async function main() {
   if (OUT) fs.writeFileSync(OUT, JSON.stringify(out, null, 1));
 }
 
-module.exports = { SC, RUNS, BASE, MOVING, DEFAULT_SCENES, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
+module.exports = { SC, RUNS, BASE, MOVING, DEFAULT_SCENES, classicCount, stateOf, serve, pageBase, openRun, stepsScene, settle, perFrame };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

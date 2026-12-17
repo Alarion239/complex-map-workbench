@@ -326,8 +326,9 @@
   }
   // the focused map at t = end, on the left plane (a focused d/dz step's stage is a map of z)
   const endMap = () => (S.focus === 0 ? { mode: 0, a: 0, b: nSteps() } : focusDeriv() ? { mode: 0, a: 0, b: S.focus } : { mode: 0, a: S.focus - 1, b: S.focus });
-  // the map the shown plane is coloured from: the map into the colour plane (19)
-  const focusMap = () => svMap();
+  // the map the shown plane is coloured from: the map into the colour plane (19), or the classic core's map while it
+  // draws a glide frame (svStillMap, 19-steps-classic.js)
+  const focusMap = () => svStillMap || svMap();
   // the map the Cauchy style is drawn of: the whole chain, whichever plane the steps view's thread is parked at (cauchyF is the same map as a function)
   const cauchyMap = () => endMap();
   // The deformation transport, for the renderer: null when closed. map/F: H_t as a map of the left plane (the plot

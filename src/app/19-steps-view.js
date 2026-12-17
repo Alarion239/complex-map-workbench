@@ -1773,7 +1773,7 @@
           svRenderMoving(pane, hold, asks);
           return;
         }
-        SV.core = 'carry';
+        if (svGlideStill(pane, still)) return; SV.core = 'carry';
         if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
