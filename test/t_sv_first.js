@@ -5,7 +5,8 @@
 // A queued job the memo calls done (warms nothing new: done(j)) is not counted; the job flushing always is.
 // The helper's text is taken from the app's source and run with each job's tier given by the job itself. And ready's hold
 // for a prestart scheduled (svPrestartHolds): only one for a place the queue was not made for; a series-reversion table's
-// arrival is no new place. And the memo's key: a new chain or scope is another key, whose jobs are queued again.
+// arrival is no new place. And the memo's key: a new chain or scope is another key, whose jobs are queued again; and the
+// queue's filter (svInvQueued): a memo-done job is not queued under its key.
 const { appText } = require('./src_text');
 
 let bad = 0, n = 0;
@@ -55,6 +56,20 @@ check('memo key: the same state and job is the same key', keyOf(st0, job) === ke
 check('memo key: a new chain is another key (its jobs queued again)', keyOf(st0, job) !== keyOf(Object.assign({}, st0, { chain: 'c2' }), job));
 check('memo key: another scope is another key (its jobs queued again)', keyOf(st0, job) !== keyOf(Object.assign({}, st0, { scope: 'all' }), job));
 check('memo key: another job kind at the same place is another key', keyOf(st0, { b: 1, u: null }) !== keyOf(st0, { b: 1, u: null, under: true }));
+
+// the queue holds only work (svInvQueued, on the jobs svPrestartInv and svInvRequeueWin build): with the memo filled
+// under one state, a job memo-done there is not queued, the regions' mask's and the half job are; under a changed key (a
+// new chain, another scope) the same job is queued again
+const qat = APP.indexOf('  const svInvQueued = ');
+if (qat < 0) throw new Error('src/app: no svInvQueued');
+const queuedIn = (memo, st) => new Function('svInvWarmDone', `${APP.slice(qat, APP.indexOf('\n', qat))}\nreturn svInvQueued;`)((j) => memo.has(keyOf(st, j)));
+const memo = new Set([keyOf(st0, job), keyOf(st0, { b: 1, u: null, mask: true }), keyOf(st0, { b: 1, u: null, half: true })]);
+check('requeue: a job memo-done under the same state is not queued', queuedIn(memo, st0)(job) === false);
+check('requeue: a job not memo-done is queued', queuedIn(memo, st0)({ b: 2, u: 0.5 }) === true);
+check('requeue: the regions\' mask job is queued though memo-done', queuedIn(memo, st0)({ b: 1, u: null, mask: true }) === true);
+check('requeue: the half job is queued though memo-done', queuedIn(memo, st0)({ b: 1, u: null, half: true }) === true);
+check('requeue: a new chain queues the memo-done job again', queuedIn(memo, Object.assign({}, st0, { chain: 'c2' }))(job) === true);
+check('requeue: another scope queues the memo-done job again', queuedIn(memo, Object.assign({}, st0, { scope: 'all' }))(job) === true);
 
 console.log(bad ? `t_sv_first: ${bad} of ${n} failed` : `t_sv_first: ${n} passed, 0 failed`);
 process.exit(bad ? 1 : 0);

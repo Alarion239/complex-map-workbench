@@ -39,17 +39,17 @@
 //   GLR.profile()'s records under ?glprof, finishLink's and finishInv's, and the recorder's own keying of a draw, whose
 //   queries are the first to wait for a link; the task, found by its copy, renderColor's first after the example's load,
 //   left out whole, its copy ratcheted at FIRST_PIC_MS, #3778), and, where the page has no KHR_parallel_shader_compile,
-//   none over LINK_TASK_MS with them (a ratchet of #3753's, falling to 300 ms); no draw state first drawn by a pane's
-//   frame in the READY_WIN_MS before it (every draw keyed), nor, Inside regions, by the regions' mask's frames after the
-//   first picture's (the frames whose copy to the pane comes from svMask; the first picture's is a first visit), wherever
-//   they fall; Inside regions, no draw state, framebuffer draws included, first drawn from the press to REST_MS past the
-//   glide's first frame but FIRST_KNOWN's while its first draw waits under FIRST_WAIT_MS (a ratchet, #3779); each mask
-//   frame's copy recorded with what the warm-up had on the GPU; no fence of the warm-up's tier 1 or 2 signalled more than
-//   100 ms after ready (#3668's honest ready; one settled at its cap is reported, not counted); and no copy to the left
-//   pane from FLIP_MS before it to the start of the glide's first frame over FLIP_BAR, its scope's (the ordinary copies'
-//   max + 20 ms on lavapipe; control: ORDINARY_N copies at rest after the Play timed; rvC 7797041928). Then each scope
-//   again with the glides' frames forced to half resolution (__cmwSteps({ half: true })): the same rows but the gauge's,
-//   the two ratchets and those around the tick;
+//   none over its scope's LINK_TASK_MS with them (a ratchet of #3753's, falling to 300 ms); no draw state first drawn by a
+//   pane's frame in the READY_WIN_MS before it (every draw keyed), nor, Inside regions, by the regions' mask's frames
+//   after the first picture's (the frames whose copy to the pane comes from svMask; the first picture's is a first visit),
+//   wherever they fall; Inside regions, no draw state, framebuffer draws included, first drawn from the press to REST_MS
+//   past the glide's first frame but FIRST_KNOWN's while its first draw waits under FIRST_WAIT_MS (a ratchet, #3779); each
+//   mask frame's copy recorded with what the warm-up had on the GPU; no fence of the warm-up's tier 1 or 2 signalled more
+//   than 100 ms after ready (#3668's honest ready; one settled at its cap is reported, not counted); and no copy to the
+//   left pane from FLIP_MS before it to the start of the glide's first frame over FLIP_BAR, its scope's (the ordinary
+//   copies' max + 20 ms on lavapipe; control: ORDINARY_N copies at rest after the Play timed; rvC 7797041928). Then each
+//   scope again with the glides' frames forced to half resolution (__cmwSteps({ half: true })): the same rows but the
+//   gauge's, the two ratchets and those around the tick;
 // - the Mountain King, Inside regions, the plots' job (under) reading its colour plot's program as still linking (the page's
 //   GLR.warmProgState 'pending', GLR.warmProg null): it stays queued with no variants kept and first counts it; once that
 //   program reads as linked, the job warms it at the colour alone, blended, and leaves the queue; reading it as never asked for
@@ -92,14 +92,15 @@ const CROSS_KEYS = [
 const CROSS_MS = 8500, PLAY_MS = 60000;
 // (the windows around ready of the rows on long tasks, first draws and the copies at the flip, ms)
 const READY_WIN_MS = 3500, AFTER_MS = 400, FLIP_MS = 300;
-// (the bound on the longest task with its link waits, a ratchet of #3753's that only falls, to 300 ms: Inside regions on
-// lavapipe 4.0-4.1 s in three runs of the combined head, rounded up to the next 0.5 s; the copies at the flip's
+// (the bound on the longest task with its link waits per scope, a ratchet of #3753's that only falls, to 300 ms: on lavapipe
+// in six runs of the combined head, Inside regions 4.0-4.1 s and Everywhere 2.1-2.3 s, each rounded up to the next 0.5 s;
+// the copies at the flip's
 // bar per scope, rvC 7797041928; the ordinary copies timed at rest)
-const LINK_TASK_MS = 4500, FLIP_BAR = { in: 139, all: 200 }, ORDINARY_N = 30;
-// (the example's first picture's copy to the pane, which waits for that picture's first pipeline builds: 1.4-1.6 s on lavapipe
-// (llvmpipe, Vulkan 1.4.318) in CPU profiles on head and on integration 7f39ed382 alike, rounded up; a ratchet that only falls,
-// #3778. Row 1 leaves that copy out of its tasks by name)
-const FIRST_PIC_MS = 2000;
+const LINK_TASK_MS = { in: 4500, all: 2500 }, FLIP_BAR = { in: 139, all: 200 }, ORDINARY_N = 30;
+// (the example's first picture's copy to the pane, which waits for that picture's first pipeline builds: 132-206 ms in this
+// suite's runs on lavapipe (llvmpipe, Vulkan 1.4.318) and 75 ms, a ratchet that only falls, #3778 (whose CPU profiles, which
+// slow the page, read 1.4-1.6 s). Row 1 leaves the task that holds it out by its marker)
+const FIRST_PIC_MS = 280;
 // (the states a press at ready, Inside regions, first draws from the press to REST_MS past its glide's first frame that are
 // known and pre-existing: the map cache's point pass into an RG32F texture, first drawn 32-38 ms after the press on head, on
 // integration 7f39ed382 and on 87f78f70a; #3779. The list only shrinks)
@@ -453,7 +454,7 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
     ok(`Play pressed at ready (the Mountain King, ${mk}): no main-thread task of 300 ms or more from ${READY_WIN_MS} ms before ready to the start of the glide's first frame, but for the link waits inside it (getProgramParameter's LINK_STATUS, and the recorder's own keying, which waits for them first) and the first picture's copy (#3778)`, !!a && a.long !== null && a.longestBar < 300, a.long);
     // (a ratchet, #3753: the longest such task with its link waits, where links are waited on (no KHR_parallel_shader_compile);
     // the bound only falls, to 300 ms)
-    if (a && a.pcExt === false) ok(`Play pressed at ready (the Mountain King, ${mk}): ratchet (#3753, no parallel compile): no main-thread task, link waits included, over ${LINK_TASK_MS} ms in that window`, a.long !== null && a.longest <= LINK_TASK_MS, { longest: a.longest, long: a.long });
+    if (a && a.pcExt === false) ok(`Play pressed at ready (the Mountain King, ${mk}): ratchet (#3753, no parallel compile): no main-thread task, link waits included, over ${LINK_TASK_MS[mk]} ms in that window`, a.long !== null && a.longest <= LINK_TASK_MS[mk], { longest: a.longest, long: a.long });
     ok(`Play pressed at ready (the Mountain King, ${mk}): no draw state, framebuffer draws included, is first drawn by a pane's frame in the ${READY_WIN_MS} ms before ready`, !!a && a.fresh.length === 0, a.fresh);
     // (every draw keyed, framebuffer draws included: from the press to REST_MS of motion past the glide's first frame)
     if (mk === 'in') ok(`Play pressed at ready (the Mountain King, ${mk}): no draw state, framebuffer draws included, is first drawn by the press's frames from the press to ${REST_MS} ms past the glide's first frame, but FIRST_KNOWN's, each with a first draw under FIRST_WAIT_MS (a ratchet: #3779's, the list only shrinks; rvC 7814983466)`, !!a && a.allAfter.every(([k, , ms]) => FIRST_KNOWN.includes(k) && ms < FIRST_WAIT_MS), a.allAfter);
