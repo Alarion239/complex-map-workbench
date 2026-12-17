@@ -501,10 +501,13 @@
   // program still links (a link fence where links do not run in the background, GLR.linkPending, or GLR.pendingLinks):
   // the pass draws with programs the hold's own states do not name, and its fallback, the carried meshes, would draw that
   // place from a key the links have not given yet (#3428's wrong picture, #3630); else 0
+  // (svHoldPass: whether svHolds' last answer counted it, so a held scrub draws the plane before, not its place)
+  let svHoldPass = false;
   function svHoldPassWaits(g) {
     const r = svGlideRec;
-    if (!r || r.b !== g.b || r.u == null || Math.abs(r.u - g.u) > 1e-9 || r.reason !== 'inverse pass pending') return 0;
-    return (!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0 ? 1 : 0;
+    svHoldPass = !!r && r.b === g.b && r.u != null && Math.abs(r.u - g.u) <= 1e-9 && r.reason === 'inverse pass pending'
+      && ((!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0);
+    return svHoldPass ? 1 : 0;
   }
   // how many of q's paths (a hold's staged paths, or none) a hold on glide g waits for; a: the plane the glide leaves
   const svHoldPathWaits = (q, g, a) => (q

@@ -1265,7 +1265,7 @@
   // linked (begun when svHoldStart allows), or, once linked, the pole tracks a step's frames are drawn from are not
   // made (svHoldB is then plane b, else 0); or the carried meshes draw it and their programs link
   function svHolds(g) {
-    svHoldB = 0; svHoldLeft = 0;
+    svHoldB = 0; svHoldLeft = 0; svHoldPass = false;
     if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return false;
     const inv = (g.map.mode === 1 || g.map.mode === 3) && !!GLR.inverseState;
     // (an All-at-once frame: its span's paths and its later planes' shapes', and its span's tracks through a Newton op)
@@ -1755,7 +1755,7 @@
         // its plot, plane z's own colours whatever chain's programs draw it, which the carry core's frame at u = 0 cannot
         // draw while the chain links). Any other plane's frame at rest would stand in another chain's picture while this
         // one links: a held scrub's frame is drawn at the thread's place (at the plane before while its key misses a
-        // pole, svKeyShort), a glide's or a play's where it waits, by the carry core)
+        // pole, svKeyShort, or while its own inverse pass waits for a link, svHoldPass), a glide's or a play's where it waits, by the carry core)
         // (asks: the frames asked for before the hold's own ask, svRenderMoving's held-frame test)
         const asks = renderAsks, land = SV.surf === 'land', hold = land ? null : svLinkHold(SV.surf === 'sphere' && lGlobe() ? svGlobeHolds : svHolds);
         const at = hold == null ? -1 : Math.round(hold), onPlane = at >= 0 && Math.abs(hold - at) <= SV_REST_U;
@@ -1778,7 +1778,7 @@
           return;
         }
         SV.core = 'carry';
-        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
+        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !svHoldPass && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
     }
