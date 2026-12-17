@@ -232,21 +232,17 @@ const RECORDER = `(() => {
   // the keys the animation frames first drew in [a, b), and whether each was drawn before t0
   // GLR.warmVariant's calls, each with the warm fences pending as it was made (GLR.warmStats), and GLR.blit's copies to a
   // pane, each with its time; wrapped once GLR is up (R.hook())
-  // (each link's status read, getProgramParameter's LINK_STATUS and getShaderParameter's COMPILE_STATUS: [start, ms], the
-  // main thread's wait for a link, R.linkW; every other such call of the context's, or a 2-D copy, of 50 ms or more, R.slow:
-  // [start, ms, name], what a long task holds; and whether the page got KHR_parallel_shader_compile, R.pcExt, null where it
-  // never asked)
-  R.linkW = []; R.slow = []; R.pcExt = null; R.newProgs = [];
+  // (each call of the context's that can wait for the GPU process, or a 2-D copy, of 50 ms or more, R.slow: [start, ms, name],
+  // what a long task holds (its link reads' waits are GLR.profile()'s, under ?glprof); and whether the page got
+  // KHR_parallel_shader_compile, R.pcExt, null where it never asked)
+  R.slow = []; R.pcExt = null; R.newProgs = [];
   const timed = (O, k) => { const f = O[k]; if (typeof f !== 'function') return;
-    O[k] = function (a, pn) { const t = performance.now(); try { return f.apply(this, arguments); } finally {
+    O[k] = function () { const t = performance.now(); try { return f.apply(this, arguments); } finally {
       const d = performance.now() - t;
-      if ((k === 'getProgramParameter' && pn === this.LINK_STATUS) || (k === 'getShaderParameter' && pn === this.COMPILE_STATUS)) R.linkW.push([t, d]);
-      else if (d >= 50 && R.slow.length < 400) R.slow.push([t, d, k]); } }; };
+      if (d >= 50 && R.slow.length < 400) R.slow.push([t, d, k]); } }; };
   // (the calls that can wait for the GPU process: a query, a read back, a sync, an upload, a link or a compile)
   for (const k of ['getProgramParameter', 'getShaderParameter', 'getError', 'readPixels', 'finish', 'flush', 'clientWaitSync', 'getSyncParameter', 'getBufferSubData', 'getQueryParameter',
     'linkProgram', 'compileShader', 'texImage2D', 'texSubImage2D', 'bufferData', 'bufferSubData', 'useProgram', 'getUniformLocation', 'getAttribLocation', 'getActiveUniform']) timed(P, k);
-  // (a WebGL 1 context's link and compile status reads too: the prestart's programs link in one, and its waits are link waits)
-  for (const k of ['getProgramParameter', 'getShaderParameter']) timed(WebGLRenderingContext.prototype, k);
   timed(CanvasRenderingContext2D.prototype, 'drawImage');
   { const ge = P.getExtension;
     P.getExtension = function (n) { const e = ge.apply(this, arguments); if (n === 'KHR_parallel_shader_compile') R.pcExt = !!e; return e; }; }
@@ -423,7 +419,6 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
       // (the link reads' waits, GLR.profile()'s wait0 and waitMs: finishLink's and finishInv's, the prestart's among them)
       const waits = GLR.profile().filter((r) => r.waitMs != null).map((r) => [r.wait0, r.waitMs, r.caller]);
       const linkIn = (s, d) => waits.filter(([w]) => w >= s && w < s + d).reduce((m, [, w]) => m + w, 0);
-      // (the first picture's copy, left out of the bar by name and ratcheted on its own, #3778)
       // (the task that holds the example's first picture's copy, by its marker (R.firstPic), left out whole, #3778)
       const fp = __pk.firstPic, picTask = (s, d) => !!fp && fp.t >= s && fp.t < s + d;
       // (the recorder's own keying before a draw, R.slow's 'rec': its queries are the first to wait for a link the page
