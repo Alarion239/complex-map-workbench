@@ -490,6 +490,15 @@
       if (failed) { svInvJobs = []; requestRender('L'); return; }
       if (key !== svInvKey()) { svInvJobs = []; svReady(null); svInvRequeue(); return; }
       if (interacting() || svGliding() || typingHold() > 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+      // (a seed job, svSeedJob, first: a t of its check an idle slot, until the check is done, waiting neither for the
+      // rest of svReady nor for the idle wait after input, as the check is the CPU's alone (no program, no draw) and
+      // ready counts it; the rest of the queue waits for both)
+      const seed = svInvJobs.find((j) => j.seed && !svInvPutOff(j));
+      if (seed) {
+        if (!glideSeedStep(seed.b)) svInvJobs.splice(svInvJobs.indexOf(seed), 1);
+        again();
+        return;
+      }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
@@ -530,12 +539,6 @@
         if (GLR.inverseHalfCold() > 0) svHalfJob();
         done();
         if (GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
-        again();
-        return;
-      }
-      // (a seed job, svSeedJob: a t of its check an idle slot, until the check is done)
-      if (job.seed) {
-        if (!glideSeedStep(job.b)) done();
         again();
         return;
       }
@@ -595,8 +598,9 @@
   // leaves it (a box range kind, a shape other than a formula) would find the full program missing and draw the stand-in until it has linked.
   // They are the idle work's last tier: one idle moment at a time asks GLR.warmFullVariants for the next full twin, one link in flight overall,
   // and only once everything ahead of them is done: the queue's jobs (svInvJobs, the half job among them, and a frame's fence, svInvFlushing),
-  // the gauge full, and the programs svReady counts linked (svInvLinking). Nothing runs while the thread moves, a glide or a Play runs, input
-  // is coming or a formula is typed. The rest of what stands ahead holds them back at most SV_FULL_WARM_WAIT_MS, so one that never ends
+  // the gauge full, and the programs svReady counts linked (svInvLinking). Nothing runs while the thread moves, a glide, a Play
+  // or a hand-over fade runs (svHandFading), input is coming or a formula is typed. The rest of what stands ahead holds them back
+  // at most SV_FULL_WARM_WAIT_MS, so one that never ends
   // cannot starve them: a program the gauge does not count still linking (GLR.pendingLinks), a first-press warm draw not yet made (svWarmCarry,
   // svWarmLand, svWarmPlots: svWarmDrawsWait). A probe's frames (svAheadProbing) hold them back as long as they run. A linked twin is handed
   // to the cold-program warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it
@@ -610,7 +614,7 @@
       || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
   };
   // the queue ahead of the full variants, by what holds them back (ready: the gauge, read by the caller)
-  const svFullWarmBusy = () => interacting() || svMoving() || svGliding() || typingHold() > 0;
+  const svFullWarmBusy = () => interacting() || svMoving() || svGliding() || svHandFading() || typingHold() > 0;
   const svFullWarmAhead = (ready) => ({
     jobs: svInvJobs.length > 0 || svInvFlushing, ready, linking: svInvLinking(), pending: GLR.pendingLinks > 0, warm: svWarmDrawsWait(),
     probe: !!svAheadProbing, busy: svFullWarmBusy(),

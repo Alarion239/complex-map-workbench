@@ -288,6 +288,9 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet .seg { height: auto; min-height: 44px; }
 :root.ph .ph-sheet .seg::before { display: none; }
 :root.ph .ph-sheet .seg > button.on { background: var(--seg-on, var(--surface)); color: var(--ink); box-shadow: var(--shadow-1); }
+/* (an off checked choice with the keyboard's focus keeps its off look in the sheet too: its ring at full strength, its words and
+   chip at 40 %, no shadow of an on choice) */
+:root.ph .ph-sheet .seg > button.on[aria-disabled="true"]:focus-visible { background: color-mix(in srgb, var(--seg-on, var(--surface)) 40%, transparent); color: color-mix(in srgb, var(--ink) 40%, transparent); box-shadow: none; }
 :root.ph .ph-sheet .icon-btn { width: 44px; height: 44px; }
 :root.ph .ph-sheet .cam-reset { width: fit-content; min-width: 44px; align-self: flex-start; justify-self: start; padding: 0 12px; gap: 8px; display: inline-flex; align-items: center; color: var(--ink); font: var(--t-body); }
 :root.ph .ph-sheet .cam-reset .cr-t { display: inline; }

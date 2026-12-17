@@ -194,6 +194,15 @@ const worse = family.map((f) => [stray(glideCapped, f), stray(restLines, f)]).fi
 check('bendPolys capped under 21 maps: the rest lines\' points kept, no map\'s stray above theirs',
   glideCapped.bend.capped === 1 && glideCapped.bend.added > 0 && holds(glideCapped, restLines) && worse.length === 0,
   [glideCapped.bend, worse.slice(0, 3)]);
+// (polylines with no curve of their own, as the unrefined samples the plane draws before its refinement lands are: Float64Arrays with
+// no .at and no .ss, split along their chords. The typed array's inherited `at` is not a curve's)
+const plainLines = restLines.map((p) => Float64Array.from(p));
+let plainGlide = null, plainErr = null;
+try { plainGlide = Region.Lines.bendPolys(plainLines, family, glideCaps(1 << 20)); } catch (e) { plainErr = String(e); }
+const plainWorse = plainGlide ? family.map((f) => [stray(plainGlide, f), stray(restLines, f)]).filter(([g, r]) => g > r + 1e-9) : [];
+check('bendPolys of polylines with no .at of their own splits them along their chords: no throw, their points kept, no map\'s stray above theirs',
+  plainErr === null && plainGlide.bend.added > 0 && holds(plainGlide, restLines) && plainWorse.length === 0,
+  [plainErr, plainGlide && plainGlide.bend, plainWorse.slice(0, 3)]);
 const circle = Region.curvesOf({ id: 'c', visible: true, kind: 'circle', c: [0.3, 0.2], r: 0.6 }, win,
   { reach: 'sphere' });
 const ring = Region.Lines.refine(circle, F, [],
@@ -247,6 +256,33 @@ check('a segment bent at one end is walked and split to within BEND_PX; one bent
   stray(unit(), powerMap(8)) > 1 && lopsided.bend.added > 0 && stray(lopsided, powerMap(8)) <= 0.5
     && parabola.bend.added === 0 && parabola.bend.cost === FIRST_PASS,
   [stray(unit(), powerMap(8)), lopsided.bend, stray(lopsided, powerMap(8)), parabola.bend]);
+
+// (a curve given by its points, a freehand curve (c.pts), is their polyline: refined by the splits where F's loops
+// stretch it, at a vertex of this octagon of radius 0.7, every point added lies on the curve itself, its own f at
+// the point's place along the side it projects onto)
+const octagon = Array.from({ length: 9 }, (_, k) => [0.7 * Math.cos(k * Math.PI / 4), 0.7 * Math.sin(k * Math.PI / 4)]);
+const freehand = Region.curvesOf({ id: 'p', visible: true, kind: 'curve', pts: octagon }, win, { reach: 'sphere' });
+const onSides = Region.Lines.refine(freehand, F, [],
+  { win, origin: [0, 0], maxInsert: 8192, maxEval: 2048, bend: bend(1 << 16) });
+const offSides = onSides.flatMap((p) => Array.from({ length: p.length / 2 }, (_, i) => {
+  const x = p[2 * i], y = p[2 * i + 1];
+  return Math.min(...octagon.slice(1).map(([bx, by], k) => {
+    const [ax, ay] = octagon[k], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    const z = freehand[0].f((k + t) / 8);
+    return Math.hypot(x - z.re, y - z.im);
+  }));
+}));
+check('a freehand curve (c.pts) is split along its sides: every point the splits add lies on its polyline',
+  onSides.bend.added > 0 && Math.max(...offSides) <= 1e-12, [onSides.bend, Math.max(...offSides)]);
+// (and the curve is straight between its points, as the splits along its chords assume: its f halfway along a side
+// is that side's midpoint)
+const sidePts = freehand[0].pts, offMid = Math.max(...sidePts.slice(1).map((b, i) => {
+  const a = sidePts[i], z = freehand[0].f((i + 0.5) / (sidePts.length - 1));
+  return Math.hypot(z.re - (a.re + b.re) / 2, z.im - (a.im + b.im) / 2);
+}));
+check('a freehand curve (c.pts) is straight between its points: its f halfway along each side is the midpoint',
+  sidePts.length === 9 && offMid <= 1e-12, offMid);
 
 // (the pass by a cut, bd.cut, on a polyline along [-1.12, 1.12] in segments of 0.16, which the branch cut of
 // 0.1 Log(i (z - 0.08 + 0.5i)) crosses between 0 and 0.16: that segment is a jump the GPU drops, the pass's seed.
