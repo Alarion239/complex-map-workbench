@@ -1,6 +1,7 @@
   // ---------------- the refinement gate (#3774) ----------------
   // A redraw of the left pane that only refines a picture already complete: a fix-up installed for a shape that drew
-  // from its unrefined mesh (runFixInner), or a SphereMesh that replaces a complete mesh of the same content (smFinish).
+  // from its unrefined mesh (runFixInner), or a SphereMesh that replaces a complete mesh of the same content drawn for its
+  // view (smFinish, smRefines).
   // Where a plane's redraw at rest is slow (refineSlow: the largest of the last REFINE_COST_N timed, svDrawPlane through
   // GLR.blit, which waits for the GPU on the main thread, at REFINE_SLOW_MS or more), such a redraw is held until
   // REFINE_GRACE_MS after the thread came to rest (refineAsk), and a fix-up job's installs ask for two redraws at most
@@ -10,11 +11,13 @@
   // has been timed yet, each asks at once. Anything else that asks for the pane (an edit, the view, a landing, a
   // stand-in's finer mesh, a mesh that fills a partial one or none, a new set of deformation paths) draws at once, with
   // whatever refinement is installed
-  // REFINE_SLOW_MS: about where a press visibly waits behind the frame. REFINE_GRACE_MS: it covers a press made 0 s and
-  // 1 s after a glide's end, the window #3774 measured. REFINE_COST_N: a plane's draws at rest alternate between frames
+  // REFINE_SLOW_MS: the extra wait a press may take after a glide's end (test/steps_refine_gate_cmd.js's R2 ceiling): a
+  // refinement redraw shorter than that costs a press less than the bar allows, so holding it buys nothing, while it
+  // keeps the unrefined picture on screen longer. REFINE_GRACE_MS: it covers a press made 0 s and 1 s after a glide's
+  // end, the window #3774 measured. REFINE_COST_N: a plane's draws at rest alternate between frames
   // that redraw its layers (1-4 s on llvmpipe) and frames drawn from them (about 0.1 s), so the cost is the largest of
   // the last few, not the last
-  const REFINE_SLOW_MS = 100, REFINE_GRACE_MS = 1500, REFINE_COST_N = 4;
+  const REFINE_SLOW_MS = 400, REFINE_GRACE_MS = 1500, REFINE_COST_N = 4;
   // refineRestMs: the last REFINE_COST_N full draws of the left plane at rest, ms; refineMovedAt: when the left pane
   // last drew a frame in motion or of a hand-over fade (svHand): the pane comes to rest after it; refineHeld: the panes
   // a held redraw asks for, and refineTimer its timer
@@ -46,6 +49,16 @@
   // (nothing left held: its timer stopped)
   function refineUnheld() {
     if (!refineHeld.size) { clearTimeout(refineTimer); refineTimer = 0; }
+  }
+  // whether SphereMesh e, about to be published, only refines the picture: its slot holds a complete mesh of the same
+  // content (ck, ck0) that is drawn for e's view (its guard box holds the view, smValid, as smFor draws it). A mesh of
+  // the same content made for another view (a camera that moved) is drawn only inside its own guard box, so e fills
+  // what lies outside it
+  function smRefines(entries, e) {
+    for (const x of entries) {
+      if (x.slot === e.slot && x.ck === e.ck && x.ck0 === e.ck0 && !x.info.partial && smValid(x, e.view)) return true;
+    }
+    return false;
   }
   // a redraw of pane (a role: 'L', 'R', 'SV') asked for by a refinement: at once where it is fast or the grace is over,
   // else held to the grace's end

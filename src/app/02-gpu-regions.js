@@ -727,11 +727,15 @@
       await runFixLoop(token, (pane, dropped) => {
         if (dropped || !refineSlow()) { refineStats.direct++; requestRender(pane); return; }
         refineStats.installs++;
+        if (askRing) askNote('fix install');
         ask = pane;
-        if (!cap && !capped) cap = setTimeout(() => { cap = 0; capped = true; flush(); }, REFINE_GRACE_MS);
+        if (!cap && !capped) {
+          cap = setTimeout(() => { cap = 0; capped = true; if (askRing) askNote('fix cap'); flush(); }, REFINE_GRACE_MS);
+        }
       });
     } finally {
       clearTimeout(cap);
+      if (askRing) askNote('fix end');
       flush();
     }
   }
@@ -1141,9 +1145,8 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
-    // (a mesh that replaces a complete one of the same content refines the picture, refineAsk; any other fills it)
-    const refines = [...sm.entries.values()]
-      .some((x) => x.slot === e.slot && x.ck === e.ck && x.ck0 === e.ck0 && !x.info.partial);
+    // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
+    const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
