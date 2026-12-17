@@ -197,7 +197,7 @@ await rest(0);
   await rest(0);
   await ev('__cmwSteps({ clock: 1e-6 }), __cmwSteps({ go: 1 }), 1');
   const filling = await settled({ only: true, max: WAIT_MS, until: '(() => { const a = __cmwSteps().ahead; return !!a && a.n >= 1 && a.state === "fill"; })()' });
-  await ev('(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)');
+  await key('Escape');
   const at = await S();
   // (no glide and no frame after it: the steps view read until two reads STILL_MS apart are the same)
   const later = await stillS();

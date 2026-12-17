@@ -13,7 +13,7 @@
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
-const { grab, wordsOff } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { grab, wordsOff, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const SCALE = 75;                     // px per unit: √ then log's window (steps_land_copy_depth's)
 const U = 0.25;                       // the glide's place held: the copies drawn at alpha 1/2
 const NOISE_SHARE = 0.002;            // the share of pixels two holds of one glide may differ in
@@ -41,11 +41,8 @@ const hold = async (tag, lw = { noCarryRf: true }) => {
   await settled({ max: READY_MS });
   return c;
 };
-// two kept frames: the pixels apart at all (n), their share and the most apart (max)
-const diff = (a, b) => ev(`(() => { const A = window.__heldPx[${JSON.stringify(a)}], B = window.__heldPx[${JSON.stringify(b)}]; if (!A || !B || A.length !== B.length) return null;
-  let n = 0, max = 0;
-  for (let i = 0; i < A.length; i += 4) { const d = Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])); if (d) n++; if (d > max) max = d; }
-  return { n, share: n / (A.length / 4), max }; })()`);
+// two kept frames: the pixels apart at all (n), their share and the most apart (max) (held_frames' compare over the whole frame)
+const diff = async (a, b) => { const d = await compare(a, b); return d && { n: d.apart, share: d.apart / d.px, max: d.max }; };
 info.first = await hold('first');
 info.refined = await hold('refined', {});
 info.again = await hold('again');

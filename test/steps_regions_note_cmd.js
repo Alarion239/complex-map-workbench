@@ -31,7 +31,7 @@ const desk = async (lang, T) => {
   await ev(`document.querySelector('.pane-head .opts-btn').click(); 1`);
   await settled({ floor: POP_FLOOR });
   const t = await note();
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   return t;
 };
 const t0 = await desk('en', 0);
@@ -53,7 +53,7 @@ const landNote = async (paint) => {
   await settled({ max: 15000, until: '!__cmwSteps().moving' });
   await ev(`(document.getElementById('landPaint') || document.querySelector('#leftFoot .opts-btn').click(), document.querySelector('#landPaint button[data-v="${paint}"]').click(), 1)`);
   await settled({ floor: PAINT_FLOOR });
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   await ev(`document.querySelector('.pane-head .opts-btn').click(); 1`);
   await settled({ floor: POP_FLOOR });
   const text = await ev(`(() => { const n = document.querySelector('#regionsBox > .lbl'); return n && !n.hidden && n.offsetParent !== null ? n.textContent : ''; })()`);

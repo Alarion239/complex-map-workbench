@@ -148,7 +148,7 @@ const MAP = [
   // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
   // here because ci/suite_reach.json gives this file as broad)
   ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
-  ['src/gl/{01-colorplot,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lean,06-warm-variants,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{01-colorplot,01-state-glsl-carry,02-glsl-inverse,02-glsl-inverse-staged,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lean,06-warm-variants,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
@@ -202,6 +202,9 @@ const MAP = [
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/{first_visit_prof,fv_marks}.js', T0],                    // the first visit's profile (#3065, #3668), and its marks: by hand, no CI job runs them
+  // the by-hand probes (tools/probes/*: what the warm jobs ask of the GPU, the click's delays; #3692, #3065) and their libs: unit tests only, no CI job
+  // runs them, so a change to one needs no browser floor (a probe that becomes a gate runs under its gate's own row)
+  ['tools/{probes/*,lib/gl_trace_inject,lib/gl_trace_stats,lib/press_timing}.js', T0],
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
   // the docs (a README beside the tests or the CI scripts too)
