@@ -152,9 +152,15 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // cos or exp), so the other staged programs carry none of its text (FXC inlines it whole). Either way the draws stay right:
   // a program without it walks every branch, one with it and no admitted draw has uStJ -1
   // stIds(info) -> each step's catalog id from the chain's key (GLChain's: each step's plan signature, its id first; an off
-  // or failed step's a string), or null
+  // or failed step's a string), or null. A step under an exact d/dz has its signature wrapped ([sig, 'd', f]) and reads null:
+  // no exclusion there, and its walk is the full one. The last key's ids are kept, as each staged draw asks.
+  let stIdsKey = null, stIdsVal = null;
   function stIds(info) {
-    try { return JSON.parse(info.key)[1].map((sg) => (Array.isArray(sg) && typeof sg[0] === 'string' ? sg[0] : null)); } catch (e) { return null; }
+    if (info.key === stIdsKey) return stIdsVal;
+    let v = null;
+    try { v = JSON.parse(info.key)[1].map((sg) => (Array.isArray(sg) && typeof sg[0] === 'string' ? sg[0] : null)); } catch (e) { v = null; }
+    stIdsKey = info.key; stIdsVal = v;
+    return v;
   }
   function stCompiled(info) {
     const ops = info && info.inverse && info.inverse.ops, ids = info && stIds(info);

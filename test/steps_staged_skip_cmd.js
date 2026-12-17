@@ -10,7 +10,10 @@
 // - the must-fails: with the reach's grow term left out (noGrow), its band term (noReach), or the sector's edge rays not
 //   walked (noEdge), each tried until a frame differs: noReach's must (the rows above can fail); noGrow's and noEdge's are
 //   recorded (the bands over the grown fringe and the sector edge keep their frames the same; t_st_skip.js fails them).
-// - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge.
+// - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge;
+// - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
+//   with it off at most RATIO's bound for the dpr (the largest of 4 runs plus 2 SD, lavapipe, locally), asserted where the
+//   page draws with llvmpipe, as the bounds were measured, and recorded on any other renderer (info.ratio).
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -19,6 +22,18 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
+// (the bound on the frame's on / off ratio, by dpr and x)
+const RATIO = { 1: { 1.05: 0.44, 1.5: 0.47 }, 2: { 1.05: 0.31, 1.5: 0.42 } };
+// (in the page: the longest requestAnimationFrame callback since __sxLong was last set to 0, in ms; the draw's callback waits
+// on the renderer at the blit's read)
+const TIMER = `(() => {
+  const raf = window.requestAnimationFrame;
+  window.__sxLong = 0;
+  window.requestAnimationFrame = function (f) {
+    return raf.call(window, function (ts) { const a = performance.now(); try { f(ts); } finally { window.__sxLong = Math.max(window.__sxLong, performance.now() - a); } });
+  };
+  return 1;
+})()`;
 const S = (type, params = {}) => ({ type, params, on: true });
 const ROOT3 = S('root', { n: 3, cut: 180, k: 0 });
 const disc = (c, r) => ({ id: 'd2', kind: 'disc', c, r, stage: 2 });
@@ -37,34 +52,42 @@ const GRAZE = [
 ];
 // (a small window: the rows compare pixels, and a frame walked whole at dpr 2 costs seconds on a software renderer)
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 760, height: 480, deviceScaleFactor: d, mobile: false });
+// (in the page: the renderer WebGL2 draws with; the ratio rows bound it only on llvmpipe)
+const RENDERER = `(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info');
+  return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()`;
 const open = async (steps, shape, tag) => {
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], lines: true, unit: true, snap: true,
     alpha: 1, outline: true, sheets: false, shapes: [shape], srcView: { cx: 0, cy: 0, s: 240 }, steps };
   const ns = `${tag}${Date.now()}`;
   await go(`http://localhost:${PORT}/gl-helpers.html`);
+  if (info.renderer === undefined) info.renderer = String(need(await ev(RENDERER), 'the renderer'));
   need(await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`), 'the saved state');
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR && !!GLR.stSkipTest' });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
   need(await ev("(__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)"), 'the steps view');
   await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
+  need(await ev(TIMER), 'the frame timer');
 };
 // the frame at x under the exclusion's switch sw, kept as tag: the thread parked at x (__cmwSteps({ x }), which draws the frame
-// anew) -> { ok, on, off (the staged draws during it with the exclusion engaged, and without) }
+// anew) -> { ok, on, off (the staged draws during it with the exclusion engaged, and without), ms (its longest frame callback) }
 const frame = async (x, sw, tag) => {
   need(await ev(`(GLR.stSkipTest(${JSON.stringify(sw)}), 1)`), 'the switch');
-  const t0 = await ev('GLR.stSkipStats()');
+  const t0 = await ev('(window.__sxLong = 0, GLR.stSkipStats())');
   need(await ev(`(__cmwSteps({ x: ${x} }), 1)`), 'the place');
   const s = await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${x}) < 1e-6` });
   const g = await grab(tag);
-  const t1 = await ev('GLR.stSkipStats()');
+  const t1 = await ev('GLR.stSkipStats()'), ms = await ev('window.__sxLong');
   await keep(tag);
-  return { ok: s.ok && g, on: t1.on - t0.on, off: t1.off - t0.off };
+  return { ok: s.ok && g, on: t1.on - t0.on, off: t1.off - t0.off, ms };
 };
 for (const dpr of [1, 2]) {
   await setDpr(dpr);
   for (const [name, steps, shape] of SCENES) {
     await open(steps, shape, `sx${dpr}`);
+    // (a glide frame first, untimed and with the exclusion on: the glide's programs compile in it, outside the timed frames)
+    need(await ev('(__cmwSteps({ x: 1.04 }), 1)'), 'the first glide frame');
+    await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
@@ -72,6 +95,8 @@ for (const dpr of [1, 2]) {
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
       const d = info[at] = compareKept(`off${x}`, `on${x}`);
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
+      const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
+      if (/llvmpipe/.test(info.renderer) && name === SCENES[0][0] && RATIO[dpr][x]) ok(`${at}: the frame with the exclusion on takes at most ${RATIO[dpr][x]} of the one with it off`, r <= RATIO[dpr][x], { off: off.ms, on: on.ms, r });
     }
   }
 }
