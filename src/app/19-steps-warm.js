@@ -708,8 +708,10 @@
   function svInvWarmNext(gen = svInvGen, soon = false) {
     if (gen !== svInvGen) return;
     // (the queue empty: ready read once as no peek does, which queues the place again where its programs are still short
-    // (svReady's svPrestartInv), so a program the list counts is never left with no job to ask for it while only peeks read;
-    // not again from inside that read, svInvNetBusy, whose queue may be empty too)
+    // (svReady's svPrestartInv). svReady queues again only on a read that is no peek, and at rest the only readers may be
+    // peeks (the test hooks' ready, svFullWarm's poll): a program the list counts would then be left with no job to ask for
+    // it, ready never true. Guarded against re-entry (svInvNetBusy: not again from inside that read, whose queue may be empty
+    // too), so it runs once per empty exit and cannot loop)
     if (!svInvJobs.length) {
       if (!svInvNetBusy) {
         svInvNetBusy = true;
