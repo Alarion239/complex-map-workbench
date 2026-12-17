@@ -7,6 +7,7 @@
 // The strip a change leaves is the strip a fresh page in that state builds (the page loaded again, its saved state the same):
 // the Phase styles Grid and Tiles, the Landscape with its colouring and with Plaster, and back on the desk from a phone's width;
 // on the fresh page each radio group of the strip and its open ⋯ pop-up is one Tab stop, a group with no choice made too.
+// The Landscape's View row checks the camera's preset after each build: Top kept while the camera is there, not once it is reset.
 // A change of the strip's look (its language) builds every control, the ⋯ and the open pop-up again: the focus goes to the lent
 // control's twin, and Escape to the new ⋯. A kept control acts as a fresh one: the same presses on a strip kept through changes and on a fresh one give the same state.
 // The page is focused (focus emulation), as a user's is. A command file for a CDP daemon (test/cdp_kit README); prints
@@ -76,6 +77,25 @@ const esc = await ev(`(() => { const b = ${BTN}; return { pop: !!document.queryS
 ok('Escape closes the ⋯ pop-up, its button unpressed and focused', !esc.pop && esc.expanded === 'false' && esc.onBtn, esc);
 await plane(LAND);
 await change("the Landscape's Height, the focus on its row", `document.querySelector('#heightSeg [aria-checked="true"]')`, `(() => { const r = [...document.querySelectorAll('#heightSeg [role="radio"]')].find((b) => b.getAttribute('aria-checked') !== 'true'); r.click(); return 1; })()`, false);
+
+// the Landscape's View row reads the camera on each build: the preset it is at stays checked through a change that builds the strip, and
+// one the camera has left (Reset camera) is not checked after the next build
+const VIEWC = `(() => { const g = document.getElementById('viewSeg'); return g ? [...g.querySelectorAll('[role="radio"]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.v).join() : null; })()`;
+const CAMNOW = `(() => { const c = __cmwState().cam; return [Math.round(c.yaw / Math.PI * 180), Math.round(c.pitch / Math.PI * 180)]; })()`;
+const HEIGHT = `(() => { const r = [...document.querySelectorAll('#heightSeg [role="radio"]')].find((b) => b.getAttribute('aria-checked') !== 'true'); r.click(); return 1; })()`;
+const press = async (sel) => { if (!(await ev(`!!document.querySelector('#leftFoot ${sel}')`))) await popOpen(); await ev(`(document.querySelector('${sel}').click(), 1)`); await settled({ max: 8000 }); await settle(); };
+await plane(LAND);
+await press('#viewSeg [data-v="top"]');
+await settled({ max: 4000, until: `Math.abs(__cmwState().cam.pitch / Math.PI * 180 - 88) < 0.5`, only: true });
+await popShut(); await ev(HEIGHT); await settle(); await popOpen();
+const vTop = { v: await ev(VIEWC), cam: await ev(CAMNOW) };
+ok("the Landscape's View: Top picked, then a change that builds the strip (the Height): Top is still checked, the camera at Top", vTop.v === 'top', vTop);
+await press('.cam-reset');
+await settled({ max: 4000, until: `Math.abs(__cmwState().cam.pitch / Math.PI * 180 - 88) > 1`, only: true }); await settle();
+await popShut(); await ev(HEIGHT); await settle(); await popOpen();
+const vReset = { v: await ev(VIEWC), cam: await ev(CAMNOW) };
+ok("the Landscape's View: the camera reset from Top, then a change that builds the strip (the Height): Top is no longer checked", vReset.v !== null && vReset.v !== 'top', vReset);
+await popShut();
 
 // a change of the strip's look (its language; in use a language change reloads the page, so the test hook sets it in place): every
 // control and the ⋯ button are built again, and the open ⋯ pop-up is built again around them, opened from the new ⋯. The focus goes
