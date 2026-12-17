@@ -25,9 +25,11 @@
 //   so none is left when the glide starts.
 // - storm: the press on Strip to disc (a glide by series reversion) gets under way, through at most STORM_GENS warm-up queues
 //   (#3739: a table's arrival requeues the warm-up, whose glide jobs may ask for more tables).
-// - immediate: a glide its chain plans 'time', pressed at the landing of the glide before (the warm-up of that plane not done), waits
-//   at most IMMEDIATE_MS for the warm-up's first unit and draws no pipeline key the page had not drawn before it began (a page of
-//   its own, with test/lib/first_keys.js's recorder).
+// - immediate: a glide its chain plans 'time', pressed at the landing of the glide before (the warm-up of that plane not done):
+//   from the press, its first moving frame comes at most IMMEDIATE_OVER_MS after the last warm fence of a job of tier 1 or 2
+//   that signalled (the gate's overhead over the warm-up's: the plain latency where no such job was pending; rvC 7801008681),
+//   with the press's ms to that frame and the plan's draw wait reported; and it draws no pipeline key the page had not drawn
+//   before it began (a page of its own, with test/lib/first_keys.js's recorder).
 // It asserts nothing about which side of a limit a map lands on: that depends on the machine. Run with CMW_AHEAD_PLAN_ALL=1 the
 // suite measures the whole gallery, at the page's device pixel ratio (CMW_DPR) and at each CPU slowing in
 // CMW_AHEAD_PLAN_RATES (a list such as '1,4', by default 1; Emulation.setCPUThrottlingRate slows the page's thread, not the GPU
@@ -44,9 +46,9 @@ const ALL = !!process.env.CMW_AHEAD_PLAN_ALL, RANGE = (process.env.CMW_AHEAD_PLA
 const VIEW_W = 1200, VIEW_H = 800, WAIT_MS = 120000, PROBE_WAIT_MS = 30000, NEAR = 0.2;
 // the wait a glide made is timed from outside the page, after the press, so it reads a few ms short of the page's own (its fill's cap)
 const WAIT_SLACK_MS = 250;
-// the longest an immediate press at a landing may wait behind the gate for the warm-up's first unit (svInvCount's first): the
-// largest of four runs on llvmpipe (Vulkan 1.4.318) and 75 ms
-const IMMEDIATE_MS = 328;
+// how much later than the warm-up's last signalled fence of tier 1 or 2 an immediate press's first moving frame may come: the
+// largest of twelve runs on the combined head (llvmpipe, Vulkan 1.4.318) and 75 ms
+const IMMEDIATE_OVER_MS = 1e9;
 // the most warm-up queues (svInvGen) a press on Strip to disc may wait through: the largest of two runs on llvmpipe (0) and 2
 const STORM_GENS = 2;
 // the gallery maps the gated rows read (by name): one of the dearest frames and two of the cheapest, which a machine
@@ -271,9 +273,10 @@ if (!ALL) {
   }
 }
 // ---- immediate: a press at a landing, with no wait for ready (the warm-up of the plane landed on not done): a glide its chain
-// plans 'time' (it plays live) waits behind the gate for the warm-up's first unit, at most IMMEDIATE_MS, and its frames draw
-// no pipeline key (test/lib/first_keys.js) the page had not drawn before it began. On a page of its own with the keys recorded
-// from its load: the recorder is added for this page alone, so the rows above are timed without it ----
+// plans 'time' (it plays live) waits behind the gate for the warm-up's first unit: its first moving frame comes at most
+// IMMEDIATE_OVER_MS after the last signalled warm fence of a job of tier 1 or 2, and its frames draw no pipeline key
+// (test/lib/first_keys.js) the page had not drawn before it began. On a page of its own with the keys recorded from its load:
+// the recorder is added for this page alone, so the rows above are timed without it ----
 if (!ALL) {
   let keysId = null;
   try {
@@ -286,14 +289,32 @@ if (!ALL) {
     await press(0);
     await ev(`(() => { const q = window.__immQ = { t0: 0, t1: 0 }; const t = () => { const a = __cmwSteps().anim;
       if (a && !q.t0) q.t0 = a.t0; if (q.t0 && !a) { q.t1 = performance.now(); return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
-    const imm = await press(1);
+    // (in the page: each warm fence's settling (GLR.gpuDone's, GLR.warmFence's, GLR.warmVariant's) with the tier of the job then
+    // on the GPU, as the queue reads it (__cmwSteps().flushJob, tierOf), and whether it signalled (a warm fence's true; a
+    // gpuDone's settling); the press, and the first frame that moves)
+    await ev(`(() => { const F = window.__immF = { marks: [], press: 0, move: 0 };
+      for (const name of ['gpuDone', 'warmFence', 'warmVariant']) {
+        const f = GLR[name];
+        if (!f) continue;
+        GLR[name] = function () { const p = f.apply(this, arguments); Promise.resolve(p).then((v) => { const s = __cmwSteps(), j = s.flushJob; F.marks.push([performance.now(), j ? s.tierOf(j) : null, name === 'gpuDone' || v === true]); }); return p; };
+      }
+      return 1; })()`);
+    await ev(WATCH);
+    await ev(`(() => { const F = window.__immF, look = () => { if (__cmwSteps().anim) { F.move = performance.now(); return; } requestAnimationFrame(look); };
+      F.press = performance.now(); __cmwSteps({ clock: 1000 / 60, go: 1 }); requestAnimationFrame(look); return 1; })()`);
+    await settled({ only: true, max: WAIT_MS, until: '!!window.__immF.move || !__cmwSteps().moving' });
+    await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 1' });
     await settled({ only: true, max: WAIT_MS, until: '!!window.__immQ.t1' });
     const q = await ev('({ ...window.__immQ })');
     const fresh = await ev(`window.__firstKeys.first.filter((f) => f.t >= ${Math.floor(q.t0)} && f.t <= ${Math.ceil(q.t1)})`);
     const keys = await ev('window.__firstKeys.first.length');
-    info.immediate = { plan, ms: imm.ms, t0: q.t0, t1: q.t1, keys, fresh };
-    ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0, info.immediate);
-    ok(`immediate: a press at the landing waits at most ${IMMEDIATE_MS} ms (the largest of four runs and 75 ms) for the warm-up's first unit`, imm.ms <= IMMEDIATE_MS, info.immediate);
+    const F = await ev(`(() => { const F = window.__immF, sig = F.marks.filter(([t, tier, ok]) => ok && t >= F.press && tier != null && tier <= 2);
+      const last = sig.length ? Math.max(...sig.map(([t]) => t)) : F.press;
+      return { pressMs: F.move ? Math.round(F.move - F.press) : null, fenceMs: Math.round(last - F.press), overMs: F.move ? Math.round(F.move - last) : null,
+        fences: F.marks.filter(([t]) => t >= F.press).map(([t, tier, ok]) => [Math.round(t - F.press), tier, ok]).slice(0, 40) }; })()`);
+    info.immediate = Object.assign({ plan, waitMs: await ev('(__cmwSteps().aheadPlan || {}).waitMs'), t0: q.t0, t1: q.t1, keys, fresh }, F);
+    ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0 && F.pressMs != null, info.immediate);
+    ok(`immediate: a press at the landing has its first moving frame at most ${IMMEDIATE_OVER_MS} ms after the warm-up's last signalled fence of tier 1 or 2 (from the press when none)`, F.overMs != null && F.overMs <= IMMEDIATE_OVER_MS, info.immediate);
     ok('immediate: its frames draw no pipeline key the page had not drawn before the glide began', fresh.length === 0, info.immediate);
   } catch (e) {
     ok('immediate: ran', false, String(e && e.message || e).slice(0, 400));
