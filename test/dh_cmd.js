@@ -21,7 +21,7 @@ async function openApp(st) {
   await settle(800);
 }
 // the Inspector's Add field of kind ('dhray' | 'dheq') of step k: its text set, then Enter
-const addVia = (k, kind, text) => ev(`(() => { const i = document.getElementById('dh${k}_${kind}'); if (!i) return null; i.value = ${JSON.stringify(text)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return { bad: i.classList.contains('bad'), tip: i.getAttribute('data-tip') }; })()`);
+const addVia = (k, kind, text) => ev(`(() => { const i = document.getElementById('dh${k}_${kind}'); if (!i) return null; i.value = ${JSON.stringify(text)}; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return { bad: i.classList.contains('bad'), tip: i.getAttribute('data-tip') }; })()`);
 const shapes = async () => (await ev('__cmwP().shapes')).filter((s) => s.kind === 'dhray' || s.kind === 'dheq');
 // a ray's or level's full trace lands asynchronously, in slices once its c has rested (Region's dhCurve); until then
 // curvesOf gives a quick curve (17 points for an equipotential), which a slow runner read after a fixed settle and

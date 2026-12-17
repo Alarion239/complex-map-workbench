@@ -926,6 +926,9 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 .seg[style*="--seg-w: 0px"] > button.on, .seg[style*="--seg-w: 0px"] > button[aria-checked="true"] { background: var(--seg-on); border-color: var(--line-strong); }
 .seg > button:focus-visible { outline-offset: -1px; }
 .seg > button:disabled, .seg > button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+/* (the thumb of an off chosen radio is dimmed as the radio is: the chip it draws is the chip the radio draws in a row not yet
+   measured, focused or not) */
+.seg:has(> button[aria-checked="true"]:is(:disabled, [aria-disabled="true"]))::before { opacity: 0.4; }
 /* (an off radio with the keyboard's focus: its ring at full strength, the radio in its off look, its colours at the opacity
    above) */
 .seg > button[aria-disabled="true"]:focus-visible { opacity: 1; color: color-mix(in srgb, var(--muted) 40%, transparent); }

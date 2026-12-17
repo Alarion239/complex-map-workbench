@@ -8,7 +8,7 @@
 //     (state, fragment shader hash and source length);
 //   - per pair of consecutive jobs, the gap between the first one's resolve and the second one's submit, and how often they overlapped;
 //   - the calls of 100 ms or more that waited on the GPU, with their stacks (the first run);
-//   - --fences: every fence of the first run, and whether it settled at gpuDone's cap (3 s by default) and not at the GPU's finish;
+//   - --fences: every fence of the first run, and whether it settled at its cap (gpuDone's 3 s by default, warmFence's 60 s) and not at the GPU's finish;
 //   - where the page logs its link fences (window.__cmwLinkFences, [[start, settle, program, size, done]]), the part of each window between two
 //     jobs that no link fence covers (rvC's bar: within 1 s).
 // With --press-delay MS, a real CDP click on Play that long after the rest event (the pointer hovers over it before; every input stamped with
@@ -27,6 +27,7 @@ const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cd
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const { source } = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_inject.js'));
 const S = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_stats.js'));
+const P = require(path.join(ROOT, 'tools', 'lib', 'press_timing.js'));
 const { rendererSource } = require(path.join(ROOT, 'test', 'lib', 'gpu_probe.js'));
 
 const argv = process.argv.slice(2);
@@ -41,15 +42,6 @@ const START_MS = 240000;
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
   const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__glRest = performance.now();
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
-// the click's watcher: the input's time stamp and the handler's now, then the first frame that moved
-const ARM = `(() => { const w = window.__glPress = { origin: performance.timeOrigin, ts: null, t0: null, t1: null };
-  const tick = () => {
-    if (__cmwSvX() > 0.001 && !__cmwSteps().gating) { w.t1 = performance.now(); return; }
-    if (performance.now() - w.t0 < 120000) requestAnimationFrame(tick);
-  };
-  addEventListener('pointerdown', (e) => { if (w.t0 === null) { w.t0 = performance.now(); w.ts = e.timeStamp; requestAnimationFrame(tick); } },
-    { capture: true, once: true });
-  return 1; })()`;
 
 async function one(base, i) {
   const mesa = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-gl-trace-mesa-'));
@@ -62,19 +54,12 @@ async function one(base, i) {
     r.drawn = (await B.ev(rendererSource)).renderer;
     await B.ev(`__cmwExample(${EXAMPLE})`);
     await B.ev(`(__cmwSteps({ scope: '${SCOPE}', surf: 'plane', go: 0, now: true }), 1)`);
-    await B.ev(ARM);
-    if (PRESS != null) await B.mouse('mouseMoved', 5, 5, { timestamp: Date.now() / 1000 });
+    await B.ev(P.ARM);
+    if (PRESS != null) await P.hover(B, 5, 5);
     const at = await B.until(REST, START_MS, 50);
     r.rest = await B.ev('Math.round(window.__glRest)');
     if (PRESS != null) {
-      await B.mouse('mouseMoved', at.x, at.y, { timestamp: Date.now() / 1000 });
-      await sleep(+PRESS);
-      const sent = Date.now();
-      await B.mouse('mousePressed', at.x, at.y, { button: 'left', buttons: 1, clickCount: 1, timestamp: sent / 1000 });
-      await B.mouse('mouseReleased', at.x, at.y, { button: 'left', buttons: 0, clickCount: 1, timestamp: Date.now() / 1000 });
-      const w = await B.until('window.__glPress && window.__glPress.t1 !== null && window.__glPress', 180000, 50).catch(() => B.ev('window.__glPress'));
-      const rel = (a, b) => (a == null || b == null ? null : Math.round(b - a));
-      r.press = { sentToInput: w.ts == null ? null : Math.round(w.origin + w.ts - sent), inputToHandler: rel(w.ts, w.t0), inputToMoved: rel(w.ts, w.t1) };
+      r.press = await P.click(B, at, +PRESS);
     } else await sleep(AFTER);
     const t = await B.ev('window.__glt');
     const linkFences = await B.ev('window.__cmwLinkFences || null');
@@ -118,7 +103,7 @@ async function one(base, i) {
   // (the link fences, where the page logs them: window.__cmwLinkFences = [[start, settle, program, size, done]], page clock)
   runs.forEach((r) => {
     if (!r.linkFences) return;
-    const cov = S.coverage(S.gapWindows(S.fences(r.gd)), r.linkFences.map(([a, b]) => [a, b]), 1000);
+    const cov = S.coverage(S.gapWindows(S.fences(r.gd)), S.linkIntervals(r.linkFences), 1000);
     console.log(`\nlink fences, run ${r.i + 1}: ${r.linkFences.length} logged; the windows between two jobs and what no link fence covers (ms):`);
     for (const c of cov) console.log(`  ${c.from} .. ${c.to}  uncovered ${Math.round(c.uncovered)}  ${c.ok ? 'within 1 s' : 'OVER 1 s'}`);
   });
