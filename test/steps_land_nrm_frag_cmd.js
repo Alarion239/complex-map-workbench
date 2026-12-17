@@ -18,8 +18,14 @@ await view(1440, 900, false, false);
 const SHAPES = [{ id: 's1', kind: 'formula', expr: '|\\Im z|<\\frac{\\pi}{2}' }, { id: 's2', kind: 'line', a: [0, 0.8], b: [1, 0.8] }, { id: 's3', kind: 'point', p: [0, 0], label: 'z₀' }];
 const STEPS = [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }];
 // the frame at u with the test hook lw, drawn by the fragment pass (rt) or not, kept as tag with its normals' output
-// (what the page reported when each frame was kept: the still frame's refinement and the pane's frame state, and when, which a failed pixel row names)
+// (when each frame was kept, ms: a failed pixel row names the time between the two)
 const snap = {};
+// (what the page reports of the still frame's refinement and of the pane's frame, read only for a failed pixel row; a hook that is missing is a note, not a crash)
+const pageState = () => ev(`(() => { const out = {}, tryTo = (k, f) => { try { out[k] = f(); } catch (e) { out[k] = 'unavailable: ' + (e && e.message); } };
+  tryTo('rf', () => { const r = __cmwLandRf(); return { pending: r.pending, passes: r.passes, cells: Object.fromEntries(Object.entries(r.grids).map(([k, g]) => [k, g.cells])) }; });
+  tryTo('frame', () => GLR.frameStatus());
+  tryTo('moving', () => !!__cmwSteps().moving);
+  return out; })()`);
 const at = async (u, lw, rt, tag) => {
   const prog = rt ? 'landCarryNrm' : 'landCarryNrmTF';
   await ev(`GLR._lw = ${JSON.stringify(lw)}; GLR._gridRt = {}; __cmwSteps({ x: ${u} }); 1`);
@@ -27,7 +33,7 @@ const at = async (u, lw, rt, tag) => {
   ok(`${tag}: drawn by the ${rt ? 'fragment' : 'transform-feedback'} pass`, await ev(`GLR._gridRt.${prog}`) === rt, s);
   await ev(`(window.__nrm = window.__nrm || {})[${JSON.stringify(tag)}] = GLR.landCarryBits(8, 8); 1`);
   const got = await grab(tag);
-  snap[tag] = Object.assign({ at: Date.now() }, await ev(`(() => { const r = __cmwLandRf(); return { rf: { pending: r.pending, passes: r.passes, cells: Object.fromEntries(Object.entries(r.grids).map(([k, g]) => [k, g.cells])) }, frame: GLR.frameStatus(), moving: !!__cmwSteps().moving }; })()`));
+  snap[tag] = Date.now();
   return got;
 };
 // the float32 words of the normals' output that differ between two kept frames, over the grids they have (box: the box's
@@ -67,10 +73,10 @@ for (const sc of SCALES) {
     ok(`${k}: the fragment pass's frame is still`, await at(u, {}, true, f), null);
     ok(`${k}: the transform-feedback pass's frame is still`, await at(u, { nrmTF: true }, false, t), null);
     const d = info[k] = { words: await differ(f, t), px: await pxDiffer(f, t) };
-    if (d.px !== 0) d.box = await pxBox(f, t);
+    if (d.px !== 0) { d.box = await pxBox(f, t); d.state = await pageState(); }
     await ev(`delete window.__heldPx[${JSON.stringify(f)}]; delete window.__heldPx[${JSON.stringify(t)}]; 1`);
     ok(`${k}: the normals are the same words (differ, of)`, Array.isArray(d.words) && d.words[0] === 0 && d.words[1] > 0, d.words);
-    ok(`${k}: the frames are the same pixels (differ)`, d.px === 0, { px: d.px, box: d.box, words: d.words, f: snap[f], t: snap[t], gapMs: snap[t] && snap[f] ? snap[t].at - snap[f].at : null });
+    ok(`${k}: the frames are the same pixels (differ)`, d.px === 0, { px: d.px, box: d.box, words: d.words, state: d.state, gapMs: snap[t] && snap[f] ? snap[t] - snap[f] : null });
     if (prev) {
       d.control = await differ(prev, f, true);
       ok(`${k}, control: the box's normals differ from the park before`, Array.isArray(d.control) && d.control[0] > 0, d.control);
