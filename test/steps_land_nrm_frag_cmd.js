@@ -21,7 +21,9 @@ const STEPS = [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: 
 const at = async (u, lw, rt, tag) => {
   const prog = rt ? 'landCarryNrm' : 'landCarryNrmTF';
   await ev(`GLR._lw = ${JSON.stringify(lw)}; GLR._gridRt = {}; __cmwSteps({ x: ${u} }); 1`);
-  const s = await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${u}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN} && GLR._gridRt.${prog} === ${rt}` });
+  // (the still frame's refinement built: a carried frame that has stood still refines its grids in passes, which a frame read between two of
+  // them or before the first would show part built: the two frames compared are both the refined one)
+  const s = await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${u}) < 1e-9 && GLR.pendingLinks === 0 && ${UNHELD} && ${DRAWN} && GLR._gridRt.${prog} === ${rt} && !!window.__cmwLandRf && !__cmwLandRf().pending` });
   ok(`${tag}: drawn by the ${rt ? 'fragment' : 'transform-feedback'} pass`, await ev(`GLR._gridRt.${prog}`) === rt, s);
   await ev(`(window.__nrm = window.__nrm || {})[${JSON.stringify(tag)}] = GLR.landCarryBits(8, 8); 1`);
   return grab(tag);
