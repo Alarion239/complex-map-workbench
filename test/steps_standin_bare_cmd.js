@@ -11,26 +11,28 @@
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows
 //   no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's
 //   once the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio
-//   (below 2 takes 1's, 2 and above 2's: the panes draw at 2 at the most): the measured share rounded up to 0.1 %
-//   (desk 0.06 % and 0.07 %, phone 0.36 %, the coarse mesh's own error; the frame is the same on every run). A far
-//   leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in that colour,
-//   it shows sharp shards of the wrong hue (desk 3.48 % and 21.7 %, phone 2.28 % at dpr 2); drawn in the grey it has
-//   (the Rec. 709 luma of the theme's well), it shows none. Control: there the coarse frame has pixels of that grey,
-//   the far leaves'. On the phone at dpr 1 no far leaf shows (its coarse mesh covers the pane), so its share is
-//   info, as is scale 360's: its tip fan, held on #3498, is wrong sheet, not the fill, under the classifier's
-//   ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars are llvmpipe's: on a renderer whose name
-//   says otherwise the hue rows are info, not judged here (a renderer that measures more gets a bar of its own, not
-//   a wider one for all); one whose name cannot be read is judged
+//   (below 2 takes 1's, 2 and above 2's: the panes draw at 2 at the most): from at least 6 runs, max(largest + 2 SD,
+//   2 x largest) rounded up to 0.01 % and at most half the row's smallest must-fail (desk 0.06 % at dpr 1; 0.07 %,
+//   once 0.11 %, at dpr 2; phone 0.36 %: the coarse mesh's own error, which varies between runs on a loaded runner,
+//   #3777). A far leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in
+//   that colour, it shows sharp shards of the wrong hue (desk 3.48 % and 21.7 %, phone 2.28 % at dpr 2); drawn in
+//   the grey it has (the Rec. 709 luma of the theme's well), it shows none. Control: there the coarse frame has
+//   pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows (its coarse mesh covers the pane),
+//   so its share is info, as is scale 360's: its tip fan, held on #3498, is wrong sheet, not the fill, under the
+//   classifier's ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars are llvmpipe's: on a
+//   renderer whose name says otherwise the hue rows are info, not judged here (a renderer that measures more gets a
+//   bar of its own, not a wider one for all); one whose name cannot be read is judged
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
-// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each.
+// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
+// and, to attribute a share that varies (#3777), the coarse frame's and the linked frame's hashes and the linked read's time.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = { desk: { 1: 0.001, 2: 0.001 }, phone: { 1: null, 2: 0.004 } };
+const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = { desk: { 1: 0.0013, 2: 0.0022 }, phone: { 1: null, 2: 0.0073 } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 // (each animation frame at rest on the last plane: the first whose stand-in is the coarse meshes alone, and the first
@@ -67,7 +69,8 @@ const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementB
     const d = Math.abs(h1 - h2) % 360;
     if (Math.min(d, 360 - d) > ${HUE_OFF}) off++;
   }
-  return { n, off, share: +(off / n).toFixed(5), well }; }`;
+  const hash = (d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; };
+  return { n, off, share: +(off / n).toFixed(5), well, hashCoarse: hash(a), hashLinked: hash(x), linkedT: +(performance.now() - B.t0).toFixed(1), jobs: __cmwSphere().jobs.length }; }`;
 
 // (the renderer the pane draws with, read once a page is up: the hue rows' bars are llvmpipe's)
 let DRAWN_BY, HUE_JUDGED = true;
@@ -101,7 +104,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const dpr = await ev('devicePixelRatio'), bar = s === 90 ? HUE_MAX[size][dpr < 2 ? 1 : 2] : null;
   if (B.hue) B.hue.dpr = dpr;
   if (bar != null) {
-    if (HUE_JUDGED) ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(1)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
+    if (HUE_JUDGED) ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(2)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
     else if (B.hue) B.hue.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
     ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
   }
