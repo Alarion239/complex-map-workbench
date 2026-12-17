@@ -63,7 +63,7 @@
   }
   // ?glprof: every program's link timed, for slow shader compilers (ANGLE's Direct3D 11 runs FXC at link
   // time). A record per link: the program (name, its chain version's key, map mode, inverse or not, source sizes), when
-  // it started, and when it was done: KHR_parallel_shader_compile's COMPLETION_STATUS seen by a 5 ms poll, or the
+  // it started, its link read's wait where one waited (wait0, waitMs, caller: linkRead), and when it was done: KHR_parallel_shader_compile's COMPLETION_STATUS seen by a 5 ms poll, or the
   // return of a link read that waited (no extension, tests, exports). GLR.profile() returns them; ci/glprof.js reads them.
   const PROF = (() => { try { return new URLSearchParams(location.search).has('glprof'); } catch (err) { return false; } })();
   const profRecs = [];
@@ -91,6 +91,16 @@
   function profWaited(e) {
     if (PROF && e.prof && e.prof.ms === null) { e.prof.ms = performance.now() - e.prof.t0; e.prof.by = 'waited'; }
   }
+  // a link status read (LINK_STATUS, which waits for the driver where links do not run in the background): with ?glprof, its
+  // wait on the link's record, wait0 (when it began) and waitMs, and the function that asked for it (caller); else the read alone
+  function linkRead(e) {
+    if (!PROF || !e.prof) return gl.getProgramParameter(e.p, gl.LINK_STATUS);
+    const t = performance.now(), linked = gl.getProgramParameter(e.p, gl.LINK_STATUS);
+    e.prof.wait0 = t;
+    e.prof.waitMs = performance.now() - t;
+    e.prof.caller = (String(new Error().stack).split('\n')[3] || '').trim().replace(/^at /, '').replace(/ \(.*\)$/, '');
+    return linked;
+  }
   const profile = () => profRecs.map(({ e, ...r }) => r);
   // Starts compiling and linking. Nothing here waits for the driver: with KHR_parallel_shader_compile the work
   // runs in the background until finishLink reads the result.
@@ -106,7 +116,7 @@
   // Reads the link status (blocks until the driver is done) and the uniform locations.
   function finishLink(e) {
     const p = e.p;
-    const linked = gl.getProgramParameter(p, gl.LINK_STATUS);
+    const linked = linkRead(e);
     profWaited(e);
     if (!linked) {
       const log = (!gl.getShaderParameter(e.vs, gl.COMPILE_STATUS) && gl.getShaderInfoLog(e.vs))

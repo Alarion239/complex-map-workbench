@@ -310,7 +310,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function finishInv(e) {
     if (gl.isContextLost && gl.isContextLost()) return;      // not a failure: the restore recompiles
     const p = e.p;
-    const linked = gl.getProgramParameter(p, gl.LINK_STATUS);
+    const linked = linkRead(e);
     profWaited(e);
     if (!linked) {
       const log = (!gl.getShaderParameter(e.vs, gl.COMPILE_STATUS) && gl.getShaderInfoLog(e.vs))
