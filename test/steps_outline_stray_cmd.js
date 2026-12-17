@@ -287,13 +287,13 @@ for (const d of DEVICES) {
   const sweep = Object.entries(swept).filter(([u, r]) => +u !== KING_EVENT && glides(r))
     .map(([u, r]) => [+u, drawn(r) / kdpr]);
   const over = sweep.filter(([, w]) => w > GLIDE_KING_CSS);
-  const rest = Object.entries(swept).filter(([, r]) => !glides(r));
+  const onRest = Object.entries(swept).filter(([, r]) => !glides(r));
   info[`${d.name} example 15, the transient`] = {
     event: drawn(swept[KING_EVENT]) / kdpr,
     worst: Math.max(...sweep.map(([, w]) => w)),
     over: over.map(([u, w]) => [+u.toFixed(5), +w.toFixed(2)]),
     sweep: sweep.map(([u, w]) => [+u.toFixed(5), +w.toFixed(3)]),
-    restLines: rest.map(([u, r]) => [+(+u).toFixed(5), r.map((x) => x.segs), +(drawn(r) / kdpr).toFixed(2)]),
+    restLines: onRest.map(([u, r]) => [+(+u).toFixed(5), r.map((x) => x.segs), +(drawn(r) / kdpr).toFixed(2)]),
   };
   ok(`example 15, ${d.name}, its last glide held at u ${KING_GREEN}: the outline's pieces drawn stray at most `
     + `${GLIDE_KING_CSS} css px from the frame's map`, held[KING_GREEN].length > 0
