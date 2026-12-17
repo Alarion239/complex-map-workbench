@@ -110,7 +110,8 @@ for (const [w, h] of [[1440, 900], [1200, 800]]) {
   const TOP = `(() => { const m = document.querySelector('.modal-bg .modal'); return m ? Math.round(m.getBoundingClientRect().top * 10) / 10 : null; })()`;
   await loadPage(w, h, false, 'en', 1);
   ok(`${tag}: the export dialog opens`, await openExport(), null);
-  await sleep(600);
+  await settled({ only: true, max: 20000, until: `(() => { const d = __cmwFig.dialog(); return !!(d && d.fig && !d.building); })()` });   // (the dialog has built its figure: its height is its own)
+  await settled({});
   const t0 = await ev(TOP), seen = [];
   await say('LaTeX copied.');
   for (const d of [0, 75, 75, 400]) { await sleep(d); seen.push(await ev(TOP)); }
@@ -120,7 +121,8 @@ for (const [w, h] of [[1440, 900], [1200, 800]]) {
   await ev(`document.querySelector('#toastHost .toast .toast-x').click(), 1`);
   for (const d of [0, 75, 75, 400]) { await sleep(d); seen.push(await ev(TOP)); }
   await settled({ only: true, max: 5000, until: `!document.querySelector('#toastHost .toast')` });
-  await sleep(500);
+  await settled({ only: true, max: 5000, until: `getComputedStyle(document.querySelector('.modal-bg')).alignItems === 'center'` });   // (the dialog is let go to centre once its edge has eased back)
+  await settled({});
   seen.push(await ev(TOP));
   info[tag + ' top'] = { t0, seen };
   ok(`${tag}: the dialog's top stays within 1 px of ${t0} before, mid-way, settled and after the message leaves`, t0 !== null && seen.every((x) => x !== null && Math.abs(x - t0) <= 1), { t0, seen });

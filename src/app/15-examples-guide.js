@@ -909,6 +909,7 @@
   // the root never carries a style attribute): the message covers no control of the layer, wherever it stands (the foot on a phone, the plot's
   // foot on a desktop). It is set when a message comes (or a taller one replaces the one up) and unset when it goes, not on every placement
   const layerOpen = () => !!(document.querySelector('.modal-bg') || (document.documentElement.classList.contains('ph') && !document.documentElement.classList.contains('ph-land') && document.querySelector('.ph-sheet[data-k="more"].open')));
+  const YIELD_EASE_MS = 170;   // (the layer's 150 ms edge ease, and 20 ms over: after it the message's liveness is judged and a hidden focus scrolled into view)
   let yieldSheet = null, yieldPx = 0, yieldTop = null, yieldFree = 0;
   function toastYield() {
     const host = $('toastHost'), t = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
@@ -938,14 +939,14 @@
     if (!yieldSheet) { if (!px) return; yieldSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, yieldSheet]; }
     const top = yieldTop === null ? '' : ':root .modal-bg { align-items: start; padding-top: ' + yieldTop + 'px; } :root .modal, :root .modal.xf { max-height: calc(100svh - ' + yieldTop + 'px - max(var(--mbg-b, 12px), var(--layer-b, 0px))); }';
     yieldSheet.replaceSync((px ? ':root { --layer-b: ' + px + 'px; }' : '') + top);
-    if (!px && yieldTop !== null) yieldFree = setTimeout(() => { if (!yieldPx) { yieldTop = null; yieldSheet.replaceSync(''); } }, 170);
+    if (!px && yieldTop !== null) yieldFree = setTimeout(() => { if (!yieldPx) { yieldTop = null; yieldSheet.replaceSync(''); } }, YIELD_EASE_MS);
     // (once the edge has eased: the message's liveness is judged against the layer's new place; the layer's body keeps its scroll, and a
     // focused control that the new edge hides is scrolled into view, the focus staying where it is)
     setTimeout(() => {
       syncToastLive();
       const a = /** @type {HTMLElement | null} */ (document.activeElement), layer = document.querySelector('.modal-bg .modal, .ph-sheet[data-k="more"].open');
       if (yieldPx && a && layer && layer.contains(a) && a.getBoundingClientRect().bottom > window.innerHeight - yieldPx) a.scrollIntoView({ block: 'nearest' });
-    }, 170);
+    }, YIELD_EASE_MS);
   }
   function placeToasts() {
     placeToastsNow();
