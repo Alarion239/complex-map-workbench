@@ -501,6 +501,15 @@
   // program still links (a link fence where links do not run in the background, GLR.linkPending, or GLR.pendingLinks):
   // the pass draws with programs the hold's own states do not name, and its fallback, the carried meshes, would draw that
   // place from a key the links have not given yet (#3428's wrong picture, #3630); else 0
+  // a scrub's frame (no glide or play) whose own inverse pass answered pending (why.r) while a program links: plane a's
+  // exact picture at rest (svCarryExact), as its hold draws from the next frame on (svHoldPass), not the carried meshes,
+  // which would draw the place from a key the links have not given yet (#3428, #3630) -> whether it drew
+  function svPassStandIn(pane, a, T, frame, why) {
+    if (why.r !== 'inverse pass pending' || svMotion() || svColoured(a)) return false;
+    if (!((!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0)) return false;
+    const own = svInvPaths(a, null, 'flat', { r: null });
+    return !!own && svCarryExact(pane, a, T, frame, own);
+  }
   // (svHoldPass: whether svHolds' last answer counted it, so a held scrub draws the plane before, not its place)
   let svHoldPass = false;
   function svHoldPassWaits(g) {
