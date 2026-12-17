@@ -232,7 +232,8 @@ float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
 // a rim that a member past the cap covers is still drawn, as it was before. A candidate whose chain bends over its
 // footprint and keeps its band because a boundary crosses that footprint, ixBendX, adds its level to ixDMax no deeper
 // than the band's reach, ixReach: its boundary is within a px, while its level, linear in a footprint that bends, may
-// read tens of px, as at two near-coincident copies of a rim. Its fill, which a kept walk reads from ixDMax, stays)
+// read tens of px, as at two near-coincident copies of a rim. It is capped, not left out: a kept walk's use (uCoarse 3,
+// 4) reads the fill from ixDMax, so without its level that pixel's fill would be a hole)
 const float IX_DEEP = 0.5;
 float ixReach() { return max(uEdgeW, uEdgeCW) + IX_DEEP; }
 bool ixDeep(float dmax) { return dmax < 1e37 && dmax > ixReach(); }

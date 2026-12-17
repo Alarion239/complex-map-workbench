@@ -7,13 +7,15 @@
 // 1.5 on cbsinin and on cbexpin (∛z, then exp), the interior holds no ink either way. Two members overlapping a
 // little, on sqexpin (√z, then exp; the disc of cbexpin) at x 1.9, where neighbouring copies round the circle just
 // overlap: the arc of each that lies inside its neighbour takes no ink, and the corners where their rims cross do.
-// The stroke has no holes: on cbsinin at x 1.02 and 1.05, where two copies of the disc's rim lie a few px apart, a
-// pixel of the region's fill colour with the stroke's ink on both sides of it within HOLE_K device px per dpr (left and
-// right, or above and below) is a hole. A hole within SEAM_R css px of the cut's line (its dashed red) is the seam's,
-// counted apart; the rest are ratcheted (HOLE_RATCHET, target 0), and where the members lie apart, on cbexpin, there
-// are none. Guard: the band drawn from the kept walk's target (each pixel's nearest boundary and deepest level) is the
-// same picture as the band the walk draws itself (GLR.setBandWalkTarget(false)), at x 1.02 and where genuine deeper
-// members cover the rims, x 1.97: the fill a kept walk reads from the deepest level is the walk's own.
+// The stroke has no specks: a pixel of the region's fill colour with the stroke's ink on both sides of it within
+// SPECK_K device px per dpr (left and right, or above and below) is a speck. One within SEAM_R css px of the cut's line
+// (its dashed red) is the seam's, counted apart. On cbsinin at x 1.02 and 1.05 at dpr 1, where two copies of the disc's
+// rim lie a few px apart, the rest are ratcheted (LONE_RIM_SPECK_MAX, on the desk at both and on the phone at x 1.02;
+// target 0); at every other x and at other dprs there are none. The fill has no holes: no background pixel has the fill's colour within FILL_K device px
+// per dpr on all four sides. Guard: the band drawn from the kept walk's target (each pixel's nearest boundary and
+// deepest level) is the same picture as the band the walk draws itself (GLR.setBandWalkTarget(false)), at x 1.02 and
+// where genuine deeper members cover the rims, x 1.97: the fill a kept walk reads from the deepest level is the walk's
+// own. Each held frame on the desk; cbsinin at x 1.02 and 1.05 on the phone too.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -24,10 +26,15 @@ const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameS
 // (52 measured), its target TAIL_TARGET, the tails' own bound: about two band widths at each of a corner's two
 // crossings; where the members do not overlap, none)
 const INK_MAX = 8, TAIL_RATCHET = 56, REACH = 6;
-// (holes in the stroke at dpr 1 per dpr², rim ones: x 1.02 5 and x 1.05 4 measured, where the inner of two copies of the
-// rim lies just deeper than the band reaches inside the outer one and drops its band pixel by pixel; 0 on the base before
-// the union rule. HOLE_K device px per dpr each side; SEAM_R css px from the cut's line)
-const HOLE_RATCHET = { 1.02: 5, 1.05: 4 }, HOLE_K = 2, SEAM_R = 6, HOLE_TARGET = 0, GUARD_APART = 0;
+// (specks off the seam at dpr 1, per frame: on the desk x 1.02 5 and x 1.05 4 measured, on the phone x 1.02 3, where
+// the inner of two copies of the rim lies just deeper than the band reaches inside the outer one and drops its band
+// pixel by pixel, and on the desk at x 1.02 one stray leaf's level; 0 on the base before the union rule, and 35 on the
+// desk at x 1.02 before a bending candidate's level was capped. Target 0: #3776. SPECK_K, FILL_K device px per dpr;
+// SEAM_R css px from the cut's line)
+const LONE_RIM_SPECK_MAX = { desk: { 1.02: 5, 1.05: 4 }, phone: { 1.02: 3 } }, SPECK_TARGET = '0 (#3776)';
+const SPECK_K = 2, SEAM_R = 6, FILL_K = 3;
+const GUARD_APART = 0;
+const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
 const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
   return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
 const disc = (c, r) => ({ id: 's2', kind: 'disc', c, r, stage: 2 });
@@ -71,34 +78,61 @@ const inkOf = (im, dpr) => {
   }
   return { inside, ring, px: n };
 };
-// (holes: a pixel of the fill's colour, warm, neither ink nor background, with ink on both sides within K device px;
-// seam: a cut-line pixel, a saturated red, within SEAM_R css px of it)
-const holesOf = (im, dpr) => {
-  const { w, h, ch, data } = im, K = Math.round(HOLE_K * dpr), S = Math.round(SEAM_R * dpr);
-  const px = (x, y) => (y * w + x) * ch;
-  const isInk = (x, y) => {
-    if (x < 0 || y < 0 || x >= w || y >= h) return false;
-    const i = px(x, y), r = data[i], g = data[i + 1], b = data[i + 2];
-    return b >= 110 && b - r >= 60 && b - g >= 25;
-  };
-  const isRed = (x, y) => { const i = px(x, y); return data[i] > 170 && data[i + 1] < 110 && data[i + 2] < 110; };
-  const side = (x, y, dx, dy) => { for (let k = 1; k <= K; k++) if (isInk(x + k * dx, y + k * dy)) return true; return false; };
+// (a pane's pixel at x, y as [r, g, b], or null off the pane; isBg: background, near white and grey; isInk: the
+// stroke's saturated blue; isWarm: the region's fill colour; nearRed: a cut-line pixel, a saturated red (its dashes and
+// its label), within S device px)
+const rgb = (im, x, y) => {
+  if (x < 0 || y < 0 || x >= im.w || y >= im.h) return null;
+  const i = (y * im.w + x) * im.ch;
+  return [im.data[i], im.data[i + 1], im.data[i + 2]];
+};
+const isBg = (c) => !!c && Math.min(...c) >= 225 && Math.max(...c) - Math.min(...c) <= 18;
+const isInk = (c) => !!c && c[2] >= 110 && c[2] - c[0] >= 60 && c[2] - c[1] >= 25;
+const isWarm = (c) => !!c && c[0] - c[2] >= 60;
+const nearRed = (im, x, y, S) => {
+  for (let v = Math.max(0, y - S); v <= Math.min(im.h - 1, y + S); v++) {
+    for (let u = Math.max(0, x - S); u <= Math.min(im.w - 1, x + S); u++) {
+      const c = rgb(im, u, v);
+      if ((u - x) * (u - x) + (v - y) * (v - y) <= S * S && c[0] > 170 && c[1] < 110 && c[2] < 110) return true;
+    }
+  }
+  return false;
+};
+// (whether test holds at a pixel within K device px of x, y, along dx, dy)
+const side = (im, x, y, dx, dy, K, test) => {
+  for (let k = 1; k <= K; k++) if (test(rgb(im, x + k * dx, y + k * dy))) return true;
+  return false;
+};
+// (specks: a pixel of the fill's colour, neither ink nor background, with ink on both sides within SPECK_K device px
+// per dpr; a seam's when the cut's line is within SEAM_R css px of it)
+const specksOf = (im, dpr) => {
+  const K = Math.round(SPECK_K * dpr), S = Math.round(SEAM_R * dpr);
   let rim = 0, seam = 0;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = px(x, y), r = data[i], g = data[i + 1], b = data[i + 2];
-      if (r - b < 60 || isInk(x, y) || (Math.min(r, g, b) >= 225 && Math.max(r, g, b) - Math.min(r, g, b) <= 18)) continue;
-      if (!((side(x, y, -1, 0) && side(x, y, 1, 0)) || (side(x, y, 0, -1) && side(x, y, 0, 1)))) continue;
-      let near = false;
-      for (let v = Math.max(0, y - S); v <= Math.min(h - 1, y + S) && !near; v++) {
-        for (let u = Math.max(0, x - S); u <= Math.min(w - 1, x + S) && !near; u++) {
-          if ((u - x) * (u - x) + (v - y) * (v - y) <= S * S && isRed(u, v)) near = true;
-        }
-      }
-      if (near) seam++; else rim++;
+  for (let y = 0; y < im.h; y++) {
+    for (let x = 0; x < im.w; x++) {
+      const c = rgb(im, x, y);
+      if (!isWarm(c) || isInk(c) || isBg(c)) continue;
+      const lr = side(im, x, y, -1, 0, K, isInk) && side(im, x, y, 1, 0, K, isInk);
+      if (!lr && !(side(im, x, y, 0, -1, K, isInk) && side(im, x, y, 0, 1, K, isInk))) continue;
+      if (nearRed(im, x, y, S)) seam++;
+      else rim++;
     }
   }
   return { rim, seam };
+};
+// (fill holes: a background pixel with the fill's colour within FILL_K device px per dpr on each of its four sides,
+// off the cut's line and its label, SEAM_R css px)
+const fillHolesOf = (im, dpr) => {
+  const K = Math.round(FILL_K * dpr), S = Math.round(SEAM_R * dpr);
+  let n = 0;
+  for (let y = 0; y < im.h; y++) {
+    for (let x = 0; x < im.w; x++) {
+      if (!isBg(rgb(im, x, y))) continue;
+      const lr = side(im, x, y, -1, 0, K, isWarm) && side(im, x, y, 1, 0, K, isWarm);
+      if (lr && side(im, x, y, 0, -1, K, isWarm) && side(im, x, y, 0, 1, K, isWarm) && !nearRed(im, x, y, S)) n++;
+    }
+  }
+  return n;
 };
 // (the pixels of two pictures of the pane more than 8 apart in a channel)
 const apartOf = (a, b) => {
@@ -123,7 +157,7 @@ const held = async (name, xs, guard = []) => {
     const w0 = await ev('GLR.bandWalks');
     await at(x);
     const w1 = await ev('GLR.bandWalks'), box = await ev(PANE), im = await img(box);
-    out[x] = Object.assign(inkOf(im, dpr), { holes: holesOf(im, dpr), dpr });
+    out[x] = Object.assign(inkOf(im, dpr), { specks: specksOf(im, dpr), fillHoles: fillHolesOf(im, dpr), dpr });
     if (!guard.includes(x)) continue;
     // (the same frame drawn again with the walk's own band: a nudge of the thread and back)
     await ev('GLR.setBandWalkTarget(false); 1');
@@ -137,13 +171,16 @@ const held = async (name, xs, guard = []) => {
   }
   return out;
 };
-await view(1200, 800, false, false);
+await view(DEVICES[0].w, DEVICES[0].h, false, DEVICES[0].mobile);
 const sin = await held('cbsin', [1.02, 1.05, 1.5, 1.9, 1.97, 1.995], [1.02, 1.97]);
 const exp = await held('cbexp', [1.5, 1.9]);
 const sq = await held('sqexp', [1.9]);
+await view(DEVICES[1].w, DEVICES[1].h, false, DEVICES[1].mobile);
+const phone = await held('cbsin', [1.02, 1.05]);
 info.cbsin = sin;
 info.cbexp = exp;
 info.sqexp = sq;
+info.phone = phone;
 // (the tails' bound: two crossings a corner, each a tail of about two band widths (1.5 css px) along a rim of one
 // band's width, per corner of the ring of copies, measured in device px per dpr²)
 const TAIL_TARGET = 'two band widths a crossing';
@@ -157,10 +194,17 @@ for (const x of [1.9, 1.97, 1.995]) {
     r.inside <= INK_MAX * r.dpr * r.dpr, r);
   ok(`cbsinin held at x ${x}: the union's boundary is stroked`, r.ring > 0, r);
 }
-for (const x of [1.02, 1.05]) {
-  const r = sin[x], d2 = r.dpr * r.dpr;
-  ok(`ratchet: cbsinin held at x ${x}, two copies of the rim a few px apart: at most ${HOLE_RATCHET[x]} holes in the `
-    + `stroke per dpr² off the cut's seam (target: ${HOLE_TARGET}; the seam's counted apart)`, r.holes.rim <= HOLE_RATCHET[x] * d2, r);
+// (the frames: the desk's of every scene, then the phone's)
+const frames = [['desk', 'cbsinin', sin], ['desk', 'cbexpin', exp], ['desk', 'sqexpin', sq], ['phone', 'cbsinin', phone]];
+for (const [dev, name, rows] of frames) {
+  for (const [x, r] of Object.entries(rows)) {
+    const lone = name === 'cbsinin' && r.dpr === 1 ? LONE_RIM_SPECK_MAX[dev][x] || 0 : 0;
+    const tag = lone ? `ratchet: ${dev}, ${name} held at x ${x} at dpr 1, two copies of the rim a few px apart: at most ${lone}`
+      : `${dev}, ${name} held at x ${x}: no`;
+    ok(`${tag} specks in the stroke off the cut's seam (target: ${SPECK_TARGET}; the seam's counted apart)`,
+      r.specks.rim <= lone, r);
+    ok(`${dev}, ${name} held at x ${x}: no holes in the fill`, r.fillHoles === 0, r);
+  }
 }
 for (const x of [1.02, 1.97]) {
   const g = sin[x].guard;
@@ -168,7 +212,7 @@ for (const x of [1.02, 1.97]) {
     + 'apart), and the kept walk was used', !!g && g.apart <= GUARD_APART && g.used > 0, sin[x]);
 }
 for (const [x, r] of Object.entries(exp)) {
-  ok(`control: cbexpin held at x ${x}, members apart: no holes in the stroke`, r.holes.rim === 0 && r.holes.seam === 0, r);
+  ok(`control: cbexpin held at x ${x}, members apart: no specks in the stroke, nor on a seam`, r.specks.rim === 0 && r.specks.seam === 0, r);
 }
 for (const [name, rows] of [['cbsinin', { 1.05: sin[1.05], 1.5: sin[1.5] }], ['cbexpin', exp]]) {
   for (const [x, r] of Object.entries(rows)) {
