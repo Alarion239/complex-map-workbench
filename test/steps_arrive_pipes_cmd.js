@@ -170,6 +170,8 @@ const RECORDER = `(() => {
   // each rAF tick: the glide towards plane R.to (R.press(i) before the press): its first moving frame (anim), its first
   // frame on the plane (arrive), and when the thread rests there (rest: not moving, ready, the view fixed)
   R.g = null;
+  // (when the suite loaded its example, R.exAt: that page's first picture is the first after it)
+  R.exAt = 0;
   R.press = (i) => { R.g = { to: i, press: performance.now(), ready: __cmwSteps().ready.ready, gating: null, anim: null, arrive: null, rest: null }; };
   // (after the press: whether it waits behind the Play gate)
   R.pressed = () => { R.g.gating = __cmwSteps().gating; };
@@ -345,7 +347,7 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
     GLR.drawColorPlot = function (st) { if (st && st.map) W.st = Object.assign({}, st, { standIn: null }); return dp.apply(this, arguments); };
     const iv = setInterval(() => { if (!W.st) return; const s = GLR.warmProgState({ plot: W.st }), L = W.seq[W.seq.length - 1]; if (!L || L[1] !== s) W.seq.push([Math.round(performance.now()), s]); if (performance.now() > 180000) clearInterval(iv); }, 5);
     return 1; })()`);
-  await ev(`(__cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
+  await ev(`(__pk.exAt = performance.now(), __cmwExample(15), __cmwSteps({ scope: '${mk}', surf: 'plane', go: 0, now: true }), 1)`);
   // (one read of Play's gauge, svReady with svInvCount, svInvTier and first, with the warm-up's queue as it stands before ready:
   // GAUGE_READS reads back to back, each timed, from one __cmwSteps() result so that only its ready is read)
   await settled({ max: 60000, panes: false, until: `__cmwSteps().invJobs.length >= 3` });
@@ -382,8 +384,8 @@ for (const [mk, half] of [['in', false], ['all', false], ['in', true], ['all', t
       const sig = __pk.settled.filter((f) => (f[2] === 1 || f[2] === 2) && f[3] && f[0] < t), last = sig.length ? Math.max(...sig.map((f) => f[1])) : null;
       const capped = __pk.settled.filter((f) => (f[2] === 1 || f[2] === 2) && !f[3] && f[0] < t).length;
       const fresh = [...__pk.all].filter(([, v]) => v.raf && v.t >= t - ${READY_WIN_MS} && v.t < t).map(([k, v]) => [k, Math.round(v.t - t)]);
-      // (the mask's frames after the first picture's: the first is a first visit, #3692)
-      const mf = [...__pk.maskF].filter((f) => f < t).sort((x, y) => x - y), later = new Set(mf.slice(1));
+      // (the mask's frames of the Mountain King's page after its first picture's: the first is a first visit, #3692)
+      const mf = [...__pk.maskF].filter((f) => f >= __pk.exAt && f < t).sort((x, y) => x - y), later = new Set(mf.slice(1));
       const mask = [...__pk.all].filter(([, v]) => v.raf && later.has(v.f) && v.t < t).map(([k, v]) => [k, Math.round(v.t - t)]);
       const first = [...__pk.all].filter(([, v]) => v.raf && v.f === mf[0]).map(([k]) => k);
       const maskB = __pk.maskB.filter((m) => m.t < t).map((m) => Object.assign({}, m, { t: Math.round(m.t - t), ms: Math.round(m.ms || 0) }));
@@ -450,6 +452,8 @@ for (const none of [false, true]) {
   if (none) {
     // (not asked for: the job warms nothing of it and leaves the queue, and ready reads true without it)
     const r = info['plot none'] = await settled({ max: READY_MS * 2, panes: false, until: `__cmwSteps().ready.ready && !__cmwSteps().invJobs.some((j) => j.under)` });
+    // (where it does not come: what ready and the queue hold then)
+    if (!r.ok) info['plot none, at the wait\'s end'] = await ev(`(() => { const s = __cmwSteps(); return { ready: JSON.stringify(s.ready).slice(0, 1200), jobs: s.invJobs.map((j) => JSON.stringify(j).slice(0, 100) + ' t' + s.tierOf(j)), flush: s.flushJob ? JSON.stringify(s.flushJob).slice(0, 100) : null, moving: s.moving, warm: GLR.warmPending(), link: GLR.linkPending() }; })()`);
     ok(`the plots' job, its colour plot's program ${tag}: the job leaves the queue and ready reads true without it`, r.ok && (await ev('window.__plot.asked')) > 0, Object.assign({ asked: await ev('window.__plot.asked') }, r));
     // (then that program reads as linked and the queue is made again under the same key (__cmwSteps' prestartInv): a job that
     // skipped a program not asked for is not memo-done, so it is queued again and warms it, the colour alone, blended)

@@ -29,7 +29,9 @@
 //   from the press, its first moving frame comes at most IMMEDIATE_OVER_MS after the last warm fence of a job of tier 1 or 2
 //   that signalled (the gate's overhead over the warm-up's: the plain latency where no such job was pending; rvC 7801008681),
 //   with the press's ms to that frame and the plan's draw wait reported; and it draws no pipeline key the page had not drawn
-//   before it began (a page of its own, with test/lib/first_keys.js's recorder).
+//   before it began (a page of its own, with test/lib/first_keys.js's recorder). Loaded: back on plane 0 with the idle jobs
+//   held until that place's queue holds a job of tier 3 (control), then let go and plane 1 pressed in one task: the same
+//   overhead at most IMMEDIATE_LOADED_OVER_MS.
 // It asserts nothing about which side of a limit a map lands on: that depends on the machine. Run with CMW_AHEAD_PLAN_ALL=1 the
 // suite measures the whole gallery, at the page's device pixel ratio (CMW_DPR) and at each CPU slowing in
 // CMW_AHEAD_PLAN_RATES (a list such as '1,4', by default 1; Emulation.setCPUThrottlingRate slows the page's thread, not the GPU
@@ -49,6 +51,8 @@ const WAIT_SLACK_MS = 250;
 // how much later than the warm-up's last signalled fence of tier 1 or 2 an immediate press's first moving frame may come: the
 // largest of twelve runs on the combined head (llvmpipe, Vulkan 1.4.318) and 75 ms
 const IMMEDIATE_OVER_MS = 1e9;
+// the same with a job of tier 3 queued at the press (the loaded row): the largest of four runs on the combined head and 75 ms
+const IMMEDIATE_LOADED_OVER_MS = 1e9;
 // the most warm-up queues (svInvGen) a press on Strip to disc may wait through: the largest of two runs on llvmpipe (0) and 2
 const STORM_GENS = 2;
 // the gallery maps the gated rows read (by name): one of the dearest frames and two of the cheapest, which a machine
@@ -316,6 +320,24 @@ if (!ALL) {
     ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0 && F.pressMs != null, info.immediate);
     ok(`immediate: a press at the landing has its first moving frame at most ${IMMEDIATE_OVER_MS} ms after the warm-up's last signalled fence of tier 1 or 2 (from the press when none)`, F.overMs != null && F.overMs <= IMMEDIATE_OVER_MS, info.immediate);
     ok('immediate: its frames draw no pipeline key the page had not drawn before the glide began', fresh.length === 0, info.immediate);
+    // (loaded, rvC 7809554991: back on plane 0 (a jump, which no gate holds) with the gauge's idle jobs held (holdJobs) until
+    // that place's queue exists and holds a job of tier 3; then, in one task, the hold let go and plane 1 pressed: the gate's
+    // overhead over the warm-up's tier-1/2 fences, with tier-3 work queued at the press)
+    await ev('(__cmwSteps({ holdJobs: true }), 1)');
+    await ev(`(() => { window.__immL = { gen: __cmwSteps().invGens.gen }; __cmwSteps({ go: 0, now: true }); return 1; })()`);
+    await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
+    const queued = await settled({ only: true, max: WAIT_MS, until: `(() => { const s = __cmwSteps(); return s.invGens.gen > window.__immL.gen && s.invJobs.some((j) => s.tierOf(j) === 3); })()` });
+    await ev(`(() => { const F = window.__immF, s = __cmwSteps(), look = () => { if (__cmwSteps().anim) { F.move = performance.now(); return; } requestAnimationFrame(look); };
+      F.marks = []; F.move = 0; F.tiers = s.invJobs.map((j) => s.tierOf(j));
+      __cmwSteps({ holdJobs: false }); F.press = performance.now(); __cmwSteps({ clock: 1000 / 60, go: 1 }); requestAnimationFrame(look); return 1; })()`);
+    await settled({ only: true, max: WAIT_MS, until: '!!window.__immF.move || !__cmwSteps().moving' });
+    await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 1' });
+    const L = info.immediateLoaded = Object.assign({ queued }, await ev(`(() => { const F = window.__immF, sig = F.marks.filter(([t, tier, ok]) => ok && t >= F.press && tier != null && tier <= 2);
+      const last = sig.length ? Math.max(...sig.map(([t]) => t)) : F.press;
+      return { tiers: F.tiers, pressMs: F.move ? Math.round(F.move - F.press) : null, fenceMs: Math.round(last - F.press), overMs: F.move ? Math.round(F.move - last) : null,
+        fences: F.marks.filter(([t]) => t >= F.press).map(([t, tier, ok]) => [Math.round(t - F.press), tier, ok]).slice(0, 40) }; })()`));
+    ok('immediate, loaded: control: a job of tier 3 is queued at the press', queued.ok && L.tiers.includes(3), L);
+    ok(`immediate, loaded: the press's first moving frame comes at most ${IMMEDIATE_LOADED_OVER_MS} ms after the warm-up's last signalled fence of tier 1 or 2 (from the press when none)`, L.overMs != null && L.overMs <= IMMEDIATE_LOADED_OVER_MS, L);
   } catch (e) {
     ok('immediate: ran', false, String(e && e.message || e).slice(0, 400));
   } finally {
