@@ -825,10 +825,14 @@
     return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
   }
   // the kept View row (in the strip, or lent to the closed ⋯ pop-up) put to the camera's preset when that has changed since the row was
-  // last put to it: called by a frame that draws the Landscape, so the row follows a drag, a spin and a turn without a strip build
+  // last put to it: called by a frame that draws the Landscape, so the row follows a turn to a preset and a camera turned by hand without
+  // a strip build. A camera a hand turns (a drag, or the coast after it) is judged once it rests: Top's pitch is the orbit's limit, so a
+  // drag along it passes Top's yaw, which would light the chip for a moment
   function viewSegFollow() {
-    const k = keptCtl.get('viewSeg'), p = camPreset(cam);
-    if (k && k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
+    const k = keptCtl.get('viewSeg');
+    if (!k || (drag && drag.cam === cam) || Math.abs(cam.vyaw) > SPIN_END || Math.abs(cam.vpitch) > SPIN_END) return;
+    const p = camPreset(cam);
+    if (k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
   }
   // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
   function buildFootL() {
