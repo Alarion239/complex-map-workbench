@@ -5,7 +5,10 @@
 // - the camera then turned by a mouse drag on the plot (the pop-up closed): nothing is checked, 3/4, the first radio, is the row's one
 //   Tab stop, and the row draws no chip (its sliding thumb hidden: no --seg-w, ::before not displayed);
 // - Reset camera pressed (a turn to the 3/4 camera, no build): 3/4 is checked;
-// - the pop-up opened again shows that same row element, its state as read.
+// - the pop-up opened again shows that same row element, its state as read;
+// - Top picked again, then a drag at Top's pitch (88°, the orbit's limit) that leaves Top's yaw and comes back across its start pixel
+//   (where the camera is at Top again) and on past it, then lets go with a speed (a coast): the row's checked state changes once in all,
+//   from Top to none, once the camera is at rest; not while the drag or the coast turns it.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
@@ -56,4 +59,20 @@ ok('Reset camera pressed, the strip not built: 3/4 is checked, the row\'s one Ta
 await popOpen();
 const same = await ev(`document.getElementById('viewSeg') === window.__vs`);
 ok('the row in the page is the row read throughout (kept, not built again)', same === true, same);
+// a drag across Top's yaw at its pitch, then a coast: each change of the row's checked state logged with the camera's motion then
+await ev(`(window.__vs.querySelector('[data-v="top"]').click(), 1)`); await settled({ max: 8000 }); await settle();
+await popShut();
+await ev(`(() => { window.__log = []; const mo = new MutationObserver(() => { const c = __cmwState().cam; window.__log.push([[...window.__vs.querySelectorAll('[role="radio"]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.v).join(), Math.round(c.yaw * 1800 / Math.PI) / 10]); }); mo.observe(window.__vs, { subtree: true, attributes: true, attributeFilter: ['aria-checked'] }); window.__mo = mo; return 1; })()`);
+const x0 = pc[0], y0 = pc[1];
+const mouse = (type, x, extra = {}) => send('Input.dispatchMouseEvent', Object.assign({ type, x, y: y0, button: 'left' }, extra));
+await mouse('mouseMoved', x0, { button: 'none' });
+await mouse('mousePressed', x0, { clickCount: 1 });
+for (const x of [x0 + 10, x0 + 20, x0 + 30, x0 + 20, x0 + 10, x0, x0 - 10, x0 - 20, x0 - 30]) { await mouse('mouseMoved', x, { buttons: 1 }); await new Promise((r) => setTimeout(r, 30)); }
+await mouse('mouseReleased', x0 - 30, { clickCount: 1 });
+await settled({ max: 15000 }); await settle();
+const log = await ev(`(window.__mo.disconnect(), window.__log)`);
+const rCoast = await ev(ROW);
+info.coast = { log, row: rCoast };
+const changes = log.filter((e, i) => i === 0 || e[0] !== log[i - 1][0]);
+ok('a drag across Top\'s yaw at its pitch, then a coast: the row changes once, from Top to none, at rest', rTop.checked === 'top' && changes.length === 1 && changes[0][0] === '' && rCoast.checked === '' && rCoast.cam.join() !== '-90,88', { log, row: rCoast });
 return { pass: fails.length === 0, fails, info };
