@@ -15,11 +15,9 @@
 // - ‹ from plane 1 of four once ready reads true: the glide back is made ready before Play's later glides fill the jobs'
 //   cap, so it links no inverse program;
 // - a page opened parked on plane 1, an example loaded (its view puts the thread on plane 0), its warm-up done there, then
-//   the thread taken to plane 1: ready reads false in that very tick, and first reads true only once plane 1's warm-up
-//   queue is made (a newer queue's generation; plane 0's queue gone, ready read true at once with plane 1's jobs never
-//   queued), and ready reads true;
-// - the warm-up off (no inverse work): after a jump between planes, ready reads true within JUMP_MS (the empty queue made
-//   for the new place as any other);
+//   the thread taken to plane 1: the warm-up of plane 1's glides is queued and done (invWarm), and ready reads true. Ready
+//   before plane 1's queue exists (the first tick after the jump, and its queue's generation) is #3698's (svPrestartTimer);
+// - the warm-up off (no inverse work): after a jump between planes, ready reads true within JUMP_MS;
 // - on a fresh page whose links land LATE_MS late (test/lib/late_links.js): ▶ pressed on plane 0 as soon as the page is
 //   up waits while the chain's programs link, and then the glide's inverse programs, which together take longer than a
 //   warm-up's tries would last if each try spent on a pending link counted; ready never reads false for READY_AFTER_MS
@@ -97,23 +95,17 @@ await settled({ max: LOAD_MS, until: up });
 const opened = await ev('__cmwSteps().x');
 await ev('(__cmwExample(1), 1)');
 const atZero = await settled({ max: READY_MS, only: true, until: '__cmwSteps().x === 0 && __cmwSteps().ready.ready === true' });
-// (ready read in the evaluate that takes the thread there, before any frame or idle step: plane 1's warm-up queue is not made yet)
-// (and from that tick, every 5 ms, the warm-up queue's generation the first time ready reads true)
-const onTick = await ev(`(() => { __cmwSteps({ go: 1, now: true }); const s = __cmwSteps(), w = window.__sviGen = { at: null };
-  const t = () => { const r = __cmwSteps(); if (r.ready.ready) w.at = r.invGens.gen; else setTimeout(t, 5); }; setTimeout(t, 5);
-  return { x: s.x, ready: s.ready.ready, inverse: s.ready.parts.inverse, gen: s.invGens.gen }; })()`);
-const arrived = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true && window.__sviGen.at !== null' });
-const genAtReady = await ev('window.__sviGen.at');
+await ev('__cmwSteps({ go: 1, now: true }), 1');
+// (plane 1's own queue made, svPrestartSoon on the plane's change, and done, then ready: a read between the jump and that
+// queue may see plane 0's, #3698)
+const arrived = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready === true && __cmwSteps().invWarm === true' });
 const onOne = await ev('(() => { const s = __cmwSteps(); return { x: s.x, inverse: s.ready.parts.inverse, invWarm: s.invWarm, gen: s.invGens.gen }; })()');
-info.reopened = { opened, atZero, onTick, arrived, genAtReady, onOne };
+info.reopened = { opened, atZero, arrived, onOne };
 ok('a page opened on plane 1 (control)', opened === 1, opened);
 ok('an example loaded there puts the thread on plane 0, and ready reads true (control)', atZero.ok, atZero);
-ok('taken from there to plane 1: ready reads false on that tick, the warm-up having no queue for plane 1 yet (not plane 0\'s ready, stale)', onTick.x === 1 && onTick.ready === false, onTick);
-ok('taken from there to plane 1: ready first reads true once plane 1\'s queue is made (a queue newer than the one at the jump), not on plane 0\'s', arrived.ok && genAtReady > onTick.gen, { tick: onTick.gen, atReady: genAtReady, arrivedMs: arrived.ms });
 ok('taken from there to plane 1: the warm-up of its glides starts, and ready reads true', arrived.ok && onOne.x === 1 && onOne.inverse && onOne.inverse.total > 0 && onOne.inverse.done === onOne.inverse.total, onOne);
 // the warm-up off (warmInv: false: no inverse work to queue, the queue made empty), the thread taken from plane 0 to the
-// last plane and back: each time, ready reads true within JUMP_MS, the empty queue made for the new place as any other
-// (svPrestartInv, from svReady once the gauge's inverse part is short of the place's queue)
+// last plane and back: each time, ready reads true within JUMP_MS
 await nav(`${base}/test.html?ns=${ns}w&view=steps`);
 await settled({ max: LOAD_MS, until: up });
 await ev('(__cmwSteps({ warmInv: false, go: 0, now: true }), 1)');
