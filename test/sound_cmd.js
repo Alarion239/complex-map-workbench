@@ -212,7 +212,7 @@ ok('loop 2 (Hear F on): "Winding number 1", the loop sings W = 1 (no pings), no 
   R.listenMenu = { item: it, playing, after: (await snd()).play };
 }
 ok('curve menu: "Listen along …" plays; a pointer move does not end it (v16.5 UX73)', /^Listen along/.test(R.listenMenu.item) && R.listenMenu.playing && R.listenMenu.after, R.listenMenu);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(150);
+await key('Escape'); await sleep(150);
 await key('v'); await settle(200); await made(true);
 
 // 9. the keyboard probe on a keyboard-focused X plane: Alt + arrows (the plain arrows step the planes), Z, O, D, Enter (a loop), L, Esc

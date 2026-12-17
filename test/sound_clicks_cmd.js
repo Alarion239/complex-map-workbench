@@ -88,7 +88,7 @@ for (const [tag, worklet] of [['worklet', true], ['nodes', false]]) {
   await ev(`__cmwSetMain('phase')`); await sleep(1000);
   // the stop cases of §7.6, on a main thread slowed 6× (a low-end laptop)
   await send('Emulation.setCPUThrottlingRate', { rate: 6 });
-  await run(tag, 'escMove', 120, { dur: 3, z: '(u) => [-1.6 + 3.2 * u, 0.5 + 0.3 * Math.sin(9 * u)]', act: `() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`, actAt: 0.45 });
+  await run(tag, 'escMove', 120, { dur: 3, z: '(u) => [-1.6 + 3.2 * u, 0.5 + 0.3 * Math.sin(9 * u)]', act: `() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`, actAt: 0.45 });
   // Listen along a loop around no zero (no bells), then move: the pointer ends the playback after 4 px
   await run(tag, 'listenStop', 120, { dur: 3, z: '(u) => [-0.2 + 1.2 * u, 0.8]',
     pre: `async () => { __cmwSound({ listen: Array.from({ length: 120 }, (_, k) => [0.5 * Math.cos(2 * Math.PI * k / 120), 0.5 * Math.sin(2 * Math.PI * k / 120)]) }); await new Promise((r) => setTimeout(r, 900)); }` });

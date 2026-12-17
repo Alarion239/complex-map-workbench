@@ -61,5 +61,5 @@ const bl = await ev(`[...document.querySelectorAll('#popHost .examples .ex-blurb
 ok('the menu has descriptions', Array.isArray(bl) && bl.length >= 10, bl);
 ok('a long description takes two lines (16 px each)', bl.some((b) => b.h > 24 && b.h <= 33), bl);
 ok('no description is taller than two lines', bl.every((b) => b.h <= 33), bl);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settled({ until: `!document.querySelector('#popHost .examples')` });
+await key('Escape'); await settled({ until: `!document.querySelector('#popHost .examples')` });
 return { pass: fails.length === 0, fails };
