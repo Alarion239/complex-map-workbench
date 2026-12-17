@@ -23,13 +23,15 @@
   // last drew a frame in motion or of a hand-over fade (svHand): the pane comes to rest after it; refineHeld: the panes
   // a held redraw asks for, and refineTimer its timer
   const refineRestMs = [];
-  let refineMovedAt = -Infinity, refineTimer = 0, refineTestMs = null;
+  let refineMovedAt = -Infinity, refineTimer = 0, refineTestMs = null, refineTestGraceMs = null;
   const refineHeld = new Set();
   const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0, dropped: 0,
     meshes: 0 };
   // whether a refinement redraw waits (the test hook's cost in place of the timed one when set)
   const refineCost = () => (refineTestMs != null ? refineTestMs : refineRestMs.length ? Math.max(...refineRestMs) : null);
   const refineSlow = () => { const ms = refineCost(); return ms != null && ms >= REFINE_SLOW_MS; };
+  // the grace after rest (the test hook's in place of REFINE_GRACE_MS when set)
+  const refineGraceMs = () => (refineTestGraceMs != null ? refineTestGraceMs : REFINE_GRACE_MS);
   // a full draw of the left pane took ms (renderLeft's svDrawPlane, its blit included): at rest, the cost timed, and a
   // held redraw of the left pane drawn by it (with every refinement installed before it)
   function refineDrawn(ms) {
@@ -64,7 +66,7 @@
   // a redraw of pane (a role: 'L', 'R', 'SV') asked for by a refinement: at once where it is fast or the grace is over,
   // else held to the grace's end
   function refineAsk(pane) {
-    const now = performance.now(), due = refineMovedAt + REFINE_GRACE_MS;
+    const now = performance.now(), due = refineMovedAt + refineGraceMs();
     if (!refineSlow() || now >= due) {
       refineStats.now++; if (refineStats.firstAt == null) refineStats.firstAt = now;
       requestRender(pane === 'SV' ? 'L' : pane);
@@ -79,31 +81,32 @@
     clearTimeout(refineTimer);
     refineTimer = setTimeout(() => {
       refineTimer = 0;
-      if (refineSlow() && performance.now() < refineMovedAt + REFINE_GRACE_MS) { refineArm(); return; }
+      if (refineSlow() && performance.now() < refineMovedAt + refineGraceMs()) { refineArm(); return; }
       refineStats.drawn++; refineStats.drawnAt = performance.now();
       if (refineStats.firstAt == null) refineStats.firstAt = refineStats.drawnAt;
       const ps = [...refineHeld];
       refineHeld.clear();
       requestRender(...ps);
-    }, Math.max(0, refineMovedAt + REFINE_GRACE_MS - performance.now()));
+    }, Math.max(0, refineMovedAt + refineGraceMs() - performance.now()));
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_refine_gate_cmd.js) __cmwRefine(o): o.ms, a redraw's cost in place of the one timed (null: the timed
-  // one); o.inGrace, the pane taken as just at rest for a long while (its grace not over: every refinement held); o.reset,
-  // the counts zeroed -> { restMs, ms (the cost read), slow, movedAt, graceMs, slowMs, held (a redraw waiting), pending
-  // (its panes), stats: { now, held, drawn, drawnAt: when a held redraw was last asked for, firstAt: the first
-  // refinement redraw asked for, installs: the fix-up installs asked for as refinement, covered: held redraws a draw at
-  // rest made instead, dropped: those motion dropped, meshes: the SphereMeshes taken as refinement }, fix: { running,
-  // done } (the fix-up job, svFixDone) }
+  // one); o.graceMs, the grace in place of REFINE_GRACE_MS (null: it); o.inGrace, the pane taken as just at rest for a
+  // long while (its grace not over: every refinement held); o.reset, the counts zeroed -> { restMs, ms (the cost
+  // read), slow, movedAt, graceMs, slowMs, held (a redraw waiting), pending (its panes), stats: { now, held, drawn,
+  // drawnAt: when a held redraw was last asked for, firstAt: the first refinement redraw asked for, installs: the
+  // fix-up installs asked for as refinement, covered: held redraws a draw at rest made instead, dropped: those motion
+  // dropped, meshes: the SphereMeshes taken as refinement }, fix: { running, done } (the fix-up job, svFixDone) }
   window.__cmwRefine = (o = {}) => {
     if ('ms' in o) refineTestMs = o.ms;
+    if ('graceMs' in o) refineTestGraceMs = o.graceMs;
     if (o.inGrace) refineMovedAt = performance.now() + 1e8;
     if (o.reset) {
       Object.assign(refineStats, { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, covered: 0,
         dropped: 0, meshes: 0 });
     }
     return { restMs: refineRestMs.slice(), ms: refineCost(), slow: refineSlow(), movedAt: refineMovedAt,
-      graceMs: REFINE_GRACE_MS, slowMs: REFINE_SLOW_MS, held: !!refineTimer, pending: [...refineHeld],
+      graceMs: refineGraceMs(), slowMs: REFINE_SLOW_MS, held: !!refineTimer, pending: [...refineHeld],
       stats: Object.assign({}, refineStats),
       fix: { running: !!fixJob.running, done: svFixDone() } };
   };

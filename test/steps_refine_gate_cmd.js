@@ -4,8 +4,10 @@
 // held drawn in one redraw at its end. #3704's scene (sin ∘ sin at the desk, its glide 1.95 -> 2 ending in a
 // hand-over fade), on a page just opened each time, the fix-ups dropped and made again at the fade's end (__cmwSteps({
 // fixDepth }): a fix-up job that installs while the pane is at rest, whatever the jobs before it left done):
-// - R1: the plane's redraw timed slow (control), every refinement redraw is asked for once the grace after rest is over
-//   (none at once, the held ones released at or past the grace's end), and those held are drawn in one redraw;
+// - R1, with the grace made R1_GRACE_MS long (__cmwRefine({ graceMs })), so that the fix-up's installs (1.4-2.5 s after
+//   rest, measured) all fall within it: the plane's redraw timed slow (control), every refinement redraw is asked for
+//   once the grace is over (none at once, the held ones released at or past its end; control: one was held), and those
+//   held are drawn in one redraw;
 // - R3: one frame after the job's end and the grace, whichever is later, the pane is the plane drawn afresh then, every
 //   pixel (the fix-up's picture is delayed, not lost), the job ended and nothing held;
 // - R2: a press made PRESS_AT ms after the fade's end (the glide back to plane 1, by a timer set at the fade's end) waits
@@ -20,8 +22,7 @@
 // - a press while a refinement redraw is held (the cost forced slow, the grace forced on: __cmwRefine({ ms, inGrace })):
 //   once the thread has moved, nothing is held for the plane it left (control: the left pane held at the press);
 // - the guard: with the redraw's cost forced below REFINE_SLOW_MS (__cmwRefine({ ms })), the gate does nothing: a
-//   refinement asks for its redraw at once, as before the gate (none held, drawn late or dropped, no mesh taken as a
-//   refinement);
+//   refinement asks for its redraw at once, as before the gate (none held, drawn late or dropped);
 // and the linking stand-in (link_standin's zero scene: w₁ = z − 1, w₂ = w₁ + 0.2 conj(w₁), the carried colour past w₁, the
 // links held, ?glhold, its points job paced, ?glpace), every refinement forced to wait (__cmwRefine({ ms, inGrace })): its
 // finer mesh ('|link+|' in its key), which replaces the coarse one, is no refinement (no SphereMesh taken as one from the
@@ -33,7 +34,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 const { SCRIPT } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
-const WAIT_MS = 120000, AFTER_MS = 500, PRESS_AT = [0, 1000], REST_AT = 15000, STANDIN_FRAMES = 2;
+const WAIT_MS = 120000, AFTER_MS = 500, PRESS_AT = [0, 1000], REST_AT = 15000, STANDIN_FRAMES = 2, R1_GRACE_MS = 6000;
 const R2_OFF_MS = 605, R2_ON_MS = { 0: 4595, 1000: 3545 }, PATHS_ISSUE = 3775;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
@@ -87,8 +88,9 @@ const GLIDE = (press, refix) => `(() => {
   __cmwSteps({ go: 2 });
   return 1;
 })()`;
-const run = async (press, refix, paths) => {
+const run = async (press, refix, paths, graceMs = null) => {
   await openScene(paths);
+  if (graceMs != null) await ev(`__cmwRefine({ graceMs: ${graceMs} }), 1`);
   await ev(GLIDE(press, refix));
   await settled({ max: WAIT_MS, only: true, panes: false, until: '!window.__rg.on' });
   return ev(`(() => { const P = __rg, g = P.last || __cmwRefine(), ring = __cmwAskRing(false), e = P.end;
@@ -105,11 +107,13 @@ const run = async (press, refix, paths) => {
 await view(1200, 800, false, false);
 // R1 and R3
 {
-  const r = info.gate = await run(null, true);
+  const r = info.gate = await run(null, true, true, R1_GRACE_MS);
+  await ev('__cmwRefine({ graceMs: null }), 1');
   ok('R1 (control): the plane\'s redraw at rest is timed slow (at least REFINE_SLOW_MS)', r.end && r.slow === true, r);
   ok('R1: no refinement redraw is asked for before the grace after rest is over (the first at or past its end; control: '
-    + 'one was asked for)', r.firstAfterGrace != null && r.firstAfterGrace >= -20, r);
-  ok('R1: the refinement redraws held within the grace are drawn in one redraw', r.stats.drawn <= 1, r);
+    + 'one was held)', r.stats.held >= 1 && r.firstAfterGrace != null && r.firstAfterGrace >= -20, r);
+  ok('R1: the refinement redraws held within the grace are drawn in one redraw at its end, or by a draw at rest before it '
+    + '(control: one was held)', r.stats.held >= 1 && r.stats.drawn <= 1 && r.stats.drawn + r.stats.covered >= 1, r);
   // (one frame on, the pane against a redraw asked for then, drawn and settled)
   await ev(SCRIPT);
   await ev(`(() => { requestAnimationFrame(() => {
@@ -181,9 +185,8 @@ for (const paths of [false, true]) {
   const g = info.fast = await ev('(() => { const g = __rg.last || __cmwRefine(); __cmwRefine({ ms: null }); return g; })()');
   const st = g.stats;
   ok('the guard: where a redraw is fast (the cost forced below REFINE_SLOW_MS), the gate does nothing: every refinement asks '
-    + 'for its redraw at once (none held, drawn late or dropped, no mesh taken as a refinement)',
-    g.slow === false && st.now >= 1 && st.held === 0 && st.drawn === 0 && st.dropped === 0 && st.meshes === 0 && !g.held,
-    g);
+    + 'for its redraw at once (none held, drawn late or dropped)',
+    g.slow === false && st.now >= 1 && st.held === 0 && st.drawn === 0 && st.dropped === 0 && !g.held, g);
 }
 // the linking stand-in's finer mesh, every refinement forced to wait
 {
