@@ -51,7 +51,7 @@ const TEXT = {
 // (the toast's most at 360 px, as test/svplay_gate_cmd.js measures it: its padding and 1 px border either side, the words on two lines of 18 px, one row of 44 px buttons)
 const GATE_TOAST_PAD = 12, GATE_TOAST_BORDER = 2, GATE_TOAST_WORDS_MAX = 2 * 18, GATE_TOAST_BUTTON_ROW = 44, HANG_WAIT_MS = 14000, ROW_EDGE_PX = 1, ROW_SPREAD_PX = 4, STILL_MS = 100, STILL_TRIES = 40;
 const MSG = '#toastHost .toast';
-const esc = () => ev('(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)');
+const esc = () => key('Escape');
 
 // the example's steps view, the links held (programs not done) or not
 async function open(w, h, lang, hold, mobile = false) {
