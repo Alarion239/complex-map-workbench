@@ -608,13 +608,13 @@
   // frames in their states before the frames' own states of the planes next to it (plain) within tier 3. -> the tier of job:
   // 1, the regions' mask's program (mask); 2, what a press from the plane shown draws first: at rest, each place of the glide
   // out of it into the next plane ({b: P[j + 1], u}) and the frame at rest of a plane Play lands on (land); while a press
-  // waits behind the gate (SV.gate), its own: each place of its glides (SV.gate.G) and the frame at rest of the plane it lands
-  // on (svLandingOf), the scope shown's; 3, the rest
+  // waits behind the gate (SV.gate), or its check asks whether it must (svGatePress), its own: each place of its glides (G)
+  // and the frame at rest of the plane it lands on (svLandingOf), the scope shown's; 3, the rest
   function svInvTier(job) {
     if (job.mask) return 1;
     if (job.under) return 2;
     if (job.scope || job.layer || job.half || job.plain || job.plot) return 3;
-    const g = SV.gate;
+    const g = SV.gate || svGatePress;
     if (g && g.M) return (job.u != null ? !!g.G && g.G.includes(job.b) : job.b === svLandingOf(g.M, g.G)) ? 2 : 3;
     if (job.u != null) { const P = svPlanes(); return job.b === P[svPlaneShown(P) + 1] ? 2 : 3; }
     return job.land ? 2 : 3;

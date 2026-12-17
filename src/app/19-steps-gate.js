@@ -19,11 +19,19 @@
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
   // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
-  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all. The press is judged by its own
+  // first draws whether or not its gate is up yet (svGatePress, which svInvTier reads as it reads SV.gate): the press's check
+  // and its gate's ticks count the same jobs, so a press found waiting is not found ready by its own gate at once
+  let svGatePress = null;
   function svGateNeeded(M, G = null) {
     if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
-    const r = svReady(M, false, G);
-    return !r.ready && !r.failed;
+    svGatePress = M ? { M, G } : null;
+    try {
+      const r = svReady(M, false, G);
+      return !r.ready && !r.failed;
+    } finally {
+      svGatePress = null;
+    }
   }
   // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
   // nothing can draw, so a press jumps (a plane a step, as under reduced motion) instead of gliding
