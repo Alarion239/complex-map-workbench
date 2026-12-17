@@ -717,7 +717,26 @@
     fixJob.running = true; updateLeds();
     try { await runFixInner(token); } finally { if (token === fixJob.token) { fixJob.running = false; updateLeds(); } }
   }
+  // (where a plane's redraw is slow, refineSlow, the installs of shapes that drew from their unrefined meshes ask for at
+  // most two redraws, refineAsk: one REFINE_GRACE_MS after the first install while the job still runs, and one at the
+  // job's end or when its token moves on; an install that drops a hold draws at once)
   async function runFixInner(token) {
+    let ask = null, cap = 0, capped = false;
+    const flush = () => { if (ask) { const pane = ask; ask = null; refineAsk(pane); } };
+    try {
+      await runFixLoop(token, (pane, dropped) => {
+        if (dropped || !refineSlow()) { refineStats.direct++; requestRender(pane); return; }
+        refineStats.installs++;
+        ask = pane;
+        if (!cap && !capped) cap = setTimeout(() => { cap = 0; capped = true; flush(); }, REFINE_GRACE_MS);
+      });
+    } finally {
+      clearTimeout(cap);
+      flush();
+    }
+  }
+  // the fix-up job's loop: each install's pane given to asked(pane, whether the install dropped a hold)
+  async function runFixLoop(token, asked) {
     for (const tg of fixTargets()) {
       for (const s of tg.shapes || S.shapes) {
         if (s.visible === false || kindType(s) !== 'area' || shapeStage(s)) continue;   // (a later plane's shapes: forward, no fix-ups)
@@ -735,8 +754,9 @@
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
-        if (r.hold && holdCovered(r)) dropHold(r);
-        requestRender(tg.pane || tg.role);
+        const dropped = !!r.hold && holdCovered(r);
+        if (dropped) dropHold(r);
+        asked(tg.pane || tg.role, dropped);
       }
     }
   }
@@ -1121,6 +1141,9 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // (a mesh that replaces a complete one of the same content refines the picture, refineAsk; any other fills it)
+    const refines = [...sm.entries.values()]
+      .some((x) => x.slot === e.slot && x.ck === e.ck && x.ck0 === e.ck0 && !x.info.partial);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
@@ -1128,7 +1151,8 @@
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
     if (sm.cpuBytes > SM_CPU_BYTES) for (const x of [...sm.entries.values()].sort((a, b) => a.t - b.t)) { if (sm.cpuBytes <= SM_CPU_BYTES) break; if (x !== e) smDrop(x); }
-    requestRender(job.role === 'R' ? 'R' : 'L');
+    if (refines) refineAsk(job.role === 'R' ? 'R' : 'L');
+    else requestRender(job.role === 'R' ? 'R' : 'L');
   }
   // the export meshes, once the figure is drawn (or abandoned)
   function smDropExport(gen = null) { for (const e of [...sm.entries.values()]) if (e.exp && (gen == null || e.expGen === gen)) smDrop(e); }
