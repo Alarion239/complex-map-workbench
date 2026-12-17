@@ -29,9 +29,8 @@ const INK_MAX = 8, TAIL_RATCHET = 56, REACH = 6;
 // (specks off the seam at dpr 1, per frame, measured, by cause: rim, where the inner of two copies of the rim lies just
 // deeper than the band reaches inside the outer one and drops its band pixel by pixel (desk x 1.02 4, x 1.05 4; phone
 // x 1.02 3); stray, a linear leaf found at one pixel alone, whose level reads 18.8 px deep at the stroke's outer edge
-// on the row where the fill turns to the next member's colour (desk x 1.02, 1). 0 on the base before the union rule,
-// and 35 on the desk at x 1.02 before a bending candidate's level was capped. Target 0: #3776. SPECK_K, FILL_K device
-// px per dpr; SEAM_R css px from the cut's line)
+// on the row where the fill turns to the next member's colour (desk x 1.02, 1). Target 0: #3776. SPECK_K, FILL_K
+// device px per dpr; SEAM_R css px from the cut's line)
 const LONE_RIM_SPECK_MAX = { desk: { 1.02: { rim: 4, stray: 1 }, 1.05: { rim: 4 } }, phone: { 1.02: { rim: 3 } } };
 const SPECK_TARGET = '0 (#3776)';
 const SPECK_K = 2, SEAM_R = 6, FILL_K = 3;
