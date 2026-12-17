@@ -156,7 +156,7 @@
       hist = [snap()]; hi = 0;
     }
     updateUndo();
-    buildShapeList(); rebuildFoot(); updateFocusUI(); drawLegend();
+    buildShapeList(); updateFocusUI(); drawLegend();
     scheduleFix(); requestRender('L', 'R', 'OL', 'OR', 'P');
     save();
     return true;
@@ -182,7 +182,7 @@
     if ('allAtOnce' in lk && !!lk.allAtOnce !== homAll()) setHomAll(!!lk.allAtOnce);
     // the phase sectors (Tiles' 30° lines)
     if ('sectors' in lk) setOpt('sectors', [8, 12, 16, 24].includes(lk.sectors) ? lk.sectors : 12);
-    buildDisplay(); rebuildFoot(); updateFocusUI(); drawLegend();
+    buildDisplay(); updateFocusUI(); drawLegend();
     requestRender('L', 'R');
     save();
   }
