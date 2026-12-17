@@ -20,7 +20,9 @@
 // - loop: a looping Play that plays live for time says why with the words of its first crossing drawn, once, and not again in the
 //   loop's next pass (a page of its own);
 // - cancel: Esc while the frames are made drops them, and no glide starts;
-// - resume: Play paused on its frames and pressed again plays on at once with the same frames;
+// - resume: Play paused on its frames and pressed again once the view reads ready plays on at once with the same frames;
+//   pressed again at once (a page of its own, its draws keyed by test/lib/first_keys.js), it waits at most RESUME_MS for
+//   the warm-up's jobs the pause queued for its landing (svInvCount's first), and its landing draws no pipeline key first;
 // - (c) an edit drops them: the colour's sectors changed mid-glide, the next frame is drawn live;
 // - palette: the phase palette is in the frames' key (not in the chain's cost key, so no new probe): a change mid-glide drops them and the
 //   next frame is drawn live; a change while the gate waits for them leaves a glide whose frames are the live frames, byte for byte,
@@ -28,7 +30,10 @@
 //   frames made again in the new one);
 // - a hold while they are made is never kept: the zeta example, Inside regions, every pole track dropped once frames are
 //   made (a frame's pole search tiny, the idle job held): the hold is met, every frame kept is the inverse pass's and the
-//   live frame, and the glide starts on frames all exact, or plays live.
+//   live frame, and the glide starts on frames all exact, or plays live;
+// - landing: the frames end short of the glide's landing (its last frame is drawn live), so a glide 0 -> 1 pressed in the
+//   first frame at rest on plane 0 (its press makes the queue) begins its frames only once the landing's rest job is done,
+//   and with the jobs at the glide's own places still queued (its frames draw them): the colour plane z, a page of its own.
 // Every wait is on a state the page reaches (settled's only: the page is not asked to be quiet, which it is not while frames
 // are made or a glide runs).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
@@ -38,6 +43,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { holdIdle, releaseIdle } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev });
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
+const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
+// the longest an immediate resume waits behind the gate for the warm-up's first unit: the largest of four runs on llvmpipe
+// (Vulkan 1.4.318) and 75 ms
+const RESUME_MS = 181;
 const FRAME_MS = 14, WAIT_MS = 120000, LIVE_MAX = 2, STILL_MS = 250, STILL_TRIES = 40, PRIME_CLOCK_MS = 200;
 // the hold section's cap on the frames' wait (ahead.waitMs): past any count of the zeta chain's frames at any cost, so its plan
 // draws them ahead however slow a frame is (the section tests the hold, not the cap; WAIT_MS bounds each of its waits)
@@ -206,14 +215,17 @@ await rest(0);
   const a0 = (await S()).ahead;
   await ev('__cmwSteps({ play: false }), 1');
   const paused = await S();
+  // (pressed again once the view reads ready: the landing's jobs the pause queued are what the warm-up waits for, the
+  // immediate section below times that wait; the frames are what this row is about)
+  const readyAgain = await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().ready.ready' });
   await ev('__cmwSteps({ play: true }), 1');
   const again = await S();
   await settled({ only: true, max: 30000, until: `!!__cmwSteps().ahead && __cmwSteps().ahead.shown > ${a0 ? a0.shown : 0}` });
   const a1 = (await S()).ahead;
-  info.resume = { up: up.ok, a0, paused: { x: paused.x, ahead: paused.ahead && paused.ahead.state }, again: again.ahead && again.ahead.state, a1 };
+  info.resume = { up: up.ok, a0, paused: { x: paused.x, ahead: paused.ahead && paused.ahead.state }, again: again.ahead && again.ahead.state, readyAgain: readyAgain.ok, a1 };
   ok('resume: the play runs on frames drawn ahead', up.ok && !!a0 && a0.state === 'done' && a0.shown > 0, info.resume);
   ok('resume: paused, its frames stay', !!paused.ahead && paused.ahead.state === 'done', info.resume);
-  ok('resume: pressed again, it plays at once (no wait) on the same frames (none made again)', again.play === 'glide' && !!a1 && a1.state === 'done' && a1.n === a0.n && a1.recs.length === a0.recs.length && a1.shown > a0.shown, info.resume);
+  ok('resume: pressed again once the view reads ready, it plays at once on the same frames (none made again)', readyAgain.ok && again.play === 'glide' && !!a1 && a1.state === 'done' && a1.n === a0.n && a1.recs.length === a0.recs.length && a1.shown > a0.shown, info.resume);
   await ev('__cmwSteps({ clock: 1000 / 60 }), 1');
   await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
 }
@@ -390,6 +402,69 @@ await rest(0);
   ok('loop: the chain\'s cost is measured and the loop passes twice (control)', probed.ok && passes.ok, info.loop);
   ok('loop: the play\'s words come first, and the note is joined to the label of the first crossing drawn, after a full stop', texts.length > 1 && texts[0].startsWith('Playing from ') && texts[1].endsWith('. ' + TIME) && !texts[1].startsWith('Playing from '), texts);
   ok('loop: it says it once, in the pass after the first as well', texts.filter((x) => x.includes(TIME)).length === 1, texts);
+}
+// ---- an immediate resume: Play paused on its frames and pressed again at once waits at most RESUME_MS (the warm-up's jobs
+// the pause queued for its landing), and draws no pipeline key first from the press to a second after it lands. A page of
+// its own, its draws keyed from its load (test/lib/first_keys.js: the recorder added for this page alone) ----
+{
+  let keysId = null;
+  try {
+    keysId = (await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource })).identifier;
+    await openState('resume');
+    await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+    await rest(0);
+    await ev('__cmwSteps({ clock: 1000 / 60, go: 1 }), 1');
+    await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
+    const probed = await settled({ only: true, max: WAIT_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state === "done"; })()' });
+    await rest(0);
+    await ev('__cmwSteps({ clock: 1e-6 }), __cmwSteps({ play: true }), 1');
+    await settled({ only: true, max: WAIT_MS, until: '!!__cmwSteps().ahead && __cmwSteps().ahead.shown > 0' });
+    await ev('__cmwSteps({ play: false }), 1');
+    const t0 = await ev('(__cmwSteps({ clock: 1000 / 60, play: true }), performance.now())');
+    const back = await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().play === "glide"' });
+    await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && !__cmwSteps().play' });
+    const t1 = await ev('performance.now()');
+    await ev('new Promise((r) => setTimeout(() => r(1), 1000))');
+    const fresh = await ev(`window.__firstKeys.first.filter((f) => f.t >= ${Math.floor(t0)} && f.t <= ${Math.ceil(t1) + 1000} && !/warm/i.test(f.by || ''))`);
+    const keys = await ev('window.__firstKeys.first.length');
+    info.resumeNow = { probed: probed.ok, ms: back.ms, keys, fresh };
+    ok('resume, at once (control): the cost measured, the play resumed, and the page\'s keys recorded', probed.ok && back.ok && keys > 0, info.resumeNow);
+    ok(`resume, at once: it waits at most ${RESUME_MS} ms (the largest of four runs and 75 ms) for the warm-up's jobs of its landing`, back.ok && back.ms <= RESUME_MS, info.resumeNow);
+    ok('resume, at once: from the press to a second after it lands, its frames draw no pipeline key first', fresh.length === 0, info.resumeNow);
+  } catch (e) {
+    ok('resume, at once: ran', false, String(e && e.message || e).slice(0, 400));
+  } finally {
+    if (keysId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keysId });
+  }
+}
+
+// ---- landing: the frames drawn ahead end short of the glide's landing (its last frame is drawn live), so the gate's fill
+// begins only once the landing's rest job is done (svInvCount's first), and without waiting for the jobs at the glide's own
+// places, which its frames draw. A page of its own, its colour plane z (T = 0), so the glide 0 -> 1 lands on w1, past the
+// colour plane, which has a rest job (svRestWarmPlanes). Its cost measured by a first glide; then the glide back to plane 0, and the
+// glide 0 -> 1 pressed in the first animation frame at rest there (the warm-up there not run: the press makes its queue),
+// the queue watched from the press to the fill's first frame ----
+{
+  await openState('land');
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
+  await rest(0);
+  await ev('__cmwSteps({ clock: 1000 / 60, go: 1 }), 1');
+  await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
+  const probed = await settled({ only: true, max: WAIT_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state === "done"; })()' });
+  await ev(`(() => { const q = window.__aheadLandQ = { pressed: 0, seen: 0, at: null }; const t = () => { const s = __cmwSteps(), A = s.ahead;
+    if (!q.pressed) { if (!s.moving && s.x === 0) { q.pressed = performance.now(); __cmwSteps({ clock: 1000 / 60, go: 1 }); } requestAnimationFrame(t); return; }
+    const land = s.planes[1], n = s.invJobs.filter((j) => j.u == null && j.b === land && !j.plain && !j.plot).length;
+    q.seen = Math.max(q.seen, n);
+    if (A && A.state === 'fill') { q.at = { n: A.n, land: n, places: s.invJobs.filter((j) => j.u != null && j.b === land && !j.layer && !j.scope).length, layers: s.invJobs.filter((j) => j.layer).length, jobs: s.invJobs.length }; return; }
+    if (performance.now() - q.pressed < 60000) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
+  await ev('__cmwSteps({ clock: 1000 / 60, go: 0 }), 1');
+  await settled({ only: true, max: WAIT_MS, until: '!!window.__aheadLandQ.at || (!!window.__aheadLandQ.pressed && !__cmwSteps().moving && __cmwSteps().x === 1)' });
+  const q = await ev('({ ...window.__aheadLandQ })');
+  info.landing = Object.assign({ probed: probed.ok }, q);
+  ok('landing (control): the cost measured, pressed at rest, the landing\'s rest job queued after the press, and the frames drawn ahead', probed.ok && !!q.pressed && q.seen > 0 && !!q.at, info.landing);
+  ok('landing: the gate\'s fill begins only once the landing\'s rest job is done (the frames end short of it)', !!q.at && q.at.land === 0, info.landing);
+  ok('landing: and without waiting for the warm-up\'s jobs at the glide\'s own places (its frames draw those places: they go after the landing\'s)', !!q.at && q.at.places > 0, info.landing);
+  await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
 }
 await ev('__cmwSteps({ clock: 0, ahead: { ms: null, waitMs: null, cap: null } }), 1');
 return { pass: fails.length === 0, fails, info };

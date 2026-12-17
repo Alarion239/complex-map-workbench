@@ -257,9 +257,13 @@
     const g = SV.gate;
     if (!g) return;
     if (svPlanes().length < 2) { svGateEnd(); return; }
+    // (g.A: the motion, while all its frames are to be drawn ahead: the warm-up's jobs at its glides' places are then no part
+    // of what it waits for, svInvTier. A fill cut to play live, svAheadLive, draws none of them: g.A is null again)
+    const R = svAhead, cut = !!R && R.state === 'live' && !!g.M && R.key === svAheadKey(paneL, g.M);
+    g.A = g.M && !cut && svAheadPart(g.M) ? g.M : null;
     if (!svGateNeeded(g.M, g.G)) { svGateEnd(true); g.start(); return; }
     // (all else ready: the motion's frames are drawn ahead)
-    const fill = !!(g.M && svAheadPart(g.M) && svReady(null, false, g.G).ready);
+    const fill = !!(g.A && svReady(null, false, g.G).ready);
     if (fill) svAheadRun(g.M);
     const t = performance.now() - g.t0;
     // (a wait for the frames alone takes the gate's look only while they have more than SV_GATE_SHOW_MS left to draw: a fill

@@ -52,6 +52,9 @@
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvFlushJob = null, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
+  // (the place and chain the queue was made for: svInvKey but the series-reversion table's part, svInvPlaceKey, which a
+  // table's arrival and its taking in change, 03-glide-rev.js)
+  let svInvWarmPlace = null;
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
   const svInvStepGens = [];
@@ -68,7 +71,8 @@
     if (sig !== svChainSeen) { svChainAt = svChainSeen === null ? 0 : performance.now(); svChainSeen = sig; }
     return svChainAt;
   }
-  const svInvKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}|${glideRevWarmKey()}:${glideRevKey()}`;
+  const svInvPlaceKey = () => `${chainSig[nSteps()]}|${SV.surf}|${SV.scope}|${svT()}|${S.dc}|${Math.round(SV.g.x)}`;
+  const svInvKey = () => `${svInvPlaceKey()}|${glideRevWarmKey()}:${glideRevKey()}`;
   // the index in planes P of the plane the thread is at
   const svPlaneShown = (P) => Math.max(0, Math.min(P.length - 1, Math.round(SV.g.x)));
   // the index in planes P of the plane a place x draws from (svBetween): the plane below x, within SV_PLANE_TOL, or the
@@ -248,6 +252,7 @@
     // first, so its jobs wait for the rest's own work and the last input alone)
     svInvQueuedAt = svInvWarmKey === null ? 0 : performance.now();
     svInvWarmKey = svInvKey();
+    svInvWarmPlace = svInvPlaceKey();
     svInvQueuedParked = svParked();
     svInvGen++;
     // (the planes Play lands on are svReady's too, land: a press behind the gate waits for them; the plane before the one
@@ -449,14 +454,20 @@
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
   // first: 1 while a job of tier 1 or 2 (svInvTier: the regions' mask's program, and what a press draws first) is queued or
-  // its frame still runs on the GPU: one unit with nothing counted inside it, in ready (with M or without), never in rest, so
-  // every program and state the press's first frame draws is warm when ready reads true, but the one compile in flight
+  // its frame still runs on the GPU, or while the list counts programs and the queue is another place's (svInvWarmPlace, set
+  // by svPrestartInv): one unit with nothing counted inside it, in ready (with M or without), never in rest, so every program
+  // and state the press's first frame draws is warm when ready reads true, but the one compile in flight
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier) ? 1 : 0;
+    // (and while the queue is another place's, made before the thread or the chain moved on: its first jobs not queued yet
+    // for this place, so not counted. A place with no inverse work (the Landscape, the warm-up off) counts no such unit;
+    // elsewhere svReady makes this place's queue (svPrestartInv) once the part is short, which a press's gate reads,
+    // svGateNeeded. A series-reversion table's arrival or taking in is no new place: its requeue is svInvKey's, as before)
+    const stale = inv.total > 0 && svInvWarmPlace !== null && svInvWarmPlace !== svInvPlaceKey();
+    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier) || stale ? 1 : 0;
     if (half && !peek && inv.done === inv.total && !late && !mask) svHalfJob();
     return late || mask || half || first ? { done: inv.done, total: inv.total + late + (landing ? mask : 0) + half + first, mask, half, first } : inv;
   }
@@ -523,14 +534,15 @@
   // frames in their states before the frames' own states of the planes next to it (plain) within tier 3. -> the tier of job:
   // 1, the regions' mask's program (mask); 2, what a press from the plane shown draws first: at rest, each place of the glide
   // out of it into the next plane ({b: P[j + 1], u}) and the frame at rest of a plane Play lands on (land); while a press
-  // waits behind the gate (SV.gate), its own: each place of its glides (SV.gate.G) and the frame at rest of the plane it lands
-  // on (svLandingOf), the scope shown's; 3, the rest
+  // waits behind the gate (SV.gate), its own: each place of its glides (SV.gate.G), unless all its frames are to be drawn
+  // ahead (SV.gate.A: the fill draws those places itself; a fill cut to play live puts them back in tier 2), and the frame
+  // at rest of the plane it lands on (svLandingOf), which its last frame draws live, the scope shown's; 3, the rest
   function svInvTier(job) {
     if (job.mask) return 1;
     if (job.under) return 2;
     if (job.scope || job.layer || job.half || job.plain || job.plot) return 3;
     const g = SV.gate;
-    if (g && g.M) return (job.u != null ? !!g.G && g.G.includes(job.b) : job.b === svLandingOf(g.M, g.G)) ? 2 : 3;
+    if (g && g.M) return (job.u != null ? !g.A && !!g.G && g.G.includes(job.b) : job.b === svLandingOf(g.M, g.G)) ? 2 : 3;
     if (job.u != null) { const P = svPlanes(); return job.b === P[svPlaneShown(P) + 1] ? 2 : 3; }
     return job.land ? 2 : 3;
   }
