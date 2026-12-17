@@ -39,7 +39,8 @@ const after = async (how) => {
 
 // control: an in-page Escape that is not cancelable
 let focused = await open('not cancelable');
-await ev(`(document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1)`);
+// (cancelable: false on purpose: this row shows what an in-page Escape that is not cancelable does)
+await ev(`(document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: false })), 1)`);
 let r = await after('not cancelable');
 ok('control: an in-page Escape that is not cancelable, on the focused item, closes the menu and the message too', focused && r.menuClosed && !r.messageUp, r);
 

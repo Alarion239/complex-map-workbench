@@ -296,7 +296,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const L = GLChain.LIB;
     const keep = extra && extra.carry ? '#define CX_KEEP\n#define CX_KEEP_DYN\n' : '';
     let main = extra && extra.main ? extra.main : INV_MAIN(globe);
-    let pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + keep + (extra && extra.pre || '');
+    let pre = (globe ? INV_GLOBE_PRE : '') + (swiftShader ? '#define IX_CHAIN3_CALLS 1\n' : '') + keep + (extra && extra.pre || '') + (extra && extra.staged && !globe ? stCompiled(info) : '');
     if (coldNonce && !extra) {
       const tag = `uIxNonce${coldNonce++}_${Math.floor(Math.random() * 1e9)}`;
       pre += `uniform float ${tag};\n`;
@@ -474,6 +474,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
       stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      preOp: -1, preT: new Float32Array(8), leafCap: prep.leafCap || 0,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
     for (let j = 0; j < plan.ops.length; j++) {
@@ -506,6 +507,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       }
       if (prep.stopOp === j) d.stopOp = g;
       if (prep.secRoot === j) d.secOp = g;
+      // (two periodic families: the outer family's prefix stop, InvPatterns.prefixStopLB's data)
+      if (prep.stopPre && prep.stopPre.op === j) { const sp = prep.stopPre; d.preOp = g; d.preT.set([sp.al.re, sp.al.im, sp.be.re, sp.be.im, sp.ia, 0, sp.F, sp.g]); }
     }
     // (a power prefix's stop, Inverse.prepare's stopPow: the Mobius stop's slots, uIxPAccInP -1 its mark)
     // (no prep.stopPer: uIxStopPer.x -2, no AFF stop, as only a test's setPowStop(false) leaves a stop op without one)
@@ -745,6 +748,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // B (the tail closure covers the rest).
   const INV_B_MAX = 8;
   const invB = (alphaOwn) => (alphaOwn >= 0.999 ? 3 : alphaOwn >= 0.5 ? 5 : INV_B_MAX);
+  // the front count a draw at the shape's own alpha stops against (ixDK: uKsat = invK(alpha), every covering candidate
+  // counted), or Infinity where it is past B and the walk has no early stop: Inverse.prepare's o.K
+  const invStopK = (alphaOwn) => { const K = invK(alphaOwn); return K > invB(alphaOwn) ? Infinity : K; };
   // The cost guard's prediction (SPEC 10.12, 13.14): the GPU time of one inverse pass over px device pixels, in ms of the
   // suite's M4 at full clock (13.10's marginal cost), from the leaves the walk visits per pixel: the stop op walks K + 1
   // members with the early stop (B + 1 under the tail rule, K > B), every other op its whole budget (prep.N); 0.45 ms per
@@ -1019,6 +1025,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1i(P, 'uIxSecOp', d.secOp);
     // (st.secAll: the frame draws every copy of the root's sectors, which add up to the one walk; else each copy covers alone)
     u1i(P, 'uIxSecAlone', d.secOp >= 0 && !(secAllForce ?? st.secAll) ? 1 : 0);
+    u1i(P, 'uIxPreOp', d.preOp); u1i(P, 'uIxLeafCap', d.leafCap);
+    if (P.loc.uIxPreT) gl.uniform4fv(P.loc.uIxPreT, d.preT);
     // (the draw's member range of a sector's family, uIxKOp and uIxK: none here, the plane's colour pass of a copy drawn
     // alone sets it below once its pixels are known)
     u1i(P, 'uIxKOp', -1);
@@ -1046,6 +1054,24 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       u1f(P, 'uEdgeCW', cs ? 0.5 * cs.width : 0); u1f(P, 'uEdgeCA', cs ? cs.alpha : 0); u3(P, 'uEdgeCC', cs ? cs.color : [0, 0, 0]);
       const tn = e.tint || [0, 0, 0, 0];
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
+    }
+    // (a staged draw's exclusion, 02-glsl-inverse-staged.js: its family, curve and reach from the plan, the shape and the pass, or
+    // uStJ -1: every walk runs)
+    if (P.loc.uStJ) {
+      let sp = staged ? stSpec(st, rec, stIds(cur.info), d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
+      // TEST-HOOK (dropped from the published page by build.py)
+      if (sp && stTest.off) sp = null;
+      if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
+        const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
+        sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
+      }
+      stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
+      // TEST-HOOK
+      u1i(P, 'uStJ', sp ? sp.j : -1);
+      if (sp) {
+        u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', ...sp.pre);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, 0, 0, 0);
+      }
     }
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
     const win = st.prep.win;
@@ -1824,7 +1850,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // as invProgram's
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
-    inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha),
+    inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha), inverseStopK: invStopK,
     // SPEC 4.8: a w-box {x0, x1, y0, y1} of a shape's image -> drawInverse's scissor [x, y, w, h] in device px of the
     // current pane (bottom-left origin), padded by pad device px; null when it covers the pane (no scissor needed);
     // [0, 0, 0, 0] when it misses the pane (nothing to draw)
@@ -1917,6 +1943,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // or no chainSheetRange in the chain's GLSL)
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
+    // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
+    stSkipTest, stSkipTwin, stSpec, stSkipStats: () => Object.assign({}, stTally),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
