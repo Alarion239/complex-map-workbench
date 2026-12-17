@@ -507,7 +507,8 @@
   // whether the inverse program of state st (svInvStateArg's) is one a hold waits for: linking, or not begun
   const svHoldWaits = (st) => { const s = GLR.inverseState(st); return s === 'pending' || (s === 'none' && GLR.inverseWarmup([st]).done === 0); };
   // 1 when the last frame drawn at glide frame g's place had its inverse pass answer pending (svGlideRec's reason) and a
-  // program still links (a link fence where links do not run in the background, GLR.linkPending, or GLR.pendingLinks):
+  // link's fence is pending (GLR.linkPending, where links do not run in the background; every fence settles, so the hold
+  // ends):
   // the pass draws with programs the hold's own states do not name, and its fallback, the carried meshes, would draw that
   // place from a key the links have not given yet (#3428's wrong picture, #3630); else 0
   // a scrub's frame (no glide or play) whose own inverse pass answered pending (why.r) while a program links: plane a's
@@ -516,15 +517,17 @@
   function svPassStandIn(pane, a, T, frame, why) {
     if (why.r !== 'inverse pass pending' || svMotion() || svColoured(a)) return false;
     if (!((!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0)) return false;
-    const own = svInvPaths(a, null, 'flat', { r: null });
-    return !!own && svCarryExact(pane, a, T, frame, own);
+    const own = svInvPaths(a, null, 'flat', { r: null }), drew = !!own && svCarryExact(pane, a, T, frame, own);
+    // (the glide's record says so: the place is not drawn, plane a is, stand)
+    if (drew && svGlideRec) svGlideRec.stand = true;
+    return drew;
   }
   // (svHoldPass: whether svHolds' last answer counted it, so a held scrub draws the plane before, not its place)
   let svHoldPass = false;
   function svHoldPassWaits(g) {
     const r = svGlideRec;
     svHoldPass = !!r && r.b === g.b && r.u != null && Math.abs(r.u - g.u) <= 1e-9 && r.reason === 'inverse pass pending'
-      && ((!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0);
+      && !!GLR.linkPending && GLR.linkPending();
     return svHoldPass ? 1 : 0;
   }
   // how many of q's paths (a hold's staged paths, or none) a hold on glide g waits for; a: the plane the glide leaves
