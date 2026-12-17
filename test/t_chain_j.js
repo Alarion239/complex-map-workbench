@@ -8,13 +8,14 @@
 //     of root, log and powa;
 // (b) chainRangeJ applies the maps in (a, b] as chainRange does, the same calls in the same order, so its value, the
 //     shape's level, is chainRange's: its lines less the derivative's are chainRange's lines;
-// (c) a chain gets chainRangeJ (CHAIN_J) exactly when every live step is one of ChainJ.J_TYPES and none is a d/dz; one
-//     whose derivative cells would pass the uniform cap keeps its differences, and builds as it would without them;
-// (d) a chain with chainRangeJ keeps its key and its source (its program) when a step's parameters change: the key
-//     holds none of chainRangeJ, so its code must follow from what the key holds.
+// (c) a chain gets chainRangeJ (CHAIN_J, in its sourceJ alone) exactly when every live step is one of ChainJ.J_TYPES
+//     and none is a d/dz; one whose derivative cells would pass the uniform cap keeps its differences, and builds as it
+//     would without them; a chain's source (every program's but a later plane's shape's) is the same with it or not;
+// (d) a chain with chainRangeJ keeps its key, its source and its sourceJ when a step's parameters change, for every
+//     J type and every parameter: the key holds none of chainRangeJ, so its code must follow from what the key holds.
 // Run: node test/t_chain_j.js   (exit code 1 on any failure)
 const ctx = require('./lib/gl_vm').loadGL();   // (gl.js: src/gl/*.js joined, as build.py does)
-const { Funcs, GLChain, CX, Expr } = ctx;
+const { Funcs, GLChain, CX, Expr, ChainJ } = ctx;
 const { C } = CX;
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, typeof info === 'string' ? info : JSON.stringify(info)); } return ok; };
@@ -70,8 +71,8 @@ const VAL = [[/\{ (?:vec2 \w+_q = [^;]*; )?d = cmul\([^;]*\); (z = \w+_f\(z\);) 
   [/\{ vec2 (\w+)_w = \1_f\(z\); d = cmul\([^;]*\); z = \1_w; \}/, 'z = $1_f(z);']];
 for (const c of CHAINS) {
   const steps = c.map(([t, p]) => St(t, p)), info = GLChain.build(steps, steps.map(Funcs.build)), tag = c.map(([t]) => t).join(' then ');
-  const j = jOf(info.source), raw = rawOf(info.source);
-  if (!check(`(c) ${tag}: chainRangeJ, CHAIN_J`, !!j && info.source.includes('#define CHAIN_J 1'))) continue;
+  const j = jOf(info.sourceJ), raw = rawOf(info.sourceJ);
+  if (!check(`(c) ${tag}: chainRangeJ, CHAIN_J, in sourceJ alone`, !!j && info.sourceJ.includes('#define CHAIN_J 1') && !/CHAIN_J|chainRangeJ/.test(info.source))) continue;
   // its lines less the derivative's: each `if (guard) { d = ...; z = P_f(z); }` is chainRange's `if (guard) z = P_f(z);`
   const asRaw = j.split('\n').filter((l) => !/^\s*d = vec2\(1\.0, 0\.0\);$/.test(l)).map((l) => VAL.reduce((a, [re, to]) => a.replace(re, to), l)).join('\n');
   check(`(b) ${tag}: chainRangeJ's value is chainRange's (the same calls in the same order)`, asRaw === raw, { asRaw, raw });
@@ -79,24 +80,45 @@ for (const c of CHAINS) {
 }
 for (const c of [[['conj'], ['sin']], [['sin'], ['deriv']], [['dh']], [['rational'], ['log', { k: 1 }]], [['custom'], ['sin']], [['zeta']], [['ijouk']]]) {
   const steps = c.map(([t, p]) => St(t, p)), info = GLChain.build(steps, steps.map(Funcs.build));
-  check(`(c) ${c.map(([t]) => t).join(' then ')}: no chainRangeJ (a step not in J_TYPES, or a d/dz)`, !jOf(info.source) && !info.source.includes('CHAIN_J'));
+  check(`(c) ${c.map(([t]) => t).join(' then ')}: no chainRangeJ (a step not in J_TYPES, or a d/dz)`, info.sourceJ === info.source && !info.source.includes('CHAIN_J'));
 }
 {
-  // (a chain at the cap: its plain cells fit and its derivative's do not; it builds, with no chainRangeJ, as with none)
+  // (a chain at the cap: its plain cells fit and its derivative's do not; it builds, with no chainRangeJ, as with none.
+  // Its source is the source of the chain with chainRangeJ, to the byte: only sourceJ, a later plane's shape's, has it)
   const steps = [St('root', { n: 3, cut: 180, k: 0 }), St('sin')], built = steps.map(Funcs.build);
   const withJ = GLChain.build(steps, built, 1e9);
   const info = GLChain.build(steps, built, withJ.slots - 1 + GLChain.OTHER_UNIFORM_VECS);
-  check('(c) one slot short of its derivative\'s cells: builds without chainRangeJ, in fewer slots', !!info && !jOf(info.source) && info.slots < withJ.slots, info && [info.slots, withJ.slots]);
+  check('(c) one slot short of its derivative\'s cells: builds without chainRangeJ, in fewer slots', !!info && info.sourceJ === info.source && !jOf(info.source) && info.slots < withJ.slots, info && [info.slots, withJ.slots]);
+  check('(c) a chain\'s source is the same with chainRangeJ (in sourceJ) and without it', !!info && info.source === withJ.source && info.key === withJ.key);
 }
-// (d)
-for (const [t, ps] of [['root', [{ n: 2 }, { n: 3 }, { n: 7, k: 3, cut: 90 }]], ['powa', [{ alpha: '1.5' }, { alpha: '2' }, { alpha: '0.5+i', k: 1 }]],
-  ['pown', [{ n: 2 }, { n: 3 }, { n: 1 }]], ['log', [{}, { k: 1 }, { cut: 45 }]], ['mobius', [{}, { a: '2', b: '0', c: '0', d: '1' }]],
-  ['affine', [{}, { a: '1', b: '0' }, { a: '0', b: '1' }]], ['mul', [{}, { c: '1' }, { c: '0' }]], ['add', [{}, { c: '0' }]],
-  ['root', [{ n: 2 }, { n: 64, k: 63, cut: -170 }]], ['powa', [{ alpha: '0' }, { alpha: '-2', cut: 0 }, { alpha: '3i' }]],
-  ['pown', [{ n: -3 }, { n: 0 }, { n: 4096 }]]]) {
-  const infos = ps.map((p) => { const steps = [St(t, p), St('sin')]; const info = GLChain.build(steps, steps.map(Funcs.build)); return info && jOf(info.source) ? info : null; });
-  const same = infos.every((i) => i && i.key === infos[0].key && i.source === infos[0].source);
-  check(`(d) ${t} then sin over ${JSON.stringify(ps)}: chainRangeJ, one key and one source`, same, infos.map((i) => i && i.key));
+// (d) every J type: each parameter of its defaults set in turn to each of a few values (the default, special cases:
+// 0, 1, 2, a negative, an imaginary or complex number, the cuts 0, 90 and -45, every choice), the others at their
+// defaults, then before sin: one key, one source and one sourceJ, with chainRangeJ, across them all. A J type with
+// fewer than two cases of a parameter (one that builds none but its default), or with no case at all, fails
+const TRY = {
+  cx: () => ['0', '1', '2', '-1.5', '3i', '-0.5+2i'],
+  int: (p) => [p.def, 0, 1, 2, 3, 7, -3, 64, 4096].filter((v) => (p.min === undefined || v >= p.min) && (p.max === undefined || v <= p.max)),
+  angle: () => [180, 0, 90, -45],
+  choice: (p) => p.choices.map((c) => c[0]),
+};
+let dCases = 0;
+for (const t of ChainJ.J_TYPES) {
+  const def = Funcs.DEFS[t];
+  if (!check(`(d) ${t}: a step type`, !!def)) continue;
+  const cases = [{}];
+  for (const p of def.params || []) {
+    const vals = (TRY[p.type] || (() => []))(p).filter((v, i, a) => a.indexOf(v) === i);
+    const built = vals.filter((v) => { const b = Funcs.build(St(t, { [p.key]: v })); return b && !b.error; });
+    check(`(d) ${t}: its parameter ${p.key} (${p.type}) has at least two cases`, built.length >= 2, { vals, built });
+    for (const v of built) cases.push({ [p.key]: v });
+  }
+  const infos = cases.map((p) => { const steps = [St(t, p), St('sin')]; return GLChain.build(steps, steps.map(Funcs.build)); });
+  const has = infos.every((i) => i && jOf(i.sourceJ));
+  const same = has && infos.every((i) => i.key === infos[0].key && i.source === infos[0].source && i.sourceJ === infos[0].sourceJ);
+  dCases += cases.length;
+  check(`(d) ${t} then sin over ${cases.length} cases: chainRangeJ, one key, one source and one sourceJ`, same,
+    infos.map((i, n) => (i && (i.key !== infos[0].key || i.source !== infos[0].source || i.sourceJ !== infos[0].sourceJ) ? cases[n] : null)).filter(Boolean));
 }
-console.log(`t_chain_j: ${n - bad} passed, ${bad} failed (${compared} points compared)`);
+check('(d) every J type has its cases', dCases >= ChainJ.J_TYPES.size, dCases);
+console.log(`t_chain_j: ${n - bad} passed, ${bad} failed (${compared} points compared, ${dCases} parameter cases)`);
 process.exit(bad ? 1 : 0);

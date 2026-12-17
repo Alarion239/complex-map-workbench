@@ -510,9 +510,11 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 // plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
 // SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
 // difference is taken (two more copies of the chain would add their link time)
-// ixChainJ: in a chain with its derivative (CHAIN_J, GLChain's chainRangeJ), g0 = G(z) and its derivative d in one
-// evaluation, the same steps in the same order as chainRange, and gx = d dX, gy = d dY in place of ixChain3's
-// differences: true; false in a chain without, or with uIxChainJ 0 (a test's A / B, GLR.setChainJ(false))
+// ixChainJ, in the staged program alone: in a chain with its derivative (CHAIN_J, GLChain's sourceJ, chainRangeJ),
+// g0 = G(z) and its derivative d in one evaluation, the same steps in the same order as chainRange, and gx = d dX,
+// gy = d dY in place of ixChain3's differences: true; false in a chain without, or with uIxChainJ 0 (a test's A / B,
+// GLR.setChainJ(false))
+#ifdef IX_STAGED
 #ifdef CHAIN_J
 uniform int uIxChainJ;
 bool ixChainJ(vec2 z, vec2 dX, vec2 dY, int a, int b, out vec2 g0, out vec2 gx, out vec2 gy) {
@@ -529,6 +531,7 @@ bool ixChainJ(vec2 z, vec2 dX, vec2 dY, int a, int b, out vec2 g0, out vec2 gx, 
   gy = dY;
   return false;
 }
+#endif
 #endif
 void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS

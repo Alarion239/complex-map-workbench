@@ -1915,12 +1915,12 @@ vec2 cx_binom(vec2 a, vec2 b) {
     // cells before it) and from the cap, which is fixed for a context; a step's code is the same for every value of its
     // parameters, t_chain_j (d))
     const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
-    const jA = makeAlloc(), jpl = jOf(jA) && A.slots + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
+    const slotsOwn = A.slots, jA = makeAlloc(), jpl = jOf(jA) && slotsOwn + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
     if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
-    let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
+    let src = `uniform vec4 uChain[${slotsOwn}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
       src += `vec2 ${P}_f(vec2 z) {\n  ${plan.f}\n}\n`;
@@ -2005,7 +2005,6 @@ vec2 cx_binom(vec2 a, vec2 b) {
       src += 'vec2 chainRange(vec2 z, int a, int b) {\n  if (a <= 0) return chainStage(b, z);\n'
         + `  if (${dks.map((d) => `(a < ${d} && b >= ${d})`).join(' || ')}) return vec2(cx_nan());\n  return cxs0_raw(z, a, b);\n}\n`;
     }
-    if (jpl) src += ChainJ.source(maps, jpl);
     // chainSheet(zc, z, b, combo): G_b(z) on surface `combo` of the cell centred at zc (see Funcs.sheetEval)
     // chainSheetRange(zc, z, a, b, combo): the steps in (a, b] from points of the w_a-plane, digits for their pieces only
     if (!dks.length && !spl.size) {
@@ -2130,6 +2129,10 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     // (Γ, ψ, ζ, ζ′: their library only in a chain that calls them, also from the sheet code)
     src = specialLib(src + sh) + src;
+    // (sourceJ: source with chainRangeJ, for the one program that calls it, a later plane's shape's (02's
+    // ixChainJ): its cells come after the chain's own, so uChain is longer there, and every other program's source is
+    // as without it)
+    const sourceJ = jpl && src.replace(`uniform vec4 uChain[${slotsOwn}];`, `uniform vec4 uChain[${slots}];`) + ChainJ.source(maps, jpl);
     let cache = null;
     function values() {
       if (cache) return cache;
@@ -2152,6 +2155,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
       source: src,
+      sourceJ: sourceJ || src,
       // chainSheetHom and its helpers (the deformation's sheets, notes/v16-user5/SHEETS-DESIGN.md; standards-ok: a spec path in notes/): GLSL to put after
       // source in the programs that call it
       sheetHom: sh,

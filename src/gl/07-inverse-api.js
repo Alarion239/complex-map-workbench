@@ -221,7 +221,7 @@
   // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info, extra) {
     const lazy = lazyOf(extra) ? '#define IX_LAZY 1\n' : '';
-    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + (extra.staged ? info.sourceJ : info.source) + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
