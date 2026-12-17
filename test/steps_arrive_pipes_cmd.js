@@ -89,7 +89,11 @@ const CROSS_KEYS = [
   'fs85751#a801fcca 8.8.35863DS 1111 noblend m4 inst depth514w   ', 'fs82449#16518947 8.8.35863DS 1111 noblend m4 inst depth515w   poff',
   'fs77711#83adfac9 8.8.35863DS 0000 noblend m4 inst depth515w   poff', 'fs85751#a801fcca 8.8.35863DS 1111 noblend m4 inst depth514w   poff',
   'fs867#308545fe default 1111 1/771/1/771/32774/32774 m4 flat    '];
-const CROSS_MS = 8500, PLAY_MS = 60000;
+// (the longest interval between two animation frames of Everywhere's Play pressed at ready, from the press until it has
+// ended, ms: the base's largest under the row's own conditions (this suite, the Mountain King, Everywhere, the window
+// 1200 x 800 (view), Play pressed at ready while the warm-up still runs) and 75 ms, rounded down to a multiple of
+// 5: 5 runs of 87f78f70a, 1892-2274 ms, on llvmpipe (Vulkan 1.4.318). A ratchet on #3724's crossing: it only falls)
+const CROSS_MS = 2345, PLAY_MS = 60000;
 // (the windows around ready of the rows on long tasks, first draws and the copies at the flip, ms)
 const READY_WIN_MS = 3500, AFTER_MS = 400, FLIP_MS = 300;
 // (the bound on the longest task with its link waits per scope, a ratchet of #3753's that only falls, to 300 ms: on lavapipe
