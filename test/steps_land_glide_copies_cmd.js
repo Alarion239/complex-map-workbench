@@ -282,7 +282,7 @@ const setOpacity = async (a) => {
     await settled({ max: 15000, until: `!!document.querySelector('#popHost #opacityRange')` });
   }
   await ev(`(() => { const r = document.querySelector('#popHost #opacityRange'); r.value = '${a}'; r.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
-  await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+  await key('Escape');
   await settled({ max: 60000 });
 };
 // ---- the page's own heights (log |F|) and window: no speckle where the copy lies in the principal surface's place ----

@@ -11,6 +11,7 @@ const ok = (name, cond, got) => { checks++; if (!cond) fails.push({ name, got })
 // (waits for the panes to be drawn: on a slow renderer a pick lands a frame or two after its click)
 const settle = async (ms = 300) => { await settled({ floor: ms }); };
 const errs = [];
+// (no row reads typeset output, so there is no MathJax wait: MathJax is named here only to leave its console errors out of the check)
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon|MathJax|cdnjs/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
