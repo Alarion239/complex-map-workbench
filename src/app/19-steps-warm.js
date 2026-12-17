@@ -476,8 +476,17 @@
   // its frame still runs on the GPU: one unit with nothing counted inside it, in ready (with M or without), never in rest, so
   // every program and state the press's first frame draws is warm when ready reads true, but the one compile in flight
   // whether a job of tier 1 or 2 is left: queued (jobs) or its frame still running on the GPU (flush), each job's tier by
-  // tier (svInvTier); svInvCount's first (test/t_sv_first.js)
-  const svInvFirstLeft = (jobs, flush, tier) => [flush, ...jobs].some((j) => !!j && tier(j) <= 2);
+  // tier (svInvTier), but a queued job that warms nothing new (done(j): svInvWarmDone); svInvCount's first
+  // (test/t_sv_first.js)
+  const svInvFirstLeft = (jobs, flush, tier, done = () => false) => [flush, ...jobs.filter((j) => !done(j))].some((j) => !!j && tier(j) <= 2);
+  // The warm jobs done, by what fixes the states their draws make (svInvDoneKey: the chain, the surface, the scope, the
+  // colour plane, the style, half resolution, and the job's plane, place and kind): a job queued again under the same key
+  // warms nothing new, so first does not count it (rvC 7793964074). The window is no part of it: a zoom moves the meshes,
+  // which first does not guarantee. Kept to SV_INV_DONE_MAX keys
+  const SV_INV_DONE_MAX = 512;
+  const svInvDone = new Set();
+  const svInvDoneKey = (j) => [chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc, svHalfCan(), j.b, j.u, j.mask ? 'mask' : j.under ? 'under' : j.plot ? 'plot' : j.layer ? 'layer' : j.half ? 'half' : j.seed ? 'seed' : '', j.scope || '', !!j.plain].join('|');
+  const svInvWarmDone = (j) => svInvDone.has(svInvDoneKey(j));
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -486,7 +495,7 @@
     const listed = list.includes(SV_INV_MASK), landing = !!M && !listed && svMaskLanding(M, G);
     const mask = (listed || landing) && GLR.inverseWarmup([SV_INV_MASK]).pending > 0 ? 1 : 0;
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
-    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier) ? 1 : 0;
+    const first = svInvFirstLeft(svInvJobs, svInvFlushJob, svInvTier, svInvWarmDone) ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     return late || seed || mask || half || first ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + first, mask, half, first } : inv;
@@ -701,7 +710,12 @@
       let at = -1, rank = Infinity;
       svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking()) && !svInvMaskWaits(j)) { rank = k; at = i; } });
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
+      const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => {
+        const i = svInvJobs.indexOf(job);
+        if (i >= 0) svInvJobs.splice(i, 1);
+        if (svInvDone.size >= SV_INV_DONE_MAX) svInvDone.clear();
+        svInvDone.add(svInvDoneKey(job));
+      };
       // (the next step once the GPU has run what this one submitted: p, a warm fence's promise (GLR.warmFence's,
       // GLR.warmVariant's: polled, never waited on, settled at warmFenceCap with a warning where a driver hangs); meanwhile the job's frame is in flight, svInvFlushJob, which ready's first counts, and the
       // frames nothing asked for wait for it, svWarmFencing)
