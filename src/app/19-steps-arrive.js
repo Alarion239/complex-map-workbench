@@ -155,10 +155,13 @@
   const svHandAlphas = [];
   // whether a hand-over fade is under way (idle work, svAheadProbe's, waits for its end): its last frame began within
   // SV_HAND_STALL_MS, or within twice the time between its last two frames when that is longer, so a fade on a renderer
-  // slow to draw a frame is under way between its frames. A fade that draws no more frames holds nothing after that: a
-  // draw that throws mid-fade leaves svHand set, and the idle work waits for it no longer
-  const SV_HAND_STALL_MS = 500;
-  const svHandFading = () => !!svHand && performance.now() - svHand.lt <= Math.max(SV_HAND_STALL_MS, 2 * svHand.dt);
+  // slow to draw a frame is under way between its frames, up to SV_HAND_HOLD_MAX_MS. A fade that draws no more frames
+  // holds nothing after that: a draw that throws mid-fade leaves svHand set, and the idle work waits for it no longer.
+  // (The first frame's time is from the glide frame before it, which a long gap makes long, a thread held still or a
+  // hidden tab: the ceiling keeps a throw then from holding the idle work for twice that gap)
+  const SV_HAND_STALL_MS = 500, SV_HAND_HOLD_MAX_MS = 2000;
+  const svHandFading = () => !!svHand
+    && performance.now() - svHand.lt <= Math.max(SV_HAND_STALL_MS, Math.min(2 * svHand.dt, SV_HAND_HOLD_MAX_MS));
   // (on a plane, within SV_REST_U, the plane: a landing that settles over more than a frame keeps the fade)
   const svHandKey = (pane) => { const x = SV.g.x, n = Math.round(x); return svAheadKey(pane, null) + '|' + (Math.abs(x - n) <= SV_REST_U ? 'p' + n : x); };
   // the plane the motion under way goes to: a glide's, a play's, else the one nearest the thread's target (a scrub, which
