@@ -32,7 +32,7 @@
 //   made (a frame's pole search tiny, the idle job held): the hold is met, every frame kept is the inverse pass's and the
 //   live frame, and the glide starts on frames all exact, or plays live;
 // - landing: the frames end short of the glide's landing (its last frame is drawn live), so a glide 0 -> 1 pressed in the
-//   first frame at rest on plane 0 (its press makes the queue) begins its frames only once the landing's rest job is done,
+//   first frame at rest on plane 0 whose queue holds the landing's rest job begins its frames only once that job is done,
 //   and with the jobs at the glide's own places still queued (its frames draw them): the colour plane z, a page of its own.
 // Every wait is on a state the page reaches (settled's only: the page is not asked to be quiet, which it is not while frames
 // are made or a glide runs).
@@ -442,8 +442,10 @@ await rest(0);
 // begins only once the landing's rest job is done (svInvCount's first), and without waiting for the jobs at the glide's own
 // places, which its frames draw. A page of its own, its colour plane z (T = 0), so the glide 0 -> 1 lands on w1, past the
 // colour plane, which has a rest job (svRestWarmPlanes). Its cost measured by a first glide; then the glide back to plane 0, and the
-// glide 0 -> 1 pressed in the first animation frame at rest there (the warm-up there not run: the press makes its queue),
-// the queue watched from the press to the fill's first frame ----
+// glide 0 -> 1 pressed in the first animation frame at rest there whose queue holds the landing's rest job and the jobs
+// at the glide's places (the place's queue made, its jobs not run; a press before that queue exists is #3698's, ready
+// while the prestart is pending), the
+// queue watched from the press to the fill's first frame ----
 {
   await openState('land');
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: 'all', surf: 'plane', T: 0, ahead: { ms: 0, waitMs: ${WAIT_MS} } }), 1`);
@@ -452,8 +454,9 @@ await rest(0);
   await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
   const probed = await settled({ only: true, max: WAIT_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state === "done"; })()' });
   await ev(`(() => { const q = window.__aheadLandQ = { pressed: 0, seen: 0, at: null }; const t = () => { const s = __cmwSteps(), A = s.ahead;
-    if (!q.pressed) { if (!s.moving && s.x === 0) { q.pressed = performance.now(); __cmwSteps({ clock: 1000 / 60, go: 1 }); } requestAnimationFrame(t); return; }
     const land = s.planes[1], n = s.invJobs.filter((j) => j.u == null && j.b === land && !j.plain && !j.plot).length;
+    const places = s.invJobs.filter((j) => j.u != null && j.b === land && !j.layer && !j.scope).length;
+    if (!q.pressed) { if (!s.moving && s.x === 0 && n > 0 && places > 0) { q.pressed = performance.now(); q.seen = n; q.placesAtPress = places; __cmwSteps({ clock: 1000 / 60, go: 1 }); } requestAnimationFrame(t); return; }
     q.seen = Math.max(q.seen, n);
     if (A && A.state === 'fill') { q.at = { n: A.n, land: n, places: s.invJobs.filter((j) => j.u != null && j.b === land && !j.layer && !j.scope).length, layers: s.invJobs.filter((j) => j.layer).length, jobs: s.invJobs.length }; return; }
     if (performance.now() - q.pressed < 60000) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
@@ -461,7 +464,7 @@ await rest(0);
   await settled({ only: true, max: WAIT_MS, until: '!!window.__aheadLandQ.at || (!!window.__aheadLandQ.pressed && !__cmwSteps().moving && __cmwSteps().x === 1)' });
   const q = await ev('({ ...window.__aheadLandQ })');
   info.landing = Object.assign({ probed: probed.ok }, q);
-  ok('landing (control): the cost measured, pressed at rest, the landing\'s rest job queued after the press, and the frames drawn ahead', probed.ok && !!q.pressed && q.seen > 0 && !!q.at, info.landing);
+  ok('landing (control): the cost measured, pressed at rest with the landing\'s rest job queued, and the frames drawn ahead', probed.ok && !!q.pressed && q.seen > 0 && !!q.at, info.landing);
   ok('landing: the gate\'s fill begins only once the landing\'s rest job is done (the frames end short of it)', !!q.at && q.at.land === 0, info.landing);
   ok('landing: and without waiting for the warm-up\'s jobs at the glide\'s own places (its frames draw those places: they go after the landing\'s)', !!q.at && q.at.places > 0, info.landing);
   await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });

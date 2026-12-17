@@ -22,6 +22,8 @@
 // - sweep: with motion, the segment turns round the whole ring (an animation runs on its ::before, and the angles it starts
 //   at, over the records, cover at least SWEEP_MIN_DEG of the ring); with reduced motion, none runs;
 // - after: the wait ends: ▶ is not busy and has no share in its description;
+// - in each pass the place's warm-up queue runs before the warm draw is held; early (a page of its own): ▶ pressed with the
+//   warm draw held before that queue has run: the queue waits on it, its programs stay counted, and the ring shows a share;
 // - retry (its pass): after Retry the ring keeps the fill it had and stays unknown, described "Preparing the glide…"
 //   (the wait Retry starts again carries what the ring showed: svGateRetry).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -63,6 +65,9 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   if (!up.ok) throw new Error(`${tag}: the page hooks are not up: ` + JSON.stringify(up));
   await ev(`__cmwSteps({ scope: 'all', surf: 'plane' }), __cmwSteps({ go: 0, now: true }), 1`);
   await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
+  // (the place's warm-up queue, made by the scope's prestart, run before the warm draw is held: a queue that waits on a held
+  // warm draw leaves its programs counted and not done, and the ring a share, the early row below)
+  await settled({ only: true, max: WAIT_MS, until: '__cmwSteps().invWarm === true && __cmwSteps().ready.ready === true' });
   await ev(WATCH);
   await ev('__cmwSteps({ holdWarm: true }), __cmwSteps({ play: true }), 1');
   let end = null, at = -1;
@@ -129,5 +134,31 @@ for (const tag of ['motion', 'reduced motion', 'retry']) {
   await ev('__cmwSteps({ play: false }), 1');
 }
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+
+// ---- early: ▶ pressed with the warm draw held before the place's warm-up queue has run (a fresh page, the scope set and
+// pressed at once): the queue waits on the held warm draw (the rest of svReady), its inverse programs stay counted and not
+// done, so the ring shows a share, busy, not unknown ----
+{
+  const ns = `waitunknowne${Date.now()}`;
+  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(STATE))}); 1`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
+  await settled({ only: true, max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+  await ev(`__cmwSteps({ scope: 'all', surf: 'plane' }), __cmwSteps({ go: 0, now: true }), 1`);
+  await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
+  await ev(WATCH);
+  await ev('__cmwSteps({ holdWarm: true }), __cmwSteps({ play: true }), 1');
+  // (a record of the ring with every other counted part done, the warm draw held and inverse programs counted and not done)
+  const waits = '__ring.filter((r) => { const p = r.parts, i = p.inverse; return p.warm && p.warm.done < p.warm.total && i && i.done < i.total - (i.first || 0) - (i.mask || 0) && Object.entries(p).every(([k, v]) => v.whole || k === "inverse" || k === "ahead" || v.done === v.total); })';
+  let early = [];
+  try {
+    await settled({ only: true, max: WAIT_MS, until: `${waits}.length >= ${UNKNOWN_SETS}` });
+    early = await ev(`${waits}.map((r) => ({ s: r.s, d: r.d }))`);
+  } finally { await ev('__cmwSteps({ holdWarm: false }), 1'); }
+  info.early = early.slice(0, 5);
+  ok('early (control): with the warm draw held before the place\'s queue has run, the ring is set while that queue\'s programs wait', early.length > 0, info.early);
+  ok('early: then the ring shows a share, busy, with a % in its description (not unknown)', early.length > 0 && early.every((r) => r.s !== 'unknown' && /%/.test(r.d || '')), info.early);
+  await ev('__cmwSteps({ play: false }), 1');
+}
 
 return { pass: fails.length === 0, passed: pass, fails, info };
