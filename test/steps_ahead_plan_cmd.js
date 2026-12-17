@@ -32,8 +32,8 @@
 //   before it began (a page of its own, with test/lib/first_keys.js's recorder). Loaded: the scope switched (keys new to
 //   first's memo) and back on plane 0 with the idle jobs
 //   held until that place's queue holds a job of tier 3 (control), then let go and plane 1 pressed in one task: the same
-//   overhead at most IMMEDIATE_LOADED_OVER_MS. Both bounds gate on llvmpipe alone (IMMEDIATE_GATED); elsewhere the rows ask
-//   only that the frame came.
+//   overhead at most IMMEDIATE_LOADED_OVER_MS. Both bounds gate on llvmpipe (IMMEDIATE_GATED) and on a renderer whose name is
+//   not read; elsewhere the rows ask only that the frame came.
 // It asserts nothing about which side of a limit a map lands on: that depends on the machine. Run with CMW_AHEAD_PLAN_ALL=1 the
 // suite measures the whole gallery, at the page's device pixel ratio (CMW_DPR) and at each CPU slowing in
 // CMW_AHEAD_PLAN_RATES (a list such as '1,4', by default 1; Emulation.setCPUThrottlingRate slows the page's thread, not the GPU
@@ -52,12 +52,13 @@ const VIEW_W = 1200, VIEW_H = 800, WAIT_MS = 120000, PROBE_WAIT_MS = 30000, NEAR
 const WAIT_SLACK_MS = 250;
 // how much later than the warm-up's last signalled fence of tier 1 or 2 an immediate press's first moving frame may come: the
 // largest of 12 pooled runs (53 ms) and 75 ms, rounded down to a multiple of 5 (llvmpipe, Vulkan 1.4.318). Gated on llvmpipe
-// alone (IMMEDIATE_GATED); another renderer's figure is reported
+// alone (IMMEDIATE_GATED, or a name not read); another renderer's figure is reported
 const IMMEDIATE_OVER_MS = 125;
 // the same with a job of tier 3 queued at the press (the loaded row): the largest of 12 runs (107 ms) and 75 ms, rounded down to
 // a multiple of 5 (llvmpipe, Vulkan 1.4.318)
 const IMMEDIATE_LOADED_OVER_MS = 180;
-// the renderers whose figures the immediate rows' bounds hold for (the renderer's name, WEBGL_debug_renderer_info's)
+// the renderers whose figures the immediate rows' bounds hold for (the renderer's name, WEBGL_debug_renderer_info's; a name
+// not read is judged too)
 const IMMEDIATE_GATED = /llvmpipe/i;
 // the most warm-up queues (svInvGen) a press on Strip to disc may wait through: the largest of two runs on llvmpipe (0) and 2
 const STORM_GENS = 2;
@@ -322,9 +323,10 @@ if (!ALL) {
       const last = sig.length ? Math.max(...sig.map(([t]) => t)) : F.press;
       return { pressMs: F.move ? Math.round(F.move - F.press) : null, fenceMs: Math.round(last - F.press), overMs: F.move ? Math.round(F.move - last) : null,
         fences: F.marks.filter(([t]) => t >= F.press).map(([t, tier, ok]) => [Math.round(t - F.press), tier, ok]).slice(0, 40) }; })()`);
-    const renderer = await ev(`(() => { const gl = document.createElement('canvas').getContext('webgl2'), x = gl && gl.getExtension('WEBGL_debug_renderer_info');
-      return gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''; })()`);
-    const gated = IMMEDIATE_GATED.test(renderer);
+    // (the renderer's name from the page's own context, GLR.gl; a name that cannot be read is judged, as on llvmpipe)
+    const renderer = await ev(`(() => { const gl = GLR.gl, x = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      return gl ? String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '') : ''; })()`);
+    const gated = !renderer || IMMEDIATE_GATED.test(renderer);
     info.immediate = Object.assign({ renderer, gated, plan, waitMs: await ev('(__cmwSteps().aheadPlan || {}).waitMs'), t0: q.t0, t1: q.t1, keys, fresh }, F);
     ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0 && F.pressMs != null, info.immediate);
     ok(`immediate: a press at the landing has its first moving frame at most ${IMMEDIATE_OVER_MS} ms after the warm-up's last signalled fence of tier 1 or 2 (from the press when none)`, F.overMs != null && (!gated || F.overMs <= IMMEDIATE_OVER_MS), info.immediate);
