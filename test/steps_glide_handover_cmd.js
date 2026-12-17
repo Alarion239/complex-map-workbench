@@ -184,15 +184,22 @@ for (const sc of SCENES) {
 //   fade's end;
 // - a draw that throws mid-fade (GLR.begin made to throw once, then a landing, GLR.onReady, so that the next fade frame
 //   draws the plane) leaves the fade's state set, and the colour plots' warm-up (GLR.warmColorPlot called) still runs
-//   within SV_HAND_HOLD_MS (+ HOLD_SLACK_MS) of the fade's start, the fade still set then (the glide's start's own warm-up
-//   made first, so that the end's is to make): the idle work's wait for a fade (svHandFading) is capped;
+//   within SV_HAND_STALL_MS (+ STALL_SLACK_MS) of the throw, the fade still set then (the glide's start's own warm-up made
+//   first, so that the end's is to make): the idle work waits for a fade (svHandFading) only while it draws frames;
+// - a fade that is slow but draws frames holds that warm-up until its end, each on a page just opened: a fade of many
+//   frames (the clock set to SLOW_CLOCK ms a frame at the fade's first frame: about 400 frames, well past 2 s) and one of
+//   slow frames (each animation frame from the glide's start on put off SLOW_GAP_MS, the page idle meanwhile, as behind
+//   a slow renderer, the glide's clock SLOW_GLIDE_CLOCK ms a frame: its frames more than SV_HAND_STALL_MS apart); the
+//   warm-up runs once the pane is no longer fading, within HOLD_AFTER_MS of the fade's end as read (control: the fade
+//   lasted past 2 s, or its frames came more than SV_HAND_STALL_MS apart);
 // - the window resized mid-fade (CDP's device metrics, RESIZE_W css px narrower: the pane's size changes) ends the fade:
 //   the first frame drawn on the resized pane is the plane drawn at its new size, not the kept picture: the same as a
 //   frame drawn afresh then, every pixel.
 // The cached picture is draw()'s exactly: the fade's last frame puts it back alone, and a frame drawn afresh after the
 // fade is the same picture, every pixel (the rows above, each scene).
-// (SV_HAND_HOLD_MS: the page's, src/app/19-steps-arrive.js, which no hook reads: a change there is made here too)
-const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000, SV_HAND_HOLD_MS = 2000, HOLD_SLACK_MS = 1500, HOLD_WAIT_MS = 8000;
+// (SV_HAND_STALL_MS: the page's, src/app/19-steps-arrive.js, which no hook reads: a change there is made here too)
+const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000, SV_HAND_STALL_MS = 500, STALL_SLACK_MS = 800, HOLD_WAIT_MS = 8000;
+const SLOW_CLOCK = 1, SLOW_GAP_MS = 650, SLOW_GLIDE_CLOCK = 150, HOLD_AFTER_MS = 6000;
 const FADE_REC = (land) => `(() => {
   const F = window.__hf = { fr: [], on: true, n: 0, w: 0, open: false, landed: -1 }, b = GLR.begin, wp = GLR.warmColorPlot;
   GLR.begin = function () { F.n++; F.open = true; return b.apply(this, arguments); };
@@ -286,10 +293,76 @@ const FADE_REC = (land) => `(() => {
   } finally {
     await ev(`${unstub}; __cmwSteps({ clock: 0, holdJobs: false, preGrids: true }); 1`);
   }
-  ok('a draw that throws mid-fade holds the idle warm-ups at most SV_HAND_HOLD_MS: the colour plots\' warm-up runs within '
-    + `${SV_HAND_HOLD_MS} + ${HOLD_SLACK_MS} ms of the fade's start, the fade still set`,
-    hold.thrown > 0 && hold.warm != null && hold.warm <= SV_HAND_HOLD_MS + HOLD_SLACK_MS && hold.fading === true, hold);
+  ok('a draw that throws mid-fade holds the idle warm-ups at most SV_HAND_STALL_MS: the colour plots\' warm-up runs within '
+    + `${SV_HAND_STALL_MS} + ${STALL_SLACK_MS} ms of the throw, the fade still set`,
+    hold.thrown > 0 && hold.warm != null && hold.warm - hold.thrown <= SV_HAND_STALL_MS + STALL_SLACK_MS && hold.fading === true,
+    hold);
   await settled({ max: 120000, until: READY });
+  // (a slow fade on a page just opened, the scene glided there and back first: the colour plots' warm-up at the glide's start
+  // made first, as above; then a glide on a fixed clock of glideClock ms a frame, the clock set to fadeClock ms a frame (the
+  // fade's) at the fade's first frame, and from the glide's start to the fade's end each animation frame asked for put off
+  // gap ms (requestAnimationFrame behind a timer: the page idle in between); the warm-up's first call timed, and whether
+  // the pane was fading then; each fade frame's start read)
+  const unraf = '(() => { const r = window.__rafKeep; if (r) { window.requestAnimationFrame = r; window.__rafKeep = null; } '
+    + 'return 1; })()';
+  const slowFade = async (glideClock, fadeClock, gap) => {
+    await K.openChain({ ns: 'svhs' + Date.now(), steps: sc.steps, shapes: [], srcView: sc.srcView, w: sc.w, h: sc.h,
+      mobile: sc.mobile, max: 60000 });
+    await ev(`__cmwSet('alpha', 0.85); __cmwForceForward(['__svGlide']);
+      __cmwSteps({ scope: 'all', go: ${sc.from}, now: true }); 1`);
+    await settled({ max: 120000, until: READY });
+    await ev(`__cmwSteps({ go: ${sc.to} }); 1`); await settled({ max: 120000, until: READY });
+    await ev(`(() => { const k = window.__htKeep = { begin: GLR.begin, warm: GLR.warmColorPlot }; window.__hw0 = 0;
+      GLR.warmColorPlot = function () {
+        window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
+      __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
+    try {
+      await settled({ max: 120000, until: `${READY} && window.__hw0 > 0` });
+      await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${glideClock}, go: ${sc.to} }); (() => {
+        const k = window.__htKeep;
+        if (${gap} > 0) {
+          const raf = window.__rafKeep = window.requestAnimationFrame;
+          window.requestAnimationFrame = (cb) => setTimeout(() => raf.call(window, cb), ${gap});
+        }
+        const T = window.__hs = { on: true, t: performance.now(), t0: null, end: null, warm: null, fading: null, starts: [] };
+        GLR.warmColorPlot = function () {
+          if (T.t0 != null && T.warm == null) { T.warm = performance.now() - T.t0; T.fading = !!__cmwPaneStatus('L').fading; }
+          return k.warm.apply(this, arguments); };
+        let seen = 0;
+        const read = () => {
+          try {
+            const h = __cmwSteps().hand, fading = !!__cmwPaneStatus('L').fading, now = performance.now();
+            if (h.length > seen) {
+              if (T.t0 == null) { T.t0 = now; if (${fadeClock} !== ${glideClock}) __cmwSteps({ clock: ${fadeClock} }); }
+              T.starts.push(Math.round(now - T.t0)); seen = h.length;
+            }
+            if (seen > 0 && !fading && T.end == null) { T.end = now - T.t0; ${unraf}; }
+            if ((T.end != null && (T.warm != null || now - T.t0 - T.end > ${HOLD_AFTER_MS}))
+              || now - (T.t0 == null ? T.t : T.t0) > 60000) T.on = false;
+          } finally {
+            if (T.on) requestAnimationFrame(read); else { GLR.warmColorPlot = k.warm; ${unraf}; }
+          }
+        };
+        requestAnimationFrame(read);
+        return 1; })()`);
+      await settled({ max: 120000, only: true, panes: false, until: '!window.__hs.on' });
+      const r = await ev(`(() => { const T = __hs, d = T.starts.slice(1).map((t, i) => t - T.starts[i]).sort((a, b) => a - b);
+        return { end: T.end && Math.round(T.end), warm: T.warm && Math.round(T.warm), fading: T.fading, frames: T.starts.length,
+          gapMid: d.length ? d[d.length >> 1] : null, gapMin: d.length ? d[0] : null }; })()`);
+      return r;
+    } finally {
+      await ev(`${unstub}; ${unraf}; __cmwSteps({ clock: 0, holdJobs: false, preGrids: true }); 1`);
+      await settled({ max: 120000, until: READY });
+    }
+  };
+  const many = info.slowMany = await slowFade(CLOCK, SLOW_CLOCK, 0);
+  ok(`a fade of many frames (the fade's clock ${SLOW_CLOCK} ms a frame) holds the idle warm-ups to its end: the colour plots' `
+    + `warm-up runs once it is over, within ${HOLD_AFTER_MS} ms (control: the fade lasted past 2 s)`,
+    many.end > 2500 && many.warm != null && many.fading === false && many.warm - many.end <= HOLD_AFTER_MS, many);
+  const slow = info.slowFrames = await slowFade(SLOW_GLIDE_CLOCK, SLOW_GLIDE_CLOCK, SLOW_GAP_MS);
+  ok(`a fade of slow frames (each put off ${SLOW_GAP_MS} ms) holds the idle warm-ups to its end: the colour plots' warm-up `
+    + `runs once it is over, within ${HOLD_AFTER_MS} ms (control: its frames came more than SV_HAND_STALL_MS apart)`,
+    slow.gapMin > SV_HAND_STALL_MS && slow.warm != null && slow.fading === false && slow.warm - slow.end <= HOLD_AFTER_MS, slow);
   // (the window resized once the fade has drawn LAND_AT frames, then set back)
   await ev(`__cmwSteps({ go: ${sc.from}, now: true }); 1`); await settled({ max: 120000, until: READY });
   await ev(`__cmwSteps({ clock: ${CLOCK}, go: ${sc.to} }); 1`);
