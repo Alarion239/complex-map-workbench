@@ -1546,7 +1546,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
   // The program key of a formula: its tree without positions or spelling (z^{i} and z^i, \\frac12 and 1/2 are one key),
   // a shared number by its name, and no number's value: every number is a uniform (genCustom, genCustomPair and
-  // derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
+  // ChainJ.derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
   // goes in beside it: the exponents genCustom bakes in (its baked list), those the sheet code bakes in (pairBaked),
   // and d/dz's own source (build).
   function astSig(n) {
@@ -1911,9 +1911,9 @@ vec2 cx_binom(vec2 a, vec2 b) {
     }
     // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no d/dz
     // whose plans fit under the cap with its own cells, counted first on an allocator of their own)
-    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.derivPlan(x.P, built[x.k - 1], B, genCustom)));
+    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
     const jA = makeAlloc(), jpl = jOf(jA) && A.slots + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
-    if (jpl) maps.forEach((x, i) => { sigs[x.k - 1] = [sigs[x.k - 1], 'j', jpl[i].f]; });
+    if (jpl) maps.forEach((x, i) => { sigs[x.k - 1] = [sigs[x.k - 1], 'j', jpl[i].fn, jpl[i].step]; });
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
@@ -1976,7 +1976,6 @@ vec2 cx_binom(vec2 a, vec2 b) {
       + '  if (j == 0) return vec2(1.0, 0.0);\n  if (j == 1) return vec2(h, h);\n  if (j == 2) return vec2(0.0, 1.0);\n  if (j == 3) return vec2(-h, h);\n'
       + '  if (j == 4) return vec2(-1.0, 0.0);\n  if (j == 5) return vec2(-h, -h);\n  if (j == 6) return vec2(0.0, -1.0);\n  return vec2(h, -h);\n}\n';
     if (!dks.length) src += 'vec2 chainStage(int k, vec2 z) {\n  return chainRange(z, 0, k);\n}\n';
-    if (jpl) src += ChainJ.source(maps, jpl);
     else {
       for (const { x, dp } of dpl) src += `vec2 ${x.P}_df(vec2 z) {\n  ${dp.f}\n}\n`;
       src += u8;
@@ -2004,6 +2003,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       src += 'vec2 chainRange(vec2 z, int a, int b) {\n  if (a <= 0) return chainStage(b, z);\n'
         + `  if (${dks.map((d) => `(a < ${d} && b >= ${d})`).join(' || ')}) return vec2(cx_nan());\n  return cxs0_raw(z, a, b);\n}\n`;
     }
+    if (jpl) src += ChainJ.source(maps, jpl);
     // chainSheet(zc, z, b, combo): G_b(z) on surface `combo` of the cell centred at zc (see Funcs.sheetEval)
     // chainSheetRange(zc, z, a, b, combo): the steps in (a, b] from points of the w_a-plane, digits for their pieces only
     if (!dks.length && !spl.size) {
