@@ -8,12 +8,16 @@
 //   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
 // - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them);
-// - at scale 90, the coarse stand-in shows no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more
-//   than HUE_OFF degrees off the frame's once the programs link, outside TIP_R, are under HUE_MAX of the pane. A far
-//   leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in that colour, it
-//   shows sharp shards of the wrong hue; drawn in the grey it has (the theme's well's lightness), it shows none.
-//   Control: there the coarse frame has pixels of that grey, the far leaves'. (At scale 360 the tip fan held on #3498 is wrong
-//   sheet, not the fill: a classifier's row, not this one.)
+// - at scale 90, where the far leaves fill (the desk at dpr 1 and 3, the phone at dpr 3), the coarse stand-in shows
+//   no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's
+//   once the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio
+//   (below 2 takes 1's): the measured share rounded up to 0.1 % (desk 0.06 % and 0.07 %, phone 0.36 %, the coarse
+//   mesh's own error; the frame is the same on every run). A far leaf is far from its chord, so the colour its
+//   corners interpolate is not its pixels' own: drawn in that colour, it shows sharp shards of the wrong hue (desk
+//   3.48 % and 21.7 %, phone 2.28 % at dpr 3); drawn in the grey it has (the Rec. 709 luma of the theme's well), it
+//   shows none. Control: there the coarse frame has pixels of that grey, the far leaves'. On the phone at dpr 1 no
+//   far leaf shows (its coarse mesh covers the pane), so its share is info, as is scale 360's: its tip fan, held on
+//   #3498, is wrong sheet, not the fill, under the classifier's ratchet
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
@@ -23,7 +27,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = 0.005;
+const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = { desk: { 1: 0.001, 3: 0.001 }, phone: { 1: null, 3: 0.004 } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 // (each animation frame at rest on the last plane: the first whose stand-in is the coarse meshes alone, and the first
@@ -45,7 +49,7 @@ const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coar
   requestAnimationFrame(tick); return 1; })()`;
 
 // (the coarse frame's pixels of a confident hue over HUE_OFF degrees off the linked frame's, outside TIP_R; well: its
-// pixels of the grey of the theme's well's lightness, the far leaves')
+// pixels of the grey of the Rec. 709 luma of the theme's well, the far leaves')
 const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementById('canvasL'), W = c.width, H = c.height, x = c.getContext('2d').getImageData(0, 0, W, H).data, t = B.coarse.tipAt;
   const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
   const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
@@ -82,10 +86,12 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: drawn }); await settled({});
-  if (s === 90) {
-    B.hue = await ev(`(${HUE})()`);
-    ok(`${name}: the coarse stand-in shows no wrong colour: under ${100 * HUE_MAX} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's`, !!B.hue && B.hue.off < HUE_MAX * B.hue.n, B.hue);
-    if (name === 'desk, scale 90') ok(`${name}: control: the coarse frame has pixels of the far leaves' grey`, !!B.hue && B.hue.well > 0, B.hue);
+  B.hue = await ev(`(${HUE})()`);
+  const dpr = await ev('devicePixelRatio'), bar = s === 90 ? HUE_MAX[size][dpr < 2 ? 1 : 3] : null;
+  if (B.hue) B.hue.dpr = dpr;
+  if (bar != null) {
+    ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(1)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
+    ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
   }
 }
 return { pass: fails.length === 0, fails, info };

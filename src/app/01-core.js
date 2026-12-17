@@ -193,7 +193,7 @@
     };
     TH.inkRGB = GLR.hexRGB(TH.ink);
     TH.axisRGB = GLR.hexRGB(TH.axis);
-    if (GLR.setFarRGB) GLR.setFarRGB(TH.well);
+    GLR.setFarRGB(TH.well);
     inkCache.clear();
     // a system theme change (Auto) restyles the chrome before we hear of it: settle its color transitions at once
     try { if (document.getAnimations) for (const a of document.getAnimations()) if (/color/.test(/** @type {any} */ (a).transitionProperty || '')) a.finish(); } catch (e) { /* ignore */ }
