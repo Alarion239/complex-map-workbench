@@ -1,7 +1,7 @@
 // The arrow keys in a segmented row with nothing chosen (#3740): the Landscape's View row (3/4, Top, Front) when the camera is turned
 // by hand (a mouse drag on the plot), then the strip built (the Height picked away and back), so no radio is checked and the row's first radio
 // is its one Tab stop. From the focused radio, → picks the next one and moves the focus to it (Top, then Front), → at the end wraps to 3/4, and ←
-// goes back (Front); each pick turns the camera to that preset. Home and End pick the ends as before. On the desk, 1440 × 900, the row
+// goes back (Front); each pick turns the camera to that preset. Home and End pick the ends of the row. On the desk, 1440 × 900, the row
 // where the strip puts it (in the ⋯ pop-up); real key presses. A command file for a CDP daemon (test/cdp_kit README); prints
 // { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -46,7 +46,7 @@ for (const [k, want] of steps) {
   info[`${before.focus} ${k}`] = r;
   ok(`${k} on ${before.focus || 'the row'} (checked: "${before.checked}"): picks ${want}, focused, the row's one Tab stop, and the camera turns to it`, !!r && r.checked === want && r.focus === want && r.stops.join() === want && r.cam.join() === CAMS[want].join(), { before, after: r });
 }
-// Home and End, as before: the ends of the row
+// Home and End: the ends of the row
 await key('Home'); await settled({ max: 8000 }); await settle();
 const rh = await ev(ROW);
 ok('Home picks 3/4 and focuses it', !!rh && rh.checked === 'iso' && rh.focus === 'iso', rh);
