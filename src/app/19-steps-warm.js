@@ -515,6 +515,7 @@
   // kept: that program may link later, and the job queued again then has it to warm. Kept to SV_INV_DONE_MAX keys
   const SV_INV_DONE_MAX = 512;
   let svVarsSkipped = 0;
+  let svInvNetBusy = false;
   const svInvDone = new Set();
   const svInvDoneKey = (j) => [chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc, svHalfCan(), j.b, j.u, j.mask ? 'mask' : j.under ? 'under' : j.plot ? 'plot' : j.layer ? 'layer' : j.half ? 'half' : j.seed ? 'seed' : '', j.scope || '', !!j.plain].join('|');
   const svInvWarmDone = (j) => svInvDone.has(svInvDoneKey(j));
@@ -714,7 +715,19 @@
   // wait between two pieces)
   function svInvWarmNext(gen = svInvGen, soon = false) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
+    // (the queue empty: ready read once as no peek does, which queues the place again where its programs are still short
+    // (svReady's svPrestartInv), so a program the list counts is never left with no job to ask for it while only peeks read;
+    // not again from inside that read, svInvNetBusy, whose queue may be empty too)
+    if (!svInvJobs.length) {
+      if (!svInvNetBusy) {
+        svInvNetBusy = true;
+        try { svReady(null); } finally { svInvNetBusy = false; }
+        if (svInvJobs.length) return;
+      }
+      glideRevWarmed();
+      svFullWarm();
+      return;
+    }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     (soon ? (f) => f() : svIdle)(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
