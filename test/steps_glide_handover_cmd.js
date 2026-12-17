@@ -202,6 +202,10 @@ for (const sc of SCENES) {
 // fade is the same picture, every pixel (the rows above, each scene).
 // (SV_HAND_STALL_MS: the page's, src/app/19-steps-arrive.js, which no hook reads: a change there is made here too)
 const LAND_AT = 4, RESIZE_W = 120, AFTER_END_MS = 1000, SV_HAND_STALL_MS = 500, STALL_SLACK_MS = 800, HOLD_WAIT_MS = 8000;
+// (the most a fixed-clock glide may take to reach its fade, on a slow host)
+const GLIDE_WAIT_MS = 60000;
+// (the colour plots' warm-up at the place shown made: called since the stub went in, or made already)
+const WARM_MADE = '(window.__hw0 > 0 || __cmwSvWarmPlots().done)';
 const SLOW_CLOCK = 1, SLOW_GAP_MS = 650, SLOW_GLIDE_CLOCK = 150, HOLD_AFTER_MS = 6000;
 const STILL_MS = 10000, STILL_BOUND_MS = 2500, STILL_WAIT_MS = 30000;
 const FADE_REC = (land) => `(() => {
@@ -264,15 +268,15 @@ const FADE_REC = (land) => `(() => {
     __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
   let hold;
   try {
-    await settled({ max: 120000, until: `${READY} && window.__hw0 > 0` });
+    await settled({ max: 120000, until: `${READY} && ${WARM_MADE}` });
     await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); (() => {
       const k = window.__htKeep;
       const T = window.__ht = { on: true, t: performance.now(), t0: null, thrown: null, warm: null, fading: null };
       GLR.warmColorPlot = function () {
         if (T.thrown != null && T.warm == null) { T.warm = performance.now() - T.t0; T.fading = !!__cmwPaneStatus('L').fading; }
         return k.warm.apply(this, arguments); };
-      // (the loop ends HOLD_WAIT_MS after the fade's start, or after the glide's start if no fade starts, whether or not a
-      // draw threw)
+      // (the loop ends HOLD_WAIT_MS after the fade's start, whether or not a draw threw, or GLIDE_WAIT_MS after the glide's
+      // start if no fade starts: a slow host's glide still reaches its fade)
       const read = () => {
         try {
           const h = __cmwSteps().hand;
@@ -284,7 +288,8 @@ const FADE_REC = (land) => `(() => {
               throw new Error('steps_glide_handover: a draw that throws'); };
             GLR.onReady({ main: true, side: false });
           }
-          if ((T.thrown && T.warm != null) || performance.now() - (T.t0 == null ? T.t : T.t0) > ${HOLD_WAIT_MS}) T.on = false;
+          if ((T.thrown && T.warm != null) || (T.t0 == null ? performance.now() - T.t > ${GLIDE_WAIT_MS}
+            : performance.now() - T.t0 > ${HOLD_WAIT_MS})) T.on = false;
         } finally {
           if (T.on) requestAnimationFrame(read); else { GLR.begin = k.begin; GLR.warmColorPlot = k.warm; }
         }
@@ -323,7 +328,7 @@ const FADE_REC = (land) => `(() => {
       window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
     __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
   try {
-    await settled({ max: 120000, until: `${READY} && window.__hw0 > 0` });
+    await settled({ max: 120000, until: `${READY} && ${WARM_MADE}` });
     await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${CLOCK}, go: ${sc.to} }); (() => {
       const k = window.__htKeep, raf = window.__rafKeep = window.requestAnimationFrame;
       const T = window.__hl = { on: true, t: performance.now(), put: null, begun: 0, thrown: null, warm: null, fading: null };
@@ -385,7 +390,7 @@ const FADE_REC = (land) => `(() => {
         window.__hw0++; if (window.__hw0 === 1) GLR.warmColorPlot = k.warm; return k.warm.apply(this, arguments); };
       __cmwSteps({ go: ${sc.from}, now: true }); return 1; })()`);
     try {
-      await settled({ max: 120000, until: `${READY} && window.__hw0 > 0` });
+      await settled({ max: 120000, until: `${READY} && ${WARM_MADE}` });
       await ev(`${unstub}; __cmwSteps({ holdJobs: true, preGrids: false, clock: ${glideClock}, go: ${sc.to} }); (() => {
         const k = window.__htKeep;
         if (${gap} > 0) {
