@@ -193,7 +193,7 @@ float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
 // and 1 down to 0 from 1e34 to just under 3e38 (dcolor's clamp: past it ln |w| is constant, and the saw would stand at one phase, off its
 // mean; the weight is 0 in the clamp); each end fades over about four decades instead of stopping on an edge
 float modWeight(float lr) { return smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
-vec3 hueFade(vec3 c, vec2 w, float r) { if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return c; float t = smoothstep(-87.3159, -82.8931, log(max(r, 1.2e-38))); return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, t * t); }
+vec3 hueFade(vec3 c, vec2 w, float r) { if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return c; float t = smoothstep(-85.8888, -84.5025, log(max(r, 1.2e-38))); return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, t * t); }
 float Gsaw(float x) { float f = fract(x); return 0.5 * floor(x) + 0.5 * f * f; }
 float sawAA(float x, float w) { w = max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; }
 float argWidth(vec2 z) { return min(fwidth(atan(z.y, z.x)), fwidth(atan(-z.y, -z.x))); }
@@ -208,14 +208,16 @@ float wabs(vec2 w) {
 // real axis must not depend on which zero the arithmetic left there
 float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x); }
 `;
-  // The hue near float32's floor, hueFade, which wraps every dcolorAt call (dcolor, dcolorD, and dcolorK's two returns in
-  // 03-carry-centre.js) and the 3D albedo's wheel colour (03-glsl-3d.js): a component of w under the least normal, 1.1755e-38, is
-  // flushed, so within a decade above it the argument is a quantized guess (off by about 1.2e-38 / |w| radians), and where w is 0 the
-  // colour is the flat arg 0 hue. The colour is taken to its own luminance's neutral as |w| falls from 1e-36 (where the guess is at most
-  // 0.7 degrees off) to 1.2e-38 by a smoothstep over ln |w|, squared (so that the weight is under a quarter where the error is over
-  // 7 degrees): no pattern is drawn where the argument is not known. A w that is NaN or infinite keeps dcolorAt's colour (the no-value
-  // hatch, the infinity's grey), which is not a function of the argument. Kept arguments (CX_KEEP's stand-ins, from 1e-35) are above the
-  // band, so the fade leaves their colours as they are.
+  // The colour near float32's floor. A component of w under the least normal, 1.1755e-38, is flushed, so within a decade above it
+  // the argument is off by up to about 1.7e-38 / |w| radians (both components rounded), and where w is 0 the colour is arg 0's.
+  // dcolorAt gives arg w's footprint the 1.2e-38 / |w| of it (at most 6.3 radians, the whole circle), so the phase saw and the phase
+  // lines filter away where the argument is not known and come in as |w| grows. hueFade, which wraps every dcolorAt call (dcolor,
+  // dcolorD, and dcolorK's two returns in 03-carry-centre.js) and the 3D albedo's wheel colour (03-glsl-3d.js), takes the colour to
+  // the neutral of its own luma (the weights of sRGB's, on the encoded colour) as |w| falls from 2e-37 (the argument at worst 5 degrees
+  // off) to 5e-38 (at worst 20), by a smoothstep over ln |w|, squared: the colour has under half its chroma where the argument can be
+  // over 10 degrees off, and a colour whose argument is known keeps all of it. A w that is NaN or infinite keeps dcolorAt's colour
+  // (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept arguments (CX_KEEP's stand-ins, from
+  // 1e-35) are above the band, so their colours stay.
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
@@ -269,7 +271,7 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
-  float xp = th / q, fp = faw / q;
+  float xp = th / q, fp = max(faw, min(1.2e-38 / max(r, 1.9e-39), 6.3)) / q;
   float kf = modWeight(lr);
   vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {

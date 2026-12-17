@@ -17,13 +17,13 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.7, KEEP_MIN = 0.95, STEPS_ENH = 950;
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
-const frame = async (expr, s) => {
+const frame = async (expr, s, dc = 'phase') => {
   const ns = 'huefade' + Date.now();
-  await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s }, nextId: 50, dc: 'phase', sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
+  await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s }, nextId: 50, dc, sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && __cmwSteps().ready.ready" });
   await ev('__cmwHideStrokes(true), 1');
@@ -50,6 +50,16 @@ for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
 }
 ch.sort((a, b) => a - b);
 const Cw = ch[ch.length >> 1];
+// (the wheel's own chroma by argument, 360 bins, from the identity frame: the colour a known argument keeps)
+const CB = 360, ccs = new Float64Array(CB), ccn = new Float64Array(CB);
+const argBin = (a) => Math.min(CB - 1, Math.floor(((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * CB));
+for (let py = 0; py < H; py += 2) for (let px = 0; px < W; px += 2) {
+  const r = Math.hypot(px + 0.5 - W / 2, py + 0.5 - H / 2);
+  if (r < 20) continue;
+  const [x, y] = zAt(px, py, S_PROD), b = argBin(Math.atan2(y, x));
+  ccs[b] += chroma(idf.d, 4 * (py * W + px)); ccn[b]++;
+}
+const wheelChroma = (a) => { const b = argBin(a); return ccn[b] ? ccs[b] / ccn[b] : Cw; };
 const lut = new Float64Array(NB), have = [];
 for (let b = 0; b < NB; b++) { lut[b] = Math.atan2(sn[b], cs[b]); if (cs[b] || sn[b]) have.push(b); }
 for (let b = 0; b < NB; b++) if (!(cs[b] || sn[b])) { let best = have[0], bd = NB; for (const h of have) { const dd = Math.min(Math.abs(h - b), NB - Math.abs(h - b)); if (dd < bd) { bd = dd; best = h; } } lut[b] = lut[best]; }
@@ -93,13 +103,14 @@ const LN10 = Math.log(10), BAND_LO = Math.log10(1.2e-38), BAND_HI = -36;
 const exactProd = (x, y) => { let la = 0, arg = 0; for (const [a, b] of PROD_ROOTS) { la += Math.log10(Math.hypot(x - a, y - b)); arg += Math.atan2(y - b, x - a); } return [arg, la]; };
 const exactGamma2 = (x, y) => { const [re, im] = lnGamma(x, y); return [2 * im, 2 * re / LN10]; };
 const scan = (f, exact, s, rootBox) => {
-  const R = { band: 0, bad: 0, flushed: 0, flushedChroma: 0 };
+  const R = { band: 0, bad: 0, flushed: 0, flushedChroma: 0, kept: 0, keptFull: 0 };
   for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
     const r = Math.hypot(px + 0.5 - W / 2, py + 0.5 - H / 2);
     if (r < 20 || Math.abs(px + 0.5 - W / 2) < 2 || Math.abs(py + 0.5 - H / 2) < 2) continue;
     const [x, y] = zAt(px, py, s), [arg, lw] = exact(x, y), i = 4 * (py * W + px);
     if (lw >= BAND_LO && lw < BAND_HI) {
       R.band++;
+      if (lw >= KEEP_LO) { R.kept++; if (chroma(f.d, i) >= 0.9 * wheelChroma(arg)) R.keptFull++; }
       if (chroma(f.d, i) > 0.5 * Cw && Math.abs(wrap(decode(f.d, i) - arg)) * 180 / Math.PI > HUE_ERR) R.bad++;
     } else if (lw < BAND_LO - 0.05) { R.flushed++; R.flushedChroma += chroma(f.d, i); }
   }
@@ -110,6 +121,7 @@ const P = scan(prod, exactProd, S_PROD), G = scan(gam, exactGamma2, S_GAMMA);
 info.prod = P; info.gamma2 = G;
 ok(`the product of eight factors: no pixel in the decade above float32's floor draws a hue more than ${HUE_ERR}° off at a chroma over half the wheel's`, P.bad === 0, P);
 ok(`Γ(z)·Γ(z): the same`, G.bad === 0, G);
+ok(`the product keeps its colour where its argument is known: of its band pixels over 2e-37 (the argument at worst 5 degrees off), at least ${KEEP_MIN * 100} % keep 90 % of the wheel's chroma at their argument`, P.kept > 0 && P.keptFull >= KEEP_MIN * P.kept, P);
 ok(`control: the band holds at least ${BAND_MIN} pixels of each scene`, P.band >= BAND_MIN && G.band >= BAND_MIN, [P.band, G.band]);
 ok('Γ(z)·Γ(z) under float32\'s least normal is neutral: its mean chroma is at most a twentieth of the wheel\'s (control: at least 10,000 pixels)', G.flushed >= 10000 && G.flushedMeanChroma <= 0.05, G);
 // the product's colours near its roots: neighbouring pixels differing by more than 40 levels, outside the middle 5 x 5 px
@@ -124,6 +136,23 @@ for (const [a, b] of PROD_ROOTS) {
 }
 info.steps = steps;
 ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_MAX} neighbouring pixel pairs more than 40 levels apart within 10 px of the 8 roots (not the middle 5 × 5)`, steps <= STEPS_MAX, steps);
+// the phase lines and saw draw brightness from the argument: in the style with them (enhanced) the product's luma near its roots does
+// not step more than the footprint's floor allows (neighbouring pixels more than 6 levels of luma apart, outside the middle 5 x 5 px)
+{
+  const f = await frame(PROD_EXPR, S_PROD, 'enhanced');
+  let st = 0;
+  const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+  for (const [a, b] of PROD_ROOTS) {
+    const cx = Math.round(W / 2 + a * S_PROD * dpr), cy = Math.round(H / 2 - b * S_PROD * dpr);
+    for (let py = cy - 10; py <= cy + 10; py++) for (let px = cx - 10; px <= cx + 10; px++) {
+      if (Math.abs(px - cx) <= 2 && Math.abs(py - cy) <= 2) continue;
+      const i = 4 * (py * W + px);
+      for (const j of [4, 4 * W]) if (Math.abs(luma(f.d, i) - luma(f.d, i + j)) > 6) st++;
+    }
+  }
+  info.stepsEnhanced = st;
+  ok(`the enhanced phase's brightness near the roots does not step: at most ${STEPS_ENH} neighbouring pixel pairs more than 6 levels of luma apart within 10 px of the 8 roots (control: over 300, the zeros' own colours)`, st <= STEPS_ENH && st > 300, st);
+}
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
 // a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither
 // taken to a neutral or darkened. e^(e^(e^z)) overflows float32 over much of the pane, to infinity and to NaN: the pixels in those greys are
