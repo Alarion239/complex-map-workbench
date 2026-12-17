@@ -356,6 +356,7 @@ ok('the carried colour at rest past a cut, once linked: the stand-in had its col
 // while the coarse ones' jobs run. Then the zero's scene with the CPU six times slower from the page's start (CDP's
 // throttling), as a driver compiling on every core makes it: while the job's work does not fit its budget, the job
 // rests; the row holds that it finishes and that the rings are in colour
+const FINE_DEV = 32;   // SM_LINK_FINE_DEV: a linking stand-in's finer mesh's devExpiry
 const WAYS = { zero: ['z-1', 'z+0.2\\overline{z}'], pole: ['\\frac{1}{z-1}', '\\frac{1}{z}+\\frac{0.2}{\\overline{z}}'] };
 for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1], ['zero (its points job paced)', 'zero', 1, 150], ['slow', 'zero', 6]]) {
   const nsw = 'lsw' + name.replace(/\W/g, '') + Date.now(), [e1, e2] = WAYS[scene];
@@ -363,6 +364,9 @@ for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1
   if (slow > 1) await send('Emulation.setCPUThrottlingRate', { rate: slow });
   await go(`${base}/test.html?ns=${nsw}&glhold${pace ? '&glpace=' + pace : ''}`);
   await settled({ max: 20000 * slow, panes: false, until: loaded });
+  // (the finer stand-in meshes' SphereMesh.create calls, counted from here: their cfg's devExpiry, SM_LINK_FINE_DEV; the
+  // finer meshes are asked for once a coarse one is drawn)
+  await ev(`(() => { const make = SphereMesh.create; window.__fineMade = 0; SphereMesh.create = (cfg) => { if (cfg.devExpiry === ${FINE_DEV}) window.__fineMade++; return make(cfg); }; return 1; })()`);
   const Pw = await K.paneOf(), ring = [];
   for (const px of [4, 8, 12]) for (let i = 0; i < 12; i++) ring.push([px / Pw.v.s * Math.cos((i + 0.5) * Math.PI / 6), px / Pw.v.s * Math.sin((i + 0.5) * Math.PI / 6)]);
   const hw = await settled({ only: true, max: slow > 1 ? 90000 : 60000, until: `(() => { if (${carriedShort}) return true; const s = __cmwSteps(); if (s.stage !== 2 || s.T !== 1) return false; const q = ${K.pxIn(ring)}.px.filter(Boolean).map((p) => p[4]); return q.length > 0 && q.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) > 40).length > 0.5 * q.length; })()` });
@@ -380,6 +384,14 @@ for (const [name, scene, slow, pace] of [['zero', 'zero', 1], ['pole', 'pole', 1
   // once its own points are done, never while the coarse one's job runs; the scene keeps its map and plane, and the
   // meshes fit the memory budget, so no other way loses one)
   if (gap) ok(`the carried colour past colour plane w₁ about its ${name}, the links held: no job of the stand-in meshes' points stopped unfinished`, !!job && job.lost === 0, job);
+  // (the stand-in's finer meshes (their content key's '+', after the linking stand-in's '|link') published, each made
+  // once: a finer mesh's job, which its slot wants while it is made though a coarser mesh is drawn, is kept until it is
+  // done, not dropped and asked for again by the next frame, smFor)
+  if (gap) {
+    const finer = await ev("({ finer: __cmwSphere().entries.map((e) => e.key).filter((k) => k.includes('|link+|')).length, made: window.__fineMade })");
+    info['finer' + name] = finer;
+    ok(`the carried colour past colour plane w₁ about its ${name}, the links held: the stand-in's finer meshes are published, each made once`, finer.finer > 0 && finer.made === finer.finer, finer);
+  }
   if (slow > 1) {
     // (the last of the meshes' points jobs, the finer mesh's after the coarse one's, once ended, still slowed)
     const ended = await settled({ only: true, max: 90000, until: "(() => { const c = __cmwCarried(); return !!c && !!c.end && !__cmwSphere().jobs.length; })()" });
