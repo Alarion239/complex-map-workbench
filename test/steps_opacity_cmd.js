@@ -17,6 +17,7 @@ const fails = [], info = {};
 const READY_MS = 90000;     // the longest the page takes to be ready on plane z (a cold shader cache on lavapipe: about 25 s)
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { lpx } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { restOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
 await view(1200, 800, false, false);
 // the page on plane z³ with the colour popover open; alpha: the saved state's opacity (none: the default)
 let ns = '';
@@ -35,7 +36,7 @@ const openPopover = async (alpha) => {
   // svplay_gate_cmd.js's case, and with a cold shader cache that wait runs past the bound below)
   await settled({ max: READY_MS, until: '__cmwSteps().ready.ready' });
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); 1`);
-  await settled({ max: 15000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed()` });
+  await restOn(1, 15000, 'openPopover, after the click on plane 1');
   await ev(`document.querySelector('#svHead .sv-scope [data-v="in"]').click(); 1`);
   await settled({ max: 15000, until: '__cmwSvFixed()' });
   await ev(`document.querySelector('.pane-head .opts-btn').click(); 1`);
