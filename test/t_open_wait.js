@@ -43,7 +43,8 @@ eq('a call of over 1 s is printed with its ms', lines.find((l) => l.t === 40000)
 eq('a long task is printed with its ms', lines.find((l) => l.t === 45000).text.includes('6000'), true);
 eq('a GLR that appears is printed', W.format([S({ glr: false }), S({ t: 1000, glr: true }), S({ t: 2000, glr: true })]).map((l) => l.t), [0, 1000, 2000]);
 eq('a context that is lost is printed', W.format([S({}), S({ t: 1000, lost: true }), S({ t: 2000, lost: true })]).map((l) => l.t), [0, 1000, 2000]);
-eq('a call of exactly 1 s is printed', W.format([S({}), S({ t: 1000, lat: 1000 }), S({ t: 2000, lat: 3 }), S({ t: 3000, lat: 3 })]).map((l) => l.t), [0, 1000, 3000]);
+const slow1s = [S({}), S({ t: 1000, lat: 1000 }), S({ t: 2000, lat: 3 }), S({ t: 3000, lat: 3 })];
+eq('a call of exactly 1 s is printed', W.format(slow1s).map((l) => l.t), [0, 1000, 3000]);
 eq('an unchanging series prints its first and last sample only', W.format(series(60, { steps: 'function' })).map((l) => l.t), [0, 59000]);
 
 // the error text: the cause, what is missing, the series, the log
@@ -53,10 +54,12 @@ eq('the message says it timed out and what it waited for', msg.startsWith('timeo
 eq('the message names the cause and what is missing', msg.includes('cause: no-first-draw; missing: __perf.draws > 0'), true);
 eq('the message says the load event did not fire', msg.includes('load event: not fired'), true);
 const noise = [{ t: 'log', m: 'plain log' }, { t: 'warning', m: 'a warning' }, { t: 'log-warning', m: 'GPU stall' }];
-eq('the console lines that are no error or exception are left out', ['plain log', 'a warning', 'GPU stall'].some((m) => W.explain(run, { logs: noise }, 1, 'x').includes(m)), false);
+const noisy = W.explain(run, { logs: noise }, 1, 'x');
+eq('the console lines that are no error or exception are left out', ['plain log', 'a warning', 'GPU stall'].some((m) => noisy.includes(m)), false);
 const many = Array.from({ length: 15 }, (_, i) => ({ t: 'EXC', m: `exception ${i}` }));
 const manyMsg = W.explain(run, { logs: many }, 1, 'x');
-eq('only the last 10 exceptions are printed', [manyMsg.includes('exception 4'), manyMsg.includes('exception 5'), manyMsg.includes('exception 14')], [false, true, true]);
+const has = (m) => manyMsg.includes(m);
+eq('only the last 10 exceptions are printed', [has('exception 4'), has('exception 5'), has('exception 14')], [false, true, true]);
 eq('the message carries the console and exception lines', msg.includes('TypeError: x is not a function'), true);
 eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [] }, 60000, 'x').includes('load event: fired'), true);
 
@@ -81,9 +84,12 @@ eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [
   eq('the series in the message has the first and the last sample', m.split('\n').filter((l) => l.startsWith('  t ')).length >= 2, true);
   err = null;
   const te = Date.now();
-  try { await W.waitOpen(fake(() => new Error('page eval failed: ReferenceError: __perf is not defined')), 'c', { timeout: 60000, every: 5, sampleMs: 20 }); } catch (e) { err = e; }
+  const gone = fake(() => new Error('page eval failed: ReferenceError: __perf is not defined'));
+  try { await W.waitOpen(gone, 'c', { timeout: 60000, every: 5, sampleMs: 20 }); } catch (e) { err = e; }
   eq('an evaluation error fails at once, as B.until does, not at the limit', Date.now() - te < 2000 && !!err, true);
-  eq('and its text is in the message, with the cause', [err.message.includes('ReferenceError: __perf is not defined'), err.message.includes('cause: evaluate-failed')], [true, true]);
+  const em = err.message;
+  eq('and its text is in the message, with the cause',
+    [em.includes('ReferenceError: __perf is not defined'), em.includes('cause: evaluate-failed')], [true, true]);
   const noLoad = await W.waitOpen(fake(() => page({ load: false })), 'c', { timeout: 60, every: 5, sampleMs: 20 }).catch((e) => e.message);
   eq('the load event the page saw is in the message', noLoad.includes('load event: not fired'), true);
   
@@ -92,18 +98,17 @@ eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [
   const state = { observing: false, disconnects: 0 };
   class FakeObserver { constructor(f) { this.f = f; } observe() { state.observing = true; } disconnect() { state.observing = false; state.disconnects++; } }
   const win = { addEventListener: () => {} };
-  // eslint-disable-next-line no-new-func
   new Function('window', 'PerformanceObserver', 'addEventListener', W.INIT)(win, FakeObserver, () => {});
   eq('the page\'s observer is on after INIT', state.observing, true);
-  // eslint-disable-next-line no-new-func
   new Function('window', W.STOP)(win);
   eq('and off after the stop expression', [state.observing, state.disconnects], [false, 1]);
   const seen = [];
-  const B = { ev: async (e) => { seen.push(e); return e.includes('ok:') ? { ok: true, steps: 'function', draws: 1, rs: 'complete', glr: true, lost: false, long: 0, load: true } : null; }, logs: () => [] };
+  const reads = (ok) => ({ ok, steps: ok ? 'function' : 'undefined', draws: ok ? 1 : 0, rs: 'complete', glr: true, lost: false, long: 0, load: true });
+  const B = { ev: async (e) => { seen.push(e); return e.includes('ok:') ? reads(true) : null; }, logs: () => [] };
   await W.waitOpen(B, 'c', { timeout: 1000, every: 1 });
   eq('waitOpen stops the observer before it returns', seen[seen.length - 1], W.STOP);
   const seen2 = [];
-  const B2 = { ev: async (e) => { seen2.push(e); return e.includes('ok:') ? { ok: false, steps: 'undefined', draws: 0, rs: 'complete', glr: true, lost: false, long: 0, load: true } : null; }, logs: () => [] };
+  const B2 = { ev: async (e) => { seen2.push(e); return e.includes('ok:') ? reads(false) : null; }, logs: () => [] };
   await W.waitOpen(B2, 'c', { timeout: 30, every: 1, sampleMs: 5 }).catch(() => {});
   eq('and when it throws at the limit', seen2[seen2.length - 1], W.STOP);
 }

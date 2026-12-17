@@ -14,7 +14,9 @@ const BLOCK_MS = 5000, TAIL = 15;
 
 const INIT = `(() => { window.__ow = { long: 0, load: false, obs: null };
   try {
-    window.__ow.obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__ow.long = Math.max(window.__ow.long, Math.round(e.duration)); });
+    window.__ow.obs = new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) window.__ow.long = Math.max(window.__ow.long, Math.round(e.duration));
+    });
     window.__ow.obs.observe({ type: 'longtask' });
   } catch (e) { /* none */ }
   addEventListener('load', () => { window.__ow.load = true; }); })();`;
