@@ -487,7 +487,7 @@
   // whether a job of tier 1 or 2 is left: queued (jobs) or its frame still running on the GPU (flush), each job's tier by
   // tier (svInvTier), but a queued job that warms nothing new (done(j): svInvWarmDone); svInvCount's first
   // (test/t_sv_first.js)
-  const svInvFirstLeft = (jobs, flush, tier, done = () => false) => [flush, ...jobs.filter((j) => !done(j))].some((j) => !!j && tier(j) <= 2);
+  const svInvFirstLeft = (jobs, flush, tier, done = /** @type {((j: any) => boolean) | null} */ (null)) => [flush, ...jobs.filter((j) => !(done && done(j)))].some((j) => !!j && tier(j) <= 2);
   // The warm jobs done, by what fixes the states their draws make (svInvDoneKey: the chain, the surface, the scope, the
   // colour plane, the style, half resolution, and the job's plane, place and kind): a job queued again under the same key
   // warms nothing new, so first does not count it (rvC 7793964074). The window is no part of it: a zoom moves the meshes,
