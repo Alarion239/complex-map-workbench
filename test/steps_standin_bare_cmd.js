@@ -7,17 +7,23 @@
 //   leaves past SM_LINK_DEV are drawn behind the rest (cfg.fillPending), and the ring's mesh draws none (a mesh knows
 //   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
-// - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them).
+// - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them);
+// - at scale 90, the coarse stand-in shows no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more
+//   than HUE_OFF degrees off the frame's once the programs link, outside TIP_R, are under HUE_MAX of the pane. A far
+//   leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in that colour, it
+//   shows sharp shards of the wrong hue; drawn in the neutral it has (the theme's well), it shows none. Control: there
+//   the coarse frame has pixels of the well's colour, the far leaves'. (At scale 360 the tip fan held on #3498 is wrong
+//   sheet, not the fill: a classifier's row, not this one.)
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
-// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the frame time of each.
+// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40;
+const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = 0.005;
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 // (each animation frame at rest on the last plane: the first whose stand-in is the coarse meshes alone, and the first
@@ -32,11 +38,29 @@ const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coar
   const tick = () => { const q = __cmwSteps();
     if (!q.moving && q.carryPre > 0) {
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
-      if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = read(coarse);
+      if (!B.coarse && coarse.length >= 2 && !fine.length) { B.coarse = read(coarse); const c = document.getElementById('canvasL'); B.px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }
       if (B.coarse && !B.fine && fine.length >= 2 && !coarse.length) B.fine = read(fine);
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
+
+// (the coarse frame's pixels of a confident hue over HUE_OFF degrees off the linked frame's, outside TIP_R; well: its
+// pixels of the theme's well colour)
+const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementById('canvasL'), W = c.width, H = c.height, x = c.getContext('2d').getImageData(0, 0, W, H).data, t = B.coarse.tipAt;
+  const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
+  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wr = parseInt(wl.slice(1, 3), 16), wg = parseInt(wl.slice(3, 5), 16), wb = parseInt(wl.slice(5, 7), 16);
+  let n = 0, off = 0, well = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const p = i / 4, X = p % W, Y = (p - X) / W;
+    if (Math.hypot(X + 0.5 - t[0], Y + 0.5 - t[1]) <= ${TIP_R}) continue;
+    n++;
+    if (Math.abs(a[i] - wr) <= 2 && Math.abs(a[i + 1] - wg) <= 2 && Math.abs(a[i + 2] - wb) <= 2) well++;
+    const h1 = hue(a, i), h2 = hue(x, i);
+    if (h1 === null || h2 === null) continue;
+    const d = Math.abs(h1 - h2) % 360;
+    if (Math.min(d, 360 - d) > ${HUE_OFF}) off++;
+  }
+  return { n, off, share: +(off / n).toFixed(5), well }; }`;
 
 for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
   const name = `${size}, scale ${s}`;
@@ -57,6 +81,11 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
   ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
   await ev('(GLR.holdLinks(false), 1)');
-  await settled({ max: 120000, until: drawn });
+  await settled({ max: 120000, until: drawn }); await settled({});
+  if (s === 90) {
+    B.hue = await ev(`(${HUE})()`);
+    ok(`${name}: the coarse stand-in shows no wrong colour: under ${100 * HUE_MAX} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's`, !!B.hue && B.hue.off < HUE_MAX * B.hue.n, B.hue);
+    if (name === 'desk, scale 90') ok(`${name}: control: the coarse frame has pixels of the theme's well colour (the far leaves, neutral)`, !!B.hue && B.hue.well > 0, B.hue);
+  }
 }
 return { pass: fails.length === 0, fails, info };
