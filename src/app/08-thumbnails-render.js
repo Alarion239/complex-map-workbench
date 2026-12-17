@@ -4,13 +4,25 @@
   // motion remapped onto an edited chain); the frames a held glide draws over and over count only through their place,
   // the view and the chain (svRenderMoving keeps the held frame on the pane while none of these changed)
   let rafId = 0, renderAsks = 0;
+  // askRing: while a test asks for it (__cmwAskRing), each ask for the left pane and each full draw of it, { t, tag, ms },
+  // the latest ASK_RING_N; else null
+  let askRing = null;
+  const ASK_RING_N = 400;
+  function askNote(tag, ms) {
+    if (askRing.length >= ASK_RING_N) askRing.shift();
+    askRing.push({ t: Math.round(performance.now()), tag, ms });
+  }
+  // (the asker's callers, nearest first)
+  const askWho = () => (new Error().stack || '').split('\n').slice(3, 6)
+    .map((x) => (/at (\S+)/.exec(x) || [])[1]).filter(Boolean).join('<');
   function requestRender(...which) {
     for (const w of which.length ? which : ['L', 'R']) if (w) { dirty[w] = true; if (w === 'L') renderAsks++; }
+    if (askRing && (!which.length || which.includes('L'))) askNote(askWho());
     if (!rafId) { rafId = requestAnimationFrame(frame); rafReqT = performance.now(); }
   }
   // the left pane's picture changed in the frame under way: drawn in it, and counted (renderAsks) so that a held frame
   // is not kept over it. Every direct write of dirty.L that changes what the pane shows goes through here
-  function leftChanged() { dirty.L = true; renderAsks++; }
+  function leftChanged() { dirty.L = true; renderAsks++; if (askRing) askNote('changed<' + askWho()); }
   let lastInputT = 0, motionInT = 0;
   // motionInT: the last CONTINUOUS input (a wheel, a pointer moved with a button down, a range slider's input, a held
   // key); a hover or a single click is not motion (interacting(): a ready inverse program is not held back for it)
@@ -98,6 +110,13 @@
   }
   function warmKick() { if (!warmBarT) warmBarT = setTimeout(warmUpdate, 0); }
   // TEST-HOOK (dropped from the published page by build.py)
+  // test hook: __cmwAskRing(on): true starts the asker ring afresh, false stops it -> its entries (null when off)
+  /** @type {any} */ (window).__cmwAskRing = (on) => {
+    const r = askRing;
+    if (on === true) askRing = [];
+    else if (on === false) askRing = null;
+    return r && r.slice();
+  };
   // test hook: the counts, the phase, whether the bar shows and how far it is
   /** @type {any} */ (window).__cmwWarm = () => {
     if (!GLR.ok || !GLR.warmStatus) return { done: 0, total: 0, pending: 0, visible: false, phase: 'none', frac: 0 };
