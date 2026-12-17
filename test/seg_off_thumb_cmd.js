@@ -6,7 +6,8 @@
 //   (the Phase style) is drawn at full strength;
 // - the phone's Display sheet, which hides the thumb: the chosen button's chip after a desk → phone switch (the row measured on the
 //   desk) equals the chip of a fresh phone page (never measured), its border included: the off "Both" and an on chosen chip (the
-//   Landscape's Height).
+//   Landscape's Height); and a row pressed in the sheet (its --seg-w then set) draws its chosen chip as the row did before the press, its
+//   border included (the Height, picked away and back).
 // Light and dark, at a device pixel ratio of 1 and 2. The focused off look (#3703) is steps_foot_focus's. A command file for a CDP
 // daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -79,10 +80,18 @@ for (const dark of [false, true]) for (const dpr of [1, 2]) {
   await ev(`__cmwSteps(${JSON.stringify(LAND)}); 1`); await settled({ max: 60000 }); await settle();
   await sheet();
   const onFresh = await sample('.ph-sheet #heightSeg');
-  info[`phone ${tag}`] = { offMeasured, offFresh, onMeasured, onFresh };
+  const h0 = await ev(`document.querySelector('.ph-sheet #heightSeg [aria-checked="true"]').dataset.v`);
+  for (const v of [h0 === 'abs' ? 're' : 'abs', h0]) {
+    await ev(`(document.querySelector('.ph-sheet #heightSeg [data-v="${v}"]').click(), 1)`);
+    await settled({ max: 20000 }); await settle();
+  }
+  await ev(`(document.activeElement && document.activeElement.blur(), 1)`);
+  const onPressed = await sample('.ph-sheet #heightSeg');
+  info[`phone ${tag}`] = { offMeasured, offFresh, onMeasured, onFresh, onPressed };
   ok(`the phone's Display sheet (${tag}): the rows read were measured on the desk, and the fresh page's were not`, !!offMeasured && !!offMeasured.segW && !!onMeasured && !!onMeasured.segW && !!offFresh && !offFresh.segW && !!onFresh && !onFresh.segW && offMeasured.off && offFresh.off, { offMeasured, offFresh, onMeasured, onFresh });
   ok(`the phone's Display sheet (${tag}): the off chosen "Both" after a desk → phone switch is the fresh page's chip, its border included`, same(offMeasured, offFresh), { offMeasured, offFresh });
   ok(`the phone's Display sheet (${tag}): an on chosen chip (the Landscape's Height) after a desk → phone switch is the fresh page's chip, its border included`, same(onMeasured, onFresh), { onMeasured, onFresh });
+  ok(`the phone's Display sheet (${tag}): the Landscape's Height pressed in the sheet (away and back, its row now measured) draws its chosen chip as before the press, its border included`, !!onPressed && !!onPressed.segW && onPressed.segW !== '0px' && same(onFresh, onPressed), { onFresh, onPressed });
 }
 await send('Emulation.clearDeviceMetricsOverride', {});
 return { pass: fails.length === 0, fails, info };
