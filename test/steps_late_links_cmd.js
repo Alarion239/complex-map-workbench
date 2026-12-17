@@ -16,10 +16,11 @@
 //   plane's frame asked for), nor before the left pane has drawn plane 1 again after a program landed; then at rest,
 //   until the app's warm-up has gone through its groups and nothing links: ready stays true (the programs of views no
 //   pane shows, the globes' and the Landscape's, are no part of it), no program links twice, and no Landscape program
-//   is started in map mode 1 (no pane draws one). Twice: with the warm-up of the glides at rest off (__cmwSteps' warmInv),
+//   is started in map mode 1 (no pane draws one). Three times: with the warm-up of the glides at rest off (__cmwSteps' warmInv),
 //   so that plane 1's inverse program is first asked for by its own frame and lands after the park; and as shipped, the
 //   park once that warm-up has linked the glide 0 -> 1's programs at rest: plane 1's first frame is then already the
-//   inverse pass's;
+//   inverse pass's; and as shipped with the park a real drag of the thread (CDP's mouse) let go between the planes,
+//   past 7/8 of the way to plane 1, where it settles (control: it did);
 // - on a fresh page, the Landscape shown while the warm-up links its programs: from the pane's first frame of it on,
 //   they are the pane's (GLR.pending() reads none of them offView) and ready counts them (its programs part is never
 //   complete while one of them links);
@@ -33,7 +34,8 @@
 //   the disc's points at every t, and the glide is the inverse pass's;
 // - the gallery's poles of the Gamma function (Γ its first step), ▶ at once on a fresh page with no idle moment: before
 //   its table lands the seed check sends the glide to the carried meshes (no inverse frame, no frame making tracks), and
-//   the play reaches plane 1; once its table has landed (at rest until it is in use), every glide frame is the table's;
+//   the play reaches plane 1; once its table has landed (at rest until it is in use), every glide frame is the table's,
+//   and the play's end, its let-go on the last plane, is no input (the app's time of the last input unchanged);
 // - on a fresh page with no idle moment for the app's jobs, ▶ pressed on z + 3 then Γ from plane 1 with a frame's pole
 //   budget of a microsecond, so that the play stays held for its pole tracks: while nothing changes, the browser's idle
 //   callbacks are given time and the left pane draws at most a tenth of the animation frames (the held frame stays on
@@ -88,6 +90,9 @@ const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'li
 const RING_START_MAX = 0.5;
 // the longest a hold's ring may stand full (animation frames): a frame or two (the full ring is painted before ▶ is given back)
 const RING_FULL_FRAMES = 4;
+// (the drag's release, the share of the way from plane 0's node to plane 1's, past 7/8 so that the let-go settles on plane 1;
+// the pointer's moves between press and release)
+const DRAG_AT = 0.92, DRAG_STEPS = 6;
 const NEWT_EX = 'Partial sums of the exponential', POLES_EX = 'Poles of the Gamma function', GLIDE_U = 0.5;
 const { PARKED_DRAWN, GALLERY: REPT_EX, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 // (z + 1/z)
@@ -217,9 +222,11 @@ try {
   // program landed (__cmwSteps().rest: the record of the last frame at rest, a new object for each such frame).
   // First with the warm-up of the glides at rest off: it links plane 1's inverse program, which the glide 0 -> 1 draws
   // with, while plane 0 rests, so no program would land after the park. Then as shipped, parked once that warm-up is done
-  // (__cmwSteps().invWarm): plane 1's first frame is the inverse pass's (s.first), no stand-in before it
-  for (const warm of [false, true]) {
-    const tag = warm ? 'as shipped, the glides made ready at rest' : 'the warm-up of the glides off';
+  // (__cmwSteps().invWarm): plane 1's first frame is the inverse pass's (s.first), no stand-in before it. Then as shipped
+  // again with the park a real drag (CDP's mouse, the thread's rail shown): pressed on plane 0's node and released
+  // DRAG_AT of the way to plane 1's, between the planes, where the let-go settles on plane 1
+  for (const [warm, drag] of [[false, false], [true, false], [true, true]]) {
+    const tag = drag ? 'as shipped, plane 1 parked by a drag of the thread' : warm ? 'as shipped, the glides made ready at rest' : 'the warm-up of the glides off';
     await example('llr', NEWT_EX, 'all');
     if (!warm) await ev('__cmwSteps({ warmInv: false }), 1');
     await settled({ max: WARM_MS, until: '__cmwSteps().ready.ready' });
@@ -266,7 +273,20 @@ try {
       requestAnimationFrame(frame);
       return 1;
     })()`);
-    await ev('__cmwSteps({ park: 1 }), 1');
+    if (drag) {
+      await ev(`__cmwSteps({ bare: false }), 1`);
+      const at = await ev(`(() => { const ns = [...document.querySelectorAll('#svStrip .sv-plane')].slice(0, 2).map((b) => b.getBoundingClientRect());
+        return ns.length < 2 ? null : { x0: ns[0].left + ns[0].width / 2, x1: ns[1].left + ns[1].width / 2, y: ns[0].top + ns[0].height / 2 }; })()`);
+      ok(`${NEWT_EX}, ${tag}: control: the thread's planes 0 and 1 are on the page`, !!at, at);
+      if (at) {
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x0, y: at.y });
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: at.x0, y: at.y, button: 'left', buttons: 1, clickCount: 1 });
+        for (let k = 1; k <= DRAG_STEPS; k++) {
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x0 + (at.x1 - at.x0) * DRAG_AT * k / DRAG_STEPS, y: at.y, button: 'left', buttons: 1 });
+        }
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at.x0 + (at.x1 - at.x0) * DRAG_AT, y: at.y, button: 'left', buttons: 0, clickCount: 1 });
+      }
+    } else await ev('__cmwSteps({ park: 1 }), 1');
     const r3 = await settled({ max: WARM_MS, until: '(() => { const q = __cmwSteps(); return q.x === 1 && q.ready.ready && !!q.rest && q.rest.a === 1 && q.rest.path === "inverse"; })()' });
     // (the rest goes on until the warm-up has gone through its groups and nothing links)
     const r4 = await settled({ max: WARM_MS, until: '__cmwWarm().phase === "done" && GLR.pendingLinks === 0' });
@@ -281,7 +301,8 @@ try {
     ok(`${NEWT_EX}, ${tag}, plane 1 parked: at rest ready stays true while the warm-up links the programs of views no pane shows`, r3.ok && r4.ok && !!smp && smp.rest && smp.flips.length === 0, Object.assign({ flips: smp && smp.flips }, rested));
     ok(`${NEWT_EX}, ${tag}, plane 1 parked: at rest no program links twice`, r4.ok && !!smp && smp.rest && smp.relinked.length === 0, Object.assign({ relinked: smp && smp.relinked }, rested));
     ok(`${NEWT_EX}, ${tag}, plane 1 parked: at rest the warm-up starts no other map mode of the Landscape's programs, which no pane draws`, r4.ok && !!smp && smp.rest && smp.twins.length === 0, Object.assign({ twins: smp && smp.twins }, rested));
-    info[warm ? 'parkWarm' : 'park'] = Object.assign({}, got.samples, rested.rest, warm ? { warm: rw } : {});
+    if (drag) ok(`${NEWT_EX}, ${tag}: control: the drag let go between the planes and the thread settled on plane 1`, r3.ok && !!smp && !!smp.first, got);
+    info[drag ? 'parkDrag' : warm ? 'parkWarm' : 'park'] = Object.assign({}, got.samples, rested.rest, warm ? { warm: rw } : {});
   }
   // the partial sums on a fresh page while the warm-up links its Landscape programs (a view no pane shows), then the
   // Landscape shown: from the left pane's first frame of it until its programs have landed and ready, sampled in the
@@ -404,14 +425,19 @@ try {
     }
   }
   // the poles of Γ once its table has landed: at rest on plane 0 until the view's table is in use and the glides are
-  // made ready, then ▶ (the gate on): every frame of the glide is the table's (its REV op), and the play reaches plane 1
+  // made ready, then ▶ (the gate on): every frame of the glide is the table's (its REV op), and the play reaches plane 1;
+  // the play's end, which lets go on the last plane (svLetGo), stamps no input (__cmwSteps().inputT, lastInputT)
   {
     await example('llt', POLES_EX, 'in');
     await ev('__cmwSteps({ gate: true }), 1');
     const t = await settled({ max: TABLE_MS, until: '__cmwGlideRev().key > 0 && !__cmwGlideRev().fading && __cmwSteps().ready.ready && __cmwSteps().invWarm' });
     await ev(`(() => { const rec = window.__llOps = []; const tick = () => { const x = __cmwSvX(); if (x > 0 && x < 1) { const g = __cmwSteps().glide; rec.push(g ? (g.path === 'inverse' ? (g.ops || []).join(',') : g.path) : null); } if (x < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+    const in0 = await ev('__cmwSteps().inputT');
     await ev('__cmwSteps({ play: true }), 1');
     const r = await settled({ only: true, max: PLAY_MS, until: '__cmwSvX() === 1' });
+    const end = await settled({ only: true, max: PLAY_MS, until: '__cmwSteps().play === null' });
+    const in1 = await ev('__cmwSteps().inputT');
+    ok(`${POLES_EX}, ▶ once its table has landed: the play reaching its end (its let-go on the last plane) is no input (the time of the last input, lastInputT, unchanged)`, end.ok && in1 === in0, { end, in0, in1 });
     const ops = await ev('window.__llOps.slice()');
     const got = { table: t, wait: r, n: ops.length, off: ops.filter((o) => !(o && /REV/.test(o))).slice(0, 5) };
     ok(`${POLES_EX}, ▶ once its table has landed: every glide frame is the table's (its REV op), and the play reaches plane 1`, t.ok && r.ok && ops.length > 0 && got.off.length === 0, got);
