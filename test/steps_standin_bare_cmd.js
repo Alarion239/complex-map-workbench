@@ -18,7 +18,9 @@
 //   (the Rec. 709 luma of the theme's well), it shows none. Control: there the coarse frame has pixels of that grey,
 //   the far leaves'. On the phone at dpr 1 no far leaf shows (its coarse mesh covers the pane), so its share is
 //   info, as is scale 360's: its tip fan, held on #3498, is wrong sheet, not the fill, under the classifier's
-//   ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2)
+//   ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars are llvmpipe's: on a renderer whose name
+//   says otherwise the hue rows are info, not judged here (a renderer that measures more gets a bar of its own, not
+//   a wider one for all); one whose name cannot be read is judged
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
@@ -67,12 +69,20 @@ const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementB
   }
   return { n, off, share: +(off / n).toFixed(5), well }; }`;
 
+// (the renderer the pane draws with, read once a page is up: the hue rows' bars are llvmpipe's)
+let DRAWN_BY, HUE_JUDGED = true;
+
 for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
   const name = `${size}, scale ${s}`;
   await view(w, h, false, mobile);
   await loadView('steps', 'standinbare' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
+  if (DRAWN_BY === undefined) {
+    DRAWN_BY = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
+    HUE_JUDGED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
+    info.drawnBy = DRAWN_BY;
+  }
   await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`); await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
@@ -91,7 +101,8 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const dpr = await ev('devicePixelRatio'), bar = s === 90 ? HUE_MAX[size][dpr < 2 ? 1 : 2] : null;
   if (B.hue) B.hue.dpr = dpr;
   if (bar != null) {
-    ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(1)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
+    if (HUE_JUDGED) ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(1)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
+    else if (B.hue) B.hue.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
     ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
   }
 }
