@@ -7,8 +7,9 @@
 //   put at U0 (a glide's first frame there, past the rest's SV_REST_U, where exp's homotopy is the identity) makes no
 //   inverse program, and the frame there is the inverse pass's (control);
 // - exp(sin z) with a disc, on the plane, Inside regions, and the same with a disc staged on plane 1: the glide to plane 1,
-//   then the render-ahead probe after the landing (its frame N >> 1 at the end of sin's part, where exp starts): its frames
-//   link no inverse program, and the probe timed that frame (control);
+//   then the render-ahead probe after the landing (its frame N >> 1 at the end of sin's part, where exp starts; its frames
+//   drawn whatever svAheadExact says, the test hook's ahead: { pre: false }): its frames link no inverse program, and the
+//   probe timed that frame (control);
 // - sin(log z) with a disc off log's branch point, on the plane, Inside regions: the same probe, its frame N >> 1 a few ulps
 //   past the end of log's part (whose end form, log's own op, is a program none of its frames has): no inverse program
 //   linked, and the probe timed its frames and ended done (control);
@@ -144,14 +145,16 @@ try {
     await settled({ only: true, max: LOAD_MS, until: UP });
     await ev(`__cmwSteps({ surf: 'plane', scope: 'in', gate: false, go: 0, now: true }), 1`);
     const warm = await settled({ only: true, max: WARM_MS, until: WARMED });
-    await ev('__cmwSteps({ go: 1 }), 1');
+    await ev('__cmwSteps({ ahead: { pre: false }, go: 1 }), 1');
     const landed = await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 1' });
     const probed = await settled({ only: true, max: WARM_MS, until: '(() => { const p = __cmwSteps().aheadProbe; return !!p && p.state !== "waiting" && p.state !== "drawing"; })()' });
     const p = await ev('__cmwSteps().aheadProbe'), links = await ev('window.__peLinks.filter((l) => l.ahead)');
     info[tag] = { warm, landed, probed, probe: p, aheadLinks: links.length, aheadInverse: links.filter((l) => l.inv).length };
-    // (the probe times its frames N >> 2, N >> 1 and 3N >> 2 in turn: N >> 1, at the end of the first part, is the second.
-    // With the staged disc the frames of exp's part are not exact, so that probe gives up at its third)
-    ok(`${tag}: warmed up, landed on plane 1, and the render-ahead probe timed its frame at the end of the first part (control)`, warm.ok && landed.ok && probed.ok && !!p && p.frames >= 2 && (!done || p.state === 'done'), { warm, landed, probed, p });
+    // (the probe times its frames N >> 1, N >> 2 and 3N >> 2 in turn: N >> 1, at the end of the first part, is the first.
+    // With the staged disc the frames of exp's part are not exact, so that probe gives up at its third, unless its first
+    // frame alone takes longer than aheadWaitMs, which ends it there)
+    ok(`${tag}: warmed up, landed on plane 1, and the render-ahead probe timed its frame at the end of the first part (control)`,
+      warm.ok && landed.ok && probed.ok && !!p && p.frames >= 1 && (!done || p.state === 'done'), { warm, landed, probed, p });
     ok(`${tag}: the render-ahead probe's frames link no inverse program`, links.filter((l) => l.inv).length === 0, links);
   }
   const late = await ev('window.__lateLinks || null');
