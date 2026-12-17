@@ -218,7 +218,7 @@ if (!ALL) {
     ok('cut: seeded under the fill\'s rate the chain plans ahead', (await planOf()) === 'ahead', { c, rate, seeded: rate / 8, waitMs });
     // (the warm-up's jobs at the glide's places, the layer jobs and the other scope's aside, the first frame the glide is under way)
     await ev(`(() => { const q = window.__cutQ = { places: null }; const t = () => { const s = __cmwSteps();
-      if (s.anim) { q.places = s.invJobs.filter((j) => j.u != null && !j.layer && !j.scope).length; return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
+      if (s.anim) { const P = s.invJobs.filter((j) => j.u != null && !j.layer && !j.scope); q.places = P.length; q.warm = P.filter((j) => s.warmDone && s.warmDone(j)).length; q.tiers = P.map((j) => s.tierOf ? s.tierOf(j) : null); return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
     const a = await press(0);
     const cutQ = await ev('({ ...window.__cutQ })');
     info.cut = { c, rate, waitMs, d, a };
