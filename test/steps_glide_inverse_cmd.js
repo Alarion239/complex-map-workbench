@@ -13,8 +13,12 @@
 // - the NEWT roots pass (the partial sum of the exponential) draws in the glide's frames without reading GL state back.
 // - (z - i)/(z + i), then z^3, gliding w1 -> w2 Everywhere (x = 1.47, 1.82, 1.98): the inverse pass composites the two or
 //   three points over each w at the frame's opacity, and held_frames' judge, compositing them the same way, passes.
-// - formulas recognised as chains whose sub-step has no exact ops, z^3 - 2z + 1 (u = 0.25, 0.5, 0.75) and Γ(z) + 1
-//   (u = 0.25): the inverse pass, and the CPU reference within the same tolerance (#1693, #1805).
+// - a formula recognised as a chain whose sub-step has no exact ops, z^3 - 2z + 1 (u = 0.25, 0.5, 0.75): the inverse
+//   pass, and the CPU reference within the same tolerance (#1693, #1805);
+// - Γ(z) + 1 with the disc of radius 0.9, Inside regions (#3478): Γ's Newton op, seeded about the disc alone, misses
+//   the disc's points over w from u 0.3 (the seed check, glideSeedStep), so the carried meshes draw its glide, with the
+//   reason; at u = 0.25 and 0.4 the frame leaves at most HOLE_MAX of the disc's image as paper (the image by the glide's
+//   own map, H_u of a grid of the disc's points: the pixels they land on), where the Newton op's frame left 48 % at 0.4.
 // - a Repeat × N whose block step has no exact ops (inverse Joukowski three times; [exp, inverse Joukowski] twice): the
 //   inverse pass, its NEWT op
 //   walking the block step's own homotopy.
@@ -98,7 +102,7 @@ for (const [x, ref] of [[0.001, 'p0'], [0.999, 'p1']]) {
 //   that sub-step's own homotopy, not the formula's at the op's t (#1805).
 // Each is drawn by the inverse pass and matches the CPU reference within the default example's tolerance (a disc, as
 // ci/fxc_size's survey types it; Γ's grid of pixels every 3 px, as its image covers a small part of the pane)
-for (const [expr, us, step] of [['z^3-2z+1', [0.25, 0.5, 0.75], 8], ['gamma(z)+1', [0.25], 3]]) {
+for (const [expr, us, step] of [['z^3-2z+1', [0.25, 0.5, 0.75], 8]]) {
   const ns = 'gc' + Date.now();
   await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }] });
   await go(`${BASE}/test.html?ns=${ns}&lang=en&view=steps`);
@@ -112,6 +116,45 @@ for (const [expr, us, step] of [['z^3-2z+1', [0.25, 0.5, 0.75], 8], ['gamma(z)+1
     info[`${expr} u ${u}`] = { g, r };
     ok(`${expr}, z → w₁ at u = ${u}: drawn by the inverse pass`, !!g && g.path === 'inverse' && g.b === 1, g);
     ok(`${expr}, z → w₁ at u = ${u}: the CPU reference's colours away from the lines (> 6 on <= 0.2 %)`, r.n > 400 && r.over <= 0.002, r);
+  }
+}
+
+// ---- Γ(z) + 1: a step's glide whose Newton op's seeds miss the region's points takes the carried meshes ----
+{
+  // (HOLE_GRID: the disc's points a side, enough that each pixel of its image at u 0.4 is landed on)
+  const HOLE_MAX = 0.001, HOLE_GRID = 1200, R = 0.9;
+  const ns = 'gg' + Date.now();
+  await loadView('steps', ns, { shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: R, ci: 0, visible: true }], steps: [{ type: 'custom', params: { expr: 'gamma(z)+1', cut: 180 }, on: true }] });
+  await go(`${BASE}/test.html?ns=${ns}&lang=en&view=steps`);
+  await ready();
+  await ev(HELP);
+  await ev('__cmwSteps({ bare: true }), 1');
+  // (at rest on z with its glides made ready, the seed check among them: svReady's inverse part)
+  await park(0);
+  await settled({ max: 120000, until: '__cmwSteps().ready.ready && __cmwSteps().invWarm' });
+  for (const u of [0.25, 0.4]) {
+    const g = await at(u, 'mesh', 120000);
+    // (the disc's image: the pixels H_u of a grid of its points lands on, a margin of 2 px off the canvas' edge; the
+    // frame's holes, those of them it leaves as the paper, Inside regions' colour outside the regions)
+    const h = await ev(`(() => {
+      const g = __cmwSteps().glide, H = g.H, v = g.view, F = __giGrab(), dpr = F.W / g.w, N = ${HOLE_GRID}, R = ${R};
+      const ph = __cmwLook(__cmwShapes().shapes[0].id, 'L').plane, paper = [1, 3, 5].map((i) => parseInt(ph.slice(i, i + 2), 16));
+      const hit = new Uint8Array(F.W * F.H);
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x = -R + 2 * R * (i + 0.5) / N, y = -R + 2 * R * (j + 0.5) / N;
+        if (x * x + y * y >= R * R * 0.98) continue;
+        const w = H({ re: x, im: y });
+        if (!isFinite(w.re) || !isFinite(w.im)) continue;
+        const px = Math.floor(((w.re - v.cx) * v.s + g.w / 2) * dpr), py = Math.floor((g.h / 2 - (w.im - v.cy) * v.s) * dpr);
+        if (px >= 2 && py >= 2 && px < F.W - 2 && py < F.H - 2) hit[py * F.W + px] = 1;
+      }
+      let n = 0, holes = 0;
+      for (let k = 0; k < hit.length; k++) if (hit[k]) { n++; const o = 4 * k; if (Math.max(Math.abs(F.d[o] - paper[0]), Math.abs(F.d[o + 1] - paper[1]), Math.abs(F.d[o + 2] - paper[2])) <= 6) holes++; }
+      return { n, holes, share: +(holes / Math.max(1, n)).toFixed(5) };
+    })()`, 120000);
+    info[`gamma(z)+1 u ${u}`] = { g, h };
+    ok(`gamma(z)+1, z → w₁ at u = ${u}: the carried meshes, as its Newton op's seeds miss the disc's points`, !!g && g.path === 'mesh' && g.b === 1 && /^a region whose points the Newton op's seeds miss/.test(g.reason || ''), g);
+    ok(`gamma(z)+1, z → w₁ at u = ${u}: the disc's image has no holes (at most ${HOLE_MAX * 100} % of it the paper)`, h.n > 10000 && h.share <= HOLE_MAX, h);
   }
 }
 

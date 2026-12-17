@@ -6,7 +6,8 @@
   let cmNow = [true, true, true, true];
   function colorMask(r, g, b, a) { cmNow = [!!r, !!g, !!b, !!a]; gl.colorMask(r, g, b, a); }
   // the scissor box as last set, likewise: every pass sets it through setScissor, and scissorBox() reads it (a read of
-  // SCISSOR_BOX waits for the GPU process too, #3183); the box a context starts with is read from GL once (scissorNow null)
+  // SCISSOR_BOX waits for the GPU process too, #3183). The box a context starts with, its drawing buffer's, is set at init and
+  // at a restore (05-frames-2d-draws.js): GL is not asked for it
   let scissorNow = null;
   function setScissor(x, y, w, h) { scissorNow = [x, y, w, h]; gl.scissor(x, y, w, h); }
   const scissorBox = () => scissorNow || (scissorNow = Array.from(gl.getParameter(gl.SCISSOR_BOX)));

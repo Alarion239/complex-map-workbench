@@ -7,6 +7,10 @@
       gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
       if (!gl) return false;
       shadowUniforms(gl);
+      shadowPipeline(gl);
+      // (the scissor box a context starts with, the drawing buffer's: scissorBox reads it without a call to the GPU process,
+      // whose first answer would wait for whatever the GPU runs then, #3630)
+      scissorNow = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
       // (the GLSL library's sin and cos for this renderer, before the first program: GLChain.useRenderer)
       GLChain.useRenderer(gl);
       maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
@@ -37,6 +41,7 @@
         // every GPU object is gone: forget them and let the app rebuild its meshes; the static programs the prestarts asked
         // for are forgotten with them, so the gauge counts those asked for again on this context (staticWanted)
         progs.clear(); tplCache.clear(); staticWanted.clear();
+        pipeReset();
         sphereGeo = emptyVAO = markVAO = markBuf = lutTex = palTex = tfObj = scratch = nodeTex = nodeKey = standInTex = standInKey = ptsTex = rtFbo = null;
         holeT = null;   // (sphereHoles' target)
         peel = null; peelOn = 0; peelSeen = 0; peelQ = null; landPeel = null; invTex = halfTex = halfFbo = null; invTexKey = ''; halfW = halfH = 0; layers.clear(); invUpWarm = false; invFailed.clear(); tqPending.length = 0; tqActive = null; tqChecked = false; tqExt = null;
@@ -51,7 +56,7 @@
         maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
         GLChain.setUniformVecs(Math.min(gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)));
         pcExt = gl.getExtension('KHR_parallel_shader_compile');
-        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = null;
+        rtOK = !!gl.getExtension('EXT_color_buffer_float'); halfOK = null; cmNow = [true, true, true, true]; scissorNow = [0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight];
         ok = true; lost = false;
         // (the copies' cull holds textures of the lost context too: cullLost forgets them)
         cullLost();

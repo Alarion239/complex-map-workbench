@@ -407,8 +407,10 @@ float wabs(vec2 w) {
   // it holds no inverse program back (invProgram), and prestartModes starts it in no other map mode.
   // The program `name` for chain version ch (null for programs without the chain) and the draw's map (its mode: one
   // program per mode, MAP); start: begin compiling if needed; offView: a program it starts is a view's no pane shows.
-  // Returns the program once it is ready, else null.
-  function getProg(name, ch, start, map, offView) {
+  // warm: an ask of the warm-up's (warmProg), which leaves offView as it is; a program without the chain it starts is
+  // a view's no pane shows, and where links do not run in the background its link is fenced (linkFence), its status read
+  // once the fence has signalled, never by a warm ask. Returns the program once it is ready, else null.
+  function getProg(name, ch, start, map, offView, warm) {
     const d = DEFS[name];
     if (!d) throw new Error('unknown program ' + name);
     if (d.chain && !(ch && ch.info)) return null;
@@ -423,7 +425,8 @@ float wabs(vec2 w) {
       e.rt = d.tf === 'rt' && rtOK;
       try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, failedOf(e) ? fs + '\n#error forced to fail' : fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
       if (d.chain) evictProgs(name, mode);
-    } else e.offView = false;
+      else if (warm && e.state === 'pending') linkFence(e);
+    } else if (!warm) e.offView = false;
     e.used = ++useClock;
     if (d.chain) e.ch = ch;
     if (!sideMode) e.side = false;   // a side chain's program that the current chain uses as well (an example loaded)
@@ -433,7 +436,11 @@ float wabs(vec2 w) {
       // the first frame, while the background links run in parallel (1.3 s for all seven). syncDepth (tests) and
       // syncFwd (figure and video exports) wait.
       if (heldOf(e)) { /* (tests: holdLinks) */ }
-      else if (!pcExt || syncDepth > 0 || syncFwd > 0) finishLink(e);
+      else if (syncDepth > 0 || syncFwd > 0) finishLink(e);
+      else if (!pcExt) {
+        // (a warm ask leaves a fenced link to its fence; any other ask reads it at once)
+        if (!(warm && e.linked === false)) finishLink(e);
+      }
       else if (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!d.chain || (groupDone(e) && canFinish(e)))) { finishLink(e); if (d.chain) finishGroup(e); }
       else schedulePoll();
     }
@@ -764,7 +771,9 @@ float wabs(vec2 w) {
     let main = false, sided = false, waiting = false;
     for (const e of progs.values()) {
       if (e.state !== 'pending' || heldOf(e)) continue;
-      if (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (e.inv || !e.chain || (groupDone(e) && canFinish(e)))) { (e.inv ? finishInv : finishLink)(e); if (e.chain) finishGroup(e); if (e.side) sided = true; else if (!e.offView) main = true; } else if (e.state === 'pending') waiting = true;
+      // (no extension: a fenced link has run once its fence has signalled, e.linked; another is read at its ask)
+      const linked = pcExt ? gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) : e.linked !== false;
+      if (linked && (e.inv || !e.chain || (groupDone(e) && canFinish(e)))) { (e.inv ? finishInv : finishLink)(e); if (e.chain) finishGroup(e); if (e.side) sided = true; else if (!e.offView) main = true; } else if (e.state === 'pending') waiting = true;
     }
     if (waiting) schedulePoll();
     // which draws can now redraw: main (the current chain and its history), side (side chains); a view's no pane

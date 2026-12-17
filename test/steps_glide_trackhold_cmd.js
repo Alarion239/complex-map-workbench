@@ -36,6 +36,13 @@
 //   none of them;
 // - the cue follows the surface: a switch to the Sphere or the Landscape mid-wait (neither waits for tracks) clears it
 //   from the second frame after the switch; on the Stack, whose floor waits as the plane does, it is gone after the wait;
+// Those scales jump once plane 3's programs have linked (the thread taken to X until no link is pending, then plane 3's
+// tracks dropped back on plane 2): where links do not run in the background each waits for a fence after it (#3630), and
+// the rows above are about the tracks' wait. On the real path, x1/4 jumped
+// to at once with links still pending (control: such frames are read), every frame read at X whose key lacks a point,
+// held or not, is plane 2's exact picture at rest: neither the carried meshes nor the inverse pass draw X from an
+// incomplete key while the links land (svPassStandIn, svHoldPass). The held frames are kept one a run of frames within
+// HELD_SHARE of each other (at most KEEP runs), so a wait of any length is read in full.
 // Control, x1/4: a glide played to plane 3 on the frame after the jump (the glide's clock fixed) waits for the tracks
 // before it starts, so each of its frames is keyed with both points.
 // The chain [Joukowski, Cayley, z^5 - 2z + 1], colour from z, Everywhere, the Plane, no shapes (the frames hold the
@@ -64,8 +71,11 @@ const X = 2.741, AFTER = 6, WAIT_MS = 20000, KEEP = 120, CLOCK = 1000 / 60;
 // takes it)
 // hold: plane 3's seed search held until a frame's own slice has made n of its tracks' steps, then ended in one call
 // (__cmwSteps({ seedHold: [3, n] })): that frame's paths are keyed without X's seed
+// live: the jump at once, while the fresh page's links are still under their fences (where links do not run in the
+// background); the others wait for them first (no link pending, GLR.linkPending, GLR.pendingLinks)
 const SCALES = [{ tag: 'x1/4', s: 22.5, short: true, drop: [0, 0.414, 0.05], hold: null }, { tag: 'x1', s: 90, short: false, drop: null, hold: null },
-  { tag: 'x1 seed held', s: 90, short: false, drop: null, hold: [3, 1] }];
+  { tag: 'x1 seed held', s: 90, short: false, drop: null, hold: [3, 1] }, { tag: 'x1/4, links pending', s: 22.5, short: true, drop: [0, 0.414, 0.05], hold: null, live: true }];
+const LINKS_DONE = '!(GLR.linkPending && GLR.linkPending()) && !(GLR.pendingLinks > 0)';
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const HELD = `__cmwSteps().ready.ready && !__cmwSteps().hold && Math.abs(__cmwSteps().x - ${X}) < 1e-9`;
 // (the page's reader, window.__th: after each frame the pane's pixels, how many are apart from the frame before, and the
@@ -74,18 +84,24 @@ const HELD = `__cmwSteps().ready.ready && !__cmwSteps().hold && Math.abs(__cmwSt
 // ('scrub') or a glide played to plane 3 ('play'))
 const reader = (goExpr) => `(() => {
   const raf = window.__rafOrig || requestAnimationFrame.bind(window), c = document.getElementById('canvasL');
-  const R = window.__th = { fr: [], held: [], post: [], prev: null, seen: false, done: false, t0: performance.now() };
+  const R = window.__th = { fr: [], held: [], post: [], prev: null, seen: false, done: false, t0: performance.now(), g0: __cmwSteps().glide };
   const apart = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${TOL}) n++; return n; };
   // (read after the frame's callbacks, the app's draw among them, so the pixels and the tracks read are the same
   // frame's)
   const tick = () => { if (R.done) return; raf(tick); setTimeout(read, 0); };
   const read = () => {
     if (R.done) return;
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = __cmwSteps(), g = s.glide === R.g0 ? null : s.glide, at = g && g.b === 3 && g.u != null ? g.u : ${X} - 2;
     const k = __cmwSvKey(3, at);
-    const f = { t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, why: s.keyShort ? s.keyShort.why : null, kk: s.keyShort ? s.keyShort.k : null, seeded: s.keyShort ? s.keyShort.seeded : null, led: (document.getElementById('leftLed') || {}).className || null, tip: document.getElementById('leftLed') ? document.getElementById('leftLed').getAttribute('data-tip') : null, hair: !document.getElementById('hairL').hidden, busy: document.getElementById('plotL').getAttribute('aria-busy') === 'true', n: R.prev ? apart(d, R.prev) : null };
+    const f = { stand: !!(g && g.stand), lp: (!!GLR.linkPending && GLR.linkPending()) || GLR.pendingLinks > 0, t: Math.round(performance.now() - R.t0), x: s.x, hold: s.hold, b: g ? g.b : null, u: g ? g.u : null, moving: s.moving, sing: k.sing.length, rs: k.rs, tracks: k.tracks ? k.tracks.k : null, why: s.keyShort ? s.keyShort.why : null, kk: s.keyShort ? s.keyShort.k : null, seeded: s.keyShort ? s.keyShort.seeded : null, led: (document.getElementById('leftLed') || {}).className || null, tip: document.getElementById('leftLed') ? document.getElementById('leftLed').getAttribute('data-tip') : null, hair: !document.getElementById('hairL').hidden, busy: document.getElementById('plotL').getAttribute('aria-busy') === 'true', n: R.prev ? apart(d, R.prev) : null };
     R.fr.push(f);
-    if (f.hold && R.held.length < ${KEEP}) R.held.push({ i: R.fr.length - 1, d });
+    // (the held frames: one kept a run of frames each within HELD_SHARE of the one kept before it, at most KEEP kept, so a
+    // long wait is read in full)
+    if (f.hold || (window.__thLive && Math.abs(f.x - ${X}) < 1e-9 && f.sing < 2)) {
+      const k = R.held[R.held.length - 1], near = k && apart(d, k.d) <= ${HELD_SHARE} * c.width * c.height;
+      if (near) k.n.push(R.fr.length - 1);
+      else if (R.held.length < ${KEEP}) R.held.push({ i: R.fr.length - 1, d, n: [R.fr.length - 1] });
+    }
     if (f.hold) R.seen = true;
     else if (R.seen) R.post.push({ i: R.fr.length - 1, d });
     R.prev = d;
@@ -104,7 +120,15 @@ const open = async (s) => {
 };
 for (const sc of SCALES) {
   await open(sc.s);
-  await ev(`__cmwSteps({ seedDrop: ${JSON.stringify(sc.drop)}, seedHold: ${JSON.stringify(sc.hold)} }); 1`);
+  await ev(`__cmwSteps({ seedDrop: ${JSON.stringify(sc.drop)}, seedHold: ${JSON.stringify(sc.hold)} }); window.__thLive = ${!!sc.live}; 1`);
+  // ((3), the scales off the real path: plane 3's programs linked first, the thread taken to X until no link is pending,
+  // then plane 3's tracks dropped (__cmwSteps({ dropTracks })) with the thread back on plane 2, so the jump below finds
+  // the programs linked and the tracks not made, as a fresh page did where links were read at once)
+  if (!sc.live) {
+    await ev(`__cmwSteps({ x: ${X} }); 1`);
+    await settled({ max: 120000, panes: false, until: LINKS_DONE });
+    await ev('__cmwSteps({ go: 2, now: true, dropTracks: true }); 1');
+  }
   await ev(reader(`__cmwSteps({ x: ${X} })`));
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   await settled({ max: WAIT_MS + 30000, panes: false, until: 'window.__th.done' });
@@ -117,16 +141,25 @@ for (const sc of SCALES) {
   await settled({ max: 120000, until: READY });
   const cmp = await ev(`(() => { const c = document.getElementById('canvasL'), P = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, N = c.width * c.height, A = __thApart;
     const last = __th.held.length ? __th.held[__th.held.length - 1].d : null;
-    return { N, held: __th.held.map((h) => ({ i: h.i, apart: A(h.d, P) })), post: __th.post.map((h) => ({ i: h.i, held: last ? A(h.d, last) : null, atX: A(h.d, __thX) })),
+    return { N, held: __th.held.flatMap((h) => { const a = A(h.d, P); return h.n.map((i) => ({ i, apart: a })); }), post: __th.post.map((h) => ({ i: h.i, held: last ? A(h.d, last) : null, atX: A(h.d, __thX) })),
       move: last ? A(last, __thX) : null }; })()`);
   const held = fr.filter((f) => f.hold), first = fr.findIndex((f) => f.hold), most = HELD_SHARE * cmp.N, whole = fr[fr.length - 1].sing;
   const apart = new Map(cmp.held.map((h) => [h.i, h.apart])), short = held.filter((f) => f.sing < whole), post = cmp.post.map((p) => Object.assign({}, fr[p.i], p));
-  const at = (f) => f.b === 3 && Math.abs(f.u - (X - 2)) < 1e-9, there = fr.findIndex(at);
+  const at = (f) => f.b === 3 && Math.abs(f.u - (X - 2)) < 1e-9 && !f.stand, there = fr.findIndex((f, i) => i >= 2 && at(f));
   const atX = post.find((p) => p.atX <= most), drawn = post.find((p) => p.hold === 0 && Math.abs(p.x - X) < 1e-9 && at(p));
   const steps = there < 0 ? [] : fr.slice(there + 1).map((f) => f.n), offShort = fr.map((f, i) => Object.assign({ i, apart: apart.get(i) }, f)).filter((f) => f.hold && f.sing < whole && !(f.apart <= most));
   info[sc.tag] = { frames: fr.length, held: held.length, short: short.length, whole, wait: atX && first >= 0 ? { frames: atX.i - first, ms: atX.t - fr[first].t } : null, move: cmp.move,
     rs: fr[fr.length - 1].rs, first: there < 0 ? null : { i: there, sing: fr[there].sing, hold: fr[there].hold }, offShort: offShort.slice(0, 5).map((f) => [f.i, f.sing, f.apart]), stepMax: Math.max(0, ...steps),
     post: post.map((p) => [p.hold, p.b, p.u, p.sing, p.held, p.atX]), tracks: held.map((f) => f.tracks).filter((v, i, a) => a.indexOf(v) === i) };
+  if (sc.live) {
+    // (the real path: from the jump on, every frame read at X whose key lacks a point of the whole key, held or not, is plane
+    // 2's exact picture at rest; a frame keyed so at X would be another picture, #3428's)
+    const shortX = fr.map((f, i) => Object.assign({ i, apart: apart.get(i) }, f)).filter((f) => Math.abs(f.x - X) < 1e-9 && f.sing < whole);
+    info[sc.tag].shortX = { n: shortX.length, lp: shortX.filter((f) => f.lp).length, off: shortX.filter((f) => !(f.apart <= most)).slice(0, 5).map((f) => [f.i, f.t, f.hold, f.sing, f.apart]) };
+    ok(`${sc.tag}: control: frames are read at ${X} with a link still pending and a key that lacks a point`, whole === 2 && shortX.some((f) => f.lp), info[sc.tag].shortX);
+    ok(`${sc.tag}: from the jump on, every frame read at ${X} whose key lacks a point of the whole key is plane 2's exact picture at rest (at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)`, shortX.length > 0 && shortX.every((f) => f.apart <= most), info[sc.tag].shortX);
+    continue;
+  }
   ok(`${sc.tag}: the scrub held at ${X} on a fresh page waits for plane 3's pole tracks (a frame read with hold 3)`, held.length > 0 && held.every((f) => f.hold === 3), info[sc.tag]);
   ok(`${sc.tag}: every frame read while the scrub waits whose key lacks a point of the whole key is plane 2's frame at rest (at most ${HELD_SHARE * 100} % of the pixels more than ${TOL} apart)${sc.short ? '; there are such frames' : ''}`, held.length > 0 && whole === 2 && offShort.length === 0 && (!sc.short || short.length > 0), info[sc.tag]);
   ok(`${sc.tag}: the first frame drawn at the thread's place has every point of the whole key`, there >= 0 && fr[there].sing === whole, info[sc.tag]);
@@ -161,6 +194,12 @@ for (const sc of SCALES) {
 // does: the last frame read, after the wait, shows none of them)
 for (const surf of SWITCH) {
   await open(22.5);
+  // ((3): the surface's programs and plane 3's linked first, then plane 3's tracks dropped back on plane 2 on the Plane)
+  await ev(`__cmwSteps({ surf: '${surf}' }); window.__thLive = false; 1`);
+  await settled({ max: 120000, panes: false, until: LINKS_DONE });
+  await ev(`__cmwSteps({ surf: 'plane' }); __cmwSteps({ x: ${X} }); 1`);
+  await settled({ max: 120000, panes: false, until: LINKS_DONE });
+  await ev('__cmwSteps({ go: 2, now: true, dropTracks: true }); 1');
   await ev(reader(`__cmwSteps({ x: ${X} })`));
   await ev(`__cmwSteps({ go: 2, now: true }); 1`);
   const cued = await settled({ max: WAIT_MS, panes: false, until: `window.__th.fr.some((f) => f.hold && f.tip === ${JSON.stringify(POLES_TIP)} && f.busy)` });

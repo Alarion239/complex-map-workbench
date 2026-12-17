@@ -20,7 +20,7 @@
 //     (GLR.coarseCold, GLR.wantHalf): control, GLR.inverseHalfCold counts them; ready is false, the inverse part's half unit
 //     the one not done; then ready again, built by a warm-up at rest; in no frame at rest is ready true while one of them is
 //     not built (each frame's ready and GLR.inverseHalfCold read together);
-//   - while the half job that builds them waits for the GPU (GLR.gpuDone, held), the queue is made again (svPrestartInv,
+//   - while the half job that builds them waits for the GPU (GLR.warmFence, held), the queue is made again (svPrestartInv,
 //     the next svInvGen): control, it waited and the queue was made again; the earlier queue's half step goes no further,
 //     so at most one of the queue's steps (svInvWarmNext's idle callbacks) waits at a time;
 //   - the glide from w₁ to z started before they are built (dropped at rest, GLR.coarseCold, which asks for none, with the
@@ -131,8 +131,8 @@ await ev(`__hw.press(1); __cmwSteps({ go: 1 }); 1`);
 await settled({ max: READY_MS, until: rested(1) });
 // (the queue's steps waiting at once, each an idle callback of svInvWarmNext's, told by its test hook's line; the half
 // pipelines built by the queue's half job alone until then, a GLR.warmInverse(true) call outside its steps (the app's
-// warm-up, scheduleWarm) building none; and the GPU fence that job waits for after its build, GLR.gpuDone, held once until
-// the test lets it go)
+// warm-up, scheduleWarm) building none; and the GPU fence that job waits for after its build, GLR.warmFence, held once
+// until the test lets it go)
 await ev(`(() => {
   const H = window.__hq = { pend: 0, max: 0, held: 0, armed: true, inStep: false, stepHalf: false, release: null };
   const ric = window.requestIdleCallback;
@@ -143,8 +143,8 @@ await ev(`(() => {
   };
   const w = GLR.warmInverse;
   GLR.warmInverse = function (half) { if (half && H.armed && !H.inStep) return 0; if (half && H.inStep) H.stepHalf = true; return w.apply(this, arguments); };
-  const gd = GLR.gpuDone;
-  GLR.gpuDone = function () {
+  const gd = GLR.warmFence;
+  GLR.warmFence = function () {
     const p = gd.apply(this, arguments);
     if (!H.armed || !H.inStep || !H.stepHalf) return p;
     H.armed = false; H.held++; H.max = H.pend;

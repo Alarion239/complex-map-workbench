@@ -533,6 +533,19 @@
   // next quiet moment: its motion frames are half resolution from the first gesture on.)
   const WARM_HALF_IDLE = 1000;
   let warmT = 0, warmDue = 0, warmGlideT = 0;
+  // the panes' redraw after a warm-up's draws (GLR.warmInverse's), asked for once a warm fence after them has signalled
+  // or settled at its cap (GLR.warmFence): asked for at once, the frame's copy to its pane waits on the GPU for the
+  // pipelines they build (the steps view's regions' mask, 3 s on lavapipe; the half-resolution pipelines, 0.1 s at
+  // ready, #3630). warmRedraws: those still waiting, which the steps view's ready counts (svReady's redraw part)
+  let warmRedraws = 0;
+  function warmRedraw(...which) {
+    if (!GLR.warmFence) { requestRender(...which); return; }
+    warmRedraws++;
+    GLR.warmFence().then(() => {
+      warmRedraws--;
+      requestRender(...which);
+    });
+  }
   const halfPred = { L: 0, R: 0 };
   function scheduleWarm(delay = 100) {
     const due = performance.now() + delay;
@@ -548,8 +561,8 @@
       const pred = halfPred.L > 0 || halfPred.R > 0;
       if (pred && GLR.wantHalf) GLR.wantHalf();
       if (need === 1 && !pred && idle < WARM_HALF_IDLE) { scheduleWarm(Math.max(50, WARM_HALF_IDLE - idle)); return; }
-      if ((need === 1 || pred) && svInvLinking()) { if (need === 2 && GLR.warmInverse(false)) requestRender('L', 'R'); scheduleWarm(); return; }
-      if (GLR.warmInverse(need === 1 || pred)) requestRender('L', 'R');
+      if ((need === 1 || pred) && svInvLinking()) { if (need === 2 && GLR.warmInverse(false)) warmRedraw('L', 'R'); scheduleWarm(); return; }
+      if (GLR.warmInverse(need === 1 || pred)) warmRedraw('L', 'R');
     }, delay);
   }
   // the settle frame of a pane that drew half resolution in motion
@@ -727,16 +740,166 @@
   const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
   // whether inverse path q's plan has a Newton op that neither walks back from its step's own exact ops (back) nor finds
   // every root (deg): such an op misses points over w, the front one Everywhere (it finds two) and points of a region alike
-  const invUnseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
-  // whether a glide's frame keeps the carried mesh, its reason put in why.r: Everywhere (all) or across an All-at-once
-  // glide's span (span), when its inverse paths (paths, svInvPaths') hold an op invUnseeded takes. Such an op finds two
-  // of H_t's points over w: not the front one of all that Everywhere asks for, and, through the span's composed steps,
-  // not every one of a region's. A step's own glide Inside regions keeps its path (its Newton op's seeds are the step's)
-  function glideMeshWhy(paths, all, span, why) {
-    if (!(all || span) || !paths.some(invUnseeded)) return false;
-    why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;
+  const invUnseeded = (q) => q.plan.ops.some(Inverse.newtUnseeded);
+  // whether a glide's frame keeps the carried mesh, its reason put in why.r, when its inverse paths (paths,
+  // svInvPaths') hold an op invUnseeded takes. Such an op finds two of H_t's points over w: not the front one of all
+  // that Everywhere asks for (all), and, through an All-at-once glide's composed steps (span), not every one of a
+  // region's. Step b's own glide Inside regions keeps its path where its seeds find the regions' points, and where its
+  // op's step is none of SEED_STEPS (glideSeedState: 'ok')
+  function glideMeshWhy(paths, all, span, why, b) {
+    if (!paths.some(invUnseeded)) return false;
+    if (all || span) {
+      why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;
+      return true;
+    }
+    const st = b == null ? 'ok' : glideSeedState(b);
+    if (st === 'ok') return false;
+    why.r = st === 'miss' ? SEED_MISS_WHY : SEED_WAIT_WHY;
     return true;
   }
+  // The seed check of step b's own glide Inside regions (#3478): whether its Newton op, seeded about each region's
+  // anchor alone (invUnseeded's), finds the regions' points; for the steps of SEED_STEPS (below). For each region of
+  // plane z, at each t of SEED_TS: the points of a SEED_GRID x SEED_GRID grid on its box within the window (the window
+  // where it has none, as Inverse.shapeAnchor's) that lie inside it, each carried to w by the glide's plan at t
+  // (Inverse.fwdOps) and walked back through the plan's ops by each op's own pre (seedPre; Inverse.enumerate hands a
+  // NEWT op's pre other arguments, so the walk calls the ops itself): a point whose walk ends in no member inside the
+  // region misses. More than SEED_MISS_MAX of a region's points missing at any t, and the carried meshes draw the whole
+  // glide (glideMeshWhy), as they draw the plane at rest. #3478's table, of 69 points inside: [Cayley, Γ] with the disc
+  // 0.3 + 0.2i, r 0.6, 5 to 16 from t 0.5 (a w over the pane has preimages in the disc near several of Γ's poles, and
+  // the seeds find the one in their basin); Γ(z) + 1 with the disc of radius 0.9, 5 to 13 at t 0.3 to 0.5; z + 3 then Γ
+  // and ζ's example, none. A plan whose ops are not all one-to-one-or-finite (a family of members, a REPT) is not
+  // walked: its glide keeps its path.
+  // One t a call (glideSeedStep: a job of the warm-up at rest, an idle slot each, 5 to 19 ms on llvmpipe at 1200 x
+  // 800); svReady counts a check not done in its inverse part (glideSeedLeft). A frame of a glide under way while its
+  // check is not done is the carried meshes', and so is every later frame of that glide (lock), until the thread rests
+  const SEED_GRID = 9, SEED_TS = [0.25, 0.5, 0.75, 0.9, 0.999999], SEED_MISS_MAX = 1, SEED_CHECKS_MAX = 64;
+  const SEED_MISS_WHY = "a region whose points the Newton op's seeds miss";
+  const SEED_WAIT_WHY = "a region whose points the Newton op's seeds are not yet checked to find";
+  // (the checks by key: the step, the chain, the window, the series-reversion tables (a glide a table draws has no
+  // Newton op: with none, or REV off, its own) and the regions; seedGen: how many have ended, in svInvList's key)
+  const seedChecks = new Map();
+  let seedGen = 0;
+  // TEST-HOOK (dropped from the published page by build.py) (seedCheck's: no check made while set)
+  let seedOff = false;
+  // TEST-HOOK
+  const glideSeedGen = () => seedGen;
+  // (op o's members over u, the walk's point, from the pixel's w, as points: none where its pre throws)
+  const SEED_J = [1, 0, 0, 1];
+  function seedPre(o, u, w) {
+    try {
+      return (o.kind === 'NEWT' ? o.pre(u) : o.pre(u, w, SEED_J)).map((m) => m.u).filter((q) => q && CX.isFin(q));
+    } catch (e) {
+      return [];
+    }
+  }
+  // how many of region s's grid points inside it the walk back through plan's ops misses, or null where it is not
+  // walked
+  function seedMisses(plan, s) {
+    const ops = plan.ops;
+    if (ops.some((o) => o.kind === 'REPT' || (o.kind !== 'NEWT' && o.fam && o.fam.type !== 'fin'))) return null;
+    let L, bb;
+    try {
+      L = Region.levelOf(s);
+      bb = Region.bboxOf(s);
+    } catch (e) {
+      return null;
+    }
+    const W = clipWin, x0 = bb ? Math.max(bb.x0, W.x0) : W.x0, x1 = bb ? Math.min(bb.x1, W.x1) : W.x1;
+    const y0 = bb ? Math.max(bb.y0, W.y0) : W.y0, y1 = bb ? Math.min(bb.y1, W.y1) : W.y1;
+    let miss = 0;
+    for (let i = 0; i < SEED_GRID; i++) for (let j = 0; j < SEED_GRID; j++) {
+      const z = C(x0 + (x1 - x0) * (i + 0.5) / SEED_GRID, y0 + (y1 - y0) * (j + 0.5) / SEED_GRID);
+      if (!(L(z) > 0)) continue;
+      const w = Inverse.fwdOps(plan, z);
+      if (!CX.isFin(w)) continue;
+      let us = [w];
+      for (let k = ops.length - 1; k >= 0 && us.length; k--) us = us.flatMap((u) => seedPre(ops[k], u, w));
+      if (!us.some((u) => L(u) > 0)) miss++;
+    }
+    return miss;
+  }
+  // The steps whose glides the check looks at: those whose every Newton op with neither seeds nor every root walks one
+  // of SEED_STEPS, Γ (its own step, a recognised formula's sub-step included: Inverse.newtStepOf). Their carried meshes
+  // draw the glide whole (#3478's crops: Γ alone, the gallery's poles of Γ, [Cayley, Γ]). The other steps with such an
+  // op keep it: the meshes of the typed formulas whose seeds miss (tan(z)/z, sin(z)/(z + 1), exp(z)/z, z cos z) shard
+  // and flicker in glides (18 to 47 % of the pane over 0.01 of x), and no measure of the map's grid tells those from
+  // the clean ones (#3478's table) until the meshes are mended (#3677)
+  const SEED_STEPS = new Set(['gamma']);
+  function seedStepId(b, o) {
+    const own = Inverse.newtStepOf((invHomSkeleton(0, b) || built)[b - 1], o);
+    return own && own.def ? own.def.id : null;
+  }
+  const seedNewt = (b, p) => Inverse.newtFamily(p.plan.ops, (o) => seedStepId(b, o), SEED_STEPS);
+  // the regions of plane z that step b's glide at t tests through such an op, each with its path
+  const seedPaths = (list, b, t) => list
+    .map((s) => ({ s, p: invHomPath(s, 0, b, t, () => svSheetKeyAt(b, t).sing) }))
+    .filter((q) => q.p.path === 'inverse' && seedNewt(b, q.p));
+  // the check of step b's glide for the regions shown (null where there is none to make: Everywhere, no region of plane
+  // z, or no region tested through such an op at the first t, which is then planned)
+  function seedCheck(b) {
+    // TEST-HOOK (dropped from the published page by build.py) no check while seedOff is set (__cmwSteps({ seedOff })):
+    // the glides' paths as with no seed check, steps_press_route's forced-inverse arm
+    if (seedOff) return null;
+    // TEST-HOOK
+    if (!svMaskOn(SV.scope)) return null;
+    const list = (svCarryShapes(true) || []).filter((x) => x !== SV_ALL && !shapeStage(x));
+    if (!list.length) return null;
+    const rev = `${glideRevWarmKey()}:${glideRevKey()}`;
+    const key = `${b}|${chainSig[nSteps()]}|${winKey()}|${rev}|${list.map(shapeKey).join(';')}`;
+    let c = seedChecks.get(key);
+    if (c === undefined) {
+      if (seedChecks.size >= SEED_CHECKS_MAX) seedChecks.clear();
+      const fresh = { b, list, i: 0, miss: false, most: 0, done: false, lock: false };
+      c = seedPaths(list, b, SEED_TS[0]).length ? fresh : null;
+      seedChecks.set(key, c);
+    }
+    return c;
+  }
+  // check c's answer: 'ok', 'miss', or 'pending' while it is not done, and through the glide under way when it was not
+  // (lock, let go once the thread rests)
+  function seedState(c) {
+    const moving = svMoving();
+    if (!moving) c.lock = false;
+    if (c.done && !c.lock) return c.miss ? 'miss' : 'ok';
+    if (moving) c.lock = true;
+    return 'pending';
+  }
+  const glideSeedState = (b) => { const c = seedCheck(b); return c ? seedState(c) : 'ok'; };
+  // the next t of step b's check, unless it is done: whether it still has a t to look at (its answer is
+  // glideSeedState's)
+  function glideSeedStep(b) {
+    const c = seedCheck(b);
+    if (!c || c.done) return false;
+    // TEST-HOOK (dropped from the published page by build.py) (the check's own time and the WebGL calls made during it,
+    // a test's count in __cmwGlCalls, summed over its t's: seedOf(b).ms and .gl)
+    const tHook = performance.now(), glHook = window.__cmwGlCalls || 0;
+    // TEST-HOOK
+    const t = SEED_TS[c.i++];
+    for (const q of seedPaths(c.list, b, t)) {
+      const m = seedMisses(q.p.plan, q.s);
+      if (m != null) c.most = Math.max(c.most, m);
+      if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
+    }
+    if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    c.ms = (c.ms || 0) + performance.now() - tHook;
+    c.gl = (c.gl || 0) + (window.__cmwGlCalls || 0) - glHook;
+    // TEST-HOOK
+    return !c.done;
+  }
+  // TEST-HOOK (dropped from the published page by build.py) step b's check: {done, miss, most: a region's most misses
+  // at a t looked at, n: the t's looked at, ms: the time its t's took, gl: the WebGL calls made during them, as a test
+  // counts them in __cmwGlCalls}, or null where there is none to make (__cmwSteps().seedOf)
+  function glideSeedHook(b) {
+    const c = seedCheck(b);
+    return c && { done: c.done, miss: c.miss, most: c.most, n: c.i, ms: +(c.ms || 0).toFixed(2), gl: c.gl || 0 };
+  }
+  // TEST-HOOK
+  // how many of the steps bs have a check not done
+  const glideSeedLeft = (bs) => [...new Set(bs)].filter((b) => {
+    const c = seedCheck(b);
+    return !!c && !c.done;
+  }).length;
   function invHomPath(s, a, k, t, singAt, end) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');

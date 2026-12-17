@@ -1075,9 +1075,9 @@
     }
     const no = paths.find((p) => p.path !== 'inverse');
     if (no) { why.r = no.reason; return null; }
-    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere and across an
-    // All-at-once span: glideMeshWhy)
-    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why)) return null;
+    // (a frame through a Newton op that misses points over w keeps the carried mesh, Everywhere, across an All-at-once
+    // span, and in step b's own glide whose seeds miss the regions' points: glideMeshWhy)
+    if (u != null && glideMeshWhy(paths, list.includes(SV_ALL), span, why, b)) return null;
     return { list, paths };
   }
   // The steps view's colour opacity (the Opacity slider; read through regionLook, which the regions' mask passes keep
@@ -1265,14 +1265,14 @@
   // linked (begun when svHoldStart allows), or, once linked, the pole tracks a step's frames are drawn from are not
   // made (svHoldB is then plane b, else 0); or the carried meshes draw it and their programs link
   function svHolds(g) {
-    svHoldB = 0; svHoldLeft = 0;
+    svHoldB = 0; svHoldLeft = 0; svHoldPass = false;
     if (g.u <= SV_REST_U || g.b === g.a || isDeriv(g.b)) return false;
     const inv = (g.map.mode === 1 || g.map.mode === 3) && !!GLR.inverseState;
     // (an All-at-once frame: its span's paths and its later planes' shapes', and its span's tracks through a Newton op)
     const span = inv ? svSpanPaths(g) : null, h = inv ? svHomPaths(g.b, g.u, span).h : null;
     // (the Cauchy style's carried programs too, its own variants: while they link, nothing past z draws its colour)
     const waits = (h ? [h, svStagedOf(false, g), svStagedCurves(g)].reduce((n, q) => n + svHoldPathWaits(q, g, span ? span.a : g.b - 1), svHoldLand(g)) : (svMeshLinking(g.map, null) ? 1 : 0))
-      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking(svRestPremaps()) && !!svCauchyCarry() ? 1 : 0);
+      + (S.dc === 'cauchy' && !!GLR.carryCauchyLinking && GLR.carryCauchyLinking(svRestPremaps()) && !!svCauchyCarry() ? 1 : 0) + svHoldPassWaits(g);
     const linking = waits > 0;
     const P = inv && !linking ? svTracksMissing(g.b, h, span) : null;
     svHoldLeft = waits + (P ? 1 : 0);
@@ -1755,7 +1755,7 @@
         // its plot, plane z's own colours whatever chain's programs draw it, which the carry core's frame at u = 0 cannot
         // draw while the chain links). Any other plane's frame at rest would stand in another chain's picture while this
         // one links: a held scrub's frame is drawn at the thread's place (at the plane before while its key misses a
-        // pole, svKeyShort), a glide's or a play's where it waits, by the carry core)
+        // pole, svKeyShort, or while its own inverse pass waits for a link, svHoldPass), a glide's or a play's where it waits, by the carry core)
         // (asks: the frames asked for before the hold's own ask, svRenderMoving's held-frame test)
         const asks = renderAsks, land = SV.surf === 'land', hold = land ? null : svLinkHold(SV.surf === 'sphere' && lGlobe() ? svGlobeHolds : svHolds);
         const at = hold == null ? -1 : Math.round(hold), onPlane = at >= 0 && Math.abs(hold - at) <= SV_REST_U;
@@ -1778,7 +1778,7 @@
           return;
         }
         SV.core = 'carry';
-        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
+        if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !svHoldPass && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
     }
@@ -2107,7 +2107,7 @@
       if (!still && (map.mode === 1 || map.mode === 3) && !isDeriv(b)) {
         const span = svSpanPaths(bt), why = { r: null }, drew = svCarryExactHom(pane, b, u, T, frame, why, span);
         record(drew, why, span, sheets, false);
-        if (drew) return;
+        if (drew || svPassStandIn(pane, a, T, frame, why)) return;
       }
       // (at rest on a plane at or before the colour plane its exact colour covers it all: no carried colour under it)
       // (at rest past the colour plane, the points take their colour exactly, as the region tiling places them:
@@ -3409,8 +3409,9 @@
   // svInvWarmNext's jobs ask for; their first draw is the jobs' own, and a cold program is drawn by the glide's frame,
   // svLinkHold; no part while a frame is held between planes or a glide runs); while a pane's last frame had a REPT
   // draw still drawing its tiles (__cmwPaneStatus's rept), that draw as a part not done; while svRedrawDue, the left
-  // pane's frame that draws with the program that landed, a part not done. The programs of a view no pane shows are no
-  // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
+  // pane's frame that draws with the program that landed, a part not done, and while a warm-up's redraw waits for its
+  // fence (warmRedraws), a unit of ready but not of rest. The programs of a view no pane shows are no part of it (GLR's
+  // offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
   // one unit done or not, marked whole (the Play gate's ring shows them as unknown, svGateFill). total is 0 only while
   // the GPU layer or the chain is not up; ready is true only when done = total > 0; rest: the same without the inverse
   // part; failed: a program of the chain failed to compile (nothing more will come of it: the parts that wait for the programs are then never done).
@@ -3451,7 +3452,10 @@
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
+    // (a warm-up's redraw waiting for its fence, warmRedraws; a prestart scheduled, svPrestartTimer, the queue first reads
+    // not built yet (#3668's flip after a landing); a frame held back while a warm draw runs, warmDeferT, the panes not
+    // showing the state yet: units of ready, not of rest, so the idle queue goes on)
+    return { done, total: total + (warmRedraws > 0 ? 1 : 0) + (svPrestartTimer ? 1 : 0) + (warmDeferT ? 1 : 0), parts, ready: total > 0 && done === total && !(warmRedraws > 0) && !svPrestartTimer && !warmDeferT, rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
@@ -3471,49 +3475,26 @@
   const SV_WARM_TRIES = 40, SV_WARM_RETRY_MS = 500, SV_WARM_POLL_MS = 250;
   // Runs step() in an idle moment (svIdle), SV_WARM_IDLE_MS after t0 and after the last input, if the chain is still the one it
   // was asked for, nothing is dragged or typed and no hand-over fade runs (svHandFading; all looked at again then); step() is
-  // true when its work is done. Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks: the
-  // work waits for it, however long the link takes, and a part of svReady that waits for the work cannot stay short after it
-  // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
+  // true when its work is done, or a promise of one piece of it on the GPU (svWarmPiece), after which it runs again at once
+  // (svWarmAfter). Else again runs SV_WARM_RETRY_MS later: again(n, t0) while a program links (GLR.pendingLinks: the work waits
+  // for it, however long the link takes, and a part of svReady that waits for the work cannot stay short after it lands), else
+  // again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
     const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
-    svIdle(() => {
+    // (the step, and its next piece at once once the GPU has run one, svWarmAfter)
+    const go = () => {
       if (chainSig[nSteps()] !== sig) return;
       if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
-      if (step() !== true) { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); }
-    });
+      svWarmAfter(step(), go, () => { const linking = GLR.pendingLinks > 0; setTimeout(() => again(linking ? n : n + 1, t0), SV_WARM_RETRY_MS); });
+    };
+    svIdle(go);
   }
   let svWarmSig = null, svWarmAt = 0;
   // (the chain whose warm draw waits for its fence: a second call meanwhile draws it no second time)
   let svWarmFlushing = null;
-  // (t0: when an edit last changed the chain, svChainChangedAt; 0 for none)
-  function svWarmCarry(n, t0) {
-    const sig = chainSig[nSteps()];
-    if (svWarmSig === sig || svWarmFlushing === sig || n > SV_WARM_TRIES || !GLR.ok || !GLR.drawRegion || nSteps() < 1 || derivIn(0, 1)) return;
-    svWarmWhenIdle(svWarmCarry, n, t0, () => {
-      const r = shapeGPU(SV_WARM, { base: 2 }), pane = paneL;
-      let done = false;
-      try {
-        if (r && r.meshRes && pane && pane.view) {
-          GLR.begin(pane.pw, pane.ph);
-          const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
-          done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
-        }
-      } catch (e) { done = false; }
-      // the speck is no shape of the scene: its cache entry goes, or the line job's "every shape refined" never holds
-      dropShapeGPU(SV_WARM.id);
-      if (!done) return false;
-      // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
-      // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
-      // first glide frame's, and that frame would wait for the carried colour's machine code after all)
-      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
-      svWarmFlushing = sig;
-      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
-      return true;
-    });
-  }
   // ---- play along the thread (#438): ▶, Loop, the range ----
   // The speed is the steps view's setting (SV.speed, saved as S.sv.speed), one for glide and play: the time a plane. ▶ glides on from the shown place to the
   // range's end (or the last plane) in a straight line, with no stop at the planes; Loop starts over at the range's start
