@@ -30,7 +30,7 @@ ok('right after the view comes up: the head narrowed', nSw.ok, { wSw, nSw });
 await settled({ max: 8000, until: `${STATE}.pop && ${STATE}.pressed`, only: true });
 await stands('right after the view comes up, the head laid out again');
 // Escape (here, after that relayout) closes it and gives the focus back to the head's button, the one the head shows
-await ev(`document.querySelector('.disp-pop').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+await escIn('.disp-pop');
 const esc = await settled({ max: 8000, until: `!document.querySelector('.disp-pop') && document.activeElement === ${BTN}`, only: true });
 ok('Escape closes it and the focus is on the head\'s button', esc.ok, esc);
 await ev(`${BTN}.click(), 1`);

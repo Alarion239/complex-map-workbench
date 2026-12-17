@@ -81,6 +81,8 @@ const W2_DISC = { id: 'd2', kind: 'disc', c: [0.6, 0], r: 0.9, ci: 0, visible: t
 const GAMMA = { type: 'gamma', params: {}, on: true }, Z_DISC = { id: 'd0', kind: 'disc', c: [0.3, 0.2], r: 0.6, ci: 0, visible: true };   // (a disc on z)
 // the share of the pane a region's All-at-once glide through Γ may differ, just short of w₂, from w₂ at rest
 const REGION_END_MAX = 0.005;
+// the step-at-a-time region rows' scales (×1 and ×¼, as #3478's) and the held places of Γ's glide into w₂
+const STEP_GAMMA_S = [[90, '1'], [22.5, '¼']], STEP_GAMMA_X = [1.975, 1.999999], STEP_GAMMA_END = 1e-5;
 const P5 = POLY('1, 0, 0, 0, 1, 0'), P5B = POLY('1, 0, 0, 0, -2, 1');
 // [1 z, f] against [f]
 const SAME = [{ name: 'z⁵ + z', f: P5, s: 80 }, { name: 'inverse Joukowski', f: IJOUK, s: 80 }];
@@ -296,6 +298,30 @@ for (const [name, f] of [['DH', DH], ['Böttcher', BOTT]]) {
   ok(`${tag}: the frame short of w₂ is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info.regionGamma);
 }
 await view(1200, 800, false, false);
+// ---- a step's own glide whose Newton op's seeds miss the region's points (#3478) ----
+for (const [s, zoom] of STEP_GAMMA_S) {
+  // ([Cayley, Γ] a step at a time: Γ, the second step, glides by a Newton op seeded about the disc's image alone; over
+  // most of w₂ a w has preimages in the disc near several of Γ's poles, so that op finds some of them, and the carried
+  // meshes draw the glide, as they draw w₂ at rest)
+  const tag = `desk ×${zoom}: [Cayley, Γ], a disc on z, a step at a time`, n = await open([CAYLEY, GAMMA], s, false, 'plane', [Z_DISC], 'in');
+  await rest(n);
+  ok(`${tag}: w₂ at rest holds still`, await stillBare('RS', true), null);
+  const mesh = (q) => !!q.rec && q.rec.path === 'mesh' && /^a region whose points the Newton op's seeds miss/.test(q.rec.reason || '');
+  for (const x of STEP_GAMMA_X) {
+    // (at rest on w₁ with its glides made ready, the seed check among them: svReady's inverse part)
+    await rest(n - 1);
+    await settled({ max: DRAWN_WAIT, until: `__cmwSteps().ready.ready && __cmwSteps().invWarm && ${drawn}` });
+    await ev(`__cmwSteps({ x: ${x} }), 1`);
+    await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && !!__cmwSteps().glide && __cmwSvFixed() && ${drawn}` });
+    const g = await rec();
+    ok(`${tag}, x ${x}: the carried meshes' frame, with the reason`, mesh(g), g);
+    ok(`${tag}, x ${x}: its frame holds still`, await stillBare('SG'), null);
+    const d = await compare('SG', 'RS');
+    info[`${tag}, x ${x}`] = { g, frac: d && d.frac };
+    // (short of w₂ by STEP_GAMMA_END at most, the glide's frame is w₂ at rest: the arrival swaps no part of the pane)
+    if (2 - x <= STEP_GAMMA_END) ok(`${tag}, x ${x}: the frame is w₂ at rest (at most ${REGION_END_MAX * 100} % of the pane apart): no splatter, no pop`, !!d && d.frac <= REGION_END_MAX, info[`${tag}, x ${x}`]);
+  }
+}
 // ---- no carried frame between the planes ----
 {
   await open([MUL('1'), P5], 80, true);
