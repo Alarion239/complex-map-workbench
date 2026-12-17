@@ -177,7 +177,8 @@
       }
       const next = e.key === 'ArrowRight' || (o.loop && e.key === 'ArrowDown');
       if (!next && e.key !== 'ArrowLeft' && !(o.loop && e.key === 'ArrowUp')) return;
-      const i = o.loop ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : bs.findIndex((b) => b.classList.contains('on'));
+      // (a step from the checked radio; in a row with nothing chosen, as the View row of a camera turned by hand, from the focused one)
+      const on = bs.findIndex((b) => b.classList.contains('on')), i = o.loop || on < 0 ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : on;
       if (i < 0) return;
       e.preventDefault();
       const j = wrap ? (i + (next ? 1 : bs.length - 1)) % bs.length : i + (next ? 1 : -1);
