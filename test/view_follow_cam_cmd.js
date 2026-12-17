@@ -2,8 +2,8 @@
 // camera is at or turning to (camPreset), else none, with the strip not built again (the same row element throughout). On the desk,
 // 1440 × 900, the row where the strip puts it (in the ⋯ pop-up):
 // - Top picked: Top is checked;
-// - the camera then turned by a mouse drag on the plot (the pop-up closed): nothing is checked, and 3/4, the first radio, is the row's one
-//   Tab stop;
+// - the camera then turned by a mouse drag on the plot (the pop-up closed): nothing is checked, 3/4, the first radio, is the row's one
+//   Tab stop, and the row draws no chip (its sliding thumb hidden: no --seg-w, ::before not displayed);
 // - Reset camera pressed (a turn to the 3/4 camera, no build): 3/4 is checked;
 // - the pop-up opened again shows that same row element, its state as read.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -20,7 +20,7 @@ const popShut = async () => { if (await ev(`!!document.querySelector('.disp-pop'
 // the Tab stop; and the camera in degrees
 const ROW = `(() => { const g = window.__vs; const bs = [...g.querySelectorAll('[role="radio"]')], c = __cmwState().cam;
   return { checked: bs.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.v).join(), stops: bs.filter((b) => b.tabIndex === 0).map((b) => b.dataset.v).join(),
-    cam: [Math.round(c.yaw * 180 / Math.PI), Math.round(c.pitch * 180 / Math.PI)] }; })()`;
+    cam: [Math.round(c.yaw * 180 / Math.PI), Math.round(c.pitch * 180 / Math.PI)], segW: g.style.getPropertyValue('--seg-w'), thumb: getComputedStyle(g, '::before').display }; })()`;
 await view(1440, 900, false, false);
 const ns = 'viewcam' + Date.now();
 await load(ns, ST);
@@ -42,6 +42,11 @@ await settled({ max: 15000 }); await settle();
 const rDrag = await ev(ROW);
 info.drag = rDrag;
 ok('the camera turned by a drag, the strip not built: nothing is checked and 3/4 is the row\'s one Tab stop', rDrag.checked === '' && rDrag.stops === 'iso' && rDrag.cam.join() !== '-90,88', rDrag);
+// (read with the pop-up open: a row lent to the closed pop-up has no computed style)
+await popOpen();
+const rChip = await ev(ROW);
+ok('the camera turned by a drag: the row draws no chip, its sliding thumb hidden', rChip.checked === '' && !rChip.segW && rChip.thumb === 'none', rChip);
+await popShut();
 // Reset camera: a turn to the 3/4 camera
 await ev(`(window.__cr.click(), 1)`); await settled({ max: 8000 }); await settle();
 const rReset = await ev(ROW);
