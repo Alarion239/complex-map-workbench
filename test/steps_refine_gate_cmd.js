@@ -29,7 +29,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 const { SCRIPT } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
 const WAIT_MS = 120000, AFTER_MS = 500, PRESS_AT = [0, 1000], REST_AT = 15000, STANDIN_FRAMES = 2;
-const R2_OFF_MS = 605, R2_ON_MS = { 0: 4270, 1000: 3170 }, PATHS_ISSUE = 3775;
+const R2_OFF_MS = 605, R2_ON_MS = { 0: 4595, 1000: 3545 }, PATHS_ISSUE = 3775;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const PROBED = "(p => !p || (p.state !== 'waiting' && p.state !== 'drawing'))(__cmwSteps().aheadProbe)";
