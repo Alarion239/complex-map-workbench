@@ -22,7 +22,8 @@
 // - motion: after a glide to plane 1 and back (the page's first, unmeasured), with the deeper job held and running, a
 //   glide to plane 1 cancels it before its first frame, and the deeper mesh never publishes after the glide starts; the
 //   glide's first frame comes within FIRST_SLACK of the control's (the same glide from plane 2 once the deeper mesh has
-//   published, so no job runs), the median of TRIALS glides each; no job of plane 2 is left;
+//   published, so no job runs), the median of TRIALS glides each; no SphereMesh job is left, plane 2's or plane 1's
+//   (a job goes once its slot draws a published mesh and wants it no more, smFor);
 // - the GPU: on this scene and on exp, Möbius, square, sin (steps_carry_exact's, plane 4), at dpr 1 and 2, the
 //   deeper mesh is on the GPU and three settled frames upload no pre-mapped mesh (GLR.createPreMesh counted);
 // - the guard: with its budget forced under the meshes' (__cmwDeep({ budget })), the deeper mesh is not published (its
@@ -34,6 +35,16 @@
 //   DPR2_TIP_MAX in the tip box and DPR2_PANE_MAX over the pane;
 // - the switch: with SM_DEEP_ON's switch off (__cmwDeep({ on: false })), parking at plane 2 makes no deeper job, and
 //   the whole plane's partial mesh is the one drawn and on the GPU;
+// - the hop (desk, then the phone): plane 2's meshes made, a glide to plane 1 whose whole-plane job is held mid-make
+//   (SM_HOLD: SphereMesh.create wrapped in the page, a mesh made while __smk.hold steps nothing until it is let go),
+//   and back to plane 2 at once (go, now: no glide, whose motion keeps the idle driver waiting on that job, which
+//   then drops it itself, smPump): once the frame there is drawn, no SphereMesh job is left that no slot wants (a job
+//   is wanted when __cmwSphere()'s want maps its slot to its key); the control: plane 1's job was made and held,
+//   unfinished. The return to plane 1, let go: its first frame at rest is not blank (some of HOP_GRID's points of the
+//   pane show the plane's colour, carry_kit's bare: grey) and has no more bare points than plane 1's first frame at
+//   rest on the page's first visit (both before their meshes); once made (SM_MADE), its whole-plane mesh has the first
+//   visit's nodes, within NODES_TOL. On the phone, HOPS such hops leave no job that no slot wants, and the meshes alive
+//   in the page (made, not disposed: SM_HOLD's count of their bytes) are within BYTES_TOL of before the hops;
 // - the phone (390 x 844, dpr 3): the deeper mesh publishes, its published bytes within SM_CPU_BYTES (32 MB) and its
 //   transient peak at most PEAK_RATIO times the ring's and at most PEAK_CAP; no slice of it or of the ring's job over
 //   SLICE_CEIL.
@@ -67,8 +78,7 @@ const STEPS = [{ type: 'pown', params: { n: 3 }, on: true }, { type: 'cos', para
 const DEEP = `__cmwSphere().entries.find((e) => e.slot.startsWith('__svAll|') && e.deep)`;
 const DEEP_JOB = `__cmwSphere().jobs.find((j) => j.slot.startsWith('__svAll|') && j.key.includes('*|'))`;
 // (both pre-mapped meshes published, the whole plane's the deeper one, and no SphereMesh job wanted or running: a job
-// another plane's draw asked for and no slot wants now is kept, by design, unstepped (smPump picks from the wants alone),
-// until the live nodes' bound drops it or a draw that wants its key again resumes it (smRequest reuses the job))
+// lives while its slot wants it, and goes once the slot draws a published mesh and wants it no more, smFor)
 const MESHED = `(() => { const q = __cmwSphere(), s = q.entries.map((e) => e.slot); return !!${DEEP} && s.some((x) => x.startsWith('__svRing|')) && !q.running && !q.kick && q.want.length === 0; })()`;
 // (SphereMesh.create wrapped: the deeper mesh's steps not run while __deep.hold; the whole plane's published data kept)
 const DEEP_HOLD = `(() => { if (window.__deep) return 1; window.__deep = { hold: false, held: 0, data: [] }; const make = SphereMesh.create;
@@ -221,16 +231,16 @@ await view(1200, 800, false, false);
     await settled({ max: MESH_WAIT, until: ARRIVED });
   }
   const control = { ms: median(controls.map((f) => f.ms)), job: controls.some((f) => f.job), all: controls.map((f) => +f.ms.toFixed(1)) };
-  // (the jobs left: one plane 1's draw asked for, unfinished when the jump back to plane 2 came, is kept, wanted by no
-  // slot; none may be of the shown plane's whole plane: a job key is its content key and the view's, so a job of the
-  // content of the drawn __svAll mesh (its key's content, less the deeper mesh's '*') starts with that content; with
-  // no such mesh drawn, the row fails)
+  // (the jobs left: none, of the shown plane's whole plane or of plane 1's, whose draw asked for one unfinished
+  // when the jump back to plane 2 came; ck: the content of the drawn __svAll mesh (its key's content, less the
+  // deeper mesh's '*'), a job key being its content key and the view's, so a job of that content starts with it;
+  // with no such mesh drawn, the row fails)
   const kept = await ev(`(() => { const q = __cmwSphere(), e = q.entries.find((x) => x.slot.startsWith('__svAll|')), k = e ? e.key : '', i = k.lastIndexOf('*|'), ck = i >= 0 ? k.slice(0, i) : k.slice(0, k.lastIndexOf('|'));
     return { ck, jobs: q.jobs.map((j) => [j.slot, !!ck && (j.key.startsWith(ck + '|') || j.key.startsWith(ck + '*|')), j.slices]) }; })()`);
   info.motion = { held: held.ok, first, after, arrived: arrived.ok, meshed: meshed.ok, control, kept };
   ok('a glide started while the deeper job runs cancels it before the glide\'s first frame', held.ok && !first.job, info.motion);
   ok('no deeper mesh of plane 2 publishes after the glide starts', arrived.ok && after.deepPub === 0 && !after.job, info.motion);
-  ok('no SphereMesh job of the shown plane\'s content is left once its deeper mesh is drawn (another plane\'s kept job aside)', meshed.ok && !!kept.ck && !kept.jobs.some(([, shown]) => shown), info.motion);
+  ok('no SphereMesh job is left once plane 2\'s deeper mesh is drawn: none of its content, none of plane 1\'s', meshed.ok && !!kept.ck && kept.jobs.length === 0, info.motion);
   ok(`the glide's first frame comes within ${FIRST_SLACK}x of the control's (the same glide with no deeper job)`, meshed.ok && first.ms <= FIRST_SLACK * control.ms + FIRST_FLOOR_MS, info.motion);
 }
 
@@ -311,6 +321,94 @@ await view(1200, 800, false, false);
   const sw = info.switch = { settled: t.ok, on: (await ev('__cmwDeep()')).on, made: await ev('__cmwSphere().stats.deep'), all };
   ok('the switch off: parking at plane 2 makes no deeper job, and the whole plane\'s partial mesh is drawn and on the GPU', t.ok && sw.on === false && sw.made === 0 && all.length === 1 && !all[0].deep && all[0].partial && all[0].gpu, sw);
   await ev('__cmwDeep({ on: null, reset: true }); 1');
+}
+
+// ---- the hop (desk, then the phone): plane 1's job, left unfinished, goes ----
+{
+  const HOP_GRID = [20, 14];          // the pane's points read for bare paper, across and down
+  const NODES_TOL = 0.01;             // the return's whole-plane mesh against the first visit's, a share of its nodes
+  const HOPS = 5;
+  const BYTES_TOL = 1024 * 1024;      // the meshes' bytes after the hops, at most this over before them
+  // (SphereMesh.create wrapped: a mesh made while __smk.hold steps nothing until the hold is let go; __smk.live: the
+  // meshes made and not disposed, whose bytes are the mesher's arrays alive in the page)
+  const SM_HOLD = `(() => { if (window.__smk) return 1; const K = window.__smk = { hold: false, live: new Set() }, make = SphereMesh.create;
+    SphereMesh.create = (cfg) => { const m = make(cfg), held = K.hold, step = m.step, dispose = m.dispose;
+      m.step = (ms) => (held && K.hold ? { done: false, partial: false } : step(ms));
+      m.dispose = () => { K.live.delete(m); return dispose(); };
+      K.live.add(m); return m; };
+    K.bytes = () => { let b = 0; for (const m of K.live) b += m.bytes(); return b; };
+    return 1; })()`;
+  // (no job wanted, none running, no frame due to ask for one; a job is wanted when the want maps its slot to its key)
+  const SM_IDLE = `(() => { const q = __cmwSphere(); return !q.running && !q.kick && q.want.length === 0; })()`;
+  const SM_KEPT = `(() => { const q = __cmwSphere(), W = new Map(q.want); return q.jobs.filter((j) => W.get(j.slot) !== j.key).map((j) => ({ slot: j.slot, nodes: j.nodes, slices: j.slices })); })()`;
+  // (the whole plane's mesh made: published whole, or partial and replaced by its deeper one (02-sm-deep.js), and no
+  // job left)
+  const SM_MADE = `(() => { const q = __cmwSphere(), e = q.entries.find((x) => x.slot === '__svAll|SV|flat'); return !!e && (!e.partial || e.deep) && ${SM_IDLE}; })()`;
+  const SM_WHOLE = `(() => { const e = __cmwSphere().entries.find((x) => x.slot === '__svAll|SV|flat'); return e ? { nodes: e.nodes, partial: e.partial, deep: e.deep } : null; })()`;
+  const smToward = (i) => ev(`document.querySelector('#svStrip .sv-plane[data-i="${i}"]').click(); 1`);
+  // the pane's HOP_GRID points: how many show bare paper (carry_kit's bare: grey), of how many read
+  const smBare = async () => {
+    const q = await lpx([]), v = q.view, w = q.pw / q.dpr, h = q.ph / q.dpr, pts = [];
+    for (let i = 0; i < HOP_GRID[0]; i++) for (let j = 0; j < HOP_GRID[1]; j++) pts.push([v.cx + ((i + 0.5) / HOP_GRID[0] - 0.5) * w / v.s, v.cy + ((j + 0.5) / HOP_GRID[1] - 0.5) * h / v.s]);
+    const px = (await lpx(pts)).px.filter(Boolean).map((p) => p[4]);
+    return { bare: px.filter((p) => Math.max(p[0], p[1], p[2]) - Math.min(p[0], p[1], p[2]) < 6).length, n: px.length };
+  };
+  // plane i reached by a glide, and its first frame at rest drawn (its meshes not yet made)
+  const smArrive = async (i) => {
+    await smToward(i);
+    return settled({ max: 60000, until: `__cmwSteps().stage === ${i} && !__cmwSteps().moving && __cmwSvFixed() && ${DRAWN}` });
+  };
+  // the hop: at plane 2 with its meshes made, plane 1's whole-plane job made and held, and back to plane 2 at once ->
+  // {held, kept}
+  const smHop = async () => {
+    await ev('window.__smk.hold = true, 1');
+    await smToward(1);
+    const held = await settled({ max: 60000, panes: false, until: `__cmwSteps().stage === 1 && __cmwSphere().jobs.some((j) => j.slot === '__svAll|SV|flat' && j.slices > 0 && new Map(__cmwSphere().want).get(j.slot) === j.key)` });
+    await ev(`__cmwSteps({ go: 2, now: true }); 1`);
+    await settled({ max: 60000, until: `__cmwSteps().stage === 2 && !__cmwSteps().moving && __cmwSvFixed() && ${DRAWN}` });
+    await settled({ max: MESH_WAIT, panes: false, until: SM_IDLE });
+    const kept = await ev(SM_KEPT);
+    await ev('window.__smk.hold = false, 1');
+    return { held: held.ok, kept };
+  };
+  info.hop = {};
+  for (const [tag, metrics] of [['desk', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }], ['phone', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }]]) {
+    const R = info.hop[tag] = {};
+    await send('Emulation.setDeviceMetricsOverride', metrics);
+    await openSteps(PORT, STEPS, { srcView: { cx: 0, cy: 0, s: 80 } });
+    await ev(SM_HOLD);
+    await ev(`__cmwForceForward(['__svAll']); 1`);
+    // (the first visit to plane 1: its first frame at rest, then its meshes)
+    const first = await smArrive(1);
+    R.first = Object.assign(await smBare(), { arrived: first.ok });
+    R.first.made = (await settled({ max: MESH_WAIT, panes: false, until: SM_MADE })).ok;
+    R.first.whole = await ev(SM_WHOLE);
+    await smArrive(2);
+    R.at2 = (await settled({ max: MESH_WAIT, panes: false, until: SM_IDLE })).ok;
+    R.hop = await smHop();
+    ok(`the hop (${tag}): control: plane 1's whole-plane job was made and held, unfinished, while plane 1 was shown`, R.hop.held, R.hop);
+    ok(`the hop (${tag}): back at plane 2, no SphereMesh job is left that no slot wants`, R.hop.kept.length === 0, R.hop.kept);
+    // (the return, the hold let go)
+    const back = await smArrive(1);
+    R.back = Object.assign(await smBare(), { arrived: back.ok });
+    ok(`the hop (${tag}): the return to plane 1: its first frame at rest is not blank`, back.ok && R.back.n > 0 && R.back.bare < R.back.n, R.back);
+    ok(`the hop (${tag}): the return to plane 1: its first frame at rest has no more bare points than the first visit's`, back.ok && R.back.bare <= R.first.bare, { first: R.first, back: R.back });
+    R.back.made = (await settled({ max: MESH_WAIT, panes: false, until: SM_MADE })).ok;
+    R.back.whole = await ev(SM_WHOLE);
+    const a = R.first.whole, b = R.back.whole;
+    ok(`the hop (${tag}): the return to plane 1 makes its whole-plane mesh as the first visit did (nodes within ${NODES_TOL})`, !!a && !!b && Math.abs(b.nodes - a.nodes) <= NODES_TOL * a.nodes, { first: a, back: b });
+  }
+  // (the phone: HOPS hops)
+  await smArrive(2);
+  await settled({ max: MESH_WAIT, panes: false, until: SM_IDLE });
+  const before = await ev('window.__smk.bytes()'), hops = [];
+  for (let k = 0; k < HOPS; k++) hops.push(await smHop());
+  await settled({ max: MESH_WAIT, panes: false, until: SM_IDLE });
+  const kept = await ev(SM_KEPT), after = await ev('window.__smk.bytes()');
+  info.hop.hops = { before, after, kept, held: hops.map((h) => h.held), keptEach: hops.map((h) => h.kept.length) };
+  ok(`the hop (phone): ${HOPS} hops: control: each held plane 1's job unfinished`, hops.every((h) => h.held), info.hop.hops);
+  ok(`the hop (phone): ${HOPS} hops leave no SphereMesh job that no slot wants`, kept.length === 0, info.hop.hops);
+  ok(`the hop (phone): after ${HOPS} hops the meshes alive in the page are within ${BYTES_TOL} bytes of before them`, after - before <= BYTES_TOL, info.hop.hops);
 }
 
 // ---- the phone: the deeper mesh's peak bytes ----

@@ -266,7 +266,7 @@
   const styleName = () => (DC_STYLES.find((p) => p[0] === S.dc) || DC_STYLES[0])[1];
   // the style picked, from the plane head's row or the phone's chip (the other follows)
   function pickPhaseStyle(v) {
-    setOpt('dc', v); setOpt('landPlain', false); rebuildFoot(); updateFocusUI(); paintChanged(); save();
+    setOpt('dc', v); setOpt('landPlain', false); updateFocusUI(); paintChanged(); save();
     const sg = $('dcSeg'); if (sg) setSeg(sg, S.dc);
   }
   // {show: the plane is coloured or is the Landscape, land: the Landscape (the styles are not its own), name, id}
