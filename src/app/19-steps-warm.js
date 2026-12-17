@@ -515,7 +515,6 @@
   // kept: that program may link later, and the job queued again then has it to warm. Kept to SV_INV_DONE_MAX keys
   const SV_INV_DONE_MAX = 512;
   let svVarsSkipped = 0;
-  let svInvNetBusy = false;
   const svInvDone = new Set();
   const svInvDoneKey = (j) => [chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc, svHalfCan(), j.b, j.u, j.mask ? 'mask' : j.under ? 'under' : j.plot ? 'plot' : j.layer ? 'layer' : j.half ? 'half' : j.seed ? 'seed' : '', j.scope || '', !!j.plain].join('|');
   const svInvWarmDone = (j) => svInvDone.has(svInvDoneKey(j));
@@ -705,13 +704,16 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   // (soon: at once, not in an idle moment: the next piece of a job whose last one the GPU has just run, so the GPU does not
   // wait between two pieces)
+  let svInvNetBusy = false;
   function svInvWarmNext(gen = svInvGen, soon = false) {
     if (gen !== svInvGen) return;
     // (the queue empty: ready read once as no peek does, which queues the place again where its programs are still short
     // (svReady's svPrestartInv). svReady queues again only on a read that is no peek, and at rest the only readers may be
     // peeks (the test hooks' ready, svFullWarm's poll): a program the list counts would then be left with no job to ask for
     // it, ready never true. Guarded against re-entry (svInvNetBusy: not again from inside that read, whose queue may be empty
-    // too), so it runs once per empty exit and cannot loop)
+    // too), so it runs once per empty exit and cannot loop. The queue holds only work (svInvQueued), so a place whose programs
+    // are short has its jobs queued again on the next read that is no peek; this read covers a place where none comes, a
+    // reader that only peeks)
     if (!svInvJobs.length) {
       if (!svInvNetBusy) {
         svInvNetBusy = true;
