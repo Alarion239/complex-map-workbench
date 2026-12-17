@@ -48,7 +48,8 @@
 // - the Mountain King, Inside regions, the plots' job (under) reading its colour plot's program as still linking (the page's
 //   GLR.warmProgState 'pending', GLR.warmProg null): it stays queued with no variants kept and first counts it; once that
 //   program reads as linked, the job warms it at the colour alone, blended, and leaves the queue; reading it as never asked for
-//   ('none'), the job leaves the queue and ready reads true without it; while it waits, the jobs after it go on;
+//   ('none'), the job leaves the queue and ready reads true without it, and once that program has linked, the queue made
+//   again under the same key warms it (the job that skipped it is not memo-done); while it waits, the jobs after it go on;
 // - the Mountain King, Inside regions, on a fixed glide clock (its frames between two planes many, so the plots' layer is kept
 //   and drawn back, GLR.layerDraw's invUp), Play pressed at ready: no state first drawn after the press within REST_MS of the
 //   glide's time, and each state svPlotsUnderFaded draws there one the plots' job warmed;
@@ -450,6 +451,12 @@ for (const none of [false, true]) {
     // (not asked for: the job warms nothing of it and leaves the queue, and ready reads true without it)
     const r = info['plot none'] = await settled({ max: READY_MS * 2, panes: false, until: `__cmwSteps().ready.ready && !__cmwSteps().invJobs.some((j) => j.under)` });
     ok(`the plots' job, its colour plot's program ${tag}: the job leaves the queue and ready reads true without it`, r.ok && (await ev('window.__plot.asked')) > 0, Object.assign({ asked: await ev('window.__plot.asked') }, r));
+    // (then that program reads as linked and the queue is made again under the same key (__cmwSteps' prestartInv): a job that
+    // skipped a program not asked for is not memo-done, so it is queued again and warms it, the colour alone, blended)
+    await ev('(window.__plotOff = performance.now(), window.__plot.on = false, __cmwSteps({ prestartInv: 1 }), 1)');
+    const again = await settled({ max: READY_MS, panes: false, until: `!__cmwSteps().invJobs.some((j) => j.under) && __cmwSteps().ready.ready` });
+    const late = info['plot none, then linked'] = await ev(`[...__pk.keys].filter(([k, v]) => !v.raf && v.t >= window.__plotOff && / 1110 1\\/771\\/1\\/771\\//.test(k)).map(([k]) => k)`);
+    ok(`the plots' job, its colour plot's program ${tag} and then linked: the queue made again under the same key warms that program at the colour alone, blended (the job that skipped it was not memo-done)`, again.ok && late.length > 0, { again, late });
     continue;
   }
   // (still linking: once the jobs ahead of it are done (the glides of the scope shown, the regions' mask's) and the job has read

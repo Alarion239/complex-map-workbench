@@ -215,11 +215,13 @@
   }
   // -> those plots' programs in that state, blended and not, and the layer's, unblended (GLR.warmVariant's [{ prog, st }]);
   // null while one of them is asked for and still links (GLR.warmProgState), so the job collects them again once it has; one
-  // not asked for, skipped
+  // not asked for, skipped and counted (svVarsSkipped)
   function svUnderVariants() {
     const P = svPlanes(), j = svPlaneShown(P), RGB = [true, true, true, false], layer = { name: 'invUp' };
     const want = [P[j - 1], P[j], P[j + 1]].filter((k) => k != null && svColoured(k)).map((k) => ({ plot: svPlotSt(paneL, svColourMap(k)) }));
-    if ([...want, layer].some((w) => GLR.warmProgState(w) === 'pending')) return null;
+    const states = [...want, layer].map((w) => GLR.warmProgState(w));
+    if (states.includes('pending')) return null;
+    svVarsSkipped += states.filter((x) => x === 'none').length;
     const progs = new Set(want.map((w) => GLR.warmProg(w)).filter(Boolean)), up = GLR.warmProg(layer);
     return [...progs].flatMap((prog) => [{ prog, st: { mask: RGB, blend: true } }, { prog, st: { mask: RGB, blend: false } }])
       .concat(up ? [{ prog: up, st: { mask: RGB, blend: false } }] : []);
@@ -374,12 +376,12 @@
   // the landing never draws and other frames do (Everywhere's, a half-resolution colour layer's, a frame with no mask): the
   // idle work's last job of the plane shown and each next to it (svPrestartInv), after what a press waits for. null while
   // one of those programs is asked for and still links (GLR.warmProgState: the job collects them again once it has); one
-  // not asked for, skipped
+  // not asked for, skipped and counted (svVarsSkipped)
   function svRestVariants(b, f, plain = false) {
     if (!GLR.warmProg || !GLR.warmVariant) return [];
     const RGB = [true, true, true, false], A = [false, false, false, true], mask = svMaskOn() && !plain, out = [];
     let pending = false;
-    const add = (what, st) => { const s = GLR.warmProgState(what); if (s === 'pending') pending = true; else if (s === 'ready') out.push({ prog: GLR.warmProg(what), st }); };
+    const add = (what, st) => { const s = GLR.warmProgState(what); if (s === 'pending') pending = true; else if (s === 'ready') out.push({ prog: GLR.warmProg(what), st }); else if (s === 'none') svVarsSkipped++; };
     const result = () => (pending ? null : out);
     if (plain) { for (const st of (f && f.sts) || []) add({ inv: st }, { blend: true }); add({ mask: 1 }, { blend: true }); return result(); }
     for (const st of (f && f.sts) || []) add({ inv: st }, mask ? { mask: RGB, blend: true } : { blend: true });
@@ -501,8 +503,10 @@
   // The warm jobs done, by what fixes the states their draws make (svInvDoneKey: the chain, the surface, the scope, the
   // colour plane, the style, half resolution, and the job's plane, place and kind): a job queued again under the same key
   // warms nothing new, so first does not count it (rvC 7793964074). The window is no part of it: a zoom moves the meshes,
-  // which first does not guarantee. Kept to SV_INV_DONE_MAX keys
+  // which first does not guarantee. A job whose collectors skipped a program not asked for (svVarsSkipped: job.skipped) is not
+  // kept: that program may link later, and the job queued again then has it to warm. Kept to SV_INV_DONE_MAX keys
   const SV_INV_DONE_MAX = 512;
+  let svVarsSkipped = 0;
   const svInvDone = new Set();
   const svInvDoneKey = (j) => [chainSig[nSteps()], SV.surf, SV.scope, svT(), S.dc, svHalfCan(), j.b, j.u, j.mask ? 'mask' : j.under ? 'under' : j.plot ? 'plot' : j.layer ? 'layer' : j.half ? 'half' : j.seed ? 'seed' : '', j.scope || '', !!j.plain].join('|');
   const svInvWarmDone = (j) => svInvDone.has(svInvDoneKey(j));
@@ -737,6 +741,7 @@
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => {
         const i = svInvJobs.indexOf(job);
         if (i >= 0) svInvJobs.splice(i, 1);
+        if (job.skipped) return;
         if (svInvDone.size >= SV_INV_DONE_MAX) svInvDone.clear();
         svInvDone.add(svInvDoneKey(job));
       };
@@ -818,7 +823,9 @@
           // (the regions' mask's program asked for as no pane's yet, as its own job asks: a link the gauge does not count; the
           // plots' job, which draws none of it, goes on)
           if (!job.under && svMaskOn() && GLR.inverseRequest && GLR.inverseRequest(1, 'flat', true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+          svVarsSkipped = 0;
           job.vars = job.under ? (GLR.warmProg && GLR.warmVariant ? svUnderVariants() : []) : svRestVariants(job.b, r, !!job.plain);
+          job.skipped = (job.skipped || 0) + svVarsSkipped;
           // (a program it wants still links: nothing kept, the variants collected again once it has, the jobs after it going on
           // meanwhile: the pick passes over it until retryAt)
           if (job.vars === null) { job.retryAt = performance.now() + SV_INV_WARM_AGAIN_MS; again(); return; }
