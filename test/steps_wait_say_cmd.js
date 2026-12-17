@@ -6,7 +6,11 @@
 // 0 -> 1 with the idle jobs held until the ring shows, then let go, so the ring moves through the preparation and the
 // frames (the wait on ▶). Every time ▶'s --wait is set, the page records it with ▶'s description and name
 // then:
-// - says: each time, the description is the language's "Preparing the glide… {p} %", p the fill in whole tens (floor);
+// - says: each time, the description is the language's "Preparing the glide… {p} %", p the fill in whole tens (floor), while
+//   parts with a measured size are left (some time of the wait is one); while only whole units are left (svGateFill's null:
+//   the warm-up's first jobs, svInvCount's first), the ring is in its unknown mode (data-wait "unknown") and the description
+//   is the language's "Preparing the glide…" alone, no share;
+// - ends: a wait that went into the unknown mode still ends, the play starting (the ring completes once first clears);
 // - follows: it takes at least MIN_SAYS values during the wait (it changes with the ring);
 // - once: the live region says the language's "Preparing the glide…" exactly once while the play waits;
 // - after: once the play starts, ▶ is described and named as it is when it plays (no share, not Cancel), and not busy;
@@ -37,7 +41,7 @@ const WATCH = `(() => {
   const play = document.querySelector(".sv-play"), live = document.querySelector('#stage > .sr-only[aria-live]');
   new MutationObserver(() => {
     const w = play.style.getPropertyValue('--wait');
-    if (w) __ring.push({ w: +w, d: play.getAttribute('aria-description'), l: play.getAttribute('aria-label') });
+    if (w) __ring.push({ w: +w, d: play.getAttribute('aria-description'), l: play.getAttribute('aria-label'), m: play.dataset.wait || '' });
   }).observe(play, { attributes: true, attributeFilter: ['style', 'aria-description'] });
   new MutationObserver(() => __live.push(live.textContent)).observe(live, { childList: true, characterData: true, subtree: true });
   return 1;
@@ -87,10 +91,13 @@ for (const lang of Object.keys(WORDS)) {
   }
   const ring = await ev('__ring'), live = await ev('__live'), after = await ev(BTN);
   const want = (w) => W.say.replace('{p}', String(10 * Math.floor(10 * w + 1e-9)));
-  const off = ring.filter((r) => r.d !== want(r.w));
+  // (in the unknown mode, whole units alone left, the description is the live region's words alone)
+  const off = ring.filter((r) => r.d !== (r.m === 'unknown' ? W.live : want(r.w)));
+  const shared = ring.filter((r) => r.m !== 'unknown'), unknown = ring.filter((r) => r.m === 'unknown');
   const says = [...new Set(ring.map((r) => r.d))];
-  info[lang] = { says, live, before, after, sets: ring.length, g: g && g.ok };
-  ok(`${lang} says: each time, ▶'s description is "${W.say}" with the ring's fill in whole tens`, ring.length > 0 && off.length === 0, off.slice(0, 6).map((r) => `${r.w.toFixed(3)}: ${r.d}`));
+  info[lang] = { says, live, before, after, sets: ring.length, modes: [...new Set(ring.map((r) => r.m))], g: g && g.ok };
+  ok(`${lang} says: each time, ▶'s description is "${W.say}" with the ring's fill in whole tens, or "${W.live}" alone in the ring's unknown mode; a share is said during the wait`, shared.length > 0 && off.length === 0, off.slice(0, 6).map((r) => `${r.w.toFixed(3)} ${r.m}: ${r.d}`));
+  ok(`${lang} ends: a wait that went into the ring's unknown mode (whole units alone left) still ends, the play starting`, !unknown.length || (!!g && g.ok), { unknown: unknown.length, g });
   ok(`${lang} follows: the description takes at least ${MIN_SAYS} values during the wait`, says.length >= MIN_SAYS, says);
   ok(`${lang} once: the live region says "${W.live}" exactly once while the play waits`, live.filter((t) => t === W.live).length === 1, live);
   const waitLabel = ring.length ? ring[ring.length - 1].l : null;

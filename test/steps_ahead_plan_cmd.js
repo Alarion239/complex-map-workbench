@@ -19,7 +19,15 @@
 //   its rate stays, one far under it comes to its rate. Each fill is judged by its own rate (read from its record), as fills of one chain
 //   differ by a factor of two on a fast machine.
 //   Forced: a first glide whose fill ran whole is silent and feeds its cost; with the draw wait then lowered to a quarter of that fill's time the
-//   plan of the chain is 'time', and the second glide says the draw wait's why, once, and plays live at once.
+//   plan of the chain is 'time', and the second glide says the draw wait's why, once, and plays live at once. The second glides of
+//   cut and forced are pressed once the view reads ready, so their 300 ms is the plan's draw wait.
+// - cut, given up: once a fill is cut to play live, the warm-up's jobs at the glide's places count for the press again (tier 2),
+//   so none is left when the glide starts.
+// - storm: the press on Strip to disc (a glide by series reversion) gets under way, through at most STORM_GENS warm-up queues
+//   (#3739: a table's arrival requeues the warm-up, whose glide jobs may ask for more tables).
+// - immediate: a glide its chain plans 'time', pressed at the landing of the glide before (the warm-up of that plane not done), waits
+//   at most IMMEDIATE_MS for the warm-up's first unit and draws no pipeline key the page had not drawn before it began (a page of
+//   its own, with test/lib/first_keys.js's recorder).
 // It asserts nothing about which side of a limit a map lands on: that depends on the machine. Run with CMW_AHEAD_PLAN_ALL=1 the
 // suite measures the whole gallery, at the page's device pixel ratio (CMW_DPR) and at each CPU slowing in
 // CMW_AHEAD_PLAN_RATES (a list such as '1,4', by default 1; Emulation.setCPUThrottlingRate slows the page's thread, not the GPU
@@ -28,6 +36,7 @@
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
+const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 const ALL = !!process.env.CMW_AHEAD_PLAN_ALL, RANGE = (process.env.CMW_AHEAD_PLAN_RANGE || '0-99').split('-').map(Number), RATES = ALL ? (process.env.CMW_AHEAD_PLAN_RATES || '1').split(',').map(Number) : [1];
@@ -35,6 +44,11 @@ const ALL = !!process.env.CMW_AHEAD_PLAN_ALL, RANGE = (process.env.CMW_AHEAD_PLA
 const VIEW_W = 1200, VIEW_H = 800, WAIT_MS = 120000, PROBE_WAIT_MS = 30000, NEAR = 0.2;
 // the wait a glide made is timed from outside the page, after the press, so it reads a few ms short of the page's own (its fill's cap)
 const WAIT_SLACK_MS = 250;
+// the longest an immediate press at a landing may wait behind the gate for the warm-up's first unit (svInvCount's first): the
+// largest of four runs on llvmpipe (Vulkan 1.4.318) and 75 ms
+const IMMEDIATE_MS = 328;
+// the most warm-up queues (svInvGen) a press on Strip to disc may wait through: the largest of two runs on llvmpipe (0) and 2
+const STORM_GENS = 2;
 // the gallery maps the gated rows read (by name): one of the dearest frames and two of the cheapest, which a machine
 // with another speed puts at the other side of the draw wait's limit
 const GATED = ['Strip to disc', 'Cauchy: one circle, three functions', 'Disc automorphism'];
@@ -121,12 +135,18 @@ for (const rate of RATES) for (const what of list) {
     // a glide from rest at the page's speed over one plane (back to plane 0): what it says, how long it waited for its frames; then a second one
     const row = P.rows.find((r) => r.speed === m.speed && r.planes === 1);
     await ev(WATCH);
+    const gen0 = await ev('__cmwSteps().invGens.gen');
     await ev('__cmwSteps({ clock: 1000 / 60, go: 0 }), 1');
     const up = await settled({ only: true, max: WAIT_MS, until: '!!__cmwSteps().anim || !__cmwSteps().moving' });
+    const gens = (await ev('__cmwSteps().invGens.gen')) - gen0;
+    // (a series-reversion example: the warm-up's queues made while the press waits stay few, #3739's loop not set off)
+    if (what.name.includes('Strip to disc')) ok(`${tag}: storm: the press gets under way, and the warm-up makes at most ${STORM_GENS} queues while it waits`, up.ok && gens <= STORM_GENS, { gens, waitedMs: Math.round(up.ms) });
+    // (a press that never got under way: what the gate waits for, the warm-up's queue and the probe, for the record)
+    if (!up.ok) info.stuck = Object.assign(info.stuck || {}, { [what.name]: await ev('(() => { const s = __cmwSteps(); return { parts: __cmwGateParts(), jobs: s.invJobs.map((j) => [j.b, j.u, Object.keys(j).filter((k) => j[k] === true).join("+"), j.retryAt || 0]), gens: s.invGens, invWarm: s.invWarm, probe: s.aheadProbe, warm: GLR.warmStats ? GLR.warmStats() : null, links: GLR.pendingLinks, now: performance.now() }; })()') });
     await settled({ only: true, max: WAIT_MS, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
     const said1 = (await ev('__live')).filter((t) => t.includes(SAID));
     const A = await ev('__cmwSteps().ahead');
-    info.glide = Object.assign(info.glide || {}, { [tag]: { plan: row.plan, estimateMs: row.fillMs, waitedMs: Math.round(up.ms), said: said1.length, fill: A && { state: A.state, why: A.why, n: A.n, N: A.N, fillMs: A.fillMs, frameMs: A.frameMs } } });
+    info.glide = Object.assign(info.glide || {}, { [tag]: { plan: row.plan, estimateMs: row.fillMs, waitedMs: Math.round(up.ms), gens, said: said1.length, fill: A && { state: A.state, why: A.why, n: A.n, N: A.N, fillMs: A.fillMs, frameMs: A.frameMs } } });
     const sayMemory = said1.some((t) => t.includes(MEMORY)), sayTime = said1.some((t) => t.includes(TIME));
     // the fill's own record (it times itself): cut because its frames would end past the draw wait
     const cut = !!A && A.state === 'live' && A.why === 'time', maxFrame = Math.max(0, ...((A && A.frameMs) || []));
@@ -157,6 +177,17 @@ for (const rate of RATES) for (const what of list) {
   }
 }
 
+// the plan of the chain's one-plane glide at the normal speed
+const planOf = () => ev('(() => { const P = __cmwSteps().aheadPlan; return P && P.rows.find((r) => r.speed === "normal" && r.planes === 1).plan; })()');
+// a press to plane to, its clock at a frame a 1/60 s -> { ms: from the press to the glide under way, said, fill, cost } once it lands
+const press = async (to) => {
+  await ev(WATCH);
+  await ev(`__cmwSteps({ clock: 1000 / 60, go: ${to} }), 1`);
+  const up = await settled({ only: true, max: WAIT_MS, until: '!!__cmwSteps().anim || !__cmwSteps().moving' });
+  await settled({ only: true, max: WAIT_MS, until: `!__cmwSteps().moving && __cmwSteps().x === ${to}` });
+  const said = (await ev('__live')).filter((t) => t.includes(SAID));
+  return { ms: up.ms, said, fill: await ev('__cmwSteps().ahead'), cost: await ev('__cmwSteps().aheadCost') };
+};
 // ---- the fill times itself (the z^-2 scene, normal speed): a fill is drawn first, whole, to see what it takes (the probe's fenced median says
 // what a frame costs with the GPU waited for, which a fill does not); then the chain's cost is seeded far under the fill's rate, so the
 // plan says 'ahead', and the draw wait is half the fill's time ----
@@ -166,15 +197,6 @@ if (!ALL) {
     const m = await measure(1);
     const c = m.plan.cost, N = 54;
     const tune = (cost, wait) => ev(`__cmwSteps({ ahead: { ms: 0, cost: ${cost}, waitMs: ${wait} } }), 1`);
-    const planOf = () => ev('(() => { const P = __cmwSteps().aheadPlan; return P && P.rows.find((r) => r.speed === "normal" && r.planes === 1).plan; })()');
-    const press = async (to) => {
-      await ev(WATCH);
-      await ev(`__cmwSteps({ clock: 1000 / 60, go: ${to} }), 1`);
-      const up = await settled({ only: true, max: WAIT_MS, until: '!!__cmwSteps().anim || !__cmwSteps().moving' });
-      await settled({ only: true, max: WAIT_MS, until: `!__cmwSteps().moving && __cmwSteps().x === ${to}` });
-      const said = (await ev('__live')).filter((t) => t.includes(SAID));
-      return { ms: up.ms, said, fill: await ev('__cmwSteps().ahead'), cost: await ev('__cmwSteps().aheadCost') };
-    };
     // a draw wait that holds: the glide (its clock still) is drawn ahead whole and shown; its fill's time is read while it is under way
     await tune(c / 4, WAIT_MS);
     await rest(0);
@@ -192,14 +214,21 @@ if (!ALL) {
     const rate = (d.fill.fillMs - d.fill.frameMs[0]) / (d.fill.N - 1), waitMs = Math.round(d.fill.fillMs / 4);
     await tune(rate / 8, waitMs);
     ok('cut: seeded under the fill\'s rate the chain plans ahead', (await planOf()) === 'ahead', { c, rate, seeded: rate / 8, waitMs });
+    // (the warm-up's jobs at the glide's places, the layer jobs and the other scope's aside, the first frame the glide is under way)
+    await ev(`(() => { const q = window.__cutQ = { places: null }; const t = () => { const s = __cmwSteps();
+      if (s.anim) { q.places = s.invJobs.filter((j) => j.u != null && !j.layer && !j.scope).length; return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
     const a = await press(0);
+    const cutQ = await ev('({ ...window.__cutQ })');
     info.cut = { c, rate, waitMs, d, a };
     // (by the fill's own record: a fast fill makes the wait short, and the press to the glide under way is mostly the page's fixed overhead)
     const maxFrame = Math.max(0, ...((a.fill && a.fill.frameMs) || []));
     ok('cut: the fill is cut for time at its 6th to 11th frame, within the draw wait and a frame of its start', !!a.fill && a.fill.state === 'live' && a.fill.why === 'time' && a.fill.n >= 6 && a.fill.n < 12 && a.fill.fillMs <= waitMs + maxFrame, { fill: a.fill && { state: a.fill.state, why: a.fill.why, n: a.fill.n, N: a.fill.N, fillMs: a.fill.fillMs }, waitMs, maxFrame });
     ok('cut: the glide is under way within the draw wait and the test\'s slack of the press', a.ms < waitMs + WAIT_SLACK_MS, { pressMs: a.ms, waitMs });
     ok('cut: it says why once', a.said.length === 1 && a.said[0].includes(TIME), a.said);
+    ok('cut: its frames given up, the warm-up\'s jobs at the glide\'s places count for the press again (tier 2): none is left when it starts', cutQ.places === 0, cutQ);
     ok('cut: a cut feeds: the chain\'s cost is raised to at least that fill\'s own rate, and it plans live', !!a.fill && a.cost >= a.fill.rate - 0.01 && (await planOf()) === 'time', { cost: a.cost, fillRate: a.fill && a.fill.rate });
+    // (pressed once the view reads ready: the 300 ms is the plan's draw wait, not the warm-up's, which the immediate rows time)
+    await settled({ only: true, max: WAIT_MS, until: READY });
     const b = await press(1);
     info.cut.b = b;
     ok('cut: the next glide of the chain starts within 300 ms, with no wait', b.ms < 300, b.ms);
@@ -231,6 +260,7 @@ if (!ALL) {
     const f1 = await whole(0, rate / 8);
     await ev(`__cmwSteps({ ahead: { waitMs: ${Math.round(f1.fill.fillMs / 4)} } }), 1`);
     const plan2 = await planOf();
+    await settled({ only: true, max: WAIT_MS, until: READY });
     const f2 = await press(1);
     info.cut.forced = { f1: { rate: f1.fill.rate, fillMs: f1.fill.fillMs, said: f1.said.length }, plan2, f2 };
     ok('cut: forced: the first glide, its fill made whole, is silent', ran(f1) && f1.said.length === 0, { said: f1.said, fill: f1.fill && { state: f1.fill.state, n: f1.fill.n } });
@@ -238,6 +268,37 @@ if (!ALL) {
     ok('cut: forced: the second glide says the draw wait\'s why once and plays live at once', f2.said.length === 1 && f2.said[0].includes(TIME) && f2.ms < 300, { said: f2.said, ms: f2.ms });
   } catch (e) {
     ok('cut: ran', false, String(e && e.message || e).slice(0, 400));
+  }
+}
+// ---- immediate: a press at a landing, with no wait for ready (the warm-up of the plane landed on not done): a glide its chain
+// plans 'time' (it plays live) waits behind the gate for the warm-up's first unit, at most IMMEDIATE_MS, and its frames draw
+// no pipeline key (test/lib/first_keys.js) the page had not drawn before it began. On a page of its own with the keys recorded
+// from its load: the recorder is added for this page alone, so the rows above are timed without it ----
+if (!ALL) {
+  let keysId = null;
+  try {
+    keysId = (await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource })).identifier;
+    await open({ scene: SCENE });
+    const m = await measure(1);
+    await ev(`__cmwSteps({ ahead: { ms: 0, cost: ${m.plan.cost}, waitMs: 1 } }), 1`);
+    const plan = await planOf();
+    await settled({ only: true, max: WAIT_MS, until: READY });
+    await press(0);
+    await ev(`(() => { const q = window.__immQ = { t0: 0, t1: 0 }; const t = () => { const a = __cmwSteps().anim;
+      if (a && !q.t0) q.t0 = a.t0; if (q.t0 && !a) { q.t1 = performance.now(); return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
+    const imm = await press(1);
+    await settled({ only: true, max: WAIT_MS, until: '!!window.__immQ.t1' });
+    const q = await ev('({ ...window.__immQ })');
+    const fresh = await ev(`window.__firstKeys.first.filter((f) => f.t >= ${Math.floor(q.t0)} && f.t <= ${Math.ceil(q.t1)})`);
+    const keys = await ev('window.__firstKeys.first.length');
+    info.immediate = { plan, ms: imm.ms, t0: q.t0, t1: q.t1, keys, fresh };
+    ok('immediate (control): the chain plans time (the glide plays live), the glide pressed at the landing runs, and the page\'s keys are recorded', plan === 'time' && !!q.t0 && !!q.t1 && keys > 0, info.immediate);
+    ok(`immediate: a press at the landing waits at most ${IMMEDIATE_MS} ms (the largest of four runs and 75 ms) for the warm-up's first unit`, imm.ms <= IMMEDIATE_MS, info.immediate);
+    ok('immediate: its frames draw no pipeline key the page had not drawn before the glide began', fresh.length === 0, info.immediate);
+  } catch (e) {
+    ok('immediate: ran', false, String(e && e.message || e).slice(0, 400));
+  } finally {
+    if (keysId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keysId });
   }
 }
 info.table = table;
