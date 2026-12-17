@@ -1138,8 +1138,10 @@
   // (svGlideLinesAhead), SV_POLE_BUDGET ms an idle moment at most (SV_POLE_CALM while nothing moves: svPoleCalm),
   // so a glide finds them made. One job at a time (svPoleJob, its token: a new one ends the one before); it reads
   // its inputs (the chain, clipWin, the camera) afresh each slice, and svPolesWatch starts it again once they
-  // change after it ended
-  let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false;
+  // change after it ended. An error ends the job (a map that cannot be evaluated has nothing more to make) and is kept
+  // in svPoleErr, the last one with its count and the pole tracks the job was making (null: a slice of another kind),
+  // for a test to read (__cmwSvIdle)
+  let svPoleJob = 0, svPoleSpy = null, svPoleBusy = false, svPoleErr = null;
   // whether nothing moves: no glide, scrub or swipe under way (the Play gate's wait is none), and no wheel, drag
   // or held key for 300 ms. Idle callbacks come a frame apart (16 ms), so a slice of 2 ms leaves the job an eighth
   // of the time; where nothing is drawn that is paid for with the first glide's wait for its tracks, which the
@@ -1152,19 +1154,20 @@
     const next = (dl) => {
       if (tok !== svPoleJob) return;
       const t0 = performance.now(), calm = svPoleCalm(), budget = calm ? SV_POLE_CALM : SV_POLE_BUDGET;
-      if (svPoleSpy) svPoleSpy(budget, calm);
       // (a callback the browser ran for its timeout, not in an idle moment, has no time remaining and still runs one slice)
       const left = () => Math.min(budget - (performance.now() - t0), dl && !dl.didTimeout ? dl.timeRemaining() : budget);
+      let P = null;
       try {
+        if (svPoleSpy) svPoleSpy(budget, calm);
         while (left() > 0) {
-          const P = svPolesLeft();
+          P = svPolesLeft();
           // (a frame held for these tracks is drawn again at each step made: a held scrub follows the tracks made so
           // far)
           if (P) { const k0 = P.k; svPoleMake(P, left(), 'idle'); if (svHoldB === P.b && P.k !== k0) { if (P.k > SV_POLE_K) svHoldB = 0; requestRender('L'); } }
           else if (!svLandSliceAhead(left()) && !svRingAhead(left()) && (svMeshHeld() || !svMeshAhead(left())) && !svPreAhead(left()) && !svGlideLinesAhead(left())) break;
         }
         if (svPolesLeft() || svLandSliceLeft() || svRingLeft() || (svMeshNext() && !(typingHold() > 0)) || svPreLeft() || svGlideLinesLeft()) { idle(next); return; }
-      } catch (e) { /* (a map that cannot be evaluated: nothing more to make) */ }
+      } catch (e) { svPoleErr = { n: (svPoleErr ? svPoleErr.n : 0) + 1, err: e, tracks: P ? { b: P.b, k: P.k } : null }; }
       svPoleBusy = false;
     };
     idle(next);
