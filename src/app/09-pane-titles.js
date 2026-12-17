@@ -815,7 +815,7 @@
     return kinds.map(([v, l, lead, words]) => { const name = !lead || words.startsWith(lead) ? words : `${lead}, ${words}`; return [v, l, name, name]; });
   }
   // the Landscape's camera presets (its View row), and the one the camera is at or turning to, else none ('': a camera turned by hand)
-  const VIEW_CAMS = { iso: { yaw: -38 * DEG, pitch: 30 * DEG }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } };
+  const VIEW_CAMS = { iso: { yaw: CAM3.yaw, pitch: CAM3.pitch }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } };
   function camPreset(c) {
     const tw = camTweens.find((t) => t.c === c), at = tw ? tw.to : c;
     const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
