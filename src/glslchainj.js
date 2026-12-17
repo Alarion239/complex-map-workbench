@@ -7,10 +7,11 @@
 const ChainJ = (() => {
   const DEG = Math.PI / 180; // same expression as funcs.js, so cut*DEG is bit-identical
   // the steps chainRangeJ takes: those whose derivative's code is short and the same for every value of their
-  // parameters, so a chain's key does not change with them (a formula's, a polynomial's, a sum's, a series' and the
-  // special functions' derivatives are as long as the step or longer, or their code follows their coefficients)
+  // parameters, as the chain's key, which holds none of chainRangeJ, needs (a formula's, a polynomial's, a sum's, a
+  // series' and the special functions' derivatives are as long as the step or longer, or their code follows their
+  // coefficients; the inverse Joukowski map's follows its branch)
   const J_TYPES = new Set(['mul', 'add', 'affine', 'recip', 'mobius', 'root', 'powa', 'pown', 'exp', 'log', 'sin', 'cos',
-    'tan', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'arsinh', 'arcosh', 'artanh', 'joukowski', 'ijouk']);
+    'tan', 'sinh', 'cosh', 'tanh', 'arcsin', 'arccos', 'arctan', 'arsinh', 'arcosh', 'artanh', 'joukowski']);
 
   // derivPlan(P, b, A, genCustom) -> {f: body of vec2 P_df(vec2 z), write} | null: step b's derivative, its uniform
   // cells from GLChain's allocator A, its code from GLChain's genCustom

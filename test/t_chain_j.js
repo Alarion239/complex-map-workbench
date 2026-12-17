@@ -10,7 +10,8 @@
 //     shape's level, is chainRange's: its lines less the derivative's are chainRange's lines;
 // (c) a chain gets chainRangeJ (CHAIN_J) exactly when every live step is one of ChainJ.J_TYPES and none is a d/dz; one
 //     whose derivative cells would pass the uniform cap keeps its differences, and builds as it would without them;
-// (d) a chain with chainRangeJ keeps its key (its program) when a step's parameters change.
+// (d) a chain with chainRangeJ keeps its key and its source (its program) when a step's parameters change: the key
+//     holds none of chainRangeJ, so its code must follow from what the key holds.
 // Run: node test/t_chain_j.js   (exit code 1 on any failure)
 const ctx = require('./lib/gl_vm').loadGL();   // (gl.js: src/gl/*.js joined, as build.py does)
 const { Funcs, GLChain, CX, Expr } = ctx;
@@ -76,7 +77,7 @@ for (const c of CHAINS) {
   check(`(b) ${tag}: chainRangeJ's value is chainRange's (the same calls in the same order)`, asRaw === raw, { asRaw, raw });
   check(`(b) ${tag}: chainRangeJ takes every map's derivative`, j.split('\n').filter((l) => l.includes(' && b >= ')).every((l) => l.includes('d = cmul(')));
 }
-for (const c of [[['conj'], ['sin']], [['sin'], ['deriv']], [['dh']], [['rational'], ['log', { k: 1 }]], [['custom'], ['sin']], [['zeta']]]) {
+for (const c of [[['conj'], ['sin']], [['sin'], ['deriv']], [['dh']], [['rational'], ['log', { k: 1 }]], [['custom'], ['sin']], [['zeta']], [['ijouk']]]) {
   const steps = c.map(([t, p]) => St(t, p)), info = GLChain.build(steps, steps.map(Funcs.build));
   check(`(c) ${c.map(([t]) => t).join(' then ')}: no chainRangeJ (a step not in J_TYPES, or a d/dz)`, !jOf(info.source) && !info.source.includes('CHAIN_J'));
 }
@@ -90,9 +91,12 @@ for (const c of [[['conj'], ['sin']], [['sin'], ['deriv']], [['dh']], [['rationa
 // (d)
 for (const [t, ps] of [['root', [{ n: 2 }, { n: 3 }, { n: 7, k: 3, cut: 90 }]], ['powa', [{ alpha: '1.5' }, { alpha: '2' }, { alpha: '0.5+i', k: 1 }]],
   ['pown', [{ n: 2 }, { n: 3 }, { n: 1 }]], ['log', [{}, { k: 1 }, { cut: 45 }]], ['mobius', [{}, { a: '2', b: '0', c: '0', d: '1' }]],
-  ['affine', [{}, { a: '1', b: '0' }]], ['mul', [{}, { c: '1' }, { c: '0' }]]]) {
-  const keys = ps.map((p) => { const steps = [St(t, p), St('sin')]; const info = GLChain.build(steps, steps.map(Funcs.build)); return info && jOf(info.source) ? info.key : null; });
-  check(`(d) ${t} then sin over ${JSON.stringify(ps)}: chainRangeJ, and one key`, keys.every((k) => k && k === keys[0]), keys);
+  ['affine', [{}, { a: '1', b: '0' }, { a: '0', b: '1' }]], ['mul', [{}, { c: '1' }, { c: '0' }]], ['add', [{}, { c: '0' }]],
+  ['root', [{ n: 2 }, { n: 64, k: 63, cut: -170 }]], ['powa', [{ alpha: '0' }, { alpha: '-2', cut: 0 }, { alpha: '3i' }]],
+  ['pown', [{ n: -3 }, { n: 0 }, { n: 4096 }]]]) {
+  const infos = ps.map((p) => { const steps = [St(t, p), St('sin')]; const info = GLChain.build(steps, steps.map(Funcs.build)); return info && jOf(info.source) ? info : null; });
+  const same = infos.every((i) => i && i.key === infos[0].key && i.source === infos[0].source);
+  check(`(d) ${t} then sin over ${JSON.stringify(ps)}: chainRangeJ, one key and one source`, same, infos.map((i) => i && i.key));
 }
 console.log(`t_chain_j: ${n - bad} passed, ${bad} failed (${compared} points compared)`);
 process.exit(bad ? 1 : 0);

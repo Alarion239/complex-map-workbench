@@ -1909,11 +1909,13 @@ vec2 cx_binom(vec2 a, vec2 b) {
       try { sp = sheetPlan(x.P, built[x.k - 1], A); } catch (e) { sp = null; }
       if (sp) spl.set(x.k, sp);
     }
-    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no d/dz
-    // whose plans fit under the cap with its own cells, counted first on an allocator of their own)
+    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no
+    // d/dz whose plans fit under the cap with its own cells, counted first on an allocator of their own. The key holds
+    // none of it: whether a chain has one, and its code, follow from what the key holds (the steps' signatures, and the
+    // cells before it) and from the cap, which is fixed for a context; a step's code is the same for every value of its
+    // parameters, t_chain_j (d))
     const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
     const jA = makeAlloc(), jpl = jOf(jA) && A.slots + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
-    if (jpl) maps.forEach((x, i) => { sigs[x.k - 1] = [sigs[x.k - 1], 'j', jpl[i].fn, jpl[i].step]; });
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
