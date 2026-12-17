@@ -219,7 +219,9 @@
   // frame, mf, cm: its moving paths and cuts' marks, rec: its glide record, pre: its pre-mapped meshes' draws
   // (svCarryPreOff) }, or null when it is not the exact frame at its place (R.reject says why). A frame drawn only to be
   // timed (timed: the probe's) is left in the GL drawing buffer, not copied out of it (GLR.blit, which would wait on the
-  // main thread for the GPU to finish it), and has no bm
+  // main thread for the GPU to finish it), and has no bm: its time leaves that copy out. GLR.blit is a no-op for the
+  // draw's span, which holds only because the draw (svAheadVisit and the frame in it) is synchronous: nothing else
+  // draws until it returns
   function svAheadDraw(R, k, timed = false) {
     const pane = paneL, M = R.M, x = R.xs[k];
     if (!R.cv || R.cv.width !== pane.pw || R.cv.height !== pane.ph) R.cv = new OffscreenCanvas(pane.pw, pane.ph);
@@ -300,22 +302,22 @@
     return m ? `${text}. ${m}` : text;
   }
   // The chain's frame cost measured after motion svAheadProbeM ended: AHEAD_PROBE of its frames between its ends drawn
-  // off-screen (svAheadDraw, timed only: no copy out of the GL drawing buffer), one an idle moment, each timed to the GPU's
-  // finish (the fence is polled every few ms, so a frame near AHEAD_MS reads a little high and is drawn ahead rather than
-  // played live), their median kept as the chain's cost. One frame that alone takes longer than a press may wait
-  // (aheadWaitMs), or whose fence has not finished in AHEAD_FENCE_MAX_MS, ends it at once: every motion of the chain plays
-  // live ('time'), so the chain's cost kept is that frame's ms, at least just past aheadWaitMs (a fence not finished is no
-  // measurement). It draws only once the chain is ready (svReady: its programs linked, its pole tracks and meshes made), so a
-  // frame is not held for them; it waits for that at most AHEAD_PROBE_WAIT_MAX_MS. A glide whose places svAheadExact finds
-  // without the inverse pass's paths is given up then, no frame drawn: its frames would not be exact. A frame that is not
-  // exact is not timed, and after AHEAD_TRIES of them it gives up: when none of them was held (a hold passes once the
-  // programs link), the frames of a glide across those steps are not exact, and the key of the chain and the steps
-  // (svAheadGlideKey) goes into svAheadInexact, so no later motion across the same steps is probed (a motion across others
-  // still is: whether a frame is exact depends on the step it crosses, a d/dz step's never is). A hand-over fade
-  // (svHandFading) holds it: its next frame waits for the fade's end, so no frame of the fade waits for one of its frames.
-  // A motion, a wait or an edit stops it: the frames it timed stay its chain's (svAheadTimed), and the next motion's end
-  // goes on from them, at the next place of its own motion. A wait for readiness past its cap measures the chain again
-  // after the next motion.
+  // off-screen (svAheadDraw, timed only: no copy out of the GL drawing buffer, which their time leaves out), one an idle
+  // moment, each timed to the GPU's finish (the fence is polled every few ms, so a frame near AHEAD_MS reads a little
+  // high and is drawn ahead rather than played live), their median kept as the chain's cost. One frame that alone takes
+  // longer than a press may wait (aheadWaitMs), or whose fence has not finished in AHEAD_FENCE_MAX_MS, ends it at once:
+  // every motion of the chain plays live ('time'), so the chain's cost kept is that frame's ms, at least just past
+  // aheadWaitMs (a fence not finished is no measurement). It draws only once the chain is ready (svReady: its programs
+  // linked, its pole tracks and meshes made), so a frame is not held for them; it waits for that at most
+  // AHEAD_PROBE_WAIT_MAX_MS. A glide whose places svAheadExact finds without the inverse pass's paths is given up then,
+  // no frame drawn: its frames would not be exact. A frame that is not exact is not timed, and after AHEAD_TRIES of them
+  // it gives up: when none of them was held (a hold passes once the programs link), the frames of a glide across those
+  // steps are not exact, and the key of the chain and the steps (svAheadGlideKey) goes into svAheadInexact, so no later
+  // motion across the same steps is probed (a motion across others still is: whether a frame is exact depends on the step
+  // it crosses, a d/dz step's never is). A hand-over fade (svHandFading) holds it: its next frame waits for the fade's
+  // end, so no frame of the fade waits for one of its frames. A motion, a wait or an edit stops it: the frames it timed
+  // stay its chain's (svAheadTimed), and the next motion's end goes on from them, at the next place of its own motion. A
+  // wait for readiness past its cap measures the chain again after the next motion.
   // svAheadProbeLog says how the last probe went
   const AHEAD_PROBE_WAIT_MAX_MS = 60000, AHEAD_INEXACT_MAX = 64;
   let svAheadProbeM = null, svAheadProbing = false;
