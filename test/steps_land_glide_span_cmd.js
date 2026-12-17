@@ -9,8 +9,9 @@
 // logarithm (two: copies of both steps' combos).
 // At u = NEAR, 1/4, MID, 3/4 and 1 − NEAR, each frame drawn as it is and with the principal combo alone
 // (__cmwSteps({ glideSheets: 1 }), the K = 1 control):
-// - every frame is a carried frame of the span's map (mode 3) from plane z; between the ends it draws copies, none of
-//   them a seam, and the control none;
+// - every frame is a carried frame of the span's map (mode 3) from plane z; past u = NEAR it draws copies, none of
+//   them a seam, and the control none; at u = NEAR none at all: the copies' alpha is under copyAlphaMin, half a level,
+//   so they are invisible and skipped (#3254);
 // - departure, u = NEAR: the frame is plane z parked, at most END_FRAC of its pixels more than DIFF_TOL apart
 //   (held_frames.js), and the copies' alpha is under ALPHA_NEAR;
 // - the copies' alpha never falls as u grows (u = 0.05, 0.1, ..., 0.95, each OFF past it) and is 1 from u = 1/2 on;
@@ -82,7 +83,8 @@ for (const c of SCENES) {
     const all = await at(n, u, 0, `${c.name} u${u}`), one = await at(n, u, 1, `${c.name} k${u}`);
     r[`u ${u}`] = { all, one };
     ok(`${c.name}, u = ${u}: a carried frame of the span's map (mode 3) from plane z`, all.s === 0 && all.mode === 3 && one.mode === 3, r[`u ${u}`]);
-    ok(`${c.name}, u = ${u}: the other sheets' copies are drawn, none of them a seam, and with the principal combo alone (K = 1) none`, all.copies > 0 && all.seams === 0 && one.copies === 0, r[`u ${u}`]);
+    if (u === NEAR) ok(`${c.name}, u = ${u}: no copy is drawn, nor a seam, and with the principal combo alone (K = 1) none: the copies' alpha is under copyAlphaMin, half a level, so they are invisible and skipped (#3254)`, all.copies === 0 && all.seams === 0 && one.copies === 0, r[`u ${u}`]);
+    else ok(`${c.name}, u = ${u}: the other sheets' copies are drawn, none of them a seam, and with the principal combo alone (K = 1) none`, all.copies > 0 && all.seams === 0 && one.copies === 0, r[`u ${u}`]);
   }
   const dep = r.departure = await compare(`${c.name} u${NEAR}`, `${c.name} pa`);
   ok(`${c.name}, u = ${NEAR}: the frame is plane z parked (within ${END_FRAC})`, !!dep && dep.frac <= END_FRAC, dep);

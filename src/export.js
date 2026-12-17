@@ -110,7 +110,7 @@ const Export = (() => {
   // false: an option changed or the dialog closed). Asynchronous and time-sliced: it refines the lines and waits
   // (bounded, polling every 25 ms, never blocking) for the inverse programs that X's current view draws with: the
   // plane at a focused stage or the z-globe (also at stage 0), so renderOff then draws exact images synchronously.
-  // P5: dims {pw (figure px), dpr, view (the window drawn, {cx, cy, s, ph}, else X's own)}: the SphereMesh jobs of the
+  // dims {pw (figure px), dpr, view (the window drawn, {cx, cy, s, ph}, else X's own)}: the SphereMesh jobs of the
   // plane's forward shapes at the export's resolution (smPrepareExport).
   async function prepareExport(alive = () => true, dims = null) {
     // the lines' settle-time refinement, if it has not landed yet (a figure never carries today's samples)

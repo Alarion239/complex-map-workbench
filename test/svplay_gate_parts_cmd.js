@@ -6,7 +6,7 @@
 // - each part held (the links for the programs: ?glhold; the others: the test hook holdJobs, a list of part names) has
 //   the gate's first missing part (__cmwGateMissing) naming it, and the message after 10 s is that part's sentence (English, through the real wait);
 // - several held: the first in the order is named (the programs before the jobs; the pole tracks before the ring before the meshes);
-// - nothing named (no part missing): the message is the old sentence;
+// - nothing named (no part missing): the message is the fallback sentence;
 // - the sentences of the three languages are the strings below, through the page's translation (the test hook __cmwGateStill);
 // - at 360 px, for each language, the longest sentence keeps the message two rows tall (the words, then Retry, Cancel and the
 //   close button), inside the viewport;
@@ -18,7 +18,7 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const ns = 'svp' + Date.now();
-// (the sentence before this change, now the fallback)
+// (the fallback sentence, for a gate with no part named)
 const OLD = { en: 'Still preparing the glide.', ru: 'Переход всё ещё готовится.', it: 'Preparazione del passaggio ancora in corso.' };
 const PARTS = ['programs', 'warm', 'poles', 'ring', 'meshes', 'redraw'];
 // the sentences, as the page must say them
@@ -128,7 +128,7 @@ await open(1440, 900, 'en', true);
   ok('the links held: the 10 s message is the programs\' sentence', g.text === TEXT.en.programs, g);
 }
 
-// 2. the sentences of the three languages, through the page's translation; nothing named: the old sentence
+// 2. the sentences of the three languages, through the page's translation; nothing named: the fallback sentence
 for (const lang of ['en', 'ru', 'it']) {
   await open(1440, 900, lang, false);
   const got = await ev(`(() => { const o = {}; for (const p of ${JSON.stringify(PARTS)}) o[p] = __cmwGateStill(p); o.none = __cmwGateStill(null); return o; })()`);

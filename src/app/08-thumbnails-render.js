@@ -197,6 +197,7 @@
       again = true;
     } else spinT = null;
     if (tweens.length) { stepTweens(ts); again = true; }
+    svKeyOpen();
     if (svFrame(ts)) again = true;
     if (trans.glide && stepPeek(ts)) again = true;
     // overlays and marker rulers once per frame, after whichever planes were redrawn
@@ -368,7 +369,7 @@
     // T starts over for the new focus
     morph.T = 0;
     updateFocusUI();
-    // the target group's heading and formulas name Y's variable (wₖ with step k focused, P13)
+    // the target group's heading and formulas name Y's variable (wₖ with step k focused)
     if (S.targets && S.targets.length) buildShapeList();
     scheduleFix();
     refreshIntPop();

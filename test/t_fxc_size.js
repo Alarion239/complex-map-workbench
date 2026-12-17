@@ -10,9 +10,13 @@
 //     reference's walk linked too, is listed apart and never failed;
 // (f) the ids: the variants of an inverse program that share GLR.profile()'s 40 characters of key, and one chain key in
 //     two scenes, are told apart; sources that share an id are one program at the larger size of each stage;
-// (g) a stage is sized without the inverse program's SwiftShader-only define.
+// (g) a stage is sized without the inverse program's SwiftShader-only define;
+// (h) expanded(): a stage's tokens with every macro expanded as the compiler's preprocessor does (object-like, function-like
+//     with nested uses and parentheses in an argument, in the branch of #ifdef, #ifndef and #else taken), a name that only
+//     holds a macro's name, a function-like macro's name with no arguments and a macro's own name in its expansion left
+//     as they are; one layout's and another's, and a comment's, the same; a use that runs onto the next line refused.
 // Run: node test/t_fxc_size.js
-const { preprocess, inline } = require('../ci/glsl_inline.js');
+const { preprocess, inline, expanded } = require('../ci/glsl_inline.js');
 const { compare, programs, LIMITS } = require('../ci/fxc_size.js');
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
@@ -117,6 +121,22 @@ void main() {
   eq([f3.sources, f3.links, f3.fs.size, g5.sources, g5.links], [2, 2, inline(longer).size, 1, 2], '(f) two sources of one id: one program, the larger; one source linked twice: one source');
 }
 
+// (i) the lean (IX_LEAN) variant of a carried inverse program: its own id, held to its full variant's size
+{
+  const stageOf = (head) => `${head}\nvoid main() { o = vec4(0.0); }\n`;
+  const key = 'inv|["inv2",[["AFF","SIN","AFF","EXP","AFF"]]]';
+  const link = (fs) => ({ step: 'typed f: glide', name: 'inv', mode: 0, key, inv: true, vs: 'void main() { gl_Position = vec4(0.0); }', fs });
+  const P = programs([link(stageOf('#define IX_CARRY 1\nconst int IX_B = 5;')), link(stageOf('#define IX_CARRY 1\n#define IX_LEAN 1\nconst int IX_B = 5;'))]);
+  const base = `inv|m0|${key}`;
+  eq(P.map((p) => p.id).sort(), [`${base}|carry,B5 @ typed f`, `${base}|carry,lean,B5 @ typed f`], '(i) the lean variant is a program of its own');
+  const row = (id, size, variant) => ({ id, name: 'inv', key: 'k', variant, scene: 'fixture', vs: { size: 100 }, fs: { size } });
+  const full = row('inv|k|carry,B5 @ s', 60 * 1024, 'carry,B5');
+  const lean = (size) => row('inv|k|carry,lean,B5 @ s', size, 'carry,lean,B5');
+  const run = (head, ref) => { const c = compare(head, ref); return [c.fails.map((f) => [f.id, f.stage, f.now, f.was]), c.walk.length]; };
+  eq(run([lean(56 * 1024)], [full]), [[], 0], '(i) a lean program smaller than its full variant passes, and is not listed apart as only this walk\'s');
+  eq(run([lean(75 * 1024)], [full]), [[['inv|k|carry,lean,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(i) a lean program over 40 KB and 20 % above its full variant fails');
+}
+
 // (g) a stage is sized as Direct3D 11 gets it: without the inverse program's SwiftShader-only define (IX_CHAIN3_CALLS),
 //     which a walk on SwiftShader picks up
 {
@@ -125,6 +145,31 @@ void main() {
   const link = (fs) => ({ step: 'typed f: glide', name: 'inv', mode: 0, key: 'inv|k', inv: true, vs: 'void main() { gl_Position = vec4(0.0); }', fs });
   const [sw] = programs([link('#define IX_CHAIN3_CALLS 1\n' + body)]), [gpu] = programs([link(body)]);
   eq([sw.fs.size, sw.fs.top.find((t) => t[0] === 'c')[1]], [gpu.fs.size, 1], '(g) the SwiftShader-only define is left out: c once, as without it');
+}
+
+// (h) expanded()
+{
+  const X = (src) => { try { return expanded(src); } catch (e) { return 'threw: ' + e.message; } };
+  eq(X('#define B 3\nfloat f = B * 2.0;'), 'float f = 3 * 2.0 ;', '(h) an object-like macro');
+  eq(X('#define B 3\n#define A(x, y) (x + y)\nfloat f = A(B, A((1 + 2), 3));'), 'float f = ( 3 + ( ( 1 + 2 ) + 3 ) ) ;',
+    '(h) a function-like macro, its arguments expanded, a nested use and parentheses in an argument');
+  const IFS = '#ifdef ON\n#define V 1\n#else\n#define V 2\n#endif\n'
+    + '#ifndef ON\n#define W 3\n#else\n#define W 4\n#endif\nint a = V + W;';
+  eq(X('#define ON\n' + IFS), 'int a = 1 + 4 ;', '(h) #ifdef and #ifndef with ON defined: the branches taken define V 1 and W 4');
+  eq(X(IFS), 'int a = 2 + 3 ;', '(h) the same without ON: the #else branches');
+  eq(X('#define B 3\n#define A(x) x\nfloat B2 = aB + B_x + B; float A = 1.0;'), 'float B2 = aB + B_x + 3 ; float A = 1.0 ;',
+    '(h) a name that only holds a macro\'s name, and a function-like macro\'s name with no arguments, are left as they are');
+  eq(X('#define E(i)\n#define X X + 1\nint a = X; E(q) int b;'), 'int a = X + 1 ; int b ;',
+    '(h) an empty macro, and a macro\'s own name in its expansion');
+  const READ = '#define IX_READ(i) i >= nb || T < 1.0 / 255.0\n'
+    + '#define IX_TAIL nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf)\n';
+  eq(X(READ + 'if (IX_READ(i)) break;\nif (IX_TAIL) { C = c; }'),
+    X('if (i >= nb || T < 1.0 / 255.0) break;\nif (nb > 0 && T >= 1.0 / 255.0 && (ixTr < 1.0 || ixTailInf)) { C = c; }'),
+    '(h) the eager composite\'s IX_READ and IX_TAIL inside if (...): the text written without them');
+  eq(X('int a; /* a\ncomment */ float  b =\n  1.0;   // more'), X('int a;\nfloat b = 1.0;'),
+    '(h) a comment and a layout change nothing');
+  ok(/^threw: the use of A runs past its line/.test(X('#define A(x) x\nfloat f = A(1,\n2);')),
+    '(h) a use that runs onto the next line is refused');
 }
 
 console.log(`${n - fails} of ${n} checks pass`);

@@ -41,44 +41,22 @@ await loadView('steps', 'powflat' + Date.now(), sceneOf('z^{5}', 1));
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
 
 // ---- GPU values ----
-const gpu = await ev(`(() => {
-  const TH = ${JSON.stringify(TH)};
+// (the page's GPU runner, test/lib/gpu_eval.js; rows: cipow at n = 5, -5, 12, -12; cpowr at s = 4.5, -4.5; the chain's
+// step 1, a power step or a custom formula)
+const GE = (() => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'gpu_eval.js'), 'utf8')); return module.exports; })();
+const gpu = await (async () => {
   const pts = [];
   for (const r of [1e-9, 1e9, 0.5]) for (const th of TH) pts.push([r * Math.cos(th), r * Math.sin(th)]);
   pts.push([0, 0]);
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2');
-  if (!gl || !gl.getExtension('EXT_color_buffer_float')) return { err: 'no float target' };
-  const VS = '#version 300 es\\nvoid main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }';
-  // rows: cipow at n = 5, -5, 12, -12; cpowr at s = 4.5, -4.5; the chain's step 1 (a power step or a custom formula)
   const ROWS = [['i', 5], ['i', -5], ['i', 12], ['i', -12], ['r', 4.5], ['r', -4.5], ['c', 0]];
-  const run = (steps, keep) => {
-    const gc = GLChain.build(steps, steps.map((s) => Funcs.build(s)));
-    const body = ROWS.map(([k, v], y) => 'if (c.y == ' + y + ') w = ' + (k === 'i' ? 'cipow(z, ' + v + ')' : k === 'r' ? 'cpowr(z, ' + v.toFixed(1) + ', CX_PI, 0.0)' : 'chainStep(1, z)') + ';').join('\\n  ');
-    const FS = '#version 300 es\\nprecision highp float;\\n' + (keep ? '#define CX_KEEP\\n' : '') + GLChain.LIB + '\\n' + gc.source + '\\nuniform vec2 uZ[' + pts.length + '];\\nout vec4 o;\\nvoid main() {\\n  ivec2 c = ivec2(gl_FragCoord.xy);\\n  vec2 z = uZ[c.x], w = vec2(0.0);\\n  ' + body + '\\n  o = vec4(w, cfin(w) ? 1.0 : 0.0, 1.0);\\n}';
-    const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
-    const p = gl.createProgram();
-    gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    gl.useProgram(p);
-    const u = new Float32Array(4 * Math.max(1, gc.slots)); gc.fill(u);
-    const uc = gl.getUniformLocation(p, 'uChain'); if (uc) gl.uniform4fv(uc, u);
-    gl.uniform2fv(gl.getUniformLocation(p, 'uZ'), new Float32Array(pts.flat()));
-    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, pts.length, ROWS.length, 0, gl.RGBA, gl.FLOAT, null);
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.viewport(0, 0, pts.length, ROWS.length);
-    gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const out = new Float32Array(4 * pts.length * ROWS.length);
-    gl.readPixels(0, 0, pts.length, ROWS.length, gl.RGBA, gl.FLOAT, out);
-    return ROWS.map((row, y) => pts.map((z, x) => [out[4 * (y * pts.length + x)], out[4 * (y * pts.length + x) + 1], out[4 * (y * pts.length + x) + 2]]));
-  };
-  const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
-  try {
-    const all = (keep) => ({ pown5: run([St('pown', { n: 5 })], keep), pownm5: run([St('pown', { n: -5 })], keep), cust5: run([St('custom', { expr: 'z^{5}' })], keep), custm5: run([St('custom', { expr: 'z^{-5}' })], keep) });
-    return { pts, rows: ROWS, keep: all(true), plain: all(false) };
-  } catch (e) { return { err: String(e && e.message).slice(0, 2000) }; }
-})()`);
+  const rows = ROWS.map(([k, v]) => (k === 'i' ? `cipow(z, ${v})` : k === 'r' ? `cpowr(z, ${v.toFixed(1)}, CX_PI, 0.0)` : 'chainStep(1, z)'));
+  await ev(GE.GPU_EVAL);
+  const run = (steps, keep) => ev(`(() => { try { return JSON.stringify(__gpuEval(${JSON.stringify(steps)}, ${JSON.stringify(pts)}, { keep: ${keep}, rows: ${JSON.stringify(rows)} })); } catch (e) { return JSON.stringify({ err: String(e && e.message).slice(0, 2000) }); } })()`).then(JSON.parse);
+  const all = async (keep) => ({ pown5: await run([['pown', { n: 5 }]], keep), pownm5: await run([['pown', { n: -5 }]], keep), cust5: await run([['custom', { expr: 'z^{5}' }]], keep), custm5: await run([['custom', { expr: 'z^{-5}' }]], keep) });
+  const keep = await all(true), plain = await all(false);
+  const err = [keep, plain].flatMap((set) => Object.values(set)).find((v) => v && v.err);
+  return err ? { err: err.err } : { pts, rows: ROWS, keep, plain };
+})();
 if (ok('the GPU values were read', gpu && !gpu.err, gpu && gpu.err)) {
   // each value against z^e at its base z: under, over or (r = 0.5) in range, CX's double value the reference; set: one
   // program's rows (keep: CX_KEEP defined, a colour evaluation's; plain: not)

@@ -14,9 +14,11 @@
 //   arc, each step under twice the arc's mean step (no flat wedge about an axis, no jump);
 // - e^(-z^2) along arg z = 0.3, |z| from 9.6 to 13 (Re of the exponent from -76 to -140): within the bound and ETOL;
 // - Γ(z) along Re z = 1/2, Im z from 55 to 80 (|Γ| from 1e-37 to 1e-55): within the bound and GTOL;
-// - ζ′(s) at Re s 105, 110, 115 and 120, Im s from 0 to 60, against its Dirichlet series in double: within ZD_TOL
-//   where |ζ′| >= 1e-37. A series' terms take e^z without a kept argument (cx_exp0): stand-ins floored at 1e-35 would
-//   weigh alike, about N of them past the true leading term ln 2 2^-s, and draw false zeros past Re s 110;
+// - ζ′(s) at Re s 105 and 110 within ZD_NEAR, and at 115, 120, 124, 128 and 140 within ZD_TOL, Im s from 0 to 60,
+//   against its Dirichlet series in double, and never 0. A series' terms take e^z without a kept argument (cx_exp0):
+//   stand-ins floored at 1e-35 would weigh alike, about N of them past the true leading term ln 2 2^-s, and draw false
+//   zeros past Re s 110. ζ′ sums 2^σ ζ′ and takes it back by a kept 2^-σ, so that its argument holds past Re s 125,
+//   where ln 2 2^-s flushes, and from 121, where one of its components flushes first, it snaps to no axis;
 // - information: the steps view's glide of Γ(z)^5, Γ(z)^6 and Γ(z)^-5 (#3341's scene: srcView cx -1, cy 0, s 90,
 //   1200 x 800, T 1) held at u = 0.06 and 0.15, the left pane's specks (a pixel more than SPECK_D levels from the mean of
 //   its 8 neighbours, where those span under SPECK_FLAT levels) beside Γ(z)^2's frame, whose values never come near the
@@ -26,13 +28,15 @@
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const KT = (() => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'keep_twin.js'), 'utf8')); return module.exports; })();
+const lib = (name) => { const module = { exports: {} }; eval(fs.readFileSync(path.join(DIR, '..', 'lib', name), 'utf8')); return module.exports; };
+const KT = lib('keep_twin.js'), GE = lib('gpu_eval.js');
 const ARG_TOL = 2e-5;              // rad: a float32 argument's own error, at a normal modulus
 const BAND_TOL = 3e-6;             // rad: the product's argument above the band, 99th percentile
 const GTOL = 2e-4;                 // rad: Γ's argument (Im log Γ) in float32, per unit of |n|
 const ETOL = 1e-4;                 // rad: cos and sin of an exponent's Im up to about 100 in float32
 const FLOOR = 1e-35, LEAST_NORMAL = KT.LEAST_NORMAL;
-const ZD_TOL = 0.05;               // rad: ζ′'s argument, its leading term's components flushed at the least normal
+const ZD_NEAR = 1e-4;              // rad: ζ′'s argument while its leading term is a normal float32 (Re s <= 110)
+const ZD_TOL = 0.01;               // rad: ζ′'s argument, the floor's least normal / (ln 2 1e-35) and float32's
 const DEC_N = 200, ARC_N = 61;
 const SPECK_D = 12, SPECK_FLAT = 14;
 const bound = (mod) => Math.max(ARG_TOL, 1.01 * LEAST_NORMAL / Math.max(mod, FLOOR));
@@ -42,46 +46,10 @@ const rnd = () => { rs = (rs * 1664525 + 1013904223) >>> 0; return rs / 42949672
 await view(1200, 800, false, false);
 await loadView('steps', 'keepband' + Date.now(), { v3: true, v4: true, v5: true, v6: true, shapes: [], nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 }, steps: [{ type: 'pown', params: { n: 5 }, on: true }] });
 await settled({ max: 60000, until: '__cmwSteps().ready.ready' });
-// the page's GPU runner: __kb(steps, pts, keep) -> [[x, y, finite], ...], chainStep(1, z) of the chain of steps at each
-// point, in a program of GLChain.LIB (CX_KEEP defined when keep), points and values through float textures
-await ev(`(() => {
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2');
-  gl.getExtension('EXT_color_buffer_float');
-  const VS = '#version 300 es\\nvoid main(){ vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); gl_Position = vec4(p, 0.0, 1.0); }';
-  const progs = new Map();
-  const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
-  const St = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
-  window.__kb = (steps, pts, keep) => {
-    const ss = steps.map(([t, p]) => St(t, p)), gc = GLChain.build(ss, ss.map((s) => Funcs.build(s))), key = gc.key + '|' + keep;
-    let P = progs.get(key);
-    if (!P) {
-      const FS = '#version 300 es\\nprecision highp float;\\n' + (keep ? '#define CX_KEEP\\n' : '') + GLChain.LIB + '\\n' + gc.source + '\\nuniform highp sampler2D uP;\\nout vec4 o;\\nvoid main() {\\n  vec2 z = texelFetch(uP, ivec2(gl_FragCoord.xy), 0).xy;\\n  vec2 w = chainStep(1, z);\\n  o = vec4(w, cfin(w) ? 1.0 : 0.0, 1.0);\\n}';
-      const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-      P = { p }; progs.set(key, P);
-    }
-    gl.useProgram(P.p);
-    const u = new Float32Array(4 * Math.max(1, gc.slots)); gc.fill(u);
-    const uc = gl.getUniformLocation(P.p, 'uChain'); if (uc) gl.uniform4fv(uc, u);
-    const W = pts.length, src = new Float32Array(4 * W);
-    pts.forEach((q, i) => { src[4 * i] = q[0]; src[4 * i + 1] = q[1]; });
-    const tin = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tin);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, 1, 0, gl.RGBA, gl.FLOAT, src);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.uniform1i(gl.getUniformLocation(P.p, 'uP'), 0);
-    const tout = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tout);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, W, 1, 0, gl.RGBA, gl.FLOAT, null);
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tout, 0);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tin);
-    gl.viewport(0, 0, W, 1); gl.bindVertexArray(gl.createVertexArray()); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const out = new Float32Array(4 * W); gl.readPixels(0, 0, W, 1, gl.RGBA, gl.FLOAT, out);
-    gl.deleteTexture(tin); gl.deleteTexture(tout); gl.deleteFramebuffer(fb);
-    return Array.from({ length: W }, (_, i) => [out[4 * i], out[4 * i + 1], out[4 * i + 2]]);
-  };
-  return 1;
-})()`);
-const gpu = (steps, pts, keep = true) => ev(`JSON.stringify(__kb(${JSON.stringify(steps)}, ${JSON.stringify(pts)}, ${keep}))`).then(JSON.parse);
+// the page's GPU runner (test/lib/gpu_eval.js): __gpuEval(steps, pts, { keep }) -> chainStep(1, z) of the chain at each
+// point, in a program of GLChain.LIB (CX_KEEP defined when keep)
+await ev(GE.GPU_EVAL);
+const gpu = (steps, pts, keep = true) => ev(`JSON.stringify(__gpuEval(${JSON.stringify(steps)}, ${JSON.stringify(pts)}, { keep: ${keep} })[0])`).then(JSON.parse);
 // CX's log Γ at points, for the exact argument and log-modulus of Γ(z)^n
 const lgam = (pts) => ev(`JSON.stringify(${JSON.stringify(pts)}.map(([x, y]) => { const l = CX.lgamma(CX.C(x, y)); return [l.re, l.im]; }))`).then(JSON.parse);
 // a row's worst error over its points against [L, t] (log-modulus, argument), with its own extra tolerance
@@ -175,19 +143,19 @@ const judge = (vals, exact, extra) => {
   // ζ′(s) = -Σ_{k>=2} ln k k^-s in double: at Re s >= 105 the terms past k = 2 are under (2/3)^105 of the first, and
   // the series converges long before the Euler–Maclaurin N = |Im s| + 10
   const zd = (x, y) => { let re = 0, im = 0; for (let k = 2; k <= 40; k++) { const m = -Math.log(k) * Math.exp(-x * Math.log(k)), a = -y * Math.log(k); re += m * Math.cos(a); im += m * Math.sin(a); } return [Math.log(Math.hypot(re, im)), Math.atan2(im, re)]; };
-  for (const sg of [105, 110, 115, 120]) {
+  for (const sg of [105, 110, 115, 120, 124, 128, 140]) {
+    const tol = sg <= 110 ? ZD_NEAR : ZD_TOL;
     const pts = Array.from({ length: 121 }, (_, i) => [sg, 60 * i / 120]), exact = pts.map(([x, y]) => zd(x, y));
     const vals = await gpu([['custom', { expr: "\\zeta'(z)" }]], pts);
     let bad = 0, worst = 0, n = 0;
     vals.forEach((w, i) => {
-      if (exact[i][0] < Math.log(1e-37)) return;
       n++;
       const err = w[0] === 0 && w[1] === 0 ? Math.PI : Math.abs(wrap(Math.atan2(w[1], w[0]) - exact[i][1]));
-      if (!(err <= ZD_TOL)) bad++;
+      if (!(err <= tol)) bad++;
       worst = Math.max(worst, err);
     });
     const r = info[`ζ′ at Re s ${sg}`] = { n, bad, worst: +worst.toExponential(2), lg10: +(exact[0][0] / Math.LN10).toFixed(1) };
-    ok(`ζ′(s) at Re s = ${sg}, Im s from 0 to 60 (|ζ′| about 1e${r.lg10}): every argument within ${ZD_TOL} rad`, n > 0 && bad === 0, r);
+    ok(`ζ′(s) at Re s = ${sg}, Im s from 0 to 60 (|ζ′| about 1e${r.lg10}): every argument within ${tol} rad, none 0`, n > 0 && bad === 0, r);
   }
 }
 

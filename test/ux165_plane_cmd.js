@@ -11,6 +11,7 @@ const ok = (name, cond, got) => { checks++; if (!cond) fails.push({ name, got })
 // (waits for the panes to be drawn: on a slow renderer a pick lands a frame or two after its click)
 const settle = async (ms = 300) => { await settled({ floor: ms }); };
 const errs = [];
+// (no row reads typeset output, so there is no MathJax wait: MathJax is named here only to leave its console errors out of the check)
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon|MathJax|cdnjs/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
@@ -525,7 +526,7 @@ await section('LAY', async () => {
   await move(5, 400); await settle(200);
   const ct2 = await ev(`Math.round(document.getElementById('draftChipL').getBoundingClientRect().top)`);
   ok('UX10 the chip stays put when the readout goes back to one line', ct2 === g.ct, [g.ct, ct2]);
-  // the key's "=" and parentheses in the maths face (not the old mono face's "[")
+  // the key's "=" and parentheses in the maths face (not the mono face's "[")
   await move(p[0], p[1]); await settle(200);
   const ff = await ev(`[...document.querySelectorAll('#leftReadout .rk .rm')].map((e) => getComputedStyle(e).fontFamily.split(',')[0])`);
   // (the steps view's key reads `F(z)`: the two parentheses, and no "=", because the plane it belongs to is the one shown, not the right pane's image)

@@ -350,6 +350,7 @@ const zoomAbout = async (at, z) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await ready();
   await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame is drawn`, 'zmesh');
+  const fineStrips = await evJson('JSON.stringify(__cmwStripFrame())');
   for (const [tag, strip] of [['zmesh0', 0], ['zmeshAll', 2]]) {
     await ev(`__cmwSteps({ strip: ${strip} }); 1`);
     await ready();
@@ -358,12 +359,14 @@ const zoomAbout = async (at, z) => {
   // (the frames without the preimage grids: the page's own, then the control's with the fix-up's midpoint test alone
   // (__cmwSteps({ fixPx: 0 })), whose coarse cells the strips on every lip make worse, as the control needs; the page's
   // settings back whatever happens)
+  let coarseStrips = null;
   try {
     await ev('__cmwSteps({ preGrids: false }); 1');
     for (const [tag, strip, px] of [['zcoarse0', 0, null], ['zcoarse', 1, null], ['zcoarseAll', 2, null], ['zcoarseMid0', 0, 0], ['zcoarseMidAll', 2, 0]]) {
       await ev(`__cmwSteps({ strip: ${strip}, fixPx: ${px} }); 1`);
       await ready();
       await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame without the preimage grids (strip: ${strip}, fixPx: ${px}) is drawn`, tag);
+      if (tag === 'zcoarse') coarseStrips = await evJson('JSON.stringify(__cmwStripFrame())');
     }
   } finally { await ev('__cmwSteps({ preGrids: true, strip: 1, fixPx: null }); 1'); }
   const z = await evJson(`JSON.stringify((() => {
@@ -378,6 +381,10 @@ const zoomAbout = async (at, z) => {
   info[`${c.example} ×${LOG_ZOOM}`] = z;
   ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
   ok(`${c.example} ×${LOG_ZOOM} without the preimage grids: the strips on the principal's lips make at most ${FRAC * 100} % of the frame more than ${TOL} levels further from the exact frame than the frame without strips`, z.coarseWorse <= FRAC, z);
+  // (the copies' strips along the lips that border copies are drawn in the frame that is not coarse and left out of the coarse one: the strips'
+  // gate, svStripFine, is the frame's fix-up in and no preimage grid asked of the idle job)
+  info[`${c.example} ×${LOG_ZOOM} (the copies' lips, fine and coarse)`] = { fineStrips, coarseStrips };
+  ok(`${c.example} ×${LOG_ZOOM}: the copies' strips along the lips that border copies are drawn in the frame with its preimage grids and left out of the frame without them`, !!fineStrips && !!coarseStrips && fineStrips.fine === true && fineStrips.copyLips > 0 && coarseStrips.fine === false && coarseStrips.copyLips === 0, { fineStrips, coarseStrips });
   ok(`${c.example} ×${LOG_ZOOM} (control): without the preimage grids, with the fix-up's midpoint test alone, strips on every lip of every sheet (__cmwSteps({ strip: 2 })) make more than ${CONTROL_MIN_FRAC * 100} % of it`, z.midWorseAll > CONTROL_MIN_FRAC, z);
 }
 // The logarithm at opacity 1, RING_ZOOM times about w = 0, where the base triangles are small on screen and their edges
@@ -442,12 +449,14 @@ const RING_ZOOM = 4, RING_R = 60, RING_MAX = 10;
   ok(`${c.example} at opacity 1: the carried meshes' frame draws strips blended by their cover, and after each run of them the blend is the frame's premultiplied over (ONE, ONE_MINUS_SRC_ALPHA)`, g.path === 'mesh' && g.aa > 0 && g.after > 0 && g.left.length === 0, g);
 }
 // The meshes' yield to the strips (LIP_YIELD_AT) is read at the pixel's centre, where the strips read their cover (#2984): in the
-// centroid programs (sa the covered samples' centroid, vPk the centre's) its distance and its step a pixel come from vPk, its lip
-// from sa; in the centre programs all from sa
+// centroid programs (sa the covered samples' centroid, vPk the centre's) its distance and its step a pixel come from vPk, in the
+// centre programs from sa; its lip from the triangle's side (vLipS, the vertex stage's) in the region programs, and from sa in
+// regionPK, whose vertex stage has no triangle
 const YIELD_AT = { regionKP: 'vPk', regionKSP: 'vPk', regionKSclipP: 'vPk', regionKCP: 'vPk', regionKNP: 'sa', regionPK: 'sa' };
-const yieldAt = await evJson(`JSON.stringify(Object.fromEntries(Object.keys(${JSON.stringify(YIELD_AT)}).map((n) => { const fs = (GLR._src.programSources(n) || [])[1] || ''; const m = /vec2 lzx = dFdx\\((\\w+)\\)[^]*?float lal = dot\\((\\w+), [^]*?lac = uLipYield\\.x \\* (\\w+)\\.y[^]*?lsd = uLipYield\\.x \\* (\\w+)\\.y/.exec(fs); return [n, m ? m.slice(1).join(' ') : null]; })))`);
+const YIELD_LIP = { regionKP: 'vLipS', regionKSP: 'vLipS', regionKSclipP: 'vLipS', regionKCP: 'vLipS', regionKNP: 'vLipS', regionPK: 'sa' };
+const yieldAt = await evJson(`JSON.stringify(Object.fromEntries(Object.keys(${JSON.stringify(YIELD_AT)}).map((n) => { const fs = (GLR._src.programSources(n) || [])[1] || ''; const m = /vec2 lzx = dFdx\\((\\w+)\\)[^]*?float lal = dot\\((\\w+), [^]*?lac = uLipYield\\.x \\* (\\w+)\\.y[^]*?lsd = (?:uLipYield\\.x \\* (\\w+)\\.y|(vLipS))/.exec(fs); return [n, m ? m.slice(1, 4).concat(m[4] || m[5]).join(' ') : null]; })))`);
 info['the meshes\' yield reads (step, along, across, lip)'] = yieldAt;
-ok('the carried meshes\' yield to the strips reads its distance and its step a pixel at the pixel\'s centre, as the strips read their cover (vPk in the centroid programs, sa in the others), and its lip at sa', Object.entries(YIELD_AT).every(([n, p]) => yieldAt[n] === `${p} ${p} ${p} sa`), yieldAt);
+ok('the carried meshes\' yield to the strips reads its distance and its step a pixel at the pixel\'s centre, as the strips read their cover (vPk in the centroid programs, sa in the others), and its lip from the triangle\'s side (sa where the program has no triangle)', Object.entries(YIELD_AT).every(([n, p]) => yieldAt[n] === `${p} ${p} ${p} ${YIELD_LIP[n]}`), yieldAt);
 // The square root then 1.2 z at opacity 1, colour from plane 1 (the root's w), the thread parked at BRANCH_X on the glide into
 // plane 2, at the source scales BRANCH_SCALES (#3059): by the branch point, within BRANCH_R px of its image (w = 0), the carried
 // meshes' frame with the tiling's fix-up is no further off the exact frame than the frame without it, which is what a glide

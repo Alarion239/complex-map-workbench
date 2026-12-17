@@ -9,7 +9,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 await view(1200, 800, false, false);
-const { holdIdle, runIdle } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev });
+const { holdIdle, runIdle, idleEnds } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'idle_queue.js'), 'utf8'))({ ev, sleep });
 const names = exampleNames();
 const ex = names.indexOf('In the Hall of the Mountain King');
 ok('the Mountain King example is found', ex >= 0, names.length);
@@ -18,7 +18,11 @@ await settled({ max: 30000, until: 'typeof __cmwExample === "function" && typeof
 await ev(`__cmwExample(${ex}); 1`);
 await settled({ max: 30000, panes: false });
 await ev(`__cmwSteps(${JSON.stringify({ scope: 'all', surf: 'plane', go: 0, now: true })}); 1`);
-await settled({ max: 30000, panes: false, until: '!__cmwSvKey().busy' });
+// (the idle job's end is awaited by its progress, idleEnds: on a loaded machine its slices and links take as long as
+// they take, and a wait that gave up on a clock would hold the idle moments while the job's callback was already asked
+// of the page's own)
+const ended = await idleEnds();
+if (!ok('setup: the steps view\'s idle job ends before the idle moments are held', ended.ok, ended)) return { pass: false, fails, info };
 // (from here the idle moments are the test's own: each callback asked for is queued)
 await holdIdle();
 const planes0 = await ev('__cmwSteps().planes.length');
