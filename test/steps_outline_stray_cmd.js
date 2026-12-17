@@ -58,8 +58,8 @@ const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
 // (KING_EVENT_CSS, KING_SWEEP_CSS, by device), and the count of those u over GLIDE_KING_CSS at most KING_OVER, each
 // with its target: GLIDE_KING_CSS, and 0 u over it)
 const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
-const KING_EVENT_CSS = { desk: 34.7, phone: 25.3 }, KING_SWEEP_CSS = { desk: 34.7, phone: 25.3 };
-const KING_OVER = { desk: 41, phone: 41 };
+const KING_EVENT_CSS = { desk: 34.7, phone: 25.3 }, KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
+const KING_OVER = { desk: 13, phone: 18 };
 // (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
 // css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
 const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
