@@ -53,7 +53,8 @@
   // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
   // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
-  // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT.x, T px. ixStIv narrows [mlo, mhi] to the integers m with lo
+  // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, (T px; then ST_AT_GLSL's: q's fraction, 1 for the
+  // members reduced, 1 for no exclusion), declared in ST_AT_GLSL under IX_STRED. ixStIv narrows [mlo, mhi] to the integers m with lo
   // < a + b m < hi (taken a little wide: a member at an end counts). ixStSkip(j, L, u0, p, d0, lo, hi, hl, hh, ms, nmax): whether
   // no member of op j's line u0 + m p (its range, hole, start and budget; L the walk state before the op, d0 = du/dv) can
   // reach the staged shape; in order: the walked window, the line in y and its footprint, the sector's edge rays, the curve's
@@ -63,7 +64,9 @@
   // guard, and the branch walks.
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
 #ifdef IX_STSKIP
+#ifndef IX_STRED
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
+#endif
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {
   if (b == 0.0) { if (!(a > lo && a < hi)) { mlo = 1.0; mhi = 0.0; } return; }
   float t0 = (lo - a) / b, t1 = (hi - a) / b;
@@ -71,6 +74,10 @@ void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float m
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
+#ifdef IX_STRED
+  ixStU0 = u0; ixStP = p; ixStD0 = d0; ixStLJ = L.J;
+  if (uStT.w > 0.5) return false;
+#endif
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
   if (lo <= -IX_INF && hi >= IX_INF) { m0 = ms - floor(0.5 * nm); m1 = ms + ceil(0.5 * nm) - 1.0; }
@@ -138,6 +145,9 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     if (m > m1) break;
     vec2 y = y0 + m * dy;
     if (uStPre.z > 0.5 && !(ixStX(uStSec.xy, y) > 0.0 && ixStX(y, uStSec.zw) > 0.0)) continue;
+#ifdef IX_STRED
+    y = ixStRy(y0, dy, m);
+#endif
     vec2 F = uStK == 2 ? cexp(y) : csin(uStK == 3 ? y + vec2(CX_HALF_PI, 0.0) : y);
     if (!ixFin(F) || (F.x >= g.x && F.x <= g.z && F.y >= g.y && F.y <= g.w)) return false;
   }
@@ -145,6 +155,57 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   return true;
 }
 #endif
+#endif
+`;
+  // ---- the far members' rounding (#3745) ----
+  // The line's members y_m = y0 + m dy reach far: dy = p / a1 is f's period over t on a zoom glide (H_t = A_t o f o B_t, B_t of
+  // scale a1 = t), so the members a disc's range keeps at t 1/500 lie 10^5 to 10^6 from 0, where a float32 y_m is off by its ulp,
+  // 0.03 to 0.06, and f(y_m) by as much along the member's curve: into the shape for pixels beside it, a fringe the fill draws.
+  // For sin and cos (stSpec's k 1 and 3) the line runs along the real axis, inside a root's sector about it, and dy = 2 pi q, q
+  // real, so f(y_m) = f(y0 + 2 pi r), r = m q - round(m q) = m q' - round(m q'), q' = q - round(q) (stSpec's q, split in
+  // float64): ixStRy. |m q'| <= |m| / 2, so r's float32 error is about |m| 2^-24, 2 pi |m| 2^-24 in y (2e-4 at |m| 300); at t = 1
+  // / N, q' is 0 and every member's point is y0. A member in the copy's own sector has F(z_m) = f(y_m) (the prefix at rest maps
+  // z_m back to y_m), so its level is the shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed:
+  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. ixStSkip's
+  // member points are ixStRy's too, so the exclusion and the fill see one point. uStT.z 0 (GLR.stSkipTest's noReduce) leaves the
+  // members unreduced; uStT.w 1 (its off) walks every branch with the members still reduced, so its frames and the exclusion's
+  // compare. exp's line (k 2) runs along the imaginary axis: its far members, |Im y_m| about 2 pi |m| / t, lie at arg y within
+  // 1e-3 of +-pi/2, outside a root's sector about the real axis (|arg y| < pi / n, n >= 3) and so of no share in a copy drawn
+  // alone (an exp line with no root before it is not covered here); its programs compile none of this (IX_STRED: stCompiled, for
+  // a SIN family of sin or cos).
+  // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
+  // member m, and ixStSkip, which ixRangeAdd calls for op uStJ's line, records the line (u0, p, d0 and the walk state's J), so a
+  // leaf's level reads the member it descends from. Without IX_STRED, IX_ADD_AT is the point alone and the uniforms are
+  // ST_SKIP_GLSL's
+  const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STRED)
+uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
+float ixStM = 0.0;
+vec2 ixStU0 = vec2(0.0), ixStP = vec2(0.0), ixStD0 = vec2(0.0);
+vec4 ixStLJ = vec4(0.0);
+vec2 ixStAt(int j, float m, vec2 u0, vec2 st) {
+  if (j == uStJ) ixStM = m;
+  return u0 + m * st;
+}
+#define IX_ADD_AT(j, m, u0, st) ixStAt(j, m, u0, st)
+vec2 ixStRy(vec2 y0, vec2 dy, float m) {
+  if (uStT.z < 0.5) return y0 + m * dy;
+  float r = m * uStT.y;
+  r -= floor(r + 0.5);
+  return y0 + vec2(r * CX_TAU, 0.0);
+}
+void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
+  if (uStJ < 0 || uStT.z < 0.5) return;
+  vec2 y0 = cmul(ixStU0 - uStY.zw, uStY.xy), dy = cmul(ixStP, uStY.xy), y = y0 + ixStM * dy;
+  if (uStPre.z > 0.5 && !(uStSec.x * y.y - uStSec.y * y.x > 0.0 && y.x * uStSec.w - y.y * uStSec.z > 0.0)) return;
+  vec2 e = cmul(ixStD0, uStY.xy);
+  vec4 J = ixStLJ;
+  z = ixStRy(y0, dy, ixStM);
+  dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
+  dY = cmul(e, vec2(J.x * dwY.x + J.y * dwY.y, J.z * dwY.x + J.w * dwY.y));
+  a = b - 1;
+}
+#else
+#define IX_ADD_AT(j, m, u0, st) (u0 + m * st)
 #endif
 `;
   // stCompiled(info) -> the define a staged program compiles ixStSkip under, or '': only for a chain whose inverse ops can
@@ -167,9 +228,10 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     if (!ops || !ids) return '';
     const can = ops.some((o, j) => j >= 1 && (o.kind === 'SIN' || o.kind === 'EXP' || o.kind === 'EXPM1') && ops[j - 1].kind === 'AFF' && ops[j - 1].step === o.step
       && ['sin', 'cos', 'exp'].includes(ids[o.step - 1]));
-    return can ? '#define IX_STSKIP 1\n' : '';
+    const red = can && ops.some((o, j) => j >= 1 && o.kind === 'SIN' && ops[j - 1].kind === 'AFF' && ops[j - 1].step === o.step && ['sin', 'cos'].includes(ids[o.step - 1]));
+    return can ? '#define IX_STSKIP 1\n' + (red ? '#define IX_STRED 1\n' : '') : '';
   }
-  // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T}, or null
+  // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T, q}, or null
   // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (stIds)
   const ST_REAL = 1e-9;
   function stSpec(st, rec, ids, secAlone) {
@@ -199,9 +261,10 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     if (!(da > 0) || !CX.isFin(ia)) return null;
     const k = (id === 'sin' || id === 'cos') && Math.abs(dyp.im) <= ST_REAL * da ? (id === 'sin' ? 1 : 3) : id === 'exp' && Math.abs(dyp.re) <= ST_REAL * da ? 2 : 0;
     if (!k) return null;
-    const e = st.edge, half = e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0;
+    // (q: sin's and cos's dy over 2 pi, real by k's test, less its nearest whole number: ixStRy's; none for exp)
+    const e = st.edge, half = e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0, q = dyp.re / (2 * Math.PI);
     return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, 0], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
-      T: half + 0.5 + (st.grow || 0) };
+      T: half + 0.5 + (st.grow || 0), q: k === 2 ? null : q - Math.round(q) };
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (every walk runs), and the reach's terms
@@ -210,7 +273,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
   // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
   const stTally = { on: 0, off: 0, plain: 0 };
-  // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's, a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
+  // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's (its members' points reduced by spec.q, ixStRy's; none
+  // with q null), a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
   // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or
   // 'circM1')} -> {skip, cand} or {skip: false, why} (the same steps and constants)
   function stSkipTwin(spec, a) {
@@ -277,9 +341,10 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     } else miss = Math.hypot(q[0], q[1]) > Math.exp(qhi) * 1.00001 || Math.sqrt(ax + ay) < Math.exp(qlo) * 0.99999;
     if (!miss) {
       for (let m = m0; m <= m1 && m < m0 + 64; m++) {
-        const y = CX.add(y0, CX.scale(dy, m));
+        const y = CX.add(y0, CX.scale(dy, m)), rq = spec.q == null ? null : m * spec.q - Math.round(m * spec.q);
+        const yr = rq == null ? y : CX.add(y0, C(2 * Math.PI * rq, 0));
         if (spec.pre[2] > 0.5 && !(X(C(spec.sec[0], spec.sec[1]), y) > 0 && X(y, C(spec.sec[2], spec.sec[3])) > 0)) continue;
-        const F = spec.k === 2 ? CX.exp(y) : spec.k === 3 ? CX.cos(y) : CX.sin(y);
+        const F = spec.k === 2 ? CX.exp(yr) : spec.k === 3 ? CX.cos(yr) : CX.sin(yr);
         if (!CX.isFin(F) || (F.re >= g[0] && F.re <= g[2] && F.im >= g[1] && F.im <= g[3])) return { skip: false, why: 'point' };
       }
     }

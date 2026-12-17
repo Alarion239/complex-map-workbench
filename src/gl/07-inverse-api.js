@@ -304,7 +304,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     }
     const nrN = globe ? 0 : nrCount(info.inverse.nr);
     if (nrN) pre = nrDecl(nrN, !!(extra && extra.nrPass)) + pre;
-    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
+    const fs = pre + L + (info.inverse.sec ? INV_SEC() : INV_SEC_NONE) + ST_AT_GLSL + info.inverse.lib + UTIL + (globe ? SHADE_GLOBE : '') + (extra && extra.carry ? invCarrySrc(info, extra) : '') + INV_HEAD(B, formsSrc(forms)) + (extra && extra.carry ? invCarryFns(!!extra.cz) : '') + info.inverse.walker + main;
     return [HEAD + vs, HEAD + fs];
   }
   function finishInv(e) {
@@ -1016,22 +1016,24 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       const tn = e.tint || [0, 0, 0, 0];
       u4f(P, 'uTint', tn[0], tn[1], tn[2], tn[3]);
     }
-    // (a staged draw's exclusion, 02-glsl-inverse-staged.js: its family, curve and reach from the plan, the shape and the pass, or
-    // uStJ -1: every walk runs)
+    // (a staged draw's exclusion and its family's members reduced, 02-glsl-inverse-staged.js: its family, curve and reach from the
+    // plan, the shape and the pass, or uStJ -1: every walk runs, its members as they are)
     if (P.loc.uStJ) {
       let sp = staged ? stSpec(st, rec, stIds(cur.info), d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
       // TEST-HOOK (dropped from the published page by build.py)
-      if (sp && stTest.off) sp = null;
+      // (off: with the members reduced, uStT.w 1 walks every branch; exp's draws, which reduce none, as no exclusion)
+      if (sp && stTest.off && sp.q == null) sp = null;
+      if (sp && (stTest.off || stTest.noReduce)) sp = Object.assign({}, sp, { off: !!stTest.off, q: stTest.noReduce ? null : sp.q });
       if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
         const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
         sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
       }
-      stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
+      stTally[sp && !sp.off ? 'on' : staged ? 'off' : 'plain']++;
       // TEST-HOOK
       u1i(P, 'uStJ', sp ? sp.j : -1);
       if (sp) {
         u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', ...sp.pre);
-        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, 0, 0, 0);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, sp.q ?? 0, sp.q == null ? 0 : 1, sp.off ? 1 : 0);
       }
     }
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);

@@ -2915,6 +2915,8 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
     }
     if (IX_ADD[o.kind]) {
       // ---- additive families: members u = u0 + m st of base b; d0 = du/dw (the same for every member of a base) ----
+      // (IX_ADD_AT: the member's point u0 + m st, with a staged program's record of op j's member, 02-glsl-inverse-staged.js's
+      // ST_AT_GLSL)
       const nbFin = 'ixFin(L.u)';
       let nb, line;
       switch (o.kind) {
@@ -2937,7 +2939,7 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   return ixFin(u0);
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
-  vec2 u = u0 + m * st;
+  vec2 u = IX_ADD_AT(${j}, m, u0, st);
   if (!ixFin(u)) return false;
   R = L;
   return ixApply(R, u, d0, false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0));
