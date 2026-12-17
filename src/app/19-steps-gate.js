@@ -16,12 +16,15 @@
   // the steps, as a share of the ring, in which a waiting control's description gives the ring's fill (svWaitLook): it
   // changes at most 1 / SV_WAIT_SAY_STEP times a wait
   const SV_WAIT_SAY_STEP = 0.1;
+  // (svGatePassed: the start the gate has just let go, which does not wait again: its glide's place jobs, no part of the
+  // wait while its frames were drawn ahead, svInvTier's SV.gate.A, would count again once the gate is gone)
+  let svGatePassed = false;
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
   // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
   // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
-    if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
+    if (svGateOff || svGatePassed || !GLR.ok || !GLR.progStatus) return false;
     const r = svReady(M, false, G);
     return !r.ready && !r.failed;
   }
@@ -261,7 +264,12 @@
     // of what it waits for, svInvTier. A fill cut to play live, svAheadLive, draws none of them: g.A is null again)
     const R = svAhead, cut = !!R && R.state === 'live' && !!g.M && R.key === svAheadKey(paneL, g.M);
     g.A = g.M && !cut && svAheadPart(g.M) ? g.M : null;
-    if (!svGateNeeded(g.M, g.G)) { svGateEnd(true); g.start(); return; }
+    if (!svGateNeeded(g.M, g.G)) {
+      svGateEnd(true);
+      svGatePassed = true;
+      try { g.start(); } finally { svGatePassed = false; }
+      return;
+    }
     // (all else ready: the motion's frames are drawn ahead)
     const fill = !!(g.A && svReady(null, false, g.G).ready);
     if (fill) svAheadRun(g.M);
