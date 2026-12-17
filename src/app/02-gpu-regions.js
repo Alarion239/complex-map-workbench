@@ -1151,7 +1151,7 @@
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
     if (sm.cpuBytes > SM_CPU_BYTES) for (const x of [...sm.entries.values()].sort((a, b) => a.t - b.t)) { if (sm.cpuBytes <= SM_CPU_BYTES) break; if (x !== e) smDrop(x); }
-    if (refines) refineAsk(job.role === 'R' ? 'R' : 'L');
+    if (refines) { refineStats.meshes++; refineAsk(job.role === 'R' ? 'R' : 'L'); }
     else requestRender(job.role === 'R' ? 'R' : 'L');
   }
   // the export meshes, once the figure is drawn (or abandoned)

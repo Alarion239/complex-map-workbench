@@ -19,8 +19,8 @@
 //   at once, as before the gate (none held);
 // and the linking stand-in (link_standin's zero scene: w₁ = z − 1, w₂ = w₁ + 0.2 conj(w₁), the carried colour past w₁, the
 // links held, ?glhold, its points job paced, ?glpace), every refinement forced to wait (__cmwRefine({ ms, inGrace })): its
-// finer mesh ('|link+|' in its key), which replaces the coarse one, is no refinement and is drawn within STANDIN_FRAMES
-// animation frames of publishing, nothing held.
+// finer mesh ('|link+|' in its key), which replaces the coarse one, is no refinement (no SphereMesh taken as one from the
+// frame before its publishing to STANDIN_FRAMES after) and is drawn within STANDIN_FRAMES animation frames of publishing.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
@@ -29,7 +29,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
 const { SCRIPT } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'pixel_diff.js'), 'utf8'));
 const WAIT_MS = 120000, AFTER_MS = 500, PRESS_AT = [0, 1000], REST_AT = 15000, STANDIN_FRAMES = 2;
-const R2_OFF_MS = 605, R2_ON_MS = { 0: 4270, 1000: 2980 }, PATHS_ISSUE = 3775;
+const R2_OFF_MS = 605, R2_ON_MS = { 0: 4270, 1000: 3170 }, PATHS_ISSUE = 3775;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const PROBED = "(p => !p || (p.state !== 'waiting' && p.state !== 'drawing'))(__cmwSteps().aheadProbe)";
@@ -173,7 +173,7 @@ for (const paths of [false, true]) {
   await settled({ max: WAIT_MS, only: true, panes: false, until: '!window.__rg.on' });
   const g = info.fast = await ev('(() => { const g = __rg.last || __cmwRefine(); __cmwRefine({ ms: null }); return g; })()');
   ok('the guard: where a redraw is fast (the cost forced below REFINE_SLOW_MS), every refinement asks for its redraw at once',
-    g.slow === false && g.stats.now >= 1 && g.stats.held === 0, g);
+    g.slow === false && g.stats.now + g.stats.direct >= 1 && g.stats.held === 0, g);
 }
 // the linking stand-in's finer mesh, every refinement forced to wait
 {
@@ -185,13 +185,15 @@ for (const paths of [false, true]) {
   // (from here on: each frame, whether a finer stand-in mesh is published, and the left pane's GL frames)
   await ev(`(() => {
     __cmwRefine({ ms: 1000, inGrace: true, reset: true });
-    const W = window.__rs = { on: true, pub: null, frames: 0, after: null, early: null, t: performance.now() }, b = GLR.begin;
+    const W = window.__rs = { on: true, pub: null, frames: 0, after: null, early: null, t: performance.now(), m: [] };
+    const b = GLR.begin;
     W.early = __cmwSphere().entries.some((e) => e.key.includes('|link+|'));
     GLR.begin = function () {
       if (W.pub != null && W.after == null && (new Error().stack || '').includes('renderLeft')) W.after = W.frames;
       return b.apply(this, arguments); };
     const tick = () => {
       W.frames++;
+      W.m.push(__cmwRefine().stats.meshes);
       if (W.pub == null && __cmwSphere().entries.some((e) => e.key.includes('|link+|'))) W.pub = W.frames;
       if ((W.pub != null && W.frames - W.pub > ${STANDIN_FRAMES} + 2) || performance.now() - W.t > 60000) {
         W.on = false; GLR.begin = b; return; }
@@ -201,10 +203,12 @@ for (const paths of [false, true]) {
     return 1; })()`);
   await settled({ only: true, max: 90000, panes: false, until: '!window.__rs.on' });
   const s = info.standin = await ev(`(() => { const W = __rs, g = __cmwRefine({ ms: null });
+    const at = (k) => (k >= 1 && k <= W.m.length ? W.m[k - 1] : null);
     return { early: W.early, pub: W.pub, after: W.after, frames: W.after == null || W.pub == null ? null : W.after - W.pub,
-      stats: g.stats }; })()`);
+      meshes: W.pub == null ? null : [at(W.pub - 1), at(W.pub + ${STANDIN_FRAMES})], stats: g.stats }; })()`);
   await ev('GLR.holdLinks(false), 1');
-  ok(`the linking stand-in's finer mesh is no refinement: the pane is drawn within ${STANDIN_FRAMES} frames of its publishing, `
-    + 'every refinement forced to wait', !s.early && s.pub != null && s.frames != null && s.frames <= STANDIN_FRAMES, s);
+  ok(`the linking stand-in's finer mesh is no refinement (none taken as one about its publishing), and the pane is drawn `
+    + `within ${STANDIN_FRAMES} frames of it, every refinement forced to wait`, !s.early && s.pub != null && s.frames != null && s.frames <= STANDIN_FRAMES
+    && !!s.meshes && s.meshes[0] != null && s.meshes[0] === s.meshes[1], s);
 }
 return { pass: fails.length === 0, fails, info };

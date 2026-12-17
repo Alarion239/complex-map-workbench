@@ -21,7 +21,8 @@
   const refineRestMs = [];
   let refineMovedAt = -Infinity, refineTimer = 0, refineTestMs = null;
   const refineHeld = new Set();
-  const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, direct: 0, covered: 0, dropped: 0 };
+  const refineStats = { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, direct: 0, covered: 0, dropped: 0,
+    meshes: 0 };
   // whether a refinement redraw waits (the test hook's cost in place of the timed one when set)
   const refineCost = () => (refineTestMs != null ? refineTestMs : refineRestMs.length ? Math.max(...refineRestMs) : null);
   const refineSlow = () => { const ms = refineCost(); return ms != null && ms >= REFINE_SLOW_MS; };
@@ -78,14 +79,15 @@
   // the counts zeroed -> { restMs, ms (the cost read), slow, movedAt, graceMs, slowMs, held (a redraw waiting), pending
   // (its panes), stats: { now, held, drawn, drawnAt: when a held redraw was last asked for, firstAt: the first
   // refinement redraw asked for, installs: the fix-up installs whose redraws were gathered, direct: those that asked at
-  // once, covered: held redraws a draw at rest made instead, dropped: those motion dropped }, fix: { running, done }
+  // once, covered: held redraws a draw at rest made instead, dropped: those motion dropped, meshes: the SphereMeshes
+  // taken as refinement }, fix: { running, done }
   // (the fix-up job, svFixDone) }
   window.__cmwRefine = (o = {}) => {
     if ('ms' in o) refineTestMs = o.ms;
     if (o.inGrace) refineMovedAt = performance.now() + 1e8;
     if (o.reset) {
       Object.assign(refineStats, { now: 0, held: 0, drawn: 0, drawnAt: null, firstAt: null, installs: 0, direct: 0, covered: 0,
-        dropped: 0 });
+        dropped: 0, meshes: 0 });
     }
     return { restMs: refineRestMs.slice(), ms: refineCost(), slow: refineSlow(), movedAt: refineMovedAt,
       graceMs: REFINE_GRACE_MS, slowMs: REFINE_SLOW_MS, held: !!refineTimer, pending: [...refineHeld],
