@@ -814,6 +814,13 @@
     const kinds = [['log', `${lg} |·|`, lg, $t('log of the modulus')], ['abs', '|·|', '', $t('modulus')], ['re', 'Re', 'Re', $t('real part')], ['im', 'Im', 'Im', $t('imaginary part')]];
     return kinds.map(([v, l, lead, words]) => { const name = !lead || words.startsWith(lead) ? words : `${lead}, ${words}`; return [v, l, name, name]; });
   }
+  // the Landscape's camera presets (its View row), and the one the camera is at or turning to, else none ('': a camera turned by hand)
+  const VIEW_CAMS = { iso: { yaw: -38 * DEG, pitch: 30 * DEG }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } };
+  function camPreset(c) {
+    const tw = camTweens.find((t) => t.c === c), at = tw ? tw.to : c;
+    const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
+    return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
+  }
   // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
   function buildFootL() {
     const out = [];
@@ -873,7 +880,7 @@
       out.push(
         keepCtl('lscaleRange', 0, () => h('label', { class: 'fader-row compact' }, h('span', { class: 'fl' }, $t('Scale')), h('input', { type: 'range', id: 'lscaleRange', min: 0.25, max: 2, step: 0.05, value: S.lscale || 1, 'aria-label': $t('Height scale'), oninput: (e) => { setOpt('lscale', +e.target.value); requestRender('L'); save(); } })), (el) => { const r = el.querySelector('input'), v = String(S.lscale || 1); if (r.value !== v) r.value = v; }),
         keepCtl('unitLevelChk', 0, () => checkEl('unitLevelChk', S.unitLevel, $t('Unit level'), (v) => { setOpt('unitLevel', v); requestRender('L'); save(); }), (el) => setChecked(el, S.unitLevel)),
-        keepCtl('viewSeg', 0, () => seg('viewSeg', '', [['iso', '3/4'], ['top', $t('Top')], ['front', $t('Front')]], (v) => tweenCam(cam, { iso: { yaw: -38 * DEG, pitch: 30 * DEG }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } }[v]), $t('View'))),
+        keepCtl('viewSeg', 0, () => seg('viewSeg', camPreset(cam), [['iso', '3/4'], ['top', $t('Top')], ['front', $t('Front')]], (v) => tweenCam(cam, VIEW_CAMS[v]), $t('View')), (el) => setSeg(el, camPreset(cam))),
         keepCtl('camReset', 0, () => resetCamBtn(cam, CAM3)),
         keepCtl('opacityRangeLand', 0, () => opacityScrub(true), (el) => syncOpacityRange(el.querySelector('input'))));
     }
