@@ -27,7 +27,7 @@ const head = async () => {
   const more = await ev(`(() => { const b = document.querySelector('.pane-head .opts-btn[aria-label="Display options"]'); if (b) b.click(); return !!b; })()`);
   await settled({ floor: 300 });
   const folded = more ? await ev(`[...document.querySelectorAll('#popHost .opts-pop > *')].filter((e) => e.matches('label.check, .seg, .scrub, #unitBox')).map((e) => ${read('e')})`) : [];
-  if (more) { await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settled({ floor: 200 }); }
+  if (more) { await key('Escape'); await settled({ floor: 200 }); }
   return { heads: hs, inline, kids: [...inline, ...folded] };
 };
 const ids = (a) => JSON.stringify(a.map((k) => k.id).sort());

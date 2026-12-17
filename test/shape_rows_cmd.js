@@ -42,14 +42,14 @@ const items = await ev(`[...document.querySelectorAll('[role="menuitem"]')].map(
 ok('the ⋯ menu offers Rename', items.some((t) => /^Rename/.test(t)), items);
 await ev(`[...document.querySelectorAll('[role="menuitem"]')].find((e) => /^Rename/.test(e.textContent.trim())).click()`); await settle(300);
 ok('Rename makes the name a field', await ev(`!!document.querySelector('#shapeList .shape[data-id="a"] .k input')`), null);
-await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="a"] .k input'); i.value = 'My disc'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await settle(500);
+await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="a"] .k input'); i.value = 'My disc'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`); await settle(500);
 let sh = await shapes();
 ok('Enter keeps the name in the shape', sh.find((s) => s.id === 'a').name === 'My disc', sh);
 ok('the row shows it', (await ev(ROWS)).find((r) => r.id === 'a').k === 'My disc', null);
 // Esc leaves it unchanged
 await ev(`document.querySelector('#shapeList .shape[data-id="c"] .more').click()`); await settle(300);
 await ev(`[...document.querySelectorAll('[role="menuitem"]')].find((e) => /^Rename/.test(e.textContent.trim())).click()`); await settle(300);
-await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="c"] .k input'); i.value = 'junk'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); })()`); await settle(400);
+await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="c"] .k input'); i.value = 'junk'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); })()`); await settle(400);
 sh = await shapes();
 ok('Esc leaves the name as it was', sh.find((s) => s.id === 'c').name === null, sh);
 // a second click on the name (a laptop). The first click redraws the page and, with the steps view's planes, keeps it
@@ -58,19 +58,19 @@ ok('Esc leaves the name as it was', sh.find((s) => s.id === 'c').name === null, 
 await ev(`(() => { const name = () => document.querySelector('#shapeList .shape[data-id="b"] .shape-name .k'); name().click(); name().click(); })()`);
 await settle(300);
 ok('a second click on the name renames it', await ev(`!!document.querySelector('#shapeList .shape[data-id="b"] .k input')`), null);
-await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="b"] .k input'); i.value = 'Slanted half-plane'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await settle(500);
+await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="b"] .k input'); i.value = 'Slanted half-plane'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`); await settle(500);
 sh = await shapes();
 ok('the half-plane has its name', sh.find((s) => s.id === 'b').name === 'Slanted half-plane', sh);
 // a point's name is its label
 await ev(`document.querySelector('#shapeList .shape[data-id="p"] .more').click()`); await settle(300);
 await ev(`[...document.querySelectorAll('[role="menuitem"]')].find((e) => /^Rename/.test(e.textContent.trim())).click()`); await settle(300);
-await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="p"] .k input'); i.value = 'Q'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await settle(500);
+await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="p"] .k input'); i.value = 'Q'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`); await settle(500);
 sh = await shapes();
 ok('a point\'s name is its label', sh.find((s) => s.id === 'p').label === 'Q', sh);
 // an empty name goes back to the automatic one
 await ev(`document.querySelector('#shapeList .shape[data-id="a"] .more').click()`); await settle(300);
 await ev(`[...document.querySelectorAll('[role="menuitem"]')].find((e) => /^Rename/.test(e.textContent.trim())).click()`); await settle(300);
-await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="a"] .k input'); i.value = ''; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await settle(500);
+await ev(`(() => { const i = document.querySelector('#shapeList .shape[data-id="a"] .k input'); i.value = ''; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); })()`); await settle(500);
 sh = await shapes();
 ok('an empty name restores the automatic one', sh.find((s) => s.id === 'a').name === null && /^Disc 1$/.test((await ev(ROWS)).find((r) => r.id === 'a').k), [sh, await ev(ROWS)]);
 // Italian: the half-plane's words, and no row cut off at the name

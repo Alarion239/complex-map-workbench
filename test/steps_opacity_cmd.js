@@ -83,7 +83,7 @@ ok('and from 100 %', !!saved4.three && diff(saved4.three, full.three) >= 3, info
 ok('and leaves a point covered once as it was', !!saved4.one && diff(saved4.one, full.one) === 0, info);
 // the Landscape: the slider is enabled, at the Landscape's own opacity, with a tip of its own
 const planeTip = await ev(`document.querySelector('.opts-pop input.sv-opacity').closest('label').dataset.tip`);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+await key('Escape');
 await settled({ floor: 300 });
 await ev(`__cmwSteps({ scope: 'all', surf: 'land', go: 0, now: true }); 1`);
 await settled({ max: 30000, until: `!!document.querySelector('.pane-head .opts-btn[aria-label="Display options"]')` });

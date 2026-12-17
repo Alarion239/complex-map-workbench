@@ -57,7 +57,7 @@ const scene = async (label, expect) => {
         info[tag] = { before, after };
         ok(`${tag}: its pressed look differs from the unpressed one`, !!before && !!after && JSON.stringify([before.fill, before.border, before.ring]) !== JSON.stringify([after.fill, after.border, after.ring]), { before, after });
         ok(`${tag}: its pressed mark stands at least ${MIN_CONTRAST}:1 against the head`, !!after && after.contrast >= MIN_CONTRAST, after);
-        await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), 1`);
+        await key('Escape');
         if (await ev(`(${PRESSED})(${el})`)) await ev(`${el}.click(), 1`);
         await settled({ until: `!(${PRESSED})(${el})`, max: UI_WAIT, only: true });
       }

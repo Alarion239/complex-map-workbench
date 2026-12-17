@@ -120,6 +120,8 @@ function gapTable(runs, lines) {
 function gapWindows(fs) {
   return gaps(fs).filter((g) => g.gap != null && g.gap > 0).map((g) => [fs[g.from].done, fs[g.to].sub]);
 }
+// the page's link-fence log, [[start, settle|null, ...]], as intervals: one not yet settled (null) is open-ended
+const linkIntervals = (log) => log.map(([a, b]) => [a, b == null ? Infinity : b]);
 function uncovered([a, b], links) {
   const iv = links.map(([x, y]) => [Math.max(x, a), Math.min(y, b)]).filter(([x, y]) => y > x).sort((p, q) => p[0] - q[0]);
   let covered = 0, end = a;
@@ -151,11 +153,12 @@ function formatGaps(table) {
     lines.push(`${(r.from + ' > ' + r.to).padEnd(44)} ${String(r.n).padStart(2)} ${cols.join(' ')}`);
   }
   lines.push('(a fence\'s resolve time is when the page saw gpuDone settle, a poll, not when the GPU finished: a gap is an upper bound on the idle time'
-    + ' between two jobs, an overlap is real; a fence capped by gpuDone\'s maxMs settled at the cap, not at the GPU\'s finish)');
+    + ' between two jobs, an overlap is real; a fence capped by gpuDone\'s maxMs (3 s) or warmFence\'s cap (60 s)'
+    + ' settled at the cap, not at the GPU\'s finish)');
   return lines.join('\n');
 }
 
 module.exports = {
-  percentile, callerLines, enclosingFunction, siteOf, fences, gaps, firstUses, byJob, gapTable, gapWindows, uncovered, coverage,
+  percentile, callerLines, enclosingFunction, siteOf, fences, gaps, firstUses, byJob, gapTable, gapWindows, linkIntervals, uncovered, coverage,
   formatJobs, formatGaps, BEFORE_MS,
 };
