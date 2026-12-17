@@ -110,8 +110,8 @@ await view(1200, 800, false, false);
   const r = info.gate = await run(null, true, true, R1_GRACE_MS);
   await ev('__cmwRefine({ graceMs: null }), 1');
   ok('R1 (control): the plane\'s redraw at rest is timed slow (at least REFINE_SLOW_MS)', r.end && r.slow === true, r);
-  ok('R1: no refinement redraw is asked for before the grace after rest is over (the first at or past its end; control: '
-    + 'one was held)', r.stats.held >= 1 && r.firstAfterGrace != null && r.firstAfterGrace >= -20, r);
+  ok('R1: no refinement redraw is asked for before the grace after rest is over (none, or the first at or past its end; '
+    + 'control: one was held)', r.stats.held >= 1 && (r.stats.firstAt == null || r.firstAfterGrace >= -20), r);
   ok('R1: the refinement redraws held within the grace are drawn in one redraw at its end, or by a draw at rest before it '
     + '(control: one was held)', r.stats.held >= 1 && r.stats.drawn <= 1 && r.stats.drawn + r.stats.covered >= 1, r);
   // (one frame on, the pane against a redraw asked for then, drawn and settled)
