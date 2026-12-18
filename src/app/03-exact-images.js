@@ -1238,7 +1238,7 @@
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
     paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, poles: !!svHoldB, exact: invPendN, t: now };
     invPendN = 0;
-    if (!paneGl[role].pending) smLinkClear(role);
+    if (paneGl[role].pending) smLinkFrame(role); else smLinkClear(role);
     // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, a REPT draw's cue, when it starts,
     // moves on a tile or ends, and the steps view's wait for a glide's pole tracks (svHoldB), when it starts or ends: updateLeds)
     if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg) || !!svHoldB !== !!(was && was.poles)) updateLeds();

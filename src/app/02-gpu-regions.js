@@ -865,6 +865,13 @@
     c.asked.delete(key);
     if (c.due.delete(key)) smLinkSet(p);
   }
+  // a frame of role's pane that is pending: a wait whose programs that frame started (their birth, after its smNeed) is
+  // seen by a frame after it, so one frame a pending episode is asked for SM_LINKING_MS after its first, which arms
+  // each wait from its own stamp or finds it due
+  function smLinkFrame(role) {
+    const p = smLinkPane(role), c = smLinkClock[p], now = performance.now();
+    if (!c.asked.has('frame')) { c.asked.set('frame', now); c.due.set('frame', now + SM_LINKING_MS + 20); smLinkSet(p); }
+  }
   function smLinkClear(role) {
     const p = smLinkPane(role), c = smLinkClock[p];
     c.asked.clear(); c.due.clear(); smLinkSet(p);

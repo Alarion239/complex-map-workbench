@@ -154,7 +154,11 @@
   function svCarryBareAt(map, b, carry) {
     if (svInvPaths(b, null, 'flat', { r: null })) return;
     const k = mapKeyOf(map), cz = GLR.cauchyUsable(carry && carry.cauchy);
-    if (!svCarryBare || svCarryBare.k !== k || svCarryBare.cz !== cz) svCarryBare = { k, t: performance.now(), cz };
+    if (!svCarryBare || svCarryBare.k !== k || svCarryBare.cz !== cz) {
+      svCarryBare = { k, t: performance.now(), cz };
+      // (the wait starts here, after the frame's smNeed: its frame is asked for from this stamp, smLinkDue)
+      smLinkDue('L', 'carry', svCarryBare.t);
+    }
   }
   function svCarryBareDrop() { svCarryBare = null; }
   function svRingFor(pane, map, src = 0, rest = false) {
