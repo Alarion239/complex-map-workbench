@@ -113,8 +113,15 @@ await ev(`window.__wrStart = () => ${WATCH}; 1`);
   await settled({ max: WAIT_MS, until: RAN_OUT });
   await ev("__cmwGlideRev({ hold: true }), __cmwSteps({ scope: 'in' }), __cmwSet('dc', 'phase'), "
     + '__cmwGlideRev({ prune: false }), 1');
-  await settled({ max: WAIT_MS, until: `${RAN_OUT} && __cmwGlideRev().busy` });
-  const gen0 = await ev('__cmwSteps().invGens.gen'), ranOut = await ev('performance.now()');
+  // (the switch of scope and look asks for a prestart, svPrestartSoon, whose queue the landing must not find: the row
+  // reads gen0 at a moment when no prestart is pending and the queue has run out, in one read, and waits again if not)
+  const QUIET = `${RAN_OUT} && __cmwGlideRev().busy && !__cmwSteps().prestartPending`;
+  let gen0 = null, ranOut = null;
+  for (let i = 0; i < 10 && gen0 == null; i++) {
+    await settled({ max: WAIT_MS, until: QUIET });
+    const q = await ev(`({ quiet: ${QUIET}, gen: __cmwSteps().invGens.gen, t: performance.now() })`);
+    if (q.quiet) { gen0 = q.gen; ranOut = q.t; }
+  }
   const r = await ev('(() => { const b = document.getElementById("canvasL").getBoundingClientRect(); '
     + 'return [b.left + b.width / 2, b.top + b.height / 2]; })()');
   const t0 = Date.now();

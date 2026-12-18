@@ -3344,7 +3344,7 @@
   // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
   // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
   function svPrestart() {
-    try {
+    svPrestartIdle = false; try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
       // (the programs keyed by the map that a first glide would link synchronously; the colour plot and the pull-backs,
@@ -3388,15 +3388,16 @@
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
   // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
-  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
-  let svPrestartTimer = 0;
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit).
+  // svPrestartIdle: its idle callback asked for and not yet run (with the timer, the test hook's prestartPending)
+  let svPrestartTimer = 0, svPrestartIdle = false;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
       svPrestartTimer = 0;
       if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
-      (window.requestIdleCallback || setTimeout)(svPrestart);
+      svPrestartIdle = true; (window.requestIdleCallback || setTimeout)(svPrestart);
     }, ms);
   }
   // a program of the main panes landed (GLR.onReady) and the left pane has drawn no frame since (svDrawPlane clears it)
