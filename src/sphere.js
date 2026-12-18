@@ -1297,30 +1297,14 @@ const SphereMesh = (() => {
       if (!hit) cellsOf(b, (c) => { if (!hit) test(pane.grid.cells.get(c) || []); });
       return hit;
     }
-    // (depth: z -> a sheet key for a mesh made without one (cfg.depth), which its pass then reads: the leaves that
-    // saturation hid by the mesh's own depths (SAT) and a boundary crosses are taken up again, and no leaf is hidden
-    // again, so where the key puts a hidden sheet in front its leaves draw, and the draw's key picks the front one)
-    // (the pane pass's first part after its grid: the hidden leaves (SAT) in the view that a boundary crosses go back to
-    // pending, from leaf pane.s on; -> false when the deadline passed first)
-    function unSat(deadline) {
-      for (let i = 0; pane.s < pane.grid.n; pane.s++, i++) {
-        if ((i & 3) === 3 && now() > deadline) return false;
-        const t = pane.s;
-        if (TCH[t] >= 0 || TST[t] !== SAT) continue;
-        const b = imgBox(t, TB4);
-        if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
-        TST[t] = PENDING;
-        heapPush(t);
-        pane.unsat++;
-      }
-      return true;
-    }
+    // (depth: z -> a sheet key for a mesh made without one (cfg.depth), which the pass's tie test reads; the leaves an
+    // expiry drew within DEV_EXPIRY of their chords go back to pending, and the pass refines those a boundary crosses)
     function paneStart(depth) {
       if (!flat || !budgetHit || !(PANE_DEV > 0) || !(PANE_WORK > 0) || pane || !ZX) return false;
       if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], n: 0, unsat: 0, s: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
+      pane = { work0: workDone(), held: [], n: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1351,7 +1335,6 @@ const SphereMesh = (() => {
       if (!started) { started = true; init(); }
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
-      if (pane && !unSat(deadline)) { msUsed += now() - t0; return false; }
       while (hn > 0) {
         const k0 = hk[0], t = heapPop();
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
@@ -1588,7 +1571,7 @@ const SphereMesh = (() => {
     }
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
-        pane: pane && { n: pane.n, unsat: pane.unsat, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
+        pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays
     function bytes() {

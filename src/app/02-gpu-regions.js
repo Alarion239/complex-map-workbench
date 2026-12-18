@@ -976,10 +976,8 @@
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
   // the sheet key of a still map with no inverse plan (smKeyOf's null): the window alone, as the steps view's carried
-  // draws order that map's sheets by (svSheetKey's). A mesh made without a key keeps one layer per pixel by its own
-  // leaves' depths, so the boundary between two sheets is a stair of leaf edges, and not where the draws put it: a
-  // linking stand-in's finer mesh's pane pass takes this key, shows the hidden sheet's leaves where a boundary crosses,
-  // and the draw's key picks the front one per pixel
+  // draws order that map's sheets by (svSheetKey's). A linking stand-in's finer mesh, made without a key, takes it for
+  // its pane pass, whose tie test finds the leaves the boundary between two sheets crosses (where their keys tie)
   function smKeyBare(map) {
     const m = normalizeMap(map), R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: [], per: null };

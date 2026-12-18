@@ -1,10 +1,10 @@
 // The steps view's linking stand-in draws the boundary between two sheets where the linked frame does (#3773):
 // [z^5 + z, then Cayley], a still map with no inverse plan, at rest on its last plane with the chain's programs held
 // linking (GLR.holdLinks), Everywhere, Phase, bare, as steps_standin_bare's scene, on the desk (1200 x 800) and the phone
-// (390 x 844) at scales 90 and 360. Its finer mesh is meshed without a sheet key, as the coarse one is, so it keeps one
-// layer per pixel by its own leaves' depths, and where two sheets meet the one in front changes at leaf edges: a stair,
-// off the boundary the linked frame draws by the window's key. Once drawn, its pane pass (SphereMesh's paneStart, with
-// that key) takes up the leaves a boundary crosses, the hidden sheet's among them, and the mesh is drawn again.
+// (390 x 844) at scales 90 and 360. Its finer mesh ends on its budget, and the leaves its expiry draws lie up to its
+// devExpiry (32 px) from their chords, so where two sheets meet, the boundary the draw's key puts between them follows
+// those chords: stair steps off the boundary the linked frame draws. Once drawn, its pane pass (SphereMesh's paneStart,
+// with the window's key) refines the leaves a boundary crosses, and the mesh is drawn again.
 // Each pixel of a stand-in frame of another colour than the linked frame's (sum |dRGB| > EDGE_D), outside TIP_R of the
 // image of z = infinity (as steps_standin_bare), is counted by its distance to the nearest colour edge of the linked frame
 // (device px), in BUCKETS. Rows, at each scale and size:
@@ -19,7 +19,7 @@
 // - at scale 360 (the cases where the pass leaves some): the drawn leaves a boundary crosses farther than half a CSS px
 //   from their chords number at most TIE_OVER's (a ratchet, target 0: the leaves the pass cannot take up again, final
 //   ones, #3773), with the publication's diagnostics on (__cmwSmDiag), a page of its own.
-// info: the buckets before and after, the pass's work, slices and hidden leaves taken up, the times of the frames.
+// info: the buckets before and after, the pass's work and slices, the times of the frames.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
