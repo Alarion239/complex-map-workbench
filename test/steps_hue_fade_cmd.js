@@ -17,16 +17,17 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.7, KEEP_MIN = 0.95, STEPS_ENH = 950;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950;
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
-const frame = async (expr, s, dc = 'phase') => {
+const frame = async (expr, s, dc = 'phase', cx = 0, pal = '') => {
   const ns = 'huefade' + Date.now();
-  await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s }, nextId: 50, dc, sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
+  await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx, cy: 0, s }, nextId: 50, dc, sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && __cmwSteps().ready.ready" });
   await ev('__cmwHideStrokes(true), 1');
+  if (pal) { await ev(`GLR.setPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); }
   await settled({ max: 60000, until: '__cmwSvFixed() && !__cmwSvIdle().busy' }); await settled({ max: 60000 });
   return ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
 };
@@ -35,7 +36,7 @@ const { W, H } = idf;
 ok('the three frames are the same size', prod.W === W && gam.W === W && prod.H === H && gam.H === H, [W, H]);
 const dpr = W / idf.cw;
 // (the pixel's z, from the view's centre 0 and scale s: the frame's px over device px per unit)
-const zAt = (px, py, s) => [(px + 0.5 - W / 2) / (s * dpr), -(py + 0.5 - H / 2) / (s * dpr)];
+const zAt = (px, py, s, cx = 0) => [cx + (px + 0.5 - W / 2) / (s * dpr), -(py + 0.5 - H / 2) / (s * dpr)];
 const hueOf = (d, i) => Math.atan2(Math.sqrt(3) * (d[i + 1] - d[i + 2]), 2 * d[i] - d[i + 1] - d[i + 2]);
 const chroma = (d, i) => Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
 const wrap = (v) => { v = (v + Math.PI) % (2 * Math.PI); if (v < 0) v += 2 * Math.PI; return v - Math.PI; };
@@ -111,7 +112,7 @@ const scan = (f, exact, s, rootBox) => {
     if (lw >= BAND_LO && lw < BAND_HI) {
       R.band++;
       if (lw >= KEEP_LO) { R.kept++; if (chroma(f.d, i) >= 0.9 * wheelChroma(arg)) R.keptFull++; }
-      if (chroma(f.d, i) > 0.5 * Cw && Math.abs(wrap(decode(f.d, i) - arg)) * 180 / Math.PI > HUE_ERR) R.bad++;
+      if (chroma(f.d, i) > 0.5 * wheelChroma(arg) && Math.abs(wrap(decode(f.d, i) - arg)) * 180 / Math.PI > HUE_ERR) R.bad++;
     } else if (lw < BAND_LO - 0.05) { R.flushed++; R.flushedChroma += chroma(f.d, i); }
   }
   R.flushedMeanChroma = R.flushed ? R.flushedChroma / R.flushed / Cw : 0;
@@ -119,9 +120,9 @@ const scan = (f, exact, s, rootBox) => {
 };
 const P = scan(prod, exactProd, S_PROD), G = scan(gam, exactGamma2, S_GAMMA);
 info.prod = P; info.gamma2 = G;
-ok(`the product of eight factors: no pixel in the decade above float32's floor draws a hue more than ${HUE_ERR}° off at a chroma over half the wheel's`, P.bad === 0, P);
+ok(`the product of eight factors: no pixel in the decade above float32's floor draws a hue more than ${HUE_ERR}° off at a chroma over half the wheel's at its argument`, P.bad === 0, P);
 ok(`Γ(z)·Γ(z): the same`, G.bad === 0, G);
-ok(`the product keeps its colour where its argument is known: of its band pixels over 2e-37 (the argument at worst 5 degrees off), at least ${KEEP_MIN * 100} % keep 90 % of the wheel's chroma at their argument`, P.kept > 0 && P.keptFull >= KEEP_MIN * P.kept, P);
+ok(`the product keeps its colour where its argument is known: of its band pixels over 3.1e-37 (the argument at worst 6 degrees off), at least ${KEEP_MIN * 100} % keep 90 % of the wheel's chroma at their argument`, P.kept > 0 && P.keptFull >= KEEP_MIN * P.kept, P);
 ok(`control: the band holds at least ${BAND_MIN} pixels of each scene`, P.band >= BAND_MIN && G.band >= BAND_MIN, [P.band, G.band]);
 ok('Γ(z)·Γ(z) under float32\'s least normal is neutral: its mean chroma is at most a twentieth of the wheel\'s (control: at least 10,000 pixels)', G.flushed >= 10000 && G.flushedMeanChroma <= 0.05, G);
 // the product's colours near its roots: neighbouring pixels differing by more than 40 levels, outside the middle 5 x 5 px
@@ -152,6 +153,26 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
   }
   info.stepsEnhanced = st;
   ok(`the enhanced phase's brightness near the roots does not step: at most ${STEPS_ENH} neighbouring pixel pairs more than 6 levels of luma apart within 10 px of the 8 roots (control: over 300, the zeros' own colours)`, st <= STEPS_ENH && st > 300, st);
+}
+// where the argument is not known (|w| under the fade's bottom, 7.8e-38, with the root of the product at the pane's centre) the colour is one
+// tone: those pixels' luma is one level, in the wheel at two zooms and in arbPhase, whose luma runs from black to white
+// with the argument
+{
+  const FADED = Math.log10(7.8e-38) - 0.05, ROOT_X = 2e-5;
+  for (const [name, sc, pal] of [['the wheel, s 6e7', 6e7, ''], ['the wheel, s 6e8', 6e8, ''], ['arbPhase, s 6e7', 6e7, 'arbPhase']]) {
+    const f = await frame(PROD_EXPR, sc, 'phase', ROOT_X, pal);
+    const ls = [];
+    for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+      if (Math.abs(px + 0.5 - W / 2) < 3 || Math.abs(py + 0.5 - H / 2) < 3) continue;
+      const [x, y] = zAt(px, py, sc, ROOT_X);
+      if (exactProd(x, y)[1] >= FADED) continue;
+      const i = 4 * (py * W + px);
+      ls.push(0.2126 * f.d[i] + 0.7152 * f.d[i + 1] + 0.0722 * f.d[i + 2]);
+    }
+    const sorted = ls.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1], one = ls.filter((l) => Math.abs(l - med) <= 1).length / ls.length;
+    info['faded ' + name] = { n: ls.length, median: med, withinOne: one };
+    ok(`${name}: where the argument is not known the colour is one tone (at least 98 % of those pixels within 1 level of luma of the median, the pane's own grid lines being the rest; control: at least 20,000 pixels)`, ls.length >= 20000 && one >= 0.98, info['faded ' + name]);
+  }
 }
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
 // a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither

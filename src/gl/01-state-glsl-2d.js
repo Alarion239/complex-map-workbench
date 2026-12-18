@@ -193,7 +193,6 @@ float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
 // and 1 down to 0 from 1e34 to just under 3e38 (dcolor's clamp: past it ln |w| is constant, and the saw would stand at one phase, off its
 // mean; the weight is 0 in the clamp); each end fades over about four decades instead of stopping on an edge
 float modWeight(float lr) { return smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
-vec3 hueFade(vec3 c, vec2 w, float r) { if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return c; float t = smoothstep(-85.8888, -84.5025, log(max(r, 1.2e-38))); return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, t * t); }
 float Gsaw(float x) { float f = fract(x); return 0.5 * floor(x) + 0.5 * f * f; }
 float sawAA(float x, float w) { w = max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; }
 float argWidth(vec2 z) { return min(fwidth(atan(z.y, z.x)), fwidth(atan(-z.y, -z.x))); }
@@ -209,15 +208,22 @@ float wabs(vec2 w) {
 float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x); }
 `;
   // The colour near float32's floor. A component of w under the least normal, 1.1755e-38, is flushed, so within a decade above it
-  // the argument is off by up to about 1.7e-38 / |w| radians (both components rounded), and where w is 0 the colour is arg 0's.
-  // dcolorAt gives arg w's footprint the 1.2e-38 / |w| of it (at most 6.3 radians, the whole circle), so the phase saw and the phase
-  // lines filter away where the argument is not known and come in as |w| grows. hueFade, which wraps every dcolorAt call (dcolor,
-  // dcolorD, and dcolorK's two returns in 03-carry-centre.js) and the 3D albedo's wheel colour (03-glsl-3d.js), takes the colour to
-  // the neutral of its own luma (the weights of sRGB's, on the encoded colour) as |w| falls from 2e-37 (the argument at worst 5 degrees
-  // off) to 5e-38 (at worst 20), by a smoothstep over ln |w|, squared: the colour has under half its chroma where the argument can be
-  // over 10 degrees off, and a colour whose argument is known keeps all of it. A w that is NaN or infinite keeps dcolorAt's colour
-  // (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept arguments (CX_KEEP's stand-ins, from
-  // 1e-35) are above the band, so their colours stay.
+  // the argument is off by at most asin(HUE_ERR / |w|): each component of a product is a difference of two products, each flushed
+  // under 1.1755e-38, so a component is off by 2.35e-38 and w by HUE_ERR = 3.3e-38 (the frames measured reach 2.7e-38); where w is 0 the
+  // colour is arg 0's. dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
+  // filter away where the argument is not known and come in as |w| grows. It takes the wheel colours (the style's p0 and p1, and the 3D
+  // albedo's) to pneutral, the palette's colour with no argument at the style's lightness (the grey of that lightness for the wheel, the mean of the Arb palette's colours for the others), so that where the argument is unknown the
+  // colour is one tone, not the luma of a wrong hue, and the style's lines and modulus shading, which do not read the argument, stay.
+  // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4; it is under
+  // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
+  // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or infinite
+  // keeps dcolorAt's colour (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept arguments
+  // (CX_KEEP's stand-ins, from 1e-35) are above the band, so their colours stay.
+  const HUE_BAR_DEG = 10, HUE_ERR_ABS = 3.3e-38;
+  const HUE_FADE = (() => {
+    const lo = HUE_ERR_ABS / Math.sin(HUE_BAR_DEG * Math.PI / 180) / 4 ** 0.642;
+    return { ERR: HUE_ERR_ABS.toExponential(2), LO: Math.log(lo).toFixed(4), HI: Math.log(4 * lo).toFixed(4) };
+  })();
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
@@ -235,6 +241,25 @@ vec3 pwheel(float th, float L, float ref, vec3 pb) {
   if (uPal == 0) return wheel(th, L);
   return L <= ref ? pb * (L / ref) : mix(pb, vec3(1.0), (L - ref) / (1.0 - ref));
 }
+// the weight of the hue of w's colour: a smoothstep over ln |w| squared, 1 above HUE_FADE's top and 0 under its bottom; 1 for a w that is NaN or infinite
+float hueW(vec2 w, float r) {
+  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 1.0;
+  float t = smoothstep(${HUE_FADE.LO}, ${HUE_FADE.HI}, log(max(r, 1.2e-38)));
+  return t * t;
+}
+// the Arb palette's colour at |w| 0 averaged over eight arguments: the palette's colour with no argument
+vec3 arbMean() {
+  vec3 s = vec3(0.0);
+  for (int k = 0; k < 8; k++) s += arbc((float(k) + 0.5) * (TAU / 8.0) - PI, -86.0);
+  return s * 0.125;
+}
+// pwheel, taken to its colour with no argument where the weight t of the hue is under 1: the grey of the lightness L for the wheel,
+// pm (arbMean) shaded as pwheel shades pb for an Arb palette; the same for every pixel of a lightness, whatever its argument
+vec3 pwheelF(float th, float L, float ref, vec3 pb, float t, vec3 pm) {
+  vec3 c = pwheel(th, L, ref, pb);
+  if (t >= 1.0) return c;
+  return mix(uPal == 0 ? gray(L) : L <= ref ? pm * (L / ref) : mix(pm, vec3(1.0), (L - ref) / (1.0 - ref)), c, t);
+}
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0);
 vec3 dcolor(vec2 w) {
   // every derivative first, in uniform control flow
@@ -242,7 +267,7 @@ vec3 dcolor(vec2 w) {
   float th = wang(w);
   float lr = log(clamp(r, 1e-37, 3e38));
   vec2 g = w / max(uGrid, 1e-30);
-  return hueFade(dcolorAt(w, r, th, lr, fwidth(lr), argWidth(w), g, fwidth(g), fwidth(w)), w, r);
+  return dcolorAt(w, r, th, lr, fwidth(lr), argWidth(w), g, fwidth(g), fwidth(w));
 }
 // the same colour with the footprints given: wx, wy, the change of w over one device pixel across and down
 // (a colour taken where the screen's derivatives mean nothing, as for each sheet inside the inverse pass's walk);
@@ -260,7 +285,7 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
   // (a footprint that is not finite, a difference of images near float32's top, is a colouring filtered away whole: 1e30 fades every
   // line and saw out, where NaN would be a black pixel)
   float flr = abs(lx.x) + abs(ly.x), faw = abs(lx.y) + abs(ly.y);
-  return hueFade(dcolorAt(w, r, th, lr, flr < 1e30 ? flr : 1e30, faw < 1e30 ? faw : 1e30, w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0), w, r);
+  return dcolorAt(w, r, th, lr, flr < 1e30 ? flr : 1e30, faw < 1e30 ? faw : 1e30, w / max(uGrid, 1e-30), fw0 / max(uGrid, 1e-30), fw0);
 }
 // the colour itself, from w and its footprints (the change of a value over one device pixel, named with an f in front of the value's name):
 // r = |w|, th = arg w, lr = ln |w| and flr its footprint, faw arg w's footprint, g = w / uGrid and gw its footprint,
@@ -271,13 +296,15 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
-  float xp = th / q, fp = max(faw, min(1.2e-38 / max(r, 1.9e-39), 6.3)) / q;
+  float xp = th / q, fp = max(faw, min(${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)) / q;
   float kf = modWeight(lr);
   vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
     return nanHatch(gl_FragCoord.xy, uDpr);  // NaN: the no-value hatch
   }
+  float tf = hueW(w, r);
+  vec3 pm = tf < 1.0 && uPal != 0 ? arbMean() : vec3(0.0);
   bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
   // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
   float L = 0.75, ref = 0.75, u = 0.0;
@@ -289,10 +316,10 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   }
   // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
   // mixes its own, the other Arb palettes carry |F| themselves)
-  vec3 p0 = classic && uPal != 2 ? pb : pwheel(th, grid ? 0.90 : L, ref, pb);
+  vec3 p0 = classic && uPal != 2 ? (tf < 1.0 ? mix(pm, pb, tf) : pb) : pwheelF(th, grid ? 0.90 : L, ref, pb, tf, pm);
   if (phase) return p0;   // Phase
   if (classic) {        // Modulus (classic): zeros black, poles white
-    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
+    vec3 c = uPal == 0 ? mix(gray(L), pwheelF(th, L, ref, pb, tf, pm), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
     return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2));
   }
@@ -303,10 +330,10 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   float a0 = (contours ? 0.5 * kf : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
   float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp);
   float e0 = (grid ? 1.0 : min(1.0 + uRim, 1.0)) * iso0(grid ? w.x : lr - max(uRim, 0.0) * (0.5 * (1.75 * uDpr) + 0.05) * flr, grid ? fw0.x : flr, 1.75 * uDpr) * (grid ? 1.0 : smoothstep(1e-6, 4e-6, flr));
-  vec3 p1 = pwheel(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb);
+  vec3 p1 = pwheelF(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb, tf, pm);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours; below, Grid: the pullback of the image's coordinate net
   float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
-  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheel(th, 0.30, 0.75, pb), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
+  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheelF(th, 0.30, 0.75, pb, tf, pm), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
