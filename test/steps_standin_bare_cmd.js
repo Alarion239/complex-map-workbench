@@ -30,8 +30,8 @@
 // held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
 // coarse.sig), the linked read's time, and, so a stand-in that never shows can be told from one the sampler missed
 // (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the hold (atHold), and
-// each change of the frame's state (trace: ms, moving, carryPre, the steps view's sphere entries (~ coarse, + finer)
-// and jobs (with their slices), the links pending, the pane pending or compiling).
+// each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the steps view's sphere
+// entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or compiling).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -93,7 +93,8 @@ const SAMPLE = `(() => {
           .map((e) => e.slot.split('|')[0] + kind(e) + ':' + e.why).join(','),
         sp.jobs.map((j) => j.slot.split('|')[0] + ':' + j.why + ':' + j.slices).join(','),
         GLR.pendingLinks, (g.pending ? 'p' : '') + (g.compiling ? 'c' : '')].join(' ');
-      if (st !== B.st && B.trace.length < 80) B.trace.push(+(performance.now() - B.t0).toFixed(0) + ' ' + st);
+      if (st !== B.st) B.trace.push(+(performance.now() - B.t0).toFixed(0) + ' ' + st);
+      if (B.trace.length > 80) B.trace.splice(40, 1);
       B.st = st; B.ticks++; }
     const es = sp.entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
     const coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
