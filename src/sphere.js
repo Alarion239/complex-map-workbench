@@ -31,6 +31,8 @@
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
+//   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
+//          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
@@ -902,7 +904,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- leaf processing ----------
-    const counts = { cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
+    const counts = { filled: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
     const S3 = () => [0, 0, 0];
     function sizeFloor(t) {
       const v = [TA[t], TB[t], TC[t]];
@@ -1241,13 +1243,19 @@ const SphereMesh = (() => {
     // 10 cells per triangle, P = the polar coordinates (arg unwrapped from the first vertex) or, for graph paper and the
     // triangles where they cannot stand for z (cart, polarFails), the absolute source point z, or u = 1/z about infinity;
     // tri: the area scale 0.5 log2 |dw / dz| per triangle; cart: 1 for a triangle whose P is its source points z, 2 for
-    // one whose P is u = 1/z, 0 where P is their polar coordinates.
+    // one whose P is u = 1/z, 0 where P is their polar coordinates, plus FAR_BIT (4) for a far leaf's (cfg.fillPending).
     let pubCache = null, pub = null;
+    // (cfg.fillPending: the pending leaves past DEV_EXPIRY at a budget's expiry, pub.over, drawn too, behind every other:
+    // a far leaf is placed coarsely, so it shows only where no other leaf draws. Its triangles go first in the order, and
+    // their cart byte has FAR_BIT (PRE_VS's vFar), which a draw by a sheet key's depth puts behind every key (PRE_FAR),
+    // so either way it loses each pixel to any other leaf; far leaves that overlap there keep the mesh's far-to-near
+    // order among themselves. counts.filled: the far leaves drawn)
+    const FILL = !!cfg.fillPending && flat, FAR_BIT = 4;
     // the publication in phases (leaves, their clipped triangles, the order, the arrays), each resumable: -> true when
     // the data is ready (deadline: a time in ms on the performance clock)
     function pubStep(deadline) {
       if (pubCache) return true;
-      if (!pub) pub = { phase: 0, t: 0, leaves: [], k: 0, tris: [] };
+      if (!pub) pub = { phase: 0, t: 0, leaves: [], over: [], k: 0, tris: [] };
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
         for (let i = 0; pub.t < nt; pub.t++, i++) {
@@ -1258,27 +1266,34 @@ const SphereMesh = (() => {
           else if (TST[t] === PENDING && budgetHit) {
             let ok = true;
             for (const j of [TA[t], TB[t], TC[t]]) { evalL(j); if (LS[j] === UNDEF) ok = false; }
-            if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0) && leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); }
+            if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0)) {
+              if (leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); } else if (FILL) pub.over.push(t);
+            }
           }
         }
         pub.phase = 1; pub.k = 0;
       }
-      if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts
-        for (let i = 0; pub.k < pub.leaves.length; pub.k++, i++) {
+      if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
+        const nl = pub.leaves.length;
+        for (let i = 0; pub.k < nl + pub.over.length; pub.k++, i++) {
           if (late(i, 15)) return false;
-          const t = pub.leaves[pub.k];
+          const far = pub.k >= nl, t = far ? pub.over[pub.k - nl] : pub.leaves[pub.k];
+          let m = 0;
           for (const tri of leafTris(t)) {
             if (!tri.every((j) => WS[j] === FIN || (!flat && WS[j] === INF))) continue;
-            pub.tris.push({ v: tri, D: TD[t], ys: (Number.isFinite(ZY[tri[0]]) ? ZY[tri[0]] : 0) + (Number.isFinite(ZY[tri[1]]) ? ZY[tri[1]] : 0) + (Number.isFinite(ZY[tri[2]]) ? ZY[tri[2]] : 0), leaf: t });
+            pub.tris.push({ v: tri, D: TD[t], ys: (Number.isFinite(ZY[tri[0]]) ? ZY[tri[0]] : 0) + (Number.isFinite(ZY[tri[1]]) ? ZY[tri[1]] : 0) + (Number.isFinite(ZY[tri[2]]) ? ZY[tri[2]] : 0), leaf: t, far });
+            m++;
           }
+          if (far && m) counts.filled++;
         }
         pub.phase = 2;
       }
-      if (pub.phase === 2) {   // far to near: D descending, then source y ascending (the tie rule of 5.2)
+      // the far leaves first (FILL); then far to near: D descending, then source y ascending (the tie rule of 5.2)
+      if (pub.phase === 2) {
         // a bottom-up merge sort of indices, resumable between pair merges (a 25k-triangle sort in one go took 10-20 ms)
         const T = pub.tris, n0 = T.length;
         if (!pub.ord && pub.cut !== 2) { pub.ord = Int32Array.from({ length: n0 }, (_, i) => i); pub.tmp = new Int32Array(n0); pub.w = 1; pub.lo = 0; }
-        const cmp = (a, b) => (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
+        const cmp = (a, b) => ((T[b].far ? 1 : 0) - (T[a].far ? 1 : 0)) || (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
         while (pub.w < n0) {
           const w = pub.w, src = pub.ord, dst = pub.tmp;
           while (pub.lo < n0) {
@@ -1346,6 +1361,7 @@ const SphereMesh = (() => {
             for (let j = 0; j < 3; j++) { attr[k * 12 + 4 * j + 2] = X[v[j]]; attr[k * 12 + 4 * j + 3] = Y[v[j]]; }
             pub.cart[k] = pf;
           }
+          if (pub.tris[k].far) pub.cart[k] |= FAR_BIT;
           // the area scale: image area over source area (Area scale pattern)
           const i0 = v[0], i1 = v[1], i2 = v[2];
           const sa = (ZX[i1] - ZX[i0]) * (ZY[i2] - ZY[i0]) - (ZX[i2] - ZX[i0]) * (ZY[i1] - ZY[i0]);

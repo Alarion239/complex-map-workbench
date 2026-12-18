@@ -1056,6 +1056,11 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return lutTex;
   }
+  // the colour of a pre-mapped mesh's far leaves (PRE_VS's uFarRGB): a grey of colour c's Rec. 709 luma (of its
+  // encoded channels; setFarRGB; readTheme gives the theme's well), no hue at all, so nothing reads it as a colour of the
+  // plane
+  let farRGB = [237 / 255, 237 / 255, 237 / 255];
+  const setFarRGB = (c) => { const q = col3(c, farRGB), y = 0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]; farRGB = [y, y, y]; };
   // ---------------- Phase colors (issue 8): the chosen palette, an Arb one baked in its own texture (unit 14) ----------------
   let palId = 0, palData = null, palTex = null, palUp = false;
   // id: one of Palette.LIST's; true when the choice changed
@@ -1366,6 +1371,7 @@ float wabs(vec2 w) {
       const v = st.view, dpr = st.dpr || 1;
       u2f(P, 'uRel', v.cx - res.org[0], v.cy - res.org[1]);
       u2f(P, 'uScale', 2 * v.s * dpr / fw, 2 * v.s * dpr / fh);
+      u3(P, 'uFarRGB', farRGB);
     }
     // (origin [0, 0]: uQ = 0, the attributes are already reduced; the pattern origin is 0)
     if (carry) { u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T); dcUniforms(P, st.carry, st.dpr || 1); carryCauchy(P, st.carry); u1i(P, 'uPreZ', st.preZ ? 1 : 0); }
