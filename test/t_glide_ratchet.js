@@ -181,6 +181,9 @@ ok('the result carries the commit it is made at, and where it came from', header
 const ro = G.runOptions(['run', '--dist', 'd', '--made', Y, '--scenes', 'pull,poly']);
 ok('run reads --made, --dist and --scenes', ro.made === Y && ro.dist === 'd' && same(ro.scenes, ['pull', 'poly']) && ro.url === null, ro);
 ok('run without --made: null', G.runOptions(['run']).made === null);
+const bare = G.runOptions(['run', '--dist', 'd', '--made']);
+ok('run with --made and no value after it: an error before the browser, as for a bad sha',
+  bare.made === '' && typeof G.commitOf({ dist: null, url: null, made: bare.made, head: HEAD }).error === 'string', bare);
 const from = { commit: fromDist.commit, commitFrom: fromDist.from };
 const made = G.apply(base, res({ pull: pull(), poly }, from), {});
 ok('a result measured on a stamped dist is made at the stamp, not at the checkout (made)', made.next.renderers[R].made === X, made.next.renderers[R].made);

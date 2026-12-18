@@ -35,8 +35,8 @@
 //                                 --prep-log: also write, per scene, each measured frame's carried-colour layers as the GL
 //                                 layer was asked for them, and what changed from the frame before (prepLog), to FILE;
 //                                 the counts are the same with it or without it; --made: the commit the dist was built from, the
-//                                 result's commit (an entry's `made`) in place of the stamp dist/BUILD_COMMIT or, for this checkout's
-//                                 own dist/, its HEAD; a --dist or --url run with none of them is measured, but update refuses it
+//                                 result's commit (an entry's `made`) in place of the sha in DIR/BUILD_COMMIT, when that file is
+//                                 there, or, for this checkout's own dist/, its HEAD; a --dist or --url run with none of them is measured, but update refuses it
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
@@ -242,9 +242,9 @@ const report = (c, res) => {
   ];
 };
 
-// The commit an entry is `made` at: the commit the measured dist was built from. From --made <sha>, else the stamp a build leaves in its
-// dist (dist/BUILD_COMMIT: the sha on one line), else the checkout's HEAD, which is the commit of the checkout's own dist/ only: with
-// --dist or --url and neither of the others it is unknown, and `update` refuses a result whose commit is (#3613).
+// The commit an entry is `made` at: the commit the measured dist was built from. From --made <sha>, else the sha on the one line of
+// DIR/BUILD_COMMIT when that file is there, else the checkout's HEAD, which is the commit of the checkout's own dist/ only: with
+// --dist or --url and neither of the others it is unknown, and `update` refuses a result whose commit is.
 // -> { commit, from: 'flag' | 'stamp' | 'head' | 'unknown' } or { error }
 const SHA = /^[0-9a-f]{7,40}$/i;
 function madeCommit({ made, stamp, ownDist, head }) {
@@ -270,7 +270,9 @@ const resultOf = (renderer, made) => ({ renderer, clock: CLOCK, reps: REPS, plac
 function runOptions(argv) {
   const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
   const scenes = opt('scenes', SCENES.join(',')).split(',');
-  return { dist: opt('dist', null), url: opt('url', null), made: opt('made', null), scenes, prepLog: opt('prep-log', null) };
+  // (a --made with no value after it is the empty string: madeCommit refuses it as it does any other that is no sha)
+  const made = argv.includes('--made') ? (opt('made', null) ?? '') : null;
+  return { dist: opt('dist', null), url: opt('url', null), made, scenes, prepLog: opt('prep-log', null) };
 }
 
 // measures the scenes on a built page -> the result
