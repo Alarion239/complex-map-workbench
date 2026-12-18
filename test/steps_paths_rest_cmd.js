@@ -22,7 +22,9 @@ const WAIT_MS = 120000, AFTER_MS = 2000, KEPT_X = 1.5, PARK_X = 0.5;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const PROBED = "(p => !p || (p.state !== 'waiting' && p.state !== 'drawing'))(__cmwSteps().aheadProbe)";
-const HELD = '__cmwSteps().ready.ready && Math.abs(__cmwSteps().x - 1.95) < 1e-6';
+// (a held place: moving stays true, so the wait is for its frame's readiness)
+const AT = (x) => `__cmwSteps().ready.ready && Math.abs(__cmwSteps().x - ${x}) < 1e-6`;
+const HELD = AT(1.95);
 const PATHS = '(({ on, chosen, asked, quiet, pending, ready, src }) => ({ on, chosen, asked, quiet, pending, ready, '
   + 'src: !!src }))(__cmwSteps().paths)';
 
@@ -87,7 +89,7 @@ await settled({ max: WAIT_MS, until: HELD });
 {
   const p0 = await ev(PATHS);
   await ev(`__cmwSteps({ x: ${KEPT_X} }); 1`);
-  await settled({ max: WAIT_MS, until: `${READY} && !__cmwSteps().paths.pending` });
+  await settled({ max: WAIT_MS, until: `${AT(KEPT_X)} && !__cmwSteps().paths.pending` });
   const p1 = info.kept = Object.assign({ p0 }, await ev(PATHS));
   ok(`R-d: parked over the kept selection's run (x ${KEPT_X}), the paths are drawn from it (the source set, the selection `
     + 'its, no choice lands)', p1.src && p1.ready && p1.chosen === p0.chosen, p1);
@@ -96,7 +98,8 @@ await settled({ max: WAIT_MS, until: HELD });
 {
   const p0 = await ev(PATHS);
   await ev(`__cmwSteps({ x: ${PARK_X} }); 1`);
-  await settled({ max: WAIT_MS, until: `${READY} && __cmwSteps().paths.chosen > ${p0.chosen} && !__cmwSteps().paths.pending` });
+  await settled({ max: WAIT_MS,
+    until: `${AT(PARK_X)} && __cmwSteps().paths.chosen > ${p0.chosen} && !__cmwSteps().paths.pending` });
   const p1 = info.parked = Object.assign({ p0 }, await ev(PATHS));
   ok(`R-b (control): parked between planes (x ${PARK_X}), where the paths are drawn, each selection that lands asks for a `
     + 'frame', p1.chosen > p0.chosen && p1.asked - p0.asked === p1.chosen - p0.chosen && p1.quiet === p0.quiet, p1);
