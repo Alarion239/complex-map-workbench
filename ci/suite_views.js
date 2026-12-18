@@ -103,13 +103,18 @@ const VIEWS = {
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
+  'view_follow_cam_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
+  'steps_ahead_handover_cmd.js': steps(),
+  'steps_ahead_sound_cmd.js': steps(),
+  'steps_refine_gate_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
+  'steps_idle_err_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -306,6 +311,7 @@ const VIEWS = {
   'steps_mesh_paper_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_mesh_tie_newt_cmd.js': steps(),
   'steps_rest_front_cmd.js': steps(),
+  'steps_glide_classic_cmd.js': steps(),
   'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
@@ -386,6 +392,7 @@ const VIEWS = {
   'phone_toast_lines_cmd.js': steps(),
   'phone_toast_sheet_cmd.js': steps(),
   'phone_toast_dialog_cmd.js': steps({ pin: true }),
+  'phone_toast_layer_cmd.js': steps({ pin: true }),
   'phone_toast_lane_cmd.js': steps({ pin: true }),
   'phone_ctx_resize_cmd.js': steps({ pin: true }),
   'phone_toast_said_cmd.js': steps({ pin: true }),
@@ -425,6 +432,7 @@ const VIEWS = {
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
   'steps_seg_thumb_cmd.js': steps(),
+  'seg_arrow_none_cmd.js': steps(),
   'steps_width_cmd.js': steps(),
   'steps_strip_layout_cmd.js': steps(),
   'sv_curve_menu_cmd.js': steps(),
@@ -596,6 +604,7 @@ const VIEWS = {
   'deform_dirichlet_cmd.js': steps({ pin: true }),
   'land_release_cmd.js': steps({ pin: true }),
   'link_standin_cmd.js': steps({ pin: true }),
+  'steps_standin_bare_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),
   'land_standin_cmd.js': steps({ pin: true }),

@@ -98,7 +98,13 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
+    // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
+    svHandOver(pane, () => {
+      const t0 = performance.now();
+      if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+      refineDrawn(performance.now() - t0);
+    });
+    refineFrame();
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {

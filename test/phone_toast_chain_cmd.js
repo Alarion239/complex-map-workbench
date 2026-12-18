@@ -1,8 +1,7 @@
 // A phone's message beside the More sheet (#575, #1329): in English, Russian and Italian, at 360 × 640, 390 × 844 and 740 × 360, with the
 // More sheet open, a step added the way the palette adds one shows "Added f₄ …  Show alone  Undo". In landscape the sheet makes way for it by
-// shrinking from its bottom edge and no control of it is under the message. In portrait the sheet keeps its height: the message sits flush on
-// its bottom edge over its list, never over its head or search field, no control moves when it shows, the list's inset lets every control
-// scroll clear of it and goes back with the message. The message's words are never cut: they take two rows (words full width, at most two
+// shrinking from its bottom edge and no control of it is under the message. In portrait the sheet ends above the message: the message stands at the
+// screen's foot, 8 px below the sheet's bottom edge, over no part of it, no control moves when it shows, and the sheet goes back with the message. The message's words are never cut: they take two rows (words full width, at most two
 // lines, the buttons together at the right, 44 px tall) when they do not fit in two lines beside the buttons (ru and it at 360 px), one row otherwise (en).
 // A message of two rows over the Display and Chain sheets (360 × 640) and the More side panel (740 × 360) has the sheet end above it, whatever its height; a message
 // whose only button is the close × keeps it at the right over those sheets and without one.
@@ -29,8 +28,8 @@ const TOAST_GONE_MS = TOAST_MS + TOAST_OUT_MS + TOAST_LATE_MS;
 // (the measure runs once the sheet has made way for the message)
 const shown = async () => (await settled({ max: 3000, panes: false, until: `!!document.querySelector('#toastHost .toast')` })).ok;
 const madeWay = (k) => settled({ max: 3000, panes: false, until: `(() => { const sh = document.querySelector('.ph-sheet[data-k="${k}"]'), t = document.querySelector('#toastHost .toast'); return !sh || !t || sh.getBoundingClientRect().bottom <= t.getBoundingClientRect().top + 1; })()` });
-// (portrait: the message sits at the sheet's bottom edge, over its list: placed once its bottom is the sheet's)
-const flushOnSheet = (k) => settled({ max: 3000, panes: false, until: `(() => { const sh = document.querySelector('.ph-sheet[data-k="${k}"]'), t = document.querySelector('#toastHost .toast'); return !sh || !t || Math.abs(t.getBoundingClientRect().bottom - sh.getBoundingClientRect().bottom) <= ${FLUSH_TOL}; })()` });
+// (portrait: the sheet ends SHEET_GAP above the message, at the screen's foot: placed once its bottom is that far from the message's top)
+const flushOnSheet = (k) => settled({ max: 3000, panes: false, until: `(() => { const sh = document.querySelector('.ph-sheet[data-k="${k}"]'), t = document.querySelector('#toastHost .toast'); return !sh || !t || Math.abs(t.getBoundingClientRect().top - sh.getBoundingClientRect().bottom - ${SHEET_GAP}) <= ${FLUSH_TOL}; })()` });
 // ---- the More sheet (eyes on #575): it hangs from its bottom edge up to a cap, with no top of its own; with its bottom lifted for the message it
 // has to shrink, not slide up off the screen (its header, ✕ and search field gone), and no control of it is under the message
 const measureMore = (k = 'more') => ev(`(() => {
@@ -55,7 +54,7 @@ const measureMore = (k = 'more') => ev(`(() => {
 // the toast's words wrap at a phone's width rather than being cut (#1329, ux's ruling): the text span may overflow by at most one
 // pixel, and its text is at most two lines (lines = its text's line boxes, 18 px apart); English, which fits on one line at 360 px,
 // keeps the one-line control
-const LIST_BASE_PAD = '16px', FLUSH_TOL = 1, TOAST_GAP = 12, BTN_GAP_MAX = TOAST_GAP + 1, CUT_MAX = 1, TOAST_LINE_H = 18, TOAST_MAX_LINES = 2, TARGET_PX = 44, TOAST_ONE_ROW_H = 56, X_EDGE_MAX = 12, PHONE_360 = [360, 640], PHONE_390 = [390, 844];
+const SHEET_GAP = 8, LIST_BASE_PAD = '16px', FLUSH_TOL = 1, TOAST_GAP = 12, BTN_GAP_MAX = TOAST_GAP + 1, CUT_MAX = 1, TOAST_LINE_H = 18, TOAST_MAX_LINES = 2, TARGET_PX = 44, TOAST_ONE_ROW_H = 56, X_EDGE_MAX = 12, PHONE_360 = [360, 640], PHONE_390 = [390, 844];
 const FACES_MAX_MS = 15000;   // the bound on waiting for the faces
 for (const lang of ['en', 'ru', 'it']) for (const [w, h] of [[360, 640], [390, 844], [740, 360]]) {
   const tag = `${lang} ${w}×${h} More sheet`;
@@ -83,9 +82,9 @@ for (const lang of ['en', 'ru', 'it']) for (const [w, h] of [[360, 640], [390, 8
   if (!m) continue;
   ok(`${tag}: the sheet stays on the screen, its header too`, m.sheet[1] >= -0.5 && m.head && m.head[0] >= -0.5, { sheet: m.sheet, head: m.head });
   if (h > w) {
-    // (portrait, ux on #1329: the message sits at the sheet's bottom edge, over its list; the list's inset lets every control scroll clear of it)
+    // (portrait: the sheet ends above the message, which stands at the screen's foot)
     ok(`${tag}: the message never covers the sheet's head or search field`, !m.headHit && !m.fieldHit, { headHit: m.headHit, fieldHit: m.fieldHit });
-    ok(`${tag}: the message sits flush on the sheet's bottom edge`, Math.abs(m.toast[3] - m.sheet[3]) <= FLUSH_TOL, { toast: m.toast, sheet: m.sheet });
+    ok(`${tag}: the sheet ends above the message, 8 px clear of its top`, Math.abs(m.toast[1] - m.sheet[3] - SHEET_GAP) <= FLUSH_TOL, { toast: m.toast, sheet: m.sheet });
     ok(`${tag}: no control moves when the message shows`, JSON.stringify(ysBefore) === JSON.stringify(await ysNow()), { before: ysBefore, now: await ysNow() });
     // (a control the browser scrolls into view, for keyboard focus, find in page or assistive technology, comes to rest above the message, not under it)
     const into = await ev(`(() => {
