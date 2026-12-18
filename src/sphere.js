@@ -33,6 +33,7 @@
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
 //   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
+//   diag (tests): at each publication, counts.devPane (paneDev) and, after a pane pass, counts.tie (tieStats)
 //   paneDev, paneWork (flat views): after a budget's expiry and its publication, mesh.paneStart() takes the mesh up
 //          again (the pane pass): the pending leaves a boundary crosses (tieLeaf: a region's level changes sign across
 //          the leaf, or a leaf of another sheet overlaps its image with sheet keys in the same range, so the boundary
@@ -1371,8 +1372,8 @@ const SphereMesh = (() => {
             }
           }
         }
-        if (flat) paneDev(pub.leaves);
-        if (pane) tieStats(pub.leaves);
+        if (cfg.diag && flat) paneDev(pub.leaves);
+        if (cfg.diag && pane) tieStats(pub.leaves);
         pub.phase = 1; pub.k = 0;
       }
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'

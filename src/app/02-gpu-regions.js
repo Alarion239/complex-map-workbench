@@ -817,8 +817,8 @@
   // full mesh's boundary tolerance, they do not show. The pass runs after every other mesh job (smPump), and goes with
   // the finer mesh when the links land (smDropFine))
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 200000;
-  // (test hook: the pane pass's budget in evaluations, __cmwSmPaneWork)
-  let smPaneWork = SM_LINK_PANE_WORK;
+  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
+  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
   // (the finer mesh's key: the coarse one's and this)
   const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
@@ -974,7 +974,9 @@
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
   // the sheet key of a still map with no inverse plan (smKeyOf's null): the window alone, as the steps view's carried
-  // draws order that map's sheets by (svSheetKey's), so a mesh standing in for them keeps the layers they show
+  // draws order that map's sheets by (svSheetKey's), so a linking stand-in's finer mesh keeps the layers they show (a
+  // mesh with no key keeps one layer per pixel by its own leaves' depths, so the boundary between two sheets is a stair
+  // of leaf edges, and not where they draw it)
   function smKeyBare(map) {
     const m = normalizeMap(map), R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: [], per: null };
@@ -1062,17 +1064,17 @@
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
-      const kp = role === 'SV' ? smKeyOf(m) || smKeyBare(m) : null, lk = smLookOf(role);
+      const bare = role === 'SV' && fine && !smKeyOf(m), kp = role === 'SV' ? smKeyOf(m) || (bare ? smKeyBare(m) : null) : null, lk = smLookOf(role);
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
-        view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
+        view: v, Kmax: kp && !bare ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !fine && !!s.whole,
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
-        paneWork: why === 'linking' && fine ? smPaneWork : undefined,
+        paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
