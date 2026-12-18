@@ -14,7 +14,10 @@
 // - the pixels past 4 px from the linked frame's boundary are under the case's bar, FAR_MAX (from runs of base and
 //   this build: the larger of the largest + 2 SD and twice the largest, red on base);
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
-// - the pass's work is within its budget (__cmwSmPaneWork), and once the links land no pass is left running;
+// - at desk s360 (#3842): the pixels the linked frame changes by over POP_D in a channel, and those past 16 px from its
+//   boundary, are under DESK_360's ratchets;
+// - the pass's work is within its budget (__cmwSmPaneWork), it holds no leaf for a corner whose image was never
+//   evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
 //   no pass, and their own ms to them (their jobs' slices, the publication's phases among them), with the pass less
 //   without it, has a median over the run's cases within COST_MS (each case's beside it, info.cost: the same work's ms
@@ -35,13 +38,15 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, EDGE_D = 90, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75;
+const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75;
 // (the 1-min load average under which the timing rows are judged, and the wait for it before the run: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
-// 1's))
+// 1's); DESK_360: desk s360's ratchets (#3842, target 0, only lowered), by dpr: the pixels the linked frame changes by
+// over POP_D in a channel (pop) and those past 16 px from its boundary (far16), each the largest of 6 runs + 2 SD)
+const DESK_360 = { 1: { pop: 1e9, far16: 1e9 }, 2: { pop: 1e9, far16: 1e9 } };
 const FAR_MAX = { desk: { 90: { 1: 80, 2: 4910 }, 360: { 1: 5810, 2: 38810 } }, phone: { 90: { 1: 130, 2: 430 }, 360: { 1: 40, 2: 110 } } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
@@ -71,12 +76,13 @@ const MEASURE = `(() => { const B = window.__tie, c = document.getElementById('c
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = y * W + x; let d = D[p]; if (x > 0) d = Math.min(d, D[p - 1] + 1); if (y > 0) { d = Math.min(d, D[p - W] + 1); if (x > 0) d = Math.min(d, D[p - W - 1] + r2); if (x + 1 < W) d = Math.min(d, D[p - W + 1] + r2); } D[p] = d; }
   for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const p = y * W + x; let d = D[p]; if (x + 1 < W) d = Math.min(d, D[p + 1] + 1); if (y + 1 < H) { d = Math.min(d, D[p + W] + 1); if (x + 1 < W) d = Math.min(d, D[p + W + 1] + r2); if (x > 0) d = Math.min(d, D[p + W - 1] + r2); } D[p] = d; }
   const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
-  const of = (a) => { const b = [0, 0, 0, 0, 0, 0, 0]; let paper = 0, grey = 0, off = 0;
+  const of = (a) => { const b = [0, 0, 0, 0, 0, 0, 0]; let paper = 0, grey = 0, off = 0, pop = 0;
     for (let p = 0; p < N; p++) { if (tip(p)) continue; const i = 4 * p;
+      if (Math.max(Math.abs(a[i] - L[i]), Math.abs(a[i + 1] - L[i + 1]), Math.abs(a[i + 2] - L[i + 2])) > ${POP_D}) pop++;
       if (a[i] >= 249 && a[i + 1] >= 250 && a[i + 2] >= 250) paper++;
       if (Math.abs(a[i] - wy) <= 2 && Math.abs(a[i + 1] - wy) <= 2 && Math.abs(a[i + 2] - wy) <= 2) grey++;
       if (dd(a, i, L, i) <= ${EDGE_D}) continue; off++; const d = D[p]; b[d <= 0.5 ? 0 : d <= 1 ? 1 : d <= 2 ? 2 : d <= 4 ? 3 : d <= 8 ? 4 : d <= 16 ? 5 : 6]++; }
-    return { b, paper, grey, off }; };
+    return { b, paper, grey, off, pop }; };
   const hash = (d) => { let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) >>> 0; return h; };
   const px = (k) => k.getContext('2d').getImageData(0, 0, W, H).data, p0 = px(B.px0), p1 = px(B.px1);
   return { W, H, dpr: devicePixelRatio, before: of(p0), after: of(p1), hash0: hash(p0) }; })()`;
@@ -128,8 +134,15 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const far = A.b[4] + A.b[5] + A.b[6], bar = FAR_MAX[size][s][d];
   ok(`${name}: after the pass, at most ${bar} pixels lie farther than 4 px from the linked frame's boundary (dpr ${dpr})`, far <= bar, { far, after: A.b });
   ok(`${name}: no pop at link: the linked frame changes no more pixels from the stand-in after the pass than before it`, A.off <= P.off, { before: P.off, after: A.off });
+  if (size === 'desk' && s === 360) {
+    const R = DESK_360[d];
+    ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3842's ratchet, target 0)`, A.pop <= R.pop, { pop: A.pop, before: P.pop });
+    ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3842's ratchet, target 0)`, A.b[6] <= R.far16, { far16: A.b[6], after: A.b });
+  }
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   ok(`${name}: the pass's work is within its budget (${work})`, wk.every((x) => x <= work), wk);
+  const noImage = on.B.fine.m.reduce((a, m) => a + (m.pane ? m.pane.noImage : 0), 0);
+  ok(`${name}: the pass holds no leaf for a corner whose image was never evaluated`, noImage === 0, noImage);
   // (cost: CPU to the first publications, with the pass and without, the same page's; wall times beside them)
   const cost = { coarse: [sum(on.B.coarse && on.B.coarse.m, 'ms'), sum(off.B.coarse && off.B.coarse.m, 'ms')], finer: [sum(on.B.fine0.m, 'ms'), sum(off.B.fine0.m, 'ms')],
     slices: { coarse: [sum(on.B.coarse && on.B.coarse.m, 'slices'), sum(off.B.coarse && off.B.coarse.m, 'slices')], finer: [sum(on.B.fine0.m, 'slices'), sum(off.B.fine0.m, 'slices')] },
@@ -152,7 +165,8 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   I.tie = ties && { meshes: ties, n, over, near, nearShare: n ? +(near / n).toFixed(4) : 0 };
   ok(`${name}: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord`, over === 0, I.tie);
 }
-// (the rows judged only where the 1-min load is under the cores before and after the run; else listed in noCheck)
+// (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
+// end; else listed in noCheck)
 const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
