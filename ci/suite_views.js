@@ -102,6 +102,7 @@ const VIEWS = {
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
+  'gate_ahead_named_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
