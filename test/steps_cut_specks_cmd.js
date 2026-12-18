@@ -74,9 +74,12 @@ const open = async (c, tag) => {
 // (the frame is not coarse: the steps view's fix-up in and no preimage grid still asked of its idle job, with the rest of what the
 // view waits for, so the frame the strips draw is the one that stays)
 const READY = '__cmwSvFixed() && __cmwStripFrame().want === 0 && __cmwSteps().ready.ready';
+// (READY is what the jobs have done: the frame the strips last drew is the fine one only once the draw after the fix-up's end has run,
+// so the frames read wait for the drawn frame not to be coarse too, a wait that fails closed when no such frame comes)
+const FINE = `${READY} && __cmwStripFrame().fine`;
 const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
-  const s = await settled({ max: 120000, until: READY });
+  const s = await settled({ max: 120000, until: FINE });
   ok(`${what}, with the fix-up in`, await ev('__cmwSvFixed()') === true, s);
   ok(what, await grab(tag), null);
 };
@@ -233,7 +236,9 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
   const rest = async (u) => {
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
     await rAF();
-    await settled({ max: 120000, until: READY });
+    const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
+    info[`${c.name} rest at u = ${u}: ms from the park to the frame not coarse`] = Date.now() - t0;
+    ok(`${c.name}: the frame at rest at u = ${u} is not coarse within 120 s`, w.ok, w);
     await rAF();
     return read();
   };
@@ -274,11 +279,15 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
     ok(`${c.name}: a drag through the u of a frame that would be fine at rest has such a frame`, dc.some(drew), drag);
     ok(`${c.name}: no frame of the drag draws the strips along the copies' lips that border copies (0 in every one, drawn or not the grids)`, dc.length >= 3 && dc.every((r) => !r.fine && r.copyLips === 0), drag);
     const e = at(0.82);
+    const tRel = Date.now();
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
     await rAF();
-    await settled({ max: 120000, until: READY });
+    const w = await settled({ max: 120000, until: FINE });
+    info[`${c.name} release: ms to the frame not coarse`] = Date.now() - tRel;
+    ok(`${c.name}: the frame after the release is not coarse within 120 s`, w.ok, w);
     await rAF();
     const after = await read();
+    info[`${c.name} after the release`] = after;
     ok(`${c.name}: once the drag is released and the frame is not coarse the strips are drawn`, after.fine && drew(after) && after.copies > 0 && after.copyLips > 0, after);
   }
 }
