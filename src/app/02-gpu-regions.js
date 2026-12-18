@@ -809,12 +809,16 @@
   // coarse mesh can: past a square root's cut at rest the coarse budget leaves far cells pending, the more the wider the
   // pane, and on a phone at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
-  // (each linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the pane
-  // farther than SM_LINK_PANE_DEV CSS px from their chords are refined on SM_LINK_PANE_WORK more evaluations, and it is
-  // drawn again. An expiry's leaf is placed within its deviation, and the sheet key that orders the sheets is taken at
-  // its interpolated source point, so a coarse leaf bends the boundary between two sheets into chords and notches, and the
-  // colour's contours at its edges; within half a CSS px, the full mesh's boundary tolerance, neither shows)
+  // (the finer linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the
+  // pane that a boundary crosses (between two sheets, or a region's edge) and that lie farther than SM_LINK_PANE_DEV CSS
+  // px from their chords are refined on smPaneWork more evaluations, and it is drawn again. An expiry's leaf is placed
+  // within its deviation, and the sheet key that orders the sheets is taken at its interpolated source point, so a
+  // coarse leaf bends the boundary between two sheets into chords, notches and stair steps; within half a CSS px, the
+  // full mesh's boundary tolerance, they do not show. The pass runs after every other mesh job (smPump), and goes with
+  // the finer mesh when the links land (smDropFine))
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 200000;
+  // (test hook: the pane pass's budget in evaluations, __cmwSmPaneWork)
+  let smPaneWork = SM_LINK_PANE_WORK;
   // (the finer mesh's key: the coarse one's and this)
   const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
@@ -1062,7 +1066,7 @@
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !fine && !!s.whole,
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
-        paneWork: why === 'linking' ? SM_LINK_PANE_WORK : undefined,
+        paneWork: why === 'linking' && fine ? smPaneWork : undefined,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
@@ -1090,12 +1094,13 @@
     try {
       for (;;) {
         // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
-        // stand-in comes first)
+        // stand-in comes first; a pane pass, job.pane, after every other)
         let job = null;
+        const rank = (j) => (j.pane ? 2 : j.late ? 1 : 0);
         for (const key of sm.want.values()) {
           const j = sm.jobs.get(key);
-          if (j && !j.cancelled && (!job || (job.late && !j.late))) job = j;
-          if (job && !job.late) break;
+          if (j && !j.cancelled && (!job || rank(j) < rank(job))) job = j;
+          if (job && !rank(job)) break;
         }
         if (!job) break;
         while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);

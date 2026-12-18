@@ -34,9 +34,11 @@
 //   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
 //   paneDev, paneWork (flat views): after a budget's expiry and its publication, mesh.paneStart() takes the mesh up
-//          again: the pending leaves whose image box meets the view (not its guard band) and whose chord deviation
-//          passes paneDev (device px) are refined, in the same order, on paneWork more evaluations, and the mesh is
-//          published again (the leaves outside the view, and those within paneDev, stay as the expiry drew them)
+//          again (the pane pass): the pending leaves a boundary crosses (tieLeaf: a region's level changes sign across
+//          the leaf, or a leaf of another sheet overlaps its image with sheet keys in the same range, so the boundary
+//          between the two, where their keys tie, may run through it), whose image box meets the view (not its guard
+//          band) and whose chord deviation passes paneDev (device px), are refined, in the same order, on paneWork more
+//          evaluations, and the mesh is published again (every other leaf stays as the expiry drew it)
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.paneStart() -> whether a pane pass follows (then
 // step again until done, and publish); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
@@ -1193,24 +1195,81 @@ const SphereMesh = (() => {
 
     // ---------- the driver: resumable, budgeted ----------
     let started = false, finished = false, msUsed = 0, budgetHit = false, budgetWhy = '';
-    // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n})
+    // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n,
+    // grid: tieGrid's})
     const expired = [];
     let pane = null;
-    // whether leaf t's image box meets the view (device px, without its guard band)
-    function inView(t) {
+    // the drawn leaves by the TIE_CELL px cells of the view their image box meets, with each one's sheet key range and
+    // source box: {cells (Map: cell -> leaves), lo, hi, box}
+    const TIE_CELL = 16;
+    const keyC = new Map();
+    const keyAt = (i) => { let k = keyC.get(i); if (k === undefined) keyC.set(i, (k = keyOf(i))); return k; };
+    function keyRange(t) {
+      let lo = Infinity, hi = -Infinity;
+      for (const i of [TA[t], TB[t], TC[t]]) { const k = keyAt(i); lo = Math.min(lo, k); hi = Math.max(hi, k); }
+      return [lo, hi];
+    }
+    function imgBox(t) {
       const P = S3();
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const i of [TA[t], TB[t], TC[t]]) {
-        if (WS[i] !== FIN || !vs(i, P)) return false;
+        if (WS[i] !== FIN || !vs(i, P)) return null;
         x0 = Math.min(x0, P[0]); x1 = Math.max(x1, P[0]); y0 = Math.min(y0, P[1]); y1 = Math.max(y1, P[1]);
       }
-      return x1 >= 0 && y1 >= 0 && x0 <= VW && y0 <= VH;
+      return [x0, y0, x1, y1];
+    }
+    function srcBox(t) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const i of [TA[t], TB[t], TC[t]]) { x0 = Math.min(x0, ZX[i]); x1 = Math.max(x1, ZX[i]); y0 = Math.min(y0, ZY[i]); y1 = Math.max(y1, ZY[i]); }
+      return [x0, y0, x1, y1];
+    }
+    const cellsOf = (b, f) => {
+      const nx = Math.ceil(VW / TIE_CELL), ny = Math.ceil(VH / TIE_CELL);
+      for (let cy = Math.max(0, Math.floor(b[1] / TIE_CELL)); cy <= Math.min(ny - 1, Math.floor(b[3] / TIE_CELL)); cy++)
+        for (let cx = Math.max(0, Math.floor(b[0] / TIE_CELL)); cx <= Math.min(nx - 1, Math.floor(b[2] / TIE_CELL)); cx++) f(cy * nx + cx);
+    };
+    // (built in the pass's slices, from leaf 0 on: g.t, the next; g.n, the leaves when it began; -> false when the
+    // deadline passed first)
+    function tieGrid(g, deadline) {
+      for (let i = 0; keyOf && g.t < g.n; g.t++, i++) {
+        if ((i & 63) === 63 && now() > deadline) return false;
+        const t = g.t;
+        if (TCH[t] >= 0 || !(TST[t] === FINAL || TST[t] === PENDING)) continue;
+        const b = imgBox(t);
+        if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH) continue;
+        g.info.set(t, { b, k: keyRange(t), s: srcBox(t) });
+        cellsOf(b, (c) => { let a = g.cells.get(c); if (!a) g.cells.set(c, (a = [])); a.push(t); });
+      }
+      return true;
+    }
+    // whether a boundary may cross leaf t (its image box b): a region's level changes sign across it, or a leaf of
+    // another sheet (a source box apart from t's) overlaps its image box with sheet keys in the same range
+    function tieLeaf(t, b) {
+      const lv = [TA[t], TB[t], TC[t]].map((i) => LV[i]);
+      if (lv.some((x) => x > 0) && lv.some((x) => x <= 0)) return true;
+      if (!keyOf || !pane || !pane.grid) return false;
+      const [lo, hi] = keyRange(t), s = srcBox(t), seen = new Set();
+      let hit = false;
+      cellsOf(b, (c) => {
+        if (hit) return;
+        for (const u of pane.grid.cells.get(c) || []) {
+          if (u === t || seen.has(u)) continue;
+          seen.add(u);
+          const o = pane.grid.info.get(u);
+          if (o.b[0] > b[2] || o.b[2] < b[0] || o.b[1] > b[3] || o.b[3] < b[1]) continue;
+          if (o.k[0] > hi || o.k[1] < lo) continue;
+          if (o.s[0] <= s[2] && o.s[2] >= s[0] && o.s[1] <= s[3] && o.s[3] >= s[1]) continue;
+          hit = true;
+          return;
+        }
+      });
+      return hit;
     }
     function paneStart() {
       if (!flat || !budgetHit || !(PANE_DEV > 0) || !(PANE_WORK > 0) || pane || !ZX) return false;
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], n: 0 };
+      pane = { work0: workDone(), held: [], n: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map() } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1240,11 +1299,21 @@ const SphereMesh = (() => {
     function refine(ms, t0) {
       if (!started) { started = true; init(); }
       const deadline = t0 + ms;
+      if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
       while (hn > 0) {
         const k0 = hk[0], t = heapPop();
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
-        // (the pane pass: a leaf outside the view, or within PANE_DEV of its chord, is held as it is)
-        if (pane && (!inView(t) || leafDev(t) <= PANE_DEV)) { pane.held.push(t); continue; }
+        // (the pane pass: a leaf outside the view, no boundary crosses, or within PANE_DEV of its chord, is held as
+        // it is; the slice's deadline is read as for a refined leaf)
+        if (pane) {
+          const b = imgBox(t);
+          if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b) || leafDev(t) <= PANE_DEV) {
+            pane.held.push(t);
+            const el = now() - t0;
+            if (el > ms) { msUsed += el; return false; }
+            continue;
+          }
+        }
         // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
         if (!commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
         if (!INJ && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
@@ -1303,6 +1372,7 @@ const SphereMesh = (() => {
           }
         }
         if (flat) paneDev(pub.leaves);
+        if (pane) tieStats(pub.leaves);
         pub.phase = 1; pub.k = 0;
       }
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
@@ -1441,9 +1511,24 @@ const SphereMesh = (() => {
       nEval = n0;
       counts.devPane = { bins: DEV_BINS, h, max };
     }
+    // counts.tie: after the pane pass, the drawn leaves in the view a boundary crosses (tieLeaf): n, those past
+    // PANE_DEV (over) and the largest deviation (max, device px); its evaluations count in no budget
+    function tieStats(leaves) {
+      const n0 = nEval, out = { n: 0, over: 0, max: 0 };
+      for (const t of leaves) {
+        const b = imgBox(t);
+        if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
+        const d = leafDev(t);
+        out.n++;
+        if (d > PANE_DEV) out.over++;
+        if (d > out.max) out.max = d;
+      }
+      nEval = n0;
+      counts.tie = out;
+    }
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
-        pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length } };
+        pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays
     function bytes() {
