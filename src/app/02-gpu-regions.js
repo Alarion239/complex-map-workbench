@@ -878,11 +878,7 @@
   }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs) {
-      const b = GLR.bareMs(linkOf || m), key = 'area ' + mapKeyOf(linkOf || m);
-      if (!(b > 0)) smLinkDone(role, key);
-      else if (smLinkDue(role, key, performance.now() - b)) return 'linking';
-    }
+    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
     // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
