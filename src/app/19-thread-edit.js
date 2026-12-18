@@ -45,7 +45,9 @@
   // after a change in the number of steps, the shown plane and the colour plane stay on their stages: stages from `from` on
   // moved by d (a remove: the removed stage's plane goes to the one before), and a stage that is gone to the one before it
   // (P: the planes before the change, for a glide or play under way: svShifted)
-  function svEdit(from, d, n) { SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now(), P: svPlanes() }; }
+  function svEdit(from, d, n) {
+    SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now(), P: svPlanes() };
+  }
   // a formula step k split into n steps (splitStep): the thread keeps its place, as the planes keep their pictures
   // (Funcs.splitSvPlace). A glide or a play under way is remapped through the same map and goes on from the same picture
   // (svRemapMotion); svSplitEdit is called before the chain changes. An undo of that split while one is under way remaps it
@@ -123,8 +125,13 @@
     if (sh.alone) SV.alone = sh.d < 0 && sh.alone === sh.from ? 0 : m(sh.alone);
     if (SV.alone) return;
     SV.T = m(sh.T);
-    // (a glide or play under way goes on in the new planes: svRemapMotion, through svShiftPlace)
-    if (SV.anim || SV.play || SV.g.moving()) { svRemapMotion((x) => svShiftPlace(sh, m, x)); return; }
+    // (a glide or play under way goes on in the new planes: svRemapMotion, through svShiftPlace; a glide whose place
+    // lands on its destination, as when the step it was in is gone and that step's plane was its destination, has arrived)
+    if (SV.anim || SV.play || SV.g.moving()) {
+      svRemapMotion((x) => svShiftPlace(sh, m, x));
+      if (SV.anim && !SV.play && Math.abs(SV.anim.to - SV.g.x) < SV_REST_U) { SV.anim = null; svArrive(); }
+      return;
+    }
     const st = m(sh.st), P = svPlanes();
     let i = P.indexOf(st);
     if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }

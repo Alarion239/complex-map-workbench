@@ -55,8 +55,9 @@ const clickMenu = (label) => ev(`(() => { const b = [...document.querySelectorAl
 // (a wait for the chain's planes that runs out says what the page still waited on: the planes, the thread and its motion,
 // the left pane's status, a cold inverse program, the links)
 const waitState = () => ev(`(() => { const q = __cmwSteps(), p = __cmwPaneStatus('L');
-  return { planes: q.planes.length, x: q.x, anim: q.anim && { from: q.anim.from, to: q.anim.to }, pane: p && { pending: p.pending, compiling: p.compiling, note: p.note },
-    cold: GLR.inverseColdState ? GLR.inverseColdState() : null, links: GLR.pendingLinks }; })()`);
+  return { planes: q.planes.length, x: q.x, anim: q.anim && { from: q.anim.from, to: q.anim.to },
+    pane: p && { pending: p.pending, compiling: p.compiling, note: p.note }, cold: GLR.inverseColdState ? GLR.inverseColdState() : null,
+    links: GLR.pendingLinks }; })()`);
 const removeStep = async (k, planes) => {
   await ev(`document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-more').click()`);
   await until("!!document.querySelector('#popHost .mi')");
@@ -176,36 +177,44 @@ info.sameLengthUndo = [u3, u4];
 ok('the Undo of a Remove after a Split, as long as the chain before it, is not taken for the Split\'s Undo', rmU && u4.restored === 'load', info.sameLengthUndo);
 // an edit of the chain while a glide is under way (#3689): the glide goes on in the new planes. A place in a step's glide
 // keeps its progress in that step, at the step's new place; a place in the glide of the step removed is the plane before
-// it; the glide's destination is the same stage's plane (a stage removed: the plane before it). Plane by plane, CHAIN_R
+// it; the glide's destination is the same stage's plane (a stage removed: the plane before it), and a glide that lands on
+// its destination has arrived. Plane by plane, CHAIN_R
 // (planes 0 to 4), the glide to plane 4 frozen (at) in step `inStep`'s glide
 const frozenIn = async (inStep) => {
   await open({ homAll: false, steps: CHAIN_R });
   await prepared(); await ev('__cmwSteps({ clock: ' + GLIDE_CLOCK_MS + ' })'); await ev('__cmwSteps({ go: 4 })');
-  await until(`__cmwSteps().x > ${inStep - 1 + 0.2}`, GLIDE_MS); await ev('__cmwSteps({ clock: ' + FREEZE_CLOCK_MS + ' })'); await quiet();
+  // (frozen in the frame that crosses into the step's glide, in the page: a poll from here lags the glide by frames)
+  await ev(`new Promise((done) => {
+    const tick = () => { if (__cmwSteps().x > ${inStep - 1 + 0.2}) { __cmwSteps({ clock: ${FREEZE_CLOCK_MS} }); done(1); } else requestAnimationFrame(tick); };
+    tick();
+  })`);
+  await quiet();
   const a = await waitState();
   ok(`a glide frozen in step ${inStep}'s glide (precondition)`, a.x > inStep - 1 && a.x < inStep && !!a.anim && a.anim.to === 4, a);
   return a;
 };
 {
-  // (a) the step the glide is in removed: the thread on the plane before it, the glide to the last plane, the pane settled
+  // (a) the step the glide is in removed, its plane the glide's destination: the glide arrives on the plane before it
   const a0 = await frozenIn(4);
   await removeStep(4, 4);
   const a1 = await waitState();
   info.editGlide = { a: [a0, a1] };
-  ok('a Remove of the step a glide is in: the thread on the plane before it, the glide to the last plane, the pane drawn',
-    Math.abs(a1.x - 3) < PLANE_EPS && !!a1.anim && a1.anim.to === 3 && !a1.pane.pending, info.editGlide.a);
+  ok('a Remove of the step a glide is in, to the last plane: the glide arrived on the plane before it, the pane drawn',
+    Math.abs(a1.x - 3) < PLANE_EPS && !a1.anim && !a1.pane.pending, info.editGlide.a);
   // (b) a step before it removed: the same progress, one step down
   const b0 = await frozenIn(4);
   await removeStep(2, 4);
   const b1 = await waitState();
   info.editGlide.b = [b0, b1];
-  ok('a Remove of a step before the glide\'s: the same progress one step down, to the same stage', Math.abs(b1.x - (b0.x - 1)) < U_EPS && !!b1.anim && b1.anim.to === 3, info.editGlide.b);
+  ok('a Remove of a step before the glide\'s: the same progress one step down, to the same stage',
+    Math.abs(b1.x - (b0.x - 1)) < U_EPS && !!b1.anim && b1.anim.to === 3, info.editGlide.b);
   // (c) a step after it removed: the thread where it was, the glide to the last plane
   const c0 = await frozenIn(2);
   await removeStep(4, 4);
   const c1 = await waitState();
   info.editGlide.c = [c0, c1];
-  ok('a Remove of a step after the glide\'s: the thread where it was, the glide to the last plane', Math.abs(c1.x - c0.x) < U_EPS && !!c1.anim && c1.anim.to === 3, info.editGlide.c);
+  ok('a Remove of a step after the glide\'s: the thread where it was, the glide to the last plane',
+    Math.abs(c1.x - c0.x) < U_EPS && !!c1.anim && c1.anim.to === 3, info.editGlide.c);
   // (d) a Duplicate of a step before it: the same progress, one step up, to the same stage
   const d0 = await frozenIn(3);
   await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-more').click()`);
@@ -214,7 +223,8 @@ const frozenIn = async (inStep) => {
   await until('__cmwSteps().planes.length === 6');
   const d1 = await waitState();
   info.editGlide.d = [d0, d1, dc];
-  ok('a Duplicate of a step before the glide\'s: the same progress one step up, to the same stage', dc && Math.abs(d1.x - (d0.x + 1)) < U_EPS && !!d1.anim && d1.anim.to === 5, info.editGlide.d);
+  ok('a Duplicate of a step before the glide\'s: the same progress one step up, to the same stage',
+    dc && Math.abs(d1.x - (d0.x + 1)) < U_EPS && !!d1.anim && d1.anim.to === 5, info.editGlide.d);
 }
 // negative control: the same Split with the step times dropped from the span (the sub-steps' own homotopies at one u) is not the
 // formula's picture, so the frame check above can fail
