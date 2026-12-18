@@ -98,7 +98,13 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
+    // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
+    svHandOver(pane, () => {
+      const t0 = performance.now();
+      if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+      refineDrawn(performance.now() - t0);
+    });
+    refineFrame();
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
@@ -1494,7 +1500,7 @@
     });
     // the Key switch in X's legend chip: the colour key painted in the Y plane
     const kc = $('wKeyChk');
-    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); rebuildFoot(); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
+    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
     $('linesChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('lines', tg.checked); requestRender('L', 'R'); drawLegend(); save(); });
     $('chevChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('chev', tg.checked); requestRender('L', 'R'); save(); });
     $('unitChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('unit', tg.checked); requestRender('L', 'R'); save(); });

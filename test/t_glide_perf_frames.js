@@ -10,8 +10,11 @@
 //     at 1 + 0.5i, radius 0.4), and its run cbexpin glides it Inside regions on the Plane (#3514).
 // (f) the scenes sqexp and cbsin are steps_glide_sector_alone's √z then exp (the disc of cbexp) and ∛z then sin (a disc
 //     at 0.5 + 0.3i, radius 0.4), and their runs sqexpin and cbsinin glide them Inside regions on the Plane.
+// (g) --core still (#3441): the classic core's frames over the measured glides are the hook's counts after them less
+//     its counts before (__cmwSteps().classic: drawn, fell by reason), the reasons with no frame left out; a build
+//     without the hook reads an error.
 // Run: node test/t_glide_perf_frames.js
-const { perFrame, SC, RUNS } = require('../tools/glide_perf.js');
+const { perFrame, SC, RUNS, classicCount } = require('../tools/glide_perf.js');
 let checks = 0, failed = 0;
 const check = (name, cond, got) => { checks++; if (!cond) { failed++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
 
@@ -53,6 +56,14 @@ for (const [k, n, f, c] of [['sqexp', 2, 'exp', [1, 0.5]], ['cbsin', 3, 'sin', [
   check(`(f) the scene ${k}: z^(1/${n}) (cut 180, k 0) then ${f}`, st.length === 2 && st[0].type === 'root' && JSON.stringify(st[0].params) === JSON.stringify({ n, cut: 180, k: 0 }) && st[1].type === f, st);
   check(`(f) ${k}'s disc: plane 2, centre ${c[0]} + ${c[1]}i, radius 0.4`, sh.length === 1 && sh[0].kind === 'disc' && sh[0].stage === 2 && JSON.stringify(sh[0].c) === JSON.stringify(c) && sh[0].r === 0.4, sh);
   check(`(f) the run ${k}in: ${k} Inside regions on the Plane`, !!RUNS[k + 'in'] && RUNS[k + 'in'].join() === `${k},plane,in`, RUNS[k + 'in']);
+}
+
+// (g)
+{
+  const c = classicCount ? classicCount({ drawn: 10, fell: { 'push plane': 4 } }, { drawn: 130, fell: { 'push plane': 34, 'the Landscape': 0 } }) : null;
+  check('(g) the classic counts are the measured glides\' alone, reasons with no frame left out', !!c && c.drawn === 120 && JSON.stringify(c.fell) === '{"push plane":30}', c);
+  const n = classicCount ? classicCount(null, null) : null;
+  check('(g) a build without the hook reads an error', !!n && /no classic core hook/.test(n.error || ''), n);
 }
 
 console.log(`t_glide_perf_frames: ${checks} checks, ${failed} failed`);

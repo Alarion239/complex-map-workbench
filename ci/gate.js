@@ -24,7 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
-const { ROOT, PY } = require('./lib');
+const { ROOT, PY, onlyRe, noneSelected } = require('./lib');
 
 const NODE = process.execPath;
 // the branch agents' pull requests go into (CLAUDE.md, section 2): --tier's reference by default
@@ -116,11 +116,12 @@ function main(argv) {
     perfArgs: (opt('--perf-args', '') || '').split(/\s+/).filter(Boolean), perfShards,
     glslTier: opt('--glsl', glslTier(process.platform, full)),
     lavapipe: process.platform === 'linux' && !!lavapipeIcd(fs, require('os').arch()),
-    only: opt('--only') ? new RegExp(opt('--only')) : null,
+    only: opt('--only') ? onlyRe(opt('--only')) : null,
   };
   // (lavapipe's environment: only where lavapipe is, for the steps that draw with it)
   if (o.lavapipe) o.lavapipeEnv = lavapipeEnv(process.env, resolveRenderer);
   const S = steps(plan, o);
+  if (o.only && !S.length) return noneSelected('ci/gate.js', opt('--only'), steps(plan, Object.assign({}, o, { only: null })).length, 'steps');
   console.log(`the gate on this machine: ${full ? 'the whole gate' : `tier ${plan.tier}`}, reference ${ref.slice(0, 12)}, ${S.length} steps`);
   if (argv.includes('--print')) {
     for (const s of S) console.log(`${s.id}\n${s.cmds.map(([c, args]) => `  ${show(c, args)}`).join('\n')}`);

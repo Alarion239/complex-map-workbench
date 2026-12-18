@@ -7,10 +7,13 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { ROOT, summary, esc } = require('./lib');
+const { ROOT, summary, esc, onlyRe, noneSelected } = require('./lib');
 
-const only = process.argv.includes('--only') ? new RegExp(process.argv[process.argv.indexOf('--only') + 1]) : null;
-const tests = fs.readdirSync(path.join(ROOT, 'test')).filter((f) => /^t_.*\.js$/.test(f) && (!only || only.test(f))).sort();
+const onlyArg = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
+const only = onlyArg ? onlyRe(onlyArg) : null;
+const all = fs.readdirSync(path.join(ROOT, 'test')).filter((f) => /^t_.*\.js$/.test(f));
+const tests = all.filter((f) => !only || only.test(f)).sort();
+if (only && !tests.length) process.exit(noneSelected('ci/unit.js', onlyArg, all.length, 'unit tests (test/t_*.js)'));
 const gh = !!process.env.GITHUB_ACTIONS;
 const rows = [];
 let failed = 0;

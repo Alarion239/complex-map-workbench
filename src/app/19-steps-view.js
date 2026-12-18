@@ -942,7 +942,8 @@
       Fat: (T) => svBetween(lo + T * len).F, T: Math.max(0, Math.min(hi - lo, x - lo)) / len, Tend: (hi - lo) / len, seq: !all && hi - lo > 1,
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
-      alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
+      // (current: the source the next frame draws, svRenderMoving's and the globe's own, null on a plane at rest)
+      alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin), current: svPathsSource,
     };
   }
   const svColourMap = (k) => (k === 0 ? stageMap(svT()) : { mode: 0, a: k, b: svT() });
@@ -1773,7 +1774,7 @@
           svRenderMoving(pane, hold, asks);
           return;
         }
-        SV.core = 'carry';
+        if (svGlideStill(pane, still)) return;
         if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
@@ -2023,7 +2024,7 @@
     // pass (svStagedLayer); into the open frame, else a frame of its own; left out with the strokes, hideStrokes)
     const pullLayer = (inFrame) => {
       if (bare || hideStrokes) return;
-      if (still) { stagePullbacks(pane, a, inFrame, true); return; }
+      if (still) { svRestPullLayer(pane, a, inFrame); return; }
       const f = { open: inFrame };
       svStagedLayer(pane, f);
       if (f.open && !inFrame) GLR.blit(pane.ctx);

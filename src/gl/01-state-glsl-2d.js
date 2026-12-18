@@ -554,7 +554,10 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
     vec2 m2 = (vec2(d0.x * d0.x - d0.y * d0.y, 2.0 * d0.x * d0.y) + vec2(d1.x * d1.x - d1.y * d1.y, 2.0 * d1.x * d1.y) + vec2(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y)) / 3.0;
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
-    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
+    // (the triangle's interpolation error, and the pixel by which pass 2's read of the key lies off the pass 1's, the view's
+    // pixel, uKPx / 4, over |f'|: the mesh is not wrong by it, but a partner's key and source point are read at two places and
+    // differ by that much)
+    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30) + 0.25 * uKPx / max(length(fp), 1e-15);
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
@@ -812,20 +815,21 @@ ${sphere ? glsl`
   // aPos = w - w0 (flat; uRel = view centre - w0, a float64 difference) or the conjugate lift of w (globe); aAttr the
   // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern); aCart 1 where the
   // triangle's vP is its source point itself, not its polar coordinates (SphereMesh's cart: about z = 0), 2 where it is
-  // u = 1/z (about z = infinity); w: aW the colour plane's point G of the vertex's source point, in the form aW.z gives, the
-  // same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's
-  // w option)
+  // u = 1/z (about z = infinity), each plus 4 for a far leaf's triangle (SphereMesh's FAR_BIT, cfg.fillPending: vFar 1,
+  // drawn behind every sheet key, PRE_FAR; uFarRGB its colour, flat: vFarRGB); w: aW the colour plane's point G of the
+  // vertex's source point, in the form aW.z gives, the same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau
+  // as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's w option)
   const PRE_VS = (sphere, w = false) => `
 layout(location = 0) in ${sphere ? 'vec3' : 'vec2'} aPos;
 layout(location = 1) in vec4 aAttr;
 layout(location = 2) in float aTri;
 layout(location = 4) in float aCart;
 ${w ? 'layout(location = 3) in vec3 aW;\nout vec2 vW; flat out float vWm;\n' : ''}out vec2 vG; out vec2 vP;
-flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart;
-${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale;'}
+flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart; flat out float vFar;
+${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale; uniform vec3 uFarRGB; flat out vec3 vFarRGB;'}
 void main() {
-  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = aCart;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
-${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0);'}
+  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = mod(aCart, 4.0); vFar = aCart > 3.5 ? 1.0 : 0.0;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
+${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0); vFarRGB = uFarRGB;'}
 }
 `;
   // the sheet key of the inverse path (SPEC 5.1, 5.2) per fragment, as its depth (flat pre-mapped meshes, uKeyOn 1):
@@ -988,11 +992,21 @@ float preKeyRes(vec2 sa) {
 }
 `;
   const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || (behind && uKRes.x == 1) || ((behind || copy) && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = behind && !(uKRes.x == 2 && kd < 0.5) ? 0.5 + 0.5 * kd : 0.5 * (copy || behind ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
+  // a pre-mapped mesh's far leaf (PRE_VS's vFar), after PRE_KEY: the depth 1, behind every key's (the key's back half
+  // reaches to within 1e-5 of 1, so no band of keys fits behind it), so it shows only where no other sheet draws; left
+  // out of the resolve's first pass (uKRes 1), whose least key per pixel it would set. Its colour is vFarRGB, a grey,
+  // PRE_VS's uFarRGB passed on (PRE_FAR_COL, at the end; a uniform of the vertex stage, so it takes none of the
+  // fragment stage's uniform vectors, the chain's budget, GLChain.OTHER_UNIFORM_VECS): a far leaf lies so far from its
+  // chord that the colour its corners interpolate is not the colour of the pixels it covers, so it shows that the pane
+  // is not drawn there yet, not a colour of the wrong points
+  const PRE_FAR_DECL = 'flat in float vFar; flat in vec3 vFarRGB;';
+  const PRE_FAR = '  if (vFar > 0.5) { if (uKRes.x == 1) discard; gl_FragDepth = 1.0; }\n';
+  const PRE_FAR_COL = (o) => `  if (vFar > 0.5) ${o};\n`;
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
-    const key = sphere ? [] : [['out vec4 o;\n', 'out vec4 o;\n' + PRE_KEY_DECL + PRE_KEY_RES], ['  o = vec4(col * a, a);\n}', PRE_KEY + '  o = vec4(col * a, a);\n}']];
-    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP; flat in float vCart;\n' + PRE_SRC], [PATTERN_SRC('fwidth'), PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
+    const key = sphere ? [] : [['out vec4 o;\n', 'out vec4 o;\n' + PRE_KEY_DECL + PRE_KEY_RES], ['  o = vec4(col * a, a);\n}', PRE_KEY + PRE_FAR + PRE_FAR_COL('col = vFarRGB') + '  o = vec4(col * a, a);\n}']];
+    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP; flat in float vCart;' + (sphere ? '' : ' ' + PRE_FAR_DECL) + '\n' + PRE_SRC], [PATTERN_SRC('fwidth'), PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
       if (!t.includes(a)) throw new Error('REGION_PRE_FS: ' + a.slice(0, 40));
       t = t.split(a).join(b);
     }
