@@ -1417,7 +1417,8 @@ const SphereMesh = (() => {
       }
       // the far leaves first (FILL); then far to near: D descending, then source y ascending (the tie rule of 5.2)
       if (pub.phase === 2) {
-        // a bottom-up merge sort of indices, resumable between pair merges (a 25k-triangle sort in one go took 10-20 ms)
+        // a bottom-up merge sort of indices, resumable within a pair merge (pub.m: where it stands; a 25k-triangle sort in
+        // one go took 10-20 ms)
         const T = pub.tris, n0 = T.length;
         if (!pub.ord && pub.cut !== 2) { pub.ord = Int32Array.from({ length: n0 }, (_, i) => i); pub.tmp = new Int32Array(n0); pub.w = 1; pub.lo = 0; }
         const cmp = (a, b) => ((T[b].far ? 1 : 0) - (T[a].far ? 1 : 0)) || (T[b].D - T[a].D) || (T[a].ys - T[b].ys) || (T[a].leaf - T[b].leaf);
@@ -1425,10 +1426,14 @@ const SphereMesh = (() => {
           const w = pub.w, src = pub.ord, dst = pub.tmp;
           while (pub.lo < n0) {
             const lo = pub.lo, mid = Math.min(lo + w, n0), hi = Math.min(lo + 2 * w, n0);
-            let i = lo, j = mid, k = lo;
-            while (i < mid && j < hi) dst[k++] = cmp(src[i], src[j]) <= 0 ? src[i++] : src[j++];
+            let [i, j, k] = pub.m || [lo, mid, lo];
+            for (let c = 1; i < mid && j < hi; c++) {
+              dst[k++] = cmp(src[i], src[j]) <= 0 ? src[i++] : src[j++];
+              if ((c & 4095) === 0 && now() > deadline) { pub.m = [i, j, k]; return false; }
+            }
             while (i < mid) dst[k++] = src[i++];
             while (j < hi) dst[k++] = src[j++];
+            pub.m = null;
             pub.lo = hi;
             if (now() > deadline) return false;
           }
