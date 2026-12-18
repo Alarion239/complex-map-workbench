@@ -71,7 +71,6 @@ void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float m
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
-  ixStU0 = u0; ixStP = p; ixStD0 = d0; ixStLJ = L.J;
   if (uStT.w > 0.5) return false;
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
@@ -158,27 +157,30 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // part along it is 2 pi q (q real), so f(y_m) = f(y0 + 2 pi r + m dy'), r = m q - round(m q) = m q' - round(m q'), q' = q -
   // round(q) (stSpec's q, split in float64), dy' dy's part across the axis (0 to ST_REAL of |dy|, kept): ixStRy. |m q'| <= |m| /
   // 2, so r's float32 error is about |m| 2^-24, 2 pi |m| 2^-24 in y (2e-4 at |m| 300); at t = 1 / N, q' is 0 and every member's
-  // point is y0 + m dy'. A member in the copy's own sector (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m
-  // back to y_m), so its level is the shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed:
+  // point is y0 + m dy'. A member inside the copy's own sector by more than the reach (uStT.x px) and 2 px in its footprint in
+  // y (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m back to y_m), so its level is the shape's at
+  // f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed; a member nearer a side keeps the walk's chain,
+  // whose root step draws the side:
   // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. ixStSkip's
   // member points are ixStRy's too, so the exclusion and the fill see one point. uStT.z 0 (GLR.stSkipTest's noReduce) leaves the
   // members unreduced; uStT.w 1 (its off) walks every branch with the members still reduced, so its frames and the exclusion's
   // compare. exp's far members, |Im y_m| about 2 pi |m| / t, lie at arg y within 1e-3 of +-pi/2: outside a cube root's sector,
   // and across a square root's edge, where they draw
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
-  // member m, and ixStSkip, which ixRangeAdd calls for op uStJ's line, records the line (u0, p, d0 and the walk state's J), so a
-  // leaf's level reads the member it descends from; IX_ST_RED, ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is
-  // the point alone and IX_ST_RED nothing
+  // member as it is made (m, its line's u0 and step, d0 and the walk state's J), so a leaf's level reads the member it
+  // descends from (none recorded, ixStHave false: a pass that reads a kept walk, its member points as they are); IX_ST_RED,
+  // ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is the point alone and IX_ST_RED nothing
   const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 float ixStM = 0.0;
+bool ixStHave = false;
 vec2 ixStU0 = vec2(0.0), ixStP = vec2(0.0), ixStD0 = vec2(0.0);
 vec4 ixStLJ = vec4(0.0);
-vec2 ixStAt(int j, float m, vec2 u0, vec2 st) {
-  if (j == uStJ) ixStM = m;
+vec2 ixStAt(int j, float m, vec2 u0, vec2 st, vec2 d0, vec4 J) {
+  if (j == uStJ) { ixStM = m; ixStU0 = u0; ixStP = st; ixStD0 = d0; ixStLJ = J; ixStHave = true; }
   return u0 + m * st;
 }
-#define IX_ADD_AT(j, m, u0, st) ixStAt(j, m, u0, st)
+#define IX_ADD_AT(j, m, u0, st, d0, J) ixStAt(j, m, u0, st, d0, J)
 vec2 ixStRy(vec2 y0, vec2 dy, float m) {
   if (uStT.z < 0.5) return y0 + m * dy;
   float r = m * uStT.y;
@@ -186,11 +188,12 @@ vec2 ixStRy(vec2 y0, vec2 dy, float m) {
   return y0 + (uStK == 2 ? vec2(m * dy.x, r * CX_TAU) : vec2(r * CX_TAU, m * dy.y));
 }
 void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
-  if (uStJ < 0 || uStT.z < 0.5) return;
+  if (uStJ < 0 || uStT.z < 0.5 || !ixStHave) return;
   vec2 y0 = cmul(ixStU0 - uStY.zw, uStY.xy), dy = cmul(ixStP, uStY.xy), y = y0 + ixStM * dy;
-  if (uStPre.z > 0.5 && !(uStSec.x * y.y - uStSec.y * y.x > 0.0 && y.x * uStSec.w - y.y * uStSec.z > 0.0)) return;
   vec2 e = cmul(ixStD0, uStY.xy);
   vec4 J = ixStLJ;
+  float ey = length(e) * sqrt(abs(J.x * J.w - J.y * J.z)) * max(length(dwX), length(dwY));
+  if (uStPre.z > 0.5 && !(min(uStSec.x * y.y - uStSec.y * y.x, y.x * uStSec.w - y.y * uStSec.z) > (uStT.x + 2.0) * ey)) return;
   z = ixStRy(y0, dy, ixStM);
   dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
   dY = cmul(e, vec2(J.x * dwY.x + J.y * dwY.y, J.z * dwY.x + J.w * dwY.y));
@@ -198,7 +201,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
 }
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY) ixStRed(z, dX, dY, a, b, dwX, dwY)
 #else
-#define IX_ADD_AT(j, m, u0, st) u0 + m * st
+#define IX_ADD_AT(j, m, u0, st, d0, J) u0 + m * st
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY)
 #endif
 `;

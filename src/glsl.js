@@ -2939,7 +2939,7 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   return ixFin(u0);
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
-  vec2 u = IX_ADD_AT(${j}, m, u0, st);
+  vec2 u = IX_ADD_AT(${j}, m, u0, st, d0, L.J);
   if (!ixFin(u)) return false;
   R = L;
   return ixApply(R, u, d0, false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0));
