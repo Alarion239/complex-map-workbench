@@ -38,10 +38,10 @@ const repo = () => {
   ok('a modified tracked file: the sha, then -dirty', stampOf(r).text === head + '-dirty\n', stampOf(r));
   git(r, 'checkout', '-q', 'a.txt');
   ok('the change undone: clean again', stampOf(r).text === head + '\n');
-  fs.writeFileSync(path.join(r, 'a.txt'), 'three\n');
+  fs.writeFileSync(path.join(r, 'a.txt'), 'a third line\n');
   git(r, 'add', 'a.txt');
   ok('a staged change counts too', stampOf(r).text === head + '-dirty\n');
-  git(r, 'commit', '-q', '-m', 'three');
+  git(r, 'commit', '-q', '-m', 'third commit');
   const head2 = git(r, 'rev-parse', 'HEAD').stdout.trim();
   ok('a new commit: the stamp follows HEAD', head2 !== head && stampOf(r).text === head2 + '\n');
 }
