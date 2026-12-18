@@ -56,6 +56,8 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the gate's rows with the layer jobs held, and the smoke check's page loads, each in its own shard)
+  'steps_prestart_bands_cmd.js': { runs: ['gate', 'smoke'].map((p) => ({ label: p, preamble: `globalThis.PART = '${p}';` })) },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
