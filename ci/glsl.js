@@ -28,7 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
+const { ROOT, PY, serve, summary, run, esc, noneSelected } = require('./lib');
 const { buildReference, sameApp } = require('./reference');
 const { failureLines, fenced } = require('./glsl_failures');
 const { launch, sleep } = require('../test/regress/perf/cdp');
@@ -241,7 +241,10 @@ function worse(p, cur, rf) {
 }
 
 async function main() {
-  let pages = PAGES.filter((p) => !only || p.id === only);
+  // (--only: a page id, or several with commas; one that names none of the pages fails)
+  const onlyIds = only ? only.split(',') : null;
+  let pages = PAGES.filter((p) => !onlyIds || onlyIds.includes(p.id));
+  if (onlyIds && !pages.length) return noneSelected('ci/glsl.js', only, PAGES.length, `pages (${PAGES.map((p) => p.id).join(', ')})`);
   if (ref && !argv.includes('--force')) {
     const same = pages.filter((p) => sameApp(ref, inputsOf(p)));
     for (const p of same) console.log(`${p.page}: its inputs are the same as at ${ref} (${inputsOf(p).join(', ')}): nothing to compare`);

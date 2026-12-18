@@ -582,6 +582,13 @@ node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards,
                                         #   glsl:<page>, glsl:lavapipe-chain, glide, quality, perf:<shard>)
 ```
 
+`--only` in `ci/gate.js`, `ci/browser.js` and `ci/unit.js` is a regular expression over the step ids, the suite files and the
+test files. A comma at its top level separates alternatives (`--only '^unit$,^shards$'`, `--only 'a_cmd.js,b_cmd.js'`). A comma
+inside `()`, `[]` or `{}`, or escaped, belongs to the expression (`ci/lib.js` `onlyRe`). `ci/glsl.js --only` takes page ids, with
+commas between several. In all four, an `--only` that selects nothing exits 1 with a line naming the pattern and how many there
+were to choose from: a run that ran nothing never passes. A `--shard` with no suites is still a success (the shard matrix leaves
+those out).
+
 - **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
   perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
   each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in

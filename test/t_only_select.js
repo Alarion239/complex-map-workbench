@@ -26,7 +26,7 @@ let onlyRe = null;
 try { ({ onlyRe } = require('../ci/lib')); } catch (e) { /* (an older ci/lib.js) */ }
 ok('ci/lib.js has onlyRe', typeof onlyRe === 'function', typeof onlyRe);
 if (typeof onlyRe === 'function') {
-  ok('onlyRe: a comma list is an alternation', onlyRe('a_cmd.js,b_cmd.js').test('b_cmd.js') && onlyRe('a_cmd.js,b_cmd.js').test('a_cmd.js') && !onlyRe('a_cmd.js,b_cmd.js').test('a_cmd.js,b_cmd.js'));
+  ok('onlyRe: a comma list is an alternation', onlyRe('a_cmd.js,b_cmd.js').test('b_cmd.js') && onlyRe('a_cmd.js,b_cmd.js').test('a_cmd.js') && !onlyRe('a_cmd.js,b_cmd.js').test('c_cmd.js'));
   ok('onlyRe: anchors stay with their alternative', onlyRe('^t_zp\\.js$,^t_warm\\.js$').test('t_warm.js') && !onlyRe('^t_zp\\.js$,^t_warm\\.js$').test('xt_warm.js'));
   ok('onlyRe: a comma in {m,n}, in [...], in (...) or escaped is the expression\'s', onlyRe('^a{1,3}$').test('aa') && onlyRe('^[,]$').test(',') && onlyRe('^(a,b)$').test('a,b') && onlyRe('^a\\,b$').test('a,b'));
   ok('onlyRe: no pattern, none', onlyRe(null) === null && onlyRe(undefined) === null);
