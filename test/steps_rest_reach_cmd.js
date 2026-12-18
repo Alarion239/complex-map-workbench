@@ -20,10 +20,12 @@
 //   (at most INK_OUT of them), and the band's outer ring, within the reach, is inked (at least INK_IN of its pixels);
 // - guards, frames at rest to the byte against the same frame under __cmwSteps({ restStaged: false }) (drawPreimage's
 //   layer on every plane): Everywhere on the first scene, and z² then exp Inside (a chain plane 0 reaches whole);
-// - cost, ∛z then exp at dpr 1, on llvmpipe only (recorded elsewhere, info.cost): in COST_ROUNDS rounds, the least of
-//   COST_N redraws at rest over the least of COST_N under restStaged false; each round's at most COST_MAX, a coarse guard
-//   (the target is at most 1.10; COST_MAX is the largest of 16 rounds, 2 runs of 8, plus 2 SD, rounded up: mean 1.003,
-//   SD 0.062, largest 1.088, lavapipe, locally);
+// - cost, ∛z then exp at dpr 1, on llvmpipe only (recorded elsewhere, info.cost), judged where the 1-min load average is
+//   below the cores at the rounds' start (after waiting up to QUIET_MS for it) and end: in COST_ROUNDS rounds, the least
+//   of COST_N redraws at rest over the least of COST_N under restStaged false; the rounds' median at most COST_MED, and
+//   each round at most COST_TAIL, so that one slow round cannot hide behind the median (18 rounds, lavapipe, locally:
+//   mean 1.004, SD 0.060, largest 1.088; COST_TAIL is the largest plus 2 SD, rounded up). costJudge's own rows check
+//   that each bound goes red alone;
 // - work, ∛z then exp and ∛z then sin at dpr 1: a redraw at rest (one frame, after a change of scale) makes exactly
 //   WORK's draws of the inverse pass (GLR.drawInverse) and of drawPreimage (GLR.drawPreimage), with the layer the inverse
 //   pass's and under restStaged false;
@@ -38,7 +40,8 @@
 // Red before the fix (restStaged false): the staged rows, the rows past the reach and INK_OUT on every scene (the band of
 // the whole pulled-back region, past the reach). Red without the records packed for the layer: the redraw's. Red with
 // the layer drawn cold in the live frame (no warm-up first): the cold landings' single switch (n 0). Red with the plane's
-// job at rest not drawing the layer: the jump once warm (n 1).
+// job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
+// row; with COST_TAIL under the largest round and COST_MED left: the tail row alone.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -47,7 +50,7 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MAX = 1.22, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000;
+const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000;
 const STAGED = `__cmwSteps().restLayer.path === 'staged'`;
 // (the scenes whose leaving row is left out: ∛z then sin's glide frames from x 1.002 carry red patches over both sin
 // members, about a tenth of the pane changing at every early step, on base too (#3745, whose fix adds the row))
@@ -180,6 +183,24 @@ const outDiff = (a, b, sc) => ev(`(() => {
   }
   return { px, apart };
 })()`, 600000);
+// (rounds' ratios -> their median, largest, and whether each is within its bound)
+const costJudge = (rs) => {
+  const v = rs.slice().sort((a, b) => a - b), m = v.length, med = m % 2 ? v[(m - 1) / 2] : (v[m / 2 - 1] + v[m / 2]) / 2;
+  return { med: +med.toFixed(3), max: v[m - 1], medOk: med <= COST_MED, tailOk: v[m - 1] <= COST_TAIL };
+};
+{
+  const hi = costJudge([1, 1.15, 1.15, 1.2]), tail = costJudge([1, 1, 1.05, 1.25]), fine = costJudge([0.98, 1, 1.04, 1.09]);
+  ok(`cost judge: a median over ${COST_MED} is red, with every round within ${COST_TAIL}`, !hi.medOk && hi.tailOk, hi);
+  ok(`cost judge: one round over ${COST_TAIL} is red, with the median within ${COST_MED}`, tail.medOk && !tail.tailOk, tail);
+  ok('cost judge: rounds within both bounds are green', fine.medOk && fine.tailOk, fine);
+}
+// (the 1-min load average, after waiting up to QUIET_MS for it to fall below the cores)
+const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000;
+async function quietLoad() {
+  const t0 = Date.now();
+  while (os.loadavg()[0] >= CORES && Date.now() - t0 < QUIET_MS) await sleep(1000);
+  return +os.loadavg()[0].toFixed(2);
+}
 // (the least of COST_N redraws at rest after a camera change, ms: each one's longest frame callback)
 const cost = async (sc) => {
   const ms = [];
@@ -228,7 +249,7 @@ for (const dpr of [1, 3]) {
     if (dpr === 1 && sc === SCENES[0]) {
       // cost: the rest frame's redraw against drawPreimage's
       await ev(TIMER);
-      const rounds = info.cost = [];
+      const rounds = info.cost = [], load0 = await quietLoad();
       for (let k = 0; k < COST_ROUNDS; k++) {
         const on = await cost(sc);
         await ev(`__cmwSteps({ restStaged: false }); 1`);
@@ -237,7 +258,13 @@ for (const dpr of [1, 3]) {
         await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
         rounds.push({ r: +(on.least / off.least).toFixed(3), on: on.ms, off: off.ms });
       }
-      if (/llvmpipe/.test(info.renderer)) ok(`${at}: each round's least redraw at rest takes at most ${COST_MAX} of drawPreimage's`, rounds.every((x) => x.r <= COST_MAX), rounds);
+      const load1 = +os.loadavg()[0].toFixed(2), j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { load: [load0, load1, CORES] });
+      if (!/llvmpipe/.test(info.renderer)) j.note = `not judged here: ${info.renderer}`;
+      else if (load0 >= CORES || load1 >= CORES) j.note = `not judged here (load ${load0} / ${load1}, cores ${CORES})`;
+      else {
+        ok(`${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`, j.medOk, { j, rounds });
+        ok(`${at}: each round's least redraw at rest takes at most ${COST_TAIL} of drawPreimage's`, j.tailOk, { j, rounds });
+      }
     }
   }
   // guards: drawPreimage's layer where the rest frame keeps it
