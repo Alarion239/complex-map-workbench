@@ -1338,6 +1338,16 @@ float wabs(vec2 w) {
     for (const [r] of preAll) { if (preBytes <= PRE_BYTES) break; if (r !== res) destroy(r); }
     return res;
   }
+  // the frame's part outside box [x0, x1, y0, y1] of the plane, the box shrunk a device pixel inward, as at most 4
+  // rectangles [x0, y0, x1, y1] of the frame's device pixels (y up, the viewport's): none while the box covers the frame
+  function farClipRects(box, v, dpr) {
+    const S = v.s * dpr, X0 = fw / 2 + (box[0] - v.cx) * S, X1 = fw / 2 + (box[1] - v.cx) * S, Y0 = fh / 2 + (box[2] - v.cy) * S, Y1 = fh / 2 + (box[3] - v.cy) * S;
+    if (X0 <= 0 && Y0 <= 0 && X1 >= fw && Y1 >= fh) return [];
+    const cl = (x, m) => Math.min(m, Math.max(0, x));
+    const a = cl(Math.ceil(X0 + 1), fw), b = cl(Math.floor(X1 - 1), fw), c = cl(Math.ceil(Y0 + 1), fh), d = cl(Math.floor(Y1 - 1), fh);
+    if (a >= b || c >= d) return [[0, 0, fw, fh]];
+    return [[0, 0, fw, c], [0, d, fw, fh], [0, c, a, d], [b, c, fw, d]].filter((r) => r[2] > r[0] && r[3] > r[1]);
+  }
   // st: {view, dpr, color, color2, edge, ink, alpha, pattern, cell, lines, sphN, stretch, sphere: {MVP, eye},
   //      scissor [x, y, w, h] (device px of the pane, bottom-left origin),
   //      key: {win, R, rs, sing} (flat: the inverse path's sheet key, SPEC 5; null: the leaf order alone)}
@@ -1354,16 +1364,6 @@ float wabs(vec2 w) {
   // Cauchy style (it has the plot's colour, not the Cauchy integral's); st.posed (flat): the vertices at the positions
   // setPrePos gave the mesh, not the ones it was built with; -> true when drawn, false while its program compiles (and
   // with st.posed, before setPrePos)
-  // the frame's part outside box [x0, x1, y0, y1] of the plane, the box shrunk a device pixel inward, as at most 4
-  // rectangles [x0, y0, x1, y1] of the frame's device pixels (y up, the viewport's): none while the box covers the frame
-  function farClipRects(box, v, dpr) {
-    const S = v.s * dpr, X0 = fw / 2 + (box[0] - v.cx) * S, X1 = fw / 2 + (box[1] - v.cx) * S, Y0 = fh / 2 + (box[2] - v.cy) * S, Y1 = fh / 2 + (box[3] - v.cy) * S;
-    if (X0 <= 0 && Y0 <= 0 && X1 >= fw && Y1 >= fh) return [];
-    const cl = (x, m) => Math.min(m, Math.max(0, x));
-    const a = cl(Math.ceil(X0 + 1), fw), b = cl(Math.floor(X1 - 1), fw), c = cl(Math.ceil(Y0 + 1), fh), d = cl(Math.floor(Y1 - 1), fh);
-    if (a >= b || c >= d) return [[0, 0, fw, fh]];
-    return [[0, 0, fw, c], [0, d, fw, fh], [0, c, a, d], [b, c, fw, d]].filter((r) => r[2] > r[0] && r[3] > r[1]);
-  }
   function drawPreMapped(res, st) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;

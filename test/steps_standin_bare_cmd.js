@@ -38,6 +38,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
+// (the pane's paper, and the far leaves' grey: the Rec. 709 luma of the theme's well, as a page expression)
+const PAPER = [252, 253, 253];
+const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
+  return 0.2126 * parseInt(w.slice(1, 3), 16) + 0.7152 * parseInt(w.slice(3, 5), 16) + 0.0722 * parseInt(w.slice(5, 7), 16); })()`;
 // (the finer meshes' evaluations and nodes at desk 90 on base, by device pixel ratio: the fill publishes leaves already
 // made, so it changes neither; from steps_standin_bare's runs, the mesher deterministic)
 const FINE_WORK = { 1: { __svAll: [52361, 37092], __svRing: [7638, 7864] }, 2: { __svAll: [56017, 41216], __svRing: [7638, 7864] } };
@@ -74,9 +78,7 @@ const SAMPLE = `(() => {
       h = (h * 31 + hash(row)) >>> 0;
     }
     return h; };
-  const PAPER = [252, 253, 253];
-  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
-  const wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
+  const PAPER = ${JSON.stringify(PAPER)}, wy = ${WELL_Y};
   const read = (es) => {
     const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
     const v = es[0].view;
@@ -127,15 +129,14 @@ const SAMPLE = `(() => {
 const PANNED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
   const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
   const v = __cmwPlaneMenu().view('L'), k = W / c.clientWidth, S = v.s * k, tx = W / 2 + (1 - v.cx) * S, ty = H / 2 + v.cy * S;
-  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
-  const wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
+  const PAPER = ${JSON.stringify(PAPER)}, wy = ${WELL_Y};
   const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), m = es.find((e) => e.slot.startsWith('__svAll|'));
   const mv = m && m.view, box = mv ? [W / 2 + (mv.cx - mv.W / 2 / mv.s - v.cx) * S, W / 2 + (mv.cx + mv.W / 2 / mv.s - v.cx) * S,
     H / 2 - (mv.cy + mv.H / 2 / mv.s - v.cy) * S, H / 2 - (mv.cy - mv.H / 2 / mv.s - v.cy) * S] : null;
   let out = 0, tip = 0, grey = 0, inPaper = 0, inGrey = 0, edgePaper = 0;
   for (let i = 0; i < d.length; i += 4) {
     const p = i / 4, x = p % W, y = (p - x) / W, X = x + 0.5, Y = y + 0.5;
-    const paper = Math.abs(d[i] - 252) <= 3 && Math.abs(d[i + 1] - 253) <= 3 && Math.abs(d[i + 2] - 253) <= 3;
+    const paper = Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3;
     const g = !paper && Math.abs(d[i] - wy) <= 2 && Math.abs(d[i + 1] - wy) <= 2 && Math.abs(d[i + 2] - wy) <= 2;
     if (g) grey++;
     if (box) {
@@ -162,7 +163,7 @@ const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, 
 const HUE = `() => { const B = window.__bare, a = B.px, L = B.linked, W = B.W, x = L.x, t = B.coarse.tipAt;
   if (L.W !== B.W || L.H !== B.H) return null;
   const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
-  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
+  const wy = ${WELL_Y};
   let n = 0, off = 0, well = 0;
   for (let i = 0; i < a.length; i += 4) {
     const p = i / 4, X = p % W, Y = (p - X) / W;

@@ -798,18 +798,21 @@
   // a still map whose area programs have had nothing to draw this long (the chain's first version still
   // linking: seconds on Direct3D 11) is drawn from a SphereMesh meanwhile, the CPU-mapped mesh with programs that do
   // not carry the chain; not before, so a fast link never shows it
-  // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key. It
-  // ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far side
-  // among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px of
-  // their chord (cfg.devExpiry), and, the whole plane's mesh, those farther where the pane is still bare
-  // (cfg.fillPending: a far cell whose image bends more than that, a pane's corners past a pole's image; a mesh knows its
-  // own leaves alone, and the whole plane's covers the pane, so another's far leaves would draw over it), so it is coarse
-  // there, not missing. The steps view's finer one fills its far leaves too, drawn only outside its own view (smFarClip):
-  // its view has none bare, and a pan or a zoom with the links held brings its guard band in. A full mesh draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations,
-  // within SM_LINK_FINE_DEV px) is meshed in the idle slices and replaces it, so the first stand-in comes as soon as the
-  // coarse mesh can: past a square root's cut at rest the coarse budget leaves far cells pending, the more the wider the
-  // pane, and on a phone at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
+  // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key.
+  // It ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far
+  // side among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px
+  // of their chord (cfg.devExpiry), and, the whole plane's mesh, those farther where the pane is still bare
+  // (cfg.fillPending: a far cell whose image bends more than that, a pane's corners past a pole's image; a mesh knows
+  // its own leaves alone, and the whole plane's covers the pane, so another's far leaves would draw over it), so it is
+  // coarse there, not missing. The steps view's finer one fills its far leaves too, drawn only outside its own view
+  // (smFarClip): its view has none bare, and a pan or a zoom with the links held brings its guard band in. A full mesh
+  // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
+  // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
+  // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
+  const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
   const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
@@ -1156,7 +1159,7 @@
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
     let farN = 0;
-    if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & 4) farN++;
+    if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
