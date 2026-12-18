@@ -64,7 +64,7 @@ const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h 
 // ones alone; each with its paper outside and inside TIP_R and the leaves its meshes filled; seen: the coarse frames
 // read before one held. With no frame read before they landed, no coarse frame holds and the rows fail)
 const SAMPLE = `(() => {
-  const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null };
+  const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null, asked: null };
   Object.assign(B, { trace: [], st: null, ticks: 0 });
   const hash = ${HASH};
   const frame = () => {
@@ -107,6 +107,7 @@ const SAMPLE = `(() => {
       B.st = st; B.ticks++; }
     const es = sp.entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
     const coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
+    if (B.asked === null && (es.some((e) => e.why === 'linking') || sp.jobs.some((j) => /^__sv(All|Ring)\\|/.test(j.slot) && j.why === 'linking'))) B.asked = +(performance.now() - B.t0).toFixed(1);
     if (!B.coarse && !coarse.length) B.pre = sig();
     if (!q.moving && q.carryPre > 0) {
       if (!B.coarse && coarse.length >= 2 && !fine.length) {
@@ -203,7 +204,7 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   await ev(SAMPLE);
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   await settled({ max: 200000, until: '!!window.__bare.fine || performance.now() - window.__bare.t0 > 180000', only: true });
-  const PICK = '(({ coarse, fine, seen, ticks, trace }) => ({ coarse, fine, seen, ticks, trace }))';
+  const PICK = '(({ coarse, fine, seen, ticks, trace, asked }) => ({ coarse, fine, seen, ticks, trace, asked }))';
   const B = info[name] = await ev(`${PICK}(window.__bare)`);
   B.atHold = atHold;
   ok(`${name}: the coarse stand-in is drawn while the links are held, and none of it farther than ${TIP_R} px from the image of z = infinity is paper`, !!B.coarse && B.coarse.out === 0, B);

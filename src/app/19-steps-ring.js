@@ -157,7 +157,7 @@
     if (!svCarryBare || svCarryBare.k !== k || svCarryBare.cz !== cz) {
       svCarryBare = { k, t: performance.now(), cz };
       // (the wait starts here, after the frame's smNeed: its frame is asked for from this stamp, smLinkDue)
-      smLinkDue('L', 'carry', svCarryBare.t);
+      smLinkDue(svCarryBare.t);
     }
   }
   function svCarryBareDrop() { svCarryBare = null; }
