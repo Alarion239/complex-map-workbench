@@ -14,8 +14,8 @@
 // - the pixels past 4 px from the linked frame's boundary are under the case's bar, FAR_MAX (from runs of base and
 //   this build: the larger of the largest + 2 SD and twice the largest, red on base);
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
-// - at desk s360 (#3842): the pixels the linked frame changes by over POP_D in a channel, and those past 16 px from its
-//   boundary, are under DESK_360's ratchets;
+// - at scale 360 (#3843): the pixels the linked frame changes by over POP_D in a channel, and those past 16 px from
+//   its boundary, are under S360's ratchets;
 // - the pass's work is within its budget (__cmwSmPaneWork), it holds no leaf for a corner whose image was never
 //   evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
@@ -44,9 +44,10 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
-// 1's); DESK_360: desk s360's ratchets (#3842, target 0, only lowered), by dpr: the pixels the linked frame changes by
-// over POP_D in a channel (pop) and those past 16 px from its boundary (far16), each the largest of 6 runs + 2 SD)
-const DESK_360 = { 1: { pop: 1e9, far16: 1e9 }, 2: { pop: 1e9, far16: 1e9 } };
+// 1's); S360: the ratchets at scale 360 (#3843, target 0, only lowered), by size and dpr: the pixels the linked frame
+// changes by over POP_D in a channel (pop) and those past 16 px from its boundary (far16), each the largest of 6 runs
+// + 2 SD, rounded up)
+const S360 = { desk: { 1: { pop: 5118, far16: 7 }, 2: { pop: 21169, far16: 5276 } }, phone: { 1: { pop: 334, far16: 0 }, 2: { pop: 851, far16: 0 } } };
 const FAR_MAX = { desk: { 90: { 1: 80, 2: 4910 }, 360: { 1: 5810, 2: 38810 } }, phone: { 90: { 1: 130, 2: 430 }, 360: { 1: 40, 2: 110 } } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
@@ -134,10 +135,10 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const far = A.b[4] + A.b[5] + A.b[6], bar = FAR_MAX[size][s][d];
   ok(`${name}: after the pass, at most ${bar} pixels lie farther than 4 px from the linked frame's boundary (dpr ${dpr})`, far <= bar, { far, after: A.b });
   ok(`${name}: no pop at link: the linked frame changes no more pixels from the stand-in after the pass than before it`, A.off <= P.off, { before: P.off, after: A.off });
-  if (size === 'desk' && s === 360) {
-    const R = DESK_360[d];
-    ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3842's ratchet, target 0)`, A.pop <= R.pop, { pop: A.pop, before: P.pop });
-    ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3842's ratchet, target 0)`, A.b[6] <= R.far16, { far16: A.b[6], after: A.b });
+  if (s === 360) {
+    const R = S360[size][d];
+    ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3843's ratchet, target 0)`, A.pop <= R.pop, { pop: A.pop, before: P.pop });
+    ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3843's ratchet, target 0)`, A.b[6] <= R.far16, { far16: A.b[6], after: A.b });
   }
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   ok(`${name}: the pass's work is within its budget (${work})`, wk.every((x) => x <= work), wk);
