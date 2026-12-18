@@ -4,8 +4,9 @@
 // quiet (the steps view's jobs and warm-ups held, its fix-ups off), one case a wait, the links held:
 // - the steps view's carried colour of a still map with no inverse plan ([z^5 + z, then Cayley], desk at scale 90, its
 //   last plane; smCarryLinking, from the frame that found nothing to draw, svCarryBareAt): its SphereMeshes' jobs;
-// - the area programs of a shape (a disc under that map in the classic view, a cold load with the links held, ?glhold;
-//   smNeed's area rule, from the programs' birth, GLR.bareMs): its SphereMesh job;
+// - the area programs of a shape ("The derivative in the chain", its last plane, the links and its inverse programs held,
+//   GLR.holdInverse, so the shape draws on the pending path; smNeed's area rule, from the programs' birth, GLR.bareMs):
+//   the steps view's SphereMesh job;
 // - the colour plot ((z^2 - 1)/(z^2 + 1), plane z, a cold load with the links held; colourStandIn, from its program's
 //   birth): its stand-in.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
@@ -16,8 +17,13 @@
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000, REST_MS = 3000;
-// (the bars, ms from the wait's start to the ask: each from its runs, the largest + 75 ms rounded down to 5 ms)
-const BAR = { carry: 0, area: 0, plot: 0 };
+// (the bars, ms from the wait's start to the ask: each from its runs, the largest + 75 ms rounded down to 5 ms; 6 runs on
+// llvmpipe, 4 cores, the 1-min load 0.8-2.0)
+const BAR = {
+  carry: 465,   // 355-393 ms
+  area: 605,    // 390-532 ms
+  plot: 250,    // 148-180 ms
+};
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const QUIET = "__cmwSteps({ holdJobs: true, holdWarm: true, fix: false })";
@@ -46,7 +52,7 @@ const judge = async (key, name, load) => {
   const W = info[key] = Object.assign(await ev('window.__clk'), { load, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;
-  ok(`${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page drawing nothing else`, ms !== null && ms <= BAR[key], W);
+  ok(`${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page kept quiet`, ms !== null && ms <= BAR[key], W);
 };
 
 // the carried colour: the suite's scene of steps_standin_bare, at rest on its first plane, then its last with the links held
@@ -73,22 +79,30 @@ info.rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag + (e.ms !
 ok(`at rest once the links land, in ${REST_MS} ms no frame is asked but by a program landing (GLR.onReady): no wait's timer left`,
   info.rest.filter((t) => !/^draw/.test(t) && !/^GLR\.onReady/.test(t)).length === 0, info.rest);
 
-// the area programs: a disc under the same map in the classic view, a cold load with the links held
+// the area programs: "The derivative in the chain" at rest on its first plane, then its last with the links and its inverse
+// programs held (GLR.holdInverse), so its shape draws on the pending path that asks smNeed (its area rule)
 const base = await ev('location.origin');
 const ns = 'clocka' + Date.now();
-await seed(ns, { alpha: 1, steps: [P5, CAYLEY], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], srcView: { cx: 0, cy: 0, s: 90 } });
+await load(ns, {});
+await ev(`(__cmwExample(${exampleNames().indexOf('The derivative in the chain')}), 1)`);
+await adopted();
+await ev('(__cmwSteps({ T: 0, go: 0, now: true }), 1)');
+await settled({ max: 120000, until: `!__cmwSteps().moving && ${drawn}` });
+await ev(`(${QUIET}, 1)`);
+await settled({ max: 60000, until: `!__cmwSphere().running && !__cmwSphere().jobs.length && ${drawn}` }); await settled({});
 ld = await quietLoad();
-let rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: SAMPLER(JOBS, true) });
-await go(`${base}/test.html?ns=${ns}&view=classic&glhold`);
-await settled({ max: 40000, panes: false, until: 'window.__clk && (window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000)', only: true });
-await judge('area', 'the area programs of a shape in the classic view', ld);
-await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.identifier });
+await ev('(GLR.holdLinks(true), GLR.holdInverse(true), __cmwAskRing(true), 1)');
+await ev(SAMPLER(JOBS, false));
+await ev('(window.__clk.start = 0, __cmwSteps({ go: 99, now: true }), 1)');
+await settled({ max: 40000, until: 'window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000', only: true });
+await judge('area', 'the area programs of a shape drawn on the pending path', ld);
+await ev('(GLR.holdLinks(false), GLR.holdInverse(false), 1)');
 
 // the colour plot: a cold load with the links held, plane z
 const ns2 = 'clockp' + Date.now();
 await seed(ns2, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
 ld = await quietLoad();
-rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: SAMPLER("typeof __cmwStandIn === 'function' && !!__cmwStandIn()", true) });
+let rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: SAMPLER("typeof __cmwStandIn === 'function' && !!__cmwStandIn()", true) });
 await go(`${base}/test.html?ns=${ns2}&glhold`);
 await settled({ max: 40000, panes: false, until: 'window.__clk && (window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000)', only: true });
 await judge('plot', 'the colour plot', ld);
