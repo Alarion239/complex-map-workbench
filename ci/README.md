@@ -701,6 +701,7 @@ Settings (environment variables):
 | `CMW_GLSL_PROGRESS_S` | seconds between `ci/glsl.js`'s progress lines while a page runs (default 60): the minutes so far, and how busy the GPU process and the page were |
 | `CMW_SPEED_SCALE` | scales the construction tests' remaining absolute speed limits (the four in `t_constr.js`; set on the development Mac); CI uses 3. The other construction limits (`constr_perp_tests.js`, `constr_touch_tests.js`, `constr_seg_tests.js`, the 50-dependent drag of `constr_core_tests.js`) are ratios to a reference operation measured in the same run (`test/lib/speed_ref.js`), so they need no scale |
 | `CMW_PORT`, `CMW_BASE` | the server some browser suites open (`ci/browser.js` sets both to its own) |
+| `CMW_STSKIP_LOAD` | test-only, set by hand: a 1-min load that `steps_staged_skip_cmd.js` reads in place of the machine's, to check its load guard; at or over the limit (`ci/perf_busy.js`'s `defaultLoadMax`) every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary), never as a pass. ci/ never sets it |
 | `PYTHON` | the Python the scripts call (default `python3`; `python` on Windows) |
 
 ## Files

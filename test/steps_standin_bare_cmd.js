@@ -37,7 +37,14 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60;
+const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
+// (the pane's paper, and the far leaves' grey: the Rec. 709 luma of the theme's well, as a page expression)
+const PAPER = [252, 253, 253];
+const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
+  return 0.2126 * parseInt(w.slice(1, 3), 16) + 0.7152 * parseInt(w.slice(3, 5), 16) + 0.0722 * parseInt(w.slice(5, 7), 16); })()`;
+// (the finer meshes' evaluations and nodes at desk 90 on base, by device pixel ratio: the fill publishes leaves already
+// made, so it changes neither; from steps_standin_bare's runs, the mesher deterministic)
+const FINE_WORK = { 1: { __svAll: [52361, 37092], __svRing: [7638, 7864] }, 2: { __svAll: [56017, 41216], __svRing: [7638, 7864] } };
 // (the bars, each from its runs' share of the pane: n runs, the largest share, its SD)
 const HUE_MAX = {
   desk: { 1: 0.0013,    // 6 runs: largest 0.062 %, SD 0
@@ -71,19 +78,21 @@ const SAMPLE = `(() => {
       h = (h * 31 + hash(row)) >>> 0;
     }
     return h; };
-  const PAPER = [252, 253, 253];
+  const PAPER = ${JSON.stringify(PAPER)}, wy = ${WELL_Y};
   const read = (es) => {
     const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
     const v = es[0].view;
     const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s;
-    let out = 0, tip = 0;
+    let out = 0, tip = 0, grey = 0;
     for (let i = 0; i < d.length; i += 4) {
-      if (Math.abs(d[i] - PAPER[0]) > 3 || Math.abs(d[i + 1] - PAPER[1]) > 3 || Math.abs(d[i + 2] - PAPER[2]) > 3) continue;
       const p = i / 4, x = p % W, y = (p - x) / W;
-      if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) tip++; else out++;
+      if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) { if (Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3) tip++; continue; }
+      if (Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3) out++;
+      else if (Math.abs(d[i] - wy) <= 2 && Math.abs(d[i + 1] - wy) <= 2 && Math.abs(d[i + 2] - wy) <= 2) grey++;
     }
-    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)],
-      slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n) }; };
+    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, grey, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], hash: hash(d),
+      slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n),
+      work: es.map((e) => e.work), nodes: es.map((e) => e.nodes) }; };
   const tick = () => {
     const q = __cmwSteps(), sp = __cmwSphere();
     { const g = __cmwPaneStatus('L') || {};
@@ -115,6 +124,30 @@ const SAMPLE = `(() => {
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
 
+// (the frame two animation frames after a pan, with the links held: its paper outside and inside TIP_R of w = 1, taken
+// at the pane's view after the pan (__cmwPlaneMenu().view), and the sphere entries it draws)
+const PANNED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const v = __cmwPlaneMenu().view('L'), k = W / c.clientWidth, S = v.s * k, tx = W / 2 + (1 - v.cx) * S, ty = H / 2 + v.cy * S;
+  const PAPER = ${JSON.stringify(PAPER)}, wy = ${WELL_Y};
+  const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), m = es.find((e) => e.slot.startsWith('__svAll|'));
+  const mv = m && m.view, box = mv ? [W / 2 + (mv.cx - mv.W / 2 / mv.s - v.cx) * S, W / 2 + (mv.cx + mv.W / 2 / mv.s - v.cx) * S,
+    H / 2 - (mv.cy + mv.H / 2 / mv.s - v.cy) * S, H / 2 - (mv.cy - mv.H / 2 / mv.s - v.cy) * S] : null;
+  let out = 0, tip = 0, grey = 0, inPaper = 0, inGrey = 0, edgePaper = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const p = i / 4, x = p % W, y = (p - x) / W, X = x + 0.5, Y = y + 0.5;
+    const paper = Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3;
+    const g = !paper && Math.abs(d[i] - wy) <= 2 && Math.abs(d[i + 1] - wy) <= 2 && Math.abs(d[i + 2] - wy) <= 2;
+    if (g) grey++;
+    if (box) {
+      const dx = Math.min(X - box[0], box[1] - X), dy = Math.min(Y - box[2], box[3] - Y), e = Math.min(dx, dy);
+      if (e >= 2) { if (paper) inPaper++; if (g) inGrey++; } else if (Math.abs(e) < 2 && paper) edgePaper++;
+    }
+    if (!paper) continue;
+    if (Math.hypot(X - tx, Y - ty) <= ${TIP_R}) tip++; else out++;
+  }
+  done({ out, tip, grey, inPaper, inGrey, edgePaper, box: box && box.map((q) => +q.toFixed(1)), zoom: mv ? +(S / mv.s).toFixed(3) : null, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], view: v,
+    ents: es.map((e) => e.slot.split('|')[0] + (e.key.includes('|link+|') ? '+' : '~') + ':' + (e.filled || 0)) }); })))`;
 // (the pane at rest once the programs link: no motion, no link pending, the steps view's fix-up done, no sphere job,
 // and its idle job ended)
 const AT_REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length && !__cmwSvIdle({ watch: true }).busy`;
@@ -130,7 +163,7 @@ const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, 
 const HUE = `() => { const B = window.__bare, a = B.px, L = B.linked, W = B.W, x = L.x, t = B.coarse.tipAt;
   if (L.W !== B.W || L.H !== B.H) return null;
   const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
-  const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
+  const wy = ${WELL_Y};
   let n = 0, off = 0, well = 0;
   for (let i = 0; i < a.length; i += 4) {
     const p = i / 4, X = p % W, Y = (p - X) / W;
@@ -148,8 +181,11 @@ const HUE = `() => { const B = window.__bare, a = B.px, L = B.linked, W = B.W, x
 // (the renderer the pane draws with, read once a page is up: the hue rows' bars are llvmpipe's)
 let DRAWN_BY, HUE_JUDGED = true;
 
-for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
-  const name = `${size}, scale ${s}`;
+// (the cases: size, pane, touch, scale, panned)
+const CASES = [['desk', 1200, 800, false, 90], ['desk', 1200, 800, false, 360], ['phone', 390, 844, true, 90],
+  ['phone', 390, 844, true, 360], ['desk', 1200, 800, false, 90, 'panned'], ['desk', 1200, 800, false, 90, 'zoomed out']];
+for (const [size, w, h, mobile, s, moved] of CASES) {
+  const name = `${size}, scale ${s}${moved ? ', ' + moved : ''}`;
   await view(w, h, false, mobile);
   await loadView('steps', 'standinbare' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
@@ -173,7 +209,39 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: the coarse stand-in is drawn while the links are held, and none of it farther than ${TIP_R} px from the image of z = infinity is paper`, !!B.coarse && B.coarse.out === 0, B);
   ok(`${name}: the coarse ring's mesh draws no far leaves (the whole plane's alone does)`, !!B.coarse && B.coarse.slot.every((x, i) => x === '__svAll' || B.coarse.filled[i] === 0), B);
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
-  ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
+  ok(`${name}: the finer stand-in replaces it, and at rest none of it farther than ${TIP_R} px from that point is paper or the far leaves' grey`, !!B.fine && B.fine.out === 0 && B.fine.grey === 0, B);
+  ok(`${name}: the finer ring's mesh draws no far leaves`, !!B.fine && B.fine.slot.every((x, i) => x === '__svAll' || B.fine.filled[i] === 0), B);
+  if (name === 'desk, scale 90') {
+    const fdpr = await ev('devicePixelRatio'), all = B.fine ? B.fine.slot.indexOf('__svAll') : -1, want = FINE_WORK[fdpr < 2 ? 1 : 2];
+    ok(`${name}: control: the finer stand-in's whole-plane mesh fills far leaves (drawn past its own view alone)`, all >= 0 && B.fine.filled[all] > 0, B.fine);
+    ok(`${name}: the finer meshes make the leaves they made without the fill: their evaluations and nodes are base's (dpr ${fdpr})`,
+      !!B.fine && B.fine.slot.every((x, i) => !!want[x] && B.fine.work[i] === want[x][0] && B.fine.nodes[i] === want[x][1]), { got: B.fine && [B.fine.slot, B.fine.work, B.fine.nodes], want });
+  }
+  if (moved) {
+    const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
+    const x0 = r[0] + r[2] / 2, y0 = r[1] + r[3] / 2;
+    if (moved === 'panned') await drag(x0, y0, x0 + Math.round(r[2] / 8), y0 + Math.round(r[3] / 10), 16, 16);
+    else {
+      // (the wheel's zoom for a delta depends on the device pixel ratio: wheel again for what is left, up to 4 times)
+      const s0 = (await ev("__cmwPlaneMenu().view('L')")).s;
+      for (let i = 0; i < 4; i++) {
+        const left = (await ev("__cmwPlaneMenu().view('L')")).s / (s0 / ZOOM_OUT);
+        if (Math.abs(left - 1) < 0.01) break;
+        await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: x0, y: y0, deltaX: 0, deltaY: Math.log(left) / 0.0016 });
+        await settled({ max: 20000, until: '!__cmwSteps().moving', only: true });
+      }
+    }
+    await settled({ max: 20000, until: '!__cmwSteps().moving', only: true });
+    B.pan = await ev(PANNED);
+    const pdpr = await ev('devicePixelRatio'), P = B.pan;
+    ok(`${name}: ${moved} with the links held, the finer stand-in leaves no paper farther than ${TIP_R} px from w = 1 (dpr ${pdpr})`, !!P && P.out === 0, P);
+    ok(`${name}: inside the box its view covered, 2 px in from its edge, no paper and none of the far leaves' grey (dpr ${pdpr})`, !!P && P.box && P.inPaper === 0 && P.inGrey === 0, P);
+    ok(`${name}: no paper within 2 px of that box's edge (dpr ${pdpr})`, !!P && P.box && P.edgePaper === 0, P);
+    if (moved === 'zoomed out') ok(`${name}: control: the view zoomed out ${ZOOM_OUT}x (within the mesh's 2x)`, !!P && Math.abs(P.zoom - 1 / ZOOM_OUT) < 0.02, P);
+    await ev('(GLR.holdLinks(false), 1)');
+    await settled({ max: 120000, until: drawn });
+    continue;
+  }
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
   const tries = await ev(SETTLED);
