@@ -15,8 +15,10 @@
 //   this build: the larger of the largest + 2 SD and twice the largest, red on base);
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
 // - the pass's work is within its budget (__cmwSmPaneWork), and once the links land no pass is left running;
-// - cost: the coarse and finer meshes' own ms to their first publication (their jobs' slices, the publication's phases
-//   among them) with the pass are within COST_MS of the page with no pass;
+// - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
+//   no pass, and their own ms to them (their jobs' slices, the publication's phases among them), with the pass less
+//   without it, has a median over the run's cases within COST_MS (each case's beside it, info.cost: the same work's ms
+//   moves with the machine's load by about as much either way);
 // - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), judged where the 1-min load
 //   is under the cores before and after the run (else not judged, with the load), and at most 1 % of the pass's slices
 //   over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice beside its
@@ -47,7 +49,7 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
   const tick = () => { const q = __cmwSteps();
     if (!q.moving && q.carryPre > 0) {
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
-      const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice });
+      const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, work: e.work, nodes: e.nodes });
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
       if (!B.fine0 && fine.length >= 2 && !coarse.length) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
       if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial))) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
@@ -103,7 +105,7 @@ async function scene1(w, h, mobile, s, setup) {
 
 const DRAWN_BY = { v: undefined };
 // (the pass's slices over the run: number, over SLICE_MS, longest)
-const SL = { n: 0, over6: 0, max: 0 };
+const SL = { n: 0, over6: 0, max: 0 }, COST = [];
 info.slices = {}; info.findings = [];
 const sum = (m, k) => (m || []).reduce((a, e) => a + (e[k] || 0), 0);
 for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
@@ -128,7 +130,9 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
     slices: { coarse: [sum(on.B.coarse && on.B.coarse.m, 'slices'), sum(off.B.coarse && off.B.coarse.m, 'slices')], finer: [sum(on.B.fine0.m, 'slices'), sum(off.B.fine0.m, 'slices')] },
     wall: { coarse: [on.B.coarse && on.B.coarse.t, off.B.coarse && off.B.coarse.t], finer: [on.B.fine0.t, off.B.fine0.t] } };
   I.cost = cost;
-  ok(`${name}: the coarse and finer meshes' ms to their first publication are within ${COST_MS} ms of the page with no pass`, !!on.B.coarse && !!off.B.coarse && cost.coarse[0] - cost.coarse[1] <= COST_MS && cost.finer[0] - cost.finer[1] <= COST_MS, cost);
+  const made = (B) => B.coarse && [...B.coarse.m, ...B.fine0.m].map((e) => `${e.slot} ${e.work} ${e.nodes}`).join(', ');
+  ok(`${name}: the coarse and finer meshes' first publications make the same work and nodes as the page with no pass`, !!on.B.coarse && made(on.B) === made(off.B), [made(on.B), made(off.B)]);
+  if (on.B.coarse && off.B.coarse) COST.push(cost.coarse[0] - cost.coarse[1], cost.finer[0] - cost.finer[1]);
   const ps = on.B.fine.m.map((m) => m.paneSlices).filter(Boolean);
   for (const q of ps) { SL.n += q.n; SL.over6 += q.over6; SL.max = Math.max(SL.max, q.max); }
   const others = Math.max(...(on.B.coarse ? on.B.coarse.m : []).map((e) => e.maxSlice || 0), ...on.B.fine0.m.map((e) => e.maxSlice || 0), 0);
@@ -142,6 +146,9 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
     ok(`${name}: at most ${TIE_OVER[size][d]} drawn leaves a boundary crosses lie farther than half a CSS px from their chords (a ratchet)`, over !== null && over <= TIE_OVER[size][d], I.tie);
   }
 }
+const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
+info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
+ok(`the median over the run of the coarse and finer meshes' ms to their first publication, with the pass less without it, is within ${COST_MS} ms`, med !== null && med <= COST_MS, info.cost);
 // (the slices, pooled over the run's cases, under the load guard)
 const load1 = os.loadavg()[0], judged = load0 < CORES && load1 < CORES;
 Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1) }, load: [+load0.toFixed(2), +load1.toFixed(2)], cores: CORES, judged });
