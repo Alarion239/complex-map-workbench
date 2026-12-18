@@ -209,6 +209,24 @@
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
   }
+  // A series-reversion table that landed for a step whose REV programs no table has linked (revLanded): the jobs that plan
+  // with it, those of the glide REV draws (glideRevServes: Inside regions, plane z into plane 1: its places, their layer
+  // jobs, its seed job; and its places of the scope not shown, whose jobs plan while Inside regions is shown), queued
+  // again under the key that names it, the scope shown's at the queue's front and the other's at its end, as
+  // svPrestartInv orders them; the other jobs kept as they were, their progress with them, and svInvQueuedAt too, as a
+  // table is no input (the idle wait runs from the last input and the queue's own start). k0: svInvKey before the table;
+  // a queue of another key is made again whole (svPrestartInv)
+  function svInvRevRequeue(k0) {
+    if (svInvWarmKey !== k0) { svPrestartInv(); return; }
+    const P = svPlanes(), rev = (j) => j.b === P[1] && (j.seed || j.u != null), all = svInvGlides();
+    const glides = glideRevServes(0, 1) ? all.filter((g) => g.b === P[1]) : [];
+    const other = glides.length ? svOtherScopeJobs(all).filter(rev) : [];
+    svInvJobs = glides.map((g) => ({ b: g.b, u: g.u, asked: false })).concat(svInvJobs.filter((j) => !rev(j)), other);
+    svInvWarmKey = svInvKey();
+    svInvGen++;
+    svInvStates = null;
+    svInvWarmNext();
+  }
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
     // first, so its jobs wait for the rest's own work and the last input alone)
