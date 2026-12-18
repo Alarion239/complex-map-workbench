@@ -130,12 +130,11 @@ await view(1200, 800, false, false);
 // R2: presses after the fade against one at rest, the paths off and on
 const ceiling = await ev('__cmwRefine().slowMs');
 for (const paths of [false, true]) {
-  const bound = () => R2_OFF_MS;
   const rest = await run(REST_AT, false, paths), at = [];
   for (const k of PRESS_AT) at.push(Object.assign({ k }, await run(k, false, paths)));
-  const over = at.filter((p) => p.wait == null || rest.wait == null || p.wait - rest.wait > bound(p.k));
+  const over = at.filter((p) => p.wait == null || rest.wait == null || p.wait - rest.wait > R2_OFF_MS);
   const got = info[paths ? 'r2On' : 'r2Off'] = { rest: rest.wait, ceiling,
-    waits: at.map((p) => [p.k, p.wait, p.wait - rest.wait, bound(p.k)]), over: over.map((p) => p.k),
+    waits: at.map((p) => [p.k, p.wait, p.wait - rest.wait, R2_OFF_MS]), over: over.map((p) => p.k),
     runs: [Object.assign({ k: REST_AT }, rest), ...at].map((p) => ({ k: p.k, wait: p.wait, press: p.press, asks: p.asks })) };
   ok(`R2: the paths ${paths ? 'on' : 'off'}, a press ${PRESS_AT.join(' and ')} ms after the fade's end waits at most `
     + `${R2_OFF_MS} ms more than one ${REST_AT} ms after it (ceiling ${ceiling} ms, not met: #3774)`,
