@@ -35,9 +35,10 @@
 //   of the pane waiting on that draw's GPU work) or holds the first frame that draws it by the inverse pass
 //   (restLayer.sw), and the layer switches once (restLayer: first 'preimage', n 1:
 //   drawPreimage's until its programs' first draw was made in a frame no pane shows, then the inverse pass's), crossfaded:
-//   of the pane's colour change from the frame before the switch to the frame once the fade is over (canvasL read every
-//   SW_GRID px in each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end (restLayer.fade); under
-//   reduced motion (a third cold landing, a page opened there) the switch is one frame, with no fade; a new view of the
+//   of the pane's colour change from the frame before the switch to the frame after the fade is over (canvasL read
+//   every SW_GRID px in each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end
+//   (restLayer.fade); under reduced motion (a third cold landing, a page opened there; read to the frame after the
+//   switch) the switch is one frame, with no fade; a new view of the
 //   pane mid-fade (a fourth, a page opened there, the source view's scale changed at the fade's fourth frame) ends the
 //   fade (restLayer.fade.cut) and the pane keeps the new view's frame: once still, it is the frame a redraw draws, to
 //   within DIFF_TOL on at most MIDFADE_OFF of its pixels. Each wait is for a state (the fade ended or cut, a frame drawn
@@ -133,12 +134,13 @@ const work = async (sc) => {
 };
 // (in the page: the long tasks since the page began (buffered), { d: duration, t: start } each)
 const LONG = `(() => { window.__rrLongT = []; try { if (window.__rrObs) window.__rrObs.disconnect(); window.__rrObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__rrLongT.push({ d: Math.round(e.duration), t: Math.round(e.startTime) }); }); window.__rrObs.observe({ type: 'longtask', buffered: true }); } catch (e) { window.__rrLongT = null; } return 1; })()`;
-// (in the page: from the layer's warm draw on, canvasL's pixels in each animation frame, read every SW_GRID px, to a
-// second after its first frame by the inverse pass: each frame's colour step from the frame before (the sum of its
-// channels' differences) and the whole switch's, from the frame before the first step to the last: window.__rrSw)
-const SWITCH = `(() => {
+// (in the page: from the layer's warm draw on, canvasL's pixels in each animation frame, read every SW_GRID px, to the
+// frame after the fade is over (ended or cut; reduced: the frame after the first by the inverse pass, under reduced motion,
+// where there is no fade): each frame's colour step from the frame before (the sum of its channels' differences) and the
+// whole switch's, from the frame before the first step to the last: window.__rrSw, done once that frame is read)
+const SWITCH = (reduced) => `(() => {
   const c = document.getElementById('canvasL'), g = c.getContext('2d'), sw = window.__rrSw = { steps: [], total: 0, done: false };
-  let first = null, prev = null;
+  let first = null, prev = null, last = false;
   const read = () => { const d = g.getImageData(0, 0, c.width, c.height).data, v = []; for (let y = 0; y < c.height; y += ${SW_GRID}) for (let x = 0; x < c.width; x += ${SW_GRID}) { const i = 4 * (y * c.width + x); v.push(d[i], d[i + 1], d[i + 2]); } return v; };
   const diff = (p, q) => { let s = 0; for (let i = 0; i < p.length; i++) s += Math.abs(p[i] - q[i]); return s; };
   const tick = () => {
@@ -147,7 +149,9 @@ const SWITCH = `(() => {
       const v = read();
       if (!first) first = v; else { const s = diff(v, prev); if (s) sw.steps.push(s); }
       prev = v;
-      if (L.sw && performance.now() - L.sw > 1000) { sw.total = diff(v, first); sw.done = true; return; }
+      if (last) { sw.total = diff(v, first); sw.done = true; return; }
+      const f = L.fade;
+      last = !!L.sw && (${reduced} || (!!f && (f.end != null || f.cut != null)));
     }
     requestAnimationFrame(tick);
   };
@@ -159,7 +163,7 @@ const SWITCH = `(() => {
 const landing = async (at, reduced = false) => {
   await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
   await ev(LONG);
-  await ev(SWITCH);
+  await ev(SWITCH(reduced));
   const first = await ev('Object.assign({}, __cmwSteps().restLayer)');
   await grab('sw0');
   const sw = await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
