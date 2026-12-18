@@ -105,7 +105,7 @@ function members(cs) {
   return { worst, edge };
 }
 // the draws a case's band comes from (its own generator, so makeCase's cases stay as they are): its line, casing and, on a
-// draw that keeps its walk (dist keep, 60 % of the cases with a band and every one whose reach is the widest), the reach;
+// draw that keeps its walk (dist keep, 68 % of the cases with a band and every one whose reach is the widest), the reach;
 // the widest twice the case's half width -> { st, w, wc, past: the reach the widest }
 let seed2 = 20261218;
 const rnd2 = () => { seed2 = (Math.imul(seed2, 1103515245) + 12345) | 0; return ((seed2 >>> 8) & 0xFFFFFF) / 16777216; };

@@ -232,6 +232,24 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   const stSkipProbe = (on) => { if (on === undefined) return stProbe; stProbe = on ? [] : null; return stProbe; };
   // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
   const stTally = { on: 0, off: 0, plain: 0 };
+  // (drawInverse's: sp, stSpec's for staged draw st or null, under the switches, the draw counted in stTally -> sp)
+  function stTestSpec(sp, st, staged) {
+    if (sp && stTest.off) sp = null;
+    if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
+      const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
+      sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
+    }
+    if (sp && stTest.wide && st.edge) sp = Object.assign({}, sp, { T: sp.T + stHalf(st) - Math.max(st.edge.width || 0, st.edge.casing ? st.edge.casing.width : 0) / 2 });
+    stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
+    return sp;
+  }
+  // (drawInverse's, once draw st's uniforms are set on program P: its entry in GLR.stSkipProbe's list)
+  function stProbeAdd(P, st, staged) {
+    if (!stProbeIds.has(P.loc)) stProbeIds.set(P.loc, ++stProbeN);
+    const held = UHELD.get(P.loc), e = staged ? st.edge : null;
+    stProbe.push({ prog: stProbeIds.get(P.loc), sp: P.loc.uStJ ? gl.getUniform(P.p, P.loc.uStJ) >= 0 : false, x: P.loc.uStT ? gl.getUniform(P.p, P.loc.uStT)[0] : null,
+      held: held && held.uStT ? held.uStT[0] : null, walk: e && st.dist ? (st.dist.keep ? 'keep' : 'use') : null, reach: e ? e.reach ?? null : null });
+  }
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's, a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
   // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or
   // 'circM1')} -> {skip, cand} or {skip: false, why} (the same steps and constants)

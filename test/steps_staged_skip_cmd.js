@@ -14,7 +14,7 @@
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
 //   with it off at most RATIO's bound for the dpr (the largest of 4 runs plus 2 SD, lavapipe, locally), asserted where the
 //   page draws with llvmpipe, as the bounds were measured, and recorded on any other renderer (info.ratio);
-// - the kept walk's reach (#3750): its uniforms, and the fallback's frames, below.
+// - the kept walk's reach (#3750): its uniforms, the fallback's frames, and a wide reach's frames, below.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -130,7 +130,8 @@ ok(`must-fail: with noReach some frame differs from the walk's`, mustFail.noReac
 // - uniforms (GLR.stSkipProbe): each kept walk's program holds uStT.x half the band's reach, as uHeld keeps it; with draws
 //   of two other programs between each kept walk and the stroke drawn from it (the first glide's inverse draw and colour
 //   plot, x 0.5, replayed; GL's current program after each, both other than the kept walk's and each other), the stroke's
-//   program still holds that x; and wherever a draw's program has uStT, uHeld keeps what it holds;
+//   draw uploads no uStT: its program holds that x as the walk set it (no pass of the stroke reads x: the row is the
+//   upload saved); and wherever a draw's program has uStT, uHeld keeps what it holds;
 // - the fallback (GLR.setBandWalkTarget(false): the band that would keep its walk walks its own line and casing at uEdgeOnly
 //   1, and the stroke walks its own): its frame with each pass at its own band's T, at stSpec's (wide: uStT.y), and walked
 //   whole (off) byte-identical, the exclusion engaged on that band and no walk kept or drawn from; and with the reach's band
@@ -177,7 +178,7 @@ const KX = 1.5, f32 = (v) => Math.fround(v);
     held.ok && kept1 && keeps.length > 0 && keeps.every(([p]) => p.sp), { kept1, keeps: keeps.length });
   ok(`${at}: each kept walk's program holds uStT.x half the band's reach (> 0), as uHeld keeps it`,
     keeps.every(([p]) => p.reach > 0 && p.x === f32(p.reach / 2) && f32(p.held) === p.x), keeps.map(([p]) => p));
-  ok(`${at}: with draws of two other programs between each kept walk and its stroke, the stroke's program holds the walk's x`,
+  ok(`${at}: uStT is not uploaded again for the stroke: with draws of two other programs between each kept walk and its stroke, the stroke's draw leaves its program's x as the walk set it, in GL and uHeld (no pass of the stroke reads it)`,
     strokes.length > 0 && three.length === keeps.length && three.every(Boolean) && strokes.every((s) => s.use && s.other && s.use.x === s.keep.x && f32(s.use.held) === s.use.x), { strokes, three });
   ok(`${at}: wherever a draw's program has uStT, uHeld keeps what it holds`,
     pr.every((p) => p.x === null || p.held === null || f32(p.held) === p.x), pr.filter((p) => p.x !== null && p.held !== null && f32(p.held) !== p.x));
@@ -200,6 +201,30 @@ const KX = 1.5, f32 = (v) => Math.fround(v);
   const dn = info.fallbackNoReach = compareKept('kall', 'knr');
   ok(`${at}, the fallback: must-fail: with noReach the frame differs from the walk's`, !!dn && dn.apart > 0, dn);
   need(await ev('(GLR.setBandWalkTarget(true), GLR.stSkipTest({}), 1)'), 'the target back');
+}
+// A wide reach (#3750): the same frame with the stroke's casing and the kept walk's reach WIDE_R CSS px (set on
+// drawInverse's arguments in the page; the kept walk's own line and casing as drawn, far narrower), and the coarse draw
+// off (its mask is as wide as the band's reach as the app sets it): the kept walk must reach members out to WIDE_R / 2,
+// which its own band does not, and the stroke draws them. The frame with the exclusion on, off, and at stSpec's T in
+// every edge pass (wide) byte-identical; with the kept walk's T not reading uStT.x (a mutant of ixStSkip) it differs.
+const WIDE_R = 10;
+{
+  const at = `${SCENES[0][0]}, x ${KX}, dpr 2, a reach of ${WIDE_R} px`;
+  need(await ev(`(() => { const f = window.__kwF = GLR.drawInverse, R = ${WIDE_R} * devicePixelRatio;
+    window.__kwN = { keep: 0, use: 0 };
+    GLR.drawInverse = function (a) {
+      if (a && a.edge && a.dist && a.dist.keep) { __kwN.keep++; a = Object.assign({}, a, { edge: Object.assign({}, a.edge, { reach: R }) }); }
+      else if (a && a.edge && a.dist && a.dist.use && a.edge.casing) { __kwN.use++; a = Object.assign({}, a, { edge: Object.assign({}, a.edge, { casing: Object.assign({}, a.edge.casing, { width: R }) }) }); }
+      return f.call(this, a);
+    };
+    __cmwSteps({ coarse: false }); return 1; })()`), 'the wide reach');
+  const on = await frame(KX, {}, 'kw1'), off = await frame(KX, { off: true }, 'kw0'), wd = await frame(KX, { wide: true }, 'kw2');
+  const n = info.wideDraws = await ev('__kwN');
+  need(await ev('(GLR.drawInverse = __kwF, __cmwSteps({ coarse: true }), GLR.stSkipTest({}), 1)'), 'the reach back');
+  const d0 = info.wideOff = compareKept('kw1', 'kw0'), d2 = info.wideWide = compareKept('kw1', 'kw2');
+  ok(`${at}: the frames held and read; the walk kept and drawn from, with the exclusion engaged`, on.ok && off.ok && wd.ok && on.on > 0 && off.on === 0 && n.keep > 0 && n.use > 0, { on, off, wd, n });
+  ok(`${at}: byte-identical with the exclusion on and off`, !!d0 && d0.shown && d0.apart === 0, d0);
+  ok(`${at}: byte-identical with the exclusion on and at stSpec's T in every edge pass`, !!d2 && d2.shown && d2.apart === 0, d2);
 }
 await ev('(GLR.stSkipTest({}), 1)');
 return { pass: fails.length === 0, fails, info };
