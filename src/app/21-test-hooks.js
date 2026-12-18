@@ -212,6 +212,8 @@
   // (the test hooks go on: a block of their own, as t_publish caps a block's length)
   // (-> whether example i is now the current one: false past the last example)
   window.__cmwExample = (i) => { loadExample(i); return currentExample === i; };
+  // (the last input's time, lastInputT, and the last click's, clickInT, page ms: a click alone moves only the second)
+  window.__cmwInputAt = () => ({ input: lastInputT, click: clickInT });
   // the selection, the step shown alone, the temporary Inspector and X's view
   window.__cmwBusy = (on) => { fixJob.running = !!on; updateLeds(); return fixJob.running; };   // (the LEDs' busy state, as a running fix job sets it; false lets them rest)
   window.__cmwJobsBusy = () => jobsBusy();   // (whether a background job of the panes runs, as the LEDs read it: read only, unlike __cmwBusy)

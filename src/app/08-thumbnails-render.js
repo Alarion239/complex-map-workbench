@@ -15,7 +15,7 @@
   // the left pane's picture changed in the frame under way: drawn in it, and counted (renderAsks) so that a held frame
   // is not kept over it. Every direct write of dirty.L that changes what the pane shows goes through here
   function leftChanged() { dirty.L = true; renderAsks++; if (askNote) askNote('changed'); }
-  let lastInputT = 0, motionInT = 0;
+  let lastInputT = 0, motionInT = 0, clickInT = 0;
   // motionInT: the last CONTINUOUS input (a wheel, a pointer moved with a button down, a range slider's input, a held
   // key); a hover or a single click is not motion (interacting(): a ready inverse program is not held back for it)
   for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'input']) window.addEventListener(ev, (/** @type {any} */ e) => {
@@ -24,6 +24,10 @@
     if (ev === 'wheel' || (ev === 'pointermove' && e.buttons) || (ev === 'input' && e.target && e.target.type === 'range') || (ev === 'keydown' && e.repeat)) motionInT = t;
     if (ev === 'input' && typedField(e.target)) { typedEl = e.target; typedT = t; }
   }, { passive: true, capture: true });
+  // clickInT: the last click, a control activated after its own pointer or key events or by itself, as assistive
+  // technology activates one (a screen reader's Enter or Space, a switch, voice control); the frame it asks for is drawn at
+  // once (warmDefers). It is not lastInputT, so the waits for a quiet page (the warm-up's) do not count it
+  window.addEventListener('click', () => { clickInT = performance.now(); }, { passive: true, capture: true });
   // A formula typed into a field (a step's, a parameter's) is applied at each keystroke, and the plane drawn follows
   // it. Where links are slow (GLR.slowLinks), the programs started ahead of their use wait until the edit is committed:
   // Enter or leaving the field (its change or focusout, typedCommit), or TYPED_COMMIT_MS without a keystroke. Those are
@@ -192,12 +196,13 @@
   // it, the panes keeping their picture: its copy to the pane would wait for that draw on the main thread (#3627, #3630).
   // Looked at again every WARM_DEFER_MS, and drawn WARM_DEFER_MAX_MS after its first deferral whatever the fence says (a
   // fence can report signalled long after the GPU ran its commands). A frame of motion (a glide, a drag, a tween, a spin)
-  // or within WARM_INPUT_MS of an input is drawn at once, and waits for the one warm draw in flight at most. (warmDeferT: when the frame waiting was first deferred, or 0)
+  // or within WARM_INPUT_MS of an input or a click (clickInT) is drawn at once, and waits for the one warm draw in flight
+  // at most. (warmDeferT: when the frame waiting was first deferred, or 0)
   const WARM_DEFER_MS = 50, WARM_INPUT_MS = 500, WARM_DEFER_MAX_MS = 2000;
   let warmDeferT = 0;
   function warmDefers() {
     const now = performance.now();
-    const wait = svWarmFencing() && !interacting() && !svMoving() && now - lastInputT > WARM_INPUT_MS;
+    const wait = svWarmFencing() && !interacting() && !svMoving() && now - Math.max(lastInputT, clickInT) > WARM_INPUT_MS;
     if (!wait) { warmDeferT = 0; return false; }
     if (!warmDeferT) warmDeferT = now;
     if (now - warmDeferT < WARM_DEFER_MAX_MS) return true;
