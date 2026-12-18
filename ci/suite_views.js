@@ -131,6 +131,7 @@ const VIEWS = {
   'steps_land_sheets_prestart_cmd.js': steps(),
   'steps_land_still_redraw_cmd.js': steps(),
   'steps_warm_rest_requeue_cmd.js': steps(),
+  'steps_warm_rev_arrive_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
@@ -525,6 +526,7 @@ const VIEWS = {
   'phone_sheet_popup_cmd.js': steps({ pin: true }),
   'phone_sheet_target_cmd.js': steps({ pin: true }),
   'phone_sheets_cmd.js': steps({ pin: true }),
+  'phone_sheet_focus_cmd.js': steps(),
   'phone_toast_chain_cmd.js': steps({ pin: true }),
   'ux165_phone_cmd.js': steps({ pin: true }),
 

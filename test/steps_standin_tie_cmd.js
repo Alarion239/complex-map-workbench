@@ -9,7 +9,7 @@
 // image of z = infinity (as steps_standin_bare), is counted by its distance to the nearest colour edge of the linked frame
 // (device px), in BUCKETS. Rows, at each scale and size:
 // - the finer frame before the pass is the one with no pass (__cmwSmPaneWork(0), a page of its own), pixel for pixel;
-// - after the pass: no paper and no grey fill outside TIP_R (the far leaves' grey: the finer mesh fills none);
+// - after the pass: no paper and no grey fill outside TIP_R (the far leaves' grey: the finer mesh draws its own outside its view only, smFarClip);
 // - the pass moves the boundary only toward the linked frame: each bucket past 1 px holds no more pixels than before it;
 // - the pixels past 4 px from the linked frame's boundary are under the case's bar, FAR_MAX (from runs of base and
 //   this build: the larger of the largest + 2 SD and twice the largest, red on base);
