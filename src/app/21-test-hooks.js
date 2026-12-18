@@ -1471,6 +1471,9 @@
   // the Play gate's 10 s message for a part (null: no part named), and the part it would name now
   /** @type {any} */ (window).__cmwGateStill = (part) => svGateStill(part);
   /** @type {any} */ (window).__cmwGateMissing = () => svGateMissing();
+  // the Play gate's count for a press with no motion (svGateNeeded: svReady, not a peek, so it queues the jobs it finds not done, as
+  // the gate's own count does)
+  /** @type {any} */ (window).__cmwGateNeeded = () => svGateNeeded(null);
   // whether a frame of the left pane is still to be drawn: the animation frame asked for (raf, rafId; 0 for none) and
   // the pane marked changed (dirtyL); asks: the frames of it asked for so far (renderAsks)
   /** @type {any} */ (window).__cmwRenderQueued = () => ({ raf: rafId, dirtyL: dirty.L, asks: renderAsks });
