@@ -211,10 +211,19 @@
     setTimeout(() => { if (SV.els) SV.els.live.textContent = msg; }, 30);
     return true;
   }
-  // open step k in the Inspector; on a phone its sheet too
+  // open step k in the Inspector; on a phone its sheet too, which gives the focus back to svEditKey(k) when it closes
   function svInspect(k) {
     inspectStep(k);
-    if (document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined' && Phone.open) Phone.open('edit');
+    if (document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined' && Phone.open) Phone.open('edit', { from: () => svEditKey(k) });
+  }
+  // the key of the Edit sheet showing step k: its chip; with that one gone (the step removed, the chain re-split) the chip now at
+  // its place, then the nearest before it, then the Whole map chip; only a shown one, else null. k 'F' is the Whole map chip
+  function svEditKey(k) {
+    if (!SV.els) return null;
+    const whole = SV.els.wholeMap, wholeShown = whole && whole.getClientRects().length ? /** @type {HTMLElement} */ (whole) : null;
+    if (k === 'F') return wholeShown;
+    for (let j = Math.min(Number(k), S.steps.length); j >= 1; j--) { const c = svEl(j, 'chip'); if (c) return /** @type {HTMLElement} */ (c); }
+    return wholeShown;
   }
   // a menu a long press raised: clear of the finger where it fits, and deaf for 450 ms to the lift that ends the press
   // (a tall menu opened under the finger would otherwise activate the item it landed on)
