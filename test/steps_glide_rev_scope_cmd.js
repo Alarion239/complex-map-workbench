@@ -14,7 +14,8 @@
 //   regions, the page reads ready within S2_MS and the press links no inverse program;
 // - S1 (Inside regions shown): the queue run out, the jobs linked one REV program (Inside's glide's, none for
 //   Everywhere's jobs); switched to Everywhere, the press links no inverse program.
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, noCheck } (noCheck: the rows
+// that made no check in the run, with why; ci/browser_no_check.js).
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -62,15 +63,16 @@ async function pressOnce() {
 await view(1200, 800, false, false);
 // Everywhere shown, a first visit: when ready, the table's ask and the REV link come; a press as the REV job comes next
 await open('a', 'all');
-const pc = await ev('(() => { const g = document.createElement("canvas").getContext("webgl2"); '
-  + 'return !!(g && g.getExtension("KHR_parallel_shader_compile")); })()');
+// (the page's own context, GLR.gl: whether its links run in the background)
+const pc = await ev('!!(GLR.gl && GLR.gl.getExtension("KHR_parallel_shader_compile"))');
 await ev(`(() => { window.__keys = []; window.__fr = [];
   window.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') __keys.push(e.timeStamp); }, true);
   const f = (t) => { if (__cmwSteps().anim) __fr.push(t); requestAnimationFrame(f); }; requestAnimationFrame(f);
-  const W = window.__fv = { on: true, ready: null, busy: null };
+  const W = window.__fv = { on: true, ready: null, busy: null }, t0 = performance.now();
   const tick = () => { if (W.ready == null && __cmwSteps().ready.ready) W.ready = performance.now();
     if (W.busy == null && (__cmwGlideRev().busy || __cmwGlideRev().lands.length)) W.busy = performance.now();
-    if (W.ready != null && W.busy != null) { W.on = false; return; } setTimeout(tick, 0); };
+    if ((W.ready != null && W.busy != null) || performance.now() - t0 > ${WAIT_MS}) { W.on = false; return; }
+    setTimeout(tick, 0); };
   tick(); return 1; })()`);
 // (the Inside REV job next and not started, the table landed, nothing moving)
 const NEXT = `(() => { const s = __cmwSteps(), j = s.invJobs[0];
