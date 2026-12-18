@@ -74,6 +74,9 @@ const open = async (c, tag) => {
 // (the frame is not coarse: the steps view's fix-up in and no preimage grid still asked of its idle job, with the rest of what the
 // view waits for, so the frame the strips draw is the one that stays)
 const READY = '__cmwSvFixed() && __cmwStripFrame().want === 0 && __cmwSteps().ready.ready';
+// (READY is what the jobs have done: the frame the strips last drew is the fine one only once the draw after the fix-up's end has run, so the
+// frames at rest wait for the drawn frame not to be coarse too, a wait that fails closed when no such frame comes)
+const FINE = `${READY} && __cmwStripFrame().fine`;
 const keep = async (what, tag) => {
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
   const s = await settled({ max: 120000, until: READY });
@@ -233,7 +236,7 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
   const rest = async (u) => {
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
     await rAF();
-    await settled({ max: 120000, until: READY });
+    await settled({ max: 120000, until: FINE });
     await rAF();
     return read();
   };
@@ -276,9 +279,10 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
     const e = at(0.82);
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
     await rAF();
-    await settled({ max: 120000, until: READY });
+    await settled({ max: 120000, until: FINE });
     await rAF();
     const after = await read();
+    info[`${c.name} after the release`] = after;
     ok(`${c.name}: once the drag is released and the frame is not coarse the strips are drawn`, after.fine && drew(after) && after.copies > 0 && after.copyLips > 0, after);
   }
 }
