@@ -35,12 +35,13 @@
 //   of the pane waiting on that draw's GPU work) or holds the first frame that draws it by the inverse pass
 //   (restLayer.sw), and the layer switches once (restLayer: first 'preimage', n 1:
 //   drawPreimage's until its programs' first draw was made in a frame no pane shows, then the inverse pass's), crossfaded:
-//   of the pane's colour change from the frame before the switch to a second after it (canvasL read every SW_GRID px in
-//   each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end (restLayer.fade); under
+//   of the pane's colour change from the frame before the switch to the frame once the fade is over (canvasL read every
+//   SW_GRID px in each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end (restLayer.fade); under
 //   reduced motion (a third cold landing, a page opened there) the switch is one frame, with no fade; a new view of the
 //   pane mid-fade (a fourth, a page opened there, the source view's scale changed at the fade's fourth frame) ends the
 //   fade (restLayer.fade.cut) and the pane keeps the new view's frame: once still, it is the frame a redraw draws, to
-//   within DIFF_TOL on at most MIDFADE_OFF of its pixels;
+//   within DIFF_TOL on at most MIDFADE_OFF of its pixels. Each wait is for a state (the fade ended or cut, a frame drawn
+//   after the redraw: restLayer.drawn), bounded by WAIT, and one that runs out fails its row;
 // - a jump to plane 1 once the jobs at rest on plane 0 are done (__cmwSteps().invWarm): its first frame at rest draws the
 //   layer by the inverse pass (first 'staged', n 0), the plane's job at rest having drawn it (svRestLayerJob).
 // Red before the fix (restStaged false): the staged rows, the rows past the reach and INK_OUT on every scene (the band of
@@ -60,6 +61,8 @@ const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'c
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4, MIDFADE_OFF = 0.005;
 const STAGED = `__cmwSteps().restLayer.path === 'staged'`;
+// (the rest frame's fade over: ended, or cut by a later frame at rest)
+const FADE_OVER = `(() => { const f = __cmwSteps().restLayer.fade; return !!f && (f.end != null || f.cut != null); })()`;
 // (the scenes whose leaving row is left out: ∛z then sin's glide frames from x 1.002 carry red patches over both sin
 // members, about a tenth of the pane changing at every early step, on base too (#3745, whose fix adds the row))
 const LEAVE_OUT = ['∛z then sin'];
@@ -151,7 +154,7 @@ const SWITCH = `(() => {
   requestAnimationFrame(tick);
   return 1;
 })()`;
-// a cold landing's rows: from its first frame at rest on plane 1 to a second after the switch; reduced: under reduced
+// a cold landing's rows: from its first frame at rest on plane 1 to the switch's fade over; reduced: under reduced
 // motion, where the switch is one frame
 const landing = async (at, reduced = false) => {
   await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
@@ -160,10 +163,11 @@ const landing = async (at, reduced = false) => {
   const first = await ev('Object.assign({}, __cmwSteps().restLayer)');
   await grab('sw0');
   const sw = await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
-  await ev('new Promise((r) => setTimeout(r, 1000))');
+  // (the fade over: ended, or cut by a later frame; under reduced motion there is none)
+  const over = await settled({ max: WAIT, until: reduced ? DRAWN : `${FADE_OVER} && ${DRAWN}` });
   const end = await ev('({ layer: Object.assign({}, __cmwSteps().restLayer), long: window.__rrLongT })');
   await grab('sw1');
-  const r = info[at] = { first, switched: sw.ok, end, place: await ev('(({ stage, x, scope }) => ({ stage, x, scope }))(__cmwSteps())') };
+  const r = info[at] = { first, switched: sw.ok, over: over.ok, end, place: await ev('(({ stage, x, scope }) => ({ stage, x, scope }))(__cmwSteps())') };
   // (what the switch changes: drawPreimage's layer before it against the inverse pass's after, and when, ms from the page's
   // start: the first frame at rest, the warm draw, the first frame by the inverse pass)
   r.switchDiff = await compare('sw0', 'sw1');
@@ -171,8 +175,8 @@ const landing = async (at, reduced = false) => {
   await settled({ max: WAIT, until: 'window.__rrSw.done' });
   const S = await ev('window.__rrSw'), top = S.steps.length ? Math.max(...S.steps) : 0;
   r.switch = { frames: S.steps.length, top: S.total ? +(top / S.total).toFixed(3) : null, total: S.total, fade: end.layer.fade };
-  if (reduced) ok(`${at}: the switch is one frame under reduced motion`, S.done && S.total > 0 && S.steps.length === 1 && !end.layer.fade, r.switch);
-  else ok(`${at}: the switch fades: no frame makes more than ${SW_STEP_MAX} of its colour change`, S.done && S.total > 0 && top <= SW_STEP_MAX * S.total && !!end.layer.fade && end.layer.fade.end != null, r.switch);
+  if (reduced) ok(`${at}: the switch is one frame under reduced motion`, over.ok && S.done && S.total > 0 && S.steps.length === 1 && !end.layer.fade, r.switch);
+  else ok(`${at}: the switch fades: no frame makes more than ${SW_STEP_MAX} of its colour change`, over.ok && S.done && S.total > 0 && top <= SW_STEP_MAX * S.total && !!end.layer.fade && end.layer.fade.end != null, r.switch);
   ok(`${at}: the first frame at rest draws drawPreimage's layer, then the inverse pass's, one switch`, end.layer.first === 'preimage' && sw.ok && end.layer.path === 'staged' && end.layer.n === 1, r);
   // (a long task from the warm draw, the layer's programs' first draw, to its fence (a frame of the pane that waits on that
   // draw's GPU work), or that holds the first frame that drew the layer by the inverse pass)
@@ -336,16 +340,17 @@ await open(SCENES[0], 'in', { at: 1, scope: 'in' });
 await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
 const MID = SCENES[0][5];
 const mid = info['∛z then exp, a new view mid-fade'] = { hit: await ev(`new Promise((res) => { const t0 = performance.now(); const k = () => { const f = __cmwSteps().restLayer.fade; if (f && f.old.length >= 4 && f.end == null) { __cmwSet('srcView', { cx: ${MID.cx}, cy: ${MID.cy}, s: ${MID.s + 10} }); res(true); } else if (performance.now() - t0 > ${WAIT}) res(false); else requestAnimationFrame(k); }; k(); })`) };
-await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
-await ev('new Promise((r) => setTimeout(r, 1000))');
+mid.over = (await settled({ max: WAIT, until: `!__cmwSteps().moving && ${FADE_OVER} && ${DRAWN}` })).ok;
 mid.fade = await ev('__cmwSteps().restLayer.fade');
 await grab('m0');
+// (a redraw at rest: a frame drawn after it, restLayer.drawn past the count before)
+const drawn0 = await ev('__cmwSteps().restLayer.drawn');
 await ev('__cmwHideStrokes(false); 1');
-await ev('new Promise((r) => setTimeout(r, 1000))');
+mid.again = (await settled({ max: WAIT, until: `__cmwSteps().restLayer.drawn > ${drawn0} && ${DRAWN}` })).ok;
 await grab('m1');
 mid.redrawn = await compare('m0', 'm1');
-ok('∛z then exp, a new view mid-fade: it ends the fade', mid.hit && !!mid.fade && mid.fade.cut != null, mid);
-ok(`∛z then exp, a new view mid-fade: the pane keeps the new view's frame (a redraw's, but for at most ${MIDFADE_OFF} of its pixels)`, !!mid.redrawn && mid.redrawn.apartShare <= MIDFADE_OFF, mid);
+ok('∛z then exp, a new view mid-fade: it ends the fade', mid.hit && mid.over && !!mid.fade && mid.fade.cut != null, mid);
+ok(`∛z then exp, a new view mid-fade: the pane keeps the new view's frame (a redraw's, but for at most ${MIDFADE_OFF} of its pixels)`, mid.again && !!mid.redrawn && mid.redrawn.apartShare <= MIDFADE_OFF, mid);
 // a jump once the jobs at rest on plane 0 are done
 await open(SCENES[0], 'in');
 const warm = await settled({ max: 300000, until: `__cmwSteps().invWarm && ${DRAWN}` });
