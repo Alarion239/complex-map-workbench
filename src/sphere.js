@@ -1342,8 +1342,10 @@ const SphereMesh = (() => {
         const k0 = hk[0], t = heapPop();
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
         // (the pane pass: a leaf outside the view, no boundary crosses, or within PANE_DEV of its chord, is held as
-        // it is; the slice's deadline is read as for a refined leaf)
+        // it is; the slice's deadline is read as for a refined leaf. Its corners' images are evaluated first: a split
+        // for the region's resolution (srcRes) makes children whose new corners have none yet)
         if (pane) {
+          evalF(TA[t]); evalF(TB[t]); evalF(TC[t]);
           const b = imgBox(t, TB4);
           if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b) || leafDev(t) <= PANE_DEV) {
             pane.held.push(t);
@@ -1559,9 +1561,9 @@ const SphereMesh = (() => {
       counts.devPane = { bins: DEV_BINS, h, max };
     };
     // counts.tie: after the pane pass, the drawn leaves in the view a boundary crosses (tieLeaf): n, those past
-    // PANE_DEV (over) and the largest deviation (max, device px); near: of those over, the ones whose other sheet's
-    // leaf has a mean key within NEAR_TIE (relative) of theirs, two sheets tied across the leaf rather than crossing
-    // in it (#3695's kind); its evaluations count in no budget
+    // PANE_DEV (over) and the largest deviation (max, device px); near: those whose other sheet's leaf has a mean key
+    // within NEAR_TIE (relative) of theirs, two sheets tied across the leaf rather than crossing in it (#3695's kind);
+    // its evaluations count in no budget
     const NEAR_TIE = 1e-3;
     tieStats = (leaves) => {
       const n0 = nEval, out = { n: 0, over: 0, max: 0, near: 0 };
@@ -1571,10 +1573,8 @@ const SphereMesh = (() => {
         if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
         const d = leafDev(t);
         out.n++;
-        if (d > PANE_DEV) {
-          out.over++;
-          if (tieHit >= 0) { const a = mean(t), c = mean(tieHit); if (Math.abs(a - c) <= NEAR_TIE * Math.max(Math.abs(a), Math.abs(c), 1e-12)) out.near++; }
-        }
+        if (d > PANE_DEV) out.over++;
+        if (tieHit >= 0) { const a = mean(t), c = mean(tieHit); if (Math.abs(a - c) <= NEAR_TIE * Math.max(Math.abs(a), Math.abs(c), 1e-12)) out.near++; }
         if (d > out.max) out.max = d;
       }
       nEval = n0;

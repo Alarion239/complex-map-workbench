@@ -26,10 +26,9 @@
 // - the timing rows (the cost's median and the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
 //   noCheck (ci/browser_no_check.js);
-// - at scale 360 (the cases where the pass leaves some): the drawn leaves a boundary crosses farther than half a CSS px
-//   from their chords number at most TIE_OVER's (a ratchet, target 0: the leaves the pass cannot take up again, final
-//   ones, #3773), with the publication's diagnostics on (__cmwSmDiag), a page of its own (made at every case: info.tie,
-//   with the share of near ties among those leaves, #3695's kind).
+// - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
+//   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
+//   near ties among them, #3695's kind).
 // info: the buckets before and after, the pass's work and slices, the times of the frames.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
@@ -42,9 +41,8 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
-// 1's); and the ratchet's leaves, by size and dpr)
+// 1's))
 const FAR_MAX = { desk: { 90: { 1: 80, 2: 4910 }, 360: { 1: 5810, 2: 38810 } }, phone: { 90: { 1: 130, 2: 430 }, 360: { 1: 40, 2: 110 } } };
-const TIE_OVER = { desk: { 1: 2600, 2: 2600 }, phone: { 1: 1700, 2: 1900 } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
@@ -146,13 +144,13 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   info.slices[name] = { pass: Math.max(0, ...ps.map((q) => q.max)), others, n: sum(ps, 'n'), over6: sum(ps, 'over6') };
   ok(`${name}: once the links land no pass is left running`, on.left === 0, on.left);
   // (the publication's diagnostics, a page of their own: each mesh's tie leaves (n, over, max, near), and the share of
-  // near ties among those over, #3695's kind, info only)
+  // near ties among them, #3695's kind, info only)
   const diag = await scene(w, h, mobile, s, '__cmwSmPaneWork(null), __cmwSmDiag(true), 1');
   await ev('__cmwSmDiag(false), 1');
   const ties = diag.B.fine ? diag.B.fine.m.map((m) => m.pane && m.pane.tie).filter(Boolean) : null;
-  const over = ties && sum(ties, 'over'), near = ties && sum(ties, 'near');
-  I.tie = ties && { meshes: ties, over, near, nearShare: over ? +(near / over).toFixed(4) : 0 };
-  if (s === 360) ok(`${name}: at most ${TIE_OVER[size][d]} drawn leaves a boundary crosses lie farther than half a CSS px from their chords (a ratchet)`, over !== null && over <= TIE_OVER[size][d], I.tie);
+  const n = ties && sum(ties, 'n'), over = ties && sum(ties, 'over'), near = ties && sum(ties, 'near');
+  I.tie = ties && { meshes: ties, n, over, near, nearShare: n ? +(near / n).toFixed(4) : 0 };
+  ok(`${name}: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord`, over === 0, I.tie);
 }
 // (the rows judged only where the 1-min load is under the cores before and after the run; else listed in noCheck)
 const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];

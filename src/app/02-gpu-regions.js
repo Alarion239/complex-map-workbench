@@ -816,7 +816,7 @@
   // coarse leaf bends the boundary between two sheets into chords, notches and stair steps; within half a CSS px, the
   // full mesh's boundary tolerance, they do not show. The pass runs after every other mesh job (smPump), and goes with
   // the finer mesh when the links land (smDropFine))
-  // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 55,283 evaluations on the
+  // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 85000;
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
