@@ -149,8 +149,9 @@
   // A deformation source: what the paths draw (the steps view's, svPathsSource). { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
-  // pane to redraw; win(pane): the z-window the seeds' outline is taken in; shown(), optional: whether a frame drawn now
-  // draws this source's paths (a finished selection asks for one only then; none given: always) }.
+  // pane to redraw; win(pane): the z-window the seeds' outline is taken in; current(), optional: the source a frame drawn
+  // now draws (the steps view's svPathsSource(), null on a plane at rest): a finished selection asks for a frame only when
+  // its key is that source's (mfScreenKey, as morphSelScreen draws it); none given: always }.
   function mfScreenKey(pane, src) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
@@ -182,9 +183,11 @@
       mfCache.prev = mfCache.sel && mfCache.key && base(mfCache.key) === base(key) && !!mfCache.sel.globe === globe ? { sel: mfCache.sel, next: sel, t0: performance.now() } : null;
       mfCache.key = key; mfCache.vkey = vkey; mfCache.v0 = { cx: v.cx, cy: v.cy, s: v.s, w: W, h: Hh }; mfCache.sel = sel; mfCache.src = src; mfCache.rkey = ''; mfCache.rsel = null;
       mfCache.chosen++;
-      // (a selection that lands where nothing draws its paths, the steps view's glide over and its plane at rest, is kept
-      // for the next frame that does, with no frame asked for now: asked and quiet count the two)
-      if (!src.shown || src.shown()) { mfCache.asked++; requestRender(src.side); } else mfCache.quiet++;
+      // (a selection that lands where no frame draws it, the steps view's glide over and its plane at rest, is kept for
+      // the next frame that does, with no frame asked for now: asked and quiet count the two)
+      const cur = src.current ? src.current() : null;
+      if (!src.current || (cur && mfScreenKey(pane, cur).key === key)) { mfCache.asked++; requestRender(src.side); }
+      else mfCache.quiet++;
     }).catch((e) => { if (mfCache.job === job) mfCache.job = null; console.error('deformation paths', e); });
   }
   // src: the deformation source

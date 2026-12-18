@@ -1,20 +1,23 @@
 // The steps view's deformation paths when a glide ends (#3775): the steps view draws paths only in motion or parked
 // between two planes (svPathsSource is null on a plane at rest), so a selection that lands once the glide is over asks
-// for no frame (06-deformation.js: src.shown()); it is kept, and the next glide over the same planes draws from it. #3704's
+// for no frame (06-deformation.js: src.current(), the source a frame drawn now draws, and its key); it is kept, and the
+// next glide or park over the same planes draws from it. #3704's
 // scene (sin ∘ sin at the desk, its glide 1.95 -> 2 ending in a hand-over fade), Paths on, on a page just opened:
 // - R-a: the selections that land from the fade's first frame on (control: at least one, the glide's own, lands then)
 //   ask for no frame: __cmwSteps().paths.asked is unchanged and quiet counts each of them;
 // - R-c: the glide back to plane 1 (the same run of planes, [1, 2]) draws its paths from the kept selection: no choice
 //   lands from the press until its PRESS_FRAMES-th frame drawn in motion, and that frame draws paths (heads > 0);
-// - R-b (control): parked between planes 1 and 2 (x = PARK_X), where the paths are drawn, a selection that lands asks
-//   for one frame (asked up by one per selection, none quiet).
+// - R-d: parked between planes 1 and 2 (x = KEPT_X), the same run, the paths are drawn from the kept selection: no
+//   choice lands, and the frame draws paths;
+// - R-b (control): parked between planes 0 and 1 (x = PARK_X), another run, where the paths are drawn, a selection that
+//   lands asks for one frame (asked up by one per selection, none quiet).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
-const WAIT_MS = 120000, AFTER_MS = 2000, PRESS_FRAMES = 4, PARK_X = 1.5;
+const WAIT_MS = 120000, AFTER_MS = 2000, PRESS_FRAMES = 4, KEPT_X = 1.5, PARK_X = 0.5;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const PROBED = "(p => !p || (p.state !== 'waiting' && p.state !== 'drawing'))(__cmwSteps().aheadProbe)";
@@ -78,7 +81,16 @@ await settled({ max: WAIT_MS, until: HELD });
     + `${PRESS_FRAMES}th frame in motion, which draws paths)`, !!r.at && r.at.chosen === r.p0.chosen && r.at.heads > 0, r);
   await settled({ max: WAIT_MS, until: READY });
 }
-// R-b (control): parked between planes 1 and 2, a selection that lands asks for a frame
+// R-d: parked over the kept selection's run, its paths drawn from it
+{
+  const p0 = await ev(PATHS);
+  await ev(`__cmwSteps({ x: ${KEPT_X} }); 1`);
+  await settled({ max: WAIT_MS, until: `${READY} && !__cmwSteps().paths.pending` });
+  const p1 = info.kept = Object.assign({ p0 }, await ev(PATHS));
+  ok(`R-d: parked over the kept selection's run (x ${KEPT_X}), the paths are drawn from it (no choice lands)`,
+    p1.chosen === p0.chosen && p1.heads > 0, p1);
+}
+// R-b (control): parked between planes 0 and 1, another run, a selection that lands asks for a frame
 {
   const p0 = await ev(PATHS);
   await ev(`__cmwSteps({ x: ${PARK_X} }); 1`);
