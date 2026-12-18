@@ -916,7 +916,7 @@ const SphereMesh = (() => {
     }
 
     // ---------- leaf processing ----------
-    const counts = { filled: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0 };
+    const counts = { filled: 0, cutClip: 0, cutSplit: 0, cutDirty: 0, cutBisect: 0, processed: 0, split: 0, fanSplit: 0, final: 0, culled: 0, chordCull: 0, outside: 0, sat: 0, dropped: 0, gap: 0, floor: 0, quietDrop: 0, srcRes: 0, subpx: 0, bndSplit: 0, patSplit: 0, globalSat: 0, revisit: 0, expiryRead: 0 };
     const S3 = () => [0, 0, 0];
     function sizeFloor(t) {
       const v = [TA[t], TB[t], TC[t]];
@@ -1395,13 +1395,15 @@ const SphereMesh = (() => {
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
         // (at a budget's expiry each pending leaf is read for its deviation, which evaluates its edges' midpoints: the
-        // clock is read every 4 leaves then, every 16 otherwise)
-        for (let i = 0; pub.t < nt; pub.t++, i++) {
-          if (late(i, budgetHit ? 3 : 15)) return false;
+        // clock is read before every 4th of them in a slice, and every 16 nodes; counts.expiryRead: the pending leaves read)
+        for (let i = 0, p = 0; pub.t < nt; pub.t++, i++) {
+          if (late(i, 15)) return false;
           const t = pub.t;
           if (TCH[t] >= 0) continue;
           if (TST[t] === FINAL) pub.leaves.push(t);
           else if (TST[t] === PENDING && budgetHit) {
+            if (late(p++, 3)) return false;
+            counts.expiryRead++;
             let ok = true;
             for (const j of [TA[t], TB[t], TC[t]]) { evalL(j); if (LS[j] === UNDEF) ok = false; }
             if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0)) {
