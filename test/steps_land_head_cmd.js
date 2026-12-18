@@ -1,20 +1,22 @@
 // The steps view's Landscape chrome (#846): the head is one row and the height axis reads evenly.
-// - the head (the plane's title, its controls, the Height key's chip, the status light) is one row, under 44 px tall, at
-//   1920, 1440, 1280, 1024 and 780 px wide, in en and ru, on plane w₁ (T = w₂) and on w₂ past T (T = w₁, the longest
-//   title; en, T = 2, plane 1 at 1920, 1440, 1100, 900 and 800 px instead, below). The Height key's chip keeps its words only
-//   where the bar fits beside them at a level that drops no words of it (the scope as a menu, the colour-plane button as its
-//   wheel: SV_KEY_LEVEL); the surface button's name and the title's role outrank them, and the key is its glyph (the .glyph
-//   class) otherwise. Each head's state is pinned (WORDS), its fold's margin at least 8 px either side (KEY_MARGIN),
-//   and on each page a head with more room (its width, which is not the window's: at 1280 px the pane is narrower than
-//   at 1024) never folds a key that a head with less room shows. (The narrowest head, 780 px, keeps clear of where the
-//   key's words start to fit: at ru, T = 2, plane 1 they fit from 802 px wide, so at 800 px a pixel of another runner's
-//   font metrics would show them; at 780 px they miss by 21 px);
-// - each head is read at rest: no fit of it for STILL_MS (a strip or a face that changes width late fits it again), or the row
-//   fails;
-// - the strip's width changing after a fit fits the head again with no resize (#3787): at 1024 px, plane w₁, the Height row made
-//   60 px wider in place folds the key, a 1 px resize then changes nothing, and the row back to its width shows the words again;
+// - the head (the plane's title, its controls, the Height key's chip, the status light) is one row, under 44 px tall,
+//   at 1920, 1440, 1280, 1024 and 780 px wide, in en and ru, on plane w₁ (T = w₂) and on w₂ past T (T = w₁, the longest
+//   title; en, T = 2, plane 1 at 1920, 1440, 1100, 900 and 800 px instead, below). The Height key's chip keeps its
+//   words only where the bar fits beside them at a level that drops no words of it (the scope as a menu, the
+//   colour-plane button as its wheel: SV_KEY_LEVEL); the surface button's name and the title's role outrank them, and
+//   the key is its glyph (the .glyph class) otherwise. Each head's state is pinned (WORDS), its fold's margin at least
+//   8 px either side (KEY_MARGIN), and on each page a head with more room (its width, which is not the window's: at
+//   1280 px the pane is narrower than at 1024) never folds a key that a head with less room shows. (The narrowest head,
+//   780 px, keeps clear of where the key's words start to fit: at ru, T = 2, plane 1 they fit from 802 px wide, so at
+//   800 px a pixel of another runner's font metrics would show them; at 780 px they miss by 21 px);
+// - each head is read at rest: no fit of it for STILL_MS (a strip or a face that changes width late fits it again), or
+//   the row fails;
+// - the strip's width changing after a fit fits the head again with no resize (#3787): at 1024 px, plane w₁, the Height
+//   row made 60 px wider in place folds the key, a 1 px resize then changes nothing, and the row back to its width
+//   shows the words again;
 // - short of room (1024 px, plane w₁, no spacer, then one of 100 and 200 px set in the head): the key keeps its words
-//   with none and folds to its glyph with either, the head still one row; folded with a spacer, folded with every wider one;
+//   with none and folds to its glyph with either, the head still one row; folded with a spacer, folded with every wider
+//   one;
 // - the chip shown after the head's fit (the legend's draw shows it and writes its words on a later frame than a fit
 //   may run): at ru 780 px, T = 2, plane 1, the chip hidden while a 1 px resize fits the head, then shown again by the
 //   next draw, is folded to its glyph and the head is one row; the head is fitted at most LATE_FITS times from the
@@ -22,11 +24,11 @@
 //   more), not once over IDLE_FRAMES idle frames, and no ResizeObserver loop is reported;
 // - the height axis (the last frame's labels, __cmwLandTicks) has no two labels less than 18 px apart on the screen, at
 //   plane w₁ and w₂ at rest and held between them;
-// - the height ruler's name (__cmwLandHeight) on a frame held mid-glide is the one at rest on the plane the floor's axis
-//   names name there (the nearer plane): held at x = 1.4 it is w₁'s at rest, at 1.6 and at the glide's last frames
-//   (1.999, 1.9999) w₂'s, so nothing changes when the glide comes to rest on w₂ (#2825); and from w₂ back the same, held
-//   at 1.0001, 1.001 and 1.4 it is w₁'s.
-//   the keys' words (the Height key on the Landscape, the colour key's line on the plane) follow the same rule (#2831);
+// - the height ruler's name (__cmwLandHeight) on a frame held mid-glide is the one at rest on the plane the floor's
+//   axis names name there (the nearer plane): held at x = 1.4 it is w₁'s at rest, at 1.6 and at the glide's last frames
+//   (1.999, 1.9999) w₂'s, so nothing changes when the glide comes to rest on w₂ (#2825); and from w₂ back the same,
+//   held at 1.0001, 1.001 and 1.4 it is w₁'s. the keys' words (the Height key on the Landscape, the colour key's line
+//   on the plane) follow the same rule (#2831);
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const fails = [], info = {};

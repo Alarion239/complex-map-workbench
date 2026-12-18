@@ -209,6 +209,10 @@
   // width does (E.headW). #leftFoot is the page's one strip, observed once. Like the legend's observer, it asks for a fit whether
   // or not the steps view is shown: svFitHead reads SV.els and returns when it has no head
   let svFootRO = null;
+  // (the Height key's margin at the last fit, for a test: a slot only the test hooks set (21-test-hooks.js), null in the published
+  // page, where the fit neither writes it nor reads a width for it)
+  /** @type {{ v: number | null } | null} */
+  let svKeyMarginSlot = null;
   function svFootWatch() {
     const f = $('leftFoot');
     if (!f || svFootRO || typeof ResizeObserver !== 'function') return;
@@ -356,10 +360,10 @@
       let l2 = lvl;
       while (!fits(l2) && l2 < SV_KEY_LEVEL) set(++l2);
       if (l2 !== lvl) { if (fits(l2)) { lvl = l2; svTitleTip(lvl >= 4); } else set(lvl); }
-      // (the key's margin: the room left beside the bar with the key's words, negative where they do not fit; SV.els.keyMargin)
-      E.keyMargin = room - (E.bar.scrollWidth + keep + dw);
+      // (the key's margin: the room left beside the bar with the key's words, negative where they do not fit)
+      if (svKeyMarginSlot) svKeyMarginSlot.v = room - (E.bar.scrollWidth + keep + dw);
       if (!fits(lvl)) { legend.classList.add('glyph'); head.classList.add('sv-lg'); } else keep += dw;
-    } else E.keyMargin = legFoldable ? room - (E.bar.scrollWidth + keep) : null;
+    } else if (svKeyMarginSlot) svKeyMarginSlot.v = legFoldable ? room - (E.bar.scrollWidth + keep) : null;
     // (the mode chips are the head's own items, counted above. Short of room even then, the plane never moves for a
     // chip: a chip's name shrinks, then goes, one chip after another)
     if (mc && !mc.hidden) {
