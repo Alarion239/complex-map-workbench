@@ -103,14 +103,17 @@ const VIEWS = {
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
+  'gate_ahead_named_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
   'view_follow_cam_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_tie_read_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
   'headpop_phone_close_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
   'steps_ahead_handover_cmd.js': steps(),
+  'steps_paths_rest_cmd.js': steps(),
   'steps_ahead_sound_cmd.js': steps(),
   'steps_refine_gate_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
@@ -207,6 +210,7 @@ const VIEWS = {
   'steps_glide_trackhold_cmd.js': steps(),
   'steps_linkhold_chain_cmd.js': steps(),
   'steps_sm_standin_cmd.js': steps(),
+  'steps_pump_idle_cmd.js': steps(),
   'steps_pullback_speck_cmd.js': steps({ pin: true }),
   'steps_line_standin_cmd.js': steps(),
   'steps_glide_mask_carry_cmd.js': steps(),
@@ -348,6 +352,7 @@ const VIEWS = {
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
   'steps_staged_skip_cmd.js': steps(),
+  'steps_rest_reach_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),

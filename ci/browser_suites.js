@@ -133,7 +133,6 @@ const GRIEG_CAPTIONS = [/^Each note is/, /^Each step is/, /^The crack is/, /^The
 const griegCaptionsAll = (d) => Array.isArray(d) && d[0] > 0 && Array.isArray(d[1]) && GRIEG_CAPTIONS.every((re) => d[1].some((c) => re.test(c[1])));
 const TIMING = {
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
-  'steps_refine_gate_cmd.js': [t(/^timing: /)],
   'series_edit_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],

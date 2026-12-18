@@ -1098,11 +1098,24 @@
   }
   function smKick() { quietKick(sm, fixBusy); }
   let smPumpT = 0;
+  // Every SM_IDLE_EVERY ms of the pump's wall time, one yield goes through requestIdleCallback (SM_IDLE_WAIT ms at
+  // most): the background tasks between slices leave the page no idle period, so without it every idle callback of the
+  // page waits out its timeout while a job runs; queued before the pump's, they run first in that idle period. Only
+  // from the steps chain's first ready on (svReady): before it the pump's time goes to the jobs that ready waits for,
+  // which idle work let in between their slices would hold back on a first visit. A page with no steps chain (svReady
+  // never ready) yields through tasks alone.
+  // stats.idle: the idle yields made; stats.idleFrom: the pump's slices and idle yields when it first saw the steps
+  // chain ready, and the time (__cmwSmReset zeroes the first, not the second)
+  const SM_IDLE_EVERY = 100, SM_IDLE_WAIT = 50;
+  const yieldIdle = () => new Promise((r) => { requestIdleCallback(r, { timeout: SM_IDLE_WAIT }); });
+  const smIdleOk = () => !!sm.stats.idleFrom || (svReady(null, true).ready && !!(sm.stats.idleFrom = {
+    at: Math.round(performance.now()), slices: sm.stats.slices, idle: sm.stats.idle || 0 }));
   function smPumpLater() { if (!smPumpT && !sm.running) smPumpT = setTimeout(() => { smPumpT = 0; smPump(); }, 0); }
   // the idle driver: one job at a time, SM_SLICE ms per slice, waiting out any motion between slices
   async function smPump() {
     if (sm.running) return;
     sm.running = true; updateLeds();
+    let idleAt = performance.now();
     try {
       for (;;) {
         // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
@@ -1142,7 +1155,11 @@
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
-        await yieldTask();
+        const turn = performance.now() - idleAt >= SM_IDLE_EVERY;
+        if (turn) idleAt = performance.now();
+        if (turn && typeof requestIdleCallback === 'function' && smIdleOk()) {
+          await yieldIdle(); idleAt = performance.now(); sm.stats.idle = (sm.stats.idle || 0) + 1;
+        } else await yieldTask();
       }
     } finally { sm.running = false; updateLeds(); }
   }
