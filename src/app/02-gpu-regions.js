@@ -1075,10 +1075,11 @@
   // Every SM_IDLE_EVERY ms of the pump's wall time, one yield goes through requestIdleCallback (SM_IDLE_WAIT ms at
   // most): the background tasks between slices leave the page no idle period, so without it every idle callback of the
   // page waits out its timeout while a job runs; queued before the pump's, they run first in that idle period. Only
-  // from the page's first ready on (svReady): before it the pump's time goes to the jobs that ready waits for, which
-  // idle work let in between their slices would hold back on a first visit.
-  // stats.idle: the idle yields made; stats.idleFrom: the pump's slices and idle yields when it first saw the page
-  // ready, and the time (__cmwSmReset zeroes the first, not the second)
+  // from the steps chain's first ready on (svReady): before it the pump's time goes to the jobs that ready waits for,
+  // which idle work let in between their slices would hold back on a first visit. A page with no steps chain (svReady
+  // never ready) yields through tasks alone.
+  // stats.idle: the idle yields made; stats.idleFrom: the pump's slices and idle yields when it first saw the steps
+  // chain ready, and the time (__cmwSmReset zeroes the first, not the second)
   const SM_IDLE_EVERY = 100, SM_IDLE_WAIT = 50;
   const yieldIdle = () => new Promise((r) => { requestIdleCallback(r, { timeout: SM_IDLE_WAIT }); });
   const smIdleOk = () => !!sm.stats.idleFrom || (svReady(null, true).ready && !!(sm.stats.idleFrom = {
