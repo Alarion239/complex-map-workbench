@@ -195,8 +195,11 @@
         ring = null;
         fired = null;
         if (PM()) PM().ringStart(e.clientX, e.clientY);
-        hold = { id: e.pointerId, x: x0, y: y0, ev: e, t: setTimeout(() => {
+        // (fire: the ring's work, run by its timer, or at once by a slide the finger made after the ring's time that the page handles
+        // before a late timer, pointermove)
+        const fire = () => {
           const ev = hold && hold.ev;
+          clearTimeout(hold && hold.t);
           hold = null;
           if (drag !== d0 || d0.moved || touches.size !== 1) { if (PM()) PM().ringStop(); return; }
           // undo what the touch began (a draft, a small pan), then probe under the finger, or open the integral
@@ -214,7 +217,8 @@
           onMove(pane, side, ev);
           // (Hear the function: the long press that engages the probe plays the pressed point, spec 3.9)
           sndQueryClick(pane, side, x0, y0);
-        }, HOLD_MS()) };
+        };
+        hold = { id: e.pointerId, x: x0, y: y0, ev: e, t00, fire, t: setTimeout(fire, HOLD_MS()) };
       }
     });
     cv.addEventListener('pointermove', (e) => {
@@ -229,8 +233,16 @@
         }
       }
       if (hold && e.pointerId === hold.id) {
-        const [x, y] = evXY(pane, e);
-        if (Math.hypot(x - hold.x, y - hold.y) > holdSlop()) endHold(); else hold.ev = e;
+        // (the samples in order, as for fired above: one past the slop inside the ring's time is a pan; one the finger made at or past
+        // the ring's time, before any passed the slop, finds a timer the busy page runs late, so the ring's work is done at once and the
+        // rest of the slide is the probe's)
+        const h = hold;
+        for (const c of e.getCoalescedEvents ? e.getCoalescedEvents().concat(e) : [e]) {
+          if (c.timeStamp - h.t00 >= HOLD_MS()) { h.fire(); break; }
+          const [x, y] = evXY(pane, c);
+          if (Math.hypot(x - h.x, y - h.y) > holdSlop()) { endHold(); break; }
+          h.ev = c;
+        }
       }
       if (ring && e.pointerId === ring.id && !ring.slid) {
         const [x, y] = evXY(pane, e);
@@ -258,6 +270,12 @@
       onMove(pane, side, e);
     });
     const up = (e) => {
+      // (a release the finger made at or past the ring's time, within the slop, finds a timer the busy page runs late: the ring's
+      // work is done first, and the release goes on as after a timer on time; a pointercancel is no release)
+      if (hold && e.pointerId === hold.id && e.type === 'pointerup' && e.timeStamp - hold.t00 >= HOLD_MS()) {
+        const [x, y] = evXY(pane, e);
+        if (Math.hypot(x - hold.x, y - hold.y) <= holdSlop()) hold.fire();
+      }
       if (fired && e.pointerId === fired.id) fired = null;
       if (hold && e.pointerId === hold.id) endHold();
       const rg = ring && e.pointerId === ring.id ? ring : null;

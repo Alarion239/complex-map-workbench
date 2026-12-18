@@ -29,6 +29,9 @@
 // Example 15 (the Mountain King) on its last plane, on the desk and the phone: its circle's outline, which the branch
 // cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
 // singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
+// Its last glide, held through the transient of #3651 (where the cut's crossings appear and vanish in pairs): ratchets
+// on the stray at KING_EVENT and over KING_SWEEP + 1 u, a known defect not met (#3598, #3731), every dropped piece a
+// jump, and every held frame drawing the glide's polylines, not the rest lines (#3728).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -45,10 +48,21 @@ const ZETA_CUT = 150;
 // branch cut crosses the outline as the chain homotopy of step 2 ends its first catalog step: at KING_GREEN at most
 // GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, the measured 3.81 desk
 // and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_INFO
-// measured only, the loop of #3651; the control KING_CLEAN)
+// measured only; the control KING_CLEAN)
 const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4;
 const KING_INFO = [0.325, 0.3275, 0.33];
 const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
+// (the transient of #3651, where the cut's crossings of the outline appear and vanish in pairs: a known defect, a
+// sharp edge with no discontinuity, prohibited, ratcheted and not met (#3598, #3731). KING_EVENT, where a pair has just
+// vanished, and the worst of KING_SWEEP + 1 u evenly over KING_SPAN, at most the measured css px rounded up to 0.1
+// (KING_EVENT_CSS, KING_SWEEP_CSS, by device), and the count of those u over GLIDE_KING_CSS at most KING_OVER, each
+// with its target: GLIDE_KING_CSS, and 0 u over it)
+const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
+const KING_EVENT_CSS = { desk: 34.7, phone: 25.3 }, KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
+const KING_OVER = { desk: 13, phone: 18 };
+// (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
+// css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
+const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
 // (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
 // that the staged judge's parabola test passed unwalked would stray 1.11 px)
 const KING_CSS = 0.8;
@@ -254,14 +268,59 @@ for (const d of DEVICES) {
     await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
     held[u] = await ev('__cmwRept({ outlineM: true })');
   }
+  const swept = {};
+  const [u0, u1] = KING_SPAN, span = Array.from({ length: KING_SWEEP + 1 }, (_, k) => u0 + (u1 - u0) * k / KING_SWEEP);
+  for (const u of [KING_EVENT, ...span]) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    swept[+u.toFixed(6)] = await ev('__cmwRept({ outlineM: true })');
+  }
   info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
   const drawn = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMDrawn === 'number' ? r.atMDrawn : Infinity)));
+  // (the glide's polylines: its entries that took splits, by their points; a frame drew them where its segments are
+  // those points less its polylines' count, at most 4. The ratchets read those frames alone: a frame that drew the rest
+  // lines instead is #3728's, and the row below it fails for it)
+  const kg = (await ev('__cmwGlideLines()')).kept.filter((e) => e && e.bend && e.bend.cutMaps !== undefined);
+  const made = kg.filter((e) => e.bend.added > 0).map((e) => e.pts);
+  const glides = (rows) => rows.length > 0
+    && rows.every((r) => made.some((pts) => pts - r.segs >= 1 && pts - r.segs <= 4));
+  const sweep = Object.entries(swept).filter(([u, r]) => +u !== KING_EVENT && glides(r))
+    .map(([u, r]) => [+u, drawn(r) / kdpr]);
+  const over = sweep.filter(([, w]) => w > GLIDE_KING_CSS);
+  const onRest = Object.entries(swept).filter(([, r]) => !glides(r));
+  info[`${d.name} example 15, the transient`] = {
+    event: drawn(swept[KING_EVENT]) / kdpr,
+    worst: Math.max(...sweep.map(([, w]) => w)),
+    over: over.map(([u, w]) => [+u.toFixed(5), +w.toFixed(2)]),
+    sweep: sweep.map(([u, w]) => [+u.toFixed(5), +w.toFixed(3)]),
+    restLines: onRest.map(([u, r]) => [+(+u).toFixed(5), r.map((x) => x.segs), +(drawn(r) / kdpr).toFixed(2)]),
+  };
   ok(`example 15, ${d.name}, its last glide held at u ${KING_GREEN}: the outline's pieces drawn stray at most `
     + `${GLIDE_KING_CSS} css px from the frame's map`, held[KING_GREEN].length > 0
     && drawn(held[KING_GREEN]) <= GLIDE_KING_CSS * kdpr, held[KING_GREEN]);
   ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_RATCHET}: the outline's pieces drawn stray at `
     + `most ${KING_RATCHET_CSS} css px (target ${GLIDE_KING_CSS}, #3598)`, held[KING_RATCHET].length > 0
     && drawn(held[KING_RATCHET]) <= KING_RATCHET_CSS * kdpr, held[KING_RATCHET]);
+  const known = 'known defect, a sharp edge with no discontinuity, prohibited; ratcheted, not met';
+  ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_EVENT}, a pair of the cut's crossings just `
+    + `vanished: the pieces drawn stray at most ${KING_EVENT_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; `
+    + `${known})`,
+  glides(swept[KING_EVENT]) && drawn(swept[KING_EVENT]) <= KING_EVENT_CSS[d.name] * kdpr, swept[KING_EVENT]);
+  ok(`ratchet: example 15, ${d.name}, its last glide held at ${KING_SWEEP + 1} u over [${KING_SPAN}]: the pieces `
+    + `drawn stray at most ${KING_SWEEP_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
+  sweep.length > 0
+    && sweep.every(([, w]) => w <= KING_SWEEP_CSS[d.name]), info[`${d.name} example 15, the transient`]);
+  if (d.name === 'phone') {
+    const early = swept[KING_EARLY];
+    ok(`ratchet: example 15, phone, its last glide held at u ${KING_EARLY}: the pieces drawn stray at most `
+      + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
+    !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
+  }
+  ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${KING_OVER[d.name]} stray more than `
+    + `${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, over.length <= KING_OVER[d.name], over);
+  ok(`example 15, ${d.name}, its last glide over those u: every piece the jump test drops is a jump`,
+    Object.values(swept).every((r) => r.length > 0 && r.every((x) => x.dropCont === 0)),
+    info[`${d.name} example 15, the transient`]);
   // (a piece the jump test drops is a jump, not a continuous piece left undrawn: its bisection does not shrink)
   for (const u of [...KING_US, KING_CLEAN]) {
     ok(`example 15, ${d.name}, its last glide held at u ${u}: every piece the jump test drops is a jump (no dropped `
@@ -271,8 +330,11 @@ for (const d of DEVICES) {
     + `${GLIDE_KING_CSS} css px`, held[KING_CLEAN].length > 0 && drawn(held[KING_CLEAN]) <= GLIDE_KING_CSS * kdpr,
   held[KING_CLEAN]);
   // (the pass by the cuts ran on its glide's polylines and split them)
-  const kg = (await ev('__cmwGlideLines()')).kept.filter((e) => e && e.bend && e.bend.cutMaps !== undefined);
   info[`${d.name} example 15, the cut pass`] = kg.map((e) => ({ pts: e.pts, base: e.base, bend: e.bend }));
+  // (every frame held above drew the glide's own polylines, not the rest lines (#3728))
+  const frames = [...Object.values(held), ...Object.values(swept)];
+  ok(`example 15, ${d.name}: every frame held in its last glide drew the glide's polylines, not the rest lines (#3728)`,
+    made.length > 0 && frames.every(glides), { made, rest: info[`${d.name} example 15, the transient`].restLines });
   ok(`example 15, ${d.name}: the pass by the cuts splits its glide's polylines`, kg.length > 0
     && kg.some((e) => e.bend.added > 0 && e.pts > e.base), kg.map((e) => e.bend));
   await open(DEFAULT(52), 2);

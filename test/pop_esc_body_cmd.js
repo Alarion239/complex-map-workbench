@@ -2,7 +2,7 @@
 // handler hears only the keys pressed inside it; when its focused control is lost (a layout moves or removes it) the focus falls to
 // <body>, and the page-wide Escape closes the pop-up there. The focus then goes to its opener, shown as the keyboard's, and the
 // opener reads unpressed. For the three kinds of pop-up: the steps view head's ⋯ display options, Settings (⚙) and a menu (a step's ⋯);
-// then for a ⋯ that a layout built again while its pop-up was open: the focus goes to the new ⋯; and with the focus on a page
+// then for a ⋯ kept by a layout of the head while its pop-up was open (#3700): the focus goes to it; and with the focus on a page
 // control outside the pop-up, Escape closes it and leaves the focus there. Each is opened by the keyboard,
 // then the focus is put on <body> in the page (as a lost control leaves it), then a key Escape. The page is focused, as a user's
 // is (focus emulation), so :focus-visible follows the keyboard. In the steps view, on a desk (1440 x 900).
@@ -18,7 +18,7 @@ const KINDS = [
   { tag: 'Settings', btn: `document.getElementById('settingsBtn')` },
   { tag: "a step's ⋯ menu", btn: `document.querySelector('#svStrip .sv-step .sv-more')` },
 ];
-// where the focus is after the Escape: on the opener (or, for a rebuilt ⋯, the head's ⋯ now), shown as the keyboard's, the opener unpressed
+// where the focus is after the Escape: on the opener (the head's ⋯), shown as the keyboard's, the opener unpressed
 const AFTER = (btn) => `(() => { const b = ${btn}, a = document.activeElement; return { pop: !!${POP}, onOpener: !!b && a === b, visible: !!b && a === b && b.matches(':focus-visible'), expanded: b ? b.getAttribute('aria-expanded') : null, active: a ? a.tagName + (a.id ? '#' + a.id : '.' + String(a.className).slice(0, 30)) : null }; })()`;
 const openByKey = async (btn) => {
   await settled({ max: 8000, until: `!${POP}`, only: true });
@@ -47,20 +47,20 @@ for (const k of KINDS) {
     !got.pop && got.onOpener && got.visible && got.expanded !== 'true', got);
 }
 
-// a ⋯ built again: the pop-up stays open and is marked as opened from the new ⋯; Escape gives the focus to it
+// the head laid out again, narrower: its ⋯ is kept and the pop-up stays open, opened from it; Escape on <body> gives the focus to it
 {
   const op = await openByKey(HEAD_MORE);
   await ev(`(window.__peOld = ${HEAD_MORE}, 1)`);
   const onBody = await toBody();
   const w0 = await ev(HEADW);
   await view(1330, 900, false, false);
-  const again = await settled({ max: 8000, until: `${HEADW} < ${w0} - 1 && !!${HEAD_MORE} && ${HEAD_MORE} !== window.__peOld && !!${POP}`, only: true });
-  ok("a ⋯ built again: the head narrowed and laid its row out with a new ⋯, the pop-up open, the focus on <body>",
-    op.ok && onBody && again.ok && await ev('document.activeElement === document.body'), { op, onBody, again, w: [w0, await ev(HEADW)] });
+  const kept = await settled({ max: 8000, until: `${HEADW} < ${w0} - 1 && ${HEAD_MORE} === window.__peOld && !!${POP}`, only: true });
+  ok("the head laid out again: the head narrowed and laid its row out, keeping its ⋯, the pop-up open, the focus on <body>",
+    op.ok && onBody && kept.ok && await ev('document.activeElement === document.body'), { op, onBody, kept, w: [w0, await ev(HEADW)] });
   await key('Escape');
   await settled({ max: 4000, until: `!${POP} && document.activeElement !== document.body`, only: true });
   const got = await ev(AFTER(HEAD_MORE));
-  ok("a ⋯ built again: Escape on <body> closes the pop-up and gives the focus to the head's new ⋯, shown as the keyboard's",
+  ok("the head laid out again: Escape on <body> closes the pop-up and gives the focus to the head's ⋯, shown as the keyboard's",
     !got.pop && got.onOpener && got.visible && got.expanded !== 'true', got);
 }
 // the guard: the focus on a page control outside the open pop-up (not <body>), Escape closes the pop-up and the focus stays on that control
