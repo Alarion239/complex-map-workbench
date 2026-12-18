@@ -1054,7 +1054,7 @@
     const whole = {};
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
-    const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
+    const via = (x, t, sg, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sg) : invHomPath(x, 0, b, t, sg, e, scope));
     const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole[!!e] || (whole[!!e] = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
       if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);

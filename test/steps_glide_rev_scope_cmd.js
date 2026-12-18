@@ -1,0 +1,144 @@
+// A warm job for the scope not shown plans its glide in its own scope (#3839): glideRevServes takes the scope the glide
+// is drawn in (svInvPaths -> invHomPath -> glideRevServes), so Inside regions' glide of Γ (plane z into plane 1) is
+// REV's in its own jobs whichever scope is shown, and Everywhere's is Newton's. Γ with a disc, pages opened with
+// ?glprof (GLR.profile: each inverse program's link, REV's by its key):
+// - S3 (first visit, Everywhere shown): the page reads ready before the table for the Inside jobs is asked for and
+//   before their REV program starts to link: that work is the idle queue's, after ready;
+// - S4' (that page): a press (ArrowRight, through the browser's input) as the Inside REV job comes next: no inverse
+//   program links from the press to the glide's end (the job waits for the glide, svGliding), its input-to-first-frame
+//   time exceeds the same press's later, with nothing to link, by at most the REV link's own time, and that link takes
+//   at most the page's longest other link + LINK_SLACK_MS. Where the key's queue time falls inside the link's span the
+//   run says so (overlap); else that is listed in noCheck. S4, a link that ends in the background ('parallel'), is
+//   judged where the renderer has KHR_parallel_shader_compile, and listed in noCheck where it has not;
+// - S2: the queue run out with Everywhere shown, the table has landed and a REV program is linked; switched to Inside
+//   regions, the page reads ready within S2_MS and the press links no inverse program;
+// - S1 (Inside regions shown): the queue run out, the jobs linked one REV program (Inside's glide's, none for
+//   Everywhere's jobs); switched to Everywhere, the press links no inverse program.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const fails = [], info = {}, noCheck = [];
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
+  || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+// (S2_MS: the switch to Inside's ready, the largest of 6 runs on llvmpipe, 980 ms, + 75, rounded down to 5; base reads
+// 2823-3063 ms. LINK_SLACK_MS: the REV link against the page's longest other link)
+const WAIT_MS = 120000, S2_MS = 1055, LINK_SLACK_MS = 10;
+const ns = `svgrs${Date.now()}`;
+const state = (scope) => ({ v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image',
+  srcView: { cx: -0.5, cy: 0, s: 90 }, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }],
+  steps: [{ type: 'gamma', params: {}, on: true }], sv: { at: 0, scope, surf: 'plane' } });
+const RAN_OUT = '__cmwSteps().invJobs.length === 0 && __cmwSteps().ready.ready && !__cmwSteps().moving';
+const READY0 = '__cmwSteps().ready.ready && !__cmwSteps().moving && Math.abs(__cmwSteps().x) < 1e-6';
+const IS_REV = '((p) => p.inv && String(p.key).includes(\'"REV"\'))';
+// a press of z -> plane 1 and its frames: their gaps, the frames whose pane frame was a stand-in, and the inverse links
+// from the press to its end
+const PRESS = `(() => { const P = window.__pg = { on: true, n0: GLR.profile().length, t0: performance.now(), gaps: [],
+    last: null, pending: 0, moved: false };
+  const tick = (now) => { const s = __cmwSteps(), stt = __cmwPaneStatus('L') || {};
+    if (s.anim) {
+      if (P.last != null) P.gaps.push(now - P.last);
+      P.last = now; P.moved = true; if (stt.pending) P.pending++;
+    }
+    else if (P.moved) { P.end = performance.now(); P.on = false; return; }
+    if (performance.now() - P.t0 > 60000) { P.on = false; return; }
+    requestAnimationFrame(tick); };
+  __cmwSteps({ go: 1 }); requestAnimationFrame(tick); return 1; })()`;
+const PRESSED = '({ frames: __pg.gaps.length + (__pg.moved ? 1 : 0), maxGap: Math.round(Math.max(0, ...__pg.gaps)), '
+  + 'pending: __pg.pending, links: GLR.profile().slice(__pg.n0).filter((p) => p.inv && p.t0 >= __pg.t0 '
+  + '&& p.t0 <= __pg.end).length })';
+async function open(tag, scope) {
+  const n = `${ns}${tag}`;
+  await go(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${n}', ${JSON.stringify(JSON.stringify(state(scope)))}); 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${n}&view=steps&glprof`);
+  await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && typeof __cmwGlideRev === "function" '
+    + '&& !!window.GLR && typeof GLR.profile === "function"' });
+}
+async function pressOnce() {
+  await ev(PRESS);
+  await settled({ max: WAIT_MS, panes: false, until: '!window.__pg.on' });
+  return ev(PRESSED);
+}
+
+await view(1200, 800, false, false);
+// Everywhere shown, a first visit: when ready, the table's ask and the REV link come; a press as the REV job comes next
+await open('a', 'all');
+const pc = await ev('(() => { const g = document.createElement("canvas").getContext("webgl2"); '
+  + 'return !!(g && g.getExtension("KHR_parallel_shader_compile")); })()');
+await ev(`(() => { window.__keys = []; window.__fr = [];
+  window.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') __keys.push(e.timeStamp); }, true);
+  const f = (t) => { if (__cmwSteps().anim) __fr.push(t); requestAnimationFrame(f); }; requestAnimationFrame(f);
+  const W = window.__fv = { on: true, ready: null, busy: null };
+  const tick = () => { if (W.ready == null && __cmwSteps().ready.ready) W.ready = performance.now();
+    if (W.busy == null && (__cmwGlideRev().busy || __cmwGlideRev().lands.length)) W.busy = performance.now();
+    if (W.ready != null && W.busy != null) { W.on = false; return; } setTimeout(tick, 0); };
+  tick(); return 1; })()`);
+// (the Inside REV job next and not started, the table landed, nothing moving)
+const NEXT = `(() => { const s = __cmwSteps(), j = s.invJobs[0];
+  return __cmwGlideRev().lands.length > 0 && !!j && s.planes.indexOf(j.b) === 1 && j.u != null && j.scope === 'in'
+    && !j.asked && !s.moving; })()`;
+// a press by the key, its glide to plane 1: the key's time, the first frame's, the frames, the inverse links under it
+async function keyPress() {
+  const k0 = await ev('__keys.length'), f0 = await ev('__fr.length'), n0 = await ev('GLR.profile().length');
+  await ev('document.activeElement && document.activeElement.blur && document.activeElement.blur(), 1');
+  await key('ArrowRight');
+  await settled({ max: WAIT_MS, until: '!__cmwSteps().moving && Math.abs(__cmwSteps().x - 1) < 1e-6' });
+  return ev(`(() => { const k = __keys[${k0}], fr = __fr.slice(${f0}), end = fr.length ? fr[fr.length - 1] : k;
+    return { key: k, latency: k != null && fr.length ? Math.round(fr[0] - k) : null, frames: fr.length,
+      links: GLR.profile().slice(${n0}).filter((p) => p.inv && p.t0 >= k && p.t0 <= end).length }; })()`);
+}
+// (waited for in slices shorter than ev's own limit on a promise, the key sent as soon as one sees it)
+let sig = false;
+for (let i = 0; i < 6 && !sig; i++) {
+  sig = await ev(`new Promise((res) => { const t0 = performance.now();
+    const tick = () => { if (${NEXT}) { res(true); return; } if (performance.now() - t0 > 15000) { res(false); return; }
+      setTimeout(tick, 0); };
+    tick(); })`) === true;
+}
+const press = sig ? await keyPress() : null;
+await settled({ max: WAIT_MS, until: `${RAN_OUT} && (${!sig} || GLR.profile().some(${IS_REV}))` });
+const fv = info.firstVisit = await ev(`(() => { const r = GLR.profile().find(${IS_REV}) || {};
+  const other = Math.max(0, ...GLR.profile().filter((p) => !${IS_REV}(p) && p.ms != null).map((p) => p.ms));
+  return { ready: __fv.ready, busy: __fv.busy, link: r.t0, linkMs: r.ms, by: r.by, maxOther: other }; })()`);
+ok('S3: on a first visit with Everywhere shown, the page reads ready before the Inside jobs\' table is asked for and '
+  + 'before their REV program starts to link', fv.ready != null && fv.busy != null && fv.ready <= fv.busy
+  && fv.ready <= fv.link, fv);
+// the same press again, with nothing to link
+await ev('__cmwSteps({ go: 0, now: true }), 1');
+await settled({ max: WAIT_MS, until: `${RAN_OUT} && ${READY0}` });
+const ctl = await keyPress();
+const s4 = info.s4 = { sig, press, control: ctl, pc, linkMs: fv.linkMs, maxOther: fv.maxOther, by: fv.by,
+  overlap: !!press && press.key != null && press.key >= fv.link && press.key <= fv.link + fv.linkMs };
+ok(`S4': a press as the Inside REV job comes next links no inverse program under its glide; its input-to-first-frame `
+  + `time exceeds the same press's with nothing to link by at most the REV link's time; that link takes at most the `
+  + `page's longest other link + ${LINK_SLACK_MS} ms`, sig && !!press && press.frames > 0 && press.links === 0
+  && ctl.frames > 0 && press.latency - ctl.latency <= fv.linkMs && fv.linkMs <= fv.maxOther + LINK_SLACK_MS, s4);
+if (!s4.overlap) noCheck.push("S4': overlap: the key did not land inside the REV link's span in this run");
+if (pc) ok('S4: with parallel compile, the REV link ends in the background', fv.by === 'parallel', s4);
+else noCheck.push('S4: no KHR_parallel_shader_compile on this renderer: every link is a read that waits');
+// S2: back on plane z, the queue run out with Everywhere shown; switched to Inside regions
+{
+  await ev('__cmwSteps({ go: 0, now: true }), 1');
+  await settled({ max: WAIT_MS, until: `${RAN_OUT} && ${READY0} && !!__cmwGlideRev().cur` });
+  const before = await ev(`({ rev: GLR.profile().filter(${IS_REV}).length, cur: !!__cmwGlideRev().cur })`);
+  const t0 = await ev("window.__s0 = performance.now(); __cmwSteps({ scope: 'in' }); __s0");
+  await settled({ max: WAIT_MS, until: READY0 });
+  const readyMs = Math.round(await ev('performance.now()') - t0);
+  const p = await pressOnce();
+  const r = info.s2 = { before, readyMs, press: p };
+  ok(`S2: with Everywhere shown, the Inside jobs' table landed and their REV program linked; switched to Inside `
+    + `regions, ready within ${S2_MS} ms and the press links no inverse program`, before.cur && before.rev >= 1
+    && readyMs <= S2_MS && p.frames > 0 && p.links === 0 && !p.pending, r);
+}
+// S1: Inside regions shown; the queue run out, then switched to Everywhere
+{
+  await open('b', 'in');
+  await settled({ max: WAIT_MS, until: `${RAN_OUT} && __cmwGlideRev().takes.length > 0` });
+  const rev = await ev(`GLR.profile().filter(${IS_REV}).length`);
+  await ev("__cmwSteps({ scope: 'all' }), 1");
+  await settled({ max: WAIT_MS, until: READY0 });
+  const p = await pressOnce();
+  const r = info.s1 = { rev, press: p };
+  ok('S1: with Inside regions shown, the jobs link one REV program (Inside\'s glide\'s, none for Everywhere\'s jobs); '
+    + 'switched to Everywhere, the press links no inverse program', rev === 1 && p.frames > 0 && p.links === 0, r);
+}
+return { pass: fails.length === 0, fails, info, noCheck };
