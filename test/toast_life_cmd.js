@@ -6,7 +6,7 @@
 //       (read from src/app/15-examples-guide.js, as phone_toast_chain does); messages the caller gave a time (o.ms) are left out;
 //   (b) the time stops while a pointer is over it or the focus is in it, and goes on at release with what was left, 800 ms at least;
 //   (c) at most that time, the exit's 150 ms and an allowance, but only on a quiet machine: a probe of 40 timers of 50 ms
-//       measures the worst lateness L first, and the row is gated when L <= 40 ms (the allowance is max(300, 5 L) ms); on a busy
+//       measures the worst lateness L first, and the row is gated when L <= 40 ms (the allowance is 300 ms); on a busy
 //       machine the numbers are printed as a timing, not gated.
 // Two controls go through the app's own path (the message's o.ms): a message of 2.5 s must fail (a), and, on a quiet machine, one of
 // 16 s must fail (c): a row that cannot fail checks nothing. The suite fails if a control comes out green.
@@ -18,7 +18,7 @@ const toastSrc = fs.readFileSync(DIR + '/../../src/app/15-examples-guide.js', 'u
 const [, ACT_MS, PLAIN_MS] = /\(o && o\.ms\) \|\| \(actionLabel \? (\d+) : (\d+)\)/.exec(toastSrc).map(Number);
 const OUT_MS = +/TOAST_OUT_MS = (\d+);/.exec(toastSrc)[1];
 const EARLY_MS = 20;   // (a timer's granularity: a stamp may read this much short of what the page asked)
-const QUIET_L_MS = 40, N = 3;
+const QUIET_L_MS = 40, ALLOW_MS = 300, N = 3;
 ok('the page\'s times are read from its source', ACT_MS > PLAIN_MS && PLAIN_MS >= 3000 && OUT_MS > 0, { ACT_MS, PLAIN_MS, OUT_MS });
 
 const STAMPS = `(() => {
@@ -39,7 +39,7 @@ const STAMPS = `(() => {
 const settle = async (t) => { await sleep(t); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 const quiet = async () => {
   const L = await ev(`new Promise((res) => { let worst = 0, i = 0, t0 = performance.now(); const tick = () => { const now = performance.now(); worst = Math.max(worst, now - t0 - 50); t0 = now; if (++i < 40) setTimeout(tick, 50); else res(worst); }; setTimeout(tick, 50); })`);
-  return { L: Math.round(L * 10) / 10, quiet: L <= QUIET_L_MS, allow: Math.max(300, Math.round(5 * L)) };
+  return { L: Math.round(L * 10) / 10, quiet: L <= QUIET_L_MS, allow: ALLOW_MS };
 };
 const show = (label, o) => ev(`(window.__tl.length = 0, __cmwToast('Message', ${label ? JSON.stringify(label) : 'null'}, ${JSON.stringify(o || {})}), 1)`);
 const rec = async (max) => {   // (the stamps of the message just shown, or null when it is still up after max ms)
