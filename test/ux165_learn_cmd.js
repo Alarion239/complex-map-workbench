@@ -40,11 +40,24 @@ grab();
 // and the next step have a finite view (it went NaN / div)
 await laptop(1440, 900);
 await fresh('ux165t'); await settle(1500);
-await ev(`Tour.auto(true); Tour.start({ chapter: 'sound', step: 0 })`); await settle(2500);
-const ro0 = await ev(`__qa.txt('#leftReadout')`);
-await ev('Tour.next()'); await settle(2500);
-const ro1 = await ev(`__qa.txt('#leftReadout')`);
-check('UX20: with X\'s options in the head, an example\'s fit stays finite (the Sound chapter: "1 / div", not "NaN / div")', /^\d/.test(ro0) && /^\d/.test(ro1) && !/NaN/.test(ro0 + ro1), [ro0, ro1]);
+// (a tour call started and not awaited: Tour.start and Tour.next return the promise of the step's showing, whose every wait is a frame or the example's
+// load and fit, which a loaded page takes as long as it takes: the kit's 20 s watch on a promise is not what the row is about. The step is shown when the
+// tour is on it and its strip is no longer busy, which is what the wait is for, up to SHOWN_MS, and a step that did not get there is named by the page's state)
+const SHOWN_MS = 120000;
+const tourState = `(() => { const t = window.Tour, strip = document.querySelector('.tour-strip'), s = typeof __cmwSteps === 'function' ? __cmwSteps() : null; return { active: !!t && t.isActive(), current: t && t.current(), busy: strip ? strip.getAttribute('aria-busy') : 'no strip', scene: t && t.lit() ? t.lit().scene : null, visible: document.visibilityState, hidden: document.hidden, links: window.GLR ? GLR.pendingLinks : null, ready: s && s.ready ? s.ready.ready : null }; })()`;
+const shown = async (call, what, was = null) => {
+  await ev(`${call}, 1`);
+  const w = await settled({ only: true, max: SHOWN_MS, until: `Tour.isActive() && !!Tour.current() && ${JSON.stringify(was)} !== Tour.current().id && !document.querySelector('.tour-strip[aria-busy="true"]')` });
+  const state = w.ok ? null : await ev(tourState);
+  check(`UX20: ${what} was shown`, w.ok, { ms: w.ms, state });
+  return w.ok;
+};
+const first = await shown(`Tour.auto(true); Tour.start({ chapter: 'sound', step: 0 })`, 'the Sound chapter\'s first step');
+const ro0 = first ? await ev(`__qa.txt('#leftReadout')`) : null;
+const was = first ? await ev('Tour.current().id') : null;
+const next = first && await shown('Tour.next()', 'the next step', was);
+const ro1 = next ? await ev(`__qa.txt('#leftReadout')`) : null;
+if (next) check('UX20: with X\'s options in the head, an example\'s fit stays finite (the Sound chapter: "1 / div", not "NaN / div")', /^\d/.test(ro0) && /^\d/.test(ro1) && !/NaN/.test(ro0 + ro1), [ro0, ro1]);
 await ev('Tour.stop()'); await settle(400);
 // ---------------------------------------------------------------- UX89: a tap that closes a layer does nothing else
 await phone(412, 860);
