@@ -204,6 +204,23 @@
   // svFitHead on the next frame, once however often it is asked for before then
   let svFitRaf = 0;
   const svFitSoon = () => { if (!svFitRaf) svFitRaf = requestAnimationFrame(() => { svFitRaf = 0; svFitHead(); }); };
+  // The strip's width as its ResizeObserver reports it (SV.els.footW, a change of a pixel or more): part of the head fit's key, so
+  // a strip whose controls change width after a fit (laid out again, a face loaded late) fits the head again, as the head's own
+  // width does (E.headW)
+  let svFootRO = null;
+  function svFootWatch() {
+    const f = $('leftFoot');
+    if (!f || typeof ResizeObserver !== 'function' || (svFootRO && svFootRO.el === f)) return;
+    if (svFootRO) svFootRO.ro.disconnect();
+    const ro = new ResizeObserver((es) => {
+      const E = SV.els, w = es[es.length - 1].contentRect.width;
+      if (!E || Math.abs(w - (E.footW || 0)) < 1) return;
+      E.footW = Math.round(w);
+      svFitSoon();
+    });
+    ro.observe(f);
+    svFootRO = { el: f, ro };
+  }
   function svFitHead() {
     const E = SV.els;
     if (!E || !E.head) return;
@@ -211,8 +228,9 @@
     // next plane: a fit is a forced layout, so not every frame; a view parked between two planes is at rest and is fitted)
     const ph = document.documentElement.classList.contains('ph');
     const mc = $('modeChips'), lg = $('leftLegend'), lgSum = lg && lg.querySelector('.lg-sum');
+    svFootWatch();
     const key = [
-      ph ? 1 : 0, ph ? E.barW || 0 : E.headW || 0, document.fonts ? document.fonts.status : '', faceGen, E.title.innerHTML,
+      ph ? 1 : 0, ph ? E.barW || 0 : E.headW || 0, E.footW || 0, document.fonts ? document.fonts.status : '', faceGen, E.title.innerHTML,
       E.cp.textContent, E.surf1.textContent, E.scopeBtn.textContent, I18N.lang, mc && !mc.hidden ? mc.dataset.sig : '', E.tnote.hidden ? '' : E.tnote.dataset.sig,
       // (the Height key's chip: where it is, whether it shows, and its words)
       lg ? `${lg.parentNode === E.head ? 1 : 0}${lg.hidden ? 0 : 1}${lgSum ? lgSum.textContent : ''}` : '',
