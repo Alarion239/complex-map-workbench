@@ -76,52 +76,70 @@ if (hasOffer) {
 
 // ---- a glide in flight: the Split remaps it (the same picture, the same destination, no stop)
 // (SV.clock freezes the glide's time between the two pictures: it advances a thousandth of a millisecond a frame)
-const freezeAt = (x0) => ev(`new Promise((r) => { const f = () => { const x = __cmwSteps().x; if (x > ${x0}) { __cmwSteps({ clock: 0.0001 }); r(x); } else requestAnimationFrame(f); }; f(); })`);
+// (the glide waits behind the Play gate until the chain's programs are ready, as long as that takes: the wait is for the gate's own end, then the
+// loop's, which has a limit of its own and answers what the page reads at it, so a glide that did not get there is named by its state: x, stage,
+// the gate, play, the programs linking, and whether frames come at all. null when it did not; its row names the state, and the rows that read the
+// frozen glide are not run for it)
+const GLIDE_MAX = 120000;
+const freezeAt = async (x0, what) => {
+  const gate = await until('!__cmwSteps().gating', GLIDE_MAX);
+  const state = `(() => { const q = __cmwSteps(); return { x: q.x, stage: q.stage, moving: q.moving, gating: q.gating, play: q.play, links: GLR.pendingLinks, visible: document.visibilityState, hidden: document.hidden }; })()`;
+  const r = await ev(`new Promise((res) => { const timer = setTimeout(() => res({ late: ${state} }), ${GLIDE_MAX}); const f = () => { const x = __cmwSteps().x; if (x > ${x0}) { clearTimeout(timer); __cmwSteps({ clock: 0.0001 }); res({ x }); } else requestAnimationFrame(f); }; f(); })`, GLIDE_MAX + 20000);
+  const got = r && typeof r.x === 'number';
+  info[`freeze ${what}`] = { gateOk: gate.ok, ms: gate.ms, got: r };
+  ok(`${what}: the glide passed x ${x0}`, got, { r, gate });
+  return got ? r.x : null;
+};
 const splitNow = async () => { await clickSel('#svStrip .sv-step[data-k="2"] .sv-fchip'); await until("!!document.querySelector('#propsPanel .split-offer .so-btn')"); await clickSel('#propsPanel .split-offer .so-btn'); await until('__cmwSteps().planes.length === 6'); };
 {
   await open();
   await ev('__cmwSteps({ clock: 40 })'); await ev('__cmwSteps({ go: 3 })');
-  const x0 = await freezeAt(1.2);
-  const g0 = await pane(), p0 = await sv();
-  await splitNow();
-  const g1 = await pane(), p1 = await sv();
-  const want = (x0 < 1 ? x0 : x0 < 2 ? 1 + (x0 - 1) * 3 : x0 + 2);
-  info.glideX = [x0, p0.x, p1.x, want];
-  ok('glide in flight: the place is remapped (x 1.2+ → splitMorphT)', Math.abs(p1.x - want) < 0.02, info.glideX);
-  info.glidePx = diff(g0, g1);
-  ok('glide in flight: the frame after the Split equals the frame before (within the glide tolerance)', info.glidePx >= 0 && info.glidePx < 0.005 * g0.w * g0.h, [info.glidePx, where(g0, g1)]);
-  // the glide goes on and parks on the plane it was heading for: f3's plane, which is index 5 after the Split
-  await ev('__cmwSteps({ clock: 40 })');
-  await until('Math.abs(__cmwSteps().x - 5) < 1e-6', 60000); await quiet();
-  const p2 = await sv();
-  ok('glide in flight: it ends on the plane it was heading for (3 → 5)', Math.abs(p2.x - 5) < 1e-9, p2);
+  const x0 = await freezeAt(1.2, 'glide in flight');
+  if (x0 != null) {
+    const g0 = await pane(), p0 = await sv();
+    await splitNow();
+    const g1 = await pane(), p1 = await sv();
+    const want = (x0 < 1 ? x0 : x0 < 2 ? 1 + (x0 - 1) * 3 : x0 + 2);
+    info.glideX = [x0, p0.x, p1.x, want];
+    ok('glide in flight: the place is remapped (x 1.2+ → splitMorphT)', Math.abs(p1.x - want) < 0.02, info.glideX);
+    info.glidePx = diff(g0, g1);
+    ok('glide in flight: the frame after the Split equals the frame before (within the glide tolerance)', info.glidePx >= 0 && info.glidePx < 0.005 * g0.w * g0.h, [info.glidePx, where(g0, g1)]);
+    // the glide goes on and parks on the plane it was heading for: f3's plane, which is index 5 after the Split
+    await ev('__cmwSteps({ clock: 40 })');
+    await until('Math.abs(__cmwSteps().x - 5) < 1e-6', 60000); await quiet();
+    const p2 = await sv();
+    ok('glide in flight: it ends on the plane it was heading for (3 → 5)', Math.abs(p2.x - 5) < 1e-9, p2);
+  }
 }
 // ---- the same, with Play (its range kept, the loop kept) and Undo of the Split in flight
 {
   await open();
   await ev('__cmwSteps({ clock: 40 })'); await ev('__cmwSteps({ play: true })');
-  const x0 = await freezeAt(1.2);
-  await splitNow();
-  const p1 = await sv();
-  ok('play in flight: the place is remapped', Math.abs(p1.x - (x0 < 1 ? x0 : x0 < 2 ? 1 + (x0 - 1) * 3 : x0 + 2)) < 0.02, [x0, p1.x]);
-  ok('play in flight: it still plays', (await ev('__cmwSteps().play')) === 'glide', await ev('__cmwSteps().play'));
-  await ev('__cmwSteps({ clock: 40 })');
-  await until('Math.abs(__cmwSteps().x - 5) < 1e-6 && __cmwSteps().play === null', 60000); await quiet();
-  ok('play in flight: it stops at the last plane (5)', Math.abs((await sv()).x - 5) < 1e-9, await sv());
+  const x0 = await freezeAt(1.2, 'play in flight');
+  if (x0 != null) {
+    await splitNow();
+    const p1 = await sv();
+    ok('play in flight: the place is remapped', Math.abs(p1.x - (x0 < 1 ? x0 : x0 < 2 ? 1 + (x0 - 1) * 3 : x0 + 2)) < 0.02, [x0, p1.x]);
+    ok('play in flight: it still plays', (await ev('__cmwSteps().play')) === 'glide', await ev('__cmwSteps().play'));
+    await ev('__cmwSteps({ clock: 40 })');
+    await until('Math.abs(__cmwSteps().x - 5) < 1e-6 && __cmwSteps().play === null', 60000); await quiet();
+    ok('play in flight: it stops at the last plane (5)', Math.abs((await sv()).x - 5) < 1e-9, await sv());
+  }
 }
 {
   await open();
   await ev('__cmwSteps({ clock: 40 })'); await ev('__cmwSteps({ go: 3 })');
-  await freezeAt(1.2);
-  await splitNow();
-  await ev('__cmwSteps({ clock: 0.0001 })');
-  const xa = (await sv()).x, ga = await pane();
-  await ev("document.getElementById('undoBtn').click()"); await until('__cmwSteps().planes.length === 4');
-  const xb = (await sv()).x; info.undoX = [xa, xb, await sv()];
-  ok('Undo in flight: the place goes back (x remapped by the inverse)', Math.abs(xb - (1 + (xa - 1) / 3)) < 0.05, [xa, xb]);
-  await ev('__cmwSteps({ clock: 40 })');
-  await until('Math.abs(__cmwSteps().x - 3) < 1e-6', 60000);
-  ok('Undo in flight: the glide ends on its plane (3)', Math.abs((await sv()).x - 3) < 1e-9, [await sv(), info.undoX]);
+  if (await freezeAt(1.2, 'Undo in flight') != null) {
+    await splitNow();
+    await ev('__cmwSteps({ clock: 0.0001 })');
+    const xa = (await sv()).x, ga = await pane();
+    await ev("document.getElementById('undoBtn').click()"); await until('__cmwSteps().planes.length === 4');
+    const xb = (await sv()).x; info.undoX = [xa, xb, await sv()];
+    ok('Undo in flight: the place goes back (x remapped by the inverse)', Math.abs(xb - (1 + (xa - 1) / 3)) < 0.05, [xa, xb]);
+    await ev('__cmwSteps({ clock: 40 })');
+    await until('Math.abs(__cmwSteps().x - 3) < 1e-6', 60000);
+    ok('Undo in flight: the glide ends on its plane (3)', Math.abs((await sv()).x - 3) < 1e-9, [await sv(), info.undoX]);
+  }
 }
 {
   // reduced motion: a Play ticks a plane at a time; the Split during it remaps its end
