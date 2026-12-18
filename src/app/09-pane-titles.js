@@ -485,7 +485,7 @@
       if (!b || phone) {
         const had = ft.pop.contains(document.activeElement);
         closePalette();
-        if (had) requestAnimationFrame(() => { const d = document.querySelector('.ph-dsp'); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
+        if (had) requestAnimationFrame(() => { const d = /** @type {HTMLElement} */ (document.querySelector('.ph-dsp')); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
       }
       else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
       else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
