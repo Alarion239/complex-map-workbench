@@ -76,14 +76,15 @@ if (hasOffer) {
 
 // ---- a glide in flight: the Split remaps it (the same picture, the same destination, no stop)
 // (SV.clock freezes the glide's time between the two pictures: it advances a thousandth of a millisecond a frame)
-// (the glide waits behind the Play gate until the chain's programs are ready, as long as that takes: the wait is for the gate's own end, then the
+// (the glide waits behind the Play gate until the chain's programs are ready, as long as that takes: the wait is for the gate's own end alone (only: the
+// frames and panes settling are not asked, which could end the wait after x has passed the place), then the
 // loop's, which has a limit of its own (what is left of GLIDE_MAX, at least what a playing glide needs: it passes x 1.2 in a few frames) and answers
 // what the page reads at it, so a glide that did not get there is named by its state: x, stage,
 // the gate, play, the programs linking, and whether frames come at all. null when it did not; its row names the state, and the rows that read the
 // frozen glide are not run for it)
 const GLIDE_MAX = 120000, GLIDE_FRAMES = 20000;
 const freezeAt = async (x0, what) => {
-  const t0 = Date.now(), gate = await until('!__cmwSteps().gating', GLIDE_MAX), left = Math.max(GLIDE_FRAMES, GLIDE_MAX - (Date.now() - t0));
+  const t0 = Date.now(), gate = await settled({ only: true, max: GLIDE_MAX, until: '!__cmwSteps().gating' }), left = Math.max(GLIDE_FRAMES, GLIDE_MAX - (Date.now() - t0));
   const state = `(() => { const q = __cmwSteps(); return { x: q.x, stage: q.stage, moving: q.moving, gating: q.gating, play: q.play, links: GLR.pendingLinks, visible: document.visibilityState, hidden: document.hidden }; })()`;
   const r = await ev(`new Promise((res) => { const timer = setTimeout(() => res({ late: ${state} }), ${left}); const f = () => { const x = __cmwSteps().x; if (x > ${x0}) { clearTimeout(timer); __cmwSteps({ clock: 0.0001 }); res({ x }); } else requestAnimationFrame(f); }; f(); })`, left + 20000);
   const got = r && typeof r.x === 'number';
