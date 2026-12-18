@@ -1,13 +1,15 @@
 // Where links do not run in the background (no KHR_parallel_shader_compile), the steps view's prestart links its programs
-// one at a time behind link fences (#3753): prestartNames starts each as a warm ask (getProg's warm) in an idle slice once
-// no fence is pending, and its status is read once its fence has signalled (linkFence), so no read holds the main thread
-// for a link the GPU process is still running.
-// The Mountain King (example 15), on the plane, Inside regions and Everywhere, on a page of its own each, with its links
+// one at a time, and from the first input on behind link fences (#3753): prestartNames starts each as a warm ask (getProg's
+// warm) in an idle slice once no fence is pending, and its status is read once its fence has signalled (linkFence), so no
+// read holds the main thread for a link the GPU process is still running while the page answers an input; before any
+// input it reads each at once, which reaches ready sooner.
+// The Mountain King (example 15), on the plane, on a page of its own each: Inside regions and Everywhere with a pointer
+// moved over the page as the example loads (an input: GLR.prestartLatch), and Inside regions with no input; its links
 // recorded (?glprof: GLR.profile()); Play's glide to the last plane is started in the first animation frame that reads
 // ready and at rest (the press):
 // - control: links do not run in the background here (GLR.parallelCompile false); where they do, the rows are not judged;
-// - control: the prestart's links are fenced: a link fence (window.__cmwLinkFences) of a program the steps view's
-//   prestart names (PRESTART_NAMES) settles before ready;
+// - with the input, the prestart's links are fenced: a link fence (window.__cmwLinkFences) of a program the steps view's
+//   prestart names (PRESTART_NAMES) settles before ready; with none, no such fence is made before the press;
 // - in no animation frame from the example's load to the press does ready read true while a link fence is pending;
 // - by the press, GLR.progStatus() reads done: every program prestartNames was asked for has linked (or failed), none
 //   pending; and it still does REST_MS after the landing;
@@ -28,10 +30,13 @@ const PRESTART_NAMES = ['region0', 'regionC', 'regionP', 'line0', 'lineC', 'tfRe
 
 try {
   await view(1200, 800, false, false);
-  for (const mk of ['in', 'all']) {
+  for (const [mk, input] of [['in', true], ['all', true], ['in', false]]) {
+    const cs = mk + (input ? '' : ', no input');
     await go(`http://localhost:${PORT}/test.html?ns=svpf${mk}${Date.now()}&lang=en&view=steps&glprof`);
     const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && !!window.GLR' });
-    if (!up.ok) throw new Error(`${mk}: the page hooks are not up: ${JSON.stringify(up)}`);
+    if (!up.ok) throw new Error(`${cs}: the page hooks are not up: ${JSON.stringify(up)}`);
+    // (the input: a pointer moved over the page, as the example loads)
+    if (input) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 600, y: 400 });
     // (from the example's load, each animation frame: whether ready read true with a link fence pending; at the first that
     // reads ready and at rest, the press)
     await ev(`(() => { const P = window.__pf = { t0: performance.now(), frames: 0, both: [], at: null, status: null };
@@ -51,7 +56,7 @@ try {
     const landed = (await settled({ max: GLIDE_MS, panes: false, until: '!__cmwSteps().moving && __cmwSvX() === __cmwSteps().planes.length - 1' })).ok;
     await ev('window.__pfT = performance.now(), 1');
     await settled({ max: 20000, panes: false, until: `performance.now() - window.__pfT > ${REST_MS}` });
-    const r = info[mk] = await ev(`(() => { const P = window.__pf, t = P.at === null ? Infinity : P.at, names = ${JSON.stringify(PRESTART_NAMES)};
+    const r = info[cs] = await ev(`(() => { const P = window.__pf, t = P.at === null ? Infinity : P.at, names = ${JSON.stringify(PRESTART_NAMES)};
       const fences = (window.__cmwLinkFences || []).filter((f) => f[0] >= P.t0 && names.includes(String(f[2]).split('|')[0]));
       return { parallel: !!GLR.parallelCompile, pressed: P.at !== null, landed: ${landed}, readyAt: P.at === null ? null : Math.round(P.at - P.t0), frames: P.frames,
         both: P.both, status: P.status, statusAfter: GLR.progStatus(),
@@ -62,13 +67,15 @@ try {
       r.notJudged = 'links run in the background here (KHR_parallel_shader_compile): the prestart fences nothing';
       continue;
     }
-    ok(`${mk}: control: Play is pressed at ready and glides to the last plane`, r.pressed && r.landed, r);
-    ok(`${mk}: control: the prestart's links are fenced (a fence of a program it names settles before ready)`,
+    ok(`${cs}: control: Play is pressed at ready and glides to the last plane`, r.pressed && r.landed, r);
+    if (input) ok(`${cs}: the prestart's links are fenced (a fence of a program it names settles before ready)`,
       r.readyAt !== null && r.prestartFences.some(([, , s]) => s !== null && s <= r.readyAt), r.prestartFences);
-    ok(`${mk}: in no frame from the example's load to the press does ready read true while a link fence is pending`, r.both.length === 0, r.both);
-    ok(`${mk}: by the press, every program prestartNames was asked for has linked (GLR.progStatus() done, none pending), and still has ${REST_MS} ms after the landing`,
+    else ok(`${cs}: the prestart reads its links at once (no fence of a program it names before the press)`,
+      r.readyAt !== null && !r.prestartFences.some(([, s0]) => s0 <= r.readyAt), r.prestartFences);
+    ok(`${cs}: in no frame from the example's load to the press does ready read true while a link fence is pending`, r.both.length === 0, r.both);
+    ok(`${cs}: by the press, every program prestartNames was asked for has linked (GLR.progStatus() done, none pending), and still has ${REST_MS} ms after the landing`,
       !!r.status && r.status.done === r.status.total && r.status.pending === 0 && r.statusAfter.done === r.statusAfter.total && r.statusAfter.pending === 0, [r.status, r.statusAfter]);
-    ok(`${mk}: no link read from the press to ${REST_MS} ms after the landing waits ${SYNC_MS} ms or more for its link`,
+    ok(`${cs}: no link read from the press to ${REST_MS} ms after the landing waits ${SYNC_MS} ms or more for its link`,
       r.glideWaits.every((w) => w[3] < SYNC_MS), r.glideWaits);
   }
 } catch (e) {

@@ -588,6 +588,7 @@ const VIEWS = {
   'constr_cmd.js': steps({ pin: true }),
   'curves_cmd.js': steps({ pin: true }),
   'curves_target_cmd.js': steps({ pin: true }),
+  'warm_defer_click_cmd.js': steps({ pin: true }),
   'curves_outline_off_cmd.js': steps({ pin: true }),
   'curves_target_legend_cmd.js': steps({ pin: true }),
   'curves_target_areas_cmd.js': steps({ pin: true }),

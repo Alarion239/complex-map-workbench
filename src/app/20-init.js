@@ -189,6 +189,9 @@
     // (the bar reads which group the driver is in: 'modes', 'globe', 'land', then 'done')
     warmDriver = { finished: () => warmI >= WARM.length, phase: () => (warmI >= WARM.length ? (GLR.compiling ? 'land' : 'done') : ['modes', 'globe', 'land'][Math.max(0, warmI - 1)]) };
     const prestartModesIdle = () => { clearTimeout(modesT); warmI = 0; modesT = setTimeout(warmNext, 400); };
+    // (the steps view's prestart fences its links (GLR.prestartNames, where links do not run in the background) from the
+    // first input, or a press waiting at the Play gate, on: before either, no frame waits for its reads)
+    GLR.prestartLatch = () => lastInputT > 0 || svGateWaiting();
     GLR.onReady = (w) => {
       // an inverse program that landed is warmed first, at once unless something moves (scheduleWarm)
       if (GLR.inverseColdWaiting) scheduleWarm(0);
