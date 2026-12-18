@@ -132,17 +132,21 @@
       if (SV.anim && !SV.play && Math.abs(SV.anim.to - SV.g.x) < SV_REST_U) { SV.anim = null; svArrive(); }
       return;
     }
-    const st = m(sh.st), P = svPlanes();
+    const i = svPlaneAt(svPlanes(), m(sh.st));
+    SV.i = i; SV.g.set(i);
+  }
+  // a stage -> its plane in the planes P (a stage with no plane: the last plane at or before it, else plane 0)
+  function svPlaneAt(P, st) {
     let i = P.indexOf(st);
     if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }
-    SV.i = i; SV.g.set(i);
+    return i;
   }
   // a place x on the thread before the shift sh (m: its map of stages) -> the place after it: a plane, its stage's plane
   // (a plane that is gone, the plane before it); a place in a step's glide, the same progress in that step's glide (the
   // step now at its new place); a place in the glide of a step that is gone (removed, or bypassed), the plane before it
   function svShiftPlace(sh, m, x) {
     const P = svPlanes(), O = sh.P, i = Math.max(0, Math.min(O.length - 1, Math.floor(x))), u = x - i;
-    const at = (st) => { let j = P.indexOf(st); if (j < 0) { j = 0; P.forEach((y, k) => { if (y <= st) j = k; }); } return j; };
+    const at = (st) => svPlaneAt(P, st);
     if (!(u > 0) || i + 1 >= O.length) return at(m(O[i]));
     const b = O[i + 1], gone = sh.d <= 0 && b === sh.from;
     return gone ? at(m(O[i])) : at(m(b)) - 1 + u;

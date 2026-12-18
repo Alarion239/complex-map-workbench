@@ -58,6 +58,8 @@ const waitState = () => ev(`(() => { const q = __cmwSteps(), p = __cmwPaneStatus
   return { planes: q.planes.length, x: q.x, anim: q.anim && { from: q.anim.from, to: q.anim.to },
     pane: p && { pending: p.pending, compiling: p.compiling, note: p.note }, cold: GLR.inverseColdState ? GLR.inverseColdState() : null,
     links: GLR.pendingLinks }; })()`);
+// the left pane drawn: no draw pending, no program compiling
+const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const removeStep = async (k, planes) => {
   await ev(`document.querySelector('#svStrip .sv-step[data-k="${k}"] .sv-more').click()`);
   await until("!!document.querySelector('#popHost .mi')");
@@ -197,10 +199,11 @@ const frozenIn = async (inStep) => {
   // (a) the step the glide is in removed, its plane the glide's destination: the glide arrives on the plane before it
   const a0 = await frozenIn(4);
   await removeStep(4, 4);
+  const aw = await until(DRAWN);
   const a1 = await waitState();
   info.editGlide = { a: [a0, a1] };
   ok('a Remove of the step a glide is in, to the last plane: the glide arrived on the plane before it, the pane drawn',
-    Math.abs(a1.x - 3) < PLANE_EPS && !a1.anim && !a1.pane.pending, info.editGlide.a);
+    !!aw && aw.ok !== false && Math.abs(a1.x - 3) < PLANE_EPS && !a1.anim && !a1.pane.pending, info.editGlide.a);
   // (b) a step before it removed: the same progress, one step down
   const b0 = await frozenIn(4);
   await removeStep(2, 4);
@@ -220,11 +223,11 @@ const frozenIn = async (inStep) => {
   await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-more').click()`);
   await until("!!document.querySelector('#popHost .mi')");
   const dc = await clickMenu('Duplicate');
-  await until('__cmwSteps().planes.length === 6');
+  const dw = await until('__cmwSteps().planes.length === 6');
   const d1 = await waitState();
   info.editGlide.d = [d0, d1, dc];
   ok('a Duplicate of a step before the glide\'s: the same progress one step up, to the same stage',
-    dc && Math.abs(d1.x - (d0.x + 1)) < U_EPS && !!d1.anim && d1.anim.to === 5, info.editGlide.d);
+    dc && !!dw && dw.ok !== false && Math.abs(d1.x - (d0.x + 1)) < U_EPS && !!d1.anim && d1.anim.to === 5, info.editGlide.d);
 }
 // negative control: the same Split with the step times dropped from the span (the sub-steps' own homotopies at one u) is not the
 // formula's picture, so the frame check above can fail
