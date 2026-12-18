@@ -904,6 +904,50 @@
     toastSaid.set(t, words);
     svSay(words);
   }
+  // The layer a message can lie over: a dialog, or the portrait More sheet (the Menu). While a message is up the layer's bottom edge is
+  // raised above it (--layer-b: the distance from the foot of the screen to the message's top less 8 px, in a stylesheet of its own so that
+  // the root never carries a style attribute): the message covers no control of the layer, wherever it stands (the foot on a phone, the plot's
+  // foot on a desktop). It is set when a message comes (or a taller one replaces the one up) and unset when it goes, not on every placement
+  const layerOpen = () => !!(document.querySelector('.modal-bg') || (document.documentElement.classList.contains('ph') && !document.documentElement.classList.contains('ph-land') && document.querySelector('.ph-sheet[data-k="more"].open')));
+  const YIELD_EASE_MS = 170;   // (the layer's 150 ms edge ease, and 20 ms over: after it the message's liveness is judged and a hidden focus scrolled into view)
+  let yieldSheet = null, yieldPx = 0, yieldTop = null, yieldFree = 0;
+  function toastYield() {
+    const host = $('toastHost'), t = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
+    let px = 0;
+    if (t && !t.classList.contains('toast-out') && layerOpen() && !host.hasAttribute('data-no-room')) {
+      const r = host.getBoundingClientRect();
+      if (r.height > 0) {
+        const need = Math.max(0, Math.ceil(window.innerHeight - r.top + 8));
+        // (a layer already yielding follows the message; on a desktop one that is not yields only when the message would lie over it)
+        if (yieldPx > 0 || document.documentElement.classList.contains('ph')) px = need;   // (a phone's message is at the foot, over the layer's own)
+        else {
+          const l = document.querySelector('.modal-bg .modal, .ph-sheet[data-k="more"].open'), b = l && l.getBoundingClientRect();
+          if (b && r.bottom > b.top && r.top < b.bottom + 8 && r.right > b.left && r.left < b.right) px = need;
+        }
+      }
+    }
+    if (px === yieldPx) return;
+    const was = yieldPx;
+    yieldPx = px;
+    clearTimeout(yieldFree);
+    // (a dialog that sits in the middle keeps its top where it is: only its foot gives way, so its title, × and preview stay put;
+    // it is let go once the edge has eased back, or it would centre again while it is still short)
+    if (px && !was) {
+      const bg = document.querySelector('.modal-bg'), m = bg && bg.querySelector('.modal');
+      yieldTop = m && getComputedStyle(bg).alignItems === 'center' ? Math.round(m.getBoundingClientRect().top) : null;
+    }
+    if (!yieldSheet) { if (!px) return; yieldSheet = new CSSStyleSheet(); document.adoptedStyleSheets = [...document.adoptedStyleSheets, yieldSheet]; }
+    const top = yieldTop === null ? '' : ':root .modal-bg { align-items: start; padding-top: ' + yieldTop + 'px; } :root .modal, :root .modal.xf { max-height: calc(100svh - ' + yieldTop + 'px - max(var(--mbg-b, 12px), var(--layer-b, 0px))); }';
+    yieldSheet.replaceSync((px ? ':root { --layer-b: ' + px + 'px; }' : '') + top);
+    if (!px && yieldTop !== null) yieldFree = setTimeout(() => { if (!yieldPx) { yieldTop = null; yieldSheet.replaceSync(''); } }, YIELD_EASE_MS);
+    // (once the edge has eased: the message's liveness is judged against the layer's new place; the layer's body keeps its scroll, and a
+    // focused control that the new edge hides is scrolled into view, the focus staying where it is)
+    setTimeout(() => {
+      syncToastLive();
+      const a = /** @type {HTMLElement | null} */ (document.activeElement), layer = document.querySelector('.modal-bg .modal, .ph-sheet[data-k="more"].open');
+      if (yieldPx && a && layer && layer.contains(a) && a.getBoundingClientRect().bottom > window.innerHeight - yieldPx) a.scrollIntoView({ block: 'nearest' });
+    }, YIELD_EASE_MS);
+  }
   function placeToasts() {
     placeToastsNow();
     const host = $('toastHost'), mt = host && /** @type {HTMLElement | null} */ (host.firstElementChild);
@@ -925,6 +969,14 @@
     // less 16 px a side (CSS), so the strip and the tool row stay in view; with a sheet open it takes its own row over
     // the tool row, which the planes and the sheet give up; in landscape, with a sheet open that splits the layout, that row is the foot of the sheet's
     // column (CSS), so the planes, the thread's strip and the plane's keys stay in view)
+    if (phone && layerOpen()) {
+      // (over a dialog or the Menu: at the screen's foot, 12 px above it; the layer ends above it, toastYield)
+      // (its place is a stylesheet's, page.html: it is the layer's own, so the message is off it in the frame the layer closes in)
+      host.setAttribute('data-placed', 'phone-layer');
+      toastLift(null);
+      st.removeProperty('left'); st.removeProperty('right'); st.removeProperty('bottom');
+      return;
+    }
     if (phone) {
       // (the message picks its rows at the width it has when it is made; where its place gave it another width, it picks them again)
       const mt = /** @type {HTMLElement} */ (host.firstElementChild);
@@ -1004,9 +1056,10 @@
     if (!host) return;
     const t = host.firstElementChild, modal = document.querySelector('.modal-bg');
     let live = false;
+    // (a control the dialog's edge has scrolled out of sight is none the message lies over; a dialog that yields ends above the message)
     if (t && modal) {
-      const r = t.getBoundingClientRect();
-      live = ![...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; });
+      const r = t.getBoundingClientRect(), mb = modal.querySelector('.modal'), edge = mb ? mb.getBoundingClientRect().bottom : Infinity;
+      live = ![...modal.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].some((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; });
     }
     host.toggleAttribute('data-clear-of-dialog', live);
   }
@@ -1021,12 +1074,16 @@
     for (const t of host.children) t.setAttribute('data-dropped', '');
     host.replaceChildren();
   }
-  function refreshToasts() { placeToasts(); syncToastLive(); }
+  function refreshToasts() { placeToasts(); syncToastLive(); toastYield(); }
+  // (a layer's edge easing to or from a message: the message's liveness is judged again where the edge comes to rest)
+  document.addEventListener('transitionend', (e) => { if (/^(padding-bottom|max-height|bottom)$/.test(e.propertyName) && (e.target instanceof Element) && e.target.matches('.modal-bg, .modal, .ph-sheet')) syncToastLive(); });
   // A message leaves with a 150 ms slide and fade (toast-out); Esc closes it unless a dialog, menu or another handler has taken the key.
   const TOAST_OUT_MS = 150;
+  const TOAST_FRESH_MS = 300;
   function closeToast(t) {
     if (!t.isConnected || t.classList.contains('toast-out')) return;
     t.classList.add('toast-out');
+    toastYield();
     setTimeout(() => t.remove(), TOAST_OUT_MS);
   }
   document.addEventListener('keydown', (e) => {
@@ -1097,6 +1154,13 @@
     const rt = document.documentElement.classList;
     t.append(h('button', { class: 'icon-btn toast-x', 'aria-label': $t('Close'), html: ICONS.close, onclick: () => closeToast(t) }));
     t.addEventListener('click', (e) => { if (!(/** @type {Element} */ (e.target)).closest('button')) closeToast(t); });
+    // (a message raised over a layer takes no press for its first 300 ms, its action's included: the layer's foot may rise under a finger. The press
+    // is swallowed, not passed through, which would close a dialog by its backdrop)
+    if (layerOpen()) {
+      t.setAttribute('data-fresh', '');
+      t.addEventListener('click', (e) => { if (t.hasAttribute('data-fresh')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+      setTimeout(() => t.removeAttribute('data-fresh'), TOAST_FRESH_MS);
+    }
     host.append(t);
     // (a phone's message picks its rows on the next frame: its caller may still add a button, as undoToast's Show alone)
     if (rt.contains('ph')) {
@@ -1117,7 +1181,7 @@
     const cover = (c) => { if (c !== covered) { covered = c; hold(c ? 1 : -1); } };
     const run = (ms) => { t0 = performance.now(); timer = setTimeout(() => { if (toastCovered(t)) cover(true); else closeToast(t); }, ms); };
     run(left);
-    const watch = setInterval(() => { if (!t.isConnected || t.classList.contains('toast-out')) clearInterval(watch); else cover(toastCovered(t)); }, TOAST_COVER_MS);
+    const watch = setInterval(() => { if (!t.isConnected || t.classList.contains('toast-out')) clearInterval(watch); else { cover(toastCovered(t)); toastYield(); syncToastLive(); } }, TOAST_COVER_MS);   // (a dialog that builds, resizes or closes under a message is judged again)
     // a touch that drags the message down dismisses it past 32 px, and lets it back otherwise
     t.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !e.isPrimary || /** @type {Element} */ (e.target).closest('button')) return;
