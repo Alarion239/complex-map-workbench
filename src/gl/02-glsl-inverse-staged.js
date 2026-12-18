@@ -167,7 +167,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // and across a square root's edge, where they draw
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
   // member m, and ixStSkip, which ixRangeAdd calls for op uStJ's line, records the line (u0, p, d0 and the walk state's J), so a
-  // leaf's level reads the member it descends from. Without IX_STSKIP, IX_ADD_AT is the point alone
+  // leaf's level reads the member it descends from; IX_ST_RED, ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is
+  // the point alone and IX_ST_RED nothing
   const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 float ixStM = 0.0;
@@ -195,8 +196,10 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   dY = cmul(e, vec2(J.x * dwY.x + J.y * dwY.y, J.z * dwY.x + J.w * dwY.y));
   a = b - 1;
 }
+#define IX_ST_RED(z, dX, dY, a, b, dwX, dwY) ixStRed(z, dX, dY, a, b, dwX, dwY)
 #else
 #define IX_ADD_AT(j, m, u0, st) u0 + m * st
+#define IX_ST_RED(z, dX, dY, a, b, dwX, dwY)
 #endif
 `;
   // stCompiled(info) -> the define a staged program compiles ixStSkip under, or '': only for a chain whose inverse ops can
