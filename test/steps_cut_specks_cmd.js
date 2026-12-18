@@ -237,7 +237,8 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
     await rAF();
     const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
-    info[`${c.name} rest at u = ${u}: ms from the park to the frame not coarse`] = { ms: Date.now() - t0, ok: w.ok };
+    info[`${c.name} rest at u = ${u}: ms from the park to the frame not coarse`] = Date.now() - t0;
+    ok(`${c.name}: the frame at rest at u = ${u} is not coarse within 120 s`, w.ok, w);
     await rAF();
     return read();
   };
@@ -282,7 +283,8 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
     await rAF();
     const w = await settled({ max: 120000, until: FINE });
-    info[`${c.name} release: ms to the frame not coarse`] = { ms: Date.now() - tRel, ok: w.ok };
+    info[`${c.name} release: ms to the frame not coarse`] = Date.now() - tRel;
+    ok(`${c.name}: the frame after the release is not coarse within 120 s`, w.ok, w);
     await rAF();
     const after = await read();
     info[`${c.name} after the release`] = after;
