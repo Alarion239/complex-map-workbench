@@ -116,43 +116,47 @@ await ev(`window.__wrStart = () => ${WATCH}; 1`);
   // (the switch of scope and look asks for a prestart, svPrestartSoon, whose queue the landing must not find: the row
   // reads gen0 at a moment when no prestart is pending and the queue has run out, in one read, and waits again if not)
   const QUIET = `${RAN_OUT} && __cmwGlideRev().busy && !__cmwSteps().prestartPending`;
-  let gen0 = null, ranOut = null;
-  for (let i = 0; i < 10 && gen0 == null; i++) {
+  let gen0 = null, ranOut = null, tries = 0;
+  for (; tries < 10 && gen0 == null; tries++) {
     await settled({ max: WAIT_MS, until: QUIET });
     const q = await ev(`({ quiet: ${QUIET}, gen: __cmwSteps().invGens.gen, t: performance.now() })`);
     if (q.quiet) { gen0 = q.gen; ranOut = q.t; }
   }
-  const r = await ev('(() => { const b = document.getElementById("canvasL").getBoundingClientRect(); '
-    + 'return [b.left + b.width / 2, b.top + b.height / 2]; })()');
-  const t0 = Date.now();
-  let k = 0, letGo = false;
-  while (Date.now() - t0 < MOVE_MS) {
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0] + 40 * Math.sin(k / 4),
-      y: r[1] + 20 * Math.cos(k / 4) });
-    k++;
-    if (!letGo && Date.now() - t0 > 500) { await ev('__wrStart(), __cmwGlideRev({ hold: false }), 1'); letGo = true; }
-    await sleep(MOVE_DT);
+  // (fails closed: without such a moment the rows below would read a gen0 and a run-out time that were never seen)
+  if (ok('A1: quiet moment read (the queue run out, the table held and no prestart pending, in one read)', gen0 != null,
+    { tries })) {
+    const r = await ev('(() => { const b = document.getElementById("canvasL").getBoundingClientRect(); '
+      + 'return [b.left + b.width / 2, b.top + b.height / 2]; })()');
+    const t0 = Date.now();
+    let k = 0, letGo = false;
+    while (Date.now() - t0 < MOVE_MS) {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0] + 40 * Math.sin(k / 4),
+        y: r[1] + 20 * Math.cos(k / 4) });
+      k++;
+      if (!letGo && Date.now() - t0 > 500) { await ev('__wrStart(), __cmwGlideRev({ hold: false }), 1'); letGo = true; }
+      await sleep(MOVE_DT);
+    }
+    await settled({ max: WAIT_MS, panes: false, until: '!window.__wr.on' });
+    const w = info.a1 = await ev(`({ landed: __wr.landed, start: __wr.start, out: __wr.out, taken: __wr.taken,
+      ranOut: ${ranOut} - __wr.t0,
+      lastMove: __moves.length ? __moves[__moves.length - 1] - __wr.t0 : null, moves: __moves.length,
+      gap: __moves.slice(1).reduce((m, t, i) => Math.max(m, t - __moves[i]), 0) })`);
+    // (the margin: a wait counted from the queue's start alone, which ran out before the table was let go, has at most
+    // `remainder` left at the landing; the jitter: the widest gap between two pointer moves and the watch's step)
+    w.gen0 = gen0;
+    w.idleMs = SV_WARM_IDLE_MS;
+    w.remainder = Math.max(0, SV_WARM_IDLE_MS + w.ranOut);
+    w.jitter = Math.round(w.gap + 5);
+    w.sinceInput = w.start != null && w.lastMove != null ? Math.round(w.start - w.lastMove) : null;
+    const jobs = w.landed ? w.landed.jobs : [];
+    ok('A1: a table that lands after the queue ran out queues the jobs that plan with it alone, one queue more',
+      !!w.landed && jobs.length > 0 && jobs.every(rev) && w.landed.gen === gen0 + 1, w);
+    ok(`A1: no job starts while the pointer moves, nor before it has been still ${SV_WARM_IDLE_MS} ms (#3557; the wait `
+      + 'from the queue\'s own start, its remainder, is shorter than the idle wait by more than the jitter), and the '
+      + 'table is taken into use once the jobs are done', w.sinceInput != null
+      && w.sinceInput >= SV_WARM_IDLE_MS - SLACK_MS
+      && w.remainder + w.jitter < SV_WARM_IDLE_MS - SLACK_MS && w.taken != null && w.out != null, w);
   }
-  await settled({ max: WAIT_MS, panes: false, until: '!window.__wr.on' });
-  const w = info.a1 = await ev(`({ landed: __wr.landed, start: __wr.start, out: __wr.out, taken: __wr.taken,
-    ranOut: ${ranOut} - __wr.t0,
-    lastMove: __moves.length ? __moves[__moves.length - 1] - __wr.t0 : null, moves: __moves.length,
-    gap: __moves.slice(1).reduce((m, t, i) => Math.max(m, t - __moves[i]), 0) })`);
-  // (the margin: a wait counted from the queue's start alone, which ran out before the table was let go, has at most
-  // `remainder` left at the landing; the jitter: the widest gap between two pointer moves and the watch's step)
-  w.gen0 = gen0;
-  w.idleMs = SV_WARM_IDLE_MS;
-  w.remainder = Math.max(0, SV_WARM_IDLE_MS + w.ranOut);
-  w.jitter = Math.round(w.gap + 5);
-  w.sinceInput = w.start != null && w.lastMove != null ? Math.round(w.start - w.lastMove) : null;
-  const jobs = w.landed ? w.landed.jobs : [];
-  ok('A1: a table that lands after the queue ran out queues the jobs that plan with it alone, one queue more',
-    !!w.landed && jobs.length > 0 && jobs.every(rev) && w.landed.gen === gen0 + 1, w);
-  ok(`A1: no job starts while the pointer moves, nor before it has been still ${SV_WARM_IDLE_MS} ms (#3557; the wait `
-    + 'from the queue\'s own start, its remainder, is shorter than the idle wait by more than the jitter), and the '
-    + 'table is taken into use once the jobs are done', w.sinceInput != null
-    && w.sinceInput >= SV_WARM_IDLE_MS - SLACK_MS
-    && w.remainder + w.jitter < SV_WARM_IDLE_MS - SLACK_MS && w.taken != null && w.out != null, w);
 }
 // A4: the warmed state after a landing is the one made with the table there from the start. Two pages opened afresh
 // with ?glprof: (a) the table held until the queue has run out, then let go (svInvRevRequeue's landing); (b) the
