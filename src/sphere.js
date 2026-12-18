@@ -1205,28 +1205,49 @@ const SphereMesh = (() => {
     let pane = null;
     // the drawn leaves by the TIE_CELL px cells of the view their image box meets, with each one's sheet key range and
     // source box: {cells (Map: cell -> leaves), lo, hi, box}
-    const TIE_CELL = 16;
-    const keyC = new Map();
-    const keyAt = (i) => { let k = keyC.get(i); if (k === undefined) keyC.set(i, (k = tieKey(i))); return k; };
-    function keyRange(t) {
-      let lo = Infinity, hi = -Infinity;
-      for (const i of [TA[t], TB[t], TC[t]]) { const k = keyAt(i); lo = Math.min(lo, k); hi = Math.max(hi, k); }
-      return [lo, hi];
+    // (TIE_BIG: a leaf whose image box meets more cells than this, near a pole's image or w = infinity's, goes on the
+    // grid's list big, which every test reads, in place of its cells; as a candidate it counts as crossed, so the pass
+    // refines it and its children's boxes shrink: either way no test scans more than TIE_BIG cells)
+    const TIE_CELL = 16, TIE_BIG = 64;
+    const cellCount = (b) => {
+      const nx = Math.ceil(VW / TIE_CELL), ny = Math.ceil(VH / TIE_CELL);
+      const cx0 = Math.max(0, Math.floor(b[0] / TIE_CELL)), cx1 = Math.min(nx - 1, Math.floor(b[2] / TIE_CELL));
+      const cy0 = Math.max(0, Math.floor(b[1] / TIE_CELL)), cy1 = Math.min(ny - 1, Math.floor(b[3] / TIE_CELL));
+      return Math.max(0, cx1 - cx0 + 1) * Math.max(0, cy1 - cy0 + 1);
+    };
+    // (the pass's helpers write into the array they are given, out, a new one by default: the pass reads many leaves in
+    // a slice, and their garbage's collection would land in its slices; keyV: each vertex's key, NaN until read)
+    let keyV = new Float64Array(0);
+    const keyAt = (i) => {
+      if (i >= keyV.length) { const k2 = new Float64Array(Math.max(vcap, i + 1)).fill(NaN); k2.set(keyV); keyV = k2; }
+      if (Number.isNaN(keyV[i])) keyV[i] = tieKey(i);
+      return keyV[i];
+    };
+    function keyRange(t, out = [0, 0]) {
+      const a = keyAt(TA[t]), b = keyAt(TB[t]), c = keyAt(TC[t]);
+      out[0] = Math.min(a, b, c); out[1] = Math.max(a, b, c);
+      return out;
     }
-    function imgBox(t) {
-      const P = S3();
+    const P1 = [0, 0, 0];
+    function imgBox(t, out = [0, 0, 0, 0]) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const i of [TA[t], TB[t], TC[t]]) {
-        if (WS[i] !== FIN || !vs(i, P)) return null;
-        x0 = Math.min(x0, P[0]); x1 = Math.max(x1, P[0]); y0 = Math.min(y0, P[1]); y1 = Math.max(y1, P[1]);
+      for (let k = 0; k < 3; k++) {
+        const i = k === 0 ? TA[t] : k === 1 ? TB[t] : TC[t];
+        if (WS[i] !== FIN || !vs(i, P1)) return null;
+        x0 = Math.min(x0, P1[0]); x1 = Math.max(x1, P1[0]); y0 = Math.min(y0, P1[1]); y1 = Math.max(y1, P1[1]);
       }
-      return [x0, y0, x1, y1];
+      out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1;
+      return out;
     }
-    function srcBox(t) {
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const i of [TA[t], TB[t], TC[t]]) { x0 = Math.min(x0, ZX[i]); x1 = Math.max(x1, ZX[i]); y0 = Math.min(y0, ZY[i]); y1 = Math.max(y1, ZY[i]); }
-      return [x0, y0, x1, y1];
+    function srcBox(t, out = [0, 0, 0, 0]) {
+      const a = TA[t], b = TB[t], c = TC[t];
+      out[0] = Math.min(ZX[a], ZX[b], ZX[c]); out[1] = Math.min(ZY[a], ZY[b], ZY[c]);
+      out[2] = Math.max(ZX[a], ZX[b], ZX[c]); out[3] = Math.max(ZY[a], ZY[b], ZY[c]);
+      return out;
     }
+    // (tieLeaf's: its key range, source box and image box, and the stamp of the leaves one test has read, seenAt)
+    const TK = [0, 0], TS = [0, 0, 0, 0], TB4 = [0, 0, 0, 0];
+    let seenAt = new Int32Array(0), seenN = 0;
     const cellsOf = (b, f) => {
       const nx = Math.ceil(VW / TIE_CELL), ny = Math.ceil(VH / TIE_CELL);
       for (let cy = Math.max(0, Math.floor(b[1] / TIE_CELL)); cy <= Math.min(ny - 1, Math.floor(b[3] / TIE_CELL)); cy++)
@@ -1242,7 +1263,8 @@ const SphereMesh = (() => {
         const b = imgBox(t);
         if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH) continue;
         g.info.set(t, { b, k: keyRange(t), s: srcBox(t) });
-        cellsOf(b, (c) => { let a = g.cells.get(c); if (!a) g.cells.set(c, (a = [])); a.push(t); });
+        if (cellCount(b) > TIE_BIG) g.big.push(t);
+        else cellsOf(b, (c) => { let a = g.cells.get(c); if (!a) g.cells.set(c, (a = [])); a.push(t); });
       }
       return true;
     }
@@ -1252,21 +1274,27 @@ const SphereMesh = (() => {
       const lv = [TA[t], TB[t], TC[t]].map((i) => LV[i]);
       if (lv.some((x) => x > 0) && lv.some((x) => x <= 0)) return true;
       if (!tieKey || !pane || !pane.grid) return false;
-      const [lo, hi] = keyRange(t), s = srcBox(t), seen = new Set();
+      if (cellCount(b) > TIE_BIG) return true;
+      const k = keyRange(t, TK), lo = k[0], hi = k[1], s = srcBox(t, TS);
+      if (seenAt.length < nt) { const s2 = new Int32Array(Math.max(nt, 2 * seenAt.length)); s2.set(seenAt); seenAt = s2; }
+      const stamp = ++seenN;
       let hit = false;
-      cellsOf(b, (c) => {
-        if (hit) return;
-        for (const u of pane.grid.cells.get(c) || []) {
-          if (u === t || seen.has(u)) continue;
-          seen.add(u);
+      const test = (list) => {
+        for (const u of list) {
+          if (u === t || seenAt[u] === stamp) continue;
+          seenAt[u] = stamp;
           const o = pane.grid.info.get(u);
           if (o.b[0] > b[2] || o.b[2] < b[0] || o.b[1] > b[3] || o.b[3] < b[1]) continue;
           if (o.k[0] > hi || o.k[1] < lo) continue;
-          { const d = Math.hypot((o.s[0] + o.s[2]) / 2 - (s[0] + s[2]) / 2, (o.s[1] + o.s[3]) / 2 - (s[1] + s[3]) / 2), r = Math.max(o.s[2] - o.s[0], o.s[3] - o.s[1], s[2] - s[0], s[3] - s[1]); if (d <= 2 * r) continue; }
+          // (another sheet's leaf: its source box's centre farther than twice the larger box's side from t's)
+          const d = Math.hypot((o.s[0] + o.s[2]) / 2 - (s[0] + s[2]) / 2, (o.s[1] + o.s[3]) / 2 - (s[1] + s[3]) / 2);
+          if (d <= 2 * Math.max(o.s[2] - o.s[0], o.s[3] - o.s[1], s[2] - s[0], s[3] - s[1])) continue;
           hit = true;
           return;
         }
-      });
+      };
+      test(pane.grid.big);
+      if (!hit) cellsOf(b, (c) => { if (!hit) test(pane.grid.cells.get(c) || []); });
       return hit;
     }
     // (depth: z -> a sheet key for a mesh made without one (cfg.depth), which its pass then reads: the leaves that
@@ -1279,7 +1307,7 @@ const SphereMesh = (() => {
         if ((i & 3) === 3 && now() > deadline) return false;
         const t = pane.s;
         if (TCH[t] >= 0 || TST[t] !== SAT) continue;
-        const b = imgBox(t);
+        const b = imgBox(t, TB4);
         if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
         TST[t] = PENDING;
         heapPush(t);
@@ -1292,7 +1320,7 @@ const SphereMesh = (() => {
       if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], n: 0, unsat: 0, s: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map() } };
+      pane = { work0: workDone(), held: [], n: 0, unsat: 0, s: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1330,7 +1358,7 @@ const SphereMesh = (() => {
         // (the pane pass: a leaf outside the view, no boundary crosses, or within PANE_DEV of its chord, is held as
         // it is; the slice's deadline is read as for a refined leaf)
         if (pane) {
-          const b = imgBox(t);
+          const b = imgBox(t, TB4);
           if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b) || leafDev(t) <= PANE_DEV) {
             pane.held.push(t);
             const el = now() - t0;

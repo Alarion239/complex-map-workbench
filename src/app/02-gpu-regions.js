@@ -1132,7 +1132,8 @@
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
           // long leaf at its end stays within the 6 ms of a slice)
           if (!job.mesh) { job.mesh = SphereMesh.create(job.cfg); st = { done: false }; }
-          else st = job.mesh.step(SM_SLICE - 2);
+          // (a pane pass aims a ms lower: its leaves' tests and refinements run past their deadline check by up to 3 ms)
+          else st = job.mesh.step(SM_SLICE - (job.pane ? 3 : 2));
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
         job.ms += dt;
