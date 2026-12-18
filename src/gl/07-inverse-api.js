@@ -221,7 +221,7 @@
   // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info, extra) {
     const lazy = lazyOf(extra) ? '#define IX_LAZY 1\n' : '';
-    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + (extra.staged ? info.sourceJ : info.source) + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
@@ -418,6 +418,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let powStopOn = true, powStops = 0, stopsOff = false;
   // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
   let secAllForce = null;
+  // (chainJOn, false in a test's setChainJ(false) A / B: a later plane's shape takes its footprints from the chain's
+  // differences in the colour pass too, as without chainRangeJ; true on the published page)
+  let chainJOn = true;
   // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
   // the draw; null on the published page)
   let kLog = null;
@@ -1009,6 +1012,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // uniforms hold half widths: the line reaches width / 2 to each side
     const staged = rec.stage > 0;
     u1i(P, 'uEdgeOnly', staged && st.edge ? 1 : 0);
+    u1i(P, 'uIxChainJ', chainJOn ? 1 : 0);
     if (staged && st.edge) {
       const e = st.edge, cs = e.casing;
       u1f(P, 'uEdgeW', 0.5 * e.width); u1f(P, 'uEdgeA', e.alpha); u3(P, 'uEdgeC', e.color || [0, 0, 0]);
@@ -1966,6 +1970,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setStopsOff: (off) => { stopsOff = !!off; },
     // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (test/steps_shape_chain_j_cmd.js) the later plane's shape's footprints from chainRangeJ (true) or the differences
+    // (false) in the colour pass: chainJOn
+    setChainJ: (on) => { chainJOn = !!on; },
     // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
     // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
     setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },

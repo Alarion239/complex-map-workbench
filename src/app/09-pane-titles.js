@@ -483,7 +483,13 @@
     // (the open pop-up follows its controls: built again when its button, the controls it lends or their measure changed, else left
     // as it is, its focus and its place in a screen reader's reading too, and only placed again by its button)
     if (open) {
-      if (!b) closePalette();
+      // (a phone shows no button to hang the pop-up under, the controls being the Display sheet's: the pop-up closes, and a focus that
+      // was in it goes to the phone's Display button once the phone's bar is laid out, on the next frame)
+      if (!b || phone) {
+        const had = ft.pop.contains(document.activeElement);
+        closePalette();
+        if (had) requestAnimationFrame(() => { const d = /** @type {HTMLElement} */ (document.querySelector('.ph-dsp')); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
+      }
       else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
       else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
     }
@@ -968,7 +974,8 @@
       }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else if (!ph) {
-      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      // (the key goes before the strip, [key][controls][⋯], whichever of the two came to the head first)
+      if (leg.parentNode !== head) { head.insertBefore(leg, ft.parentNode === head ? ft : led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else {
       const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');
