@@ -825,13 +825,57 @@
   // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
   // the style's now: a style changed to programs that have linked ends the wait
   const smCarryLinking = (m) => {
-    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
-    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
-    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) { smLinkDone('L', 'carry'); return false; }
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); smLinkDone('L', 'carry'); return false; }
+    return smLinkDue('L', 'carry', svCarryBare.t);
   };
+  // the waits' clock (#3808): a wait above (smCarryLinking's from svCarryBare.t; smNeed's area rule's and colourStandIn's
+  // from their programs' birth, GLR.bareMs) asks for its stand-in on the first frame drawn past SM_LINKING_MS, and a pane
+  // that drew nothing more would never ask. So a wait still short of it asks a frame of its pane for when it is due, its
+  // own stamp's SM_LINKING_MS and 20 ms later, once a stamp: one timer a pane, set for the earliest wait due, which asks
+  // the frame and sets itself for the next; a wait that ends drops out (smLinkDone), and a frame of the pane that is no
+  // longer pending drops them all (smLinkClear)
+  const smLinkClock = { L: { T: 0, at: Infinity, due: new Map(), asked: new Map() }, R: { T: 0, at: Infinity, due: new Map(), asked: new Map() } };
+  const smLinkPane = (role) => (role === 'R' ? 'R' : 'L');
+  function smLinkSet(p) {
+    const c = smLinkClock[p];
+    let at = Infinity;
+    for (const d of c.due.values()) at = Math.min(at, d);
+    if (at === c.at) return;
+    clearTimeout(c.T); c.T = 0; c.at = at;
+    if (at === Infinity) return;
+    c.T = setTimeout(() => {
+      c.T = 0; c.at = Infinity;
+      const now = performance.now();
+      for (const [k, d] of c.due) if (d <= now + 1) c.due.delete(k);
+      requestRender(p);
+      smLinkSet(p);
+    }, Math.max(0, at - performance.now()));
+  }
+  // whether wait key of role's pane, since stamp, is past SM_LINKING_MS; not yet: its frame is asked for when it is
+  function smLinkDue(role, key, stamp) {
+    const p = smLinkPane(role), c = smLinkClock[p];
+    if (performance.now() - stamp > SM_LINKING_MS) { smLinkDone(role, key); return true; }
+    // (a stamp read back from GLR.bareMs differs by a fraction of a ms from frame to frame: the same stamp within 1 ms)
+    if (!(Math.abs((c.asked.get(key) ?? -Infinity) - stamp) <= 1)) { c.asked.set(key, stamp); c.due.set(key, stamp + SM_LINKING_MS + 20); smLinkSet(p); }
+    return false;
+  }
+  function smLinkDone(role, key) {
+    const p = smLinkPane(role), c = smLinkClock[p];
+    c.asked.delete(key);
+    if (c.due.delete(key)) smLinkSet(p);
+  }
+  function smLinkClear(role) {
+    const p = smLinkPane(role), c = smLinkClock[p];
+    c.asked.clear(); c.due.clear(); smLinkSet(p);
+  }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
+    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs) {
+      const b = GLR.bareMs(linkOf || m), key = 'area ' + mapKeyOf(linkOf || m);
+      if (!(b > 0)) smLinkDone(role, key);
+      else if (smLinkDue(role, key, performance.now() - b)) return 'linking';
+    }
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
     // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
