@@ -213,7 +213,8 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // colour is arg 0's. dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
   // filter away where the argument is not known and come in as |w| grows. It takes the wheel colours (the style's p0 and p1, and the 3D
   // albedo's) to pneutral, the palette's colour with no argument at the style's lightness (the grey of that lightness for the wheel, the mean of the Arb palette's colours for the others), so that where the argument is unknown the
-  // colour is one tone, not the luma of a wrong hue, and the style's lines and modulus shading, which do not read the argument, stay.
+  // colour is one tone, not the luma of a wrong hue, and the style's lines and modulus shading, which do not read the argument, stay. (Modulus's
+  // wheel colour has weight 0 where |w| is that small, and Grid's darkest lines keep the hue: neither is faded.)
   // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4; it is under
   // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
   // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or infinite
@@ -319,7 +320,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   vec3 p0 = classic && uPal != 2 ? (tf < 1.0 ? mix(pm, pb, tf) : pb) : pwheelF(th, grid ? 0.90 : L, ref, pb, tf, pm);
   if (phase) return p0;   // Phase
   if (classic) {        // Modulus (classic): zeros black, poles white
-    vec3 c = uPal == 0 ? mix(gray(L), pwheelF(th, L, ref, pb, tf, pm), min(1.0, 5.2 * u * (1.0 - u))) : p0;
+    vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
     return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2));
   }
@@ -333,7 +334,7 @@ vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g,
   vec3 p1 = pwheelF(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb, tf, pm);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours; below, Grid: the pullback of the image's coordinate net
   float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
-  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheelF(th, 0.30, 0.75, pb, tf, pm), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
+  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheel(th, 0.30, 0.75, pb), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
