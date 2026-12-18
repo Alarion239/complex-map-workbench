@@ -1258,7 +1258,7 @@ const SphereMesh = (() => {
           const o = pane.grid.info.get(u);
           if (o.b[0] > b[2] || o.b[2] < b[0] || o.b[1] > b[3] || o.b[3] < b[1]) continue;
           if (o.k[0] > hi || o.k[1] < lo) continue;
-          if (o.s[0] <= s[2] && o.s[2] >= s[0] && o.s[1] <= s[3] && o.s[3] >= s[1]) continue;
+          { const d = Math.hypot((o.s[0] + o.s[2]) / 2 - (s[0] + s[2]) / 2, (o.s[1] + o.s[3]) / 2 - (s[1] + s[3]) / 2), r = Math.max(o.s[2] - o.s[0], o.s[3] - o.s[1], s[2] - s[0], s[3] - s[1]); if (d <= 2 * r) continue; }
           hit = true;
           return;
         }
