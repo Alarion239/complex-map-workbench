@@ -115,6 +115,19 @@ const SAMPLE = `(() => {
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
 
+// (the frame two animation frames after a pan, with the links held: its paper outside and inside TIP_R of w = 1, taken
+// at the pane's view after the pan (__cmwPlaneMenu().view), and the sphere entries it draws)
+const PANNED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+  const v = __cmwPlaneMenu().view('L'), k = W / c.clientWidth, tx = W / 2 + (1 - v.cx) * v.s * k, ty = H / 2 + v.cy * v.s * k;
+  let out = 0, tip = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    if (Math.abs(d[i] - 252) > 3 || Math.abs(d[i + 1] - 253) > 3 || Math.abs(d[i + 2] - 253) > 3) continue;
+    const p = i / 4, x = p % W, y = (p - x) / W;
+    if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) tip++; else out++;
+  }
+  const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
+  done({ out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], view: v, ents: es.map((e) => e.slot.split('|')[0] + (e.key.includes('|link+|') ? '+' : '~') + ':' + (e.filled || 0)) }); })))`;
 // (the pane at rest once the programs link: no motion, no link pending, the steps view's fix-up done, no sphere job,
 // and its idle job ended)
 const AT_REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length && !__cmwSvIdle({ watch: true }).busy`;
@@ -148,8 +161,11 @@ const HUE = `() => { const B = window.__bare, a = B.px, L = B.linked, W = B.W, x
 // (the renderer the pane draws with, read once a page is up: the hue rows' bars are llvmpipe's)
 let DRAWN_BY, HUE_JUDGED = true;
 
-for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
-  const name = `${size}, scale ${s}`;
+// (the cases: size, pane, touch, scale, panned)
+const CASES = [['desk', 1200, 800, false, 90], ['desk', 1200, 800, false, 360], ['phone', 390, 844, true, 90],
+  ['phone', 390, 844, true, 360], ['desk', 1200, 800, false, 90, true]];
+for (const [size, w, h, mobile, s, panned] of CASES) {
+  const name = `${size}, scale ${s}${panned ? ', panned' : ''}`;
   await view(w, h, false, mobile);
   await loadView('steps', 'standinbare' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
@@ -174,6 +190,18 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: the coarse ring's mesh draws no far leaves (the whole plane's alone does)`, !!B.coarse && B.coarse.slot.every((x, i) => x === '__svAll' || B.coarse.filled[i] === 0), B);
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
   ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
+  if (panned) {
+    const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
+    const x0 = r[0] + r[2] / 2, y0 = r[1] + r[3] / 2;
+    await drag(x0, y0, x0 + Math.round(r[2] / 8), y0 + Math.round(r[3] / 10), 16, 16);
+    await settled({ max: 20000, until: '!__cmwSteps().moving', only: true });
+    B.pan = await ev(PANNED);
+    const pdpr = await ev('devicePixelRatio');
+    ok(`${name}: panned with the links held, the finer stand-in leaves no paper farther than ${TIP_R} px from w = 1 (dpr ${pdpr})`, !!B.pan && B.pan.out === 0, B.pan);
+    await ev('(GLR.holdLinks(false), 1)');
+    await settled({ max: 120000, until: drawn });
+    continue;
+  }
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
   const tries = await ev(SETTLED);
