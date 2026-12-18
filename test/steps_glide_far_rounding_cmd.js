@@ -21,8 +21,11 @@
 // - the must-fail: with the reduction left out, ∛z then sin at x 1.002 colours more than CONTROL_EXTRA of the pixels
 //   outside, so the rows above see the fringe;
 // - at rest on plane 1 (x 1, no zoom: no member reduced), ∛z then sin's frame is the one with the reduction left out, to
-//   the byte (each reached the same way, from x 1.002, and read once the carried colour's fix-up is in and REST_MS on:
-//   the frame on arriving at x 1 from a glide's far place is not yet the one held there, with the reduction or without).
+//   the byte (each reached the same way, from x 1.002, and read once plane 1 is at rest, sv_rest.js's restOn: the frame on
+//   arriving at x 1 from a glide's far place is not yet the one held there, with the reduction or without).
+// - the outline at x 1.0005, ∛z then sin with the shapes' lines, dpr 1 and 3: each copy (the pane's left and right halves)
+//   stroked, the pixels the disc's colour changes more than STROKE_MIN in each (red at 97d6a8139 and before the base's
+//   constant was reduced: the left copy, rough at that t, had none); control, drawn bare (no band): a half has none.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -34,10 +37,10 @@ const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held
 const G = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'glide_points.js'), 'utf8'));
 const O = { STEP: 4, MARGIN: 1, K_MAX: 40, PAPER: 245 };
 const FAR_X = [1.0005, 1.002, 1.01], NEAR_X = [1.03, 1.05, 1.5], DPRS = [1, 3];
-const MISS_MAX = 0.005, CONTROL_EXTRA = 0.01, WAIT = 120000, REST_MS = 3000;
+const MISS_MAX = 0.005, CONTROL_EXTRA = 0.01, WAIT = 120000, STROKE_D = 24, STROKE_MIN = 20;
 const S = (type, params = {}) => ({ type, params, on: true });
 // (√z then exp's extra pixels at FAR_X by dpr, as base ee13bf406 draws them: the square root's copies are not drawn alone,
-// so its draws have no exclusion and no member reduced (02-glsl-inverse-staged.js's stSpec); #3745's follow-up)
+// so its draws have no exclusion and no member reduced (02-glsl-inverse-staged.js's stSpec): #3816)
 const SQEXP_BASE = { 1: { 1.0005: 112, 1.002: 55, 1.01: 7 }, 3: { 1.0005: 123, 1.002: 63, 1.01: 1 } };
 // [name, n, f, the disc on plane 2, the extra pixels allowed by dpr and x (none: 0)]
 const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }];
@@ -48,13 +51,16 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
-// (at rest: the thread placed at x 1, the frame read once the carried colour's fix-up is in (__cmwSvFixed) and still so
-// REST_MS on)
-const FIXED = `__cmwSvFixed() && ${DRAWN}`;
+// (at rest: the thread placed at x 1, then plane 1 at rest (sv_rest.js's restOn: not moving, the carried colour's fix-up in;
+// it throws, naming the state, if that does not come within WAIT) and the left pane done, drawn and neither refining nor
+// fading (failing closed: a wait that runs out throws); grab then waits for two equal reads)
+const { restOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
+const DONE = "(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling && !g.refining && !g.fading; })()";
 const rest = async () => {
   await ev('__cmwSteps({ x: 1 }); 1');
-  await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - 1) < 1e-9 && ${FIXED}` });
-  await sleep(REST_MS); await settled({ max: WAIT, until: FIXED });
+  await restOn(1, WAIT, 'the rest frame on plane 1');
+  const r = await settled({ max: WAIT, until: DONE });
+  if (!r.ok) throw new Error('the rest frame on plane 1: the left pane did not finish within ' + WAIT + ' ms: ' + JSON.stringify(r.busy));
 };
 const open = async (sc) => {
   const [, n, f, disc] = sc, shapes = [{ id: 's2', kind: 'disc', c: disc.c, r: disc.r, stage: 2 }];
@@ -73,7 +79,7 @@ try {
         const name = `${sc[0]}, Inside, dpr ${d}, x ${x}`, g = info[name] = await G.grade('far', sc, true, false, O);
         ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
         const cap = sc[4] ? sc[4][d][x] : 0;
-        ok(cap ? `${name}: no more pixels more than ${O.MARGIN} px outside every point coloured than base's ${cap} (members not reduced: #3745's follow-up)`
+        ok(cap ? `${name}: no more pixels more than ${O.MARGIN} px outside every point coloured than base's ${cap} (members not reduced: #3816)`
           : `${name}: no pixel more than ${O.MARGIN} px outside every point coloured`, g.outN > 50 && g.extra <= cap, g);
         ok(`${name}: every pixel with a point coloured`, g.inN > 50 && g.miss <= MISS_MAX * g.inN, g);
       }
@@ -106,4 +112,36 @@ for (const x of NEAR_X) {
 await hold(1.002); await rest(); await grab('rest');
 const c = info['∛z then sin, at rest on plane 1: against the reduction left out'] = await compare('rest', 'restRaw');
 ok('at rest on plane 1 the frame is the one without the reduction, to the byte', c && c.max === 0, c);
+// the outline at x 1.0005 (rvF): ∛z then sin, Inside with the shapes' lines drawn, at dpr 1 and 3, the stroke of each copy, the
+// left half's (the copy about -0.75 - 0.3i) and the right half's: the pixels where the frame with the disc's colour white and
+// with it black differ by more than STROKE_D (summed over the channels), more than STROKE_MIN in each half (base ee13bf406 strokes
+// 556 and 2433 px on the left at dpr 1 and 3). Control: drawn bare, a half has none
+const ink = (color) => ev(`__cmwSet('shapes', ${JSON.stringify([{ id: 's2', kind: 'disc', c: SIN[3].c, r: SIN[3].r, stage: 2, color }])}), 1`);
+const halves = async (x) => {
+  await ink('#ffffff'); await hold(x); await grab('sw');
+  await ink('#000000'); await hold(x); await grab('sk');
+  return ev(`(() => {
+    const A = window.__heldPx.sw, B = window.__heldPx.sk, c = document.getElementById('canvasL'), W = c.width, n = [0, 0];
+    for (let i = 0; i < A.length; i += 4) {
+      const d = Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]);
+      if (d > ${STROKE_D}) n[(i / 4) % W < W / 2 ? 0 : 1]++;
+    }
+    return n;
+  })()`, 600000);
+};
+try {
+  for (const d of DPRS) {
+    await setDpr(d);
+    await open(SIN);
+    await ev("__cmwSteps({ bare: false }); 1");
+    const n = info[`∛z then sin, Inside, lines, dpr ${d}, x 1.0005: stroke px left, right`] = await halves(1.0005);
+    ok(`∛z then sin, Inside, lines, dpr ${d}, x 1.0005: each copy stroked (left ${n[0]}, right ${n[1]})`, n[0] > STROKE_MIN && n[1] > STROKE_MIN, n);
+    if (d === DPRS[0]) {
+      await ev("__cmwSteps({ bare: true }); 1");
+      const m = info['control: bare (no band), dpr 1, x 1.0005: stroke px left, right'] = await halves(1.0005);
+      await ev("__cmwSteps({ bare: false }); 1");
+      ok(`control: drawn bare (no band) a half has no stroke (left ${m[0]}, right ${m[1]})`, Math.min(m[0], m[1]) <= STROKE_MIN, m);
+    }
+  }
+} finally { await setDpr(1); }
 return { pass: fails.length === 0, fails, info };

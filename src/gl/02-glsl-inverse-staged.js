@@ -52,7 +52,7 @@
   // IX_STAGED; ixRangeAdd (02-glsl-inverse.js) calls ixStSkip last, under IX_STSKIP, and empties the range of a branch it
   // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
-  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, 0); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
+  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
   // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, (T px; then ST_AT_GLSL's: q's fraction, 1 for the
   // members reduced, 1 for no exclusion), declared in ST_AT_GLSL. ixStIv narrows [mlo, mhi] to the integers m with lo
   // < a + b m < hi (taken a little wide: a member at an end counts). ixStSkip(j, L, u0, p, d0, lo, hi, hl, hh, ms, nmax): whether
@@ -215,7 +215,11 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   vec2 e = cmul(ixStD0, uStY.xy);
   vec4 J = ixStLJ;
   ixStYm = ixStY0 + ixStM * dy;
-  z = ixStRy(ixStY0, dy, ixStM);
+  // (y0 with its base's constant k pi / a1 reduced: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
+  // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi)
+  float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStT.y);
+  vec2 y0r = cmul(ixStU0 - (uStK == 2 ? vec2(0.0, k * CX_PI) : vec2(k * CX_PI, 0.0)) - uStY.zw, uStY.xy) + (uStK == 2 ? vec2(0.0, kr) : vec2(kr, 0.0));
+  z = ixStRy(y0r, dy, ixStM);
   dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
   dY = cmul(e, vec2(J.x * dwY.x + J.y * dwY.y, J.z * dwY.x + J.w * dwY.y));
   a = b - 1;
@@ -251,8 +255,8 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       && ['sin', 'cos', 'exp'].includes(ids[o.step - 1]));
     return can ? '#define IX_STSKIP 1\n' : '';
   }
-  // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre, sec, box, T, q, c (each
-  // ray's cross(e, dy): ixStIn's)}, or null
+  // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre (its last, round(q)'s
+  // parity: ixStRed's), sec, box, T, q, c (each ray's cross(e, dy): ixStIn's)}, or null
   // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (stIds)
   const ST_REAL = 1e-9;
   function stSpec(st, rec, ids, secAlone) {
@@ -285,7 +289,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     // (q: dy's part along f's period over 2 pi (sin's and cos's real, exp's imaginary, by k's test), less its nearest whole
     // number: ixStRy's)
     const e = st.edge, half = e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0, q = (k === 2 ? dyp.im : dyp.re) / (2 * Math.PI);
-    return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, 0], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
+    return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, ((Math.round(q) % 2) + 2) % 2], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
       T: half + 0.5 + (st.grow || 0), q: q - Math.round(q), c: [sec[0] * dyp.im - sec[1] * dyp.re, dyp.re * sec[3] - dyp.im * sec[2]] };
   }
   // TEST-HOOK (dropped from the published page by build.py)

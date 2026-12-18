@@ -137,14 +137,14 @@ const run = (twk) => {
 // copy's sector of z^(1/n) (n 2, 3, 5; copy j; cut at 170, -170, 90, 180 or 179.5 degrees) just inside one of its sides, and
 // each stencil point y_m + d (|d| from 1e-3 to 1): f at the twin's point is f at the root's own branch of y_m + d (y_m + d
 // turned by e^{2 pi i k / n} into the copy's window, float64) within 1e-9 of max(1, |f|), both infinite counting as equal; red
-// with the turn's sign flipped. A turned point is read unreduced: under its float32 rounding it stays where float64 puts it
+// with the turn's sign flipped, and with the point reduced before it is turned. A turned point is read unreduced: under its float32 rounding it stays where float64 puts it
 // against the member's band
 const info3745 = {};
 {
   const P2 = 2 * Math.PI, F32 = Math.fround, ulp = (x) => { const a = Math.abs(F32(x)); return a ? Math.pow(2, Math.floor(Math.log2(a)) - 23) : 1e-45; };
   const branch = (Y, lo, n) => { let a = Math.atan2(Y.im, Y.re) - lo; const w = P2 / n; const k = Math.floor(a / w); return mul(Y, C(Math.cos(-k * w), Math.sin(-k * w))); };
   const same = (A, B) => (!CX.isFin(A) || !CX.isFin(B) ? !CX.isFin(A) && !CX.isFin(B) : abs(sub(A, B)) <= 1e-9 * Math.max(1, abs(B)));
-  const tally = { cases: 0, turned: 0, turnedFin: 0, bad: 0, flip: 0, f32: 0, dvMax: 0, dvBad: 0, far: Infinity, at: null }, DV_MAX = 1 / 64;
+  const tally = { cases: 0, turned: 0, turnedFin: 0, bad: 0, flip: 0, redTurn: 0, f32: 0, dvMax: 0, dvBad: 0, far: Infinity, at: null }, DV_MAX = 1 / 64;
   const inside = (sp, Y) => sp.sec[0] * Y.im - sp.sec[1] * Y.re > 0 && Y.re * sp.sec[3] - Y.im * sp.sec[2] > 0;
   for (let i = 0; tally.cases < 12000 && i < 20000; i++) {
     const n = [2, 3, 5][i % 3], k = (i >> 2) % 2 ? 2 : 1, f = F_OF[k], df = k === 2 ? CX.exp : CX.cos;
@@ -169,7 +169,13 @@ const info3745 = {};
       if (out) tally.turned++;
       if (!same(f(P), truth)) { tally.bad++; if (!tally.at) tally.at = { n, k, cut, j, m, q, d, X, P, truth }; }
       // (mutants: the turn's sign flipped; the side test on a float32 y_m)
-      if (out) { const a = P2 / n, c2 = Y.re * spec.sec[3] - Y.im * spec.sec[2], Pf = mul(Y, C(Math.cos(a), c2 > 0 ? -Math.sin(a) : Math.sin(a))); if (!same(f(Pf), truth)) tally.flip++; }
+      if (out) {
+        const a = P2 / n, c2 = Y.re * spec.sec[3] - Y.im * spec.sec[2], Pf = mul(Y, C(Math.cos(a), c2 > 0 ? -Math.sin(a) : Math.sin(a)));
+        if (!same(f(Pf), truth)) tally.flip++;
+        // (reduced, then turned: y-hat + d turned, which is not a point of the root's branch for a far member)
+        const Pr = mul(add(GLR.stStencil(spec, y0, dy, m, C(0, 0)), d), C(Math.cos(a), c2 > 0 ? Math.sin(a) : -Math.sin(a)));
+        if (!same(f(Pr), truth)) tally.redTurn++;
+      }
       const Yf = C(F32(F32(F32(y0.re) + F32(m * dy.re)) + F32(d.re)), F32(F32(F32(y0.im) + F32(m * dy.im)) + F32(d.im)));
       if (inside(spec, Yf) === out) tally.f32++;
       // (a turned point read unreduced: its float32 rounding, ulp(|P|) sqrt 2 in y, moves f by |f'(P)| times that, in
@@ -187,6 +193,7 @@ const info3745 = {};
   }
   ok(`the stencil past a side: f at the twin's point is the root's branch's (${tally.cases} points, ${tally.turned} turned, ${tally.bad} bad)`, tally.cases >= 3000 && tally.turned > 500 && tally.bad === 0, tally.at);
   ok(`must-fail: with the turn's sign flipped some turned point is not the root's branch (${tally.flip})`, tally.flip > 0, tally);
+  ok(`must-fail: reduced, then turned, some turned point is not the root's branch (${tally.redTurn})`, tally.redTurn > 0, tally);
   // (the side test on a float32 y_m, recorded: y_m's rounding lies along dy, the line's own direction, so the test moves by the
   // across term's rounding alone, |h| 2^-23 at most, and puts no point on the other side here; the split form stays exact)
   info3745.f32Side = tally.f32;

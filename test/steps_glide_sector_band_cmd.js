@@ -37,6 +37,10 @@
 //   pixel more than FILL_D apart from the frame with the disc hidden with none of the copy's regions (T 0's) within REACH
 //   px. Red before #3565 (the other sectors' members' fills) and with the fill as min(f, share) (a fringe of a region of
 //   another sector along the side).
+// - the band's end at a sector side where the staged pass reduces the members (#3745: 02-glsl-inverse-staged.js's ixStPt
+//   turns a stencil point past the side to the root's next branch), FORCED's roots, cuts and copies, Inside: in the copy's
+//   regions no band pixel with D more than D_TOL that is more than D_TOL off the frame with st.secAll true. Red before the
+//   turn (√z cut 170 then exp at x 1.002, 1.01, 1.05: 605, 745, 735 px).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -63,9 +67,9 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
-const open = async (sc, scope = 'in', T = 0, k = 0) => {
+const open = async (sc, scope = 'in', T = 0, k = 0, cut = 180) => {
   const [, n, f] = sc, shapes = [disc(sc), FAR];
-  await openSteps(PORT, [S('root', { n, cut: 180, k }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
+  await openSteps(PORT, [S('root', { n, cut, k }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: ${T} }); 1`);
 };
 // (the kept frames: x and x0, the same frame with the disc hidden, and F, the copy's regions: the band pixels with none of F's
@@ -229,5 +233,34 @@ for (const sc of SCENES) {
   try { await hold(1.75); await hold(1.5); await grab('everyAll'); } finally { await ev('GLR.setSecAll(null), 1'); }
   const name = `${sc[0]}, Everywhere, T 2, x 1.5: its own frame against st.secAll true`, same = info[name] = await compare('every', 'everyAll');
   ok(`${name}: the same to the byte`, same && same.max === 0, same);
+}
+{
+  // the band's end at a sector side with the members reduced: [name, n, f, disc, the places, cut, copy]
+  const FORCED = [
+    ['√z cut 170 then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.002, 1.01, 1.05], 170, 0],
+    ['∛z cut -170, copy 1, then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.05, 1.5], -170, 1],
+    ['z^(1/5) cut 90, copy 2, then exp', 5, 'exp', { c: [1, 0.5], r: 0.4 }, [1.05, 1.5], 90, 2],
+  ];
+  for (const sc of FORCED) for (const x of sc[4]) {
+    const name = `${sc[0]}, Inside, x ${x}: the band's end at a sector side, the members reduced`;
+    await open(sc, 'in', 0, sc[6], sc[5]);
+    await at(x, { bare: true }, 'F');
+    const [W, H] = await size(), F = regions(await pull('F'));
+    const t0 = await ev('GLR.stSkipStats()');
+    const Da = await bandD(sc, x, { bare: false });
+    const t1 = await ev('GLR.stSkipStats()');
+    await ev('GLR.setSecAll(true), 1');
+    let Ds;
+    try { Ds = await bandD(sc, x, { scope: 'in' }); } finally { await ev('GLR.setSecAll(null), 1'); }
+    const g = { near: 0, bad: 0, on: t1.on - t0.on, ex: [] };
+    for (let i = 0; i < Da.length; i++) {
+      const px = i % W, py = (i - px) / W;
+      if (!F[i] || Ds[i] <= D_ON || px < END_GAP || py < END_GAP || px >= W - END_GAP || py >= H - END_GAP) continue;
+      g.near++;
+      if (Da[i] > D_TOL && Math.abs(Da[i] - Ds[i]) > D_TOL) { g.bad++; if (g.ex.length < 3) g.ex.push([px, py, Da[i], Ds[i]]); }
+    }
+    info[name] = g;
+    ok(`${name}: the staged exclusion drew it, and its band is every copy's there (${g.bad} of ${g.near} off)`, g.on > 0 && g.near > 0 && g.bad === 0, g);
+  }
 }
 return { pass: fails.length === 0, fails, info };
