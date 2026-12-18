@@ -206,7 +206,8 @@ const KX = 1.5, f32 = (v) => Math.fround(v);
 // drawInverse's arguments in the page; the kept walk's own line and casing as drawn, far narrower), and the coarse draw
 // off (its mask is as wide as the band's reach as the app sets it): the kept walk must reach members out to WIDE_R / 2,
 // which its own band does not, and the stroke draws them. The frame with the exclusion on, off, and at stSpec's T in
-// every edge pass (wide) byte-identical; with the kept walk's T not reading uStT.x (a mutant of ixStSkip) it differs.
+// every edge pass (wide) byte-identical. No row here runs a mutant: with the kept walk's T not reading uStT.x (ixStSkip
+// edited by hand, not in this suite) these frames differ.
 const WIDE_R = 10;
 {
   const at = `${SCENES[0][0]}, x ${KX}, dpr 2, a reach of ${WIDE_R} px`;
