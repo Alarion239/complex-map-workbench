@@ -63,6 +63,13 @@
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
+  // (test hook: the layer jobs (svLayerJob) stay queued while set, the other jobs going on; set false, the queue goes on
+  // with them)
+  let svLayerHold = false;
+  const svLayerHoldSet = (on) => {
+    svLayerHold = !!on;
+    if (!on && svInvJobs.length && !svInvFlushing) svInvWarmNext();
+  };
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;
@@ -761,7 +768,7 @@
       // the gate does not put off, svInvPutOff, but the regions' mask's while its program links, svInvMaskWaits, and a job
       // whose programs still link, until its retryAt)
       let at = -1, rank = Infinity;
-      svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking()) && !svInvMaskWaits(j) && !(j.retryAt > now)) { rank = k; at = i; } });
+      svInvJobs.forEach((j, i) => { const k = svInvTier(j) * 2 + (j.plain ? 1 : 0); if (k < rank && !svInvPutOff(j) && !(j.half && svInvLinking()) && !svInvMaskWaits(j) && !(j.retryAt > now) && !(j.layer && svLayerHold)) { rank = k; at = i; } });
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => {
         const i = svInvJobs.indexOf(job);
