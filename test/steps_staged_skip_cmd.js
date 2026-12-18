@@ -16,9 +16,10 @@
 //   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is under LOAD_MAX
 //   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and end (a load
 //   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
-//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio). Pinned:
-//   the decision (judged) with loads over LOAD_MAX makes no check, and a run with CMW_STSKIP_LOAD over it returns all four
-//   rows in noCheck.
+//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio). Pinned by
+//   a row: the decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets it):
+//   `CMW_STSKIP_LOAD=99 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads that load in place of the
+//   machine's, and the run returns all four rows in noCheck.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {}, noCheck = [];
@@ -32,7 +33,7 @@ const RATIO = { 1: { 1.05: 0.44, 1.5: 0.47 }, 2: { 1.05: 0.31, 1.5: 0.42 } };
 // (the 1-min load average under which a ratio row is judged, and the wait for it: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-// (CMW_STSKIP_LOAD: a load to read in place of the machine's, for the run that pins the guard)
+// (CMW_STSKIP_LOAD: a load to read in place of the machine's, for the hand run that checks the guard: above)
 const loadNow = process.env.CMW_STSKIP_LOAD ? () => +process.env.CMW_STSKIP_LOAD : () => os.loadavg()[0];
 const quietLoad = async () => (await BUSY.quietWait({ load: loadNow, limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
 // (whether a ratio row is judged: on llvmpipe, or a renderer it cannot read, with the load under LOAD_MAX at both ends)
