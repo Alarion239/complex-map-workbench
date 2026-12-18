@@ -135,19 +135,26 @@
   }
   function setSeg(el, value) {
     if (!el) return;
-    let on = null;
+    let on = null, first = null;
     for (const b of el.children) {
       if (!b.dataset || b.dataset.mode === undefined && b.dataset.v === undefined) continue;
       const sel = (b.dataset.mode ?? b.dataset.v) === String(value);
       b.classList.toggle('on', sel);
       b.setAttribute('aria-checked', String(sel));
-      b.tabIndex = sel ? 0 : -1;   // (one Tab stop: the checked one, as roveRadios keeps every radio group)
+      b.tabIndex = sel ? 0 : -1;
       if (sel) on = b;
+      first = first || b;
       if (!segSeen.has(b)) { segSeen.add(b); segRO.observe(b); }
     }
+    // one Tab stop, as roveRadios keeps every radio group: the checked one, or the first when none is (a group lent to the ⋯
+    // pop-up is outside the roots roveRadios watches)
+    if (!on && first) first.tabIndex = 0;
     if (on) {
       segPending.set(el, on);
       if (!segRaf) segRaf = requestAnimationFrame(placeSegs);
+    } else {
+      // (nothing chosen, as the View row of a camera turned by hand: no thumb, and none placed later)
+      segPending.delete(el); el.style.removeProperty('--seg-x'); el.style.removeProperty('--seg-w');
     }
   }
   // (opt.cls: more classes; opt.loop: ↑ ↓ move too, as the steps view's scope switch does. The arrows ← → wrap in every row, as a
@@ -170,7 +177,8 @@
       }
       const next = e.key === 'ArrowRight' || (o.loop && e.key === 'ArrowDown');
       if (!next && e.key !== 'ArrowLeft' && !(o.loop && e.key === 'ArrowUp')) return;
-      const i = o.loop ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : bs.findIndex((b) => b.classList.contains('on'));
+      // (a step from the checked radio; in a row with nothing chosen, as the View row of a camera turned by hand, from the focused one)
+      const on = bs.findIndex((b) => b.classList.contains('on')), i = o.loop || on < 0 ? bs.indexOf(/** @type {HTMLElement} */ (e.target)) : on;
       if (i < 0) return;
       e.preventDefault();
       const j = wrap ? (i + (next ? 1 : bs.length - 1)) % bs.length : i + (next ? 1 : -1);
@@ -328,10 +336,11 @@
   // (a layout can take the focus from the strip or its open ⋯ pop-up: a browser without moveBefore blurs the strip's moved
   // controls, each layout builds its own ⋯ button, and the pop-up is built again around the same controls, moving them. The focus
   // keeper's focusBack gives it back, when the focus fell to the body: to the same control where it is still shown, else to its
-  // rebuilt twin, the new ⋯. The control is noted here, before the layout, or by buildFoot before it empties the strip (foot.had),
-  // so this needs no focusin: the page may not be focused)
+  // rebuilt twin, the new ⋯. The control is the one focused in the strip or the pop-up now, before the layout (a radio's key handler
+  // focuses the radio it picked after the pick's build asked for this layout), else the one buildFoot noted before it emptied the
+  // strip (foot.had), so this needs no focusin: the page may not be focused)
   function layoutFootNow(force) {
-    const had = foot.had || footFocus();
+    const had = footFocus() || foot.had;
     foot.had = null;
     layoutFootRun(force);
     if (had) focusBack(had.el, had.key);
@@ -399,10 +408,11 @@
     ft.head = inHead; ft.headW = headW; ft.titleW = titleW; ft.roleW = roleW; ft.legW = legW;
     if (ft.nk !== kids.length) ft.widths = null;
     ft.nk = kids.length;
-    let n = kids.length;
+    let n = kids.length, measured = false;
     if (phone) n = 0;
     else {
       if (!ft.widths) {
+        measured = true;
         // natural widths, measured once per build with every control inline on one row
         if (f.childElementCount !== kids.length || [...f.children].some((c, i) => c !== kids[i])) setKids(f, kids);
         f.classList.add('measuring');
@@ -450,9 +460,16 @@
     const rest = kids.slice(n);
     let b = null;
     if (rest.length || inHead) {
-      // (the controls that do not fit, and in the pane head the regions' display: in the pane head a ⋯ button, under the plot the sliders)
-      b = h('button', { class: 'icon-btn opts-btn', 'data-tip': $t('Display options'), 'aria-label': $t('Display options'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', html: inHead ? ICONS.more : ICONS.sliders });
-      b.addEventListener('click', () => openFootPop(b, false));
+      // (the controls that do not fit, and in the pane head the regions' display: in the pane head a ⋯ button, under the plot the
+      // sliders. The button is kept from one layout to the next, as the controls are, while its look, the head's or the plot's,
+      // and the language are the same)
+      const look = (inHead ? 'head' : 'plot') + '|' + I18N.lang;
+      if (ft.more && ft.moreLook === look) b = ft.more;
+      else {
+        const nb = h('button', { class: 'icon-btn opts-btn', 'data-tip': $t('Display options'), 'aria-label': $t('Display options'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false', html: inHead ? ICONS.more : ICONS.sliders });
+        nb.addEventListener('click', () => openFootPop(nb, false));
+        b = ft.more = nb; ft.moreLook = look;
+      }
     }
     const open = ft.pop && ft.pop.isConnected;
     if (unit && rest.includes(unit)) unitHome(f);
@@ -463,8 +480,19 @@
     setKids(f, [...(styl ? [...inl.slice(1), inl[0]] : inl), ...(b ? [b] : [])]);
     f.classList.toggle('collapsed', !n);
     if (inHead) { fitTitle(); ft.pre = pre; }   // (the head's room changed with the controls: the title is fitted again)
-    // (the open pop-up follows its controls)
-    if (open) { if (b) openFootPop(b, true); else closePalette(); }
+    // (the open pop-up follows its controls: built again when its button, the controls it lends or their measure changed, else left
+    // as it is, its focus and its place in a screen reader's reading too, and only placed again by its button)
+    if (open) {
+      // (a phone shows no button to hang the pop-up under, the controls being the Display sheet's: the pop-up closes, and a focus that
+      // was in it goes to the phone's Display button once the phone's bar is laid out, on the next frame)
+      if (!b || phone) {
+        const had = ft.pop.contains(document.activeElement);
+        closePalette();
+        if (had) requestAnimationFrame(() => { const d = /** @type {HTMLElement} */ (document.querySelector('.ph-dsp')); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
+      }
+      else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
+      else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
+    }
   }
   // the pop-up's place by its button: the strip sits at the bottom of the plot, so it opens upward over the plot, below only when there
   // is no room. From the pane head, the popover hangs under the head, its right edge on the head's: a popover under the head's
@@ -499,6 +527,7 @@
     if (head && home) pop._onClose = () => { for (const b of [unit, regions]) if (b && b.parentNode === pop) home.append(b); };
     $('popHost').append(pop);
     popEl = pop; ft.pop = pop;
+    pop._lent = rest.map((k) => k.id || k.className).join('|');
     markOpener(pop, btn);
     for (const s of pop.querySelectorAll('.seg')) { const on = s.querySelector(':scope > .on'); if (on) setSeg(s, on.dataset.v ?? on.dataset.mode); }
     // a segmented row wider than the popover (a phone): the chosen segment in view, and a fade where more follows
@@ -511,7 +540,8 @@
       s.addEventListener('scroll', edge, { passive: true });
     }
     placeFootPop(pop, btn);
-    const mo = new MutationObserver(() => { if (!pop.isConnected) { btn.setAttribute('aria-expanded', 'false'); mo.disconnect(); } });
+    // (its button unpressed when it goes, unless a pop-up built again in its place is open from the same button)
+    const mo = new MutationObserver(() => { if (!pop.isConnected) { if (!(popEl && popEl._opener === btn)) btn.setAttribute('aria-expanded', 'false'); mo.disconnect(); } });
     mo.observe($('popHost'), { childList: true });
     // (Escape, and a Tab that would leave the pop-up, close it and give the focus back to the anchor: it is a non-modal dialog, so Tab
     // does not trap, and it lies apart from the page's Tab order (after the app in the document), so a Tab out of it would land on
@@ -663,26 +693,48 @@
     setOpt('sheets', !!on);
     // the sheets of a root share |F|: they separate in Re F and Im F
     if (on && (S.height === 'log' || S.height === 'abs')) { setOpt('height', 'im'); toast($t('All sheets: the height is now Im {x}, where the sheets come apart (a modulus height stacks them).', { x: svHeightName('text') })); }
-    rebuildFoot(); updateFocusUI(); requestRender('L'); save();
+    updateFocusUI(); requestRender('L'); save();
     if (on) tourEmit('sheets-shown', {});
   }
   // X's options strip
   function rebuildFoot() { buildFoot(); setReadouts(probe); if (Phone.isOn && Phone.isOn() && Phone.refreshDisplay) Phone.refreshDisplay(); }
   // X's paint changed (style, sectors, grid step): X redraws
   const paintChanged = () => requestRender('L', 'T');
+  // The strip's controls are kept from one build to the next: keepCtl(key, sig, make, sync) gives the control kept under key
+  // while sig, what shapes it (its options, its words, the language, the phone's layout), is the same, else a new one from
+  // make; sync puts its state in, the value, on or off, the words that follow the state. A control's handlers read the state
+  // when they run. So a change of state moves no control and drops no focus, and a press in the open ⋯ pop-up leaves it be
+  const keptCtl = new Map();
+  let keptUsed = null, keptMade = false;
+  function keepCtl(key, sig, make, sync) {
+    const s = JSON.stringify([I18N.lang, document.documentElement.classList.contains('ph'), sig]), was = keptCtl.get(key);
+    let el = was && was.sig === s ? was.el : null;
+    if (!el) { el = make(); keptCtl.set(key, { sig: s, el }); keptMade = true; }
+    if (sync) sync(el);
+    keptUsed.add(key);
+    return el;
+  }
+  // the value of a check (checkEl's label) and of a choice button (choiceEl, in its scrub), set only when it changes
+  function setChecked(el, v) { const i = el.querySelector('input'); if (i.checked !== !!v) i.checked = !!v; }
+  function setChoice(el, v) { const b = /** @type {any} */ (el.querySelector('.sv-choice')); if (b.value !== v) b.value = v; }
   function buildFoot() {
     const f = $('leftFoot');
     if (!f) return;
-    unitHome(f);
-    // (the control that had the focus before the strip is emptied: the layout that follows gives it to its rebuilt twin)
-    foot.had = foot.had || footFocus();
-    f.innerHTML = '';
-    f.className = 'options';
     const ft = foot;
-    ft.kids = []; ft.widths = null; ft.n = -1;
+    keptUsed = new Set(); keptMade = false;
+    const list = buildFootL();
+    for (const k of [...keptCtl.keys()]) if (!keptUsed.has(k)) keptCtl.delete(k);
     // (a strip in the pane head shows even with no options of its own: its Display ▾ holds the regions')
-    const headed = () => !!(f.parentElement && f.parentElement.classList.contains('pane-head'));
-    buildFootL(f); f.hidden = !f.children.length && !headed(); ft.kids = [...f.children]; layoutFoot(true); drawLegend();
+    const headed = !!(f.parentElement && f.parentElement.classList.contains('pane-head'));
+    f.hidden = !list.length && !headed;
+    // (the same controls in the same order: their state is in, and in the head, where only segmented rows are inline and a
+    // state never changes their width, nothing is laid out again; the open ⋯ pop-up stays as it is)
+    if (!keptMade && headed && list.length === ft.kids.length && list.every((k, i) => k === ft.kids[i])) { drawLegend(); return; }
+    // (the control that had the focus before the strip changes: the layout that follows gives it back, or to its rebuilt twin)
+    foot.had = foot.had || footFocus();
+    unitHome(f);
+    ft.kids = list; ft.widths = null; ft.n = -1;
+    layoutFoot(true); drawLegend();
   }
   // a Paths toggle's state (the deformation's and the steps view's): pressed while the paths show, its tip saying what a
   // press does; off, with the reason, when there are no paths to draw (noPaths: a d/dz)
@@ -699,29 +751,48 @@
   // (its name is also a text, which only the phone's Display sheet shows beside the icon)
   const resetCamBtn = (c, d) => h('button', { class: 'icon-btn small cam-reset', title: $t('Reset camera'), 'aria-label': $t('Reset camera'), html: ICONS.orbit, onclick: () => tweenCam(c, d) }, h('span', { class: 'cr-t', 'aria-hidden': 'true' }, $t('Reset camera')));
   // the Equator checkbox's tooltip
-  function tipEq(f) { const l = f.querySelector('label.check:has(> input[id^="eqChk"])'); if (l) l.dataset.tip = $t('Equatorial plane and projection ray'); }
+  function tipEq(l) { l.dataset.tip = $t('Equatorial plane and projection ray'); return l; }
   // X's strip (panels.md 4): the paint's part (Phase on: style, n, Δ, Outlines), then the surface's part (Sphere:
   // Equator, Reset camera; Landscape: height, sheets, scale, unit level, view, Reset camera). X Plane with Phase off
   // has none (the strip hides).
   // the colouring's own scrubs after the style row: n, the sectors per turn, only for the styles it changes (Tiles,
-  // Contours, Cauchy's Tiles, the relief's), and the pulled-back grid's step; idSuffix tells a second copy's ids apart
-  function colourScrubs(land, idSuffix) {
+  // Contours, Cauchy's Tiles, the relief's), the pulled-back grid's step, and the opacity (kept, as the strip's controls are)
+  function colourScrubs(land) {
     const out = [];
-    if (land || /^(enhanced|modulus|cauchy)$/.test(S.dc)) out.push(h('div', { class: 'scrub ovf', 'data-tip': $t('Phase sectors') }, h('span', { class: 'pl' }, 'n'), choiceEl('secSel' + idSuffix, String(S.sectors || 12), [['8', '8'], ['12', '12'], ['16', '16'], ['24', '24']], (v) => { setOpt('sectors', +v); paintChanged(); drawLegend(); save(); }, $t('Phase sectors'))));
-    if (S.dc === 'grid' && !land) out.push(h('div', { class: 'scrub ovf', 'data-tip': $t('Grid step') }, h('span', { class: 'pl' }, 'Δ'), choiceEl('dcGridSel' + idSuffix, String(S.dcGrid), [['0.1', '0.1'], ['0.25', '0.25'], ['0.5', '0.5'], ['1', '1'], ['2', '2']], (v) => { setOpt('dcGrid', +v); paintChanged(); save(); }, $t('Grid step'))));
-    if (!land) out.push(opacityScrub(idSuffix));
+    if (land || /^(enhanced|modulus|cauchy)$/.test(S.dc)) out.push(keepCtl('secSel', 0, () => h('div', { class: 'scrub ovf', 'data-tip': $t('Phase sectors') }, h('span', { class: 'pl' }, 'n'), choiceEl('secSel', String(S.sectors || 12), [['8', '8'], ['12', '12'], ['16', '16'], ['24', '24']], (v) => { setOpt('sectors', +v); paintChanged(); drawLegend(); save(); }, $t('Phase sectors'))), (el) => setChoice(el, String(S.sectors || 12))));
+    if (S.dc === 'grid' && !land) out.push(keepCtl('dcGridSel', 0, () => h('div', { class: 'scrub ovf', 'data-tip': $t('Grid step') }, h('span', { class: 'pl' }, 'Δ'), choiceEl('dcGridSel', String(S.dcGrid), [['0.1', '0.1'], ['0.25', '0.25'], ['0.5', '0.5'], ['1', '1'], ['2', '2']], (v) => { setOpt('dcGrid', +v); paintChanged(); save(); }, $t('Grid step'))), (el) => setChoice(el, String(S.dcGrid))));
+    if (!land) out.push(keepCtl('opacityRange', 0, () => opacityScrub(), (el) => syncOpacityRange(el.querySelector('input'))));
     return out;
   }
   // a control that does not apply on the shown plane: in place, with the one disabled look and its reason as the tip
   // (aria-disabled, not disabled: the control keeps its place in the Tab order and can hold the focus when the strip is built
   // again with it off; a press does nothing)
   function disableCtl(el, reason) {
+    if (el.getAttribute('aria-description') === reason) return;
     svDisableWhy(el, reason);
     const inp = el.querySelector('input');
     if (!inp) return;
     inp.setAttribute('aria-disabled', 'true');
     inp.setAttribute('aria-description', reason);
-    inp.addEventListener('click', (e) => { if (inp.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
+  }
+  // the control on again: no trace of the reason, its own tip back
+  function enableCtl(el, tip) {
+    if (el.getAttribute('aria-disabled') !== 'true') return;
+    el.removeAttribute('aria-disabled'); el.removeAttribute('aria-description'); el.dataset.tip = tip;
+    const inp = el.querySelector('input');
+    if (inp) { inp.removeAttribute('aria-disabled'); inp.removeAttribute('aria-description'); }
+  }
+  // (a check that disableCtl may turn off: a press while it is off does nothing)
+  function offGuard(el) {
+    const inp = el.querySelector('input');
+    if (inp) inp.addEventListener('click', (e) => { if (inp.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
+    return el;
+  }
+  // a radio of a segmented row off with its reason (why), or on (why empty): its tip and description follow
+  function offWhy(b, why) {
+    if ((b.getAttribute('aria-description') || '') === why) return;
+    if (why) { svDisableWhy(b, why); return; }
+    b.removeAttribute('aria-disabled'); b.removeAttribute('aria-description'); delete b.dataset.tip;
   }
   // the steps view's Opacity slider: svOpacity's range in whole percents, valuetext and the value beside it saying the
   // percent; setFillOpacity (S.alpha's one setter) keeps it and the regions' own slider at one value. The Landscape's
@@ -735,8 +806,8 @@
     paintFader(rng);
   }
   // (on the Landscape (land) it comes after the Landscape's own controls, and sets how much its surfaces behind show through)
-  function opacityScrub(idSuffix, land) {
-    const rng = h('input', { type: 'range', class: 'sv-opacity', id: 'opacityRange' + idSuffix, min: SV_OPACITY_MIN, max: 1, step: 0.05, 'aria-label': land ? $t('Landscape opacity') : $t('Opacity'), 'data-land': land ? '1' : null, oninput: (e) => (land ? setLandOpacity : setFillOpacity)(+e.target.value) });
+  function opacityScrub(land) {
+    const rng = h('input', { type: 'range', class: 'sv-opacity', id: 'opacityRange', min: SV_OPACITY_MIN, max: 1, step: 0.05, 'aria-label': land ? $t('Landscape opacity') : $t('Opacity'), 'data-land': land ? '1' : null, oninput: (e) => (land ? setLandOpacity : setFillOpacity)(+e.target.value) });
     const tip = land ? $t('How much the Landscape\'s surfaces behind show through where the relief covers a point more than once.') : $t('How much the layers behind show through where the picture covers a point more than once.');
     const row = h('label', { class: 'fader-row compact', 'data-tip': tip }, h('span', { class: 'fl' }, land ? $t('Landscape opacity') : $t('Opacity')), rng, h('span', { class: 'fval mono' }));
     syncOpacityRange(rng);
@@ -753,67 +824,87 @@
     const kinds = [['log', `${lg} |·|`, lg, $t('log of the modulus')], ['abs', '|·|', '', $t('modulus')], ['re', 'Re', 'Re', $t('real part')], ['im', 'Im', 'Im', $t('imaginary part')]];
     return kinds.map(([v, l, lead, words]) => { const name = !lead || words.startsWith(lead) ? words : `${lead}, ${words}`; return [v, l, name, name]; });
   }
-  function buildFootL(f) {
+  // the Landscape's camera presets (its View row), and the one the camera is at or turning to, else none ('': a camera turned by hand)
+  const VIEW_CAMS = { iso: { yaw: CAM3.yaw, pitch: CAM3.pitch }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } };
+  function camPreset(c) {
+    const tw = camTweens.find((t) => t.c === c), at = tw ? tw.to : c;
+    const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
+    return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
+  }
+  // the kept View row (in the strip, or lent to the closed ⋯ pop-up) put to the camera's preset when that has changed since the row was
+  // last put to it: called by a frame that draws the Landscape, so the row follows a turn to a preset and a camera turned by hand without
+  // a strip build. A camera a hand turns (a drag, or the coast after it) is judged once it rests: Top's pitch is the orbit's limit, so a
+  // drag along it passes Top's yaw, which would light the chip for a moment
+  function viewSegFollow() {
+    const k = keptCtl.get('viewSeg');
+    if (!k || (drag && drag.cam === cam) || Math.abs(cam.vyaw) > SPIN_END || Math.abs(cam.vpitch) > SPIN_END) return;
+    const p = camPreset(cam);
+    if (k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
+  }
+  // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
+  function buildFootL() {
+    const out = [];
     const Fn = fnText();
     // the Landscape view (merged-views.md): its height, then its colouring in one control: the phase colours the relief
     // can paint (Tiles, Plain) or plaster. Plain on the relief is S.landPlain, so the portrait keeps its own style
     if (lLand()) {
       const paint = !S.view.D.phase ? 'plaster' : landMaterial() === 'phase' ? 'phase' : 'tiles';
-      f.append(
-        seg('heightSeg', S.height, heightOptions(Fn), (v) => { setOpt('height', v); updateFocusUI(); requestRender('L'); save(); }, $t('Height')),
-        seg('landPaint', paint, [['tiles', $t('Tiles'), $t('Phase colours with modulus contours')], ['phase', $t('Plain'), $t('Phase colours only')], ['plaster', $t('Plaster'), $t('The relief alone, lit')]], (v) => {
+      out.push(
+        keepCtl('heightSeg', heightOptions(Fn), () => seg('heightSeg', S.height, heightOptions(Fn), (v) => { setOpt('height', v); updateFocusUI(); requestRender('L'); save(); }, $t('Height')), (el) => setSeg(el, S.height)),
+        keepCtl('landPaint', 0, () => seg('landPaint', paint, [['tiles', $t('Tiles'), $t('Phase colours with modulus contours')], ['phase', $t('Plain'), $t('Phase colours only')], ['plaster', $t('Plaster'), $t('The relief alone, lit')]], (v) => {
           setViewOpt('D', 'phase', v !== 'plaster');
           if (v === 'phase') setOpt('landPlain', S.dc !== 'phase');
           else if (v === 'tiles') { setOpt('landPlain', false); if (S.dc === 'phase') setOpt('dc', 'enhanced'); }
-          rebuildFoot(); regionsNote(); updateFocusUI(); paintChanged(); save();
-        }, $t('Colouring')));
+          regionsNote(); updateFocusUI(); paintChanged(); save();
+        }, $t('Colouring')), (el) => setSeg(el, paint)));
     }
     // the colour panel: the same controls on every plane of the steps view, before and after the colour plane; one that
-    // has no meaning on the shown plane stays in place, disabled, its reason the tip
+    // has no meaning on the shown plane stays in place, off, its reason the tip
     if (lPhase() || !lLand()) {
       const land = lLand();
-      if (!land) f.append(styleSeg());
+      // (the Cauchy style is offered while z is the colour plane: styleSeg builds it off otherwise)
+      if (!land) out.push(keepCtl('dcSeg', svT() !== 0, () => styleSeg(), (el) => setSeg(el, S.dc)));
       if (S.dc === 'cauchy') {
         const cp = cauchyPlot(), Fh = fnHtml(), ck = cauchyKind(), kind = ck ? ck.kind : null;
         // (#235: with poles inside the curve, which halves show; the words say what the picture is)
         // (the steps view offers the parts on every plane whenever the style is Cauchy: off for a curve without a pole inside, with the reason)
-        const parts = seg('cauchySeg', S.cauchyShow, [['both', $t('Both'), $t('Both parts: f₊ inside the curve, f₋ outside it')], ['in', $t('Inside'), $t('Only f₊, inside the curve')], ['out', $t('Outside'), $t('Only f₋, outside the curve')]], (v) => { setOpt('cauchyShow', v); requestRender('L'); save(); }, $t('Cauchy integral: parts shown'));
         const offZ = svT() !== 0;
         const partsWhy = kind === 'split' && !offZ ? '' : offZ ? cauchyOffZWhy() : !cp ? $t('Select a closed curve or a bounded region: its Cauchy integral is shown.') : kind === 'numeric' ? $t('Computed numerically: there is no f₊ and f₋ to show apart') : kind === 'undefined' ? $t('F is not finite on the curve: its Cauchy integral is not defined') : $t('No pole inside the curve: F inside, 0 outside');
         // (off with its reason, and still focusable: a press, or an arrow key's, does nothing)
-        if (partsWhy) {
-          for (const b of parts.querySelectorAll('button')) svDisableWhy(b, partsWhy);
+        out.push(keepCtl('cauchySeg', 0, () => {
+          const parts = seg('cauchySeg', S.cauchyShow, [['both', $t('Both'), $t('Both parts: f₊ inside the curve, f₋ outside it')], ['in', $t('Inside'), $t('Only f₊, inside the curve')], ['out', $t('Outside'), $t('Only f₋, outside the curve')]], (v) => { setOpt('cauchyShow', v); requestRender('L'); save(); }, $t('Cauchy integral: parts shown'));
           parts.addEventListener('click', (e) => { const b = e.target instanceof Element && e.target.closest('button'); if (b && b.getAttribute('aria-disabled') === 'true') e.stopPropagation(); }, true);
-        }
-        f.append(parts);
+          return parts;
+        }, (el) => { setSeg(el, S.cauchyShow); for (const b of el.querySelectorAll('button')) offWhy(b, partsWhy); }));
         const noteHtml = offZ ? cauchyOffZWhy() : !cp ? $t('Select a closed curve or a bounded region: its Cauchy integral is shown.')
           : kind === 'split' ? $t('(1/2π<i>i</i>) ∮ {Fh}(<i>ζ</i>)/(<i>ζ</i> − <i>z</i>) d<i>ζ</i> over {name}: <i>f</i>₊ inside, <i>f</i>₋ outside, {Fh} = <i>f</i>₊ + <i>f</i>₋', { Fh, name: cp.name })
           : kind === 'numeric' ? $t('(1/2π<i>i</i>) ∮ {Fh}(<i>ζ</i>)/(<i>ζ</i> − <i>z</i>) d<i>ζ</i> over {name}, computed numerically: {Fh} has a singularity inside that is not a pole', { Fh, name: cp.name })
           : kind === 'undefined' ? $t('{Fh} is not finite on {name}: its Cauchy integral is not defined', { Fh, name: cp.name })
           : $t('(1/2π<i>i</i>) ∮ {Fh}(<i>ζ</i>)/(<i>ζ</i> − <i>z</i>) d<i>ζ</i> over {name}: {Fh} inside, 0 outside', { Fh, name: cp.name });
-        f.append(h('span', { class: 'foot-note', html: noteHtml }));
+        out.push(keepCtl('cauchyNote', 0, () => h('span', { class: 'foot-note' }), (el) => { if (el._html !== noteHtml) { el._html = noteHtml; el.innerHTML = noteHtml; } }));
       }
-      f.append(...colourScrubs(land, ''));
-      const ol = checkEl('outlineChk', S.outline, $t('Outlines'), (v) => { setOpt('outline', v); requestRender('L'); save(); }, ICONS.outlines);
-      if (!lColor()) disableCtl(ol, $t('Outlines are drawn on the colour plane'));
-      f.append(ol);
+      out.push(...colourScrubs(land));
+      out.push(keepCtl('outlineChk', 0, () => offGuard(checkEl('outlineChk', S.outline, $t('Outlines'), (v) => { setOpt('outline', v); requestRender('L'); save(); }, ICONS.outlines)),
+        (el) => { setChecked(el, S.outline); if (lColor()) enableCtl(el, $t('Outlines')); else disableCtl(el, $t('Outlines are drawn on the colour plane')); }));
     }
     if (lGlobe()) {
-      f.append(checkEl('eqChkL', xView().eq, $t('Equator'), (v) => { xView().eq = v; requestRender('L'); save(); }), resetCamBtn(camL, CAML));
-      tipEq(f);
+      out.push(
+        keepCtl('eqChkL', 0, () => tipEq(checkEl('eqChkL', xView().eq, $t('Equator'), (v) => { xView().eq = v; requestRender('L'); save(); })), (el) => setChecked(el, xView().eq)),
+        keepCtl('camResetL', 0, () => resetCamBtn(camL, CAML)));
     } else if (lLand()) {
       // All sheets: the whole covering surface of a multivalued map (a window of 2W + 1 sheets for log and
       // irrational powers)
       const ms = multiSheet();
-      f.append(
-        ...(ms ? [sheetsLabel(checkEl('sheetsChk', S.sheets, $t('All sheets'), (v) => setSheets(v)), ms)] : []),
-        ...(ms && S.sheets && ms.infinite ? [h('div', { class: 'scrub', 'data-tip': $t('Sheets shown on each side of the principal one') }, h('span', { class: 'pl' }, $t('sheets ±')), selectEl('sheetWSel', String(S.sheetW || 2), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => { setOpt('sheetW', +v); const c = $('sheetsChk'); if (c) sheetsLabel(c.closest('label'), multiSheet()); requestRender('L'); save(); }, $t('Sheets on each side')))] : []),
-        h('label', { class: 'fader-row compact' }, h('span', { class: 'fl' }, $t('Scale')), h('input', { type: 'range', id: 'lscaleRange', min: 0.25, max: 2, step: 0.05, value: S.lscale || 1, 'aria-label': $t('Height scale'), oninput: (e) => { setOpt('lscale', +e.target.value); requestRender('L'); save(); } })),
-        checkEl('unitLevelChk', S.unitLevel, $t('Unit level'), (v) => { setOpt('unitLevel', v); requestRender('L'); save(); }),
-        seg('viewSeg', '', [['iso', '3/4'], ['top', $t('Top')], ['front', $t('Front')]], (v) => tweenCam(cam, { iso: { yaw: -38 * DEG, pitch: 30 * DEG }, top: { yaw: -90 * DEG, pitch: 88 * DEG }, front: { yaw: -90 * DEG, pitch: 8 * DEG } }[v]), $t('View')),
-        resetCamBtn(cam, CAM3),
-        opacityScrub('', true));
+      if (ms) out.push(keepCtl('sheetsChk', 0, () => checkEl('sheetsChk', S.sheets, $t('All sheets'), (v) => setSheets(v)), (el) => { setChecked(el, S.sheets); sheetsLabel(el, ms); }));
+      if (ms && S.sheets && ms.infinite) out.push(keepCtl('sheetWSel', 0, () => h('div', { class: 'scrub', 'data-tip': $t('Sheets shown on each side of the principal one') }, h('span', { class: 'pl' }, $t('sheets ±')), selectEl('sheetWSel', String(S.sheetW || 2), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], (v) => { setOpt('sheetW', +v); const c = $('sheetsChk'); if (c) sheetsLabel(c.closest('label'), multiSheet()); requestRender('L'); save(); }, $t('Sheets on each side'))), (el) => { const sel = el.querySelector('select'), v = String(S.sheetW || 2); if (sel.value !== v) sel.value = v; }));
+      out.push(
+        keepCtl('lscaleRange', 0, () => h('label', { class: 'fader-row compact' }, h('span', { class: 'fl' }, $t('Scale')), h('input', { type: 'range', id: 'lscaleRange', min: 0.25, max: 2, step: 0.05, value: S.lscale || 1, 'aria-label': $t('Height scale'), oninput: (e) => { setOpt('lscale', +e.target.value); requestRender('L'); save(); } })), (el) => { const r = el.querySelector('input'), v = String(S.lscale || 1); if (r.value !== v) r.value = v; }),
+        keepCtl('unitLevelChk', 0, () => checkEl('unitLevelChk', S.unitLevel, $t('Unit level'), (v) => { setOpt('unitLevel', v); requestRender('L'); save(); }), (el) => setChecked(el, S.unitLevel)),
+        keepCtl('viewSeg', 0, () => seg('viewSeg', camPreset(cam), [['iso', '3/4'], ['top', $t('Top')], ['front', $t('Front')]], (v) => tweenCam(cam, VIEW_CAMS[v]), $t('View')), (el) => setSeg(el, camPreset(cam))),
+        keepCtl('camReset', 0, () => resetCamBtn(cam, CAM3)),
+        keepCtl('opacityRangeLand', 0, () => opacityScrub(true), (el) => syncOpacityRange(el.querySelector('input'))));
     }
+    return out;
   }
   let legendNeedle = null, legendMod = null;
   const WHEEL_STOPS = ['#F58C7E', '#EA9853', '#CFA93E', '#A5B953', '#6EC580', '#27C8AF', '#1CC3D8', '#53B8F7', '#8EAAFD', '#B99BF5', '#DB8FD6', '#F089AC'];
@@ -883,7 +974,8 @@
       }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else if (!ph) {
-      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      // (the key goes before the strip, [key][controls][⋯], whichever of the two came to the head first)
+      if (leg.parentNode !== head) { head.insertBefore(leg, ft.parentNode === head ? ft : led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else {
       const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');

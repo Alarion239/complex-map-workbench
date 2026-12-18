@@ -65,7 +65,11 @@ ok('it goes after the focus leaves', await gone(4000), null);
 await press('e', 'KeyE', 69, 4); await settled({ max: 20000, only: true, until: `!!document.querySelector('.modal-bg #xfMore')` });
 await show('Saved strip.png.', null, { ms: 60000 });
 const under = await ev(`(() => { const x = ${T}.querySelector('.toast-x').getBoundingClientRect(), e = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); return e && e.closest('.toast-x') ? 'x' : e && e.closest('#xfMore') ? 'more' : e && e.tagName; })()`);
-const dlg = await ev(`(() => { const t = ${T}, r = t.getBoundingClientRect(), host = document.getElementById('toastHost'); const hit = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length; return { live: host.hasAttribute('data-clear-of-dialog'), over: hit }; })()`);
+const DLG = `(() => { const t = ${T}, r = t.getBoundingClientRect(), host = document.getElementById('toastHost'), edge = document.querySelector('.modal-bg .modal').getBoundingClientRect().bottom; const hit = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.top < edge && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length; return { live: host.hasAttribute('data-clear-of-dialog'), over: hit }; })()`;
+await settled({ max: 3000, only: true, until: `(() => { const d = ${DLG}; return d.live === (d.over === 0); })()` });   // (the dialog's edge eases for 150 ms, and the message's liveness follows it)
+await sleep(500);   // (the edge's 150 ms ease starts a frame or two after the message, and the liveness follows its end)
+await settled({ max: 3000, only: true, until: `(() => { const d = ${DLG}; return d.live === (d.over === 0); })()` });
+const dlg = await ev(DLG);
 ok('a message is live over a dialog exactly where it lies clear of the dialog\'s controls', dlg.live === (dlg.over === 0), dlg);
 info.dialog = dlg;
 ok('over a dialog a message\'s × leaves the click to what lies under it', under !== 'x' || dlg.live, under);
@@ -75,13 +79,16 @@ await ev(`document.getElementById('toastHost').innerHTML = '', 1`);
 await show('Up first', null, { ms: 60000 });
 await press('e', 'KeyE', 69, 4); await settled({ max: 20000, only: true, until: `!!document.querySelector('.modal-bg #xfMore')` });
 ok('a dialog that opens takes away a message that is already up', !(await has()), await ev(`document.getElementById('toastHost').textContent`));
-// a message raised once the dialog is built has its liveness set, and the dialog closing clears it
+// a message raised once the dialog is built has its liveness set (a control scrolled out below the dialog's edge is no control the message lies over), and the dialog closing clears it
 await show('Over the dialog', null, { ms: 60000 });
-const LIVE = `(() => { const t = document.querySelector('#toastHost .toast'), r = t.getBoundingClientRect(), host = document.getElementById('toastHost'); const over = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length; return { live: host.hasAttribute('data-clear-of-dialog'), over }; })()`;
+const LIVE = `(() => { const t = document.querySelector('#toastHost .toast'), mb = document.querySelector('.modal-bg .modal').getBoundingClientRect(), r = t.getBoundingClientRect(), host = document.getElementById('toastHost'); const over = [...document.querySelector('.modal-bg').querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter((c) => { const b = c.getBoundingClientRect(); return b.width > 0 && b.top < mb.bottom && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).length; return { live: host.hasAttribute('data-clear-of-dialog'), over }; })()`;
+await settled({ max: 3000, only: true, until: `(() => { const d = ${LIVE}; return d.live === (d.over === 0); })()` });
+await sleep(500);
 await settled({ max: 3000, only: true, until: `(() => { const d = ${LIVE}; return d.live === (d.over === 0); })()` });
 const dlg2 = await ev(LIVE);
 ok('a message over a built dialog has its liveness set', dlg2.live === (dlg2.over === 0), dlg2);
 await press('Escape', 'Escape', 27); await settled({ max: 5000, only: true, until: `!document.querySelector('.modal-bg')` });
+await settled({ max: 1500, only: true, until: `!document.getElementById('toastHost').hasAttribute('data-clear-of-dialog')` });   // (the message's liveness is judged again within 200 ms)
 ok('and the dialog closing clears it', !(await ev(`document.getElementById('toastHost').hasAttribute('data-clear-of-dialog')`)), null);
 await ev(`document.getElementById('toastHost').innerHTML = '', 1`);
 

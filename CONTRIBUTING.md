@@ -39,6 +39,9 @@ ruff check
 - A browser suite you run locally (`node ci/browser.js --only …`) draws with CI's lavapipe where `mesa-vulkan-drivers` is installed, else
   with SwiftShader and a warning; the run's first line names the renderer. Judge a red by it: a red on SwiftShader that CI does not show
   is not a regression (`ci/README.md`, Locally).
+- `--only` (`ci/browser.js`, `ci/unit.js`, `ci/gate.js`) is a regular expression, and a comma at its top level separates
+  alternatives: `--only 'a_cmd.js,b_cmd.js'` runs both. One that selects nothing fails, naming the pattern, so a run that ran nothing
+  never passes (`ci/glsl.js --only` takes page ids, with commas between several).
 - Run `node ci/snapshots.js` once before the unit tests: `t_constr`, `t_i18n_english` and `t_i18n_parse` compare with old
   versions it restores from the git history into `notes/*/src`. In a shallow clone it fetches the commits it needs; a
   test whose snapshot is missing fails and says so (#427).
