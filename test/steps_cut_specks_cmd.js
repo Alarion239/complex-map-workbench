@@ -236,7 +236,8 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
   const rest = async (u) => {
     await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ scope: 'all', surf: 'plane', park: ${u} }); 1`);
     await rAF();
-    await settled({ max: 120000, until: FINE });
+    const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
+    info[`${c.name} rest at u = ${u}: ms from the park to the frame not coarse`] = { ms: Date.now() - t0, ok: w.ok };
     await rAF();
     return read();
   };
@@ -277,9 +278,11 @@ const LENS_BOX = [185, 309, 225, 349], LENS_MAX = 88, LENS_LEVELS = 92, LENS_MIN
     ok(`${c.name}: a drag through the u of a frame that would be fine at rest has such a frame`, dc.some(drew), drag);
     ok(`${c.name}: no frame of the drag draws the strips along the copies' lips that border copies (0 in every one, drawn or not the grids)`, dc.length >= 3 && dc.every((r) => !r.fine && r.copyLips === 0), drag);
     const e = at(0.82);
+    const tRel = Date.now();
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: e[0], y: e[1], button: 'left', buttons: 0, clickCount: 1 });
     await rAF();
-    await settled({ max: 120000, until: FINE });
+    const w = await settled({ max: 120000, until: FINE });
+    info[`${c.name} release: ms to the frame not coarse`] = { ms: Date.now() - tRel, ok: w.ok };
     await rAF();
     const after = await read();
     info[`${c.name} after the release`] = after;
