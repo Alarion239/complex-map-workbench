@@ -193,6 +193,52 @@ const info3745 = {};
   ok(`a turned point stays where float64 puts it against the member's band under its float32 rounding (${tally.turnedFin} finite; shift at most ${tally.dvMax.toExponential(2)} footprints, else a margin of ${tally.far.toExponential(2)})`, tally.turnedFin > 300 && tally.dvBad === 0, tally.mAt);
   console.log(`stencil: ${tally.cases} points, ${tally.turned} turned (${tally.turnedFin} finite), ${tally.bad} bad; flip mutant ${tally.flip}; float32 side test off ${tally.f32}; turned float32 shift at most ${tally.dvMax.toExponential(2)} footprints, else margin ${tally.far.toExponential(2)}`);
 }
+// the side test against float32 (#3745; ixStIn's): for each n (2, 3, 5), copy j, cut (170, -170, 90, 180, 179.5 degrees) and
+// side, sin's and exp's lines (dy along an axis, y0 off 0 across by the crossing's, m whole) put y_m on the side's ray at |y|
+// from 10 to 10^6 (no ray along the line: halfCover's case), then across it by s times the float32 error a float32 y_m meets
+// there (half an ulp of each coordinate, projected across the ray), s of 0.25, 0.5, 1 and 2, each way. No float32 test can
+// place all of these: the split test (y0 + d and m times stSpec's c, rounded as the GPU rounds them) misplaces none farther
+// than its own rounding (4 ulps of its terms), and that floor, where a band can be (|across| <= 89.4, past which f
+// overflows), is a small share of a footprint. The test on a float32 y_m misplaces as many (recorded): y_m's rounding lies
+// along dy, an axis, and across a ray it is the across coordinate's, the same floor
+{
+  const F32 = Math.fround, P2 = 2 * Math.PI, half = (x) => { const a = Math.abs(F32(x)); return a ? Math.pow(2, Math.floor(Math.log2(a)) - 24) : 0; };
+  const t32 = { points: 0, split: 0, plain: 0, splitBeyond: 0, plainBeyond: 0, floor: 0, at: null, plainAt: null };
+  for (const n of [2, 3, 5]) for (const cutD of [170, -170, 90, 180, 179.5]) for (let j = 0; j < n; j++) for (const k of [1, 2]) for (const hiSide of [false, true]) {
+    const lo = (cutD * Math.PI / 180 - P2 + P2 * j) / n, hi = lo + P2 / n, ang = hiSide ? hi : lo, e = C(Math.cos(ang), Math.sin(ang));
+    const sec = [Math.cos(lo), Math.sin(lo), Math.cos(hi), Math.sin(hi)], nrm = hiSide ? C(e.im, -e.re) : C(-e.im, e.re);   // (nrm: into the sector)
+    for (const R of [10, 1e2, 1e3, 1e4, 1e5, 1e6]) {
+      const X = CX.scale(e, R), along = k === 2 ? X.im : X.re;
+      // (y0 at the crossing across and within 3 of 0 along, the rest m dy along the line's axis)
+      const y0 = k === 2 ? C(X.re, U(-3, 3)) : C(U(-3, 3), X.im);
+      if (Math.abs(k === 2 ? e.re : e.im) < 1e-6) continue;   // (a ray along the line never crosses it: halfCover's case, refused)
+      const m = Math.max(1, Math.round(Math.abs(along) / 20)) * Math.sign(along || 1), q = (along - (k === 2 ? y0.im : y0.re)) / (P2 * m), dy = k === 2 ? C(0, P2 * q) : C(P2 * q, 0);
+      const ym = add(y0, CX.scale(dy, m)), eps = half(ym.re) * Math.abs(nrm.re) + half(ym.im) * Math.abs(nrm.im);
+      const c = [sec[0] * dy.im - sec[1] * dy.re, dy.re * sec[3] - dy.im * sec[2]];
+      for (const s2 of [0.25, 0.5, 1, 2]) for (const sg of [1, -1]) {
+        const d = CX.scale(nrm, sg * s2 * Math.max(eps, 1e-12)), Y = add(ym, d);
+        const truth = sec[0] * Y.im - sec[1] * Y.re > 0 && Y.re * sec[3] - Y.im * sec[2] > 0;
+        // (the split test as the GPU rounds it: q = y0 + d, then each cross plus m c)
+        const qx = F32(F32(y0.re) + F32(d.re)), qy = F32(F32(y0.im) + F32(d.im)), S = sec.map(F32), cc = c.map(F32);
+        const c1 = F32(F32(F32(S[0] * qy) - F32(S[1] * qx)) + F32(m * cc[0])), c2 = F32(F32(F32(qx * S[3]) - F32(qy * S[2])) + F32(m * cc[1]));
+        const split = c1 > 0 && c2 > 0;
+        // (the same on a float32 y_m + d)
+        const yx = F32(F32(F32(y0.re) + F32(m * F32(dy.re))) + F32(d.re)), yy = F32(F32(F32(y0.im) + F32(m * F32(dy.im))) + F32(d.im));
+        const plain = F32(F32(S[0] * yy) - F32(S[1] * yx)) > 0 && F32(F32(yx * S[3]) - F32(yy * S[2])) > 0;
+        // (the split test's own float32 bound: its terms are y0 + d and m c, each rounded, and the products and sums of them)
+        const es = 4 * (half(abs(add(y0, d))) * 2 + half(m * c[hiSide ? 1 : 0]) * 2), dist = s2 * Math.max(eps, 1e-12);
+        t32.points++;
+        if (split !== truth) { t32.split++; if (dist > es) { t32.splitBeyond++; if (!t32.at) t32.at = { n, cutD, j, k, hiSide, R, s2, sg, eps, es }; } }
+        if (plain !== truth) { t32.plain++; if (dist > es) { t32.plainBeyond++; if (!t32.plainAt) t32.plainAt = { n, cutD, j, k, hiSide, R, s2, sg, eps, es }; } }
+        // (the floor in footprints where a band can be: |across| <= 89.4, past which f overflows, and a footprint of 1e-3 or more)
+        if (Math.abs(k === 2 ? X.re : X.im) <= 89.4) t32.floor = Math.max(t32.floor, es / 1e-3);
+      }
+    }
+  }
+  ok(`the side test, split, in float32: no point farther from a side than its own rounding off its float64 side (${t32.points} points; off ${t32.split}, all within it)`, t32.points > 2000 && t32.splitBeyond === 0, t32.at);
+  info3745.sideTest = t32;
+  console.log(`side test against float32: ${t32.points} points at 1/4 to 2 float32 errors from a side; split off ${t32.split} (${t32.splitBeyond} beyond its own rounding), float32 y_m off ${t32.plain} (${t32.plainBeyond} beyond); that floor at most ${t32.floor.toExponential(2)} footprints where a band can be`);
+}
 const base = run({});
 ok(`the twin skips in a share of the cases (${base.skips} of ${N})`, base.skips > N / 20, base);
 ok(`every skipped case: each walked member of the copy's own sector below -T px, none within a footprint of an edge ray (${base.bad} bad)`, base.bad === 0, base.first);
