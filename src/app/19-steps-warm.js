@@ -311,6 +311,9 @@
     // half-resolution colour layer would link it in its first frame, GLR.layerDraw)
     if (GLR.slowLinks && GLR.slowLinks() && GLR.prestart && glides.length) GLR.prestart(['invUp'], true);
     if (glides.length) svGlideExtraProgs();
+    // (the bands' staged programs of every glide place, svBandStates, asked for at once as no pane's: their links run while
+    // the jobs ahead of their glide's go on, and that glide's own ask finds them begun)
+    if (glides.length && SV.surf !== 'sphere' && GLR.inverseWarmup) GLR.inverseWarmup(svInvOff(glides.flatMap((g) => svBandStates(g.b, g.u))), { start: true });
     svInvWarmNext();
   }
   // the places in step b's glide whose homotopy has ops of their own kinds (Inverse.homOps), {first, extra}: for a
