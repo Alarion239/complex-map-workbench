@@ -13,7 +13,8 @@
 // - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge;
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
 //   with it off at most RATIO's bound for the dpr (the largest of 4 runs plus 2 SD, lavapipe, locally), asserted where the
-//   page draws with llvmpipe, as the bounds were measured, and recorded on any other renderer (info.ratio).
+//   page draws with llvmpipe, as the bounds were measured, and recorded on any other renderer (info.ratio);
+// - the kept walk's reach (#3750): its uniforms, and the fallback's frames, below.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -124,5 +125,81 @@ info.mustFail = mustFail;
 // (noGrow and noEdge are recorded, not asserted: the bands of the edge passes, drawn over the fill's grown fringe and the
 // sector edge's partial members, keep the frames these change the same; test/t_st_skip.js holds those two terms' must-fails)
 ok(`must-fail: with noReach some frame differs from the walk's`, mustFail.noReach > 0, mustFail);
+// The kept walk's reach (#3750), on ∛z then sin (SCENES[0]) held at x 1.5, dpr 2, where the disc's band keeps its walk for the
+// outline's stroke (reach 7 px) with the exclusion engaged:
+// - uniforms (GLR.stSkipProbe): each kept walk's program holds uStT.x half the band's reach, as uHeld keeps it; with draws
+//   of two other programs between each kept walk and the stroke drawn from it (the first glide's inverse draw and colour
+//   plot, x 0.5, replayed; GL's current program after each, both other than the kept walk's and each other), the stroke's
+//   program still holds that x; and wherever a draw's program has uStT, uHeld keeps what it holds;
+// - the fallback (GLR.setBandWalkTarget(false): the band that would keep its walk walks its own line and casing at uEdgeOnly
+//   1, and the stroke walks its own): its frame with each pass at its own band's T, at stSpec's (wide: uStT.y), and walked
+//   whole (off) byte-identical, the exclusion engaged on that band and no walk kept or drawn from; and with the reach's band
+//   term left out (noReach) the frame differs from the walk's, so these rows can fail.
+// (One walk's frame with the exclusion on and off: the rows above, at x 1.5.)
+const KX = 1.5, f32 = (v) => Math.fround(v);
+{
+  const [kname, ksteps, kshape] = SCENES[0], at = `${kname}, x ${KX}, dpr 2`;
+  await open(ksteps, kshape, 'sxk');
+  // (the first glide's first inverse draw that reaches its program and colour plot, kept in the page as drawn)
+  need(await ev('(__cmwSteps({ x: 0.5001 }), 1)'), 'the first glide');
+  await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 0.5001) < 1e-6' });
+  need(await ev(`(() => { window.__kxF = GLR.drawInverse; window.__kxC = GLR.drawColorPlot; window.__kxA = null; window.__kxP = null;
+    GLR.drawInverse = function (a) { const r = __kxF.apply(this, arguments); if (!__kxA && a && !a.dist && r === 'drawn') __kxA = a; return r; };
+    GLR.drawColorPlot = function () { if (!__kxP) __kxP = [...arguments]; return __kxC.apply(this, arguments); }; return 1; })()`), 'the draws kept');
+  need(await ev('(__cmwSteps({ x: 0.5 }), 1)'), 'the first glide');
+  await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 0.5) < 1e-6' });
+  const kept1 = await ev('(GLR.drawInverse = __kxF, GLR.drawColorPlot = __kxC, !!__kxA && !!__kxP)');
+  // (each kept walk followed by the two draws replayed; __kxR: whether the programs current after the kept walk and after each
+  // replayed draw are three)
+  need(await ev(`(() => { window.__kxR = [];
+    GLR.drawInverse = function (a) {
+      const r = __kxF.apply(this, arguments);
+      if (a && a.dist && a.dist.keep) {
+        const g = GLR.gl, cur = () => g.getParameter(g.CURRENT_PROGRAM), p0 = cur();
+        __kxF.call(this, __kxA); const p1 = cur(); __kxC.apply(GLR, __kxP); const p2 = cur();
+        __kxR.push(!!p0 && !!p1 && !!p2 && p1 !== p0 && p2 !== p0 && p2 !== p1);
+      }
+      return r;
+    }; return 1; })()`), 'the replay');
+  need(await ev(`(__cmwSteps({ x: ${KX + 1e-4} }), 1)`), 'the second glide');
+  await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${KX + 1e-4}) < 1e-6` });
+  need(await ev('(GLR.stSkipProbe(true), __kxR = [], 1)'), 'the probe');
+  need(await ev(`(__cmwSteps({ x: ${KX} }), 1)`), 'the place');
+  const held = await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${KX}) < 1e-6` });
+  const pr = info.keptProbe = await ev('GLR.stSkipProbe()'), three = info.keptBetween = await ev('__kxR.slice()');
+  need(await ev('(GLR.drawInverse = __kxF, GLR.stSkipProbe(false), 1)'), 'the probe off');
+  const keeps = pr.map((p, i) => [p, i]).filter(([p]) => p.walk === 'keep');
+  const strokes = keeps.map(([k, i]) => {
+    const j = pr.findIndex((p, n) => n > i && p.prog === k.prog && p.walk === 'use');
+    return { keep: k, use: j < 0 ? null : pr[j], other: pr.slice(i + 1, j < 0 ? i + 1 : j).some((p) => p.prog !== k.prog) };
+  });
+  ok(`${at}: held and drawn; the first glide's inverse draw and colour plot kept; a band keeps its walk with the exclusion engaged`,
+    held.ok && kept1 && keeps.length > 0 && keeps.every(([p]) => p.sp), { kept1, keeps: keeps.length });
+  ok(`${at}: each kept walk's program holds uStT.x half the band's reach (> 0), as uHeld keeps it`,
+    keeps.every(([p]) => p.reach > 0 && p.x === f32(p.reach / 2) && f32(p.held) === p.x), keeps.map(([p]) => p));
+  ok(`${at}: with draws of two other programs between each kept walk and its stroke, the stroke's program holds the walk's x`,
+    strokes.length > 0 && three.length === keeps.length && three.every(Boolean) && strokes.every((s) => s.use && s.other && s.use.x === s.keep.x && f32(s.use.held) === s.use.x), { strokes, three });
+  ok(`${at}: wherever a draw's program has uStT, uHeld keeps what it holds`,
+    pr.every((p) => p.x === null || p.held === null || f32(p.held) === p.x), pr.filter((p) => p.x !== null && p.held !== null && f32(p.held) !== p.x));
+  // (the fallback: no target for the kept walk)
+  need(await ev('(GLR.setBandWalkTarget(false), 1)'), 'the target refused');
+  const w0 = await ev('GLR.bandWalks');
+  need(await ev('(GLR.stSkipProbe(true), 1)'), 'the probe');
+  const own = await frame(KX, {}, 'kown');
+  const fb = info.fallbackProbe = await ev('GLR.stSkipProbe()');
+  need(await ev('(GLR.stSkipProbe(false), 1)'), 'the probe off');
+  const wide = await frame(KX, { wide: true }, 'kwide'), all = await frame(KX, { off: true }, 'kall');
+  const w1 = await ev('GLR.bandWalks'), fk = fb.filter((p) => p.walk === 'keep');
+  ok(`${at}, the fallback: the three frames held and read; the band that would keep its walk drawn with the exclusion engaged; no walk kept or drawn from`,
+    own.ok && wide.ok && all.ok && fk.length > 0 && fk.every((p) => p.sp) && !fb.some((p) => p.walk === 'use') && w1.kept === w0.kept && w1.used === w0.used && own.on > 0 && wide.on > 0 && all.on === 0,
+    { own, wide, all, fk, w0, w1 });
+  const dw = info.fallbackWide = compareKept('kown', 'kwide'), da = info.fallbackOff = compareKept('kown', 'kall');
+  ok(`${at}, the fallback: byte-identical with each pass at its own band's T and at stSpec's`, !!dw && dw.shown && dw.apart === 0, dw);
+  ok(`${at}, the fallback: byte-identical with each pass at its own band's T and walked whole`, !!da && da.shown && da.apart === 0, da);
+  await frame(KX, { noReach: true }, 'knr');
+  const dn = info.fallbackNoReach = compareKept('kall', 'knr');
+  ok(`${at}, the fallback: must-fail: with noReach the frame differs from the walk's`, !!dn && dn.apart > 0, dn);
+  need(await ev('(GLR.setBandWalkTarget(true), GLR.stSkipTest({}), 1)'), 'the target back');
+}
 await ev('(GLR.stSkipTest({}), 1)');
 return { pass: fails.length === 0, fails, info };

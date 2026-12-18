@@ -1026,14 +1026,24 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
         sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
       }
+      if (sp && stTest.wide && st.edge) sp = Object.assign({}, sp, { T: sp.T + stHalf(st) - Math.max(st.edge.width || 0, st.edge.casing ? st.edge.casing.width : 0) / 2 });
       stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
       // TEST-HOOK
       u1i(P, 'uStJ', sp ? sp.j : -1);
       if (sp) {
         u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', ...sp.pre);
-        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, 0, 0, 0);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box);
+        const tu = stTUni(st, sp.T, P.stTx); P.stTx = tu[0]; u4f(P, 'uStT', tu[0], tu[1], 0, 0);
       }
     }
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (stProbe) {
+      if (!stProbeIds.has(P.loc)) stProbeIds.set(P.loc, ++stProbeN);
+      const held = UHELD.get(P.loc), e = staged ? st.edge : null;
+      stProbe.push({ prog: stProbeIds.get(P.loc), sp: P.loc.uStJ ? gl.getUniform(P.p, P.loc.uStJ) >= 0 : false, x: P.loc.uStT ? gl.getUniform(P.p, P.loc.uStT)[0] : null,
+        held: held && held.uStT ? held.uStT[0] : null, walk: e && st.dist ? (st.dist.keep ? 'keep' : 'use') : null, reach: e ? e.reach ?? null : null });
+    }
+    // TEST-HOOK
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
@@ -1905,7 +1915,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stSkipStats: () => Object.assign({}, stTally),
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
