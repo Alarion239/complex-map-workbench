@@ -974,9 +974,10 @@
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
   // the sheet key of a still map with no inverse plan (smKeyOf's null): the window alone, as the steps view's carried
-  // draws order that map's sheets by (svSheetKey's), so a linking stand-in's finer mesh keeps the layers they show (a
-  // mesh with no key keeps one layer per pixel by its own leaves' depths, so the boundary between two sheets is a stair
-  // of leaf edges, and not where they draw it)
+  // draws order that map's sheets by (svSheetKey's). A mesh made without a key keeps one layer per pixel by its own
+  // leaves' depths, so the boundary between two sheets is a stair of leaf edges, and not where the draws put it: a
+  // linking stand-in's finer mesh's pane pass takes this key, shows the hidden sheet's leaves where a boundary crosses,
+  // and the draw's key picks the front one per pixel
   function smKeyBare(map) {
     const m = normalizeMap(map), R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: [], per: null };
@@ -1064,11 +1065,14 @@
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
-      const bare = role === 'SV' && fine && !smKeyOf(m), kp = role === 'SV' ? smKeyOf(m) || (bare ? smKeyBare(m) : null) : null, lk = smLookOf(role);
+      const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      // (the finer linking mesh of a still map with no inverse plan is meshed without a key, as its coarse one is; its pane
+      // pass reads the key its carried draws order the sheets by, smKeyBare)
+      const paneKey = role === 'SV' && fine && why === 'linking' && !kp ? smKeyBare(m) : null;
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
-        view: v, Kmax: kp && !bare ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
+        view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
@@ -1078,7 +1082,7 @@
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
-      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, mesh: null, ms: 0, slices: 0,
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, paneKey, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
       if (late === 'deep') sm.stats.deep++;
     }
@@ -1146,7 +1150,8 @@
     const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
     if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
-    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart()) job.pane = true;
+    const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
+    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth)) job.pane = true;
     else { end(); job.mesh.dispose(); }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);

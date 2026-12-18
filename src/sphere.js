@@ -409,7 +409,10 @@ const SphereMesh = (() => {
       return d * LR * left.s / 2;
     }
     function cheb(i) { if (!Number.isFinite(ZX[i]) || !Number.isFinite(ZY[i])) return Infinity; return Math.max(Math.abs(ZX[i] - Lc[0]) / Lhw, Math.abs(ZY[i] - Lc[1]) / Lhh); }
-    const keyOf = cfg.depth ? (i) => (Number.isFinite(ZX[i]) && Number.isFinite(ZY[i]) ? cfg.depth(C(ZX[i], ZY[i])) : Infinity) : null;
+    const keyFn = (f) => (i) => (Number.isFinite(ZX[i]) && Number.isFinite(ZY[i]) ? f(C(ZX[i], ZY[i])) : Infinity);
+    const keyOf = cfg.depth ? keyFn(cfg.depth) : null;
+    // (the pane pass's sheet key: the mesh's own, else the one paneStart is given)
+    let tieKey = keyOf;
     function depthOf(t) {
       if (keyOf) return Math.min(keyOf(TA[t]), keyOf(TB[t]), keyOf(TC[t]));
       const d = Math.min(cheb(TA[t]), cheb(TB[t]), cheb(TC[t]));
@@ -1120,7 +1123,7 @@ const SphereMesh = (() => {
         }
       }
       // ---- saturation ----
-      if (!INJ && TD[t] > DELTA && dev <= 0.25 * emax) {
+      if (!INJ && !pane && TD[t] > DELTA && dev <= 0.25 * emax) {
         const ip = imgPoly(t);
         if (ip && saturated(ip.P, ip.rim, dev + 0.5, dev)) { TST[t] = SAT; counts.sat++; return; }
       }
@@ -1204,7 +1207,7 @@ const SphereMesh = (() => {
     // source box: {cells (Map: cell -> leaves), lo, hi, box}
     const TIE_CELL = 16;
     const keyC = new Map();
-    const keyAt = (i) => { let k = keyC.get(i); if (k === undefined) keyC.set(i, (k = keyOf(i))); return k; };
+    const keyAt = (i) => { let k = keyC.get(i); if (k === undefined) keyC.set(i, (k = tieKey(i))); return k; };
     function keyRange(t) {
       let lo = Infinity, hi = -Infinity;
       for (const i of [TA[t], TB[t], TC[t]]) { const k = keyAt(i); lo = Math.min(lo, k); hi = Math.max(hi, k); }
@@ -1232,7 +1235,7 @@ const SphereMesh = (() => {
     // (built in the pass's slices, from leaf 0 on: g.t, the next; g.n, the leaves when it began; -> false when the
     // deadline passed first)
     function tieGrid(g, deadline) {
-      for (let i = 0; keyOf && g.t < g.n; g.t++, i++) {
+      for (let i = 0; tieKey && g.t < g.n; g.t++, i++) {
         if ((i & 63) === 63 && now() > deadline) return false;
         const t = g.t;
         if (TCH[t] >= 0 || !(TST[t] === FINAL || TST[t] === PENDING)) continue;
@@ -1248,7 +1251,7 @@ const SphereMesh = (() => {
     function tieLeaf(t, b) {
       const lv = [TA[t], TB[t], TC[t]].map((i) => LV[i]);
       if (lv.some((x) => x > 0) && lv.some((x) => x <= 0)) return true;
-      if (!keyOf || !pane || !pane.grid) return false;
+      if (!tieKey || !pane || !pane.grid) return false;
       const [lo, hi] = keyRange(t), s = srcBox(t), seen = new Set();
       let hit = false;
       cellsOf(b, (c) => {
@@ -1266,11 +1269,30 @@ const SphereMesh = (() => {
       });
       return hit;
     }
-    function paneStart() {
+    // (depth: z -> a sheet key for a mesh made without one (cfg.depth), which its pass then reads: the leaves that
+    // saturation hid by the mesh's own depths (SAT) and a boundary crosses are taken up again, and no leaf is hidden
+    // again, so where the key puts a hidden sheet in front its leaves draw, and the draw's key picks the front one)
+    // (the pane pass's first part after its grid: the hidden leaves (SAT) in the view that a boundary crosses go back to
+    // pending, from leaf pane.s on; -> false when the deadline passed first)
+    function unSat(deadline) {
+      for (let i = 0; pane.s < pane.grid.n; pane.s++, i++) {
+        if ((i & 63) === 63 && now() > deadline) return false;
+        const t = pane.s;
+        if (TCH[t] >= 0 || TST[t] !== SAT) continue;
+        const b = imgBox(t);
+        if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
+        TST[t] = PENDING;
+        heapPush(t);
+        pane.unsat++;
+      }
+      return true;
+    }
+    function paneStart(depth) {
       if (!flat || !budgetHit || !(PANE_DEV > 0) || !(PANE_WORK > 0) || pane || !ZX) return false;
+      if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], n: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map() } };
+      pane = { work0: workDone(), held: [], n: 0, unsat: 0, s: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map() } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1301,6 +1323,7 @@ const SphereMesh = (() => {
       if (!started) { started = true; init(); }
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
+      if (pane && !unSat(deadline)) { msUsed += now() - t0; return false; }
       while (hn > 0) {
         const k0 = hk[0], t = heapPop();
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
@@ -1317,7 +1340,7 @@ const SphereMesh = (() => {
         }
         // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
         if (!commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
-        if (!INJ && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
+        if (!INJ && !pane && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
           TST[t] = SAT; counts.globalSat++;
           while (hn > 0) { const u = heapPop(); if (TCH[u] < 0 && TST[u] === PENDING) { TST[u] = SAT; counts.globalSat++; } }
           break;
@@ -1529,7 +1552,7 @@ const SphereMesh = (() => {
     }
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
-        pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
+        pane: pane && { n: pane.n, unsat: pane.unsat, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays
     function bytes() {
