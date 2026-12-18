@@ -8,6 +8,10 @@
 //   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
 // - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them);
+// - on the desk at scale 90 and dpr 2, the stand-in is asked (asked: the first frame with a linking job or entry of the
+//   steps view's meshes, ms from the sampler's start before the go) within ASK_MS: the carried colour's wait asks its
+//   frame when it is due (smLinkDue, #3808); a bare frame is quiet, so without it the ask came only with the region
+//   fix-up's install, 8 s to past 180 s later;
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
 //   wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's once
 //   the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio (below 2
@@ -28,16 +32,19 @@
 // info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
 // held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
-// coarse.sig), the linked read's time, and, so a stand-in that never shows can be told from one the sampler missed
-// (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the hold (atHold), and
-// each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the steps view's sphere
-// entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or compiling).
+// coarse.sig), the linked read's time, the stand-in's ask (asked), and, so a stand-in that never shows can be told from
+// one the sampler missed (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the
+// hold (atHold), and each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the
+// steps view's sphere entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or
+// compiling).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
+// (the stand-in's ask at desk 90, dpr 2: the largest of 6 runs + 75 ms, rounded down to 5 ms; 374-392 ms, llvmpipe, 4 cores)
+const ASK_MS = 465;
 // (the pane's paper, and the far leaves' grey: the Rec. 709 luma of the theme's well, as a page expression)
 const PAPER = [252, 253, 253];
 const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
@@ -215,6 +222,7 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   if (name === 'desk, scale 90') {
     const fdpr = await ev('devicePixelRatio'), all = B.fine ? B.fine.slot.indexOf('__svAll') : -1, want = FINE_WORK[fdpr < 2 ? 1 : 2];
     ok(`${name}: control: the finer stand-in's whole-plane mesh fills far leaves (drawn past its own view alone)`, all >= 0 && B.fine.filled[all] > 0, B.fine);
+    if (fdpr >= 2) ok(`${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`, B.asked !== null && B.asked <= ASK_MS, { asked: B.asked, coarseT: B.coarse && B.coarse.t });
     ok(`${name}: the finer meshes make the leaves they made without the fill: their evaluations and nodes are base's (dpr ${fdpr})`,
       !!B.fine && B.fine.slot.every((x, i) => !!want[x] && B.fine.work[i] === want[x][0] && B.fine.nodes[i] === want[x][1]), { got: B.fine && [B.fine.slot, B.fine.work, B.fine.nodes], want });
   }

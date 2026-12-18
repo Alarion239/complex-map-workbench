@@ -17,10 +17,10 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000, REST_MS = 3000;
 // (the bars, ms from the wait's start to the ask: each from its runs, the largest + 75 ms rounded down to 5 ms; 6 runs on
-// llvmpipe, 4 cores, the 1-min load 0.8-2.0)
+// llvmpipe, 4 cores, the 1-min load 1.0-1.5)
 const BAR = {
-  carry: 465,   // 355-393 ms
-  first: 0,     // (measured)
+  carry: 445,   // 348-375 ms
+  first: 390,   // 308-318 ms
 };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
