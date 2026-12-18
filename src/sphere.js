@@ -33,7 +33,12 @@
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
 //   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
-// mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.stats(), mesh.bytes(), mesh.dispose()
+//   paneDev, paneWork (flat views): after a budget's expiry and its publication, mesh.paneStart() takes the mesh up
+//          again: the pending leaves whose image box meets the view (not its guard band) and whose chord deviation
+//          passes paneDev (device px) are refined, in the same order, on paneWork more evaluations, and the mesh is
+//          published again (the leaves outside the view, and those within paneDev, stay as the expiry drew them)
+// mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.paneStart() -> whether a pane pass follows (then
+// step again until done, and publish); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
   const TAU = 2 * Math.PI;
@@ -204,6 +209,7 @@ const SphereMesh = (() => {
     const MAXWORK = cfg.maxWork || Infinity;
     const BUDGET_MS = cfg.budgetMs || 1500;
     const DEV_EXPIRY = cfg.devExpiry || 2;           // px: at budget expiry, pending leaves this accurate are drawn
+    const PANE_DEV = cfg.paneDev || 0, PANE_WORK = cfg.paneWork || 0;   // the pane pass's (paneStart) bound and budget
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -1187,6 +1193,28 @@ const SphereMesh = (() => {
 
     // ---------- the driver: resumable, budgeted ----------
     let started = false, finished = false, msUsed = 0, budgetHit = false, budgetWhy = '';
+    // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n})
+    const expired = [];
+    let pane = null;
+    // whether leaf t's image box meets the view (device px, without its guard band)
+    function inView(t) {
+      const P = S3();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const i of [TA[t], TB[t], TC[t]]) {
+        if (WS[i] !== FIN || !vs(i, P)) return false;
+        x0 = Math.min(x0, P[0]); x1 = Math.max(x1, P[0]); y0 = Math.min(y0, P[1]); y1 = Math.max(y1, P[1]);
+      }
+      return x1 >= 0 && y1 >= 0 && x0 <= VW && y0 <= VH;
+    }
+    function paneStart() {
+      if (!flat || !budgetHit || !(PANE_DEV > 0) || !(PANE_WORK > 0) || pane || !ZX) return false;
+      for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
+      expired.length = 0;
+      pane = { work0: workDone(), held: [], n: 0 };
+      finished = false; pubCache = null; pub = null;
+      return true;
+    }
+    const workDone = () => nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev;
     function init() {
       const Sv = addZ(0, 0), N = addU(0, 0);
       const E = [addZ(1, 0), addZ(0, 1), addZ(-1, 0), addZ(0, -1)];
@@ -1215,6 +1243,8 @@ const SphereMesh = (() => {
       while (hn > 0) {
         const k0 = hk[0], t = heapPop();
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
+        // (the pane pass: a leaf outside the view, or within PANE_DEV of its chord, is held as it is)
+        if (pane && (!inView(t) || leafDev(t) <= PANE_DEV)) { pane.held.push(t); continue; }
         // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
         if (!commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
         if (!INJ && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
@@ -1223,8 +1253,9 @@ const SphereMesh = (() => {
           break;
         }
         processT(t);
+        if (pane) pane.n++;
         if (nt > MAXNODES) { budgetHit = true; budgetWhy = 'nodes'; break; }
-        if (nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev > MAXWORK) { budgetHit = true; budgetWhy = 'work'; break; }
+        if (pane ? workDone() - pane.work0 > PANE_WORK : workDone() > MAXWORK) { budgetHit = true; budgetWhy = pane ? 'pane' : 'work'; break; }
         {
           const el = now() - t0;
           if (msUsed + el > BUDGET_MS) { budgetHit = true; budgetWhy = 'time'; break; }
@@ -1267,10 +1298,11 @@ const SphereMesh = (() => {
             let ok = true;
             for (const j of [TA[t], TB[t], TC[t]]) { evalL(j); if (LS[j] === UNDEF) ok = false; }
             if (ok && [TA[t], TB[t], TC[t]].some((j) => LV[j] > 0)) {
-              if (leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); } else if (FILL) pub.over.push(t);
+              if (leafDev(t) <= DEV_EXPIRY) { TST[t] = FINAL; pub.leaves.push(t); expired.push(t); } else if (FILL) pub.over.push(t);
             }
           }
         }
+        if (flat) paneDev(pub.leaves);
         pub.phase = 1; pub.k = 0;
       }
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
@@ -1388,8 +1420,30 @@ const SphereMesh = (() => {
       for (let t = 0; t < nt; t++) if (TCH[t] < 0) s[STATE_NAMES[TST[t]]]++;
       return s;
     }
+    // counts.devPane: the drawn leaves whose image centroid lies in the view (not its guard band), by their chord deviation
+    // (leafDev, device px) into DEV_BINS' bins (the last one past 32), with the largest (max); the evaluations it takes
+    // count in no budget (a published mesh refines no more)
+    const DEV_BINS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
+    function paneDev(leaves) {
+      const n0 = nEval, P = S3(), h = new Array(DEV_BINS.length + 1).fill(0);
+      let max = 0;
+      for (const t of leaves) {
+        let cx = 0, cy = 0, k = 0;
+        for (const i of [TA[t], TB[t], TC[t]]) if (WS[i] === FIN && vs(i, P)) { cx += P[0]; cy += P[1]; k++; }
+        if (k < 3 || cx < 0 || cy < 0 || cx > 3 * VW || cy > 3 * VH) continue;
+        const d = leafDev(t);
+        if (!Number.isFinite(d)) continue;
+        let b = 0;
+        while (b < DEV_BINS.length && d > DEV_BINS[b]) b++;
+        h[b]++;
+        if (d > max) max = d;
+      }
+      nEval = n0;
+      counts.devPane = { bins: DEV_BINS, h, max };
+    }
     function stats() {
-      return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates() };
+      return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
+        pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays
     function bytes() {
@@ -1407,7 +1461,7 @@ const SphereMesh = (() => {
       finished = true;
     }
     return {
-      step, publish, stats, bytes, dispose, K,
+      step, publish, paneStart, stats, bytes, dispose, K,
       get phase() { return pubCache ? 5 : pub ? 1 + pub.phase : finished ? 1 : 0; },
       get nodes() { return nt; },
       // accessors for the tests (12.3)

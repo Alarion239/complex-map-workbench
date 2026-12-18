@@ -809,6 +809,12 @@
   // coarse mesh can: past a square root's cut at rest the coarse budget leaves far cells pending, the more the wider the
   // pane, and on a phone at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (each linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the pane
+  // farther than SM_LINK_PANE_DEV CSS px from their chords are refined on SM_LINK_PANE_WORK more evaluations, and it is
+  // drawn again. An expiry's leaf is placed within its deviation, and the sheet key that orders the sheets is taken at
+  // its interpolated source point, so a coarse leaf bends the boundary between two sheets into chords and notches, and the
+  // colour's contours at its edges; within half a CSS px, the full mesh's boundary tolerance, neither shows)
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 200000;
   // (the finer mesh's key: the coarse one's and this)
   const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
@@ -879,7 +885,7 @@
   // the mesher's view of a pane: flat in device px, or the globe's radius
   function smView(kind, pane, R) {
     if (kind === 'globe') return R > 4 ? { kind: 'sphere', R } : null;
-    return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD };
+    return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD, dpr: pane.dpr };
   }
   const smViewKey = (v) => (v.kind === 'sphere' ? `R${v.R.toFixed(2)}` : `${v.cx},${v.cy},${v.s},${v.W}x${v.H}`);
   function smValid(e, v) {
@@ -1010,9 +1016,11 @@
     if (fine || best) {
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
-      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = j && ((!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
+      // (paning: the drawn mesh's own job, on its pane pass: the finer mesh is asked for once it ends)
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), paning = !!(j && j.pane && j.ck === e.ck);
+      const making = j && (paning || (!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
       if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
-      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
+      if (!fine && fk && !offRender && !paning) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
@@ -1053,6 +1061,8 @@
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !fine && !!s.whole,
+        paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
+        paneWork: why === 'linking' ? SM_LINK_PANE_WORK : undefined,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
@@ -1117,17 +1127,18 @@
       }
     } finally { sm.running = false; updateLeds(); }
   }
+  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second)
   function smFinish(job, st) {
     const stale = smDeepStale(job);
-    sm.jobs.delete(job.key);
-    if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot);
-    if (st.failed || !job.mesh || stale) { if (job.mesh) job.mesh.dispose(); return; }
+    const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
+    if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
-    job.mesh.dispose();
+    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart()) job.pane = true;
+    else { end(); job.mesh.dispose(); }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
