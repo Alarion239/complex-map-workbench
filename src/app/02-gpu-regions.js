@@ -973,6 +973,12 @@
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
+  // the sheet key of a still map with no inverse plan (smKeyOf's null): the window alone, as the steps view's carried
+  // draws order that map's sheets by (svSheetKey's), so a mesh standing in for them keeps the layers they show
+  function smKeyBare(map) {
+    const m = normalizeMap(map), R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
+    return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: [], per: null };
+  }
   // the inverse plan of a still map m (normalised), or null: what keys a pre-mapped mesh's sheets (smKeyOf)
   function smPlan(m) {
     if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
@@ -1056,7 +1062,7 @@
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
-      const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      const kp = role === 'SV' ? smKeyOf(m) || smKeyBare(m) : null, lk = smLookOf(role);
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
