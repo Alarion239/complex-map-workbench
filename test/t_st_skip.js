@@ -66,8 +66,8 @@ function makeCase() {
   const cx = wide ? Fw.re : graze ? Fg.re + gd * Math.cos(ga) : U(-3, 3), cy = wide ? Fw.im + gw : graze ? Fg.im + gd * Math.sin(ga) : U(-2, 2), sh = wide ? { kind: 'disc', c: C(cx, cy), r: rw } : graze ? { kind: 'disc', c: C(cx, cy), r: gr } : rnd() < 0.7 ? { kind: 'disc', c: C(cx, cy), r: U(0.02, 1.2) } : (() => { const r1 = U(0.05, 1.5); return { kind: 'annulus', c: C(cx, cy), r1, r2: r1 + U(0.02, 1) }; })();
   const rmax = sh.kind === 'disc' ? sh.r : sh.r2;
   const grow = rnd() < 0.5 ? 0 : U(0, 2), half = rnd() < 0.4 ? 0 : U(0.5, 4), T = half + 0.5 + grow;
-  // (q: stSpec's, the line's step over sin's and cos's period, 1 / a1, less its nearest whole number; exp's none)
-  const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0], q: k === 2 ? null : ia.re - Math.round(ia.re),
+  // (q: stSpec's, the line's step along f's period over it, Re(1 / a1), less its nearest whole number)
+  const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0], q: ia.re - Math.round(ia.re),
     sec: sector ? [Math.cos(s * lo), Math.sin(s * lo), Math.cos(s * hi), Math.sin(s * hi)] : [0, 0, 0, 0], box: [cx - rmax, cy - rmax, cx + rmax, cy + rmax], T, _g: grow, _h: half };
   // the walk from the member nearest the apex y = 0 of y_m = (u_m - b1) / a1 (the sector's start; without a root, its stand-in)
   const y0 = mul(sub(u0, b1), ia), dy = mul(p, ia), ms = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dy.re * dy.re + dy.im * dy.im));
@@ -114,16 +114,19 @@ const run = (twk) => {
   }
   return { skips, bad, first };
 };
-// the far members' reduction (#3745; the twin's and ixStRy's): sin's or cos's member y0 + m dy, dy = 2 pi q, at
-// y0 + 2 pi r, r = m q' - round(m q'), q' = q - round(q): f there is f at the member within 1e-9 of max(1, |f|), for every
-// |m| <= 300, with q a whole number (t = 1 / N: every member at y0), within 1e-3 of one, and any, N up to 1000
+// the far members' reduction (#3745; the twin's and ixStRy's): f's member y0 + m dy, dy = 2 pi q along f's period (real for sin
+// and cos, imaginary for exp) and dy' across it (up to ST_REAL, 1e-9, of |dy|), at y0 + 2 pi r + m dy', r = m q' - round(m q'),
+// q' = q - round(q): f there is f at the member within 1e-9 of max(1, |f|), for every |m| <= 300, with q a whole number
+// (t = 1 / N: every member at y0 + m dy'), within 1e-3 of one, and any, N up to 1000
 {
   let worst = 0, at = null;
-  for (let i = 0; i < 2000; i++) {
-    const k = rnd() < 0.5 ? 1 : 3, f = F_OF[k], N = Math.round(U(1, 1000)), kind = i % 3;
+  for (let i = 0; i < 3000; i++) {
+    const k = [1, 3, 2][Math.floor(i / 3) % 3], f = F_OF[k], N = Math.round(U(1, 1000)), kind = i % 3;
     const q = kind === 0 ? N : kind === 1 ? N + U(-1e-3, 1e-3) : U(1, 1000), qf = q - Math.round(q), y0 = C(U(-3, 3), U(-2, 2));
+    const along = (v) => (k === 2 ? C(0, v) : C(v, 0)), dc = 2 * Math.PI * q * U(-1e-9, 1e-9), cross = k === 2 ? C(dc, 0) : C(0, dc);
     for (let m = -300; m <= 300; m++) {
-      const r = m * qf - Math.round(m * qf), Fm = f(add(y0, C(2 * Math.PI * q * m, 0))), Fr = f(add(y0, C(2 * Math.PI * r, 0)));
+      const r = m * qf - Math.round(m * qf), Fm = f(add(y0, CX.scale(add(along(2 * Math.PI * q), cross), m)));
+      const Fr = f(add(add(y0, along(2 * Math.PI * r)), CX.scale(cross, m)));
       const e = abs(sub(Fm, Fr)) / Math.max(1, abs(Fm));
       if (e > worst) { worst = e; at = { k, q, m, kind }; }
     }

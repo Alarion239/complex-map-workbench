@@ -548,7 +548,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     // (ga: the plane the chain is read from, the walk's; a member of the staged exclusion's family op in the copy's own
     // sector, its point reduced modulo f's period on plane uShStage - 1, 02-glsl-inverse-staged.js's ixStRed)
     int ga = uGs;
-#ifdef IX_STRED
+#ifdef IX_STSKIP
     ixStRed(z, dX, dY, ga, uShStage, ixDwX, ixDwY);
 #endif
     float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);

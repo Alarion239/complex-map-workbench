@@ -1,18 +1,20 @@
 // The exact points of a glide frame of z^(1/n) (branch k 0) then sin or exp, and a kept frame graded against them:
-// steps_glide_sector_alone_cmd.js's and steps_glide_far_members_cmd.js's truth. An expression for eval in a suite, which
+// steps_glide_sector_alone_cmd.js's and steps_glide_far_rounding_cmd.js's truth. An expression for eval in a suite, which
 // supplies ev, fs and DIR: `const { grade } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'glide_points.js'), 'utf8'))`.
 // The glide through f at t = x - 1: w = sin(t q) / t on q = z^(1/n), its points q = (a + 2 pi k) / t and (pi - a + 2 pi k) / t,
 // a = arcsin(t w); w = (e^(t q) - 1) / t + t, its points q = (L + 2 pi i k) / t, L = log(t (w - t) + 1). A point counts with
 // |k| <= o.K_MAX and q in the root's principal sector, |arg q| < pi / n. The truth is exact, and a sample pixel (every o.STEP
-// px) counts when its points decide it by more than o.MARGIN px: each point's distance from the sector's sides and, Inside,
-// its level in the disc, both through the pixel's footprint (|dw/dq| = |cos t q| for sin, |e^(t q)| for exp).
+// px, w at the centre of the device pixel read) counts when its points decide it by more than o.MARGIN px: each point's
+// distance from the sector's sides and, Inside, its level in the disc, both through the pixel's footprint (|dw/dq| =
+// |cos t q| for sin, |e^(t q)| for exp).
 // - grade(tag, sc, inside, ridge, o): the kept frame tag (held_frames' grab) of scene sc ([name, n, f ('sin' or 'exp'), the
 //   disc on plane 2 { c, r }]) at the glide's record's place, inside: the disc's points, else every point's -> { path, u,
 //   N (the decided pixels), inN, outN, miss (in, the paper: o.PAPER or lighter in every channel), extra (out, not the
 //   paper), gaps, ex (up to 3 missed pixels), exX (up to 3 extra pixels) }; ridge: the column at Re w = 0's gaps, a pixel
 //   lighter than both its neighbours o.RIDGE_DX px away by more than o.RIDGE levels (o.RIDGE and o.RIDGE_DX then needed);
 //   o.vs: another kept frame (of the same size), and then also diff (the sample pixels where the two differ in a channel)
-//   and offEdge (those of them decided by more than o.MARGIN px, not by a boundary's or a side's pixels), with exD (up to 3)
+//   and offEdge (those of them decided by more than o.MARGIN px, not by a boundary's or a side's pixels, that this frame
+//   has wrong: missed or extra), with exD (up to 3)
 (() => {
   const grade = (tag, sc, inside, ridge = false, o) => ev(`(() => {
   const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), ab = (z) => Math.hypot(z.re, z.im);
@@ -53,7 +55,9 @@
   let N = 0, inN = 0, outN = 0, miss = 0, extra = 0, gaps = 0, diff = 0, offEdge = 0; const ex = [], exX = [], exD = [];
   const e2 = ${o.vs ? `window.__heldPx[${JSON.stringify(o.vs)}]` : 'null'};
   for (let py = 4; py < rec.h - 4; py += ${o.STEP}) for (let px = 4; px < rec.w - 4; px += ${o.STEP}) {
-    const w = C(v.cx + (px - rec.w / 2) / v.s, v.cy - (py - rec.h / 2) / v.s);
+    // (w at the centre of the device pixel read)
+    const sx = (Math.round(px * dpr) + 0.5) / dpr, sy = (Math.round(py * dpr) + 0.5) / dpr;
+    const w = C(v.cx + (sx - rec.w / 2) / v.s, v.cy - (sy - rec.h / 2) / v.s);
     let state = 'out';
     for (const q of points(w)) {
       // (in w's units: the point's distance from the sector's sides, and Inside its level in the disc, f(q) on plane 2)
@@ -70,7 +74,8 @@
     N++;
     if (e2) {
       const i = at(px, py);
-      if (d[i] !== e2[i] || d[i + 1] !== e2[i + 1] || d[i + 2] !== e2[i + 2]) { diff++; if (state !== 'edge') { offEdge++; if (exD.length < 3) exD.push([px, py, state]); } }
+      const wrong = state === 'in' ? paper(px, py) : state === 'out' && !paper(px, py);
+      if (d[i] !== e2[i] || d[i + 1] !== e2[i + 1] || d[i + 2] !== e2[i + 2]) { diff++; if (wrong) { offEdge++; if (exD.length < 3) exD.push([px, py, state]); } }
     }
     if (state === 'in') { inN++; if (paper(px, py)) { miss++; if (ex.length < 3) ex.push([px, py]); } }
     else if (state === 'out') { outN++; if (!paper(px, py)) { extra++; if (exX.length < 3) exX.push([px, py]); } }
