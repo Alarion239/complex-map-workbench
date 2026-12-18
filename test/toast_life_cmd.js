@@ -23,7 +23,7 @@ const EARLY_MS = 20;   // (a timer's granularity: a stamp may read this much sho
 const os = process.mainModule.require('os'), CORES = os.cpus().length;
 const QUIET_L_MS = 40;   // (the worst timer lateness the probe accepts as a page that keeps time)
 const ALLOW_MS = 2 * QUIET_L_MS + 20;   // (a timer may be late by L at the message's start and again at its end, and a stamp has 20 ms of granularity)
-const N = 3;
+const N = 3, IDLE_MS = 120000;
 // the probe's verdict: gated where the host is quiet and the page keeps time; late where the host is quiet and the page does not
 const judge = (L, hostQuiet) => ({ gated: hostQuiet && L <= QUIET_L_MS, late: hostQuiet && L > QUIET_L_MS });
 // the 16 s control: it must come out red on (c) where (c) is gated
@@ -76,7 +76,11 @@ for (const [vp, w, h, phone] of [['desktop', 1280, 800, false], ['phone', 390, 8
   await settled({ max: 30000, until: `__cmwSteps().on && !__cmwSteps().moving && typeof __cmwToast === 'function'` });
   await ev('document.activeElement && document.activeElement.blur(), 1');
   await ev(STAMPS);
-  await settle(4000);   // (the page has finished its own start-up work: its timers are late while it still builds)
+  // (the page has finished its own start-up work, whose long tasks would make its timers late: the steps view's readiness gauge is full
+  // (its programs, warm draw, meshes and inverse), its idle job is done and no program is still linking)
+  const idle = await settled({ only: true, max: IDLE_MS, until: `(() => { const r = __cmwSteps().ready, i = __cmwSvIdle(); return !!r.ready && !!r.rest && !i.busy && !i.left; })() && GLR.pendingLinks === 0` });
+  ok(`${vp}: the page's start-up is done within ${IDLE_MS / 1000} s: the readiness gauge is full, the idle job is done, no program is linking (__cmwSteps().ready, __cmwSvIdle, GLR.pendingLinks)`, idle.ok, await ev('({ ready: __cmwSteps().ready, idle: __cmwSvIdle(), links: GLR.pendingLinks })'));
+  await settle(0);
   const q = await quiet();
   info[vp] = { quiet: q };
   ok(`${vp}: the page keeps time on a quiet host (the probe's worst lateness ${q.L} ms, at most ${QUIET_L_MS})`, !q.late, q);
