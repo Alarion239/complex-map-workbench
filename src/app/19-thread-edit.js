@@ -132,11 +132,11 @@
       if (SV.anim && !SV.play && Math.abs(SV.anim.to - SV.g.x) < SV_REST_U) { SV.anim = null; svArrive(); }
       return;
     }
-    const i = svPlaneAt(svPlanes(), m(sh.st));
+    const i = svStagePlane(svPlanes(), m(sh.st));
     SV.i = i; SV.g.set(i);
   }
   // a stage -> its plane in the planes P (a stage with no plane: the last plane at or before it, else plane 0)
-  function svPlaneAt(P, st) {
+  function svStagePlane(P, st) {
     let i = P.indexOf(st);
     if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }
     return i;
@@ -146,7 +146,7 @@
   // step now at its new place); a place in the glide of a step that is gone (removed, or bypassed), the plane before it
   function svShiftPlace(sh, m, x) {
     const P = svPlanes(), O = sh.P, i = Math.max(0, Math.min(O.length - 1, Math.floor(x))), u = x - i;
-    const at = (st) => svPlaneAt(P, st);
+    const at = (st) => svStagePlane(P, st);
     if (!(u > 0) || i + 1 >= O.length) return at(m(O[i]));
     const b = O[i + 1], gone = sh.d <= 0 && b === sh.from;
     return gone ? at(m(O[i])) : at(m(b)) - 1 + u;
