@@ -8,26 +8,26 @@
 //   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
 // - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them);
-// - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows
-//   no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's
-//   once the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio
-//   (below 2 takes 1's, 2 and above 2's: the panes draw at 2 at the most): from at least 6 runs, max(largest + 2 SD,
-//   2 x largest) rounded up to 0.01 % and at most half the row's smallest must-fail. The share is the coarse mesh's
-//   own error, the same on every run: both frames are read settled (SETTLED), the coarse one once two frames running
-//   are the same and the linked one once the pane is at rest and two frames running are the same (#3777). A far leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in
-//   that colour, it shows sharp shards of the wrong hue (desk 3.48 % and 21.7 %, phone 2.28 % at dpr 2); drawn in
-//   the grey it has (the Rec. 709 luma of the theme's well), it shows none. Control: there the coarse frame has
-//   pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows (its coarse mesh covers the pane),
-//   so its share is info, as is scale 360's: its tip fan, held on #3498, is wrong sheet, not the fill, under the
-//   classifier's ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars are llvmpipe's: on a
-//   renderer whose name says otherwise the hue rows are info, not judged here (a renderer that measures more gets a
-//   bar of its own, not a wider one for all); one whose name cannot be read is judged
+// - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
+//   wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's once
+//   the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio (below 2
+//   takes 1's, 2 and above 2's: the panes draw at 2 at the most): from at least 6 runs, max(largest + 2 SD, 2 x
+//   largest) rounded up to 0.01 % and at most half the row's smallest must-fail. The share is the coarse mesh's own
+//   error, read from settled frames (SAMPLE, SETTLED), and was the same on all 17 runs of #3777's check (two heads, 6
+//   of the runs with three cores kept busy, llvmpipe). A far leaf is far from its chord, so the colour its corners
+//   interpolate is not its pixels' own: drawn in that colour, it shows sharp shards of the wrong hue (desk 3.48 % and
+//   21.7 %, phone 2.28 % at dpr 2); drawn in the grey it has (the Rec. 709 luma of the theme's well), it shows none.
+//   Control: there the coarse frame has pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows
+//   (its coarse mesh covers the pane), so its share is info, as is scale 360's: its tip fan, held on #3498, is wrong
+//   sheet, not the fill, under the classifier's ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars
+//   are llvmpipe's: on a renderer whose name says otherwise the hue rows are info, not judged here (a renderer that
+//   measures more gets a bar of its own, not a wider one for all); one whose name cannot be read is judged
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
 // info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
-// held (tries) and the linked read's time.
+// held (tries), the hash of the last frame before the coarse meshes landed (coarse.pre) and the linked read's time.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -46,24 +46,42 @@ const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending
 // (a cheap fingerprint of a frame: every 7th byte)
 const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; })';
 
-// (each animation frame at rest on the last plane: the coarse stand-in, the first frame whose stand-in is the coarse
-// meshes alone and that is the same as the frame before it, so the pane has drawn them, not the frame before they
-// landed; and the first whose stand-in is the finer ones alone; each with its paper outside and inside TIP_R and the
-// leaves its meshes filled; seen: the coarse frames read before one held)
-const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null }, hash = ${HASH};
+// (each animation frame on the last plane: the coarse stand-in, the first frame at rest whose stand-in is the coarse
+// meshes alone, that differs from the last frame read before they landed (pre), so the pane has drawn them, and that
+// is the same as the frame before it; and the first whose stand-in is the finer ones alone; each with its paper
+// outside and inside TIP_R and the leaves its meshes filled; seen: the coarse frames read before one held. With no
+// frame read before they landed, no coarse frame holds and the rows fail)
+const SAMPLE = `(() => {
+  const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null };
+  const hash = ${HASH};
+  const frame = () => {
+    const c = document.getElementById('canvasL'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    return { c, px, h: hash(px) }; };
   const PAPER = [252, 253, 253];
-  const read = (es) => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, v = es[0].view;
+  const read = (es) => {
+    const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
+    const v = es[0].view;
     const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s;
     let out = 0, tip = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - PAPER[0]) <= 3 && Math.abs(d[i + 1] - PAPER[1]) <= 3 && Math.abs(d[i + 2] - PAPER[2]) <= 3) { const p = i / 4, x = p % W, y = (p - x) / W; if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) tip++; else out++; }
-    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n) }; };
+    for (let i = 0; i < d.length; i += 4) {
+      if (Math.abs(d[i] - PAPER[0]) > 3 || Math.abs(d[i + 1] - PAPER[1]) > 3 || Math.abs(d[i + 2] - PAPER[2]) > 3) continue;
+      const p = i / 4, x = p % W, y = (p - x) / W;
+      if (Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= ${TIP_R}) tip++; else out++;
+    }
+    return { t: +(performance.now() - B.t0).toFixed(1), out, tip, tipAt: [+tx.toFixed(1), +ty.toFixed(1)],
+      slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n) }; };
   const tick = () => { const q = __cmwSteps();
+    const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
+    const coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
+    if (!B.coarse && !coarse.length) B.pre = frame().h;
     if (!q.moving && q.carryPre > 0) {
-      const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
       if (!B.coarse && coarse.length >= 2 && !fine.length) {
-        const c = document.getElementById('canvasL'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(px);
+        const f = frame();
         B.seen++;
-        if (B.last === h) { B.coarse = read(coarse); B.px = px; B.W = c.width; B.H = c.height; } else B.last = h;
+        if (B.pre !== null && f.h !== B.pre && f.h === B.last) {
+          B.coarse = read(coarse); B.px = f.px; B.W = f.c.width; B.H = f.c.height; B.coarse.pre = B.pre;
+        }
+        B.last = f.h;
       }
       if (B.coarse && !B.fine && fine.length >= 2 && !coarse.length) B.fine = read(fine);
     }
