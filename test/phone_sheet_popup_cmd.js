@@ -10,6 +10,8 @@
 // - another key's sheet opened over it (that key expanded, this one not);
 // - the page turning desk (1200 x 800) and back: on the desk the two More keys are a details and a popover again and open no dialog
 //   (no aria-haspopup, no aria-expanded); back on the phone each is a sheet key again, collapsed.
+// With no sheet open every key is in the tree (a mutant takes each out at rest, and the check fails); with one open, only its own key,
+// and the Display key under an upright sheet that hides the plane's keys, may leave it.
 // Controls on the desk: the pane head's ⋯ (Display options, src/app/09-pane-titles.js) has aria-haspopup="dialog" and aria-expanded
 // that follows its pop-up (open, then Escape); the header's More, a popover button, is not shown on a desk at 1200 or 800 px
 // (src/page.html shows it only under 768 px, where the page is a phone) and has no aria-haspopup there.
@@ -43,9 +45,15 @@ const fresh = async (tag, w, h) => {
 };
 // one state of the three keys: the DOM's attributes, and the accessibility tree's for each
 const snap = async () => { const d = await keysNow(); const a = {}; for (const [k, sel] of KEYS) a[k] = await ax(sel); return { dom: d, ax: a }; };
-// every key a sheet key: haspopup "dialog" in the DOM, and in the tree where the key is in it; `open` the key expanded, the others not
+// (a key a screen reader cannot reach while a sheet is open: the open sheet's own key (Display's view stack hidden, More tools inert),
+// and the Display key under any upright sheet that leaves the plane above it, which hides the plane's view stack (src/phone.css,
+// .ph-split .viewstack). With no sheet open every key is in the tree)
+const SPLIT_KEYS = new Set(['display', 'tools']);
+const outOk = (k, open) => k === open || (k === 'display' && SPLIT_KEYS.has(open));
+// every key a sheet key: haspopup "dialog" in the DOM and in the tree (out of it only as outOk says); `open` the key expanded, the
+// others not
 const sheetKeysOk = (s, open) => KEYS.every(([k]) => s.dom[k] && s.dom[k].popup === 'dialog' && s.dom[k].expanded === String(k === open)
-  && (s.ax[k] === null || (s.ax[k].popup === 'dialog' && s.ax[k].expanded === String(k === open))));
+  && (s.ax[k] === null ? outOk(k, open) : s.ax[k].popup === 'dialog' && s.ax[k].expanded === String(k === open)));
 const openBy = async (k, sel) => { await pressEl(sel); await settled({ until: OPEN(k), only: true, max: WAIT }); await settled({ max: WAIT }); };
 const shutBy = async (how) => { await how(); await settled({ until: SHUT, only: true, max: WAIT }); await settled({ max: WAIT }); };
 
@@ -53,6 +61,15 @@ await fresh('p', PHONE_W, PHONE_H);
 const rest = await snap();
 info.rest = rest;
 ok('phone, at rest: each sheet key has aria-haspopup="dialog" and is collapsed', sheetKeysOk(rest, null), rest);
+// mutant: each key in turn taken out of the tree at rest (aria-hidden) fails that check
+for (const [k, sel] of KEYS) {
+  const hide = (on) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (${on}) b.setAttribute('aria-hidden', 'true'); else b.removeAttribute('aria-hidden'); return 1; })()`);
+  await hide(true);
+  const m = await snap();
+  await hide(false);
+  info[`mutant ${k}`] = m.ax[k];
+  ok(`mutant: the ${k} key out of the tree at rest fails the at-rest check`, m.ax[k] === null && !sheetKeysOk(m, null), m);
+}
 for (const [k, sel] of KEYS) {
   const routes = [];
   if (k !== 'tools') routes.push(['the key again', () => pressEl(sel)]);
