@@ -6,7 +6,8 @@
 // and sizes each stage with every call expanded (ci/glsl_inline.js), so a program that grows is seen at merge time.
 //   node ci/fxc_size.js [--no-build] [--ref REF] [--json FILE] [--pages N]
 // The scenes: the default example as the page opens, its first glide on the plane and on the globe, its Landscape and
-// its All-at-once glide; every example's first frame; and the typed formulas of TYPED, each with the first four.
+// its All-at-once glide; every example's first frame; the typed formulas of TYPED, each with the first four; and the
+// chains of STAGED, each with a shape on a later plane, glided Inside regions (the staged program).
 // The GL compiles nothing: each stage it is handed is a stub with the same transform-feedback output. What is measured
 // is the source the app writes, and a software renderer takes minutes to compile and draw these programs.
 // test/lib/late_links.js's KHR_parallel_shader_compile makes the app take a GPU's background-link paths.
@@ -40,6 +41,13 @@ const KB = 1024, LIMITS = { NEW_KB: 100, GROW_KB: 40, GROW: 1.2 };
 // has one formula Newton inverts (NEWT): a second one would find the first one's inverse program under its id (#1578)
 const TYPED = [['sin(z)/z', 'z^3-2z+1', 'exp(sin(z))'], ['gamma(z)', 'log(z^2+1)'],
   ['sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sinh(z)+z^2*exp(-z)', 'z+1/z']];
+// the chains with a shape on a later plane, each a page of its own, its first glide parked halfway Inside regions: the
+// carried staged program (IX_STAGED), whose colour pass takes the chain's value and derivative (chainRangeJ) where its
+// steps are all of ChainJ's types, here all five: [label, steps, the shape's plane]
+const ST = (type, params = {}) => ({ type, params, on: true });
+const STAGED = [['∛z → sin', [ST('root', { n: 3, cut: 180, k: 0 }), ST('sin')], 2], ['∛z → exp', [ST('root', { n: 3, cut: 180, k: 0 }), ST('exp')], 2],
+  ['exp → Möbius', [ST('exp'), ST('mobius', { a: '1', b: '-1', c: '1', d: '1' })], 2], ['Joukowski → √', [ST('joukowski'), ST('root', { n: 2, cut: 180, k: 0 })], 2],
+  ['sin → log → tan', [ST('sin'), ST('log', { cut: 180, k: 0 }), ST('tan')], 3]];
 // a step is settled when no link is pending, the steps view is ready (its programs and its warm-up draw: svReady), the
 // app's background warm-up has started every group (the deformation's, the globe's and the Landscape's programs:
 // __cmwWarm's phase 'done') and no link has started for QUIET_MS; one still linking after STEP_MS is left as it is. A
@@ -74,6 +82,7 @@ const INJECT = `${lateLinksSource(LATE_LINK_MS)}\n${CAPTURE}`;
 const APP = "typeof GLR === 'object' && typeof GLR.profile === 'function' && typeof __cmwExample === 'function' && typeof __cmwSteps === 'function'";
 const SHAPES = [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9, ci: 0, visible: true }];
 const savedState = (expr) => ({ v3: true, v4: true, shapes: SHAPES, steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], nextId: 50, focus: 0, rightMode: 'image' });
+const stagedState = (steps, stage) => ({ v3: true, v4: true, shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage, ci: 0, visible: true }], steps, nextId: 50, focus: 0, rightMode: 'image' });
 // a formula pasted into the step's field (its input, then its change: applied and committed)
 const paste = (f) => `(() => { const i = document.querySelector('input[data-pkey="expr"]'); if (!i) return false; i.value = ${JSON.stringify(f)};
   i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`;
@@ -86,14 +95,16 @@ const fourScenes = (tag) => [[`${tag}: glide`, PARK], [`${tag}: plane 1`, PLANE_
 // the default example's All-at-once glide (its two steps, map mode 3) parked halfway on the plane: the span's programs
 // (the inverse pass of each step's homotopy at its own time, #1742)
 const ALL_AT_ONCE = (tag) => [`${tag}: All at once`, `(${SC.surface('plane')}, ${SC.main('xy')}, __cmwSet('all', true), __cmwSteps({ go: 0, now: true, T: 0 }), __cmwSteps({ span: [0, 2] }), __cmwSteps({ x: 1 }), true)`];
-// the pages, each walked in a browser of its own (some at a time: walk): { formula (the step the page opens with;
+// the pages, each walked in a browser of its own (some at a time: walk): { state (the saved state the page opens with;
 // none: the default example), steps: [label, statement] (the first: the page as it opens) }
 function pages(names) {
   const half = Math.ceil(names.length / 2), open = ['the default example', null];
   const examples = (from, to) => names.slice(from, to).map((n, i) => [`example ${from + i} (${n})`, `__cmwExample(${from + i})`]);
   const typed = (list) => list.flatMap((f, i) => [[`typed ${f}`, i ? paste(f) : null], ...fourScenes(`typed ${f}`)]);
+  const staged = STAGED.map(([tag, steps, stage]) => ({ state: stagedState(steps, stage),
+    steps: [[`staged ${tag}`, null], [`staged ${tag}: glide`, `(__cmwSteps({ scope: 'in' }), ${PARK}, true)`]] }));
   return [{ steps: [open, ...fourScenes(open[0]), ALL_AT_ONCE(open[0])] }, { steps: [open, ...examples(0, half)] }, { steps: [open, ...examples(half)] },
-    ...TYPED.map((list) => ({ formula: list[0], steps: typed(list) }))];
+    ...TYPED.map((list) => ({ state: savedState(list[0]), steps: typed(list) })), ...staged];
 }
 
 // one page's walk -> { renderer, steps: [{ label, ms, links }], links: [{ step, name, key, mode, inv, vs, fs }] }
@@ -123,9 +134,9 @@ async function walkPage(base, page) {
   };
   try {
     const ns = `fxc${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
-    if (page.formula) {
+    if (page.state) {
       await B.nav(`${base}blank.html`);
-      await B.ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(savedState(page.formula)))}); 1`);
+      await B.ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(page.state))}); 1`);
     }
     await B.nav(`${base}test.html?glprof&view=steps&ns=${ns}`);
     await B.until(APP, 120000, 100);

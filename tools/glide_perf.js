@@ -121,6 +121,7 @@ const stateOf = (run) => { const k = RUNS[run][0]; return PERF_SCENE[k] ? sceneS
 
 // GL call counters and the place sampler (tools/glide_kit.js), installed before the perf suite's inject.js
 const { COUNT } = require('./glide_kit.js');
+const OPEN_WAIT = require('./lib/open_wait.js');
 const INJECT = fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8');
 
 const q = (a, p) => { if (!a.length) return NaN; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * (s.length - 1) + 0.5))]; };
@@ -145,10 +146,12 @@ let nsN = 0;
 // opens run `run` on browser B (its saved page under a fresh namespace) and waits for its hooks and a quiet page -> nothing
 async function openRun(B, base, run) {
   const ns = `glideperf${process.pid}_${++nsN}`;
+  const own = await B.addInit(OPEN_WAIT.INIT);
   const seed = await B.addInit(`if (new URLSearchParams(location.search).get('ns') === ${JSON.stringify(ns)}) { try { localStorage.setItem(${JSON.stringify('complex-map-workbench-v1:' + ns)}, ${JSON.stringify(JSON.stringify(stateOf(run)))}); } catch (e) {} }`);
   await B.nav(`${base}test.html?ns=${ns}`);
   await B.removeInit(seed);
-  await B.until('typeof __cmwSteps === "function" && __perf.draws > 0', 60000);
+  await B.removeInit(own);
+  await OPEN_WAIT.waitOpen(B, 'typeof __cmwSteps === "function" && __perf.draws > 0', { timeout: 60000 });
 }
 // the expression that is true while the steps view glides
 const MOVING = '__cmwSteps().moving';

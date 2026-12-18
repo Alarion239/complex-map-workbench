@@ -1546,7 +1546,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
   // The program key of a formula: its tree without positions or spelling (z^{i} and z^i, \\frac12 and 1/2 are one key),
   // a shared number by its name, and no number's value: every number is a uniform (genCustom, genCustomPair and
-  // derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
+  // ChainJ.derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
   // goes in beside it: the exponents genCustom bakes in (its baked list), those the sheet code bakes in (pairBaked),
   // and d/dz's own source (build).
   function astSig(n) {
@@ -1658,21 +1658,6 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const fo = plan.cutF !== undefined ? plan.cutF : NONSHEET_CUT.test((plan.pre || '') + plan.f);
     const ho = plan.cutH !== undefined ? plan.cutH : NONSHEET_CUT.test(plan.h) || (plan.h.includes(`${P}_f(`) && fo);
     return { fo, ho };
-  }
-
-  // ---- d/dz: derivative of one step (for the exact chain rule) ----
-  // {f: body of vec2 P_df(vec2 z), write} from Funcs.derivAst (exact numbers, the step's cut), or null
-  function derivPlan(P, b, A) {
-    if (typeof Funcs.derivAst !== 'function') return null;
-    const d = Funcs.derivAst(b, { stable: true });
-    if (!d || d.error) return null;
-    const cut = A.cell();
-    const writers = [], lines = [];
-    const res = genCustom(d.ast, `${P}_d`, A, cut.x, writers, lines);
-    return {
-      f: `${lines.join('\n').trimStart()}\n  return ${res};`,
-      write(put) { const th = d.cut * DEG; put(cut.c, th, 0); for (const w of writers) w(put, th); },
-    };
   }
 
   // ---- whole Riemann surfaces (chainSheet): pair evaluation (cell centre zc, point z) with local cuts ----
@@ -1906,7 +1891,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       for (const x of maps) {
         if (x.k > dks[0]) break;
         let dp = null;
-        try { dp = derivPlan(x.P, built[x.k - 1], A); } catch (e) { dp = null; }
+        try { dp = ChainJ.derivPlan(x.P, built[x.k - 1], A, genCustom); } catch (e) { dp = null; }
         if (!dp) { exact = false; break; }
         dpl.push({ x, dp });
       }
@@ -1924,11 +1909,18 @@ vec2 cx_binom(vec2 a, vec2 b) {
       try { sp = sheetPlan(x.P, built[x.k - 1], A); } catch (e) { sp = null; }
       if (sp) spl.set(x.k, sp);
     }
+    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no
+    // d/dz whose plans fit under the cap with its own cells, counted first on an allocator of their own. The key holds
+    // none of it: whether a chain has one, and its code, follow from what the key holds (the steps' signatures, and the
+    // cells before it) and from the cap, which is fixed for a context; a step's code is the same for every value of its
+    // parameters, t_chain_j (d))
+    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
+    const slotsOwn = A.slots, jA = makeAlloc(), jpl = jOf(jA) && slotsOwn + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
     if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
-    let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
+    let src = `uniform vec4 uChain[${slotsOwn}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
       src += `vec2 ${P}_f(vec2 z) {\n  ${plan.f}\n}\n`;
@@ -2137,6 +2129,10 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     // (Γ, ψ, ζ, ζ′: their library only in a chain that calls them, also from the sheet code)
     src = specialLib(src + sh) + src;
+    // (sourceJ: source with chainRangeJ, for the one program that calls it, a later plane's shape's (02's
+    // ixChainJ): its cells come after the chain's own, so uChain is longer there, and every other program's source is
+    // as without it)
+    const sourceJ = jpl && src.replace(`uniform vec4 uChain[${slotsOwn}];`, `uniform vec4 uChain[${slots}];`) + ChainJ.source(maps, jpl);
     let cache = null;
     function values() {
       if (cache) return cache;
@@ -2144,6 +2140,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       const put = (c, re, im) => { vals[2 * c] = re; vals[2 * c + 1] = im; };
       for (const { plan } of maps) plan.write(put);
       for (const { dp } of dpl) dp.write(put);
+      if (jpl) for (const dp of jpl) dp.write(put);
       for (const sp of spl.values()) sp.write(put);
       return (cache = vals);
     }
@@ -2158,6 +2155,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
       source: src,
+      sourceJ: sourceJ || src,
       // chainSheetHom and its helpers (the deformation's sheets, notes/v16-user5/SHEETS-DESIGN.md; standards-ok: a spec path in notes/): GLSL to put after
       // source in the programs that call it
       sheetHom: sh,
@@ -3414,4 +3412,5 @@ import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
+import { ChainJ } from './glslchainj.js';
 export { GLChain, glsl, GLChain as 'module.exports' };
