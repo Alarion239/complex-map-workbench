@@ -1411,8 +1411,10 @@ const SphereMesh = (() => {
       if (!pub) pub = { phase: 0, t: 0, leaves: [], over: [], k: 0, tris: [] };
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
+        // (at a budget's expiry each pending leaf is read for its deviation, which evaluates its edges' midpoints: the
+        // clock is read every 4 leaves then, every 16 otherwise)
         for (let i = 0; pub.t < nt; pub.t++, i++) {
-          if (late(i, 15)) return false;
+          if (late(i, budgetHit ? 3 : 15)) return false;
           const t = pub.t;
           if (TCH[t] >= 0) continue;
           if (TST[t] === FINAL) pub.leaves.push(t);

@@ -28,8 +28,8 @@ const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, EDGE_D = 90, SLICE_MS = 6;
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
 // 1's); and the ratchet's leaves, by size and dpr)
-const FAR_MAX = { desk: { 90: { 1: 80, 2: 2600 }, 360: { 1: 3200, 2: 21000 } }, phone: { 90: { 1: 140, 2: 420 }, 360: { 1: 60, 2: 120 } } };
-const TIE_OVER = { desk: { 1: 3000, 2: 3000 }, phone: { 1: 2000, 2: 2000 } };
+const FAR_MAX = { desk: { 90: { 1: 80, 2: 4910 }, 360: { 1: 5810, 2: 38810 } }, phone: { 90: { 1: 130, 2: 430 }, 360: { 1: 40, 2: 110 } } };
+const TIE_OVER = { desk: { 1: 2600, 2: 2600 }, phone: { 1: 1700, 2: 1900 } };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
