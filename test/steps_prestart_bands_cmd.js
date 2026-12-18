@@ -90,7 +90,7 @@ try {
     }
   }
 } catch (e) {
-  fails.push({ name: 'threw', got: String((e && e.stack) || e).slice(0, 600) });
+  fails.push({ name: 'the suite threw', got: String((e && e.stack) || e).slice(0, 600) });
 } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: keys.identifier }); }
 
 return { pass: fails.length === 0, fails, info };
