@@ -34,13 +34,15 @@
   // the gate's ahead part short of done until the last frame is made (svAheadPart); the longest a probe frame's GPU fence is
   // polled (ms); an idle moment's wait at most, and a timer's delay where the browser has no idle callback (ms)
   const AHEAD_PART_MAX = 0.99, AHEAD_FENCE_MAX_MS = 1000, AHEAD_IDLE_TIMEOUT_MS = 2000, AHEAD_IDLE_FALLBACK_MS = 50;
-  // (a test hook's { ms, waitMs, cap, pre }, each of the first three in place of AHEAD_MS, AHEAD_WAIT_MAX_MS and aheadBudget's
-  // when not null, and pre: false has the probe draw the frames of a glide svAheadExact finds not exact; null in the app:
-  // svAheadTune. Its cost is set once, as the chain's: svAheadCost)
+  // (a test hook's { ms, waitMs, cap, fenceMs, pre }, each of the first four in place of AHEAD_MS, AHEAD_WAIT_MAX_MS,
+  // aheadBudget's and AHEAD_FENCE_MAX_MS when not null, and pre: false has the probe draw the frames of a glide svAheadExact
+  // finds not exact; null in the app: svAheadTune. Its cost is set once, as the chain's: svAheadCost)
   let svAheadTest = null;
   const aheadTest = (k) => (svAheadTest && svAheadTest[k] != null ? svAheadTest[k] : null);
   const aheadMs = () => (aheadTest('ms') != null ? aheadTest('ms') : AHEAD_MS);
   const aheadWaitMs = () => (aheadTest('waitMs') != null ? aheadTest('waitMs') : AHEAD_WAIT_MAX_MS);
+  // (how long the probe waits for a frame's fence: AHEAD_FENCE_MAX_MS, or the test hook's fenceMs)
+  const aheadFenceMs = () => (aheadTest('fenceMs') != null ? aheadTest('fenceMs') : AHEAD_FENCE_MAX_MS);
   // the memory budget of a motion's frames (bytes): 256 MB, 512 MB where the browser reports 8 GB or more
   const aheadBudget = () => (aheadTest('cap') != null ? aheadTest('cap') : (/** @type {any} */ (navigator).deviceMemory >= 8 ? 512 : 256) * 2 ** 20);
   // the frames of the motion the gate waits on or plays: { M (from, to, ms, eased, span), key (svAheadKey), xs (the places),
@@ -390,7 +392,7 @@
         end('gave up', 'not exact');
         return;
       }
-      const fenced = await GLR.gpuDone(AHEAD_FENCE_MAX_MS);
+      const fenced = await GLR.gpuDone(aheadFenceMs());
       // (a motion that started while the GPU finished the frame: its frames are in the time, so this one is not kept)
       if (busy()) { stop(); return; }
       const ms = performance.now() - t1;
