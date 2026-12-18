@@ -68,7 +68,7 @@ function explain(samples, extra, timeout, cond) {
   const c = classify(samples), lines = format(samples).map((l) => '  ' + l.text);
   const kinds = ['EXC', 'error', 'log-error'];
   const logs = (extra.logs || []).filter((l) => kinds.includes(l.t)).slice(-10);
-  const head = extra.error ? `evaluation failed while waiting for: ${cond.slice(0, 200)}` : `timeout (${timeout} ms) waiting for: ${cond.slice(0, 200)}`;
+  const head = extra.error ? `evaluation failed waiting for: ${cond.slice(0, 200)}` : `timeout (${timeout} ms) waiting for: ${cond.slice(0, 200)}`;
   return [head,
     `cause: ${c.cause}; missing: ${c.missing.join(', ') || 'nothing'}; longest sampling call ${c.blockedMs} ms`,
     ...(extra.error ? [`error: ${extra.error}`] : []),

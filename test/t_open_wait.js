@@ -89,7 +89,7 @@ eq('and the load event that did fire', W.explain(run, { loadFired: true, logs: [
   eq('an evaluation error fails at once, as B.until does, not at the limit', Date.now() - te < 2000 && !!err, true);
   const em = err.message;
   eq('its header says the evaluation failed, not that time ran out',
-    [em.startsWith('evaluation failed while waiting for: c'), em.includes('timeout (')], [true, false]);
+    [em.startsWith('evaluation failed waiting for: c'), em.includes('timeout (')], [true, false]);
   eq('and its text is in the message, with the cause',
     [em.includes('ReferenceError: __perf is not defined'), em.includes('cause: evaluate-failed')], [true, true]);
   const noLoad = await W.waitOpen(fake(() => page({ load: false })), 'c', { timeout: 60, every: 5, sampleMs: 20 }).catch((e) => e.message);
