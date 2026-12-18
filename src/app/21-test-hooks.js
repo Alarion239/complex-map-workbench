@@ -1452,8 +1452,9 @@
   // (svPlotsUse);
   // landBranches: 0 draws the carried Landscape without its patches about the map's branch points (SV.landBranches,
   // svLandPatches); landPoleMs, landPoleStarts: the ms and the starts svLandPoles' extra search takes at most in a glide's frame
-  // (SV.landPoleMs, SV.landPoleStarts); ahead: { ms, waitMs, cap, cost }, the render-ahead frames' cost at most which a motion plays live, their
-  // longest wait and their memory budget in bytes, each null for the app's own, and the chain's frame cost, set once); glide: the last glide frame's record
+  // (SV.landPoleMs, SV.landPoleStarts); ahead: { ms, waitMs, cap, fenceMs, pre, cost }, the render-ahead frames' cost at most which a motion plays live, their
+  // longest wait, their memory budget in bytes and the probe's fence wait, each null for the app's own, pre: false the probe drawing a
+  // glide's frames it finds not exact, and the chain's frame cost, set once); glide: the last glide frame's record
   // (svGlideRec), ahead: the render-ahead frames' state (svAheadHook), aheadCost: the chain's frame cost (its probe's, raised by a fill)
   // (svAheadCostNow), aheadProbe: how its last probe went (svAheadProbeLog), aheadPlan: svAheadPlan's decision for the chain's glides at each speed with its inputs (svAheadPlanHook), the four read only when asked (getters: the
   // chain's key, svAheadKey, is long to make, and a suite may read the glide once a pixel), hold: the plane whose glide waits for its pole
