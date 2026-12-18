@@ -34,9 +34,11 @@
 //                                 the result (default .ci/glide/result.json); --check: then check it (exit 1 on a rise);
 //                                 --prep-log: also write, per scene, each measured frame's carried-colour layers as the GL
 //                                 layer was asked for them, and what changed from the frame before (prepLog), to FILE;
-//                                 the counts are the same with it or without it; --made: the commit the dist was built from, the
-//                                 result's commit (an entry's `made`) in place of the sha in DIR/BUILD_COMMIT, when that file is
-//                                 there, or, for this checkout's own dist/, its HEAD; a --dist or --url run with none of them is measured, but update refuses it
+//                                 the counts are the same with it or without it; the result's commit, which update stores as an
+//                                 entry's `made`, is the one in the dist's BUILD_COMMIT (build.py writes it; the checkout's own dist/ is
+//                                 ROOT/dist); --made SHA names it for a dist with no such file (and must agree with one there);
+//                                 update refuses a commit that is unknown (a --dist or --url run with neither), taken from HEAD (the
+//                                 own dist/ with no stamp: rebuild), or dirty (-dirty: uncommitted changes to tracked files)
 //   node ci/glide_ratchet.js check RESULT.json        exit 1 when a metric rose
 //   node ci/glide_ratchet.js update RESULT.json [--init] [--raise '<scene> <metric>'... --why '<reason>']
 //                                 write the result as its renderer's entry: lower what went down (a PR that made a glide
@@ -213,9 +215,18 @@ function apply(base, res, o = {}) {
     const bad = Object.entries(res.scenes).filter(([, m]) => m.error).map(([k, m]) => `${k}: ${m.error}`);
     if (bad.length) refuse.push(`scenes that did not run: ${bad.join('; ')}`);
   }
+  // (an entry is made at the commit its dist was built from, which only a clean stamp or a --made on a dist with none says)
   if (res.commitFrom === 'unknown') {
-    refuse.push('the result\'s commit is unknown (a --dist or --url run with no dist/BUILD_COMMIT): '
+    refuse.push('the result\'s commit is unknown (a --dist or --url run with no BUILD_COMMIT): '
       + 'measure again with --made <sha>, the commit the dist was built from');
+  } else if (res.commitFrom === 'head') {
+    refuse.push('the dist has no BUILD_COMMIT, so its commit is not known (HEAD is only where the checkout\'s own dist/ was built): '
+      + 'rebuild it with python3 build.py, or measure again with --made <sha>');
+  } else if (res.commitFrom === 'stamp-dirty') {
+    refuse.push('the dist was built from a tree with uncommitted changes to tracked files (BUILD_COMMIT ends in -dirty), '
+      + 'which is made at no commit: commit them, rebuild and measure again');
+  } else if (!res.commit) {
+    refuse.push('the result has no commit: measure again with --made <sha>');
   }
   const stray = raise.filter((n) => !names.includes(n));
   if (stray.length) refuse.push(`--raise names no rise: ${stray.join('; ')}`);
@@ -242,24 +253,30 @@ const report = (c, res) => {
   ];
 };
 
-// The commit an entry is `made` at: the commit the measured dist was built from. From --made <sha>, else the sha on the one line of
-// DIR/BUILD_COMMIT when that file is there, else the checkout's HEAD, which is the commit of the checkout's own dist/ only: with
-// --dist or --url and neither of the others it is unknown, and `update` refuses a result whose commit is.
-// -> { commit, from: 'flag' | 'stamp' | 'head' | 'unknown' } or { error }
-const SHA = /^[0-9a-f]{7,40}$/i;
+// The commit an entry is `made` at: the commit the measured dist was built from. The sha on the one line of its BUILD_COMMIT (build.py
+// writes it: HEAD's sha, and -dirty after it where a tracked file differed from HEAD) when that file is there (the checkout's own dist/
+// is ROOT/dist); a --made <sha> beside a stamp must agree with it (one a prefix of the other); a dist with no stamp takes --made; else the
+// checkout's HEAD for the checkout's own dist/ ('head'), and nothing ('unknown') for another dist or a --url.
+// -> { commit, from: 'stamp' | 'stamp-dirty' | 'flag' | 'head' | 'unknown' } or { error }
+const SHA = /^[0-9a-f]{7,40}$/i, STAMP = /^([0-9a-f]{7,40})(-dirty)?$/i;
 function madeCommit({ made, stamp, ownDist, head }) {
-  if (made != null) {
-    return SHA.test(made) ? { commit: made, from: 'flag' } : { error: `--made ${JSON.stringify(made)} is no commit (7 to 40 hex digits)` };
-  }
+  if (made != null && !SHA.test(made)) return { error: `--made ${JSON.stringify(made)} is no commit (7 to 40 hex digits)` };
   if (stamp != null) {
-    const t = stamp.trim();
-    return SHA.test(t) ? { commit: t, from: 'stamp' } : { error: `dist/BUILD_COMMIT is no commit (7 to 40 hex digits): ${JSON.stringify(t.slice(0, 60))}` };
+    const t = stamp.trim(), m = STAMP.exec(t);
+    if (!m) return { error: `BUILD_COMMIT is no commit (7 to 40 hex digits, then -dirty or nothing): ${JSON.stringify(t.slice(0, 60))}` };
+    const sha = m[1].toLowerCase();
+    if (made != null && !sha.startsWith(made.toLowerCase()) && !made.toLowerCase().startsWith(sha)) {
+      return { error: `--made ${made} is not the commit the dist records (BUILD_COMMIT: ${t}): `
+        + 'the stamp is the dist\'s own record, --made is for a dist without one' };
+    }
+    return { commit: m[1], from: m[2] ? 'stamp-dirty' : 'stamp' };
   }
+  if (made != null) return { commit: made, from: 'flag' };
   return ownDist ? { commit: head, from: 'head' } : { commit: null, from: 'unknown' };
 }
-// madeCommit for the run's options (dist: a directory, url: a served page, made: --made, head: the checkout's HEAD)
-function commitOf({ dist, url, made, head }) {
-  const file = dist ? path.join(dist, 'BUILD_COMMIT') : null;
+// madeCommit for the run's options (dist: a directory, url: a served page, made: --made, head: the checkout's HEAD, root: the checkout)
+function commitOf({ dist, url, made, head, root = ROOT }) {
+  const dir = dist || (url ? null : path.join(root, 'dist')), file = dir ? path.join(dir, 'BUILD_COMMIT') : null;
   const stamp = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
   return madeCommit({ made, stamp, ownDist: !dist && !url, head });
 }
