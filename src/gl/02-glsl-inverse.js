@@ -535,13 +535,13 @@ bool ixChainJ(vec2 z, vec2 dX, vec2 dY, int a, int b, out vec2 g0, out vec2 gx, 
 #endif
 void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS
-  g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
+  g0 = chainRange(z, a, b); gx = chainRange(IX_ST_PT(1, z, dX, dY), a, b) - g0; gy = an ? vec2(0.0) : chainRange(IX_ST_PT(2, z, dX, dY), a, b) - g0;
   gbx = gx; gby = gy;
 #else
   g0 = vec2(0.0); gx = g0; gy = g0; gbx = g0; gby = g0;
   for (int k = 0; k < 5 * uIxOne; k++) {
     if ((k == 2 && an) || (k >= 3 && (bk == 0 || (bk == 2 && (k == 3 ? ixFin(gx) : an || ixFin(gy)))))) continue;
-    vec2 g = chainRange(k == 0 ? z : k == 1 ? z + dX : k == 2 ? z + dY : k == 3 ? z - dX : z - dY, a, b);
+    vec2 g = chainRange(IX_ST_PT(k, z, dX, dY), a, b);
     if (k == 0) g0 = g; else if (k == 1) gx = g - g0; else if (k == 2) gy = g - g0; else if (k == 3) gbx = g0 - g; else gby = g0 - g;
   }
   if (bk == 2) { if (!ixFin(gx)) gx = gbx; if (!an && !ixFin(gy)) gy = gby; }
@@ -572,7 +572,7 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     // (ga: the plane the chain is read from, the walk's; a member of the staged exclusion's family op in the copy's own
     // sector, its point reduced modulo f's period on plane uShStage - 1, 02-glsl-inverse-staged.js's IX_ST_RED)
     int ga = uGs;
-    IX_ST_RED(z, dX, dY, ga, uShStage, ixDwX, ixDwY, bk);
+    IX_ST_RED(z, dX, dY, ga, uShStage, ixDwX, ixDwY);
     float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
     ixErrPx = IX_ULP2 * cx_abs(z) / fp;
