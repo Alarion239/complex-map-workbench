@@ -2024,7 +2024,7 @@
     // pass (svStagedLayer); into the open frame, else a frame of its own; left out with the strokes, hideStrokes)
     const pullLayer = (inFrame) => {
       if (bare || hideStrokes) return;
-      if (still) { stagePullbacks(pane, a, inFrame, true); return; }
+      if (still) { svRestPullLayer(pane, a, inFrame); return; }
       const f = { open: inFrame };
       svStagedLayer(pane, f);
       if (f.open && !inFrame) GLR.blit(pane.ctx);
