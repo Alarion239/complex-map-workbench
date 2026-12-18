@@ -12,11 +12,13 @@
 //   recorded (the bands over the grown fringe and the sector edge keep their frames the same; t_st_skip.js fails them).
 // - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge;
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
-//   with it off at most RATIO's bound for the dpr (the largest of 4 runs plus 2 SD, lavapipe, locally), asserted where the
-//   page draws with llvmpipe, as the bounds were measured, and recorded on any other renderer (info.ratio).
+//   with it off at most RATIO's bound for the dpr, judged where the page draws with llvmpipe (GLR.gl's renderer; one it
+//   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is below the cores
+//   at the pair's start (after waiting up to QUIET_MS for it) and end (a load the host cannot report reads 0 and is judged);
+//   else "not judged here", listed in info.notJudged. Every ratio is recorded (info.ratio).
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
-const fails = [], info = {};
+const fails = [], info = { notJudged: [] };
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
@@ -24,6 +26,13 @@ const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'l
 const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
 // (the bound on the frame's on / off ratio, by dpr and x)
 const RATIO = { 1: { 1.05: 0.44, 1.5: 0.47 }, 2: { 1.05: 0.31, 1.5: 0.42 } };
+// (the 1-min load average, after waiting up to QUIET_MS for it to fall below the cores)
+const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000;
+const quietLoad = async () => {
+  const t0 = Date.now();
+  while (os.loadavg()[0] >= CORES && Date.now() - t0 < QUIET_MS) await sleep(1000);
+  return +os.loadavg()[0].toFixed(2);
+};
 // (in the page: the longest requestAnimationFrame callback since __sxLong was last set to 0, in ms; the draw's callback waits
 // on the renderer at the blit's read)
 const TIMER = `(() => {
@@ -52,19 +61,19 @@ const GRAZE = [
 ];
 // (a small window: the rows compare pixels, and a frame walked whole at dpr 2 costs seconds on a software renderer)
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 760, height: 480, deviceScaleFactor: d, mobile: false });
-// (in the page: the renderer WebGL2 draws with; the ratio rows bound it only on llvmpipe)
-const RENDERER = `(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info');
-  return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()`;
+// (in the page: the renderer GLR.gl draws with, '' when it cannot be read; the ratio rows are judged only on llvmpipe)
+const RENDERER = `(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info');
+  return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`;
 const open = async (steps, shape, tag) => {
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, targets: [], lines: true, unit: true, snap: true,
     alpha: 1, outline: true, sheets: false, shapes: [shape], srcView: { cx: 0, cy: 0, s: 240 }, steps };
   const ns = `${tag}${Date.now()}`;
   await go(`http://localhost:${PORT}/gl-helpers.html`);
-  if (info.renderer === undefined) info.renderer = String(need(await ev(RENDERER), 'the renderer'));
   need(await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`), 'the saved state');
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps`);
   const up = await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && !!window.GLR && !!GLR.stSkipTest' });
   if (!up.ok) throw new Error('the page hooks are not up: ' + JSON.stringify(up));
+  if (info.renderer === undefined) info.renderer = String(need(await ev(RENDERER), 'the renderer'));
   need(await ev("(__cmwSet('paths', false), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)"), 'the steps view');
   await settled({ max: 120000, until: '!__cmwSteps().moving && __cmwSvX() === 0' });
   need(await ev(TIMER), 'the frame timer');
@@ -90,13 +99,18 @@ for (const dpr of [1, 2]) {
     await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
+      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound ? await quietLoad() : null;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
       const d = info[at] = compareKept(`off${x}`, `on${x}`);
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
-      if (/llvmpipe/.test(info.renderer) && name === SCENES[0][0] && RATIO[dpr][x]) ok(`${at}: the frame with the exclusion on takes at most ${RATIO[dpr][x]} of the one with it off`, r <= RATIO[dpr][x], { off: off.ms, on: on.ms, r });
+      if (bound) {
+        const load1 = +os.loadavg()[0].toFixed(2), llvm = !info.renderer || /llvmpipe/.test(info.renderer);
+        if (llvm && load0 < CORES && load1 < CORES) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, load: [load0, load1, CORES] });
+        else info.notJudged.push(`${at}: ${r}, not judged here (${llvm ? `load ${load0} / ${load1}, cores ${CORES}` : info.renderer})`);
+      }
     }
   }
 }
