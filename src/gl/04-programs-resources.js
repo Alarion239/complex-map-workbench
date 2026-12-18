@@ -419,9 +419,9 @@ float wabs(vec2 w) {
   // it holds no inverse program back (invProgram), and prestartModes starts it in no other map mode.
   // The program `name` for chain version ch (null for programs without the chain) and the draw's map (its mode: one
   // program per mode, MAP); start: begin compiling if needed; offView: a program it starts is a view's no pane shows.
-  // warm: an ask of the warm-up's (warmProg), which leaves offView as it is; a program without the chain it starts is
-  // a view's no pane shows, and where links do not run in the background its link is fenced (linkFence), its status read
-  // once the fence has signalled, never by a warm ask. Returns the program once it is ready, else null.
+  // warm: an ask of the warm-up's (warmProg) or of prestartNames, which leaves offView as it is; where links do not run in
+  // the background, the link of a program a warm ask starts is fenced (linkFence), its status read once the fence has
+  // signalled, never by a warm ask. Returns the program once it is ready, else null.
   function getProg(name, ch, start, map, offView, warm) {
     const d = DEFS[name];
     if (!d) throw new Error('unknown program ' + name);
@@ -437,7 +437,7 @@ float wabs(vec2 w) {
       e.rt = d.tf === 'rt' && rtOK;
       try { const [vs, fs] = sources(name, ch, mode); startLink(e, vs, failedOf(e) ? fs + '\n#error forced to fail' : fs, d.tf === 'rt' ? !rtOK : d.tf); } catch (err) { e.state = 'error'; e.error = String(err.message || err); lastError = e.error; }
       if (d.chain) evictProgs(name, mode);
-      else if (warm && e.state === 'pending') linkFence(e);
+      if (warm && e.state === 'pending') linkFence(e);
     } else if (!warm) e.offView = false;
     e.used = ++useClock;
     if (d.chain) e.ch = ch;
@@ -528,8 +528,9 @@ float wabs(vec2 w) {
   // (the steps view's glide: the current chain's programs by name and map mode, started in the
   // background (KHR_parallel_shader_compile) so the first glide finds them linked: the region meshes, the lines, their
   // transform feedback in modes 0 (a plane) and 1 (a step's homotopy), the colour plot and the pull-backs in mode 0)
-  // (without the extension a link blocks: they are linked one at a time in idle time
-  // instead, so the block lands before the first glide rather than in it)
+  // (without the extension a link read blocks until the GPU process has run the link: they are started one at a time,
+  // each in an idle slice once no link fence is pending (linkPending), as warm asks, so each status is read once its
+  // fence has signalled (linkFence); mode 0's first, which the plane at rest draws, then mode 1's, which a glide draws)
   // the [name, mode] programs prestartNames was asked for, per chain key (progStatus counts them: a caller's list
   // is the one place a name is written); the chains before the last few are forgotten
   const wanted = new Map();
@@ -545,12 +546,16 @@ float wabs(vec2 w) {
     for (const name of names) for (const m of modes) if (!(modeOf({ mode: m }) && mode0Only(name))) pairs.push([name, m]);
     noteWanted(pairs);
     if (!pcExt) {
-      const todo = pairs.filter(([name]) => DEFS[name]);
+      const todo = pairs.filter(([name]) => DEFS[name]).sort((x, y) => x[1] - y[1]);
       const key = cur.key, idle = typeof requestIdleCallback === 'function' ? (f) => requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 50);
       const next = () => {
         if (!ok || lost || sideMode || cur.key !== key || !todo.length) return;
+        if (linkPending()) {
+          idle(next);
+          return;
+        }
         const [name, m] = todo.shift();
-        if (!progs.has(progId(name, cur, { mode: m }))) { try { getProg(name, cur, true, { mode: m }); } catch (e) { /* (a program this build has not) */ } }
+        if (!progs.has(progId(name, cur, { mode: m }))) { try { getProg(name, cur, true, { mode: m }, false, true); } catch (e) { /* (a program this build has not) */ } }
         idle(next);
       };
       idle(next);

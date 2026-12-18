@@ -96,11 +96,11 @@ const CROSS_KEYS = [
 const CROSS_MS = 2345, PLAY_MS = 60000;
 // (the windows around ready of the rows on long tasks, first draws and the copies at the flip, ms)
 const READY_WIN_MS = 3500, AFTER_MS = 400, FLIP_MS = 300;
-// (the bound on the longest task with its link waits per scope, a ratchet of #3753's that only falls, to 300 ms: on lavapipe
-// in six runs of the combined head, Inside regions 4.0-4.1 s and Everywhere 2.1-2.3 s, each rounded up to the next 0.5 s;
-// the copies at the flip's
+// (the bound on the longest task with its link waits per scope, a ratchet of #3753's that only falls, to 300 ms: the
+// largest of 5 runs with the prestart's links fenced (Inside regions 3427-3640 ms, Everywhere 1748-1880 ms, on llvmpipe,
+// Vulkan 1.4.318) and 75 ms, rounded down to a multiple of 5; the copies at the flip's
 // bar per scope, rvC 7797041928; the ordinary copies timed at rest)
-const LINK_TASK_MS = { in: 4500, all: 2500 }, FLIP_BAR = { in: 139, all: 200 }, ORDINARY_N = 30;
+const LINK_TASK_MS = { in: 3715, all: 1955 }, FLIP_BAR = { in: 139, all: 200 }, ORDINARY_N = 30;
 // (the example's first picture's copy to the pane, which waits for that picture's first pipeline builds: 132-206 ms in this
 // suite's runs on lavapipe (llvmpipe, Vulkan 1.4.318) and 75 ms, a ratchet that only falls, #3778 (whose CPU profiles, which
 // slow the page, read 1.4-1.6 s). Row 1 leaves the task that holds it out by its marker)
