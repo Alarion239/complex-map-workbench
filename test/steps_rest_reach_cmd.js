@@ -20,12 +20,12 @@
 //   (at most INK_OUT of them), and the band's outer ring, within the reach, is inked (at least INK_IN of its pixels);
 // - guards, frames at rest to the byte against the same frame under __cmwSteps({ restStaged: false }) (drawPreimage's
 //   layer on every plane): Everywhere on the first scene, and z² then exp Inside (a chain plane 0 reaches whole);
-// - cost, ∛z then exp at dpr 1, on llvmpipe only (recorded elsewhere, info.cost), judged where the 1-min load average is
-//   below the cores at the rounds' start (after waiting up to QUIET_MS for it) and end: in COST_ROUNDS rounds, the least
-//   of COST_N redraws at rest over the least of COST_N under restStaged false; the rounds' median at most COST_MED, and
-//   each round at most COST_TAIL, so that one slow round cannot hide behind the median (18 rounds, lavapipe, locally:
-//   mean 1.004, SD 0.060, largest 1.088; COST_TAIL is the largest plus 2 SD, rounded up). costJudge's own rows check
-//   that each bound goes red alone;
+// - cost, ∛z then exp at dpr 1, on llvmpipe or a renderer that gives no name (recorded elsewhere, info.cost), judged
+//   where the 1-min load average is below the cores at the rounds' start (after waiting up to QUIET_MS for it) and end:
+//   in COST_ROUNDS rounds, the least of COST_N redraws at rest over the least of COST_N under restStaged false; the
+//   rounds' median at most COST_MED, and each round at most COST_TAIL, so that one slow round cannot hide behind the
+//   median (18 rounds, lavapipe, locally: mean 1.004, SD 0.060, largest 1.088; COST_TAIL is the largest plus 2 SD,
+//   rounded up). costJudge's own rows check that each bound goes red alone;
 // - work, ∛z then exp and ∛z then sin at dpr 1: a redraw at rest (one frame, after a change of scale) makes exactly
 //   WORK's draws of the inverse pass (GLR.drawInverse) and of drawPreimage (GLR.drawPreimage), with the layer the inverse
 //   pass's and under restStaged false;
@@ -34,14 +34,18 @@
 //   falls between the layer's warm draw and its fence (restLayer.warm: its start, own time and time to the fence: a frame
 //   of the pane waiting on that draw's GPU work) or holds the first frame that draws it by the inverse pass
 //   (restLayer.sw), and the layer switches once (restLayer: first 'preimage', n 1:
-//   drawPreimage's until its programs' first draw was made in a frame no pane shows, then the inverse pass's);
+//   drawPreimage's until its programs' first draw was made in a frame no pane shows, then the inverse pass's), crossfaded:
+//   of the pane's colour change from the frame before the switch to a second after it (canvasL read every SW_GRID px in
+//   each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end (restLayer.fade); under
+//   reduced motion (a third cold landing, a page opened there) the switch is one frame, with no fade;
 // - a jump to plane 1 once the jobs at rest on plane 0 are done (__cmwSteps().invWarm): its first frame at rest draws the
 //   layer by the inverse pass (first 'staged', n 0), the plane's job at rest having drawn it (svRestLayerJob).
 // Red before the fix (restStaged false): the staged rows, the rows past the reach and INK_OUT on every scene (the band of
 // the whole pulled-back region, past the reach). Red without the records packed for the layer: the redraw's. Red with
 // the layer drawn cold in the live frame (no warm-up first): the cold landings' single switch (n 0). Red with the plane's
 // job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
-// row; with COST_TAIL under the largest round and COST_MED left: the tail row alone.
+// row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red without the crossfade (the
+// switch in one frame): the two fade rows.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -50,7 +54,7 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000;
+const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4;
 const STAGED = `__cmwSteps().restLayer.path === 'staged'`;
 // (the scenes whose leaving row is left out: ∛z then sin's glide frames from x 1.002 carry red patches over both sin
 // members, about a tenth of the pane changing at every early step, on base too (#3745, whose fix adds the row))
@@ -67,8 +71,9 @@ const SCENES = [
 ];
 const PLACES = [[0.99, 'a0'], [0.998, 'a1'], [1, 'r'], [1.002, 'l1'], [1.01, 'l0']];
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: d, mobile: false });
-const RENDERER = `(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info');
-  return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; })()`;
+// (the renderer's name, read from the page's own context, GLR.gl; '' where the extension is absent)
+const RENDERER = `(() => { const g = GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info');
+  return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })()`;
 // (in the page: the longest requestAnimationFrame callback since __rrLong was last set to 0, in ms)
 const TIMER = `(() => {
   if (window.__rrTimer) return 1;
@@ -121,15 +126,49 @@ const work = async (sc) => {
 };
 // (in the page: the long tasks since the page began (buffered), { d: duration, t: start } each)
 const LONG = `(() => { window.__rrLongT = []; try { if (window.__rrObs) window.__rrObs.disconnect(); window.__rrObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__rrLongT.push({ d: Math.round(e.duration), t: Math.round(e.startTime) }); }); window.__rrObs.observe({ type: 'longtask', buffered: true }); } catch (e) { window.__rrLongT = null; } return 1; })()`;
-// a cold landing's rows: from its first frame at rest on plane 1 to a second after the switch
-const landing = async (at) => {
+// (in the page: from the layer's warm draw on, canvasL's pixels in each animation frame, read every SW_GRID px, to a
+// second after its first frame by the inverse pass: each frame's colour step from the frame before (the sum of its
+// channels' differences) and the whole switch's, from the frame before the first step to the last: window.__rrSw)
+const SWITCH = `(() => {
+  const c = document.getElementById('canvasL'), g = c.getContext('2d'), sw = window.__rrSw = { steps: [], total: 0, done: false };
+  let first = null, prev = null;
+  const read = () => { const d = g.getImageData(0, 0, c.width, c.height).data, v = []; for (let y = 0; y < c.height; y += ${SW_GRID}) for (let x = 0; x < c.width; x += ${SW_GRID}) { const i = 4 * (y * c.width + x); v.push(d[i], d[i + 1], d[i + 2]); } return v; };
+  const diff = (p, q) => { let s = 0; for (let i = 0; i < p.length; i++) s += Math.abs(p[i] - q[i]); return s; };
+  const tick = () => {
+    const L = __cmwSteps().restLayer;
+    if (L.warm) {
+      const v = read();
+      if (!first) first = v; else { const s = diff(v, prev); if (s) sw.steps.push(s); }
+      prev = v;
+      if (L.sw && performance.now() - L.sw > 1000) { sw.total = diff(v, first); sw.done = true; return; }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return 1;
+})()`;
+// a cold landing's rows: from its first frame at rest on plane 1 to a second after the switch; reduced: under reduced
+// motion, where the switch is one frame
+const landing = async (at, reduced = false) => {
   await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
   await ev(LONG);
+  await ev(SWITCH);
   const first = await ev('Object.assign({}, __cmwSteps().restLayer)');
+  await grab('sw0');
   const sw = await settled({ max: WAIT, until: `${STAGED} && ${DRAWN}` });
   await ev('new Promise((r) => setTimeout(r, 1000))');
   const end = await ev('({ layer: Object.assign({}, __cmwSteps().restLayer), long: window.__rrLongT })');
+  await grab('sw1');
   const r = info[at] = { first, switched: sw.ok, end, place: await ev('(({ stage, x, scope }) => ({ stage, x, scope }))(__cmwSteps())') };
+  // (what the switch changes: drawPreimage's layer before it against the inverse pass's after, and when, ms from the page's
+  // start: the first frame at rest, the warm draw, the first frame by the inverse pass)
+  r.switchDiff = await compare('sw0', 'sw1');
+  r.times = { first: first.at, warm: end.layer.warm && end.layer.warm[0], sw: end.layer.sw };
+  await settled({ max: WAIT, until: 'window.__rrSw.done' });
+  const S = await ev('window.__rrSw'), top = S.steps.length ? Math.max(...S.steps) : 0;
+  r.switch = { frames: S.steps.length, top: S.total ? +(top / S.total).toFixed(3) : null, total: S.total, fade: end.layer.fade };
+  if (reduced) ok(`${at}: the switch is one frame under reduced motion`, S.done && S.total > 0 && S.steps.length === 1 && !end.layer.fade, r.switch);
+  else ok(`${at}: the switch fades: no frame makes more than ${SW_STEP_MAX} of its colour change`, S.done && S.total > 0 && top <= SW_STEP_MAX * S.total && !!end.layer.fade && end.layer.fade.end != null, r.switch);
   ok(`${at}: the first frame at rest draws drawPreimage's layer, then the inverse pass's, one switch`, end.layer.first === 'preimage' && sw.ok && end.layer.path === 'staged' && end.layer.n === 1, r);
   // (a long task from the warm draw, the layer's programs' first draw, to its fence (a frame of the pane that waits on that
   // draw's GPU work), or that holds the first frame that drew the layer by the inverse pass)
@@ -259,7 +298,7 @@ for (const dpr of [1, 3]) {
         rounds.push({ r: +(on.least / off.least).toFixed(3), on: on.ms, off: off.ms });
       }
       const load1 = +os.loadavg()[0].toFixed(2), j = info.costJudge = Object.assign(costJudge(rounds.map((x) => x.r)), { load: [load0, load1, CORES] });
-      if (!/llvmpipe/.test(info.renderer)) j.note = `not judged here: ${info.renderer}`;
+      if (info.renderer && !/llvmpipe/i.test(info.renderer)) j.note = `not judged here: ${info.renderer}`;
       else if (load0 >= CORES || load1 >= CORES) j.note = `not judged here (load ${load0} / ${load1}, cores ${CORES})`;
       else {
         ok(`${at}: the rounds' median least redraw at rest takes at most ${COST_MED} of drawPreimage's`, j.medOk, { j, rounds });
@@ -284,6 +323,10 @@ await landing('∛z then exp, a page opened on plane 1');
 await open(SCENES[0], 'in');
 await ev(`__cmwSteps({ go: 1, now: true }); 1`);
 await landing('∛z then exp, a jump to plane 1 before the jobs ran');
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await open(SCENES[0], 'in', { at: 1, scope: 'in' });
+await landing('∛z then exp, reduced motion, a page opened on plane 1', true);
+await send('Emulation.setEmulatedMedia', { features: [] });
 // a jump once the jobs at rest on plane 0 are done
 await open(SCENES[0], 'in');
 const warm = await settled({ max: 300000, until: `__cmwSteps().invWarm && ${DRAWN}` });

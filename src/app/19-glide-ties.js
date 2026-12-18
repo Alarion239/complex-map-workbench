@@ -59,14 +59,15 @@
   // reaches, the picture both glides beside the rest frame come to (#3734). That draw waits for its programs' first draw
   // in a frame no pane shows (svRestLayerWarm: by svRestLayerSoon, or by the plane's job at rest, svRestLayerJob), as a
   // cold program's first draw is never a live frame's: until then the layer is drawPreimage's (stagePullbacks), the
-  // regions pulled back through the later steps alone, and the pane switches once. Everywhere (whose glides draw the
-  // other sheets' copies), and where the pass cannot draw, it is drawPreimage's
+  // regions pulled back through the later steps alone, and the pane switches once, crossfaded (svRestFadeKeep).
+  // Everywhere (whose glides draw the other sheets' copies), and where the pass cannot draw, it is drawPreimage's
   // (svRestStagedOff, a test hook's, __cmwSteps({ restStaged: false }): drawPreimage's layer on every plane;
   // svRestLayerRec: the last rest frame's layer, { a, path: 'staged' | 'preimage', first: the path of the first rest frame
   // of its key, n: how often its path changed while its key did not, drawn: the rest frames' layers drawn so far, at: when
   // the last was drawn and sw: the first by the inverse pass of its key (performance.now), warm: the warm draw's start, its
-  // own time and its time to its fence, ms })
-  let svRestStagedOff = false, svRestLayerT = 0, svRestLayerRec = { a: null, key: null, path: null, first: null, n: 0, drawn: 0, at: 0, sw: null, warm: null };
+  // own time and its time to its fence, ms, fade: the switch's crossfade, { t0, end (performance.now), or null if it was
+  // ended early or snapped, old: the kept frame's alpha in each frame it drew })
+  let svRestStagedOff = false, svRestLayerT = 0, svRestLayerRec = { a: null, key: null, path: null, first: null, n: 0, drawn: 0, at: 0, sw: null, warm: null, fade: null };
   const svRestLayerWarm = new Set(), SV_REST_LAYER_WARM_MAX = 64;
   // (the key of plane a's layer programs: the chain, the surface, scope and colour plane, the opacity, the sheets and the
   // shapes, as svInvListKey's but for the plane shown, which a job of another plane's warms them from)
@@ -84,8 +85,47 @@
     const r = svRestLayerRec;
     const same = r.key === key;
     const at = performance.now(), sw = (same && r.sw) || (path === 'staged' ? at : null);
-    svRestLayerRec = { a, key, path, first: same ? r.first : path, n: same ? r.n + (r.path !== path ? 1 : 0) : 0, drawn: r.drawn + 1, at, sw, warm: r.warm };
+    svRestLayerRec = { a, key, path, first: same ? r.first : path, n: same ? r.n + (r.path !== path ? 1 : 0) : 0, drawn: r.drawn + 1, at, sw, warm: r.warm, fade: same ? r.fade : null };
     if (path === 'preimage') stagePullbacks(pane, a, inFrame, true);
+    const f = svRestFade;
+    if (f && (f.key !== key || pane !== paneL)) svRestFade = null;
+    else if (f && !f.t0 && same && r.path === 'preimage' && path === 'staged') queueMicrotask(() => svRestFadeStart(f));
+  }
+  // The switch from drawPreimage's layer to the inverse pass's at rest, crossfaded over SV_REST_FADE_MS (snapped under
+  // reduced motion), so the band past the reach fades out rather than going in one frame: the pane's frame by
+  // drawPreimage's layer is kept when the warm draw is done (svRestFadeKeep), and once the first frame by the inverse
+  // pass's is drawn (a microtask after it, before the page paints), the pane shows it with the kept frame over it at
+  // alpha 1 - t, one animation frame at a time. An input, motion, another plane or key, or a new size of the pane ends it
+  // and the pane is drawn again (svRestFade: { key, a, old, nu (the two frames), at, t0, fade (svRestLayerRec's) })
+  const SV_REST_FADE_MS = 200;
+  let svRestFade = null;
+  const svCanvasCopy = (c) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
+  function svRestFadeKeep(a, key) {
+    const r = svRestLayerRec;
+    svRestFade = !svReduced() && paneL && r.key === key && r.path === 'preimage' && svStage() === a && !svMoving()
+      ? { key, a, old: svCanvasCopy(paneL.ctx.canvas), nu: null, at: performance.now(), t0: 0, fade: null } : null;
+  }
+  function svRestFadeStart(f) {
+    if (svRestFade !== f) return;
+    const c = paneL.ctx.canvas;
+    if (c.width !== f.old.width || c.height !== f.old.height) { svRestFade = null; return; }
+    f.nu = svCanvasCopy(c); f.t0 = performance.now();
+    f.fade = svRestLayerRec.fade = { t0: f.t0, end: null, old: [] };
+    svRestFadeTick(f, f.t0);
+  }
+  function svRestFadeTick(f, now) {
+    if (svRestFade !== f) return;
+    const c = paneL.ctx.canvas;
+    if (lastInputT > f.at || svMoving() || svStage() !== f.a || svRestLayerKey(f.a) !== f.key || c.width !== f.nu.width || c.height !== f.nu.height) {
+      svRestFade = null; requestRender('L'); return;
+    }
+    const t = Math.max(0, Math.min(1, (now - f.t0) / SV_REST_FADE_MS)), ctx = paneL.ctx;
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(f.nu, 0, 0);
+    if (t < 1) { ctx.globalAlpha = 1 - t; ctx.drawImage(f.old, 0, 0); }
+    ctx.restore();
+    f.fade.old.push(+(1 - t).toFixed(3));
+    if (t < 1) requestAnimationFrame((n) => svRestFadeTick(f, n));
+    else { f.fade.end = now; svRestFade = null; }
   }
   // the layer of plane a's regions of later planes as the glide into a draws it at its end (svStagedLayer at u = 1), into
   // the frame gl -> svStagedLayer's answer. The shape records are packed with the later planes' regions first, as the
@@ -107,6 +147,7 @@
       svRestLayerRec.warm = [t0, t1 - t0, performance.now() - t0];
       if (svRestLayerWarm.size >= SV_REST_LAYER_WARM_MAX) svRestLayerWarm.delete(svRestLayerWarm.values().next().value);
       svRestLayerWarm.add(key);
+      svRestFadeKeep(a, key);
       requestRender('L');
       f();
     };
