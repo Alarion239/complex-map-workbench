@@ -1072,11 +1072,17 @@
   }
   function smKick() { quietKick(sm, fixBusy); }
   let smPumpT = 0;
+  // Every SM_IDLE_EVERY ms of the pump's wall time, one yield goes through requestIdleCallback (SM_IDLE_WAIT ms at most):
+  // the background tasks between slices leave the page no idle period, so without it every idle callback of the page
+  // waits out its timeout while a job runs; queued before the pump's, they run first in that idle period (stats.idle).
+  const SM_IDLE_EVERY = 100, SM_IDLE_WAIT = 50;
+  const yieldIdle = () => new Promise((r) => { requestIdleCallback(r, { timeout: SM_IDLE_WAIT }); });
   function smPumpLater() { if (!smPumpT && !sm.running) smPumpT = setTimeout(() => { smPumpT = 0; smPump(); }, 0); }
   // the idle driver: one job at a time, SM_SLICE ms per slice, waiting out any motion between slices
   async function smPump() {
     if (sm.running) return;
     sm.running = true; updateLeds();
+    let idleAt = performance.now();
     try {
       for (;;) {
         // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
@@ -1113,7 +1119,9 @@
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
-        await yieldTask();
+        if (typeof requestIdleCallback === 'function' && performance.now() - idleAt >= SM_IDLE_EVERY) {
+          await yieldIdle(); idleAt = performance.now(); sm.stats.idle = (sm.stats.idle || 0) + 1;
+        } else await yieldTask();
       }
     } finally { sm.running = false; updateLeds(); }
   }
