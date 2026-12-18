@@ -242,11 +242,12 @@ await rest(0);
     await ev('__cmwSteps({ clock: 1000 / 60 }), 1');
     await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
     // (the next motion, in the new palette: a glide back to plane 0; the record read at its arrival)
-    await glide(0, 1000 / 60);
-    await settled({ only: true, max: 60000, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
+    // (both waits must come: a glide back that does not start or does not come to rest reads no arrival, and the row fails)
+    const g0 = await glide(0, 1000 / 60);
+    const at0 = await settled({ only: true, max: 60000, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
     const p1 = await ev('__cmwSteps().aheadProbe');
-    info.palette.probe = { p0, p1, cost: c1 };
-    ok('palette: it asks for no new probe: the chain\'s cost is still known after the change, and the next motion arrives with the probe\'s record as it was (none started, no frame drawn)', c1 != null && !!p0 && !!p1 && p1.drawn === p0.drawn && p1.state === p0.state && p1.waited === p0.waited && p1.state !== 'waiting' && p1.state !== 'drawing', info.palette.probe);
+    info.palette.probe = { p0, p1, cost: c1, started: !!g0.ok, arrived: !!at0.ok };
+    ok('palette: it asks for no new probe: the chain\'s cost is still known after the change, and the next motion arrives with the probe\'s record as it was (none started, no frame drawn)', c1 != null && g0.ok && at0.ok && !!p0 && !!p1 && p1.drawn === p0.drawn && p1.state === p0.state && p1.waited === p0.waited && p1.state !== 'waiting' && p1.state !== 'drawing', info.palette.probe);
     await restore();
 
     // while the gate waits for the frames: the change comes once some are made and not all (a page timer between two slices of the fill)
