@@ -1,7 +1,7 @@
 'use strict';
 // test/t_build_stamp.js (#3613, #3792): the stamp build.py leaves in dist/ (tools/build_stamp.py): the commit the dist was built from, HEAD's
 // sha, with -dirty after it where a tracked file differs from HEAD; none (and no stale one left) where there is no git checkout. On throwaway
-// repositories, and on this build's dist/.
+// repositories, and on this checkout.
 //   node test/t_build_stamp.js
 const fs = require('fs');
 const os = require('os');
@@ -63,17 +63,22 @@ const repo = () => {
   const none = spawnSync('python3', ['-I', STAMP, r, path.join(r, 'dist')], { encoding: 'utf8' });
   ok('the tool makes the dist directory itself', none.status === 0 && fs.existsSync(path.join(r, 'dist', 'BUILD_COMMIT')), none.stderr);
 }
-// this build: build.py runs the tool, so dist/ carries the stamp of this checkout (python3 build.py has run: ci/unit.js builds first)
+// this checkout: the tool run on it, into a throwaway dist directory, says what git says (HEAD's sha, -dirty where a tracked file differs), and
+// build.py runs the tool. Nothing is written to ROOT/dist, and no earlier build is needed; where ROOT is no git checkout the stamp is not judged
 {
-  const f = path.join(ROOT, 'dist', 'BUILD_COMMIT');
-  if (!fs.existsSync(f)) ok('dist/BUILD_COMMIT exists after python3 build.py', false);
+  const head = git(ROOT, 'rev-parse', 'HEAD');
+  const here = git(ROOT, 'rev-parse', '--show-toplevel');
+  if (head.status !== 0 || path.resolve(here.stdout.trim()) !== ROOT) console.log('t_build_stamp: this tree is no git checkout: its stamp is not judged here');
   else {
-    const t = fs.readFileSync(f, 'utf8'), head = git(ROOT, 'rev-parse', 'HEAD').stdout.trim();
-    ok('dist/BUILD_COMMIT is a sha, then -dirty or nothing, and a newline', /^[0-9a-f]{40}(-dirty)?\n$/.test(t), t);
-    const b = fs.readFileSync(path.join(ROOT, 'build.py'), 'utf8');
-    ok('build.py writes it through tools/build_stamp.py', /build_stamp/.test(b));
-    ok('and the stamp\'s sha is a commit of this checkout', git(ROOT, 'cat-file', '-t', t.slice(0, 40)).stdout.trim() === 'commit' || head.length === 0, t);
+    const out = tmp();
+    const r = spawnSync('python3', ['-I', STAMP, ROOT, out], { encoding: 'utf8' });
+    const want = head.stdout.trim() + (git(ROOT, 'status', '--porcelain', '--untracked-files=no').stdout.trim() ? '-dirty' : '') + '\n';
+    const got = fs.existsSync(path.join(out, 'BUILD_COMMIT')) ? fs.readFileSync(path.join(out, 'BUILD_COMMIT'), 'utf8') : null;
+    ok('this checkout\'s stamp is HEAD\'s sha, then -dirty where a tracked file differs', r.status === 0 && got === want, { got, want, err: r.stderr });
   }
+  const b = fs.readFileSync(path.join(ROOT, 'build.py'), 'utf8');
+  const call = /subprocess\.run\(\[sys\.executable, str\(root \/ 'tools' \/ 'build_stamp\.py'\), str\(root\), str\(dist\)\]/;
+  ok('build.py runs tools/build_stamp.py on its root and its dist directory', call.test(b));
 }
 console.log(`t_build_stamp: ${rows - fails} passed, ${fails} failed`);
 process.exit(fails ? 1 : 0);
