@@ -52,15 +52,17 @@ const hold = async (x) => {
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
 // (at rest: the thread placed at x 1, then plane 1 at rest (sv_rest.js's restOn: not moving, the carried colour's fix-up in;
-// it throws, naming the state, if that does not come within WAIT) and the left pane done, drawn and neither refining nor
-// fading (failing closed: a wait that runs out throws); grab then waits for two equal reads)
+// it throws, naming the state, if that does not come within WAIT), the left pane done, drawn and neither refining nor
+// fading, and the panes' background jobs over (__cmwJobsBusy: no fix-up, line or SphereMesh job running, and no SphereMesh
+// job wanted): the first rest after the page opens has the plane's SphereMesh jobs still running, and the frame changes
+// when they finish, #3845 (failing closed: a wait that runs out throws); grab then waits for two equal reads)
 const { restOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
-const DONE = "(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling && !g.refining && !g.fading; })()";
+const DONE = "(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling && !g.refining && !g.fading && !__cmwJobsBusy() && !__cmwSphere().jobs.length; })()";
 const rest = async () => {
   await ev('__cmwSteps({ x: 1 }); 1');
   await restOn(1, WAIT, 'the rest frame on plane 1');
   const r = await settled({ max: WAIT, until: DONE });
-  if (!r.ok) throw new Error('the rest frame on plane 1: the left pane did not finish within ' + WAIT + ' ms: ' + JSON.stringify(r.busy));
+  if (!r.ok) throw new Error('the rest frame on plane 1: the left pane or its jobs did not finish within ' + WAIT + ' ms: ' + JSON.stringify(r.busy));
 };
 const open = async (sc) => {
   const [, n, f, disc] = sc, shapes = [{ id: 's2', kind: 'disc', c: disc.c, r: disc.r, stage: 2 }];

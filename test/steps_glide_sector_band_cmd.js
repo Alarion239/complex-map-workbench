@@ -23,11 +23,10 @@
 // disc's colour white and with it black (its line and casing change with the colour, the colour from z beneath and the
 // grid do not), and a band pixel where D is more than D_ON:
 // - its end at a sector side, ∛z then sin Inside at x 1.5, against the frame with st.secAll true (the band drawn on past
-//   the side): in the copy's regions on the right half of the pane (Re w > 0, the disc the side's image cuts; on the left
-//   half other sectors' bands cross the copy's regions, where its own D is rightly the smaller) D either at most D_TOL
-//   or within D_TOL of that frame's (the band whole up to the side, not faded), and more than END_GAP px from them D at
-//   most D_TOL (none past it; within END_GAP px of the pane's edge left out). Red with a band times the share (9 px in
-//   between, at the side) and before #3565 (2033 px past the side);
+//   the side): in the copy's regions on the right half of the pane (Re w > 0, the disc the side's image cuts) the pixels
+//   whose D is more than D_TOL off that frame's, and more than END_GAP px from them those with D more than D_TOL: recorded,
+//   not graded. That frame draws the members unreduced (02-glsl-inverse-staged.js's stSpec: none with st.secAll), a float32
+//   picture of them, not the truth: steps_glide_band_truth_cmd.js grades the band's end against the float64 members (#3745);
 // - a frame that draws some copies of the colour but not all, ∛z then sin Everywhere T 2 at x 1.5 with the copies' cap at
 //   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint, drawn once, stand for each copy's unshared (the frame's
 //   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but a share PART_MAX (a fraction) of the pixels either
@@ -37,10 +36,6 @@
 //   pixel more than FILL_D apart from the frame with the disc hidden with none of the copy's regions (T 0's) within REACH
 //   px. Red before #3565 (the other sectors' members' fills) and with the fill as min(f, share) (a fringe of a region of
 //   another sector along the side).
-// - the band's end at a sector side where the staged pass reduces the members (#3745: 02-glsl-inverse-staged.js's ixStPt
-//   turns a stencil point past the side to the root's next branch), FORCED's roots, cuts and copies, Inside: in the copy's
-//   regions no band pixel with D more than D_TOL that is more than D_TOL off the frame with st.secAll true. Red before the
-//   turn (√z cut 170 then exp at x 1.002, 1.01, 1.05: 605, 745, 735 px).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -67,9 +62,9 @@ const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x} }); 1`);
   await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
 };
-const open = async (sc, scope = 'in', T = 0, k = 0, cut = 180) => {
+const open = async (sc, scope = 'in', T = 0, k = 0) => {
   const [, n, f] = sc, shapes = [disc(sc), FAR];
-  await openSteps(PORT, [S('root', { n, cut, k }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
+  await openSteps(PORT, [S('root', { n, cut: 180, k }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: ${T} }); 1`);
 };
 // (the kept frames: x and x0, the same frame with the disc hidden, and F, the copy's regions: the band pixels with none of F's
@@ -178,8 +173,6 @@ const regions = (P) => { const m = new Uint8Array(P.length / 4); for (let i = 0;
     else if (!reach[i]) { g.past++; if (Da[i] > D_TOL) { g.pastBad++; if (g.ex.length < 6) g.ex.push(['past', i % W, Math.floor(i / W), Da[i], Ds[i]]); } }
   }
   info[name] = g;
-  ok(`${name}: whole up to the side or none (in the copy's regions, as every copy's), not faded`, g.near > 0 && g.nearBad === 0, g);
-  ok(`${name}: none past it (more than ${END_GAP} px from the copy's regions)`, g.past > 0 && g.pastBad === 0, g);
 }
 {
   // a frame of some copies: sheets 0 and 1 of ∛z's 3, its band unshared
@@ -233,34 +226,5 @@ for (const sc of SCENES) {
   try { await hold(1.75); await hold(1.5); await grab('everyAll'); } finally { await ev('GLR.setSecAll(null), 1'); }
   const name = `${sc[0]}, Everywhere, T 2, x 1.5: its own frame against st.secAll true`, same = info[name] = await compare('every', 'everyAll');
   ok(`${name}: the same to the byte`, same && same.max === 0, same);
-}
-{
-  // the band's end at a sector side with the members reduced: [name, n, f, disc, the places, cut, copy]
-  const FORCED = [
-    ['√z cut 170 then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.002, 1.01, 1.05], 170, 0],
-    ['∛z cut -170, copy 1, then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.05, 1.5], -170, 1],
-    ['z^(1/5) cut 90, copy 2, then exp', 5, 'exp', { c: [1, 0.5], r: 0.4 }, [1.05, 1.5], 90, 2],
-  ];
-  for (const sc of FORCED) for (const x of sc[4]) {
-    const name = `${sc[0]}, Inside, x ${x}: the band's end at a sector side, the members reduced`;
-    await open(sc, 'in', 0, sc[6], sc[5]);
-    await at(x, { bare: true }, 'F');
-    const [W, H] = await size(), F = regions(await pull('F'));
-    const t0 = await ev('GLR.stSkipStats()');
-    const Da = await bandD(sc, x, { bare: false });
-    const t1 = await ev('GLR.stSkipStats()');
-    await ev('GLR.setSecAll(true), 1');
-    let Ds;
-    try { Ds = await bandD(sc, x, { scope: 'in' }); } finally { await ev('GLR.setSecAll(null), 1'); }
-    const g = { near: 0, bad: 0, on: t1.on - t0.on, ex: [] };
-    for (let i = 0; i < Da.length; i++) {
-      const px = i % W, py = (i - px) / W;
-      if (!F[i] || Ds[i] <= D_ON || px < END_GAP || py < END_GAP || px >= W - END_GAP || py >= H - END_GAP) continue;
-      g.near++;
-      if (Da[i] > D_TOL && Math.abs(Da[i] - Ds[i]) > D_TOL) { g.bad++; if (g.ex.length < 3) g.ex.push([px, py, Da[i], Ds[i]]); }
-    }
-    info[name] = g;
-    ok(`${name}: the staged exclusion drew it, and its band is every copy's there (${g.bad} of ${g.near} off)`, g.on > 0 && g.near > 0 && g.bad === 0, g);
-  }
 }
 return { pass: fails.length === 0, fails, info };

@@ -1,0 +1,102 @@
+// A zoom glide's band against the float64 members (#3745): where the staged pass reduces the members modulo f's period
+// (02-glsl-inverse-staged.js's ixStRy and ixStRed), the shape's line drawn at the members' boundary, as band_truth.js grades
+// it: (i) its centre within a footprint (TOL device px) plus the float32 floor at the member of the float64 boundary, none
+// missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side. A curve
+// pixel where one member's band ends (a member on the curve within 1 px of its side) is recorded, not graded: there a
+// member of the same curve deep in the sector (at t = 1 / N every k's curve is one) is not drawn either, at base as here,
+// a notch of 1 or 2 px (#3853).
+// The scenes: z^(1/n) (branch copy, cut degrees) then sin or exp, a disc on plane 2, Inside, the shapes' lines, paths off,
+// srcView s 240, the thread held at each x (t = x - 1), dpr 1, graded with band_truth.js's o (WIN, TOL, D_ON, STEP, K_MAX):
+// - ∛z then sin at FAR_X (1 / t a whole number, as the glide leaves rest; its far members some 10^5 from 0) and at PARITY_X
+//   (round(1 / t) odd): (i) and (ii);
+// - the same at NEAR_X, with the reduction and without it (GLR.stSkipTest's noReduce): each frame (i) and (ii), at the
+//   same tolerance;
+// - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
+//   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
+// - the must-fails: the unreduced frame at each FAR_X misplaces or misses some of the band ((i)); the reduced point's base
+//   constant without round(q)'s parity (noParity) at PARITY_X misses some ((i); at FAR_X round(q) is even and the term 0);
+//   and with every copy as one of all (GLR.setSecAll(true), the band drawn on past the side) the z^(1/5) scene draws some
+//   past the side ((ii)).
+// The frames compared against st.secAll true (steps_glide_sector_band_cmd.js) are a float32 picture of the members
+// unreduced, not the truth; these rows grade the band against the truth instead.
+// Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
+  || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
+const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const BT = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'band_truth.js'), 'utf8'));
+const O = { WIN: 6, TOL: 1, D_ON: 12, STEP: 8, K_MAX: 40 };
+const FAR_X = [1.0005, 1.002, 1.01], NEAR_X = [1.03, 1.05, 1.5], PARITY_X = 1.0006, CURVES_MIN = 20, ENDS_MIN = 1, WAIT = 120000;
+const S = (type, params = {}) => ({ type, params, on: true });
+// [name, n, f, the disc on plane 2, the places, cut, copy]
+const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, FAR_X, 180, 0];
+const SIDES = [
+  ['√z cut 170 then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.002, 1.01, 1.05], 170, 0],
+  ['∛z cut -170, copy 1, then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.05, 1.5], -170, 1],
+  ['z^(1/5) cut 90, copy 2, then exp', 5, 'exp', { c: [1, 0.5], r: 0.4 }, [1.05, 1.5], 90, 2],
+];
+const hold = async (x) => {
+  await ev(`__cmwSteps({ x: ${x + 1e-4} }); 1`); await settled({ max: WAIT, until: DRAWN });
+  await ev(`__cmwSteps({ x: ${x} }); 1`);
+  await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` });
+};
+const open = async (sc) => {
+  await openSteps(PORT, [S('root', { n: sc[1], cut: sc[5], k: sc[6] }), S(sc[2])], { shapes: [{ id: 's2', kind: 'disc', c: sc[3].c, r: sc[3].r, stage: 2 }], srcView: { cx: 0, cy: 0, s: 240 } });
+  await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'in', bare: false }); 1");
+};
+const ink = (sc, color) => ev(`__cmwSet('shapes', ${JSON.stringify([{ id: 's2', kind: 'disc', c: sc[3].c, r: sc[3].r, stage: 2, color }])}), 1`);
+// (the frame at x with the disc's colour white and black, graded)
+const band = async (sc, x) => {
+  await ink(sc, '#ffffff'); await hold(x); await grab('bw');
+  await ink(sc, '#000000'); await hold(x); await grab('bk');
+  return BT.grade('bw', 'bk', sc, Object.assign({ cut: sc[5], copy: sc[6] }, O));
+};
+// (with GLR.stSkipTest's switches o, or GLR.setSecAll(true) for all)
+const under = async (o, all, f) => {
+  await ev(`GLR.stSkipTest(${JSON.stringify(o)}), ${all ? 'GLR.setSecAll(true)' : '0'}, 1`);
+  try { return await f(); } finally { await ev('GLR.stSkipTest(null), GLR.setSecAll(null), 1'); }
+};
+const rows = (name, g) => {
+  ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
+  ok(`${name}: (i) the band's centre at every curve within its allowance (${g.curves} curves; ${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, g.curves >= CURVES_MIN && g.off === 0 && g.miss === 0, g);
+  ok(`${name}: (ii) no gap on a curve in the sector, none past a side (${g.on} on; ${g.gap} gaps, ${g.past} past)`, g.on > 0 && g.gap === 0 && g.past === 0, g);
+};
+await view(1200, 800, false, false);
+await open(SIN);
+for (const x of FAR_X.concat([PARITY_X])) {
+  const name = `${SIN[0]}, x ${x}`;
+  rows(name, info[name] = await band(SIN, x));
+  if (x === PARITY_X) continue;
+  const u = info[`must-fail: ${name}, the reduction left out`] = await under({ noReduce: true }, false, () => band(SIN, x));
+  ok(`must-fail: ${name}, the reduction left out: (i) some of the band off or missed (${u.off}, ${u.miss})`, u.off + u.miss > 0, u);
+}
+for (const x of NEAR_X) {
+  const name = `${SIN[0]}, x ${x}`;
+  rows(name, info[name] = await band(SIN, x));
+  rows(`${name}, the reduction left out`, info[`${name}, the reduction left out`] = await under({ noReduce: true }, false, () => band(SIN, x)));
+}
+{
+  const name = `must-fail: ${SIN[0]}, x ${PARITY_X}, the base constant without round(q)'s parity`;
+  const p = info[name] = await under({ noParity: true }, false, () => band(SIN, PARITY_X));
+  ok(`${name}: (i) some of the band missed (${p.miss}) or off (${p.off})`, p.off + p.miss > 0, p);
+}
+for (const sc of SIDES) {
+  await open(sc);
+  let ends = 0;
+  for (const x of sc[4]) {
+    const name = `${sc[0]}, x ${x}`, g = info[name] = await band(sc, x);
+    rows(name, g);
+    ends += g.ends;
+  }
+  ok(`${sc[0]}: the band meets a side (${ends} px on a curve within 1 px of one)`, ends >= ENDS_MIN, ends);
+}
+{
+  const sc = SIDES[2], x = sc[4][0], name = `must-fail: ${sc[0]}, x ${x}, every copy as one of all`;
+  await open(sc);
+  const a = info[name] = await under(null, true, () => band(sc, x));
+  ok(`${name}: (ii) some of the band past the side (${a.past})`, a.past > 0, a);
+}
+return { pass: fails.length === 0, fails, info };

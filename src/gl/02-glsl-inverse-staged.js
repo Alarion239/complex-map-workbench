@@ -159,29 +159,24 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // 2, so r's float32 error is about |m| 2^-24, 2 pi |m| 2^-24 in y (2e-4 at |m| 300); at t = 1 / N, q' is 0 and every member's
   // point is y0 + m dy'. A member in the copy's own sector (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m
   // back to y_m), so its level is the shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed:
-  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. The chain from
-  // the walk's plane passes the root step, which returns each point of a level's stencil (z and z +- the footprints, ixChain3)
-  // in the copy's window: a point past a side of the copy's sector comes back as the root's next branch, y e^{-+2 pi i / n},
-  // whose f is far from the shape's, and a band ends there whole. The reduced stencil does the same (IX_ST_PT, ixStPt): a point
-  // y_m + d in the sector is y-hat + d, one past the side at angle s hi (s lo) is (y_m + d) e^{-2 pi i / n} (e^{+2 pi i / n}),
-  // unreduced. The side test is split (ixStIn): cross(e, y0 + d) + m cross(e, dy), stSpec's c giving each ray's
-  // cross(e, dy) in float64, so near a side, where m dy lies along the ray, each term is small and the test is as exact as
-  // y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's cut makes no
-  // copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.z 0
+  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. A member past
+  // a side of the copy's sector is left as it is. The side test is split (ixStIn): cross(e, y0) + m cross(e, dy), stSpec's c
+  // giving each ray's cross(e, dy) in float64, so near a side, where m dy lies along the ray, each term is small and the test
+  // is as exact as y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's
+  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.z 0
   // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStT.w 1 (its off) walks every branch with the members still
   // reduced, so its frames and the exclusion's compare. exp's far members, |Im y_m| about 2 pi |m| / t, lie at arg y within
   // 1e-3 of +-pi/2: outside a cube root's sector, and across a square root's edge, where they draw
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
   // member as it is made (m, its line's u0 and step, d0 and the walk state's J), so a leaf's level reads the member it
   // descends from (none recorded, ixStHave false: a pass that reads a kept walk, its member points as they are); IX_ST_RED,
-  // ixShapePx's call of ixStRed; IX_ST_PT, ixChain3's stencil point k. Without IX_STSKIP, IX_ADD_AT is the point alone,
-  // IX_ST_RED nothing and IX_ST_PT the stencil's z +- the footprints
+  // ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is the point alone and IX_ST_RED nothing
   const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 uniform vec2 uStC;
 float ixStM = 0.0;
-bool ixStHave = false, ixStOn = false;
-vec2 ixStY0 = vec2(0.0), ixStYm = vec2(0.0);
+bool ixStHave = false;
+vec2 ixStY0 = vec2(0.0);
 vec2 ixStU0 = vec2(0.0), ixStP = vec2(0.0), ixStD0 = vec2(0.0);
 vec4 ixStLJ = vec4(0.0);
 vec2 ixStAt(int j, float m, vec2 u0, vec2 st, vec2 d0, vec4 J) {
@@ -195,26 +190,18 @@ vec2 ixStRy(vec2 y0, vec2 dy, float m) {
   r -= floor(r + 0.5);
   return y0 + (uStK == 2 ? vec2(m * dy.x, r * CX_TAU) : vec2(r * CX_TAU, m * dy.y));
 }
-// (the copy's sides at y0 + d + m dy, split: cross(e1, y) and cross(y, e2), each the small y0 + d term and m times uStC's)
-bool ixStIn(vec2 d) {
-  vec2 q = ixStY0 + d;
+// (the copy's sides at y0 + m dy, split: cross(e1, y) and cross(y, e2), each the small y0 term and m times uStC's)
+bool ixStIn() {
+  vec2 q = ixStY0;
   return uStSec.x * q.y - uStSec.y * q.x + ixStM * uStC.x > 0.0 && q.x * uStSec.w - q.y * uStSec.z + ixStM * uStC.y > 0.0;
-}
-vec2 ixStPt(int k, vec2 z, vec2 dX, vec2 dY) {
-  vec2 d = k == 0 ? vec2(0.0) : k == 1 ? dX : k == 2 ? dY : k == 3 ? -dX : -dY;
-  if (!ixStOn || uStPre.z < 0.5 || ixStIn(d)) return z + d;
-  vec2 q = ixStY0 + d;
-  float a = CX_TAU / uStPre.x;
-  return cmul(ixStYm + d, vec2(cos(a), q.x * uStSec.w - q.y * uStSec.z + ixStM * uStC.y > 0.0 ? sin(a) : -sin(a)));
 }
 void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
   if (uStJ < 0 || uStT.z < 0.5 || !ixStHave) return;
   vec2 dy = cmul(ixStP, uStY.xy);
   ixStY0 = cmul(ixStU0 - uStY.zw, uStY.xy);
-  if (uStPre.z > 0.5 && !ixStIn(vec2(0.0))) return;
+  if (uStPre.z > 0.5 && !ixStIn()) return;
   vec2 e = cmul(ixStD0, uStY.xy);
   vec4 J = ixStLJ;
-  ixStYm = ixStY0 + ixStM * dy;
   // (y0 with its base's constant k pi / a1 reduced: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
   // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi)
   float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStT.y);
@@ -223,14 +210,11 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
   dY = cmul(e, vec2(J.x * dwY.x + J.y * dwY.y, J.z * dwY.x + J.w * dwY.y));
   a = b - 1;
-  ixStOn = true;
 }
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY) ixStRed(z, dX, dY, a, b, dwX, dwY)
-#define IX_ST_PT(k, z, dX, dY) ixStPt(k, z, dX, dY)
 #else
 #define IX_ADD_AT(j, m, u0, st, d0, J) u0 + m * st
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY)
-#define IX_ST_PT(k, z, dX, dY) k == 0 ? z : k == 1 ? z + dX : k == 2 ? z + dY : k == 3 ? z - dX : z - dY
 #endif
 `;
   // stCompiled(info) -> the define a staged program compiles ixStSkip under, or '': only for a chain whose inverse ops can
@@ -294,26 +278,12 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   }
   // TEST-HOOK (dropped from the published page by build.py)
   // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (every walk runs), and the reach's terms
-  // left out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked)
+  // left out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked),
+  // and noParity (the reduced point's base constant k pi taken without round(q)'s parity, uStPre.w 0)
   let stTest = {};
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
   // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
   const stTally = { on: 0, off: 0, plain: 0 };
-  // the JS twin of ixStPt (float64; test/t_st_skip.js): spec as stSpec's, y0 and dy the line's (y0 + m dy, m whole), d the stencil's
-  // offset -> the point the reduced stencil reads: y-hat + d in the copy's sector (the split side test), else y_m + d turned to
-  // the root's next branch, e^{-2 pi i / n} past the side at angle s hi, e^{+2 pi i / n} past s lo
-  function stStencil(spec, y0, dy, m, d) {
-    const C = CX.C, q = CX.add(y0, d), e1 = C(spec.sec[0], spec.sec[1]), e2 = C(spec.sec[2], spec.sec[3]);
-    const c1 = e1.re * q.im - e1.im * q.re + m * spec.c[0], c2 = q.re * e2.im - q.im * e2.re + m * spec.c[1];
-    const ym = CX.add(y0, CX.scale(dy, m));
-    if (!spec.pre[2] || (c1 > 0 && c2 > 0)) {
-      if (spec.q == null) return CX.add(ym, d);
-      const r = m * spec.q - Math.round(m * spec.q);
-      return CX.add(CX.add(y0, spec.k === 2 ? C(m * dy.re, 2 * Math.PI * r) : C(2 * Math.PI * r, m * dy.im)), d);
-    }
-    const a = 2 * Math.PI / spec.pre[0];
-    return CX.mul(CX.add(ym, d), C(Math.cos(a), c2 > 0 ? Math.sin(a) : -Math.sin(a)));
-  }
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's (its members' points reduced by spec.q, ixStRy's; none
   // with q null), a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
   // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or

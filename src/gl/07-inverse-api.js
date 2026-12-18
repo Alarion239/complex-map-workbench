@@ -1028,9 +1028,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       // (off: with the members reduced, uStT.w 1 walks every branch; exp's draws, which reduce none, as no exclusion)
       if (sp && stTest.off && sp.q == null) sp = null;
       if (sp && (stTest.off || stTest.noReduce)) sp = Object.assign({}, sp, { off: !!stTest.off, q: stTest.noReduce ? null : sp.q });
-      if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
+      if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge || stTest.noParity)) {
         const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
-        sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
+        sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], stTest.noParity ? 0 : sp.pre[3]] });
       }
       stTally[sp && !sp.off ? 'on' : staged ? 'off' : 'plain']++;
       // TEST-HOOK
@@ -1911,7 +1911,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stStencil, stSpec, stSkipStats: () => Object.assign({}, stTally),
+    stSkipTest, stSkipTwin, stSpec, stSkipStats: () => Object.assign({}, stTally),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
