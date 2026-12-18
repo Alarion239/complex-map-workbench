@@ -30,7 +30,8 @@
 // - DRAWN: an expression for settled's until, true once the left pane's frame is drawn (none pending or compiling);
 // - openSteps(port, steps, extra, o): a fresh page of the steps view on a saved state of the chain steps (no shapes, alpha 1,
 //   the view about 0 at scale 80; extra's fields over those), its colour plane set to plane z; o.startMs (30 s) for the strip;
-// - toPlane(i, o): plane i of the strip clicked, then until it rests there fixed (o.fixedMs, 15 s) and drawn (o.drawnMs, 60 s);
+// - toPlane(i, o): plane i of the strip clicked, then until it rests there fixed (o.fixedMs, 15 s: one that runs out throws
+//   with what the page read then and 3 s later, sv_rest.js's restOn) and drawn (o.drawnMs, 60 s);
 // - rough(o): the roughness of the frame on the pane now: over an o.nx x o.ny grid (20 x 14) o.step (0.09) apart in plane
 //   units about the view's centre, shifted by o.skew ([0.003, 0.002]) off the centre and the quadrant seams, the points whose
 //   3 x 3 pixels spread over o.spread (30 of 255) in some channel: { of: the grid's points, n: those read, rough, share }.
@@ -270,9 +271,12 @@
     await ev(`document.querySelector('.sv-cp').click(); 1`);
     await settled({});
   };
+  // (sv_rest's restOn, read at the first toPlane: a plane that does not come to rest throws, saying what the page read)
+  let svRest = null;
   const toPlane = async (i, o = {}) => {
+    svRest = svRest || eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
     await ev(`document.querySelector('#svStrip .sv-plane[data-i="${i}"]').click(); 1`);
-    await settled({ max: o.fixedMs || 15000, until: `__cmwSteps().stage === ${i} && !__cmwSteps().moving && __cmwSvFixed()` });
+    await svRest.restOn(i, o.fixedMs || 15000, `toPlane(${i})`);
     await settled({ max: o.drawnMs || 60000, until: `__cmwSvFixed() && ${DRAWN}` });
   };
   const rough = async (o = {}) => {
