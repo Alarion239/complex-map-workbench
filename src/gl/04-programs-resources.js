@@ -1354,6 +1354,16 @@ float wabs(vec2 w) {
   // Cauchy style (it has the plot's colour, not the Cauchy integral's); st.posed (flat): the vertices at the positions
   // setPrePos gave the mesh, not the ones it was built with; -> true when drawn, false while its program compiles (and
   // with st.posed, before setPrePos)
+  // the frame's part outside box [x0, x1, y0, y1] of the plane, the box shrunk a device pixel inward, as at most 4
+  // rectangles [x0, y0, x1, y1] of the frame's device pixels (y up, the viewport's): none while the box covers the frame
+  function farClipRects(box, v, dpr) {
+    const S = v.s * dpr, X0 = fw / 2 + (box[0] - v.cx) * S, X1 = fw / 2 + (box[1] - v.cx) * S, Y0 = fh / 2 + (box[2] - v.cy) * S, Y1 = fh / 2 + (box[3] - v.cy) * S;
+    if (X0 <= 0 && Y0 <= 0 && X1 >= fw && Y1 >= fh) return [];
+    const cl = (x, m) => Math.min(m, Math.max(0, x));
+    const a = cl(Math.ceil(X0 + 1), fw), b = cl(Math.floor(X1 - 1), fw), c = cl(Math.ceil(Y0 + 1), fh), d = cl(Math.floor(Y1 - 1), fh);
+    if (a >= b || c >= d) return [[0, 0, fw, fh]];
+    return [[0, 0, fw, c], [0, d, fw, fh], [0, c, a, d], [b, c, fw, d]].filter((r) => r[2] > r[0] && r[3] > r[1]);
+  }
   function drawPreMapped(res, st) {
     if (!ok || !res || !res.n) return false;
     const sph = !!st.sphere, carry = !!st.carry && !sph;
@@ -1388,14 +1398,33 @@ float wabs(vec2 w) {
     const k = !sph && st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
     keyUniforms(P, k, st.own);
     gl.bindVertexArray(st.posed ? res.gvao : res.vao);
-    if (carry) carryDraw(k, st.depth, () => gl.drawArrays(gl.TRIANGLES, 0, res.count));
+    // (st.farClip, smFarClip's: its first n triangles, a finer linking mesh's far leaves, are drawn first and only
+    // outside the box its view covered, the box shrunk a device pixel inward so they reach under its edge, where its
+    // other leaves hide them; none while the box covers the frame, or with no box; the rest as ever)
+    const fc = st.farClip, nf = fc ? Math.min(3 * fc.n, res.count) : 0, far = nf && fc.box ? farClipRects(fc.box, st.view, st.dpr || 1) : [];
+    const tris = () => {
+      if (far.length) {
+        const on = gl.isEnabled(gl.SCISSOR_TEST), was = on ? scissorBox() : null;
+        gl.enable(gl.SCISSOR_TEST);
+        for (const r of far) {
+          let x0 = vpX + r[0], y0 = vpY + r[1], x1 = vpX + r[2], y1 = vpY + r[3];
+          if (was) { x0 = Math.max(x0, was[0]); y0 = Math.max(y0, was[1]); x1 = Math.min(x1, was[0] + was[2]); y1 = Math.min(y1, was[1] + was[3]); }
+          if (x1 <= x0 || y1 <= y0) continue;
+          setScissor(x0, y0, x1 - x0, y1 - y0);
+          gl.drawArrays(gl.TRIANGLES, 0, nf);
+        }
+        if (was) setScissor(was[0], was[1], was[2], was[3]); else gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.drawArrays(gl.TRIANGLES, nf, res.count - nf);
+    };
+    if (carry) carryDraw(k, st.depth, tris);
     else if (k) {
       const dt = gl.isEnabled(gl.DEPTH_TEST);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LEQUAL);
-      gl.drawArrays(gl.TRIANGLES, 0, res.count);
+      tris();
       gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LESS);
       if (!dt) gl.disable(gl.DEPTH_TEST);
-    } else gl.drawArrays(gl.TRIANGLES, 0, res.count);
+    } else tris();
     gl.bindVertexArray(null);
     if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;
