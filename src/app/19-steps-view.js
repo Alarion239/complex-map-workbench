@@ -943,7 +943,7 @@
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
       alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
-      // (the source a frame drawn now draws: svRenderMoving's and the globe's own, null on a plane at rest)
+      // (the source the next frame draws: svRenderMoving's and the globe's own, null on a plane at rest)
       current: () => svPathsSource(),
     };
   }

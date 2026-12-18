@@ -1,16 +1,18 @@
 // The steps view's deformation paths when a glide ends (#3775): the steps view draws paths only in motion or parked
-// between two planes (svPathsSource is null on a plane at rest), so a selection that lands once the glide is over asks
-// for no frame (06-deformation.js: src.current(), the source a frame drawn now draws, and its key); it is kept, and the
-// next glide or park over the same planes draws from it. #3704's
-// scene (sin ∘ sin at the desk, its glide 1.95 -> 2 ending in a hand-over fade), Paths on, on a page just opened:
-// - R-a: the selections that land from the fade's first frame on (control: at least one, the glide's own, lands then)
-//   ask for no frame: __cmwSteps().paths.asked is unchanged and quiet counts each of them;
+// between two planes (svPathsSource is null on a plane at rest), so a selection that lands where no frame draws it asks
+// for no frame (06-deformation.js: src.current(), the source the next frame draws, and its key); it is kept, and a later
+// glide or park over the same planes draws from it. #3704's scene (sin ∘ sin at the desk, its glide 1.95 -> 2 ending in
+// a hand-over fade), Paths on, on a page just opened:
+// - R-a: from the fade's first frame on, no selection asks for a frame (__cmwSteps().paths.asked unchanged; how many
+//   land then, quiet, goes in info: it depends on when the glide's own lands);
 // - R-c: the glide back to plane 1 (the same run of planes, [1, 2]) draws its paths from the kept selection: in its
 //   frames in motion the paths' source is set and the selection on hand is that source's (__cmwSteps().paths: src,
 //   ready), and no choice lands from the press until it is at rest;
-// - R-d: parked between planes 1 and 2 (x = KEPT_X), the same run, the paths are drawn from the kept selection: the
-//   source is set, the selection on hand is its, and no choice lands;
-// - R-b (control): parked between planes 0 and 1 (x = PARK_X), another run, where the paths are drawn, a selection that
+// - R-a2: parked between planes 0 and 1 (x = PARK_X, a run with no selection kept) and placed on plane 0 in the task in
+//   which its choice is first pending: the selection lands quiet, asking for no frame (control: it lands);
+// - R-d: parked at PARK_X again, the paths are drawn from the selection kept then: the source is set, the selection on
+//   hand is its, and no choice lands;
+// - R-b (control): parked between planes 1 and 2 (x = OTHER_X), another run, where the paths are drawn, a selection that
 //   lands asks for one frame (asked up by one per selection, none quiet).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -18,7 +20,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const K = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'steps_chain_kit.js'), 'utf8'))({ ev, go, view, settled, PORT });
-const WAIT_MS = 120000, AFTER_MS = 2000, KEPT_X = 1.5, PARK_X = 0.5;
+const WAIT_MS = 120000, AFTER_MS = 2000, PARK_X = 0.5, OTHER_X = 1.5;
 const SIN2 = [{ type: 'sin', params: {}, on: true }, { type: 'sin', params: {}, on: true }];
 const READY = '(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready); })()';
 const PROBED = "(p => !p || (p.state !== 'waiting' && p.state !== 'drawing'))(__cmwSteps().aheadProbe)";
@@ -58,9 +60,9 @@ await settled({ max: WAIT_MS, until: HELD });
   await settled({ max: WAIT_MS, only: true, panes: false, until: '!window.__pr.on' });
   const r = info.rest = await ev('({ atFade: __pr.atFade, last: __pr.last })');
   const a = r.atFade, b = r.last;
-  ok('R-a: the paths selections that land from the fade\'s first frame on ask for no frame, each kept quiet (control: one '
-    + 'lands then)',
-  !!a && !!b && b.on && b.chosen > a.chosen && b.asked === a.asked && b.quiet - a.quiet === b.chosen - a.chosen, r);
+  r.landed = b ? b.chosen - a.chosen : null;
+  ok('R-a: from the fade\'s first frame on, no paths selection asks for a frame (each that lands is kept quiet)',
+    !!a && !!b && b.on && b.asked === a.asked && b.quiet - a.quiet === b.chosen - a.chosen, r);
 }
 // R-c: the glide back to plane 1 draws its paths from the kept selection (each animation frame in motion read)
 {
@@ -85,23 +87,44 @@ await settled({ max: WAIT_MS, until: HELD });
   r.frames > 0 && r.src > 0 && r.drawn === r.src && !!r.end && r.end.chosen === r.p0.chosen, r);
   await settled({ max: WAIT_MS, until: READY });
 }
-// R-d: parked over the kept selection's run, its paths drawn from it
+// R-a2: parked on a run with no selection kept, placed on plane 0 in the task in which its choice is first pending
 {
-  const p0 = await ev(PATHS);
-  await ev(`__cmwSteps({ x: ${KEPT_X} }); 1`);
-  await settled({ max: WAIT_MS, until: `${AT(KEPT_X)} && !__cmwSteps().paths.pending` });
-  const p1 = info.kept = Object.assign({ p0 }, await ev(PATHS));
-  ok(`R-d: parked over the kept selection's run (x ${KEPT_X}), the paths are drawn from it (the source set, the selection `
-    + 'its, no choice lands)', p1.src && p1.ready && p1.chosen === p0.chosen, p1);
+  await ev(`(() => {
+    const P = window.__pa = { on: true, p0: ${PATHS}, at: null, t: performance.now() };
+    const tick = () => {
+      const p = __cmwSteps().paths;
+      if (!P.at && p.pending) { P.at = ${PATHS}; __cmwSteps({ x: 0 }); }
+      if (P.at && p.chosen > P.at.chosen && !p.pending) { P.end = ${PATHS}; P.on = false; return; }
+      if (performance.now() - P.t > 60000) { P.on = false; return; }
+      requestAnimationFrame(tick);
+    };
+    __cmwSteps({ x: ${PARK_X} });
+    requestAnimationFrame(tick);
+    return 1; })()`);
+  await settled({ max: WAIT_MS, only: true, panes: false, until: '!window.__pa.on' });
+  const r = info.placed = await ev('({ p0: __pa.p0, at: __pa.at, end: __pa.end || null })');
+  ok(`R-a2: a selection asked for while parked (x ${PARK_X}) that lands once the thread is on plane 0 asks for no frame `
+    + '(control: it lands)', !!r.at && !!r.end && r.end.chosen > r.at.chosen && r.end.asked === r.at.asked
+    && r.end.quiet - r.at.quiet === r.end.chosen - r.at.chosen, r);
+  await settled({ max: WAIT_MS, until: READY });
 }
-// R-b (control): parked between planes 0 and 1, another run, a selection that lands asks for a frame
+// R-d: parked on that run again, its paths drawn from the selection kept
 {
   const p0 = await ev(PATHS);
   await ev(`__cmwSteps({ x: ${PARK_X} }); 1`);
+  await settled({ max: WAIT_MS, until: `${AT(PARK_X)} && !__cmwSteps().paths.pending` });
+  const p1 = info.kept = Object.assign({ p0 }, await ev(PATHS));
+  ok(`R-d: parked on that run again (x ${PARK_X}), the paths are drawn from the selection kept (the source set, the `
+    + 'selection its, no choice lands)', p1.src && p1.ready && p1.chosen === p0.chosen, p1);
+}
+// R-b (control): parked between planes 1 and 2, another run, a selection that lands asks for a frame
+{
+  const p0 = await ev(PATHS);
+  await ev(`__cmwSteps({ x: ${OTHER_X} }); 1`);
   await settled({ max: WAIT_MS,
-    until: `${AT(PARK_X)} && __cmwSteps().paths.chosen > ${p0.chosen} && !__cmwSteps().paths.pending` });
+    until: `${AT(OTHER_X)} && __cmwSteps().paths.chosen > ${p0.chosen} && !__cmwSteps().paths.pending` });
   const p1 = info.parked = Object.assign({ p0 }, await ev(PATHS));
-  ok(`R-b (control): parked between planes (x ${PARK_X}), where the paths are drawn, each selection that lands asks for a `
+  ok(`R-b (control): parked between planes (x ${OTHER_X}), where the paths are drawn, each selection that lands asks for a `
     + 'frame', p1.chosen > p0.chosen && p1.asked - p0.asked === p1.chosen - p0.chosen && p1.quiet === p0.quiet, p1);
 }
 return { pass: fails.length === 0, fails, info };

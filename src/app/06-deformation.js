@@ -149,9 +149,9 @@
   // A deformation source: what the paths draw (the steps view's, svPathsSource). { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
-  // pane to redraw; win(pane): the z-window the seeds' outline is taken in; current(), optional: the source a frame drawn
-  // now draws (the steps view's svPathsSource(), null on a plane at rest): a finished selection asks for a frame only when
-  // its key is that source's (mfScreenKey, as morphSelScreen draws it); none given: always }.
+  // pane to redraw; win(pane): the z-window the seeds' outline is taken in; current(), optional: the source the next
+  // frame draws (the steps view's svPathsSource(), null on a plane at rest): a finished selection asks for a frame only
+  // when its key is that source's (mfScreenKey, as morphSelScreen draws it); none given: always }.
   function mfScreenKey(pane, src) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
