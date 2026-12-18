@@ -63,13 +63,8 @@
   // built again)
   let svInvWarmOff = false;
   const svInvWarmOffSet = (on) => { svInvWarmOff = !!on; svInvStates = null; if (on) svInvJobs = []; };
-  // (test hook: the layer jobs (svLayerJob) stay queued while set, the other jobs going on; set false, the queue goes on
-  // with them)
+  // (test hook, __cmwSteps's holdLayer: the layer jobs (svLayerJob) stay queued while set, the other jobs going on)
   let svLayerHold = false;
-  const svLayerHoldSet = (on) => {
-    svLayerHold = !!on;
-    if (!on && svInvJobs.length && !svInvFlushing) svInvWarmNext();
-  };
   // when an edit last changed the chain shown, as svPrestart sees it: 0 for the chain the page opened with, which no edit
   // made, so its warm draw (svWarmCarry's t0) waits for input alone
   let svChainSeen = null, svChainAt = 0;

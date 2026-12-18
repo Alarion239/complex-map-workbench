@@ -26,10 +26,13 @@ const GP = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide
 const RUN = globalThis.PART || 'gate';
 const READY_MS = 120000;     // the longest a cold page takes to read ready (lavapipe: about 9 s for pull)
 const GLIDE_MS = 120000;     // the longest the glide to the last plane takes (lavapipe, a cold page)
-const REST_MS = 1500;        // the frames after the landing that count as the press's
+const REST_WAIT_MS = 60000;  // the longest the page takes to come to rest after the landing (lavapipe)
 const DRAIN_MS = 60000;      // the longest the held layer jobs take to leave the queue once released
 const FIRST_WAIT_MS = 16.7;  // a frame: a band's state first drawn in the glide takes less at its first draw
 const SMOKE_LOADS = 8;
+// (at rest after the landing: no glide, no link pending, the fixed frame drawn and the left pane's frame neither pending
+// nor compiling; every link the press's glide and landing set off has then started and finished, so GLR.profile() holds it)
+const REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && (() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const keys = await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 // (scene run of tools/glide_perf.js opened at rest on plane z of its scope, on the plane, with its draws keyed from the
 // load (watching for svStagedLayer's) and its links recorded; hold: the layer jobs held from the load)
@@ -43,7 +46,8 @@ const open = async (run, hold) => {
   await ev(`(__firstKeys.watch = ['svStagedLayer'], __cmwSteps({ holdLayer: ${!!hold}, scope: '${scope}', surf: '${surf}', go: 0, now: true }), 1)`);
 };
 // the press: in the first animation frame that reads ready and at rest, Play's glide to the last plane, with the layer
-// jobs queued then; then the glide to its landing and REST_MS past it -> { pressed, pressAt, layers, landed, late, bands }
+// jobs queued then; then the glide to its landing and the rest after it (REST) -> { pressed, pressAt, layers, landed, rest,
+// late, bands }
 // late: the inverse programs whose links started after the press ([name, key, ms from the press]); bands: the draw
 // states first drawn after the press whose stack went through svStagedLayer ([ms of their first draw, key])
 const press = async () => {
@@ -54,10 +58,9 @@ const press = async () => {
   } else requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const pressed = await settled({ max: READY_MS, panes: false, until: '!!window.__pb' });
   const landed = pressed.ok && (await settled({ max: GLIDE_MS, panes: false, until: '!__cmwSteps().moving && __cmwSvX() === __cmwSteps().planes.length - 1' })).ok;
-  await ev('window.__pbT = performance.now(), 1');
-  await settled({ max: 20000, panes: false, until: `performance.now() - window.__pbT > ${REST_MS}` });
+  const rest = landed && (await settled({ max: REST_WAIT_MS, panes: false, until: REST })).ok;
   return ev(`(() => { const t = window.__pb ? window.__pb.at : Infinity;
-    return { pressed: ${pressed.ok}, pressAt: window.__pb ? Math.round(t) : null, layers: window.__pb ? window.__pb.layers : null, landed: ${landed},
+    return { pressed: ${pressed.ok}, pressAt: window.__pb ? Math.round(t) : null, layers: window.__pb ? window.__pb.layers : null, landed: ${landed}, rest: ${rest},
       late: GLR.profile().filter((r) => r.inv && r.t0 >= t).map((r) => [r.name, r.key, Math.round(r.t0 - t)]),
       bands: __firstKeys.first.filter((e) => e.phase === 'press' && e.in.includes('svStagedLayer')).map((e) => [e.ms, e.k]) }; })()`);
 };
@@ -67,12 +70,12 @@ try {
     for (const run of ['pull', 'cbexpin']) {
       await open(run, true);
       const r = info[run] = await press();
-      ok(`${run}: control: Play is pressed at ready and glides to the last plane`, r.pressed && r.landed, r);
-      ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.bands.length > 0, r);
-      ok(`${run}: the press's glide links no inverse program`, r.late.length === 0, r.late);
+      ok(`${run}: control: Play is pressed at ready, glides to the last plane and comes to rest there`, r.pressed && r.landed && r.rest, r);
+      ok(`${run}: control: the press's glide draws the bands of regions pulled back`, r.rest && r.bands.length > 0, r);
+      ok(`${run}: the press's glide links no inverse program`, r.rest && r.late.length === 0, r.late);
       ok(`${run}: at the press, the layer jobs are still queued (ready waits for their programs, not their draws)`, r.layers > 0, r);
       ok(`${run}: each band's state first drawn in the press's glide takes less than ${FIRST_WAIT_MS} ms at its first draw`,
-        r.bands.every(([ms]) => ms < FIRST_WAIT_MS), r.bands);
+        r.rest && r.bands.every(([ms]) => ms < FIRST_WAIT_MS), r.bands);
       await ev('(__cmwSteps({ holdLayer: false }), 1)');
       const d = await settled({ max: DRAIN_MS, panes: false, until: '!__cmwSteps().invJobs.some((j) => j.layer)' });
       ok(`${run}: control: once the hold is lifted, the layer jobs leave the queue`, d.ok, d);
@@ -83,10 +86,10 @@ try {
       for (let k = 0; k < SMOKE_LOADS; k++) {
         await open(run, false);
         const r = await press();
-        loads.push({ pressed: r.pressed, landed: r.landed, late: r.late });
+        loads.push({ pressed: r.pressed, landed: r.landed, rest: r.rest, late: r.late });
       }
-      ok(`${run}: control: each of ${SMOKE_LOADS} loads presses at ready and lands`, loads.every((x) => x.pressed && x.landed), loads);
-      ok(`${run}: no press's glide of ${SMOKE_LOADS} loads links an inverse program`, loads.every((x) => x.late.length === 0), loads);
+      ok(`${run}: control: each of ${SMOKE_LOADS} loads presses at ready, lands and comes to rest`, loads.every((x) => x.pressed && x.landed && x.rest), loads);
+      ok(`${run}: no press's glide of ${SMOKE_LOADS} loads links an inverse program`, loads.every((x) => x.rest && x.late.length === 0), loads);
     }
   }
 } catch (e) {
