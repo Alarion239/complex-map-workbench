@@ -6,6 +6,9 @@
 // table let go when the row needs it to land:
 // - A2: the first table, let go from the page once the queue has run a job that does not plan with it (the regions'
 //   mask's) and has jobs left: that job is not queued again, the jobs left are kept, the scope shown's REV jobs first;
+// - A3: a table asked for under Inside regions (the tables dropped, __cmwGlideRev({ prune })) that lands after a switch
+//   to Everywhere, once the queue has been made again for it: no job is dropped (the queue is made again whole, as
+//   REV then draws no glide), and the queue runs out;
 // - A1: a second table, for a step whose REV programs no table has linked in that look (the colour style changed, the
 //   tables dropped, __cmwGlideRev({ prune })), let go after the queue has run out, while the pointer moves over the
 //   pane: the queue then holds the jobs that plan with it alone, one queue more (invGens), and none of them starts
@@ -17,8 +20,10 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-// (SV_WARM_IDLE_MS: 19-steps-view.js's idle wait after input; SLACK_MS: the poll's step and a frame)
-const WAIT_MS = 120000, SV_WARM_IDLE_MS = 2000, SLACK_MS = 60, MOVE_MS = 2500, MOVE_DT = 50;
+// (SV_WARM_IDLE_MS: the idle wait after input, read from 19-steps-view.js; SLACK_MS: the poll's step and a frame)
+const SV_WARM_IDLE_MS = +/SV_WARM_IDLE_MS = (\d+)/.exec(fs.readFileSync(path.join(DIR, '..', '..', 'src', 'app',
+  '19-steps-view.js'), 'utf8'))[1];
+const WAIT_MS = 120000, SLACK_MS = 60, MOVE_MS = 2500, MOVE_DT = 50;
 const st = { v3: true, v4: true, nextId: 50, focus: 0, rightMode: 'image', srcView: { cx: -0.5, cy: 0, s: 90 },
   shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }], steps: [{ type: 'gamma', params: {}, on: true }],
   sv: { at: 0, scope: 'all', surf: 'plane' } };
@@ -82,10 +87,32 @@ await ev(`window.__wrStart = () => ${WATCH}; 1`);
     && afterOther.length >= leftOther.length - 1 && k > 0 && !after.slice(k).some(revShown), { done, left, after,
     taken: g.taken });
 }
+// A3: a table asked for under Inside regions, let go once Everywhere is shown and its queue made
+{
+  await settled({ max: WAIT_MS, until: RAN_OUT });
+  await ev('__cmwGlideRev({ hold: true }), __cmwGlideRev({ prune: false }), 1');
+  await settled({ max: WAIT_MS, panes: false, until: '__cmwGlideRev().busy' });
+  const gen0 = await ev("__cmwSteps({ scope: 'all' }), __cmwSteps().invGens.gen");
+  // (the queue made again for Everywhere: svPrestartSoon's, a later generation with jobs)
+  await settled({ max: WAIT_MS, panes: false,
+    until: `__cmwSteps().invGens.gen > ${gen0} && __cmwSteps().invJobs.length > 0 && __cmwSteps().scope === 'all'` });
+  const before = await ev(JOBS);
+  await ev('__wrStart(), __cmwGlideRev({ hold: false }), 1');
+  await settled({ max: WAIT_MS, panes: false, until: '!!window.__wr && !!window.__wr.landed' });
+  const g = info.a3 = await ev('({ landed: __wr.landed })');
+  g.before = before;
+  await settled({ max: WAIT_MS, until: RAN_OUT });
+  g.ranOut = await ev('__cmwSteps().invJobs.length === 0');
+  const after = g.landed ? g.landed.jobs.map(sig) : [];
+  ok('A3: a table asked for under Inside regions that lands once Everywhere is shown drops no job (the queue made '
+    + 'again whole), and the queue runs out', !!g.landed && before.length > 0
+    && before.every((j) => after.includes(sig(j))) && g.ranOut, g);
+}
 // A1: a second table, in another look, let go after the queue has run out while the pointer moves over the pane
 {
   await settled({ max: WAIT_MS, until: RAN_OUT });
-  await ev("__cmwGlideRev({ hold: true }), __cmwSet('dc', 'phase'), __cmwGlideRev({ prune: false }), 1");
+  await ev("__cmwGlideRev({ hold: true }), __cmwSteps({ scope: 'in' }), __cmwSet('dc', 'phase'), "
+    + '__cmwGlideRev({ prune: false }), 1');
   await settled({ max: WAIT_MS, until: `${RAN_OUT} && __cmwGlideRev().busy` });
   const gen0 = await ev('__cmwSteps().invGens.gen'), ranOut = await ev('performance.now()');
   const r = await ev('(() => { const b = document.getElementById("canvasL").getBoundingClientRect(); '

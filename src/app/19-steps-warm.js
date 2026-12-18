@@ -215,12 +215,12 @@
   // again under the key that names it, the scope shown's at the queue's front and the other's at its end, as
   // svPrestartInv orders them; the other jobs kept as they were, their progress with them, and svInvQueuedAt too, as a
   // table is no input (the idle wait runs from the last input and the queue's own start). k0: svInvKey before the table;
-  // a queue of another key is made again whole (svPrestartInv)
+  // a queue of another key, or one made while REV draws no glide (Everywhere shown: a table asked for under Inside
+  // regions that lands after a switch of scope), is made again whole (svPrestartInv)
   function svInvRevRequeue(k0) {
-    if (svInvWarmKey !== k0) { svPrestartInv(); return; }
+    if (svInvWarmKey !== k0 || !glideRevServes(0, 1)) { svPrestartInv(); return; }
     const P = svPlanes(), rev = (j) => j.b === P[1] && (j.seed || j.u != null), all = svInvGlides();
-    const glides = glideRevServes(0, 1) ? all.filter((g) => g.b === P[1]) : [];
-    const other = glides.length ? svOtherScopeJobs(all).filter(rev) : [];
+    const glides = all.filter((g) => g.b === P[1]), other = svOtherScopeJobs(all).filter(rev);
     svInvJobs = glides.map((g) => ({ b: g.b, u: g.u, asked: false })).concat(svInvJobs.filter((j) => !rev(j)), other);
     svInvWarmKey = svInvKey();
     svInvGen++;
