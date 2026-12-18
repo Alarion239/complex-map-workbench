@@ -363,8 +363,9 @@
   }
   // The staged programs of the bands that svStagedLayer draws over the colour in the frame of step b's glide at u: one for
   // each region of a later plane pulled back there (svStagedOf's own < 1), with that frame's look (svInvStateArg, as a
-  // hold asks for them, svHoldPathWaits). Their links are ready's (#3751): a press at ready finds them linked, and the
-  // layer job's draw of the bands (svLayerJob) stays idle work after it. -> GLR.inverseState's arguments
+  // hold asks for them, svHoldPathWaits). Their links are ready's (#3751): asked for when the warm-up queues its jobs
+  // (svPrestartInv), they run while the jobs ahead go on; a press at ready finds them linked, and the layer job's draw of
+  // the bands (svLayerJob) stays idle work after it. -> GLR.inverseState's arguments
   function svBandStates(b, u) {
     const q = svStagedOf(false, svBetween(svPlanes().indexOf(b) - 1 + u));
     if (!q) return [];
