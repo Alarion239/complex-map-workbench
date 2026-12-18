@@ -545,10 +545,10 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     if (!zf) return;
     vec2 g0, gx, gy, gbx, gby;
     bool bk = uEdgeOnly >= 1;
-    // (ga: the plane the chain is read from, the walk's; in a fill pass, a member of the staged exclusion's family op in the
-    // copy's own sector, its point reduced modulo f's period on plane uShStage - 1, 02-glsl-inverse-staged.js's IX_ST_RED)
+    // (ga: the plane the chain is read from, the walk's; a member of the staged exclusion's family op in the copy's own
+    // sector, its point reduced modulo f's period on plane uShStage - 1, 02-glsl-inverse-staged.js's IX_ST_RED)
     int ga = uGs;
-    if (!bk) IX_ST_RED(z, dX, dY, ga, uShStage, ixDwX, ixDwY);
+    IX_ST_RED(z, dX, dY, ga, uShStage, ixDwX, ixDwY, bk);
     float fp = max(max(cx_abs(dX), cx_abs(dY)), 1e-37);
     float rt = max(IX_ROUGH_PX, IX_ROUGH_K * ixWErr);
     ixErrPx = IX_ULP2 * cx_abs(z) / fp;
