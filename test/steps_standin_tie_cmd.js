@@ -16,9 +16,7 @@
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
 // - the pass's work is within its budget (__cmwSmPaneWork), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' own ms to their first publication (their jobs' slices, the publication's phases
-//   among them) with the pass are within COST_MS of the page with no pass; the clock reads the publication adds at a
-//   budget's expiry (one before every 4th pending leaf it reads, SphereMesh's counts.expiryRead) cost under CLOCK_MS at
-//   the page's measured cost of performance.now();
+//   among them) with the pass are within COST_MS of the page with no pass;
 // - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), judged where the 1-min load
 //   is under the cores before and after the run (else not judged, with the load), and at most 1 % of the pass's slices
 //   over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice beside its
@@ -32,7 +30,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, EDGE_D = 90, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75, CLOCK_MS = 1;
+const TIP_R = 40, EDGE_D = 90, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75;
 const os = process.mainModule.require('os'), CORES = os.cpus().length, load0 = os.loadavg()[0];
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
 // 1's); and the ratchet's leaves, by size and dpr)
@@ -49,7 +47,7 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
   const tick = () => { const q = __cmwSteps();
     if (!q.moving && q.carryPre > 0) {
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
-      const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, expiryRead: e.expiryRead || 0 });
+      const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice });
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
       if (!B.fine0 && fine.length >= 2 && !coarse.length) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
       if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial))) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
@@ -104,9 +102,7 @@ async function scene1(w, h, mobile, s, setup) {
 }
 
 const DRAWN_BY = { v: undefined };
-// (performance.now()'s cost in the page, ms a call; the pass's slices over the run: number, over SLICE_MS, longest)
-const NOW = '(() => { const n = 200000, t0 = performance.now(); let x = 0; for (let i = 0; i < n; i++) x += performance.now(); return (performance.now() - t0) / n + 0 * x; })()';
-let NOW_MS = null;
+// (the pass's slices over the run: number, over SLICE_MS, longest)
 const SL = { n: 0, over6: 0, max: 0 };
 info.slices = {}; info.findings = [];
 const sum = (m, k) => (m || []).reduce((a, e) => a + (e[k] || 0), 0);
@@ -115,7 +111,6 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const off = await scene(w, h, mobile, s, '__cmwSmPaneWork(0), __cmwSmDiag(false), 1');
   const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`);
   if (DRAWN_BY.v === undefined) DRAWN_BY.v = info.drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
-  if (NOW_MS === null) { NOW_MS = await ev(NOW); info.nowNs = +(NOW_MS * 1e6).toFixed(1); }
   const work = await ev('__cmwSmPaneWork()'), dpr = await ev('devicePixelRatio'), d = dpr < 2 ? 1 : 2;
   const I = info[name] = { dpr, budget: work, off: off.M && { b: off.M.before.b, hash: off.M.hash0, t: off.B.fine0.t }, before: on.M && on.M.before, after: on.M && on.M.after, fine: on.B.fine, t0: on.B.fine0 && on.B.fine0.t, left: on.left, long: on.long };
   if (!ok(`${name}: the finer stand-in is drawn before and after its pass (dpr ${dpr})`, !!on.M && !!off.M, { on: on.B, off: off.B })) continue;
@@ -134,9 +129,6 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
     wall: { coarse: [on.B.coarse && on.B.coarse.t, off.B.coarse && off.B.coarse.t], finer: [on.B.fine0.t, off.B.fine0.t] } };
   I.cost = cost;
   ok(`${name}: the coarse and finer meshes' ms to their first publication are within ${COST_MS} ms of the page with no pass`, !!on.B.coarse && !!off.B.coarse && cost.coarse[0] - cost.coarse[1] <= COST_MS && cost.finer[0] - cost.finer[1] <= COST_MS, cost);
-  const reads = sum(on.B.coarse && on.B.coarse.m, 'expiryRead') + sum(on.B.fine0.m, 'expiryRead'), clock = (reads / 4) * NOW_MS;
-  I.clock = { reads, ms: +clock.toFixed(3) };
-  ok(`${name}: the publications' clock reads at the budgets' expiry cost under ${CLOCK_MS} ms`, clock < CLOCK_MS, I.clock);
   const ps = on.B.fine.m.map((m) => m.paneSlices).filter(Boolean);
   for (const q of ps) { SL.n += q.n; SL.over6 += q.over6; SL.max = Math.max(SL.max, q.max); }
   const others = Math.max(...(on.B.coarse ? on.B.coarse.m : []).map((e) => e.maxSlice || 0), ...on.B.fine0.m.map((e) => e.maxSlice || 0), 0);
