@@ -257,7 +257,8 @@
       }
       if (!done && !lost && performance.now() - t0 >= warmFenceCap - 1) console.warn(`GLR: an inverse program's link fence gave no signal after ${Math.round(warmFenceCap)} ms (a hung driver?); its status is read now`);
       e.linked = true;
-      if (e.state !== 'pending' || heldOf(e) || lost) return;
+      // (a program dropped while its fence was pending, its chain freed or its definition replaced, is read by nothing)
+      if (e.state !== 'pending' || heldOf(e) || lost || progs.get(e.id) !== e) return;
       (e.inv ? finishInv : finishLink)(e);
       if (!e.offView && api.onReady) api.onReady({ main: true, side: false });
     });
