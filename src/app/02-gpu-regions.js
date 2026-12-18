@@ -1029,11 +1029,11 @@
     if (fine || best) {
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
-      // (paning: the drawn mesh's own job, on its pane pass: the finer mesh is asked for once it ends)
-      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), paning = !!(j && j.pane && j.ck === e.ck);
-      const making = j && (paning || (!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
+      // (inPane: the drawn mesh's own job, on its pane pass: the finer mesh is asked for once it ends)
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), inPane = !!(j && j.pane && j.ck === e.ck);
+      const making = j && (inPane || (!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
       if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
-      if (!fine && fk && !offRender && !paning) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
+      if (!fine && fk && !offRender && !inPane) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)

@@ -1245,8 +1245,10 @@ const SphereMesh = (() => {
       out[2] = Math.max(ZX[a], ZX[b], ZX[c]); out[3] = Math.max(ZY[a], ZY[b], ZY[c]);
       return out;
     }
-    // (tieLeaf's: its key range, source box and image box, and the stamp of the leaves one test has read, seenAt)
+    // (tieLeaf's: its key range, source box and image box, and the stamp of the leaves one test has read, seenAt;
+    // tieHit: the other sheet's leaf its last true test found, -1 where a region's level crosses it)
     const TK = [0, 0], TS = [0, 0, 0, 0], TB4 = [0, 0, 0, 0];
+    let tieHit = -1;
     let seenAt = new Int32Array(0), seenN = 0;
     const cellsOf = (b, f) => {
       const nx = Math.ceil(VW / TIE_CELL), ny = Math.ceil(VH / TIE_CELL);
@@ -1272,6 +1274,7 @@ const SphereMesh = (() => {
     // another sheet (a source box apart from t's) overlaps its image box with sheet keys in the same range
     function tieLeaf(t, b) {
       const lv = [TA[t], TB[t], TC[t]].map((i) => LV[i]);
+      tieHit = -1;
       if (lv.some((x) => x > 0) && lv.some((x) => x <= 0)) return true;
       if (!tieKey || !pane || !pane.grid) return false;
       if (cellCount(b) > TIE_BIG) return true;
@@ -1289,7 +1292,7 @@ const SphereMesh = (() => {
           // (another sheet's leaf: its source box's centre farther than twice the larger box's side from t's)
           const d = Math.hypot((o.s[0] + o.s[2]) / 2 - (s[0] + s[2]) / 2, (o.s[1] + o.s[3]) / 2 - (s[1] + s[3]) / 2);
           if (d <= 2 * Math.max(o.s[2] - o.s[0], o.s[3] - o.s[1], s[2] - s[0], s[3] - s[1])) continue;
-          hit = true;
+          hit = true; tieHit = u;
           return;
         }
       };
@@ -1407,8 +1410,8 @@ const SphereMesh = (() => {
             }
           }
         }
-        if (cfg.diag && flat) paneDev(pub.leaves);
-        if (cfg.diag && pane) tieStats(pub.leaves);
+        if (paneDev && cfg.diag && flat) paneDev(pub.leaves);
+        if (tieStats && cfg.diag && pane) tieStats(pub.leaves);
         pub.phase = 1; pub.k = 0;
       }
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
@@ -1531,11 +1534,14 @@ const SphereMesh = (() => {
       for (let t = 0; t < nt; t++) if (TCH[t] < 0) s[STATE_NAMES[TST[t]]]++;
       return s;
     }
+    // (the publication's test diagnostics, cfg.diag: set in the hook block below, absent from the published page)
+    let paneDev = null, tieStats = null;
+    // TEST-HOOK (dropped from the published page by build.py)
     // counts.devPane: the drawn leaves whose image centroid lies in the view (not its guard band), by their chord deviation
     // (leafDev, device px) into DEV_BINS' bins (the last one past 32), with the largest (max); the evaluations it takes
     // count in no budget (a published mesh refines no more)
     const DEV_BINS = [0.25, 0.5, 1, 2, 4, 8, 16, 32];
-    function paneDev(leaves) {
+    paneDev = (leaves) => {
       const n0 = nEval, P = S3(), h = new Array(DEV_BINS.length + 1).fill(0);
       let max = 0;
       for (const t of leaves) {
@@ -1551,22 +1557,30 @@ const SphereMesh = (() => {
       }
       nEval = n0;
       counts.devPane = { bins: DEV_BINS, h, max };
-    }
+    };
     // counts.tie: after the pane pass, the drawn leaves in the view a boundary crosses (tieLeaf): n, those past
-    // PANE_DEV (over) and the largest deviation (max, device px); its evaluations count in no budget
-    function tieStats(leaves) {
-      const n0 = nEval, out = { n: 0, over: 0, max: 0 };
+    // PANE_DEV (over) and the largest deviation (max, device px); near: of those over, the ones whose other sheet's
+    // leaf has a mean key within NEAR_TIE (relative) of theirs, two sheets tied across the leaf rather than crossing
+    // in it (#3695's kind); its evaluations count in no budget
+    const NEAR_TIE = 1e-3;
+    tieStats = (leaves) => {
+      const n0 = nEval, out = { n: 0, over: 0, max: 0, near: 0 };
+      const mean = (t) => (keyAt(TA[t]) + keyAt(TB[t]) + keyAt(TC[t])) / 3;
       for (const t of leaves) {
         const b = imgBox(t);
         if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || !tieLeaf(t, b)) continue;
         const d = leafDev(t);
         out.n++;
-        if (d > PANE_DEV) out.over++;
+        if (d > PANE_DEV) {
+          out.over++;
+          if (tieHit >= 0) { const a = mean(t), c = mean(tieHit); if (Math.abs(a - c) <= NEAR_TIE * Math.max(Math.abs(a), Math.abs(c), 1e-12)) out.near++; }
+        }
         if (d > out.max) out.max = d;
       }
       nEval = n0;
       counts.tie = out;
-    }
+    };
+    // TEST-HOOK
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
         pane: pane && { n: pane.n, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };

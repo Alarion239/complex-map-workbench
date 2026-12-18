@@ -19,21 +19,28 @@
 //   no pass, and their own ms to them (their jobs' slices, the publication's phases among them), with the pass less
 //   without it, has a median over the run's cases within COST_MS (each case's beside it, info.cost: the same work's ms
 //   moves with the machine's load by about as much either way);
-// - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), judged where the 1-min load
-//   is under the cores before and after the run (else not judged, with the load), and at most 1 % of the pass's slices
-//   over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice beside its
-//   other jobs' longest; info.findings: a judged run's case whose pass slice is longer than those by over 2 ms;
+// - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), and at most 1 % of the
+//   pass's slices over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice
+//   beside its other jobs' longest; info.findings: a judged run's case whose pass slice is longer than those by over
+//   2 ms;
+// - the timing rows (the cost's median and the slices') are judged where the 1-min load is under ci/perf_busy.js's
+//   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
+//   noCheck (ci/browser_no_check.js);
 // - at scale 360 (the cases where the pass leaves some): the drawn leaves a boundary crosses farther than half a CSS px
 //   from their chords number at most TIE_OVER's (a ratchet, target 0: the leaves the pass cannot take up again, final
-//   ones, #3773), with the publication's diagnostics on (__cmwSmDiag), a page of its own.
+//   ones, #3773), with the publication's diagnostics on (__cmwSmDiag), a page of its own (made at every case: info.tie,
+//   with the share of near ties among those leaves, #3695's kind).
 // info: the buckets before and after, the pass's work and slices, the times of the frames.
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, EDGE_D = 90, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75;
-const os = process.mainModule.require('os'), CORES = os.cpus().length, load0 = os.loadavg()[0];
+// (the 1-min load average under which the timing rows are judged, and the wait for it before the run: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the bars: pixels past 4 px from the linked frame's boundary, by size, scale and device pixel ratio (below 2 takes
 // 1's); and the ratchet's leaves, by size and dpr)
 const FAR_MAX = { desk: { 90: { 1: 80, 2: 4910 }, 360: { 1: 5810, 2: 38810 } }, phone: { 90: { 1: 130, 2: 430 }, 360: { 1: 40, 2: 110 } } };
@@ -138,23 +145,30 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const others = Math.max(...(on.B.coarse ? on.B.coarse.m : []).map((e) => e.maxSlice || 0), ...on.B.fine0.m.map((e) => e.maxSlice || 0), 0);
   info.slices[name] = { pass: Math.max(0, ...ps.map((q) => q.max)), others, n: sum(ps, 'n'), over6: sum(ps, 'over6') };
   ok(`${name}: once the links land no pass is left running`, on.left === 0, on.left);
-  if (s === 360) {
-    const diag = await scene(w, h, mobile, s, '__cmwSmPaneWork(null), __cmwSmDiag(true), 1');
-    await ev('__cmwSmDiag(false), 1');
-    const over = diag.B.fine ? diag.B.fine.m.reduce((a, m) => a + (m.pane && m.pane.tie ? m.pane.tie.over : 0), 0) : null;
-    I.tie = diag.B.fine && diag.B.fine.m.map((m) => m.pane && m.pane.tie);
-    ok(`${name}: at most ${TIE_OVER[size][d]} drawn leaves a boundary crosses lie farther than half a CSS px from their chords (a ratchet)`, over !== null && over <= TIE_OVER[size][d], I.tie);
-  }
+  // (the publication's diagnostics, a page of their own: each mesh's tie leaves (n, over, max, near), and the share of
+  // near ties among those over, #3695's kind, info only)
+  const diag = await scene(w, h, mobile, s, '__cmwSmPaneWork(null), __cmwSmDiag(true), 1');
+  await ev('__cmwSmDiag(false), 1');
+  const ties = diag.B.fine ? diag.B.fine.m.map((m) => m.pane && m.pane.tie).filter(Boolean) : null;
+  const over = ties && sum(ties, 'over'), near = ties && sum(ties, 'near');
+  I.tie = ties && { meshes: ties, over, near, nearShare: over ? +(near / over).toFixed(4) : 0 };
+  if (s === 360) ok(`${name}: at most ${TIE_OVER[size][d]} drawn leaves a boundary crosses lie farther than half a CSS px from their chords (a ratchet)`, over !== null && over <= TIE_OVER[size][d], I.tie);
 }
+// (the rows judged only where the 1-min load is under the cores before and after the run; else listed in noCheck)
+const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
+const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
-ok(`the median over the run of the coarse and finer meshes' ms to their first publication, with the pass less without it, is within ${COST_MS} ms`, med !== null && med <= COST_MS, info.cost);
-// (the slices, pooled over the run's cases, under the load guard)
-const load1 = os.loadavg()[0], judged = load0 < CORES && load1 < CORES;
-Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1) }, load: [+load0.toFixed(2), +load1.toFixed(2)], cores: CORES, judged });
+const costRow = `the median over the run of the coarse and finer meshes' ms to their first publication, with the pass less without it, is within ${COST_MS} ms`;
+if (judged) ok(costRow, med !== null && med <= COST_MS, info.cost);
+else noCheck.push(`${costRow} ${loadNote}`);
+// (the slices, pooled over the run's cases)
+Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1) }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
 if (judged) {
   ok(`no pass slice over ${SLICE_CAP} ms (twice SM_SLICE), over the run`, SL.max <= SLICE_CAP, info.slices.pooled);
   for (const [k, v] of Object.entries(info.slices)) if (v && v.pass !== undefined && v.pass > v.others + 2) info.findings.push(`${k}: the pass's longest slice, ${v.pass} ms, is over 2 ms longer than its other jobs' longest, ${v.others} ms`);
-} else info.notJudged = `the ${SLICE_CAP} ms cap is not judged here (load ${load0.toFixed(2)}, ${load1.toFixed(2)} for ${CORES} cores)`;
-ok(`at most 1 % of the pass's slices over ${SLICE_MS} ms over the run (with fewer than 100, at most one)`, SL.n > 0 && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
-return { pass: fails.length === 0, fails, info };
+} else noCheck.push(`no pass slice over ${SLICE_CAP} ms (twice SM_SLICE), over the run ${loadNote}`);
+const shareRow = `at most 1 % of the pass's slices over ${SLICE_MS} ms over the run (with fewer than 100, at most one)`;
+if (judged) ok(shareRow, SL.n > 0 && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
+else noCheck.push(`${shareRow} ${loadNote}`);
+return { pass: fails.length === 0, fails, info, noCheck };
