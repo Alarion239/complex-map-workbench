@@ -37,7 +37,10 @@
 //   drawPreimage's until its programs' first draw was made in a frame no pane shows, then the inverse pass's), crossfaded:
 //   of the pane's colour change from the frame before the switch to a second after it (canvasL read every SW_GRID px in
 //   each animation frame), no frame makes more than SW_STEP_MAX, and the fade ran to its end (restLayer.fade); under
-//   reduced motion (a third cold landing, a page opened there) the switch is one frame, with no fade;
+//   reduced motion (a third cold landing, a page opened there) the switch is one frame, with no fade; a new view of the
+//   pane mid-fade (a fourth, a page opened there, the source view's scale changed at the fade's fourth frame) ends the
+//   fade (restLayer.fade.cut) and the pane keeps the new view's frame: once still, it is the frame a redraw draws, to
+//   within DIFF_TOL on at most MIDFADE_OFF of its pixels;
 // - a jump to plane 1 once the jobs at rest on plane 0 are done (__cmwSteps().invWarm): its first frame at rest draws the
 //   layer by the inverse pass (first 'staged', n 0), the plane's job at rest having drawn it (svRestLayerJob).
 // Red before the fix (restStaged false): the staged rows, the rows past the reach and INK_OUT on every scene (the band of
@@ -45,7 +48,8 @@
 // the layer drawn cold in the live frame (no warm-up first): the cold landings' single switch (n 0). Red with the plane's
 // job at rest not drawing the layer: the jump once warm (n 1). Red with COST_MED under the rounds' median: the median
 // row; with COST_TAIL under the largest round and COST_MED left: the tail row alone. Red without the crossfade (the
-// switch in one frame): the two fade rows.
+// switch in one frame): the two fade rows. Red with the fade left running over a later frame at rest: the mid-fade rows
+// (the pane left on the frame before the new view).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
@@ -54,7 +58,7 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4;
+const MARGIN = 3, BAND = 4, INK_OUT = 4, INK_IN = 20, COST_N = 10, COST_ROUNDS = 4, COST_MED = 1.10, COST_TAIL = 1.21, LONG_MS = 300, OUT_TOL = 24, WAIT = 120000, SW_STEP_MAX = 0.5, SW_GRID = 4, MIDFADE_OFF = 0.005;
 const STAGED = `__cmwSteps().restLayer.path === 'staged'`;
 // (the scenes whose leaving row is left out: ∛z then sin's glide frames from x 1.002 carry red patches over both sin
 // members, about a tenth of the pane changing at every early step, on base too (#3745, whose fix adds the row))
@@ -327,6 +331,21 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-m
 await open(SCENES[0], 'in', { at: 1, scope: 'in' });
 await landing('∛z then exp, reduced motion, a page opened on plane 1', true);
 await send('Emulation.setEmulatedMedia', { features: [] });
+// a new view mid-fade: the source view's scale changed at the fade's fourth frame, in that animation frame
+await open(SCENES[0], 'in', { at: 1, scope: 'in' });
+await settled({ max: WAIT, until: `__cmwSteps().restLayer.a === 1 && !__cmwSteps().moving && ${DRAWN}` });
+const MID = SCENES[0][5];
+const mid = info['∛z then exp, a new view mid-fade'] = { hit: await ev(`new Promise((res) => { const t0 = performance.now(); const k = () => { const f = __cmwSteps().restLayer.fade; if (f && f.old.length >= 4 && f.end == null) { __cmwSet('srcView', { cx: ${MID.cx}, cy: ${MID.cy}, s: ${MID.s + 10} }); res(true); } else if (performance.now() - t0 > ${WAIT}) res(false); else requestAnimationFrame(k); }; k(); })`) };
+await settled({ max: WAIT, until: `!__cmwSteps().moving && ${DRAWN}` });
+await ev('new Promise((r) => setTimeout(r, 1000))');
+mid.fade = await ev('__cmwSteps().restLayer.fade');
+await grab('m0');
+await ev('__cmwHideStrokes(false); 1');
+await ev('new Promise((r) => setTimeout(r, 1000))');
+await grab('m1');
+mid.redrawn = await compare('m0', 'm1');
+ok('∛z then exp, a new view mid-fade: it ends the fade', mid.hit && !!mid.fade && mid.fade.cut != null, mid);
+ok(`∛z then exp, a new view mid-fade: the pane keeps the new view's frame (a redraw's, but for at most ${MIDFADE_OFF} of its pixels)`, !!mid.redrawn && mid.redrawn.apartShare <= MIDFADE_OFF, mid);
 // a jump once the jobs at rest on plane 0 are done
 await open(SCENES[0], 'in');
 const warm = await settled({ max: 300000, until: `__cmwSteps().invWarm && ${DRAWN}` });

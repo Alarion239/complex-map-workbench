@@ -89,15 +89,18 @@
     if (path === 'preimage') stagePullbacks(pane, a, inFrame, true);
     const f = svRestFade;
     if (f && (f.key !== key || pane !== paneL)) svRestFade = null;
+    else if (f && f.t0) { svRestFade = null; f.fade.cut = at; }
     else if (f && !f.t0 && same && r.path === 'preimage' && path === 'staged') queueMicrotask(() => svRestFadeStart(f));
   }
   // The switch from drawPreimage's layer to the inverse pass's at rest, crossfaded over SV_REST_FADE_MS (snapped under
   // reduced motion), so the band past the reach fades out rather than going in one frame: the pane's frame by
   // drawPreimage's layer is kept when the warm draw is done (svRestFadeKeep), and once the first frame by the inverse
   // pass's is drawn (a microtask after it, before the page paints), the pane shows it with the kept frame over it at
-  // alpha 1 - t, one animation frame at a time. An input, motion, another plane or key, or a new size of the pane ends it
-  // and the pane is drawn again (svRestFade: { key, a, old, nu (the two frames), at, t0, fade (svRestLayerRec's) })
-  const SV_REST_FADE_MS = 200;
+  // alpha 1 - t, one animation frame at a time, t advancing at most SV_REST_FADE_STEP_MS a frame (a slow frame does not
+  // jump). An input, motion, another plane or key, or a new size of the pane ends it and the pane is drawn again; a later
+  // frame of the pane at rest (a redraw or a new view) ends it as drawn (fade.cut) (svRestFade: { key, a, old, nu (the two
+  // frames), at, t0, t, prev (the last frame's time), fade (svRestLayerRec's) })
+  const SV_REST_FADE_MS = 200, SV_REST_FADE_STEP_MS = 33;
   let svRestFade = null;
   const svCanvasCopy = (c) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
   function svRestFadeKeep(a, key) {
@@ -109,8 +112,8 @@
     if (svRestFade !== f) return;
     const c = paneL.ctx.canvas;
     if (c.width !== f.old.width || c.height !== f.old.height) { svRestFade = null; return; }
-    f.nu = svCanvasCopy(c); f.t0 = performance.now();
-    f.fade = svRestLayerRec.fade = { t0: f.t0, end: null, old: [] };
+    f.nu = svCanvasCopy(c); f.t0 = f.prev = performance.now(); f.t = 0;
+    f.fade = svRestLayerRec.fade = { t0: f.t0, end: null, cut: null, old: [] };
     svRestFadeTick(f, f.t0);
   }
   function svRestFadeTick(f, now) {
@@ -119,7 +122,8 @@
     if (lastInputT > f.at || svMoving() || svStage() !== f.a || svRestLayerKey(f.a) !== f.key || c.width !== f.nu.width || c.height !== f.nu.height) {
       svRestFade = null; requestRender('L'); return;
     }
-    const t = Math.max(0, Math.min(1, (now - f.t0) / SV_REST_FADE_MS)), ctx = paneL.ctx;
+    const t = f.t = Math.min(1, f.t + Math.max(0, Math.min(SV_REST_FADE_STEP_MS, now - f.prev)) / SV_REST_FADE_MS), ctx = paneL.ctx;
+    f.prev = Math.max(f.prev, now);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(f.nu, 0, 0);
     if (t < 1) { ctx.globalAlpha = 1 - t; ctx.drawImage(f.old, 0, 0); }
     ctx.restore();
