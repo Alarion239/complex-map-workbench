@@ -1236,7 +1236,7 @@ const SphereMesh = (() => {
     // deadline passed first)
     function tieGrid(g, deadline) {
       for (let i = 0; tieKey && g.t < g.n; g.t++, i++) {
-        if ((i & 63) === 63 && now() > deadline) return false;
+        if ((i & 15) === 15 && now() > deadline) return false;
         const t = g.t;
         if (TCH[t] >= 0 || !(TST[t] === FINAL || TST[t] === PENDING)) continue;
         const b = imgBox(t);
@@ -1276,7 +1276,7 @@ const SphereMesh = (() => {
     // pending, from leaf pane.s on; -> false when the deadline passed first)
     function unSat(deadline) {
       for (let i = 0; pane.s < pane.grid.n; pane.s++, i++) {
-        if ((i & 63) === 63 && now() > deadline) return false;
+        if ((i & 3) === 3 && now() > deadline) return false;
         const t = pane.s;
         if (TCH[t] >= 0 || TST[t] !== SAT) continue;
         const b = imgBox(t);
@@ -1339,7 +1339,8 @@ const SphereMesh = (() => {
           }
         }
         // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
-        if (!commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
+        // (the pane pass hides no leaf, so it keeps no coverage: no commits)
+        if (!pane && !commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
         if (!INJ && !pane && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
           TST[t] = SAT; counts.globalSat++;
           while (hn > 0) { const u = heapPop(); if (TCH[u] < 0 && TST[u] === PENDING) { TST[u] = SAT; counts.globalSat++; } }

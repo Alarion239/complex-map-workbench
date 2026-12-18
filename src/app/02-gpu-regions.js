@@ -1136,6 +1136,7 @@
         job.ms += dt;
         job.slices++;
         job.max = Math.max(job.max || 0, dt);
+        if (job.pane) job.paneMax = Math.max(job.paneMax || 0, dt);
         job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
@@ -1156,7 +1157,7 @@
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneMaxSlice: job.pane ? +(job.paneMax || 0).toFixed(1) : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
