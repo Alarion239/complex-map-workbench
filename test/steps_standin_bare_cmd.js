@@ -12,9 +12,9 @@
 //   no wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's
 //   once the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio
 //   (below 2 takes 1's, 2 and above 2's: the panes draw at 2 at the most): from at least 6 runs, max(largest + 2 SD,
-//   2 x largest) rounded up to 0.01 % and at most half the row's smallest must-fail (desk 0.06 % at dpr 1; 0.07 %,
-//   once 0.11 %, at dpr 2; phone 0.36 %: the coarse mesh's own error, which varies between runs on a loaded runner,
-//   #3777). A far leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in
+//   2 x largest) rounded up to 0.01 % and at most half the row's smallest must-fail. The share is the coarse mesh's
+//   own error, the same on every run: both frames are read settled (SETTLED), the coarse one once two frames running
+//   are the same and the linked one once the pane is at rest and two frames running are the same (#3777). A far leaf is far from its chord, so the colour its corners interpolate is not its pixels' own: drawn in
 //   that colour, it shows sharp shards of the wrong hue (desk 3.48 % and 21.7 %, phone 2.28 % at dpr 2); drawn in
 //   the grey it has (the Rec. 709 luma of the theme's well), it shows none. Control: there the coarse frame has
 //   pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows (its coarse mesh covers the pane),
@@ -26,18 +26,31 @@
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
 // info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
-// and, to attribute a share that varies (#3777), the coarse frame's and the linked frame's hashes and the linked read's time.
+// and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
+// held (tries) and the linked read's time.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, HUE_MAX = { desk: { 1: 0.0013, 2: 0.0022 }, phone: { 1: null, 2: 0.0073 } };
+const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60;
+// (the bars, each from its runs' share of the pane: n runs, the largest share, its SD)
+const HUE_MAX = {
+  desk: { 1: 0.0013,    // 6 runs: largest 0.062 %, SD 0
+    2: 0.0022 },        // 6 runs: largest 0.108 %, SD 0.015 % (1,500 px in 5, 2,262 in one gate run, read before the frames were settled, #3777)
+  phone: { 1: null,     // no far leaf shows: info
+    2: 0.0073 },        // 9 runs: largest 0.362 %, SD 0
+};
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
-// (each animation frame at rest on the last plane: the first whose stand-in is the coarse meshes alone, and the first
-// whose stand-in is the finer ones alone, each with its paper outside and inside TIP_R and the leaves its meshes filled)
-const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coarse: null, fine: null };
+// (a cheap fingerprint of a frame: every 7th byte)
+const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; })';
+
+// (each animation frame at rest on the last plane: the coarse stand-in, the first frame whose stand-in is the coarse
+// meshes alone and that is the same as the frame before it, so the pane has drawn them, not the frame before they
+// landed; and the first whose stand-in is the finer ones alone; each with its paper outside and inside TIP_R and the
+// leaves its meshes filled; seen: the coarse frames read before one held)
+const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null }, hash = ${HASH};
   const PAPER = [252, 253, 253];
   const read = (es) => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data, v = es[0].view;
     const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s;
@@ -47,15 +60,30 @@ const SAMPLE = `(() => { const B = window.__bare = { t0: performance.now(), coar
   const tick = () => { const q = __cmwSteps();
     if (!q.moving && q.carryPre > 0) {
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
-      if (!B.coarse && coarse.length >= 2 && !fine.length) { B.coarse = read(coarse); const c = document.getElementById('canvasL'); B.px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; }
+      if (!B.coarse && coarse.length >= 2 && !fine.length) {
+        const c = document.getElementById('canvasL'), px = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(px);
+        B.seen++;
+        if (B.last === h) { B.coarse = read(coarse); B.px = px; B.W = c.width; B.H = c.height; } else B.last = h;
+      }
       if (B.coarse && !B.fine && fine.length >= 2 && !coarse.length) B.fine = read(fine);
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
 
+// (the pane at rest once the programs link: no motion, no link pending, the steps view's fix-up done, no sphere job,
+// and its idle job ended)
+const AT_REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length && !__cmwSvIdle({ watch: true }).busy`;
+// (the linked frame, settled: the first frame at rest that is the same as the frame before it; tries: the frames read)
+const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, tries = 0;
+  const tick = () => { const c = document.getElementById('canvasL'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(x); tries++;
+    if (${AT_REST} && h === last) { window.__bare.linked = { x, W: c.width, H: c.height, tries }; done(tries); }
+    else if (tries > 600) done(-tries);
+    else { last = ${AT_REST} ? h : null; requestAnimationFrame(tick); } };
+  requestAnimationFrame(tick); })`;
 // (the coarse frame's pixels of a confident hue over HUE_OFF degrees off the linked frame's, outside TIP_R; well: its
-// pixels of the grey of the Rec. 709 luma of the theme's well, the far leaves')
-const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementById('canvasL'), W = c.width, H = c.height, x = c.getContext('2d').getImageData(0, 0, W, H).data, t = B.coarse.tipAt;
+// pixels of the grey of the Rec. 709 luma of the theme's well, the far leaves'; null where the two frames differ in size)
+const HUE = `() => { const B = window.__bare, a = B.px, L = B.linked, W = B.W, x = L.x, t = B.coarse.tipAt;
+  if (L.W !== B.W || L.H !== B.H) return null;
   const hue = (d, i) => { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), k = mx - mn; if (k < ${HUE_C}) return null; return 60 * (mx === r ? ((g - b) / k + 6) % 6 : mx === g ? (b - r) / k + 2 : (r - g) / k + 4); };
   const wl = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(wl.slice(1, 3), 16) + 0.7152 * parseInt(wl.slice(3, 5), 16) + 0.0722 * parseInt(wl.slice(5, 7), 16);
   let n = 0, off = 0, well = 0;
@@ -69,8 +97,8 @@ const HUE = `() => { const B = window.__bare, a = B.px, c = document.getElementB
     const d = Math.abs(h1 - h2) % 360;
     if (Math.min(d, 360 - d) > ${HUE_OFF}) off++;
   }
-  const hash = (d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; };
-  return { n, off, share: +(off / n).toFixed(5), well, hashCoarse: hash(a), hashLinked: hash(x), linkedT: +(performance.now() - B.t0).toFixed(1), jobs: __cmwSphere().jobs.length }; }`;
+  const hash = ${HASH};
+  return { n, off, share: +(off / n).toFixed(5), well, hashCoarse: hash(a), hashLinked: hash(x), seen: B.seen, tries: L.tries, linkedT: +(performance.now() - B.t0).toFixed(1) }; }`;
 
 // (the renderer the pane draws with, read once a page is up: the hue rows' bars are llvmpipe's)
 let DRAWN_BY, HUE_JUDGED = true;
@@ -99,8 +127,9 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   if (name === 'desk, scale 90') ok(`${name}: control: the coarse stand-in fills far leaves here (its corners are bare without them)`, !!B.coarse && B.coarse.filled.some((f) => f > 0), B);
   ok(`${name}: the finer stand-in replaces it, fills nothing, and none of it farther than ${TIP_R} px from that point is paper`, !!B.fine && B.fine.out === 0 && B.fine.filled.every((f) => f === 0), B);
   await ev('(GLR.holdLinks(false), 1)');
-  await settled({ max: 120000, until: drawn }); await settled({});
-  B.hue = await ev(`(${HUE})()`);
+  await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
+  const tries = await ev(SETTLED);
+  B.hue = !!B.coarse && tries > 0 ? await ev(`(${HUE})()`) : { tries };
   const dpr = await ev('devicePixelRatio'), bar = s === 90 ? HUE_MAX[size][dpr < 2 ? 1 : 2] : null;
   if (B.hue) B.hue.dpr = dpr;
   if (bar != null) {
