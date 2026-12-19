@@ -156,17 +156,18 @@
     if (d.error || d.failed) revFailed.add(q.key);
     else {
       revLog(revLands, q.id);
-      const tab = Reversion.fromPacked(d.packed);
+      const k0 = svInvKey(), tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
       if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
       const r = Object.assign({ tab, ms: d.ms, cells: d.cells, maxErr: d.maxErr }, q);
       // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
       // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
-      // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      // that plan with it are queued again, svInvKey naming the warming table (svInvRevRequeue, k0: the key before it);
+      // with none to run it is taken at once)
       // (under a glide, a play or a scrub it waits as the warming table, taken in at the next frame with nothing moving:
       // glideRevRest)
       if (revLinked.has(revLinkKey(q.step)) && !svGliding()) revTakeIn(r);
-      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svPrestartInv(); }
+      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svInvRevRequeue(k0); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
@@ -225,27 +226,21 @@
   }
   // (each frame of the steps view's: on the page's pane, the last frame's colour layer's record kept as revColLast for
   // glideRevAwait and made again by this frame (glideRevKeep); a linked step's table that landed while something moved
-  // taken in once nothing does; then glideRevRequeue)
+  // taken in once nothing does; then the steps view's warm-up queued again where its key moved on (svInvRequeue), Inside
+  // regions as after a view that leaves or enters a table's cover or a table that lands, whose plans then ask for a table)
   function glideRevRest(pane) {
     if (pane === paneL) { revColLast = revColV; revColV = null; revPageKey = null; }
     if (revWarm && revLinked.has(revLinkKey(revWarm.step)) && !svGliding()) { const r = revWarm; revWarm = null; revTakeIn(r); }
-    glideRevRequeue();
-  }
-  // Inside regions, at rest with the glides made ready under another key, as after a view that leaves or enters a table's
-  // cover or a table that lands: they are made ready again, and their plans ask for a table. Each frame looks
-  // (glideRevRest), and so does the steps view's warm-up when it drops the jobs of a key that is no longer svInvKey's,
-  // with no frame drawn (svInvWarmNext)
-  function glideRevRequeue() {
-    if (SV.scope !== 'in' || svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
-    svPrestartInv();
+    svInvRequeue();
   }
   // whether built step b's glide is one REV draws: a step REV_STEPS names whose homotopy is a zoom (with REV off, the
   // hook's, Newton's method draws it instead, as REV's reference)
   const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
   // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
-  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans
-  // ask glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
-  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1
+  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it; scope: the
+  // scope it is drawn in, the one shown by default, a warm job's for the scope not shown its own). Its plans ask
+  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
+  const glideRevServes = (a, k, skel, scope = SV.scope) => scope === 'in' && a === 0 && k === 1
     && revStep((skel || invHomSkeleton(a, k) || [])[0]);
   function glideRevOf(b) {
     if (revOff || !revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;

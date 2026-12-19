@@ -8,8 +8,9 @@
 // state, with the steps view's scope set in the saved state, Inside regions ('in') and then All ('all'):
 // - plane w₁ pressed before the page is ready (control: ready is false at the press, and the scope is the one set): at
 //   the first frame the page is ready, no lazy program has drawn and no key draws lazily; the glide to w₁ draws none;
-// - at rest on w₁: a key draws lazily within IDLE_MS, first seen in a frame at rest after ready; the glide back to z
-//   draws with the lazy programs.
+// - at rest on w₁, under All: a key draws lazily within IDLE_MS, first seen in a frame at rest after ready; the glide
+//   back to z draws with the lazy programs. Under Inside regions the carried colour draws eagerly (the lazy variant is
+//   the whole plane's alone): no key draws lazily within IDLE_MS, and the glide back to z draws no lazy program.
 // Then, at rest on z (the last page, scope 'all'):
 // - the lazy variants dropped (GLR.dropLazy) and made again by hand (GLR.warmLazy until it is done; control: a key draws
 //   lazily again), once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn
@@ -96,13 +97,17 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: the glide pressed before ready draws no lazy program`, !!arrived && arrived[4] === 0, arrived);
   await settled({ max: IDLE_MS, until: 'GLR.lazyOn > 0' }).catch(() => null);
   const up = info[scope + ' upgrade'] = (await frames()).find((r) => r[5] > 0);
-  ok(`${scope}: at rest after ready, a key draws lazily within ${IDLE_MS} ms`,
-    !!up && !!ready1 && up[0] > ready1[0] && up[1] && !up[2], up);
+  if (scope === 'all') {
+    ok(`${scope}: at rest after ready, a key draws lazily within ${IDLE_MS} ms`,
+      !!up && !!ready1 && up[0] > ready1[0] && up[1] && !up[2], up);
+  } else ok(`${scope}: Inside regions draws eagerly: no key draws lazily within ${IDLE_MS} ms`, !up, up);
   const d0 = await ev('GLR.lazyDraws');
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="0"]').click(); 1`);
   await settled({ max: READY_MS, until: rested(0) });
   const back = info[scope + ' back'] = { before: d0, after: await ev('GLR.lazyDraws'), scope: await ev('__cmwSteps().scope') };
-  ok(`${scope}: the glide back to z draws with the lazy programs`, back.after > d0 && back.scope === scope, back);
+  if (scope === 'all') {
+    ok(`${scope}: the glide back to z draws with the lazy programs`, back.after > d0 && back.scope === scope, back);
+  } else ok(`${scope}: the glide back to z draws no lazy program`, back.after === d0 && back.scope === scope, back);
 }
 // ---- the upgrade redraws nothing (scope 'all', at rest on z) ----
 const rest = info.rest = await ev(`(async () => {

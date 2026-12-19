@@ -20,8 +20,8 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { ROOT, PY, serve, summary, run, esc } = require('./lib');
-const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, PAGES, ALWAYS } = require('./browser_suites');
+const { ROOT, PY, serve, summary, run, esc, onlyRe, noneSelected } = require('./lib');
+const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS } = require('./browser_suites');
 const { suitesOf } = require('./browser_shards');
 const { VIEWS } = require('./suite_views');
 const runLock = require('./run_lock');
@@ -29,7 +29,7 @@ const { noCheckOf, noCheckMarkdown } = require('./browser_no_check');
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const only = opt('--only') ? new RegExp(opt('--only')) : null;
+const only = opt('--only') ? onlyRe(opt('--only')) : null;
 const shard = opt('--shard');
 const EXPECT = opt('--expect-renderer') ? new RegExp(opt('--expect-renderer')) : null;
 const gh = !!process.env.GITHUB_ACTIONS;
@@ -47,13 +47,13 @@ function selected() {
   const all = fs.readdirSync(path.join(ROOT, 'test')).filter((f) => /_cmd\.js$/.test(f)).sort();
   // (--include-excluded: the EXCLUDED files that --only names, run by hand: test/landscape_walls_cmd.js, ci/README.md)
   const suites = all.filter((f) => !EXCLUDED[f] || (only && argv.includes('--include-excluded') && only.test(f)));
-  const entries = (shard ? suitesOf(shard, suites) : suites).filter((e) => !only || only.test(e));
+  const pool = shard ? suitesOf(shard, suites) : suites, entries = pool.filter((e) => !only || only.test(e));
   const runs = [];
   for (const e of entries) {
     const [file, label] = e.split('#');
     for (const r of (SUITES[file] && SUITES[file].runs) || [{}]) if (!label || r.label === label) runs.push({ file, run: r });
   }
-  return { all, runs };
+  return { all, runs, pool };
 }
 
 // the daemon and everything it started (Chrome): its own process group on POSIX, taskkill /T on Windows
@@ -117,6 +117,9 @@ async function runOne(file, run, port) {
     // ci/suite_views.js, which stay on the classic views until the steps view has what they test
     CMW_VIEW: VIEWS[file] && VIEWS[file].view !== 'steps' ? 'classic' : (process.env.CMW_VIEW || ''),
   }, run.env || {});
+  // (CMW_COVERAGE: a directory where each run's daemon writes the functions it ran, as <file>[#label].json.part, which the
+  // run's verdict keeps or removes: ci/suite_reach.js)
+  if (process.env.CMW_COVERAGE) env.CMW_COVERAGE_OUT = coverageOf(file, run) + '.part';
   const t0 = Date.now();
   const child = spawn(process.execPath, [daemon], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   if (HELD) HELD.daemon(child.pid, daemon);
@@ -159,6 +162,8 @@ async function runOne(file, run, port) {
   }
 }
 const readIf = (f) => (fs.existsSync(f) ? '\n' + fs.readFileSync(f, 'utf8') : '');
+// (a run's coverage file under CMW_COVERAGE)
+const coverageOf = (file, r) => path.join(path.resolve(process.env.CMW_COVERAGE), require('./suite_reach').coverageName(file, r.label));
 const shotsDir = (file, run) => path.join(OUT, 'shots', file.replace(/\.js$/, '') + (run.label ? '-' + run.label.replace(/[^\w.-]+/g, '_') : ''));
 function keepShots(file, run) {
   const s = path.join(COPY, 'shots');
@@ -199,7 +204,9 @@ const isTiming = (file, f) => /BUDGET60/.test(f.name) || !!matches(TIMING[file],
 const short = (v, n = 300) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s === undefined ? '' : s.length > n ? s.slice(0, n) + '…' : s; };
 
 async function main() {
-  const { all, runs } = selected();
+  const { all, runs, pool } = selected();
+  // (an --only that selects nothing fails; a shard with no suites is a success, the shard matrix leaves those out)
+  if (only && !runs.length) return noneSelected('ci/browser.js', opt('--only'), pool.length, shard ? `suites of shard ${shard}` : 'suites');
   if (argv.includes('--list')) { for (const x of runs) console.log(x.file + (x.run.label ? '#' + x.run.label : '')); return 0; }
   if (!runs.length) { summary(`### Browser suites${shard ? ' (' + shard + ')' : ''}: none selected\n`); return 0; }
   HELD = await runLock.acquire(path.join(ROOT, '.ci', 'browser.lock'), { wait: argv.includes('--wait') });
@@ -212,7 +219,7 @@ async function main() {
   const srv = await serve(dist, Number(opt('--port', 0)));
   const port = srv.server.address().port;
   console.log(`dist/ at ${srv.base}; ${runs.length} run(s)${shard ? ` of shard ${shard}` : ''}`);
-  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [];
+  const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [], hungLoads = [];
   let failed = 0, n = 0;
   const t00 = Date.now();
   try {
@@ -242,9 +249,13 @@ async function main() {
       for (const f of sw) soft.push({ name, f, why: matches(SOFTWARE[file], f).why });
       for (const f of k) known.push({ name, f, why: matches(KNOWN[file], f).why });
       const nc = noCheckOf(res.out);
+      // (a wait that went on the page's own state with its document still loading: H.settled's hung, the command file's kitHung)
+      const hungOf = res.out && Array.isArray(res.out.kitHung) ? res.out.kitHung.map(String) : [];
+      for (const h of hungOf) hungLoads.push({ name, h, expected: !!HUNG_EXPECTED[file] });
       for (const row of nc) noCheck.push({ name, row });
       const ok = !hard.length;
       if (!ok) failed++;
+      if (process.env.CMW_COVERAGE) require('./suite_reach').settleCoverage(coverageOf(file, r), ok);
       // (a passing suite's screenshots are not kept, unless it reports with them: SUITES[f].keepShots)
       if (ok && !(SUITES[file] && SUITES[file].keepShots)) fs.rmSync(shotsDir(file, r), { recursive: true, force: true });
       fs.writeFileSync(path.join(OUT, name.replace(/[^\w.-]+/g, '_') + '.json'), JSON.stringify({ file, run: r.label, ms: res.ms, error: res.error, out: res.out }, null, 1));
@@ -260,12 +271,14 @@ async function main() {
       for (const f of sw) console.log(`  software renderer (not gated here) ${f.name}: ${short(f.detail, 600)}`);
       for (const f of k) console.log(`  known ${f.name}: ${short(f.detail, 600)}`);
       for (const row of nc) console.log(`  no check (the runner was late for it, not a failure) ${row}`);
+      for (const h of hungOf) console.log(`  document still loading (${HUNG_EXPECTED[file] ? 'expected' : 'NOT expected'}; not gated): ${h}`);
       if (!ok && res.log) console.log('-- daemon log --\n' + res.log.slice(-4000));
       if (!ok && res.out && res.out.logs) console.log('-- page console --\n' + short(res.out.logs, 4000));
       if (gh) console.log('::endgroup::');
       if (!ok && gh) console.log(`::error title=${name} failed::${esc(short(hard[0].name + (hard[0].detail !== undefined ? ': ' + short(hard[0].detail, 200) : ''), 300))}`);
       if (t.length && gh) console.log(`::warning title=${name}: timing (not gated)::${esc(short(t.map((f) => f.name).join('; '), 300))}`);
       if (nc.length && gh) console.log(`::warning title=${name}: rows made no check::${esc(short(nc.join('; '), 300))}`);
+      if (hungOf.length && !HUNG_EXPECTED[file] && gh) console.log(`::warning title=${name}: the document was still loading during a wait::${esc(short(hungOf.join('; '), 300))}`);
       const res1 = res.out && typeof res.out.pass === 'number' && typeof res.out.of === 'number' ? `${res.out.pass}/${res.out.of}` : ok ? 'pass' : '';
       rows.push(`| ${ok ? (t.length || sw.length || k.length || nc.length ? '✅⚠️' : '✅') : '❌'} | \`${name}\` | ${secs(res.ms)} | ${esc(short([res1, ...hard.slice(0, 3).map((f) => f.name)].filter(Boolean).join('; '), 240))} | ${t.length || ''} | ${sw.length || ''} | ${k.length || ''} |`);
     }
@@ -284,6 +297,12 @@ async function main() {
   const ex = all.filter((f) => EXCLUDED[f]);
   if (notes.length) md.push(...notes, '');
   md.push(`<details><summary>Not run here (${ex.length} files: ci/browser_suites.js EXCLUDED)</summary>`, '', ...ex.map((f) => `- \`${f}\`: ${esc(EXCLUDED[f])}`), '', '</details>', '');
+  // (a wait that went on the page's own state with its document still loading: the suites that hold a request on purpose, HUNG_EXPECTED, in one
+  // collapsed line; every other under its own heading)
+  const hungSay = (l) => l.map((x) => `- \`${x.name}\`: ${esc(short(x.h, 300))}`);
+  const hungOther = hungLoads.filter((x) => !x.expected), hungExp = hungLoads.filter((x) => x.expected);
+  if (hungOther.length) md.push(`**Suites whose run waited with the document still loading and are not in ci/browser_suites.js HUNG_EXPECTED (${hungOther.length}; not gated: the wait went on the page's own state):**`, '', ...hungSay(hungOther), '');
+  if (hungExp.length) md.push(`<details><summary>${hungExp.length} expected waits with the document still loading (${[...new Set(hungExp.map((x) => x.name))].map((n) => `\`${n}\``).join(', ')}: HUNG_EXPECTED)</summary>`, '', ...hungSay(hungExp), '', '</details>', '');
   summary(md.join('\n'));
   return failed ? 1 : 0;
 }

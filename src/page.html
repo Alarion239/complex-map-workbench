@@ -925,7 +925,17 @@ details.psec::details-content { content-visibility: visible; display: contents; 
 .seg[style*="--seg-w"] > button.on, .seg[style*="--seg-w"] > button[aria-checked="true"] { background: transparent; border-color: transparent; }
 .seg[style*="--seg-w: 0px"] > button.on, .seg[style*="--seg-w: 0px"] > button[aria-checked="true"] { background: var(--seg-on); border-color: var(--line-strong); }
 .seg > button:focus-visible { outline-offset: -1px; }
-.seg > button:disabled { opacity: 0.4; }
+.seg > button:disabled, .seg > button[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+/* (the thumb of an off chosen radio is dimmed as the radio is: the chip it draws is the chip the radio draws in a row not yet
+   measured, focused or not) */
+.seg:has(> button[aria-checked="true"]:is(:disabled, [aria-disabled="true"]))::before { opacity: 0.4; }
+/* (an off radio with the keyboard's focus: its ring at full strength, the radio in its off look, its colours at the opacity
+   above) */
+.seg > button[aria-disabled="true"]:focus-visible { opacity: 1; color: color-mix(in srgb, var(--muted) 40%, transparent); }
+.seg > button[aria-disabled="true"][aria-checked="true"]:focus-visible { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.seg:is(:not([style*="--seg-w"]), [style*="--seg-w: 0px"]) > button[aria-disabled="true"][aria-checked="true"]:focus-visible {
+  background: color-mix(in srgb, var(--seg-on) 40%, transparent); border-color: color-mix(in srgb, var(--line-strong) 40%, transparent);
+}
 .seg > button > .mic, .seg > button > svg { width: 14px; height: 14px; flex: 0 0 14px; display: block; }
 .seg.small, .options .seg, .pop .seg { height: 26px; padding: 0 2px; }
 .seg.small::before, .options .seg::before, .pop .seg::before { top: 0; bottom: 0; }
@@ -1270,8 +1280,8 @@ details.how > summary:hover { color: var(--accent); }
 details.how p { margin: 6px 0 0; max-width: 68ch; }
 
 /* ======================================================================
-   5.10 / 5.12 Floating layers (z: overlays 10, drawers 20, popovers 30,
-   palette 40, modal 50, toast 60, tooltip 70)
+   5.10 / 5.12 Floating layers (z: overlays 10, drawers 20, toast 29,
+   popovers 30, palette 40, modal 50, toast over a dialog 54, tooltip 70)
    ====================================================================== */
 .pop {
   position: fixed; z-index: 30; max-width: calc(100vw - 24px);
@@ -1280,7 +1290,7 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
   animation: pop-in var(--t-med) var(--ease-out);
 }
 .pop[data-side="top"] { animation-name: pop-in-up; }
-/* a menu opened from a dialog sits over the dialog (modal 50), under the toast (60) and the tooltip (70) */
+/* a menu opened from a dialog sits over the dialog (modal 50) and over a toast said in it (54), under the tooltip (70) */
 .pop.over-modal { z-index: 55; }
 @keyframes pop-in { from { opacity: 0; translate: 0 -4px; } to { opacity: 1; translate: 0 0; } }
 @keyframes toast-in { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
@@ -1417,11 +1427,15 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
 
 /* toasts */
 #toastHost {
-  /* above a dialog (50) but under a menu or popover over it (55): a toast never hides a menu that opens beside it */
+  /* with a dialog open, over the dialog (50) and under a menu opened from it (55): what the dialog says shows over the dialog */
   position: fixed; z-index: 54; left: 50%; translate: -50% 0;
   bottom: calc(var(--chain-h, 272px) + max(8px, env(safe-area-inset-bottom, 0px)) + 12px);
   display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; width: max-content; max-width: calc(100vw - 24px);
 }
+/* with no dialog open, under every menu and popover (30 and up: the palette, the sound pop-up), over the page, its panels and the
+   phone's sheets (up to 28): a toast never hides what the user opened. Under the steps view's Playback sheet (56) too, which raises
+   no toast. (A browser without :has() keeps the layer over a dialog, 54) */
+:root:not(:has(.modal-bg)) #toastHost { z-index: 29; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 12px; height: 36px; max-width: 100%; padding: 0 4px 0 12px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-4); box-shadow: var(--shadow-3);
@@ -1447,8 +1461,16 @@ details.how p { margin: 6px 0 0; max-width: 68ch; }
    export dialog's top stays on screen. Without a safe area both pads are 12 px. */
 .modal-bg { --mbg-t: max(12px, env(safe-area-inset-top, 0px)); --mbg-b: max(12px, env(safe-area-inset-bottom, 0px));
   position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--mbg-t) 12px var(--mbg-b); background: var(--scrim); animation: fade-in var(--t-med) var(--ease-out); }
+/* a message raised while a dialog is open stays where it is and the dialog ends above it: --layer-b is the distance from the foot of the
+   screen to the message's top less 8 px (toastYield sets it while a message is up), the dialog's bottom edge when it is more than its own pad.
+   The edge moves with the message (150 ms in and out), and snaps under reduced motion */
+.modal-bg { padding-bottom: max(var(--mbg-b), var(--layer-b, 0px)); transition: padding-bottom 150ms var(--ease-out); }
+.modal { transition: max-height 150ms var(--ease-out); }
+/* a phone's message over a layer stands at the screen's foot (placeToastsNow: data-placed="phone-layer") */
+:root.ph:has(.modal-bg, .ph-sheet[data-k="more"].open) #toastHost[data-placed="phone-layer"] { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+@media (prefers-reduced-motion: reduce) { .modal-bg, .modal { transition: none; } }
 .modal {
-  position: relative; width: min(640px, calc(100vw - 24px)); max-height: calc(100svh - var(--mbg-t, 12px) - var(--mbg-b, 12px)); overflow-y: auto; padding: 24px;
+  position: relative; width: min(640px, calc(100vw - 24px)); max-height: calc(100svh - var(--mbg-t, 12px) - max(var(--mbg-b, 12px), var(--layer-b, 0px))); overflow-y: auto; padding: 24px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-4); box-shadow: var(--shadow-3);
   font: 400 13px/21px var(--f-ui); color: var(--ink);
   animation: pop-in var(--t-med) var(--ease-out);
@@ -1575,7 +1597,7 @@ select.xf-select { appearance: auto; padding: 0 4px 0 8px; }
   .xf-scroll { padding-top: 12px; }
 }
 @media (max-width: 560px) {
-  .modal.xf { width: calc(100vw - 24px); max-height: calc(100svh - var(--mbg-t, 12px) - var(--mbg-b, 12px)); border-radius: var(--r-3); }
+  .modal.xf { width: calc(100vw - 24px); max-height: calc(100svh - var(--mbg-t, 12px) - max(var(--mbg-b, 12px), var(--layer-b, 0px))); border-radius: var(--r-3); }
   .xf-head { padding: 12px 16px 0; } .xf-body { padding: 12px 16px 0; } .xf-foot { padding: 10px 16px 12px; }
   .xf-ctl { grid-template-columns: 1fr; }
   .xf-printbtn { display: inline-flex; justify-self: start; }

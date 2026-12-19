@@ -70,7 +70,7 @@ const m = await menu();
 const errs0 = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || '')).map((x) => x.m).slice(0, 5); ok('no errors so far', !errs0.length, errs0);
 ok('the menu is named', await ev(`/f₂/.test(document.querySelector('#popHost .menu').getAttribute('aria-label') || '')`), null);
 ok('the ⋯ menu: Open in the Inspector and Show alone first, Bypass beside the moves, no Deformation', m[0] === 'Open in the Inspector' && m[1] === 'Show alone' && m[2] === 'Bypass this step' && m[3] === 'Move left' && !m.includes('Deformation') && m[m.length - 1] === 'Remove', m);
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(300);
+await escIn(); await settle(300);
 ok('Esc closes the menu and the keyboard is back on its ⋯', (await where()) === 'more2', await where());
 // bypass: from the menu, the plane the view is on, one Undo
 await ev(`__cmwSteps({ go: 2, now: true }); 1`); await settle(500);
@@ -81,7 +81,7 @@ let t = await types(), s1 = await sv();
 const chip = await ev(`(() => { const w = document.querySelector('#svStrip .sv-step[data-k="2"] .sv-fwrap'), c = w.querySelector('.sv-fchip'); return { off: w.classList.contains('off'), label: c.getAttribute('aria-label'), dash: getComputedStyle(w).borderStyle, strike: getComputedStyle(w.querySelector('.sv-fn')).textDecorationLine }; })()`);
 ok('Bypass: the step is off, its chip dashed and struck through, named "bypassed"', t.join() === 'mobius,pown-' && chip.off && /bypassed/.test(chip.label) && /dashed/.test(chip.dash) && /line-through/.test(chip.strike), [t, chip]);
 ok('… the plane after it is gone from the thread and the view is on w₁', s1.planes.join() === '0,1' && s1.i === 1, s1);
-ok('… the focus stays on the ⋯', (await where()) === 'more2', await where());
+ok('… the focus is on its chip', (await where()) === 'chip2', await where());
 await quiet('Bypass', /Bypassed f₂ \(.*\)/);
 await zcycle('Bypass');
 await undo();
@@ -155,7 +155,7 @@ ok('the Whole chain chip does the same', (await sv()).planes.length === 3 && (aw
 // remove down to the empty chain: focus after each
 await ev(`document.querySelector('#svStrip .sv-step[data-k="2"] .sv-fchip').focus(); 1`);
 await kb('Delete'); await settle(400);
-ok('Delete on f₂: removed, the keyboard on f₁\'s ⋯', (await types()).join() === 'mobius' && (await where()) === 'more1' && /Removed f₂/.test(await say()), [await types(), await where(), await say()]);
+ok('Delete on f₂: removed, the keyboard on f₁\'s chip', (await types()).join() === 'mobius' && (await where()) === 'chip1' && /Removed f₂/.test(await say()), [await types(), await where(), await say()]);
 await quiet('Remove', /Removed f₂/);
 await zcycle('Remove');
 await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-fchip').focus(); 1`);
@@ -182,12 +182,12 @@ await zcycle('Add');
 await axeRun('the thread with chips');
 await cl('#svStrip .sv-step[data-k="1"] .sv-more'); await settle(300);
 await axeRun('with a step\'s menu open');
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(200);
+await escIn(); await settle(200);
 // the right-click and the keys
 await ev(`document.querySelector('#svStrip .sv-step[data-k="1"] .sv-fchip').focus(); 1`);
 await kb('F10', { shiftKey: true }); await settle(300);
 ok('Shift+F10 on a chip opens its menu', (await menu()).includes('Show alone'), await menu());
-await ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`); await settle(200);
+await escIn(); await settle(200);
 // bypassed, shown alone and empty
 await cl('#svStrip .sv-step[data-k="1"] .sv-more'); await settle(300); await pick('Bypass this step');
 await axeRun('a bypassed chip');

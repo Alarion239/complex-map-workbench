@@ -360,7 +360,9 @@
     const mob = (n) => Array.from({ length: n }, () => S('mobius'));
     const refused = (r) => !!(r && r.err && /exceed the cap of/.test(r.err));
     const big = chains.find((c) => c.name === 'series d/dz e^z 0.2z+1');
-    const perStep = tryBuild(mob(1), LIMIT_BIG).slots;
+    // (a Möbius step's own slots: a chain near the cap goes without chainRangeJ's cells, GLChain's derivative, so they
+    // are measured on a step with conj after it, which has no derivative and no cells, and keeps chainRangeJ off)
+    const perStep = tryBuild([S('mobius'), S('conj')], LIMIT_BIG).slots;
     const capBig = GLChain.maxChainSlots(LIMIT_BIG), over = Math.floor(capBig / perStep) + 1;
     // the page's own GPU limit: one step over its cap is refused, one short builds
     const lg = document.createElement('canvas').getContext('webgl2');

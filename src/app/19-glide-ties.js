@@ -37,15 +37,157 @@
   // svSheetMemo.full) and hold every sheet of each root (0 … n − 1 with the chain's own): then every copy of a root's
   // sector (InvPatterns.sectorSpec) that the frame's whole-plane colour draws has each of its partners, and the copies
   // add up to the one walk over all its sectors; else each copy is drawn alone and covers by its own share (svInvArg's
-  // secAll). svSecAll is frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
+  // secAll), and svSecCopies, whether it draws any copies (svInvArg's secAll for a shape's band and tint). svSecAll and
+  // svSecCopies are frame state, set as a side effect of the frame's svCopySheets and valid for that frame's draws
   // only: a draw outside a frame (the warm draws, svInvWarm, the gate's ready parts) reads the last frame's, harmlessly,
   // as uIxSecAlone is a uniform that neither the program nor its pass data keys on
-  let svSecAll = false;
+  let svSecAll = false, svSecCopies = false;
   function svCopySheets(on, a, b) {
     const list = on ? svGlideSheets(a, b) : [], R = list.length ? svSheetMemo.radix : [];
     const every = (d, i) => !(d.n > 0) || new Set([0, ...list.map((v) => v.offs[i])]).size >= d.n;
     svSecAll = list.length > 0 && svSheetMemo.full && R.every(every);
+    // (svSecCopies: the frame draws copies, every one of the root's sectors or not: a shape's band and tint, drawn once,
+    // then stand for each copy's, unshared, svInvArg's secAll)
+    svSecCopies = list.length > 0;
     return list;
+  }
+  // ---------------- the layer of later planes' regions at rest, Inside regions (a part of the steps view) ----------------
+  // svRestPullLayer(pane, a, inFrame): at rest on plane a, the layer of the regions of later planes over the colour (the
+  // frame's pull layer, into the open frame when inFrame). Inside regions a glide frame draws the principal sheet's image
+  // alone (svCopySheets is off), so on a plane the chain reaches only in part (svReachPart) the layer is the inverse
+  // pass's as the glide into a draws it at its end (svRestLayerDraw): a region's fill and band only where plane 0
+  // reaches, the picture both glides beside the rest frame come to (#3734). That draw waits for its programs' first draw
+  // in a frame no pane shows (svRestLayerWarm: by svRestLayerSoon, or by the plane's job at rest, svRestLayerJob), as a
+  // cold program's first draw is never a live frame's: until then the layer is drawPreimage's (stagePullbacks), the
+  // regions pulled back through the later steps alone, and the pane switches once, crossfaded (svRestFadeKeep).
+  // Everywhere (whose glides draw the other sheets' copies), and where the pass cannot draw, it is drawPreimage's
+  // (svRestStagedOff, a test hook's, __cmwSteps({ restStaged: false }): drawPreimage's layer on every plane;
+  // svRestLayerRec: the last rest frame's layer, { a, path: 'staged' | 'preimage', first: the path of the first rest frame
+  // of its key, n: how often its path changed while its key did not, drawn: the rest frames' layers drawn so far, at: when
+  // the last was drawn and sw: the first by the inverse pass of its key (performance.now), warm: the warm draw's start, its
+  // own time and its time to its fence, ms, fade: the switch's crossfade, { t0, end (performance.now), or null if it was
+  // ended early or snapped, old: the kept frame's alpha in each frame it drew })
+  let svRestStagedOff = false, svRestLayerT = 0, svRestLayerRec = { a: null, key: null, path: null, first: null, n: 0, drawn: 0, at: 0, sw: null, warm: null, fade: null };
+  const svRestLayerWarm = new Set(), SV_REST_LAYER_WARM_MAX = 64;
+  // (the key of plane a's layer programs: the chain, the surface, scope and colour plane, the opacity, the sheets and the
+  // shapes, as svInvListKey's but for the plane shown, which a job of another plane's warms them from)
+  const svRestLayerKey = (a) => `${svStepsSig()}|${SV.surf}|${SV.scope}|${svT()}|${svOpacity()}|${S.sheets ? 1 : 0}|${S.shapes.map((x) => `${x.id}:${x.kind}:${x.expr || ''}:${x.visible === false ? 0 : 1}:${shapeStage(x)}`).join(',')}|${a}`;
+  // whether plane a's rest frame draws its layer by the inverse pass once warm (scope: the scope it is drawn in)
+  const svRestLayerWants = (a, scope) => svMaskOn(scope) && !svRestStagedOff && svPlanes().indexOf(a) > 0 && svReachPart(a);
+  function svRestPullLayer(pane, a, inFrame) {
+    const key = svRestLayerKey(a);
+    let path = 'preimage';
+    if (svRestLayerWants(a)) {
+      const f = { open: inFrame };
+      if (!svRestLayerWarm.has(key)) svRestLayerSoon(a);
+      else if (svRestLayerDraw(pane, a, f) === 'drawn') { path = 'staged'; if (f.open && !inFrame) GLR.blit(pane.ctx); }
+    }
+    const r = svRestLayerRec;
+    const same = r.key === key;
+    const at = performance.now(), sw = (same && r.sw) || (path === 'staged' ? at : null);
+    svRestLayerRec = { a, key, path, first: same ? r.first : path, n: same ? r.n + (r.path !== path ? 1 : 0) : 0, drawn: r.drawn + 1, at, sw, warm: r.warm, fade: same ? r.fade : null };
+    if (path === 'preimage') stagePullbacks(pane, a, inFrame, true);
+    const f = svRestFade;
+    if (f && (f.key !== key || pane !== paneL)) svRestFade = null;
+    else if (f && f.t0) { svRestFade = null; f.fade.cut = at; }
+    else if (f && !f.t0 && same && r.path === 'preimage' && path === 'staged') queueMicrotask(() => svRestFadeStart(f));
+  }
+  // The switch from drawPreimage's layer to the inverse pass's at rest, crossfaded over SV_REST_FADE_MS (snapped under
+  // reduced motion), so the band past the reach fades out rather than going in one frame: the pane's frame by
+  // drawPreimage's layer is kept when the warm draw is done (svRestFadeKeep), and once the first frame by the inverse
+  // pass's is drawn (a microtask after it, before the page paints), the pane shows it with the kept frame over it at
+  // alpha 1 - t, one animation frame at a time, t advancing at most SV_REST_FADE_STEP_MS a frame (a slow frame does not
+  // jump). An input, motion, another plane or key, or a new size of the pane ends it and the pane is drawn again; a later
+  // frame of the pane at rest (a redraw or a new view) ends it as drawn (fade.cut) (svRestFade: { key, a, old, nu (the two
+  // frames), at, t0, t, prev (the last frame's time), fade (svRestLayerRec's) })
+  const SV_REST_FADE_MS = 200, SV_REST_FADE_STEP_MS = 33;
+  let svRestFade = null;
+  const svCanvasCopy = (c) => { const k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; };
+  function svRestFadeKeep(a, key) {
+    const r = svRestLayerRec;
+    svRestFade = !svReduced() && paneL && r.key === key && r.path === 'preimage' && svStage() === a && !svMoving()
+      ? { key, a, old: svCanvasCopy(paneL.ctx.canvas), nu: null, at: performance.now(), t0: 0, fade: null } : null;
+  }
+  function svRestFadeStart(f) {
+    if (svRestFade !== f) return;
+    const c = paneL.ctx.canvas;
+    if (c.width !== f.old.width || c.height !== f.old.height) { svRestFade = null; return; }
+    f.nu = svCanvasCopy(c); f.t0 = f.prev = performance.now(); f.t = 0;
+    f.fade = svRestLayerRec.fade = { t0: f.t0, end: null, cut: null, old: [] };
+    svRestFadeTick(f, f.t0);
+  }
+  function svRestFadeTick(f, now) {
+    if (svRestFade !== f) return;
+    const c = paneL.ctx.canvas;
+    if (lastInputT > f.at || svMoving() || svStage() !== f.a || svRestLayerKey(f.a) !== f.key || c.width !== f.nu.width || c.height !== f.nu.height) {
+      svRestFade = null; requestRender('L'); return;
+    }
+    const t = f.t = Math.min(1, f.t + Math.max(0, Math.min(SV_REST_FADE_STEP_MS, now - f.prev)) / SV_REST_FADE_MS), ctx = paneL.ctx;
+    f.prev = Math.max(f.prev, now);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(f.nu, 0, 0);
+    if (t < 1) { ctx.globalAlpha = 1 - t; ctx.drawImage(f.old, 0, 0); }
+    ctx.restore();
+    f.fade.old.push(+(1 - t).toFixed(3));
+    if (t < 1) requestAnimationFrame((n) => svRestFadeTick(f, n));
+    else { f.fade.end = now; svRestFade = null; }
+  }
+  // the layer of plane a's regions of later planes as the glide into a draws it at its end (svStagedLayer at u = 1), into
+  // the frame gl -> svStagedLayer's answer. The shape records are packed with the later planes' regions first, as the
+  // glide's paths pack them (svInvPaths): the rest frame's own paths pack them without
+  function svRestLayerDraw(pane, a, gl) {
+    const j = svPlanes().indexOf(a), g = Object.assign(svBetween(j - 0.5, null), { u: 1, map: { mode: 1, hi: a, t: 1 }, H: homF(a, 1), near: a });
+    packRecs([], true);
+    return svStagedLayer(pane, gl, g);
+  }
+  // plane a's layer warmed for its key: drawn into a frame no pane shows (a warm job's, glideRevWarmJob) -> 'pending'
+  // while a program links, else then (f) once the GPU has run it (GLR.gpuDone): the key kept as warm and the pane
+  // asked for again
+  function svRestLayerJob(a, f = () => {}) {
+    const key = svRestLayerKey(a);
+    if (svRestLayerWarm.has(key)) return f();
+    const t0 = performance.now(), r = glideRevWarmJob(() => svRestLayerDraw(paneL, a, { open: false, offView: false })), t1 = performance.now();
+    if (r === 'pending') return 'pending';
+    const fin = () => {
+      svRestLayerRec.warm = [t0, t1 - t0, performance.now() - t0];
+      if (svRestLayerWarm.size >= SV_REST_LAYER_WARM_MAX) svRestLayerWarm.delete(svRestLayerWarm.values().next().value);
+      svRestLayerWarm.add(key);
+      svRestFadeKeep(a, key);
+      requestRender('L');
+      f();
+    };
+    if (GLR.gpuDone) GLR.gpuDone().then(fin); else fin();
+  }
+  // the warm job of plane a's layer when the pane rests there cold (a page opened on it, or a jump the jobs had not
+  // made ready), at a quiet moment as the jobs at rest are (svInvWarmNext): in an idle callback, SV_WARM_IDLE_MS after the
+  // last input, once the view's idle work (svIdleLeft: the frames it asks for) and the jobs' queue (their draws into
+  // frames no pane shows) are done, so nothing on the page waits on the program's first draw: drawn beside the jobs' own
+  // draws, it held the main thread 0.9 to 1.3 s on lavapipe; looked at again every SV_INV_WARM_AGAIN_MS until then and while a program links; dropped once
+  // the pane leaves the plane or the key changes (the next rest frame asks again)
+  function svRestLayerSoon(a) {
+    if (svRestLayerT) return;
+    const key = svRestLayerKey(a);
+    svRestLayerT = setTimeout(() => svIdle(() => {
+      svRestLayerT = 0;
+      if (svMoving() || svStage() !== a || svRestLayerKey(a) !== key) return;
+      if (interacting() || svIdleLeft() || svInvJobs.length || svInvFlushing || performance.now() - lastInputT < SV_WARM_IDLE_MS) { svRestLayerSoon(a); return; }
+      if (svRestLayerJob(a) === 'pending') svRestLayerSoon(a);
+    }), SV_INV_WARM_AGAIN_MS);
+  }
+  // the inverse ops whose image is the whole plane (bar a point or two): any other (a root's sector, a logarithm's strip,
+  // IJOUK's half, a table's or a blend's unknown reach) leaves part of the next plane unreached; ROOTPOW is whole only
+  // as a positive whole power
+  const SV_REACH_WHOLE = new Set(['AFF', 'MOB', 'IPOW', 'EXP', 'EXPC', 'EXPM1', 'JOUK', 'CONJ', 'QUAD', 'NEWT', 'REPT']);
+  const svOpWhole = (o) => SV_REACH_WHOLE.has(o.kind) || /^RAT\d+$/.test(o.kind)
+    || (o.kind === 'ROOTPOW' && o.p.s.im === 0 && o.p.s.re >= 1 && Math.abs(o.p.s.re - Math.round(o.p.s.re)) < 1e-12);
+  // svReachPart(a): whether plane 0 reaches plane a only in part, by the ops of plane a's inverse paths at rest (kept for
+  // the chain's key and a: svInvPaths packs the shapes again)
+  let svReachMemo = null;
+  function svReachPart(a) {
+    const key = `${svInvKey()}|${a}`;
+    if (svReachMemo && svReachMemo.key === key) return svReachMemo.v;
+    const h = svInvPaths(a, null, 'flat', { r: null });
+    svReachMemo = { key, v: !!h && h.paths.some((p) => p.plan.ops.some((o) => !svOpWhole(o))) };
+    return svReachMemo.v;
   }
   // ---------------- the sheet window of a glide's copies (a part of the steps view) ----------------
   // svSheetWins(b, win) -> W(e, st): the sheets on each side of the principal one that svGlideSheets reads for an
@@ -59,7 +201,7 @@
   // (sheets −3 … 3, not +4 without −4). W.sig: the range, for svGlideSheets' memo key (a pan or zoom that keeps it keeps
   // the copies); W.max: the farther end of step b's
   function svSheetWins(b, win) {
-    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = SV_GLIDE_SHEETS_MAX - 1;
+    const W0 = sheetWOf(S.sheetW), st = S.steps[b - 1], cap = (SV.sheetsMax || SV_GLIDE_SHEETS_MAX) - 1;
     let kLo = -W0, kHi = W0;
     if (win && st && st.type === 'log') {
       const th = svCut(st) * Math.PI / 180, k = st.params.k || 0, sheet = (y) => Math.ceil((y - th) / (2 * Math.PI)) - k;

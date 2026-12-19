@@ -34,8 +34,8 @@
 //   charged to its own task (a task of its own is not hidden by a longer copy in another): 13-26 ms quiet, at most 103 ms with
 //   3 busy processes in 36 presses and controls. Controls (NEWT_CTL: the same press made again, each after a pan of one CSS px
 //   and a rest until its glides' jobs are done) are the inverse pass's and make no program, as the press; and a press with
-//   NEWT_QUEUED probe draws queued before it (as another process's draws queue) waits longer in the copy, by more than two
-//   probes, with the page's own work unchanged.
+//   NEWT_QUEUED probe draws queued before it (as another process's draws queue) waits in the copy for at least NEWT_QUEUE_SHARE of
+//   those draws, with the page's own work unchanged.
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
 // done, the scope not shown's and the carried colour's lazy upgrade (GLR.warmLazy) included, then switched to the
@@ -56,11 +56,13 @@
 //   pane draws), no inverse program is cold (GLR.inverseColdState() 0, read in the same task, before any warm-up could run:
 //   a cold program is not drawn by a live frame, which draws a stand-in until the app has warmed it at a quiet moment);
 // - the landing on w1, whose frame draws the regions through it, makes no inverse program.
-// Inside regions with a region of a later plane (exp(sin z), the colour plane w1, a disc staged on plane w1), on pages whose
-// links land MASK_LINK_MS late: the whole plane's inverse path of the staged region is refused far into the glide, whose
-// frames there are the carried meshes' (svCarryRegions, with the layers' programs below full opacity). At rest on plane z
+// Inside regions with a region of a later plane (exp(tan z), the colour plane w1, a disc staged on plane w1), on pages whose
+// links land MASK_LINK_MS late: the whole plane's inverse path of the staged region is refused far into the glide (two
+// periodic families, tan's inside exp's: tan is not entire, so InvPatterns.prePrefix plans no outer stop for them and
+// inverse.js refuses the unbounded outer family), whose frames there are the carried meshes' (svCarryRegions, with the
+// layers' programs below full opacity). At rest on plane z
 // until its jobs are done, the thread held at u = MESH_U:
-// - the frame is the carried meshes' (control);
+// - the frame is the carried meshes' (control), refused by the planner with STAGED_REFUSAL;
 // - no program was made from the rest to the held frame (every GLR.landProgs entry but invUp, the half-resolution
 //   upsample: a frame over its time budget on this machine asks for half resolution, and GLR.warmInverse makes invUp then,
 //   at a quiet moment, not the frame).
@@ -150,7 +152,7 @@ try {
   // (a long task's startTime and a call's start are rounded to ms and read at different ticks of performance.now(): a call that begins at its task's start
   // can read a few ms before it, so a copy inside a task is taken within this slack of the task's edges)
   const CLOCK_SLACK_MS = 5;
-  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 4;
+  const NEWT_TASK_MS = 500, NEWT_TASK_X = 2, NEWT_CTL = 3, PROBE_QUIET_MS = 130, NEWT_WORK_MS = 60, NEWT_QUEUED = 8, NEWT_QUEUE_SHARE = 0.6;   // (NEWT_QUEUE_SHARE: the least share of the queued draws the copy waits for; measured 0.97 to 1.42, and 0.34 at most for a plain press)
   // (the page's own work allowed in a press: NEWT_WORK_MS at the GPU's quiet speed, scaled by its probe over the quiet one where the machine is busier)
   const workBound = (x) => NEWT_WORK_MS * Math.max(1, x.probe / PROBE_QUIET_MS);
   {
@@ -219,8 +221,13 @@ try {
     // (where the GPU is software and shared, the copy waits for the queue; a hardware GPU's need not, so there the wait is recorded and not asserted)
     const gpu = qd.renderer = await ev(rendererSource);
     if (gpu.software) {
-      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least two probes longer than the plain press's (control)`,
-        qd.wait >= k.wait + 2 * k.probe, { queued: qd, plain: k });
+      // (the queue's own cost sets the expectation: the copy waits behind NEWT_QUEUED probe draws, each a probe of the GPU's time, so
+      // its wait is about that many probes (0.97 to 1.42 of them in 40 presses, quiet and with busy processes). Not the plain press's
+      // wait plus some probes: that is another press's, and the plain press's wait is the GPU's share of its first frame, one probe or
+      // two and a half from one press to the next, so the difference of two presses falls under any bound on a busy machine. The plain
+      // press's wait is at most 0.34 of the queue's)
+      ok(`Douady–Hubbard u = 0.5: on a software renderer (llvmpipe, lavapipe, softpipe, SwiftShader) a press with ${NEWT_QUEUED} probe draws queued before it has its canvas copy wait at least ${NEWT_QUEUE_SHARE} of them (control)`,
+        qd.wait >= NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe, { queued: qd, plain: k, floor: NEWT_QUEUE_SHARE * NEWT_QUEUED * qd.probe });
     }
     ok(`Douady–Hubbard u = 0.5: with GPU work queued before it the press's own work is still at most ${NEWT_WORK_MS} ms (at the GPU's quiet speed): the wait is the GPU's, not the page's`, qd.work != null && qd.work <= workBound(qd), Object.assign({ workBound: workBound(qd) }, qd));
   }
@@ -313,11 +320,11 @@ try {
   }
 
   // ---- Inside regions with a region of a later plane: the glide's frames the carried meshes draw, their programs linked at rest
-  const MESH_U = 0.75;
+  const MESH_U = 0.75, STAGED_REFUSAL = 'unbounded range outside the innermost family';
   {
     const late = await installLateLinks(send, MASK_LINK_MS);
     try {
-      await open({ type: 'custom', params: { expr: 'exp(sin(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
+      await open({ type: 'custom', params: { expr: 'exp(tan(z))', cut: 180 } }, 'warmstaged', 'in', '', [{ id: 's2', kind: 'disc', c: [0.5, 0.5], r: 0.3, ci: 1, visible: true, stage: 1 }]);
       await ev('__cmwSteps({ T: 1 }), 1');
       await rest(0);
       // (and the app's background warm-up ended, __cmwWarm: its last group, the Landscape's programs, starts on its own clock
@@ -329,6 +336,8 @@ try {
       const k = info['staged region: the carried meshes\' frame'] = { settled: r.ok, held: h.ok, glide: g, made: p1.filter((x) => !p0.includes(x)) };
       ok('staged region: plane z rests with its jobs done', r.ok, k);
       ok(`staged region u = ${MESH_U}: the frame is the carried meshes' (control)`, h.ok && !!g && g.path === 'mesh', k);
+      // (the control's refusal itself: a planner that came to plan this chain fails here, not as a frame that is not the meshes')
+      ok(`staged region u = ${MESH_U}: the control is still refused ("${STAGED_REFUSAL}")`, h.ok && !!g && g.reason === STAGED_REFUSAL, k);
       ok(`staged region u = ${MESH_U}: the glide's frames make no program`, h.ok && k.made.length === 0, k);
       await ev('window.__svScrubUp(), 1');
     } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: late.identifier }); }

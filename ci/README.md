@@ -118,6 +118,18 @@ node ci/gate.js --tier                             # all of it, here (ci/gate.js
   glides, 427 s in all on lavapipe (drawn by `ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe …))`, 4 cores, #3577). The inverse
   pass's files (`src/{inverse,invops,invpatterns,glslroots}.js`) also name `steps_glide_inverse`, and the series
   reversion's (`src/{reversion,revworker,glslrev}.js` and `src/app/03-glide-rev*.js`) `steps_glide_rev`.
+- **The suite map:** `ci/suite_reach.json` lists, for each part of the app and the GL (`src/app/NN-*.js`,
+  `src/gl/NN-*.js`), the views suites that reach it: a function of that file ran in the suite, under V8's precise
+  coverage, beyond the functions a plain load of the page runs (`test/suite_reach_load_cmd.js`). A module's body, a
+  split file's closure and a function spanning two files don't count. `ci/impact.js` runs those suites by name for a
+  change to the file. A file only the load reaches is `load`, one more than 60 suites reach `broad`; each gets its
+  row's areas only, as does a file with no entry. `--print` says which.
+  `node ci/suite_reach.js build` remakes the map (about 7 h on lavapipe, a suite at a time; a failed run leaves no coverage, so a failed suite writes no map), or in steps:
+  `prep`, `run --only <expr>` per part (`--missing` for the suites with no coverage yet), `derive`. Its suites take the
+  page's CDN files from `vendor/` (`CMW_VENDOR=1`), so it needs no network. `derive --unrun a_cmd.js,…` names suites
+  that cannot run on the machine; the map lists them as `unrun`. `node ci/suite_reach.js check` checks its files, suites
+  and head.
+  It is rebuilt once a wave, as a pull request.
 - **The report:** `node ci/reach_report.js <records> --base <wave base> --head <wave head>` lists the suites that no
   train ran after a change in their reach. For each it gives the last train that ran it and the changes since. The
   records file holds one train a line, `<train> <landed sha> <suite> …`, with the landed sha at least 7 characters and
@@ -441,7 +453,10 @@ npm ci && node tools/inspect.js --base origin/claude/funny-darwin-l5uis3 --head 
 adds to `src/`, `ci/`, `test/` and `tools/` (generated files excluded) and reports what CONTRIBUTING.md's Code rules
 let a script see: history words and version, wave or changelog labels in a comment (`history`), plan labels such as an
 item of an issue or a plan's phase, `(P3b)` or `phase P13`, outside `test/` (`plan`), and a test file (`test/t_*.js`, `test/*_cmd.js`) whose diff removes more assertions than it adds
-(`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped). The words `was`, `now` and
+(`asserts`; assertions moved into a test file the diff creates, a split, are not counted as dropped), and a line of code in
+`test/` that builds a `keydown` without `cancelable` (`keydown`: in the page it is then not cancelable, so a handler's
+`preventDefault` is lost on it, #3664; the kit's `key()` and `escIn(css)` press keys as a person does, and a dispatch meant to be
+non-cancelable says `cancelable: false`). The words `was`, `now` and
 `no longer` count only beside a verb of change, so a comment that describes the code as it is stays clean. It reports in the job summary and as warning annotations on the lines; with
 `--block`, as the Plan job runs it, it exits 1 when it finds anything, so a finding fails the Gate. A version inside a path or a file name
 (`notes/constructions-v16/`) is a name, not a label. An added line opts out with `standards-ok: <reason>` in its comment (a
@@ -567,6 +582,13 @@ node ci/gate.js --only '^(unit|glsl:)'  # some steps only (ids: lint, standards,
                                         #   glsl:<page>, glsl:lavapipe-chain, glide, quality, perf:<shard>)
 ```
 
+`--only` in `ci/gate.js`, `ci/browser.js` and `ci/unit.js` is a regular expression over the step ids, the suite files and the
+test files. A comma at its top level separates alternatives (`--only '^unit$,^shards$'`, `--only 'a_cmd.js,b_cmd.js'`). A comma
+inside `()`, `[]` or `{}`, or escaped, belongs to the expression (`ci/lib.js` `onlyRe`). `ci/glsl.js --only` takes page ids, with
+commas between several. In all four, an `--only` that selects nothing exits 1 with a line naming the pattern and how many there
+were to choose from: a run that ran nothing never passes. A `--shard` with no suites is still a success (the shard matrix leaves
+those out).
+
 - **The steps:** lint (ESLint and tsc against `ci/lint_baseline.json`, ruff), the standards check (`--block`), the
   perf and browser shard checks, the unit tests (with the snapshots and `test/regress/test_compare.py`), one build,
   each browser shard the plan chose, each GLSL page it chose once (paired with the reference), quality (every shard in
@@ -595,6 +617,7 @@ node ci/perf_shard.js --shard views --ref origin/main   # one perf shard, paired
 node ci/glprof.js                                  # shader link times, cold and warm (issue #72; GPU gate mode glprof)
 node ci/glprof.js --ref origin/main --rounds 2    # the same, this build and main's in turn (on a Mac add --clear-metal-cache)
 node tools/first_draw.js --page pub --rounds 3   # a first visit up to its first WebGL draw call, cold and warm: script compile, init, getContext, the first frame (#3079)
+node tools/probes/gl_trace.js --runs 4 --fences   # the warm jobs' GPU fences and the gaps between them, each draw state's first use, per job and over the runs; --press-delay MS clicks Play that long after rest (#3692, #3065)
 node ci/fxc_size.js --ref origin/main --json f.json   # each linked program's size with every call inlined, as Windows' FXC compiles it (#1545): fails on a new program over 100 KB, or +20 % on one over 40 KB
 node ci/newt_ab.js --base origin/claude/funny-darwin-l5uis3   # the NEWT ops' GPU output against the base's, bit for bit, with a negative control (#1365)
 CMW_PROF_FILE=/tmp/prof.jsonl node ci/browser.js --only '^perp_cmd'   # where a browser suite's time goes: each kit call (go, ev, settled, sleep, ...) by name, in seconds and calls, a line of JSON per command file
@@ -678,6 +701,7 @@ Settings (environment variables):
 | `CMW_GLSL_PROGRESS_S` | seconds between `ci/glsl.js`'s progress lines while a page runs (default 60): the minutes so far, and how busy the GPU process and the page were |
 | `CMW_SPEED_SCALE` | scales the construction tests' remaining absolute speed limits (the four in `t_constr.js`; set on the development Mac); CI uses 3. The other construction limits (`constr_perp_tests.js`, `constr_touch_tests.js`, `constr_seg_tests.js`, the 50-dependent drag of `constr_core_tests.js`) are ratios to a reference operation measured in the same run (`test/lib/speed_ref.js`), so they need no scale |
 | `CMW_PORT`, `CMW_BASE` | the server some browser suites open (`ci/browser.js` sets both to its own) |
+| `CMW_STSKIP_LOAD` | test-only, set by hand: a 1-min load that `steps_staged_skip_cmd.js` reads in place of the machine's, to check its load guard; at or over the limit (`ci/perf_busy.js`'s `defaultLoadMax`) every ratio row makes no check, which the run shows as `noCheck` (head line, log and summary), never as a pass. ci/ never sets it |
 | `PYTHON` | the Python the scripts call (default `python3`; `python` on Windows) |
 
 ## Files
@@ -689,6 +713,7 @@ Settings (environment variables):
 | `ci/retired_suites.js` | the ledger of test files deleted on purpose, each with its reason (Standards check) |
 | `ci/impact.js` | the tier and the jobs a change can affect (CI tiers), and a train's floor of suites (`--suites`); `test/t_impact.js` tests it |
 | `ci/reach_report.js` | before a wave's gate: the suites no train ran after a change in their reach, from the trains' records (CI tiers, #3557); `test/t_reach_report.js` tests it |
+| `ci/suite_reach.js` | the suite map, `ci/suite_reach.json`: the views suites that reach each part of the app and the GL, from coverage (`build`, `prep`, `run`, `derive`, `check`); `test/t_suite_reach.js` tests it |
 | `ci/gate.js` | the gate on this machine in one command: every job of a plan of `ci/impact.js`, the Lint workflow's checks, a table of the steps (The gate on this machine); `test/t_gate_local.js` tests it |
 | `ci/unit.js` | all unit tests, one summary row each |
 | `ci/browser.js`, `ci/browser_shards.js`, `ci/browser_suites.js` | the browser suites, one summary row each; the shards; what the runner knows about some suites (excluded files, runs, extra pages, timing checks, software-renderer failures, known failures) |
@@ -699,6 +724,7 @@ Settings (environment variables):
 | `ci/perf_shard.js`, `ci/perf_shards.js`, `ci/perf_busy.js`, `ci/perf_verdicts.js` | one paired perf shard or part; the shards and their parts (Perf shards and their parts); its loaded-machine guard (Perf on a loaded machine); `test/t_perf_shards.js`, `test/t_perf_verdicts.js` and `test/t_perf_busy.js` test them |
 | `ci/glprof.js` | the app's shader link times (`?glprof`) through a walk of the app, cold then warm (issue #72) |
 | `tools/first_draw.js` | a first visit up to its first WebGL draw call, cold then warm (#3079, Part of #3065): the page's arrival, the app script's V8 parse and compile, the init handler's wall and CPU time, getContext and the canvas size setters, the first frame up to the draw, the WebGL time before it, and the CPU profile's top functions; the test page (with the left pane's first frame drawn, #3065's first-visit row's "first picture drawn") or the published page (`--page pub`); `--links`: every call that can wait on a compile or a link up to the left pane's first frame, with its wait, the parameter it reads, its call site and its program |
+| `tools/probes/gl_trace.js`, `tools/lib/gl_trace_inject.js`, `tools/lib/gl_trace_stats.js`, `tools/lib/press_timing.js` | what the page's warm jobs ask of the GPU before and after the rest event (#3692, #3065): each `GLR.gpuDone()` fence, and each `GLR.warmFence()` and `GLR.warmVariant()` fence where the page has them (#3684, #3698; a `fence: false` call makes none) (submit, resolve, caller, and whether it settled at gpuDone's cap), the gap between a fence's resolve and the next one's submit (negative: an overlap), each draw state's first use with its fragment shader's hash and length, the queue's jobs and the calls that wait on the GPU; per job and over `--runs`. The statistics and the click's delay summary (`press_timing.js`) are pure (`test/t_gl_trace.js`) |
 | `ci/fxc_size.js` | every program the app links over a walk of it (the default example, each example's first frame, typed formulas; glides, the globe, Landscape), sized with every call inlined, as Windows' FXC compiles it (#1545): the largest, their top functions and flagged loops; `--ref` fails on a new program over 100 KB or +20 % on one over 40 KB; `test/t_fxc_size.js` tests it |
 | `ci/glsl_inline.js` | a GLSL stage as FXC sees it: its own `#if`s resolved, the inlined size of `main`, each function's copies, the constant-bound loops that call into the chain; for `ci/fxc_size.js` and unit tests (`test/t_inverse_size.js` holds the inlined size of a few standard inverse programs, built offline, within 1 % of the size it records, either way: a program that grows past it fails, and so does one that shrinks below it until its row is lowered); `test/t_fxc_size.js` tests it |
 | `ci/newt_ab.js` | the NEWT ops' GPU output, this build's against a base's bit for bit (#1365): both built in worktrees, `test/newt_ab_cmd.js` records every float target of its scenes (zeta, the series, the inverse Joukowski map, a polynomial, the Douady-Hubbard map under Everywhere, and that map zoomed onto the rim of its range, `dhrim`), the inverse pass's own draw into the canvas (where the members are applied and cover their pixels by their levels, the rim's among them) and the settled canvas as hashes (two runs of its places in the Gate, the series' and the others', each in a shard of its own, newt-ab and newt-ab-2 (#2678); here both run in one go, the file gets both runs' records); a third build, the control, with the Newton kit's forward-difference step moved to the next float32 and the dual op's step derivative scaled by 1 + 2⁻²² (the Douady-Hubbard map's step, which takes no step h), must differ in at least a quarter of the targets both records hold (and they must hold at least one), one of them the Douady-Hubbard scene's when the record has that scene, and its own recording must pass; `test/t_newt_ab_verdict.js` tests that rule |

@@ -16,12 +16,15 @@
 //             check's detail can show it, a `measured` predicate that holds only for that cause: printed, not gated
 //             here (the GPU machines run the suites at full speed)
 //   KNOWN     per suite, failures that are understood and open, each with its reason: printed, not gated
+//   HUNG_EXPECTED  per suite, why its run holds a request on purpose, so that a wait sees the document still loading (H.settled's
+//             hung, the result's kitHung): ci/browser.js lists those in one collapsed line, and every other suite's under its own heading
 //   PAGES     how the extra pages are made
 const fs = require('fs');
 const path = require('path');
 
 const EXCLUDED = {
   // not pass/fail suites
+  'suite_reach_load_cmd.js': 'the plain load ci/suite_reach.js subtracts: run by its builder (prep), with coverage on',
   'inv_bench_cmd.js': 'a benchmark of the inverse renderer: writes test/inv_bench_results/, no verdict',
   'steps_sphere_holes_mac_cmd.js': 'the Mac row of the Sphere\'s hole mask (#3501): painter\'s order against the mask, frame ms by copies, no verdict',
   'sound_clicks_cmd.js': 'a recorder: real-time audio for test/sound_clicks.py, which gives the verdict (an underrun on a shared machine would be a click)',
@@ -50,6 +53,13 @@ const part = (p) => ({ label: p, preamble: `const PART = '${p}';` });
 // (the pages and the runs of both raw-TeX suites: one language per run, MathJax's page where the language has it)
 const RAW_TEX = { pages: ['mj', 'test-mj.html', 'test-nomj.html'], runs: ['en', 'ru', 'it'].map((l) => ({ label: l, preamble: `globalThis.LANG = '${l}'; globalThis.MJ = ${l !== 'it'};` })) };
 const SUITES = {
+  // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
+  // and the phone's far leaves show at 2 alone)
+  'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
+  // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
+  'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
@@ -196,6 +206,11 @@ const SOFTWARE = {
 const KNOWN = {
 };
 
+const HUNG_EXPECTED = {
+  'kit_settled_cmd.js': 'its rows hold the CDN and the Google Fonts sheet (H.holdCdn, H.holdSheet) to see settled go on the page\'s own state',
+  'kit_load_wait_cmd.js': 'its rows hold the Google Fonts sheet (H.holdSheet) to see load wait for a slow page',
+};
+
 // an old version's page, from the build of its commit (ci/reference.js: a git worktree under .ci/; needs the history)
 const old = (commit) => (dist, name) => {
   const { buildReference } = require('./reference');
@@ -243,4 +258,4 @@ const PAGES = {
 // made for every run
 const ALWAYS = ['gl-helpers.html', 'blank.html', 'favicon.ico'];
 
-module.exports = { EXCLUDED, SUITES, TIMING, SOFTWARE, KNOWN, PAGES, ALWAYS };
+module.exports = { EXCLUDED, SUITES, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS };

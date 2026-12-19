@@ -20,6 +20,7 @@ const VIEWS = {
   'example_lane_cut_cmd.js': steps(),
   'example_blurb_title_cmd.js': steps(),
   'example_blurb_first_cmd.js': steps(),
+  'head_key_order_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
   'steps_cut_drag_layout_cmd.js': steps({ pin: true }),
@@ -61,6 +62,9 @@ const VIEWS = {
   'steps_srcview_parked_cmd.js': steps({ pin: true }),
   'views_busy_cmd.js': steps({ pin: true }),
   'steps_carry_exact_cmd.js': steps(),
+  'steps_carry_src_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
   'steps_link_wait_cmd.js': steps(),
@@ -94,18 +98,28 @@ const VIEWS = {
   'steps_glide_closed_cmd.js': steps(),
   'steps_ahead_cmd.js': steps(),
   'steps_pole_seed_cmd.js': steps(),
+  'steps_key_memo_cmd.js': steps(),
   'steps_stack_ahead_cmd.js': steps(),
   'steps_ahead_ring_cmd.js': steps(),
   'steps_ahead_plan_cmd.js': steps(),
   'steps_ahead_probe_cmd.js': steps(),
+  'gate_ahead_named_cmd.js': steps(),
   'steps_tie_status_cmd.js': steps(),
+  'view_follow_cam_cmd.js': steps(),
   'steps_tie_axis_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_ring_overlap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_tie_read_cmd.js': steps({ pin: true }),   // (its page asks ?view=steps itself)
   'steps_ahead_cap_cmd.js': steps(),
+  'headpop_phone_close_cmd.js': steps(),
   'steps_ahead_exact_cmd.js': steps(),
+  'steps_ahead_handover_cmd.js': steps(),
+  'steps_paths_rest_cmd.js': steps(),
+  'steps_ahead_sound_cmd.js': steps(),
+  'steps_refine_gate_cmd.js': steps(),
   'steps_wait_say_cmd.js': steps(),
   'steps_wait_unknown_cmd.js': steps(),
   'steps_idle_forced_cmd.js': steps(),
+  'steps_idle_err_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_choice_held_cmd.js': steps(),
   'steps_land_glide_cmd.js': steps(),
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
@@ -116,6 +130,9 @@ const VIEWS = {
   'steps_land_glide_warm_rest_cmd.js': steps(),
   'steps_land_sheets_prestart_cmd.js': steps(),
   'steps_land_still_redraw_cmd.js': steps(),
+  'steps_warm_rest_requeue_cmd.js': steps(),
+  'steps_warm_rev_arrive_cmd.js': steps(),
+  'steps_glide_rev_scope_cmd.js': steps(),
   'steps_mode0_links_cmd.js': steps(),
   'steps_land_cracks_cmd.js': steps(),
   'steps_glide_tile_cmd.js': steps(),
@@ -126,8 +143,10 @@ const VIEWS = {
   'steps_stage_lines_cmd.js': steps({ pin: true }),
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
+  'steps_half_warm_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_alpha_cmd.js': steps({ pin: true }),
   'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_handover_cmd.js': steps(),
   'steps_land_arrive_cmd.js': steps(),
@@ -150,6 +169,7 @@ const VIEWS = {
   'steps_keep_band_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_dcolor_top_cmd.js': steps({ pin: true }),   // (its page, openSteps, asks ?view=steps itself)
   'steps_inv_keep_cmd.js': steps({ pin: true }),
+  'steps_lean_warm_cmd.js': steps({ pin: true }),
   'steps_glide_mesh_wait_cmd.js': steps(),
   'steps_glide_cut_dash_cmd.js': steps(),
   'steps_sheets_readback_cmd.js': steps(),
@@ -167,6 +187,7 @@ const VIEWS = {
   'steps_land_specks_cmd.js': steps({ pin: true }),
   'steps_land_plaster_cmd.js': steps({ pin: true }),
   'steps_land_poles_cmd.js': steps(),
+  'steps_land_find_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
   'steps_land_near_cmd.js': steps({ pin: true }),
@@ -192,6 +213,7 @@ const VIEWS = {
   'steps_glide_trackhold_cmd.js': steps(),
   'steps_linkhold_chain_cmd.js': steps(),
   'steps_sm_standin_cmd.js': steps(),
+  'steps_pump_idle_cmd.js': steps(),
   'steps_pullback_speck_cmd.js': steps({ pin: true }),
   'steps_line_standin_cmd.js': steps(),
   'steps_glide_mask_carry_cmd.js': steps(),
@@ -219,6 +241,8 @@ const VIEWS = {
   'steps_split_all_cmd.js': steps({ pin: true }),
   'steps_all_exact_cmd.js': steps(),
   'steps_all_newt_cmd.js': steps(),
+  'steps_seed_window_cmd.js': steps(),
+  'steps_press_route_cmd.js': steps(),
   'steps_glide_labels_cmd.js': steps(),
   'steps_all_regions_cmd.js': steps(),
   'steps_all_globe_cmd.js': steps(),
@@ -237,6 +261,7 @@ const VIEWS = {
   'figure_point_names_cmd.js': steps(),
   'steps_pull_off_cmd.js': steps(),
   'steps_pull_wash_cmd.js': steps(),
+  'steps_pull_rim_cmd.js': steps(),
   'steps_readout_card_cmd.js': steps(),
   'steps_lookdown_cmd.js': steps(),
   'steps_lookdown_phone_cmd.js': steps(),
@@ -256,6 +281,7 @@ const VIEWS = {
   'steps_headpop_keys_cmd.js': steps({ pin: true }),
   'steps_headpop_place_cmd.js': steps({ pin: true }),
   'steps_headpop_relayout_cmd.js': steps({ pin: true }),
+  'pop_esc_body_cmd.js': steps({ pin: true }),
   'steps_zp_paths_cmd.js': steps({ pin: true }),
   'steps_legend_glyph_cmd.js': steps({ pin: true }),
   'steps_layout_483_cmd.js': steps({ pin: true }),
@@ -290,6 +316,8 @@ const VIEWS = {
   'steps_mesh_tie_cmd.js': steps(),
   'steps_mesh_paper_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_mesh_tie_newt_cmd.js': steps(),
+  'steps_rest_front_cmd.js': steps(),
+  'steps_glide_classic_cmd.js': steps(),
   'steps_key_snap_cmd.js': steps(),
   'steps_exact_saved_false_cmd.js': steps(),
   'steps_drawplane_cmd.js': steps(),
@@ -308,10 +336,12 @@ const VIEWS = {
   'steps_glide_root_sector_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_root_exp_cmd.js': steps(),
   'steps_glide_copy_seam_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
+  'steps_glide_periodic_cmd.js': steps({ pin: true }),   // (carry_kit's openSteps asks for the view)
   'steps_glide_preimage_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_pre_boxes_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_glide_tie_arrive_cmd.js': steps(),
   'steps_rest_arrive_cmd.js': steps(),
+  'steps_mask_fixup_cmd.js': steps(),
   'steps_glide_peel_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_front_sheet_cmd.js': steps(),
   'steps_glide_copy_front_cmd.js': steps(),
@@ -321,6 +351,11 @@ const VIEWS = {
   'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_member_range_cmd.js': steps(),
+  'steps_shape_chain_j_cmd.js': steps(),
+  'steps_glide_sector_band_cmd.js': steps(),
+  'steps_staged_skip_cmd.js': steps(),
+  'steps_rest_reach_cmd.js': steps(),
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
@@ -362,13 +397,16 @@ const VIEWS = {
   'steps_rest_camera_cmd.js': steps(),
   'steps_ru_keys_cmd.js': steps(),
   'toast_keys_cmd.js': steps(),
+  'toast_life_cmd.js': steps(),
   'phone_toast_bar_cmd.js': steps(),
   'phone_toast_lines_cmd.js': steps(),
   'phone_toast_sheet_cmd.js': steps(),
   'phone_toast_dialog_cmd.js': steps({ pin: true }),
+  'phone_toast_layer_cmd.js': steps({ pin: true }),
   'phone_toast_lane_cmd.js': steps({ pin: true }),
   'phone_ctx_resize_cmd.js': steps({ pin: true }),
   'phone_toast_said_cmd.js': steps({ pin: true }),
+  'toast_under_menu_cmd.js': steps({ pin: true }),
   'phone_ctx_shown_cmd.js': steps({ pin: true }),
   'steps_toast_ctx_cmd.js': steps(),
   'phone_legend_clear_cmd.js': steps(),
@@ -397,10 +435,14 @@ const VIEWS = {
   'phone_hint_globe_cmd.js': steps(),
   'phone_chip_words_cmd.js': steps(),
   'steps_seg_focus_cmd.js': steps(),
+  'steps_foot_focus_cmd.js': steps(),
+  'steps_foot_keep_cmd.js': steps(),
+  'seg_off_thumb_cmd.js': steps(),
   'steps_shapekeys_cmd.js': steps(),
   'steps_view_cmd.js': steps(),
   'font_late_cmd.js': steps(),
   'steps_seg_thumb_cmd.js': steps(),
+  'seg_arrow_none_cmd.js': steps(),
   'steps_width_cmd.js': steps(),
   'steps_strip_layout_cmd.js': steps(),
   'sv_curve_menu_cmd.js': steps(),
@@ -475,6 +517,7 @@ const VIEWS = {
   'v15_params_cmd.js': steps({ pin: true }),
   'v15_planemenu_cmd.js': steps({ pin: true }),
   'v15_pan_load_cmd.js': steps({ pin: true }),
+  'hold_late_slide_cmd.js': steps({ pin: true }),
   'zp_cmd.js': steps({ pin: true }),
   'zpfix_cmd.js': steps({ pin: true }),
   'deform_nat_cmd.js': steps({ pin: true }),
@@ -483,14 +526,18 @@ const VIEWS = {
   'phone_ctx_tex_cmd.js': steps({ pin: true }),
   'phone_focus_margin_cmd.js': steps({ pin: true }),
   'phone_fwell_cmd.js': steps({ pin: true }),
+  'phone_sheet_popup_cmd.js': steps({ pin: true }),
   'phone_sheet_target_cmd.js': steps({ pin: true }),
   'phone_sheets_cmd.js': steps({ pin: true }),
+  'phone_sheet_focus_cmd.js': steps(),
   'phone_toast_chain_cmd.js': steps({ pin: true }),
   'ux165_phone_cmd.js': steps({ pin: true }),
 
   // to port: words (the tour, the Try lines left and the chapters' retargeting)
   'example_cauchy_cmd.js': steps({ pin: true }),
   'steps_foot_note_order_cmd.js': steps({ pin: true }),
+  'steps_menu_guard_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
+  'steps_menu_focus_cmd.js': steps({ pin: true }),   // (its page, loadView(null, …), asks ?view=steps itself)
   'example_params_cmd.js': steps({ pin: true }),
   'example_try_events_cmd.js': steps({ pin: true }),
   'example_try_repeat_cmd.js': steps({ pin: true }),
@@ -541,6 +588,10 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'steps_hue_fade_cmd.js': steps(),
+  'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
+  'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
+  'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)
   'export_wait_room_cmd.js': steps(),   // (its URLs ask for the steps view)
   'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
@@ -569,6 +620,9 @@ const VIEWS = {
   'deform_dirichlet_cmd.js': steps({ pin: true }),
   'land_release_cmd.js': steps({ pin: true }),
   'link_standin_cmd.js': steps({ pin: true }),
+  'steps_standin_bare_cmd.js': steps({ pin: true }),
+  'steps_standin_tie_cmd.js': steps({ pin: true }),
+  'standin_clock_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),
   'land_standin_cmd.js': steps({ pin: true }),
@@ -618,6 +672,7 @@ const VIEWS = {
   'kit_load_cmd.js': steps({ pin: true }),
   'hooks_before_init_cmd.js': steps({ pin: true }),   // (the test hooks answer not-ready before the app has started, #2444)
   'kit_fault_cmd.js': steps({ pin: true }),
+  'kit_escape_cmd.js': steps({ pin: true }),
   'line_slice_cmd.js': steps({ pin: true }),
   'mj_ranges_cmd.js': steps({ pin: true }),
   'offline_cmd.js': steps({ pin: true }),

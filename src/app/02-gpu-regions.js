@@ -326,8 +326,10 @@
   }
   // the focused map at t = end, on the left plane (a focused d/dz step's stage is a map of z)
   const endMap = () => (S.focus === 0 ? { mode: 0, a: 0, b: nSteps() } : focusDeriv() ? { mode: 0, a: 0, b: S.focus } : { mode: 0, a: S.focus - 1, b: S.focus });
-  // the map the shown plane is coloured from: the map into the colour plane (19)
-  const focusMap = () => svMap();
+  // the map the shown plane is coloured from: the map into the colour plane (19), or the classic core's map while it
+  // draws a glide frame (svStillMap, 19-steps-classic.js: set for one still() call, which draws before it returns, so
+  // no other draw reads it)
+  const focusMap = () => svStillMap || svMap();
   // the map the Cauchy style is drawn of: the whole chain, whichever plane the steps view's thread is parked at (cauchyF is the same map as a function)
   const cauchyMap = () => endMap();
   // The deformation transport, for the renderer: null when closed. map/F: H_t as a map of the left plane (the plot
@@ -442,6 +444,9 @@
   // would run its slices between the scrub's frames)
   const fixBusy = () => !!(tweens.length || camTweens.length || drag || svGliding());
   const FIX_SLICE = 5; // ms of work between yields (spec 8.3: idle slices of at most 6 ms)
+  // fixGen's deepest subdivision of a failing triangle (FIX_DEPTH; a test hook's fixDepth makes a deeper reference)
+  const FIX_DEPTH = 5;
+  let fixMaxDepth = FIX_DEPTH;
   // the idle job: the fix-up of one mesh in FIX_SLICE ms slices, waiting out any motion between them (fixBusy); null
   // when the job went stale (fixJob.token moved on)
   async function computeFix(mesh, F, token, keepFailed, tol = null) {
@@ -483,11 +488,11 @@
     const flags = new Float32Array(nt);
     const extra = [];
     let budget = 200000, tolBudget = SV_FIX_BUDGET;
-    const maxDepth = 5;
+    const maxDepth = fixMaxDepth;
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
-    // midpoint test at depth 5 (view-independent: the mesh and the map only)
+    // midpoint test at the deepest subdivision, maxDepth (FIX_DEPTH; view-independent: the mesh and the map only)
     let trouble = false;
-    // depth-first subdivision of one bad triangle (up to 4^5 pieces) on an explicit stack, so the time slice is
+    // depth-first subdivision of one bad triangle (up to 4^maxDepth pieces) on an explicit stack, so the time slice is
     // checked inside it too
     const stack = [];
     function* refine(ax0, ay0, bx0, by0, cx0, cy0, wa0, wb0, wc0) {
@@ -732,8 +737,10 @@
         if (res && !twin) res.tolKey = tg.tol || 0;
         if (!res || token !== fixJob.token || r.meshKey === undefined || !r.meshRes) return;
         installFix(r, tg.role, tg.key, res);
-        if (r.hold && holdCovered(r)) dropHold(r);
-        requestRender(tg.pane || tg.role);
+        // (an install that drops a hold draws at once; any other refines what the shape drew, refineAsk)
+        if (askNote) askNote('fix install');
+        if (r.hold && holdCovered(r)) { dropHold(r); requestRender(tg.pane || tg.role); }
+        else { refineStats.installs++; refineAsk(tg.pane || tg.role); }
       }
     }
   }
@@ -741,7 +748,7 @@
   // ---------------- the forward fallback: SphereMesh (SPEC 8) ----------------
   // An area shape drawn forward (an ineligible chain or shape, one forced forward by the test hook, the cost guard's last resort, a morph
   // paused inside a step) that is unbounded or stretched (bboxOf null, or wider than 3 windows), or whose fix-up found
-  // trouble (fixGen: a vertex without a finite image, or a piece still failing the midpoint test at depth 5; the
+  // trouble (fixGen: a vertex without a finite image, or a piece still failing the midpoint test at its deepest subdivision, FIX_DEPTH; the
   // verdict depends on the shape, the map and the window, never on the right view), is drawn from a SphereMesh: the
   // sphere-native NVB mesher of src/sphere.js, refined on the CPU in the image metric, drawn as pre-mapped triangles
   // (GLR.createPreMesh / drawPreMapped). Playing homotopy frames (morph) keep the direct GPU path, and so
@@ -764,7 +771,7 @@
   const SM_APP = /** @type {any} */ (SphereMesh.APP || { maxWork: 250000, maxNodes: 300000, guard: 2 });
   const smWork = () => (SM_APP.workOf ? SM_APP.workOf(SphereMesh.kOf(S.alpha)) : SM_APP.maxWork);
   const SM_GUARD = SM_APP.guard, SM_SLICE = 5, SM_CPU_BYTES = 32 * 1024 * 1024, SM_LIVE_NODES = 1500000, SM_NODES = SM_APP.maxNodes, SM_MS_CAP = 10000;
-  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0 } };
+  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, deep: 0 } };
   const smOn = () => GLR.ok && !!GLR.createPreMesh;
   function smStretched(s) {
     let bb = null;
@@ -791,15 +798,33 @@
   // a still map whose area programs have had nothing to draw this long (the chain's first version still
   // linking: seconds on Direct3D 11) is drawn from a SphereMesh meanwhile, the CPU-mapped mesh with programs that do
   // not carry the chain; not before, so a fast link never shows it
-  // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key. It
-  // ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far side
-  // among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px of
-  // their chord (cfg.devExpiry), so it is coarse there, not missing. A full mesh draws those within 2 px. Once it is
-  // drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is meshed in the idle slices and
-  // replaces it, so the first stand-in comes as soon as the coarse mesh can: past a square root's cut at rest the
-  // coarse budget leaves far cells pending, the more the wider the pane, and on a phone at scale 90 the finer mesh
-  // leaves a quarter of the bare pixels the coarse one does)
+  // (a stand-in for seconds: a coarse mesh, SM_LINK_WORK map evaluations, kept apart from the full meshes by its key.
+  // It ends on that budget with leaves still pending, the coarsest where the image stretches most, the guard band's far
+  // side among them, which a zoom out brings into the pane: at the budget's expiry it draws those within SM_LINK_DEV px
+  // of their chord (cfg.devExpiry), and, the whole plane's mesh, those farther where the pane is still bare
+  // (cfg.fillPending: a far cell whose image bends more than that, a pane's corners past a pole's image; a mesh knows
+  // its own leaves alone, and the whole plane's covers the pane, so another's far leaves would draw over it), so it is
+  // coarse there, not missing. The steps view's finer one fills its far leaves too, drawn only outside its own view
+  // (smFarClip): its view has none bare, and a pan or a zoom with the links held brings its guard band in. A full mesh
+  // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
+  // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
+  // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // (the finer linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the
+  // pane that a boundary crosses (between two sheets, or a region's edge) and that lie farther than SM_LINK_PANE_DEV CSS
+  // px from their chords are refined on smPaneWork more evaluations, and it is drawn again. An expiry's leaf is placed
+  // within its deviation, and the sheet key that orders the sheets is taken at its interpolated source point, so a
+  // coarse leaf bends the boundary between two sheets into chords, notches and stair steps; within half a CSS px, the
+  // full mesh's boundary tolerance, they do not show. The pass runs after every other mesh job (smPump), and goes with
+  // the finer mesh when the links land (smDropFine))
+  // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
+  // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 85000;
+  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
+  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
+  // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
+  const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
   const SM_LINK_FINE_KEY = '+';
   // SPEC 8.1: why shape s (drawn forward for role under the normalised map m) needs a SphereMesh, or null (role SV: the
@@ -812,13 +837,53 @@
   // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
   // the style's now: a style changed to programs that have linked ends the wait
   const smCarryLinking = (m) => {
-    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
-    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
-    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) { smLinkDone(); return false; }
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); smLinkDone(); return false; }
+    return smLinkDue(svCarryBare.t);
   };
+  // the linking waits' clock (#3808, #3847): a wait asks for its stand-in on the first frame of the left pane drawn
+  // past SM_LINKING_MS from its stamp, and a pane that drew nothing more would never ask (the steps view's bare frames
+  // are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a wait still short of it
+  // asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later. The waits kept, by key
+  // (waits): the carried mesh's, 'carry', stamped svCarryBare.t; and the area rule's, a wait for each map it is read
+  // for, keyed 'area|' and the map's key, stamped at the programs' birth (GLR.bareMs). One timer serves them all,
+  // armed for the earliest stamp and moved only when that changes (a stamp read again within 1 ms is the same). A wait
+  // that ends drops its stamp (smLinkDone); the timer's frame forgets the stamps it was due for, so a map left before
+  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The stamp's own frame
+  // sets the timer: the frame that records it draws the stand-in, whose meshes ask smFor, and so smNeed,
+  // smCarryLinking and smLinkDue
+  const smLink = { T: 0, at: NaN, waits: new Map() };
+  // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
+  function smLinkDue(stamp, key = 'carry') {
+    if (performance.now() - stamp > SM_LINKING_MS) { smLinkDone(key); return true; }
+    const was = smLink.waits.get(key);
+    if (was === undefined || Math.abs(was - stamp) > 1) { smLink.waits.set(key, stamp); smLinkArm(); }
+    return false;
+  }
+  function smLinkDone(key = 'carry') { if (smLink.waits.delete(key)) smLinkArm(); }
+  // (the timer for the earliest stamp kept, or none)
+  function smLinkArm() {
+    const at = smLink.waits.size ? Math.min(...smLink.waits.values()) + SM_LINKING_MS + 20 : NaN;
+    if (at === smLink.at || (Number.isNaN(at) && Number.isNaN(smLink.at))) return;
+    clearTimeout(smLink.T);
+    smLink.T = 0; smLink.at = at;
+    if (Number.isNaN(at)) return;
+    smLink.T = setTimeout(() => {
+      smLink.T = 0; smLink.at = NaN;
+      for (const [k, t] of smLink.waits) if (performance.now() - t > SM_LINKING_MS) smLink.waits.delete(k);
+      smLinkArm();
+      requestRender('L');
+    }, Math.max(0, at - performance.now()));
+  }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
+    // (the left pane's waits keep the linking clock, smLinkDue: its frame comes past SM_LINKING_MS, whatever else
+    // draws)
+    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs) {
+      const lm = linkOf || m, waited = GLR.bareMs(lm), key = 'area|' + mapKeyOf(lm);
+      if (role !== 'R') { if (waited > 0) smLinkDue(performance.now() - waited, key); else smLinkDone(key); }
+      if (waited > SM_LINKING_MS) return 'linking';
+    }
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
     // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
@@ -870,7 +935,7 @@
   // the mesher's view of a pane: flat in device px, or the globe's radius
   function smView(kind, pane, R) {
     if (kind === 'globe') return R > 4 ? { kind: 'sphere', R } : null;
-    return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD };
+    return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD, dpr: pane.dpr };
   }
   const smViewKey = (v) => (v.kind === 'sphere' ? `R${v.R.toFixed(2)}` : `${v.cx},${v.cy},${v.s},${v.W}x${v.H}`);
   function smValid(e, v) {
@@ -879,6 +944,16 @@
     if (!(v.s <= 2 * e.view.s && e.view.s <= 2 * v.s)) return false;
     const g = e.guardBox, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return !!g && v.cx - hw >= g.x0 && v.cx + hw <= g.x1 && v.cy - hh >= g.y0 && v.cy + hh <= g.y1;
+  }
+  // the far leaves of a steps view's finer linking mesh (e.farN of its first triangles, cfg.fillPending) are drawn only
+  // where its own view did not reach: the frame's view at rest is that view, and they are drawn nowhere; a pan or a
+  // zoom with the links held brings the guard band's far side into the pane, where its far leaves fill what its other
+  // leaves leave bare (drawPreMapped's st.farClip: the box its view covered, in the plane; posed: a glide's frame,
+  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole
+  function smFarClip(e, posed) {
+    if (!e || !e.farN || !e.view || e.view.kind !== 'flat') return null;
+    const v = e.view, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
+    return { n: e.farN, box: posed ? null : [v.cx - hw, v.cx + hw, v.cy - hh, v.cy + hh] };
   }
   // the GL buffers of a published mesh (uploaded at its first draw; again after an eviction or a context loss)
   function smRes(e) {
@@ -954,6 +1029,13 @@
     const R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
     return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: invSing(plan), per: Inverse.keyPeriod(plan) };
   }
+  // the sheet key of a still map with no inverse plan (smKeyOf's null): the window alone, as the steps view's carried
+  // draws order that map's sheets by (svSheetKey's). A linking stand-in's finer mesh, made without a key, takes it for
+  // its pane pass, whose tie test finds the leaves the boundary between two sheets crosses (where their keys tie)
+  function smKeyBare(map) {
+    const m = normalizeMap(map), R = Math.hypot(clipWin.x1 - clipWin.x0, clipWin.y1 - clipWin.y0) / 2;
+    return { win: keyWinFor(m.a || 0, m.b || 0), R, rs: R / 8, sing: [], per: null };
+  }
   // the inverse plan of a still map m (normalised), or null: what keys a pre-mapped mesh's sheets (smKeyOf)
   function smPlan(m) {
     if ((m.mode || 0) !== 0 || isIdentMap(m)) return null;
@@ -973,6 +1055,9 @@
   // the view: drawn alone) | {old} (the old mesh of the same content while its rebuild runs: inside its guard box, the
   // GPU image around it). allowJob: a job may be requested for this view (live panes; not a pending compile). linkOf:
   // smNeed's.
+  // A job lives while its slot wants it: where the slot draws a published mesh and wants no job it is still making (a
+  // linking stand-in's finer mesh, the deeper one), its job goes, whatever content it was for (another plane's, left
+  // before its mesh was made), and a return to that content makes it again. The published meshes are not touched
   function smFor(s, r, role, kind, map, pane, R, allowJob, linkOf) {
     const m = normalizeMap(map);
     const why = smNeed(s, r, role, m, linkOf);
@@ -985,12 +1070,12 @@
     // (the stand-in during a rebuild may come from another meshing window: a left pan re-centred clipWin, which
     // changes the mesh's sheet order but not the image: still far nearer to it than the direct GPU draw)
     // (a linking stand-in's finer mesh, fk, replaces its coarse one once it can draw (carriedFineReady), and is asked
-    // for once the coarse one is drawn)
-    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null;
+    // for once the coarse one is drawn; the parked whole plane's deeper mesh, dk, likewise: 02-sm-deep.js)
+    const fk = why === 'linking' ? ck + SM_LINK_FINE_KEY : null, dk = smDeepKey(s, role, ck, why, linkOf);
     let best = null, fine = null, old = null;
     for (const e of sm.entries.values()) {
       if (e.ck0 !== ck0) continue;
-      if (!best && e.ck === ck && smValid(e, v)) best = e;
+      if ((e.ck === ck || (dk && e.ck === dk)) && smValid(e, v) && (!best || e.ck === dk)) best = e;
       if (fk && !fine && e.ck === fk && smValid(e, v)) fine = e;
       if (!old || (e.ck === ck) > (old.ck === ck) || ((e.ck === ck) === (old.ck === ck) && e.t > old.t)) old = e;
     }
@@ -998,19 +1083,21 @@
     if (fine || best) {
       const e = fine && (!best || carriedFineReady(fine, best)) ? fine : best;
       e.t = performance.now(); if (e === fine && best) smDrop(best);
-      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), making = !fine && fk && j && j.ck === fk;
-      if (w && !making) { if (j && j.ck === e.ck) smCancel(j); sm.want.delete(slot); }
-      if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true);
+      // (inPane: the drawn mesh's own job, on its pane pass: the finer mesh is asked for once it ends)
+      const w = !offRender && sm.want.get(slot), j = w && sm.jobs.get(w), inPane = !!(j && j.pane && j.ck === e.ck);
+      const making = j && (inPane || (!fine && fk && j.ck === fk) || (dk && j.ck === dk && e.ck !== dk));
+      if (w && !making) { if (j) smCancel(j); sm.want.delete(slot); }
+      if (!fine && fk && !offRender && !inPane) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
     // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
     if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
     return old ? { old, why } : { why };
   }
-  // the finer stand-in mesh wanted for slot, cancelled
+  // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled
   function smDropFine(slot) {
     const w = sm.want.get(slot), j = w && sm.jobs.get(w);
-    if (j && j.fine) { smCancel(j); sm.want.delete(slot); }
+    if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
     if (job.mesh) job.mesh.dispose();
@@ -1018,9 +1105,10 @@
     sm.jobs.delete(job.key);
     sm.stats.cancelled++;
   }
-  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled
-  // (fine: the finer mesh of a linking stand-in, smFor's fk)
-  function smRequest(slot, ck, s, role, kind, m, v, why, fine = false) {
+  // a job for (slot, content, view): requested by a draw; it starts once the interaction has settled. A draw that wants
+  // the key its slot already wants goes on with that job; a slot that wants another key cancels its job first
+  // (late: a job after every other: true, the finer mesh of a linking stand-in, smFor's fk; 'deep', the deeper mesh, dk)
+  function smRequest(slot, ck, s, role, kind, m, v, why, late = /** @type {boolean|string} */ (false)) {
     if (interacting() || fixBusy()) { smKick(); return; }
     const key = ck + '|' + smViewKey(v);
     const prev = sm.want.get(slot);
@@ -1028,53 +1116,79 @@
     if (prev && prev !== key) { const j = sm.jobs.get(prev); if (j) smCancel(j); }
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
-      const F = cpuMap(m), steps = smSteps(m);
+      const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
       // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      // (the finer linking mesh of a still map with no inverse plan is meshed without a key, as its coarse one is; its pane
+      // pass reads the key its carried draws order the sheets by, smKeyBare)
+      const paneKey = role === 'SV' && fine && why === 'linking' && !kp ? smKeyBare(m) : null;
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
         view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
-        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork(),
+        maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
-        budgetMs: SM_MS_CAP, maxNodes: SM_NODES,
+        fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
+        paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
+        paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
+        budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
-      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, cfg, mesh: null, ms: 0, slices: 0,
+      sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, paneKey, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
+      if (late === 'deep') sm.stats.deep++;
     }
     smPumpLater();
   }
   // a frame after the interaction settles requests the jobs the motion frames could not (sm.kickT: its timer, 0 once
   // that frame is asked for)
-  function smKick() {
-    clearTimeout(sm.kickT);
-    sm.kickT = setTimeout(() => { sm.kickT = 0; if (interacting() || fixBusy()) smKick(); else requestRender('L', 'R'); }, 160);
+  // a render once the motion ends: holder h's timer (h.kickT), set again at each call, asks for one 160 ms after the last,
+  // or waits on while the view moves or busy() holds (smKick's, and 03-exact-images' certKick)
+  function quietKick(h, busy = () => false) {
+    clearTimeout(h.kickT);
+    h.kickT = setTimeout(() => { h.kickT = 0; if (interacting() || busy()) quietKick(h, busy); else requestRender('L', 'R'); }, 160);
   }
+  function smKick() { quietKick(sm, fixBusy); }
   let smPumpT = 0;
+  // Every SM_IDLE_EVERY ms of the pump's wall time, one yield goes through requestIdleCallback (SM_IDLE_WAIT ms at
+  // most): the background tasks between slices leave the page no idle period, so without it every idle callback of the
+  // page waits out its timeout while a job runs; queued before the pump's, they run first in that idle period. Only
+  // from the steps chain's first ready on (svReady): before it the pump's time goes to the jobs that ready waits for,
+  // which idle work let in between their slices would hold back on a first visit. A page with no steps chain (svReady
+  // never ready) yields through tasks alone.
+  // stats.idle: the idle yields made; stats.idleFrom: the pump's slices and idle yields when it first saw the steps
+  // chain ready, and the time (__cmwSmReset zeroes the first, not the second)
+  const SM_IDLE_EVERY = 100, SM_IDLE_WAIT = 50;
+  const yieldIdle = () => new Promise((r) => { requestIdleCallback(r, { timeout: SM_IDLE_WAIT }); });
+  const smIdleOk = () => !!sm.stats.idleFrom || (svReady(null, true).ready && !!(sm.stats.idleFrom = {
+    at: Math.round(performance.now()), slices: sm.stats.slices, idle: sm.stats.idle || 0 }));
   function smPumpLater() { if (!smPumpT && !sm.running) smPumpT = setTimeout(() => { smPumpT = 0; smPump(); }, 0); }
   // the idle driver: one job at a time, SM_SLICE ms per slice, waiting out any motion between slices
   async function smPump() {
     if (sm.running) return;
     sm.running = true; updateLeds();
+    let idleAt = performance.now();
     try {
       for (;;) {
-        // (a stand-in's finer mesh after every other wanted job: each shape's first stand-in comes first)
+        // (a late job, a stand-in's finer mesh or the deeper one, after every other wanted job: each shape's first
+        // stand-in comes first; a pane pass, job.pane, after every other)
         let job = null;
+        const rank = (j) => (j.pane ? 2 : j.late ? 1 : 0);
         for (const key of sm.want.values()) {
           const j = sm.jobs.get(key);
-          if (j && !j.cancelled && (!job || (job.fine && !j.fine))) job = j;
-          if (job && !job.fine) break;
+          if (j && !j.cancelled && (!job || rank(j) < rank(job))) job = j;
+          if (job && !rank(job)) break;
         }
         if (!job) break;
-        while ((fixBusy() || interacting()) && !job.cancelled) await yieldNow(60);
-        if (job.cancelled || sm.want.get(job.slot) !== job.key) { if (!job.cancelled) smCancel(job); continue; }
-        // live nodes across the jobs kept (one runs at a time; SPEC 8.4: 1.5M live)
+        while ((fixBusy() || interacting()) && !job.cancelled && !smDeepStale(job)) await yieldNow(60);
+        if (job.cancelled || sm.want.get(job.slot) !== job.key || smDeepStale(job)) { if (!job.cancelled) smCancel(job); continue; }
+        // live nodes across the other jobs, each its slot's want (one runs at a time; SPEC 8.4: 1.5M live): past the bound,
+        // the deeper meshes' jobs go
         let liveN = 0;
         for (const j of sm.jobs.values()) if (j.mesh && j !== job) liveN += j.mesh.nodes;
-        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && sm.want.get(j.slot) !== j.key) smCancel(j);
+        if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         const t0 = performance.now();
@@ -1083,26 +1197,45 @@
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
           // long leaf at its end stays within the 6 ms of a slice)
           if (!job.mesh) { job.mesh = SphereMesh.create(job.cfg); st = { done: false }; }
-          else st = job.mesh.step(SM_SLICE - 2);
+          // (a pane pass aims a ms lower: its leaves' tests and refinements run past their deadline check by up to 3 ms)
+          else st = job.mesh.step(SM_SLICE - (job.pane ? 3 : 2));
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
-        job.ms += dt; job.slices++;
+        job.ms += dt;
+        job.slices++;
+        job.max = Math.max(job.max || 0, dt);
+        // (the pane pass's slices: their number, those over 6 ms, the longest)
+        if (job.pane) { const q = job.paneSl || (job.paneSl = { n: 0, over6: 0, max: 0 }); q.n++; q.over6 += +(dt > 6); q.max = Math.max(q.max, dt); }
+        job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         if (st.done) smFinish(job, st);
-        await yieldTask();
+        const turn = performance.now() - idleAt >= SM_IDLE_EVERY;
+        if (turn) idleAt = performance.now();
+        if (turn && typeof requestIdleCallback === 'function' && smIdleOk()) {
+          await yieldIdle(); idleAt = performance.now(); sm.stats.idle = (sm.stats.idle || 0) + 1;
+        } else await yieldTask();
       }
     } finally { sm.running = false; updateLeds(); }
   }
+  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second)
   function smFinish(job, st) {
-    sm.jobs.delete(job.key);
-    if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot);
-    if (st.failed || !job.mesh) { if (job.mesh) job.mesh.dispose(); return; }
-    const data = job.mesh.publish(), stats = job.mesh.stats();
-    job.mesh.dispose();
+    const stale = smDeepStale(job);
+    const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
+    if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
+    const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
+    const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
+    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth)) job.pane = true;
+    else { end(); job.mesh.dispose(); }
+    if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy } };
+    // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
+    let farN = 0;
+    if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
+    const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
     // kept until its finer one can draw (smFor); the new one is the stand-in of the slot's next rebuild
     for (const x of [...sm.entries.values()]) if (x.slot === e.slot && !(job.fine && x.ck + SM_LINK_FINE_KEY === e.ck)) smDrop(x);
@@ -1110,7 +1243,8 @@
     sm.stats.built++; if (data.partial) sm.stats.partial++;
     // memory: the least recently drawn published meshes go first
     if (sm.cpuBytes > SM_CPU_BYTES) for (const x of [...sm.entries.values()].sort((a, b) => a.t - b.t)) { if (sm.cpuBytes <= SM_CPU_BYTES) break; if (x !== e) smDrop(x); }
-    requestRender(job.role === 'R' ? 'R' : 'L');
+    if (refines) { refineStats.meshes++; refineAsk(job.role === 'R' ? 'R' : 'L'); }
+    else requestRender(job.role === 'R' ? 'R' : 'L');
   }
   // the export meshes, once the figure is drawn (or abandoned)
   function smDropExport(gen = null) { for (const e of [...sm.entries.values()]) if (e.exp && (gen == null || e.expGen === gen)) smDrop(e); }
@@ -1196,7 +1330,7 @@
   // where they are drawn under none. Their plan gives the singular points (a chain's later stages list every earlier op's points
   // too)
   function lineSpec(a = 0, win = clipWin) {
-    const ks = [...new Set([rightStage(), leftStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
+    const ks = [...new Set([rightStage(), lineStage()])].filter((k) => k > a && !(a && derivIn(a, k)) && !isIdentMap({ mode: 0, a, b: k })).sort((x, y) => x - y);
     if (!ks.length) return null;
     const top = ks[ks.length - 1];
     const plan = invPlan(a, top);
@@ -1215,7 +1349,7 @@
     }
     if (sing) sk = sing.map((e) => e.kind[0] + Math.round(e.z.re / q) + ',' + Math.round(e.z.im / q)).join(';');
     const struct = (a ? a + '>' : '') + ks.map((k) => k + ':' + S.steps.slice(a, k).map((st) => (st.on === false ? '-' : st.type)).join(',')).join('/');
-    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks) };
+    return { Fs: ks.map((k) => rangeF(a, k)), sing, key: struct + '|' + sk + '|' + lineBendKey(), win, bend: lineBend(a, ks, { k: lineStage() }) };
   }
   // lineSpec() of shape s (its plane and the window it is sampled in, winOf) for the current stages and chain, kept per plane and
   // window (Inverse.singular is not free: a shape drag rebuilds its lines every frame with the same spec, and shapes of a plane
@@ -1224,7 +1358,7 @@
   let lineSpecCtx = '';
   function lineSpecNow(s) {
     const a = shapeStage(s), win = winOf(s), bk = lineBendNow();
-    const ctx = `${rightStage()}|${leftStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
+    const ctx = `${rightStage()}|${lineStage()}|${chainSig[nSteps()]}|${S.steps.map((st) => (st.on === false ? '-' : st.type)).join(',')}`;
     if (ctx !== lineSpecCtx || lineSpecC.size >= LINE_SPECS) { lineSpecC.clear(); lineSpecCtx = ctx; }
     const k = `${a}|${win.x0},${win.x1},${win.y0},${win.y1}|${bk}`;
     if (lineSpecC.has(k)) return lineSpecC.get(k);
@@ -1316,6 +1450,10 @@
       if (!spec || !r || !r.lineKey || r.refKey === r.lineKey + '|' + spec.key) continue;
       todo.push([s, r, spec]);
     }
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the passes that looked at every shape's lines against the spec, once the quiet moment came: __cmwLinesRun)
+    lineJob.passes = (lineJob.passes || 0) + 1;
+    // TEST-HOOK
     if (!todo.length) return;
     lineJob.running = token; updateLeds();
     let t0 = performance.now();

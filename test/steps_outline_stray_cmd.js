@@ -17,8 +17,8 @@
 // one judging past it), not one for each piece; a grid of 26 curves under the same map: those with no singular point
 // by them stop at their pool, BEND_TOTAL budgets of GRID_BUDGET, the same work when refined again.
 // The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
-// axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) takes splits with
-// the check on and none with it off, and meets the bound with it on.
+// axis under z + (0.15 / dpr)i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide, its height the
+// same in device px at every dpr) takes splits with the check on and none with it off, and meets the bound with it on.
 // The ζ example on its last plane, on the desk and the phone: its strip's outline strays more than STRAY_PX on the
 // strip's left edge, Re z = 0, far up (|Im z| ≈ 168 to 1,728: that curve's splits are skipped, its first pass over
 // the cap), and those pieces draw nothing: GLR.drawLines' jump test drops them. Without the points above |Im z| =
@@ -29,6 +29,9 @@
 // Example 15 (the Mountain King) on its last plane, on the desk and the phone: its circle's outline, which the branch
 // cuts of its logs cross (pieces GLR.drawLines drops as jumps), refined near them within the cap of a curve near a
 // singular point, strays at most KING_CSS css px over the pieces drawn; controls: some are dropped, its lines current.
+// Its last glide, held through the transient of #3651 (where the cut's crossings appear and vanish in pairs): ratchets
+// on the stray at KING_EVENT and over KING_SWEEP + 1 u, a known defect not met (#3598, #3731), every dropped piece a
+// jump, and every held frame drawing the glide's polylines, not the rest lines (#3728).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -41,9 +44,33 @@ const CAPPED_COST = 3000;
 const SMALL = 600, SCOPE_BUDGET = 32000, GRID_BUDGET = 5000, BEND_TOTAL = 8;
 // (|Im z| past which the ζ example's strip outline strays: its stray pieces lie on Re z = 0 from |Im z| ≈ 168 up)
 const ZETA_CUT = 150;
-// (css px: example 15's outline at rest, the pieces drawn; the staged judge's parabola test lets one piece of it stray
-// 1.11 px unwalked)
-const KING_CSS = 1.2;
+// (css px: example 15's outline in its last glide, the pieces drawn (atMDrawn) against the frame's own map, where a
+// branch cut crosses the outline as the chain homotopy of step 2 ends its first catalog step: at KING_GREEN at most
+// GLIDE_KING_CSS; at KING_RATCHET at most KING_RATCHET_CSS, a ratchet on the cut pass's gain, the measured 3.81 desk
+// and 2.78 phone rounded up (CPU geometry, the same on every run), its target GLIDE_KING_CSS (#3598); at KING_INFO
+// measured only; the control KING_CLEAN)
+const GLIDE_KING_CSS = 2, KING_GREEN = 0.3, KING_RATCHET = 0.32, KING_RATCHET_CSS = 4;
+const KING_INFO = [0.325, 0.3275, 0.33];
+const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
+// (the transient of #3651, where the cut's crossings of the outline appear and vanish in pairs: a known defect, a
+// sharp edge with no discontinuity, prohibited, ratcheted and not met (#3598, #3731). KING_EVENT, where a pair has just
+// vanished, and the worst of KING_SWEEP + 1 u evenly over KING_SPAN, at most the measured css px rounded up to 0.1
+// (KING_EVENT_CSS, KING_SWEEP_CSS, by device), and the count of those u over GLIDE_KING_CSS at most KING_OVER, each
+// with its target: GLIDE_KING_CSS, and 0 u over it. KING_EVENT_CSS and KING_OVER are by device and dpr, the phone's
+// count over 18 and 16; the rest read the same in css px at both. desk dpr 2: 49.7 css px, a ratchet at its measured
+// value, not met. #3651's transient at u ≈ 0.3325 bends segments that are straight under every map the glide outline
+// is judged at (#3731). Which segment is worst there follows the rest nodes, which differ by dpr by design, so the
+// bound is measured per dpr. It comes down with #3731 (target 34.7, dpr 1's). A dpr with no measurement fails its row)
+const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
+const KING_EVENT_CSS = { desk: { 1: 34.7, 2: 49.7 }, phone: { 1: 25.3, 2: 25.3 } };
+const KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
+const KING_OVER = { desk: { 1: 13, 2: 13 }, phone: { 1: 18, 2: 16 } };
+// (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
+// css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
+const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
+// (css px: example 15's outline at rest, the pieces drawn, 0.65 px within its curve's cap; a segment bent at one end
+// that the staged judge's parabola test passed unwalked would stray 1.11 px)
+const KING_CSS = 0.8;
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 // (the shapes' own outlines refined for the frame shown: the steps view's own lines, __sv…, are not refined; the
 // budget is part of what they are refined for, so a new one is waited for here too)
@@ -58,12 +85,16 @@ const DEFAULT = (s) => ({
   steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }],
   srcView: { cx: 0, cy: 0, s },
 });
-// (a segment of the real axis under a wave about one sample step long, a few steps wide: an inflection inside a segment)
-const WAVE = {
+// (a segment of the real axis under a wave about one sample step long, a few steps wide: an inflection inside a segment.
+// Its height is WAVE_H / dpr, the same in device px at every dpr: the segment's samples follow the window, in css px,
+// and the staged judge's bounds are in device px, so at dpr 2 a wave of WAVE_H bends a segment past the parabola
+// bound itself, a split whatever the check says)
+const WAVE_H = 0.15;
+const WAVE = (dpr) => ({
   shapes: [{ id: 's1', kind: 'segment', a: [-1, 0], b: [1, 0] }],
-  steps: [{ type: 'custom', params: { expr: 'z+0.15i\\sin(420z)e^{-(15z)^2}', cut: 180 }, on: true }],
+  steps: [{ type: 'custom', params: { expr: `z+${WAVE_H / dpr}i\\sin(420z)e^{-(15z)^2}`, cut: 180 }, on: true }],
   srcView: { cx: 0, cy: 0, s: 110 },
-};
+});
 // (a shape under 1/(z² − 1), poles at ±1)
 const POLES = (shape) => ({ shapes: [shape], steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^2-1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } });
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
@@ -190,7 +221,7 @@ for (const d of DEVICES) {
       g1.length === 1 && plain >= T && plain < T + GRID_BUDGET / 2 && gb.singCost <= T && gb.capped > 0
         && same(g1[0], g2[0]), [g1, g2]);
     // (the wave: the check on walks the segments its inflections hide from the parabola test, off it walks none)
-    await open(WAVE, 1);
+    await open(WAVE(await ev('devicePixelRatio')), 1);
     const on = await rest(), lOn = await ev(LINES);
     await ev('__cmwRept({ bendGuard: false })');
     await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
@@ -238,9 +269,94 @@ for (const d of DEVICES) {
   ok(`control: example 15, ${d.name}: the GPU drops pieces of its outline as jumps; its lines refined for the plane`,
     kr.length > 0 && kr.every((r) => r.drop > 0) && kl.length > 0 && kl.every((l) => l.refined && l.current),
     { stray: kr, lines: kl });
+  // (its last glide held at u, the glide's polylines made for it first, as at rest the idle job makes them)
+  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  const kx = await ev('__cmwSteps().x'), held = {};
+  for (const u of [...KING_US, KING_CLEAN]) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    held[u] = await ev('__cmwRept({ outlineM: true })');
+  }
+  const swept = {};
+  const [u0, u1] = KING_SPAN, span = Array.from({ length: KING_SWEEP + 1 }, (_, k) => u0 + (u1 - u0) * k / KING_SWEEP);
+  for (const u of [KING_EVENT, ...span]) {
+    await ev(`__cmwRept({ outlineM: true }), __cmwSteps({ x: ${kx - 1 + u} }), 1`);
+    await settled({ max: 120000, until: `Math.abs(__cmwSteps().x - ${kx - 1 + u}) < 1e-9 && ${DRAWN}` });
+    swept[+u.toFixed(6)] = await ev('__cmwRept({ outlineM: true })');
+  }
+  info[`${d.name} example 15, glide held`] = { held, dpr: kdpr };
+  const drawn = (rows) => Math.max(0, ...rows.map((r) => (typeof r.atMDrawn === 'number' ? r.atMDrawn : Infinity)));
+  // (the glide's polylines: its entries that took splits, by their points; a frame drew them where its segments are
+  // those points less its polylines' count, at most 4. The ratchets read those frames alone: a frame that drew the rest
+  // lines instead is #3728's, and the row below it fails for it)
+  const kg = (await ev('__cmwGlideLines()')).kept.filter((e) => e && e.bend && e.bend.cutMaps !== undefined);
+  const made = kg.filter((e) => e.bend.added > 0).map((e) => e.pts);
+  const glides = (rows) => rows.length > 0
+    && rows.every((r) => made.some((pts) => pts - r.segs >= 1 && pts - r.segs <= 4));
+  const sweep = Object.entries(swept).filter(([u, r]) => +u !== KING_EVENT && glides(r))
+    .map(([u, r]) => [+u, drawn(r) / kdpr]);
+  const over = sweep.filter(([, w]) => w > GLIDE_KING_CSS);
+  const onRest = Object.entries(swept).filter(([, r]) => !glides(r));
+  info[`${d.name} example 15, the transient`] = {
+    event: drawn(swept[KING_EVENT]) / kdpr,
+    worst: Math.max(...sweep.map(([, w]) => w)),
+    over: over.map(([u, w]) => [+u.toFixed(5), +w.toFixed(2)]),
+    sweep: sweep.map(([u, w]) => [+u.toFixed(5), +w.toFixed(3)]),
+    restLines: onRest.map(([u, r]) => [+(+u).toFixed(5), r.map((x) => x.segs), +(drawn(r) / kdpr).toFixed(2)]),
+  };
+  ok(`example 15, ${d.name}, its last glide held at u ${KING_GREEN}: the outline's pieces drawn stray at most `
+    + `${GLIDE_KING_CSS} css px from the frame's map`, held[KING_GREEN].length > 0
+    && drawn(held[KING_GREEN]) <= GLIDE_KING_CSS * kdpr, held[KING_GREEN]);
+  ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_RATCHET}: the outline's pieces drawn stray at `
+    + `most ${KING_RATCHET_CSS} css px (target ${GLIDE_KING_CSS}, #3598)`, held[KING_RATCHET].length > 0
+    && drawn(held[KING_RATCHET]) <= KING_RATCHET_CSS * kdpr, held[KING_RATCHET]);
+  const known = 'known defect, a sharp edge with no discontinuity, prohibited; ratcheted, not met';
+  // (the bounds measured at this dpr: undefined where none was, and the row fails)
+  const eventCss = KING_EVENT_CSS[d.name][kdpr], overMax = KING_OVER[d.name][kdpr];
+  const atDpr = (v, unit) => (v === undefined ? `(no measurement at dpr ${kdpr})` : `${v}${unit}`);
+  ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_EVENT}, a pair of the cut's crossings just `
+    + `vanished: the pieces drawn stray at most ${atDpr(eventCss, ' css px')} at dpr ${kdpr} (target ${GLIDE_KING_CSS}, `
+    + `#3598, #3731; ${known})`,
+  eventCss !== undefined && glides(swept[KING_EVENT]) && drawn(swept[KING_EVENT]) <= eventCss * kdpr, swept[KING_EVENT]);
+  ok(`ratchet: example 15, ${d.name}, its last glide held at ${KING_SWEEP + 1} u over [${KING_SPAN}]: the pieces `
+    + `drawn stray at most ${KING_SWEEP_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
+  sweep.length > 0
+    && sweep.every(([, w]) => w <= KING_SWEEP_CSS[d.name]), info[`${d.name} example 15, the transient`]);
+  if (d.name === 'phone') {
+    const early = swept[KING_EARLY];
+    ok(`ratchet: example 15, phone, its last glide held at u ${KING_EARLY}: the pieces drawn stray at most `
+      + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
+    !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
+  }
+  ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${atDpr(overMax, '')} at dpr ${kdpr} stray `
+    + `more than ${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, overMax !== undefined && over.length <= overMax, over);
+  ok(`example 15, ${d.name}, its last glide over those u: every piece the jump test drops is a jump`,
+    Object.values(swept).every((r) => r.length > 0 && r.every((x) => x.dropCont === 0)),
+    info[`${d.name} example 15, the transient`]);
+  // (a piece the jump test drops is a jump, not a continuous piece left undrawn: its bisection does not shrink)
+  for (const u of [...KING_US, KING_CLEAN]) {
+    ok(`example 15, ${d.name}, its last glide held at u ${u}: every piece the jump test drops is a jump (no dropped `
+      + 'piece whose halves both shrink)', held[u].length > 0 && held[u].every((r) => r.dropCont === 0), held[u]);
+  }
+  ok(`control: example 15, ${d.name}, its last glide held at u ${KING_CLEAN}: the pieces drawn stray at most `
+    + `${GLIDE_KING_CSS} css px`, held[KING_CLEAN].length > 0 && drawn(held[KING_CLEAN]) <= GLIDE_KING_CSS * kdpr,
+  held[KING_CLEAN]);
+  // (the pass by the cuts ran on its glide's polylines and split them)
+  info[`${d.name} example 15, the cut pass`] = kg.map((e) => ({ pts: e.pts, base: e.base, bend: e.bend }));
+  // (every frame held above drew the glide's own polylines, not the rest lines (#3728))
+  const frames = [...Object.values(held), ...Object.values(swept)];
+  ok(`example 15, ${d.name}: every frame held in its last glide drew the glide's polylines, not the rest lines (#3728)`,
+    made.length > 0 && frames.every(glides), { made, rest: info[`${d.name} example 15, the transient`].restLines });
+  ok(`example 15, ${d.name}: the pass by the cuts splits its glide's polylines`, kg.length > 0
+    && kg.some((e) => e.bend.added > 0 && e.pts > e.base), kg.map((e) => e.bend));
   await open(DEFAULT(52), 2);
   const c = await rest();
   info[`${d.name} default example rest`] = c;
+  // (a glide of steps that are no chain: no pass by the cuts on its polylines)
+  await settled({ max: 180000, until: '!__cmwGlideLines().job && !__cmwGlideLines().left' });
+  const dg = (await ev('__cmwGlideLines()')).kept.filter(Boolean);
+  ok(`control: the default example, ${d.name}: its glides, of no chain step, take no pass by the cuts`,
+    dg.every((e) => !e.bend || e.bend.cutMaps === undefined), dg.map((e) => e.bend));
   ok(`control: the default example, ${d.name}, at rest on its last plane: the outline's pieces stray at most ${STRAY_PX} px`,
     c.length > 0 && worst(c) <= STRAY_PX, c);
 }

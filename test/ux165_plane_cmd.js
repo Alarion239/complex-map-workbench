@@ -11,6 +11,7 @@ const ok = (name, cond, got) => { checks++; if (!cond) fails.push({ name, got })
 // (waits for the panes to be drawn: on a slow renderer a pick lands a frame or two after its click)
 const settle = async (ms = 300) => { await settled({ floor: ms }); };
 const errs = [];
+// (no row reads typeset output, so there is no MathJax wait: MathJax is named here only to leave its console errors out of the check)
 const grab = async () => { errs.push(...(await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource|favicon|MathJax|cdnjs/.test(x.m || ''))); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const U = `http://localhost:${PORT}/test.html`;
@@ -363,15 +364,24 @@ await section('P10', async () => {
   // so the session's mark is cleared with the learned one, as ux165_fix_cmd's regress-4 clears the session)
   await settle(1000);
   const zRe = /^z /, wRe = /^F\(z\) /;   // (the steps view's readout has no "=")
+  // the readout's .rln lines (z … and F(z) …), which the hold alone already shows. The probe waits on them twice. First
+  // before it slides: the hold timer can run late on a loaded page, and a slide past the slop that the page handles before
+  // that timer is a pan (14-interaction's endHold), however long the finger was held; that gesture is #3730's, and these rows
+  // test the readout, not it. Then before it reads. Each row reports both waits (held, read)
+  const rlnOf = (sel) => `[...document.querySelectorAll('${sel}')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`;
+  const bothLines = (sel) => settled({ only: true, max: 8000, until: `((l) => l.length === 2 && /^z /.test(l[0]) && /^F\\(z\\) /.test(l[1]))(${rlnOf(sel)})` });
   info.p10idle = await ev(`document.getElementById('leftReadout').textContent`);
   ok('UX10 phone: the scale chip teaches the hold-and-slide', /Hold and slide to read F\(z\)/.test(info.p10idle), info.p10idle);
   const p = await W(0.5, -0.8);
-  await tStart(p[0], p[1]); await sleep(800); await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]); await sleep(200);
-  info.p10probe = await ev(`[...document.querySelectorAll('#leftReadout > .rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
+  await tStart(p[0], p[1]); await sleep(800);
+  const pHeld = await bothLines('#leftReadout > .rln');
+  await tMove([[p[0] + 14, p[1] + 4]]); await sleep(80); await tMove([[p[0] + 24, p[1] + 8]]);
+  const pWait = await bothLines('#leftReadout > .rln');
+  info.p10probe = await ev(rlnOf('#leftReadout > .rln'));
   const wid = await ev(`(() => { const c = document.getElementById('leftReadout'); return [...c.children].every((k) => { const rg = document.createRange(); rg.selectNodeContents(k); return rg.getBoundingClientRect().width <= k.getBoundingClientRect().width + 0.01; }); })()`);
   await shot('ux10-phone-probe');
   await tEnd(); await settle(300);
-  ok('UX10 phone: z … and F(z) …, no doubled z, not cut', info.p10probe.length === 2 && zRe.test(info.p10probe[0]) && wRe.test(info.p10probe[1]) && wid, [info.p10probe, wid]);
+  ok('UX10 phone: z … and F(z) …, no doubled z, not cut', info.p10probe.length === 2 && zRe.test(info.p10probe[0]) && wRe.test(info.p10probe[1]) && wid, [info.p10probe, wid, { held: pHeld, read: pWait }]);
   await settled({ until: `!/Hold and slide/.test(document.getElementById('leftReadout').textContent)`, max: 4000 });
   const idle2 = await ev(`document.getElementById('leftReadout').textContent`);
   ok('UX10 phone: after the first use the chip shows the scale only', !/Hold and slide/.test(idle2), idle2);
@@ -380,11 +390,14 @@ await section('P10', async () => {
   await load(NS + 'l2', { shapes: [{ id: 'd1', kind: 'disc', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'exp', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 60 } });
   await settle(1000);
   const q = await W(0.5, -0.8);
-  await tStart(q[0], q[1]); await sleep(800); await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]); await sleep(200);
+  await tStart(q[0], q[1]); await sleep(800);
+  const lHeld = await bothLines('#leftReadout .rln');
+  await tMove([[q[0] + 14, q[1] + 4]]); await sleep(80); await tMove([[q[0] + 24, q[1] + 8]]);
+  const lWait = await bothLines('#leftReadout .rln');
   const land = await ev(`(() => { const c = document.getElementById('leftReadout'), r = c.getBoundingClientRect(), p = c.parentElement.getBoundingClientRect(); return { lines: [...c.querySelectorAll('.rln')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim()), whole: [...c.children].every((k) => k.scrollWidth <= k.clientWidth + 1), inside: r.right <= p.right && r.bottom <= p.bottom }; })()`);
   await shot('ux10-phone-landscape-probe');
   await tEnd(); await settle(300);
-  ok('UX10 phone landscape: z … and F(z) …, whole, inside the plane', land.lines.length === 2 && wRe.test(land.lines[1]) && land.whole && land.inside, land);
+  ok('UX10 phone landscape: z … and F(z) …, whole, inside the plane', land.lines.length === 2 && wRe.test(land.lines[1]) && land.whole && land.inside, { ...land, held: lHeld, read: lWait });
 });
 
 // ------------------------------------------------------------------------------------------------------------ UX44

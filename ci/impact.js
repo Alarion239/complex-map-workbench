@@ -23,6 +23,7 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 const { ROOT, PY, run, summary, reEscape } = require('./lib');
 const { SHARDS, suitesOf, onlyOf } = require('./browser_shards');
+const { COVERED, CAP, entryOf, load: loadReach } = require('./suite_reach');
 const { EXCLUDED } = require('./browser_suites');
 const GLSL = require('./glsl');
 
@@ -37,8 +38,8 @@ const AREAS = {
   i18n: ['i18n', 'i18n-desktop', 'i18n-phone', 'raw-tex'],   // (raw-tex: #465, a string's TeX never on screen)
   // (views: the steps view's suites, the page's one view; misc-1 and misc-2 hold more of them, and new every suite no shard
   // lists yet, so a change to the view reaches them as it reaches views-1 to -3)
-  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new'],
-  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
+  views: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray'],
+  desktop: ['views-1', 'views-2', 'views-2b', 'views-3', 'formulas', 'misc-1', 'misc-2', 'new', 'outline-stray', 'ux165-1', 'ux165-2', 'tour-audit-desktop', 'i18n-desktop'],
   core: ['images', 'exact', 'deform', 'formulas'],
   // the layout gate (#470): a change that can move layout runs every language (#611: Russian and Italian have the longest
   // words, where text spills first); the languages' tables alone run Russian and Italian
@@ -54,7 +55,9 @@ const AREAS = {
 };
 
 // What a path selects. The first row whose pattern matches wins (* is any name, ** any path, {a,b} either); a path no
-// row matches is T3. Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
+// row matches is T3. A part of the app or the GL (src/app/NN-*.js, src/gl/NN-*.js) also runs, by name, the suites that
+// ci/suite_reach.json says reach it (a map of coverage; a broad file, one only the page's load runs, or one with no entry,
+// only its row's). Effects: full (T3), areas (their browser shards), core (T2: quality, perf and the core shards),
 // glsl/quality/perf (that job; glsl: 'all' for every page, otherwise the pages whose inputs the path is),
 // suite (the shards of test/<suite>_cmd.js), named (these browser suites by name, x_cmd.js, run beside the shards with
 // ci/browser.js --only: a file's own suites in a shard too large to take whole), uses (a test helper: whatever uses
@@ -102,6 +105,7 @@ const MAP = [
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
+  ['src/app/19-steps-classic.js', ui('views')],                                                 // the classic core's glide frames, a test hook's (the glide scoreboard's classic column, #3441)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
   ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
@@ -125,6 +129,8 @@ const MAP = [
   ['src/app/21-test-hooks.js', { hooks: true }],                                           // window.__cmw*: what calls them
   ['src/app/22-start.js', full('the app\'s start')],
   ['src/app/{03-glide-rev,03-glide-revwait}.js', { core: true, named: ['steps_glide_rev_cmd.js'] }],   // glides by series reversion and their tables' wait, and their suite
+  ['src/app/02-sm-deep.js', { core: true, named: ['steps_rest_front_cmd.js'] }],   // the parked whole plane's deeper mesh, and its suite
+  ['src/app/02-refine-gate.js', { core: true, named: ['steps_refine_gate_cmd.js'] }],   // the refinement gate, and its suite
   ['src/app/{02-gpu-regions,03-exact-images,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
@@ -141,7 +147,10 @@ const MAP = [
   ['src/app/17-tour.js', ui('tour')],
   // the WebGL renderer (src/gl/: gl.js in parts): T2, and the views shards where it draws the 3D scenes
   // (and a line that declares, numbers or sets a uniform, the suites that read the programs' sources: glsrc)
-  ['src/gl/{01-colorplot,01-state-glsl-2d,01-state-glsl-carry,02-glsl-inverse,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
+  // here because ci/suite_reach.json gives this file as broad)
+  ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
+  ['src/gl/{01-colorplot,01-state-glsl-carry,02-glsl-inverse,02-glsl-inverse-staged,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lean,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
@@ -178,7 +187,7 @@ const MAP = [
   // the inverse pass's files add its suite, the series reversion's its, #3577)
   ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
   ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl}.js', { core: true, named: MATHS_SENTINELS }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],
@@ -194,6 +203,10 @@ const MAP = [
   ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
+  ['tools/{first_visit_prof,fv_marks}.js', T0],                    // the first visit's profile (#3065, #3668), and its marks: by hand, no CI job runs them
+  // the by-hand probes (tools/probes/*: what the warm jobs ask of the GPU, the click's delays; #3692, #3065) and their libs: unit tests only, no CI job
+  // runs them, so a change to one needs no browser floor (a probe that becomes a gate runs under its gate's own row)
+  ['tools/{probes/*,lib/gl_trace_inject,lib/gl_trace_stats,lib/press_timing}.js', T0],
   ['tools/arb_{reference.py,compare.js}', T0],                                // the Arb oracle (notes/arb/): dev-only                                                  // joins the parts for tsc only (lint)
   ['notes/i18n/**', T0],                                                       // the i18n design and tables: unit tests only (t_i18n, t_terms, t_cyr, t_ux165_*)
   // the docs (a README beside the tests or the CI scripts too)
@@ -384,6 +397,8 @@ function select(files, opts = {}) {
   const fullWhy = [];
   if (opts.full) fullWhy.push(opts.full);
   const say = (p, rule, effect) => reasons.push({ path: p, rule, effect });
+  // (the suite map: opts.reach, a map object or null for none; ci/suite_reach.json when not given)
+  const reach = opts.reach !== undefined ? opts.reach : loadReach();
   for (const f of files) {
     const row = rowOf(f);
     if (isApp(f) && opts.sameBuild === true) { say(f, row ? row.glob : '(none)', 'nothing: the build is the same as the reference\'s'); continue; }
@@ -421,6 +436,13 @@ function select(files, opts = {}) {
       for (const t of diff || Object.keys(require('./suite_views').VIEWS)) if (!EXCLUDED[t]) for (const id of shardsOfSuite(t)) ids.add(id);
       for (const id of ids) browser.add(id);
       wantSmoke = true; got.push(`the shards of the suites ${diff ? 'whose entry changed' : 'listed (no diff, or unreadable)'}: ${[...ids].join(', ') || 'none'}`);
+    }
+    if (COVERED.test(f) && reach !== null) {
+      // (a part of the app or the GL: the suites ci/suite_reach.json says reach it, by name; a broad file or one with no
+      // entry has its row's areas only)
+      const v = entryOf(reach, f);
+      if (Array.isArray(v)) { for (const s of v) named.add(s); wantSmoke = true; got.push(`ci/suite_reach.json: ${v.length} suites`); }
+      else got.push(v === 'broad' ? `ci/suite_reach.json: broad (more than ${reach.cap || CAP} suites): its row's areas` : v === 'load' ? 'ci/suite_reach.json: load (only what every page runs as it loads): its row\'s areas' : 'no entry in ci/suite_reach.json: its row\'s areas');
     }
     if (e.named) { for (const s of e.named) named.add(s); wantSmoke = true; got.push(`the suites ${e.named.map((s) => s.replace(/_cmd\.js$/, '')).join(', ')}`); }
     if (e.harness) { wantSmoke = true; got.push('the smoke shard'); }

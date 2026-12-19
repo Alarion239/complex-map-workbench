@@ -3,9 +3,12 @@
 // (b) the Landscape's row comes from the run at scale 1 alone: the other runs drew it at its own camera too;
 // (c) the bar's verdict: "yes" at shown p95 <= 16.7 ms, "p95 over" when only p95 is over, "over" when p50 is;
 // (d) a scene that failed keeps a row with its error;
-// (e) the markdown names the head and the renderer the runs drew with, bolds each shown interval over the bar, and says the
-//     classic core has no column yet (#3441);
-// (f) runs drawn by a software renderer (llvmpipe, SwiftShader) are not judged against the bar, and the markdown says why.
+// (e) the markdown names the head and the renderer the runs drew with and bolds each shown interval over the bar;
+// (f) runs drawn by a software renderer (llvmpipe, SwiftShader) are not judged against the bar, and the markdown says why;
+// (g) the classic column (#3441) comes from the runs made with glide_perf's --core still, at the same zoom: their
+//     shown p50 / p95 where the classic core drew every measured frame, "n/a" with the reasons and their frames where
+//     it left some to the carry core (a push plane, the Landscape), the scene's error where it failed, and "not run"
+//     without such runs; the classic runs add no rows of their own.
 // Run: node test/t_glide_scoreboard.js
 const { rows, markdown, barOf } = require('../tools/glide_scoreboard.js');
 let checks = 0, failed = 0;
@@ -42,13 +45,33 @@ check('(e) the head is named', md.includes('`fcab52388`'));
 check('(e) the renderer heads the table', md.includes(`drawn by: ${GPU}`));
 check('(e) an interval over the bar is bold, one at it is not', md.includes('| **33.3** | **50** |') && md.includes('| 16.7 | 16.7 |'), md);
 check('(e) an error row keeps the table\'s columns', md.split('\n').filter((l) => l.startsWith('| pull | ×0.25 |'))[0].split('|').length === 11, md);
-check('(e) the classic core has no column yet, pointing at #3441', md.includes('none yet') && md.includes('cannot draw a glide frame yet (#3441)'));
+check('(e) without classic runs, the classic column reads "not run"', md.split('\n').filter((l) => l.startsWith('| poly |')).every((l) => l.endsWith('| not run |')), md);
 check('(e) a GPU run has no software-GL note', !md.includes('Software GL'));
 // (f)
 const soft = [run(1, {}, LVP), run(4, {}, LVP)], S = rows(soft), smd = markdown(soft, S, 'fcab52388');
 check('(f) llvmpipe rows are not judged', S.every((r) => r.bar === 'not judged (software GL)'), S.map((r) => r.bar));
 check('(f) SwiftShader rows are not judged', rows([run(1, {}, 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')]).every((r) => r.bar === 'not judged (software GL)'));
 check('(f) the markdown says why, naming the renderer', smd.includes(`Software GL (${LVP})`) && smd.includes('not judged against the bar'), smd);
+
+// (g)
+const CL = (vint50, vint95, scale, drawn, fell = {}) => Object.assign(R(vint50, vint95, scale), { classic: { drawn, fell } });
+const still = (scale) => ({
+  meta: { scale, dpr: 1, sync: true, reps: 3, chrome: 'Chrome/1', renderer: GPU, core: 'still' },
+  poly: CL(12, 14, scale, 120), rat: CL(20, 40, scale, 90, { 'push plane': 30 }), def: { error: 'Error: no frame' }, pull: CL(9, 11, scale, 100),
+  land: CL(20, 30, 1, 0, { 'the Landscape': 80 }), defin: CL(10, 12, scale, 0),
+});
+const both = [run(1), run(4), still(1), still(4)], G = rows(both), gmd = markdown(both, G, 'fcab52388');
+const cell = (scene, scale) => (G.find((r) => r.scene === scene && r.scale === scale) || {}).classic;
+check('(g) the classic runs add no rows', G.length === 11 && G.every((r) => r.vint50 !== 12), G.length);
+check('(g) a scene the classic core drew whole reads its shown p50 and p95, at its zoom', cell('poly', 1) && cell('poly', 1).vint50 === 12 && cell('poly', 1).vint95 === 14 && cell('poly', 4).vint50 === 12, cell('poly', 1));
+check('(g) a scene with frames left to the carry core reads n/a, with the reason and its frames', cell('rat', 1) && /^push plane: 30 of 120 frames$/.test(cell('rat', 1).na), cell('rat', 1));
+check('(g) the Landscape reads n/a for the Landscape', cell('land', 1) && /^the Landscape: 80 of 80 frames$/.test(cell('land', 1).na), cell('land', 1));
+check('(g) a scene that failed keeps its error, one with no classic frame says so', cell('def', 1) && /no frame/.test(cell('def', 1).error) && cell('defin', 1) && cell('defin', 1).na === 'no frame drawn', [cell('def', 1), cell('defin', 1)]);
+const line = (scene, zoom) => gmd.split('\n').find((l) => l.startsWith(`| ${scene} | ${zoom} |`)) || '';
+check('(g) the markdown: p50 / p95, bold over the bar, n/a with its reason', line('poly', '×1').endsWith('| 12 / 14 |') && line('rat', '×1').endsWith('| n/a (push plane: 30 of 120 frames) |') && line('default, Landscape', '×1').endsWith('| n/a (the Landscape: 80 of 80 frames) |'), [line('poly', '×1'), line('rat', '×1')]);
+const slow = Object.assign(still(1), { poly: CL(20, 40, 1, 120) });
+check('(g) a classic interval over the bar is bold', markdown([run(1), slow], rows([run(1), slow]), 'x').includes('| **20** / **40** |'));
+check('(g) the markdown says how the classic column was drawn', gmd.includes('--core still') && !gmd.includes('cannot draw a glide frame yet'), gmd);
 
 console.log(`t_glide_scoreboard: ${checks - failed}/${checks} passed`);
 process.exit(failed ? 1 : 0);
