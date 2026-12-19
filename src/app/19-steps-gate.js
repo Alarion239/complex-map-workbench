@@ -1,12 +1,18 @@
   // ---------------- the Play gate (a part of the steps view: svGo and svPlay start the wait) ----------------
   // A glide (▶, or a step by the arrows) waits for the programs and the warm draw, so it never runs on programs still
-  // linking or frames not yet drawn. SV.gate holds the wait: {btn, start, t0, timer, hung, shown, toast, keep, fill,
-  // aheadFrom}; svCheck ends it when another chain is loaded under it (an edit on the thread, a Split or an undo, keeps
+  // linking or frames not yet drawn. SV.gate holds the wait: {btn, start, t0, ran, polled, timer, hung, shown, toast, keep,
+  // fill, aheadFrom}; svCheck ends it when another chain is loaded under it (an edit on the thread, a Split or an undo, keeps
   // it); it polls every SV_GATE_POLL_MS and calls start when nothing is left to prepare. SV_GATE_HANG_MS is a hang guard
   // only: past it the wait shows a message with Retry and Cancel, and it never starts a glide that is not ready. Esc,
   // the button again or Cancel cancels; nothing starts afterwards. The carried colour's scratch is kept while the wait lasts (the
   // wait is not a rest: GLR.carryHold), its keep time counting from the moment the wait ends
   const SV_GATE_POLL_MS = 100, SV_GATE_HANG_MS = 10000, SV_GATE_SHOW_MS = 300;
+  // The hang guard counts the page's own running time (g.ran), not the clock's: a poll at most SV_GATE_RAN_CAP_MS after the
+  // one before adds its time, a later one adds SV_GATE_RAN_CAP_MS. A poll comes seconds late when the page's main thread was
+  // held, as by a GL call that waits for the driver to compile a pipeline (on llvmpipe with a cold shader cache, the frame's
+  // GL→2D copy for 12 s or more, #3558); nothing the wait counts is stuck then, and Retry would not help. 1 s is ten polls,
+  // and a hidden page whose timers run once a second still counts its time in full
+  const SV_GATE_RAN_CAP_MS = 1000;
   // the length, as a share of the ring, of the segment that turns round it while the gauge has no total yet (its unknown mode)
   const SV_GATE_UNKNOWN_FILL = 0.25;
   // the ring's share for what svReady counts but the frames drawn ahead, while a wait has them to make too: a half, as
@@ -65,7 +71,8 @@
   function svGated(btn, start, M, was = null, G = null) {
     if (SV.gate) return;
     if (!svGateNeeded(M, G)) { start(); return; }
-    SV.gate = { btn, start, M, G, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
+    const t0 = performance.now();
+    SV.gate = { btn, start, M, G, t0, ran: 0, polled: t0, timer: 0, hung: false, shown: false, toast: null, keep: null };
     GLR.carryHold(true);
     if (was) Object.assign(SV.gate, { fill: was.fill, said: was.said, aheadFrom: was.aheadFrom });
     svPrestartSoon(0);
@@ -261,7 +268,9 @@
     // (all else ready: the motion's frames are drawn ahead)
     const fill = !!(g.M && svAheadPart(g.M) && svReady(null, false, g.G).ready);
     if (fill) svAheadRun(g.M);
-    const t = performance.now() - g.t0;
+    const now = performance.now(), t = now - g.t0;
+    g.ran += Math.min(now - g.polled, SV_GATE_RAN_CAP_MS);
+    g.polled = now;
     // (a wait for the frames alone takes the gate's look only while they have more than SV_GATE_SHOW_MS left to draw: a fill
     // that ends sooner, as one within the draw wait's cap does, would show the ring and say its words just before the glide)
     const left = fill ? svAheadLeftMs(g.M) : null;
@@ -276,7 +285,7 @@
       if (!g.toast.hasAttribute('data-dropped')) { g.toast = null; requestRender('L'); }
       else if (!document.querySelector('.modal-bg')) { g.toast = null; g.hung = false; }
     }
-    if (!g.hung && t > SV_GATE_HANG_MS) {
+    if (!g.hung && g.ran > SV_GATE_HANG_MS) {
       g.hung = true;
       g.toast = toast(svGateStill(svGateMissing()), $t('Retry'), () => { g.toast = null; svGateRetry(); }, false, { sticky: true, fit: true });
       if (g.toast) {
