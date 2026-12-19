@@ -17,8 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
-const { ROOT } = require('./lib');
+const { ROOT, capture: sh, worktreeAt } = require('./lib');
 
 const MAX_MS = 75, MIN_PAIRS = 5, SUITE = 'steps_staged_skip_cmd.js';
 // The places judged and the pairs each needs: the suite's ratio rows' (RATIO), and ∛z then exp at x 1.25, dpr 2, whose on frame
@@ -63,17 +62,10 @@ function main() {
   const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
   const BASE = opt('--base', 'origin/claude/funny-darwin-l5uis3'), N = +opt('--pairs', MIN_PAIRS), OUT = opt('--out', null);
   const pairs = argv.flatMap((a, i) => (a === '--in' ? JSON.parse(fs.readFileSync(argv[i + 1], 'utf8')) : []));
-  const sh = (cmd, args, cwd) => {
-    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 });
-    return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
-  };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'skip_ab-')), base = path.join(tmp, 'base');
   let code = 1;
   try {
-    const w = sh('git', ['worktree', 'add', '--detach', base, BASE], ROOT);
-    if (!w.ok) throw new Error('worktree ' + BASE + ': ' + w.out);
-    fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(base, 'node_modules'));
-    for (const f of KIT) fs.copyFileSync(path.join(ROOT, f), path.join(base, f));
+    worktreeAt(base, BASE, KIT);
     for (const dir of [base, ROOT]) if (!sh('python3', ['build.py'], dir).ok) throw new Error(dir + ': build failed');
     // (one run of the suite in dir -> its { ms, noCheck }, the renderer's line logged)
     const run = (name, dir) => {
