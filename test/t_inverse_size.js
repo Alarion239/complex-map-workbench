@@ -69,7 +69,7 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // the largest's size on that variant (130.42 KB) and a rise under 6 KB)
 // (the carried programs are the default's, which shades each candidate on admission: they hold no IX_LAZY block, so each
 // links about 1.38 KB (1.1 to 2.9 %) smaller than the lazy variant's, GLR.setLazyShade(true), at the same ops; the
-// largest, the Mountain King's globe row, is 130.83 KB)
+// largest, the Mountain King's globe row, is 131.52 KB)
 // (every row: the sheet key's C¹ ramp on its pole terms (keyRamp, #3423) in place of a hard max(0, t), in ixSheetKey
 // and ixKeyExp; the walk alone changes with it (its pin). Each row +0.27 KB, at most +0.6 %, under the 5 % line)
 // (every row: the hue's fade near float32's floor in dcolorAt, pwheelF and arbMean with their weight hueW (#3379); the walk alone
@@ -79,13 +79,13 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // rose about 0.16 KB, under 0.3 %, and their lean twins about 0.1 KB, and the others' sizes held; the Everywhere
 // row's lean twin links 0.5 KB under its full program, as IX_LEAN's ixKindLevel cut does in the others)
 const PROGRAMS = [
-  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 58.44, globe: 61.56 }, lean: { plane: 54.58, globe: 57.70 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 53.40, globe: 56.52 }, lean: { plane: 52.90, globe: 56.02 } },
-  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '80018198b7c1', globe: 'd5ac45b5c79a' }, kb: { plane: 62.55, globe: 66.24 }, lean: { plane: 58.69, globe: 62.37 } },
-  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '2d719fbcc1c2', globe: '915b9a05476f' }, kb: { plane: 128.83, globe: 130.83 }, lean: { plane: 125.47, globe: 127.46 } },
-  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 69.85, globe: 71.85 }, lean: { plane: 66.49, globe: 68.48 } },
-  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 47.28, globe: 49.28 }, lean: { plane: 43.92, globe: 45.91 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: '66c30ad30aa4', globe: '9bfbe690147f' }, kb: { plane: 71.28, globe: 73.27 }, lean: { plane: 67.92, globe: 69.91 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 59.13, globe: 62.25 }, lean: { plane: 55.27, globe: 58.39 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 54.10, globe: 57.21 }, lean: { plane: 53.60, globe: 56.72 } },
+  { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '80018198b7c1', globe: 'd5ac45b5c79a' }, kb: { plane: 63.25, globe: 66.93 }, lean: { plane: 59.38, globe: 63.06 } },
+  { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '2d719fbcc1c2', globe: '915b9a05476f' }, kb: { plane: 129.53, globe: 131.52 }, lean: { plane: 126.16, globe: 128.15 } },
+  { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 70.55, globe: 72.54 }, lean: { plane: 67.18, globe: 69.17 } },
+  { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 47.98, globe: 49.97 }, lean: { plane: 44.61, globe: 46.60 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: '66c30ad30aa4', globe: '9bfbe690147f' }, kb: { plane: 71.97, globe: 73.97 }, lean: { plane: 68.61, globe: 70.60 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {
