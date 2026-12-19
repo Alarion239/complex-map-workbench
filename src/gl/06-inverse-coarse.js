@@ -63,10 +63,10 @@
   // walkCullOn false (GLR.setWalkCull: the kill switch, and the tests' frames drawn whole) walks every pixel,
   // GLR.setWalkCull's m sets walkCullM; invWalkCull: the culled draws (tests)
   let walkCullOn = true, walkCullM = 1, invWalkCull = 0;
-  // A culled pass reads its coarse draw on unit 5, and a software renderer (llvmpipe) builds its program again for a texture there that
-  // the program's other draws did not have: some seconds a 60 KB program, in the first glide's frame or a first visit's (#3892). So
-  // every draw of a program that can cull, its warm draw's too (warmDraw), holds a texture of the same kind there: the coarse draw's
-  // own when it reads it, else walkCullTex, 1 x 1 (a coarse draw, which draws into halfTex, never reads it)
+  // A culled pass reads its coarse draw on unit 5. So that it draws with the state the program's other draws have (a
+  // renderer may build a program again for a texture state it has not drawn with), every draw of a program that can cull,
+  // its warm draw's too (warmDraw), holds a texture of the same kind there: the coarse draw's when it reads it, else
+  // walkCullTex, 1 x 1 (a coarse draw, which draws into halfTex, never reads it)
   let walkCullTex = null;
   function walkCullStill(P) {
     if (!P.loc.uWalkCut) return;
@@ -74,8 +74,8 @@
       walkCullTex = gl.createTexture();
       gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, walkCullTex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+        [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     }
     u1i(P, 'uCoarseM', 5);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, walkCullTex);
