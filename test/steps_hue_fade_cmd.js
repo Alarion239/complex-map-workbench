@@ -263,8 +263,9 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     info.identity = { flat: flatN, differ: diff, differAll: all };
     ok(`where the argument is known the picture holds (the product at s 6e6 in arbPhase): of the ${flatN} pixels over 1e-35 that the point-sampled palette draws flat, at most ${IDENT_MAX} differ by more than 1 level from the filtered one (and under half of all the ${all} that differ)`, flatN > 20000 && diff <= IDENT_MAX && diff <= all / 2, info.identity);
     // ordinary maps (z and z^3 - 1 at s S_ORD, Phase): the prefilter softens each Arb palette's rays where they meet a zero (the footprint of
-    // the argument there is wide), so a pixel changes: pixels whose largest channel differs by more than ORD_STEP levels between the
-    // point-sampled and the filtered frame, at most ORD_MAX[dpr][palette][scene] (the count the page draws on llvmpipe at that dpr, the same
+    // the argument there is wide), so a pixel changes: pixels of the whole left canvas (W x H, the view centred on 0) whose largest channel
+    // differs by strictly more than ORD_STEP levels between the point-sampled
+    // and the filtered frame, at most ORD_MAX[dpr][palette][scene] (the count the page draws on llvmpipe at that dpr, the same
     // run to run); the wheel's frames are unchanged. The over-blur mutant (arbc's footprint four times as wide) draws 151 to 9,275 at dpr 1
     // and 100 to 7,018 at dpr 2, each cell far over its bar (a bar is at most halfway from the page's count to the mutant's)
     const ordMax = ORD_MAX[Math.round(dpr)];

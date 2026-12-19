@@ -218,8 +218,10 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   //   whole circle) shaded as pwheel shades pb for the others. Where the argument is unknown the colour is one tone, not the luma of
   //   a wrong hue; the style's lines and modulus shading, which do not read the argument, stay. Modulus's wheel colour has weight 0
   //   where |w| is that small, so it is not faded.
-  // - arbc gives an Arb palette's colour as the mean over the interval the quantized argument may lie in (argFoot at twice the
-  //   error), so the steps of a palette that draws the argument as luma, arbPhase, are ramps where the fade has not yet taken it.
+  // - arbc gives an Arb palette's colour as a triangle mean about the argument, of half-width twice the error (argFoot at 2): the
+  //   quantized argument lies within one error of the true one, and the triangle's support is wider than that interval, as the steps
+  //   of a palette that draws the argument as luma, arbPhase, are then ramps (no pair of pixels over 16 levels apart where the fade
+  //   has not yet taken the colour; with a half-width of one error, 51 pairs are left).
   // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4. It is under
   // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
   // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or
@@ -236,7 +238,7 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   const DCOLOR = glsl`
 uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uRim;
 uniform int uPal; uniform highp sampler3D uPalT;
-// the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians): one trilinear fetch of
+// the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians, a triangle's half-width): one trilinear fetch of
 // Palette.bakeLevels' 3-D texture at the level whose triangle half-width is fa (fa = 0 is the texel itself)
 vec3 arbc(float th, float lr, float fa) {
   float m = 1.0 / (1.0 + exp(-0.2 * lr));
