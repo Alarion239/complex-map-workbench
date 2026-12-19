@@ -153,5 +153,74 @@ ok('prepLog: a mesh drawn pre-mapped again, then not drawn', ch(6).includes('-m1
 ok('prepLog: a frame\'s prep entry names its mesh, its points, its state, what it chose and its draws', pl.changes[1].prep[0] === 'm1 n100 L4 only: cache, 1 draws', pl.changes[1].prep);
 ok('prepLog: frames without why lists (the flag off) prepare nothing', G.prepLog([fr(1), fr(2)]).prepFrames === 0);
 
+// the commit an entry is `made` at (#3613): a result measured on another build's dist records the commit of the dist, not of the checkout.
+// madeCommit: --made (7 to 40 hex digits) over the dist's stamp (dist/BUILD_COMMIT) over the checkout's HEAD, which is only the checkout's own
+// dist/ (no --dist, no --url); another dist with neither is not recorded at all (from: 'unknown', commit null)
+const HEAD = 'a'.repeat(40), X = 'b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0', Y = '1234567abcdef';
+const M = (o) => G.madeCommit(Object.assign({ made: null, stamp: null, ownDist: false, head: HEAD }, o));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+ok('madeCommit: the checkout\'s own dist/ records the checkout\'s HEAD', same(M({ ownDist: true }), { commit: HEAD, from: 'head' }), M({ ownDist: true }));
+ok('madeCommit: another dist with a stamp records the stamp (a trailing newline is no part of it)',
+  same(M({ stamp: X + '\n' }), { commit: X, from: 'stamp' }), M({ stamp: X + '\n' }));
+ok('madeCommit: --made over HEAD, the stamp over HEAD', M({ made: Y, ownDist: true }).commit === Y && M({ stamp: X, ownDist: true }).commit === X);
+ok('madeCommit: a --made that agrees with the stamp (either a prefix of the other) is the stamp\'s',
+  same(M({ made: X, stamp: X }), { commit: X, from: 'stamp' }) && same(M({ made: X.slice(0, 9), stamp: X }), { commit: X, from: 'stamp' }));
+const clash = M({ made: Y, stamp: X });
+ok('madeCommit: a --made that disagrees with a present stamp is an error, not an override', typeof clash.error === 'string', clash);
+ok('madeCommit: a dirty stamp is the stamp-dirty commit, with or without an agreeing --made',
+  same(M({ stamp: X + '-dirty\n' }), { commit: X, from: 'stamp-dirty' }) && M({ made: X, stamp: X + '-dirty' }).from === 'stamp-dirty');
+ok('madeCommit: another dist with neither is unknown, not HEAD', same(M({}), { commit: null, from: 'unknown' }), M({}));
+ok('madeCommit: a --made that is no sha, or a stamp that is none, is an error',
+  [M({ made: 'main' }), M({ stamp: 'not a sha' }), M({ made: 'abc' })].every((r) => typeof r.error === 'string'));
+ok('madeCommit: no git (own dist, HEAD unreadable) is the old null', same(M({ ownDist: true, head: null }), { commit: null, from: 'head' }));
+// (rvC's row: a result from a dist stamped at X is made at X, in made, raised[].made and setup[].made, whatever the checkout's HEAD)
+const stamped = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-ratchet-dist-'));
+fs.writeFileSync(path.join(stamped, 'BUILD_COMMIT'), X + '\n');
+const fromDist = G.commitOf({ dist: stamped, url: null, made: null, head: HEAD });
+ok('commitOf: a dist with a BUILD_COMMIT stamp is read from the file', fromDist.commit === X && fromDist.from === 'stamp', fromDist);
+ok('commitOf: a dist with no stamp, and no --made, is unknown', G.commitOf({ dist: os.tmpdir(), url: null, made: null, head: HEAD }).from === 'unknown');
+ok('commitOf: --url with no --made is unknown too', G.commitOf({ dist: null, url: 'http://x/', made: null, head: HEAD }).from === 'unknown');
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-ratchet-root-'));
+const ownOf = (o) => G.commitOf(Object.assign({ dist: null, url: null, made: null, head: HEAD, root: own }, o));
+ok('commitOf: neither --dist nor --url is the checkout\'s own dist/: with no stamp there, HEAD (from: head)',
+  same(ownOf({}), { commit: HEAD, from: 'head' }), ownOf({}));
+fs.mkdirSync(path.join(own, 'dist'));
+fs.writeFileSync(path.join(own, 'dist', 'BUILD_COMMIT'), Y + '\n');
+ok('commitOf: the checkout\'s own dist/ reads its stamp, whatever HEAD is now', same(ownOf({}), { commit: Y, from: 'stamp' }), ownOf({}));
+fs.writeFileSync(path.join(own, 'dist', 'BUILD_COMMIT'), X + '-dirty\n');
+ok('commitOf: and a dirty stamp there is stamp-dirty', same(ownOf({}), { commit: X, from: 'stamp-dirty' }), ownOf({}));
+ok('commitOf: --made against the stamp of the own dist/ that disagrees is an error', typeof ownOf({ made: Y }).error === 'string');
+const header = G.resultOf(R, { commit: X, from: 'stamp' });
+ok('the result carries the commit it is made at, and where it came from', header.commit === X && header.commitFrom === 'stamp', header);
+const ro = G.runOptions(['run', '--dist', 'd', '--made', Y, '--scenes', 'pull,poly']);
+ok('run reads --made, --dist and --scenes', ro.made === Y && ro.dist === 'd' && same(ro.scenes, ['pull', 'poly']) && ro.url === null, ro);
+ok('run without --made: null', G.runOptions(['run']).made === null);
+const bare = G.runOptions(['run', '--dist', 'd', '--made']);
+ok('run with --made and no value after it: an error before the browser, as for a bad sha',
+  bare.made === '' && typeof G.commitOf({ dist: null, url: null, made: bare.made, head: HEAD }).error === 'string', bare);
+const from = { commit: fromDist.commit, commitFrom: fromDist.from };
+const made = G.apply(base, res({ pull: pull(), poly }, from), {});
+ok('a result measured on a stamped dist is made at the stamp, not at the checkout (made)', made.next.renderers[R].made === X, made.next.renderers[R].made);
+const rise = G.apply(base, res({ pull: pull({ draws: 11 }), poly }, from), { raise: ['pull draws'], why: 'because' });
+ok('and in raised[].made', rise.next.renderers[R].raised[0].made === X, rise.next.renderers[R].raised);
+const reset = G.apply(base, res({ pull: pull(), poly }, Object.assign({ clock: G.CLOCK * 2 }, from)), { init: true, why: 'a new clock' });
+ok('and in setup[].made', reset.next.renderers[R].setup[0].made === X && reset.next.renderers[R].made === X, reset.next.renderers[R]);
+const refused = (o) => G.apply(base, res({ pull: pull(), poly }, o), {});
+const unk = refused({ commit: null, commitFrom: 'unknown' });
+ok('update refuses a result whose commit is unknown, and says to pass --made',
+  unk.refuse.some((m) => /--made/.test(m)) && unk.next.renderers[R] === base.renderers[R], unk.refuse);
+const noStamp = refused({ commit: HEAD, commitFrom: 'head' });
+ok('update refuses a commit taken from HEAD (a dist with no stamp: rebuild it)',
+  noStamp.refuse.some((m) => /BUILD_COMMIT|build\.py/.test(m)) && noStamp.next.renderers[R] === base.renderers[R], noStamp.refuse);
+const dirty = refused({ commit: X, commitFrom: 'stamp-dirty' });
+ok('update refuses a dirty stamp (a measurement of uncommitted code is made at no commit)',
+  dirty.refuse.some((m) => /dirty/.test(m)) && dirty.next.renderers[R] === base.renderers[R], dirty.refuse);
+ok('update accepts a clean stamp and a --made',
+  !refused({ commit: X, commitFrom: 'stamp' }).refuse.length && !refused({ commit: Y, commitFrom: 'flag' }).refuse.length);
+ok('update refuses a null commit whatever commitFrom says',
+  ['head', 'stamp', 'flag', undefined].every((f) => refused({ commit: null, commitFrom: f }).refuse.length > 0));
+const old = G.apply(base, res({ pull: pull(), poly }), {});
+ok('a result from before the field (no commitFrom) is made at its commit as it was', old.next.renderers[R].made === 'c');
+
 console.log(`t_glide_ratchet: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

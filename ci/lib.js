@@ -86,4 +86,30 @@ function clearMetal(tag) {
   }
 }
 
-module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape, metalCaches, clearMetal };
+// an --only pattern as a RegExp, null for none: a regular expression, where a comma at its top level (outside (), [] and {}, and not
+// escaped) separates alternatives, so 'a_cmd.js,b_cmd.js' names two files and 'a{1,3}' keeps its quantifier
+function onlyRe(s) {
+  if (s == null) return null;
+  const alts = [];
+  let cur = '', depth = 0, cls = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { cur += c + (i + 1 < s.length ? s[i + 1] : ''); i++; continue; }
+    if (cls) { if (c === ']') cls = false; cur += c; continue; }
+    if (c === '[') cls = true;
+    else if (c === '(' || c === '{') depth++;
+    else if ((c === ')' || c === '}') && depth > 0) depth--;
+    else if (c === ',' && depth === 0) { alts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  alts.push(cur);
+  return new RegExp(alts.length > 1 ? alts.map((a) => `(?:${a})`).join('|') : alts[0]);
+}
+// an --only that selects nothing: the line that says so, naming the pattern and how many there were to choose from, and the exit
+// code 1 its script returns (a run that ran nothing does not pass)
+function noneSelected(tool, s, n, what) {
+  console.error(`${tool}: --only "${s}" selects none of the ${n} ${what}`);
+  return 1;
+}
+
+module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape, metalCaches, clearMetal, onlyRe, noneSelected };

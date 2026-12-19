@@ -24,8 +24,9 @@
 //   pressed again at once (a page of its own, its draws keyed by test/lib/first_keys.js), it waits at most RESUME_MS for
 //   the warm-up's jobs the pause queued for its landing (svInvCount's first), and its landing draws no pipeline key first;
 // - (c) an edit drops them: the colour's sectors changed mid-glide, the next frame is drawn live;
-// - palette: the phase palette is in the frames' key (not in the chain's cost key, so no new probe): a change mid-glide drops them and the
-//   next frame is drawn live; a change while the gate waits for them leaves a glide whose frames are the live frames, byte for byte,
+// - palette: the phase palette is in the frames' key, not in the chain's cost key, so no new probe: the chain's cost stays known,
+//   and the next motion arrives with the probe's record unchanged. A change mid-glide drops the frames and the next frame is
+//   drawn live; a change while the gate waits for them leaves a glide whose frames are the live frames, byte for byte,
 //   in the new palette; a play paused on its frames and a change, then resumed, shows no frame of the old palette (none drawn ahead, or
 //   frames made again in the new one);
 // - a hold while they are made is never kept: the zeta example, Inside regions, every pole track dropped once frames are
@@ -232,7 +233,7 @@ await rest(0);
 
 // ---- palette: the phase palette is part of the frames' key: a change drops them wherever it falls ----
 {
-  const PAL = 'arb', cost0 = (await S()).cost;
+  const PAL = 'arb';
   const wheel = await ev('__cmwPalette()');
   const restore = () => ev(`__cmwPalette(${JSON.stringify(wheel)}), 1`);
   try {
@@ -241,13 +242,24 @@ await rest(0);
     const up = await glide(1, 1e-6);
     const s0 = await S();
     ok('palette: the glide starts on frames drawn ahead', up.ok && s0.anim && !!s0.ahead && s0.ahead.state === 'done', s0.ahead);
+    // (the probe's own record, before the change. The chain's cost is read as known or not, not by its value: a fill raises it to
+    // its own rate (svAheadFeed), so it can move with no probe at all. A change that the chain's cost key held would leave the cost
+    // unknown: the next motion asks for a probe (svAheadStart), which starts at that motion's arrival (svArrive), its record
+    // replaced there)
+    const p0 = await ev('__cmwSteps().aheadProbe');
     await ev(`__cmwPalette(${JSON.stringify(PAL)}), 1`);
-    const t1 = await ev('__cmwTime(1).left'), s1 = await S();
+    const t1 = await ev('__cmwTime(1).left'), s1 = await S(), c1 = s1.cost;
     info.palette = { mid: { after: s1.ahead, t1 } };
     ok('palette: a change mid-glide drops the frames, and the frame is drawn live', !s1.ahead && s1.anim && t1 > 0, info.palette.mid);
-    ok('palette: it asks for no new probe: the chain\'s cost is the same', (await S()).cost === cost0, { cost0, cost: (await S()).cost });
     await ev('__cmwSteps({ clock: 1000 / 60 }), 1');
     await settled({ only: true, max: 60000, until: '!__cmwSteps().moving' });
+    // (the next motion, in the new palette: a glide back to plane 0; the record read at its arrival)
+    // (both waits must come: a glide back that does not start or does not come to rest reads no arrival, and the row fails)
+    const g0 = await glide(0, 1000 / 60);
+    const at0 = await settled({ only: true, max: 60000, until: '!__cmwSteps().moving && __cmwSteps().x === 0' });
+    const p1 = await ev('__cmwSteps().aheadProbe');
+    info.palette.probe = { p0, p1, cost: c1, started: !!g0.ok, arrived: !!at0.ok };
+    ok('palette: it asks for no new probe: the chain\'s cost is still known after the change, and the next motion arrives with the probe\'s record as it was (none started, no frame drawn)', c1 != null && g0.ok && at0.ok && !!p0 && !!p1 && p1.drawn === p0.drawn && p1.state === p0.state && p1.waited === p0.waited && p1.state !== 'waiting' && p1.state !== 'drawing', info.palette.probe);
     await restore();
 
     // while the gate waits for the frames: the change comes once some are made and not all (a page timer between two slices of the fill)

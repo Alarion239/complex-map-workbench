@@ -238,9 +238,10 @@
   }
   // the 10 s message is on the screen
   const svGateMessageUp = () => !!(SV.gate && SV.gate.toast && SV.gate.toast.isConnected);
-  // The first part of svReady's gauge not done, in the gauge's order, or null
+  // The first part of the gauge the gate waits on not done (svReady for its motion M, so the frames drawn ahead too, and its glides G),
+  // in the gauge's order, or null; read as a peek, so the message starts no work
   function svGateMissing() {
-    const parts = svReady(null, false, SV.gate ? SV.gate.G : null).parts;
+    const g = SV.gate, parts = svReady(g ? g.M : null, true, g ? g.G : null).parts;
     for (const k in parts) if (parts[k].done < parts[k].total) return k;
     return null;
   }

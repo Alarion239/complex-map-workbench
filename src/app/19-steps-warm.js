@@ -278,6 +278,24 @@
   // whether a job is queued: not one that warms nothing new (svInvWarmDone: the queue holds only work), but the regions'
   // mask's, whose work is its program's link, and the half job, which reads its own pipelines' state
   const svInvQueued = (j) => !!j.mask || !!j.half || !svInvWarmDone(j);
+  // A series-reversion table that landed for a step whose REV programs no table has linked (revLanded): the jobs that plan
+  // with it, those of the glide REV draws (glideRevServes: Inside regions, plane z into plane 1: its places, their layer
+  // jobs, its seed job; and its places of the scope not shown, whose jobs plan while Inside regions is shown), queued
+  // again under the key that names it, the scope shown's at the queue's front and the other's at its end, as
+  // svPrestartInv orders them; the other jobs kept as they were, their progress with them, and svInvQueuedAt too, as a
+  // table is no input (the idle wait runs from the last input and the queue's own start). k0: svInvKey before the table;
+  // a queue of another key, or one made while REV draws no glide (Everywhere shown: a table asked for under Inside
+  // regions that lands after a switch of scope), is made again whole (svPrestartInv)
+  function svInvRevRequeue(k0) {
+    if (svInvWarmKey !== k0 || !glideRevServes(0, 1)) { svPrestartInv(); return; }
+    const P = svPlanes(), rev = (j) => j.b === P[1] && (j.seed || j.u != null), all = svInvGlides();
+    const glides = all.filter((g) => g.b === P[1]), other = svOtherScopeJobs(all).filter(rev);
+    svInvJobs = glides.map((g) => ({ b: g.b, u: g.u, asked: false })).concat(svInvJobs.filter((j) => !rev(j)), other);
+    svInvWarmKey = svInvKey();
+    svInvGen++;
+    svInvStates = null;
+    svInvWarmNext();
+  }
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
     // first, so its jobs wait for the rest's own work and the last input alone)
@@ -831,11 +849,14 @@
       // (a plane's frame at rest: its inverse programs asked for, then, once none links, the frame drawn and flushed; then its
       // pipeline variants (svRestVariants, a coloured plane's alone under Inside regions, job.plot), one at a time, each
       // submitted once the GPU has run the one before (GLR.warmVariant's fence): a frame that has to wait for the GPU, an
-      // input's, waits for one compile at most. Under Inside regions, once the regions' mask's program has linked)
+      // input's, waits for one compile at most. Under Inside regions, once the regions' mask's program has linked. The
+      // frame's layer of later planes' regions first, svRestLayerJob)
       if (job.u == null) {
         const r = job.plot || job.under ? null : glideRevWarmJob(() => svRestWarmFrame(job.b, job.scope));
         if (r && !job.asked) { if (r.sts.length) GLR.inverseWarmup(svInvOff(r.sts), { start: true }); job.asked = true; again(); return; }
         if (r && svInvOff(r.sts).some((x) => GLR.inverseState(x) === 'pending')) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+        // (and the layer of later planes' regions that its rest frame draws by the inverse pass, svRestPullLayer's)
+        if (r && !job.scope && svRestLayerWants(job.b) && svRestLayerJob(job.b) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         // (the frame drawn whole into a frame no pane shows, but under Inside regions, whose landing draws the mask's states
         // alone: the frames' own state of its programs would be one more compile of each, which that frame never draws)
         const whole = !job.drew && !job.plain && r && !(svMaskOn() && !job.scope);

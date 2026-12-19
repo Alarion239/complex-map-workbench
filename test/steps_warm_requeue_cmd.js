@@ -3,7 +3,7 @@
 // z^2 -> +1 -> exp, shapes pulled back to z) at rest on plane 1, whose glides back and forward are made ready by jobs of
 // their own. One glide frame job is caught at its last look at its programs (its GLR.inverseWarmup call that finds them
 // done, the one before its done()); there the jobs are switched off and on again (__cmwSteps' warmInv, which empties the
-// queue), and svReady (__cmwGateMissing) queues them again, as the other glide's programs are not done:
+// queue), and svReady (the gate's count, __cmwGateNeeded) queues them again, as the other glide's programs are not done:
 // - control: the call caught is the glide frame job's (the page's source at its caller's place, read from the stack, is
 //   19-steps-warm.js's `inverseWarmup(f.sts);`, the frame job's one call with no options), and the new queue holds jobs
 //   (n0 > 0);
@@ -38,13 +38,13 @@ await ev(`(() => {
     q.at = (/:(\\d+):(\\d+)\\)?$/.exec(at.split('\\n')[2].trim()) || []).slice(1).map(Number);
     __cmwSteps({ warmInv: false });
     __cmwSteps({ warmInv: true });
-    __cmwGateMissing();
+    __cmwGateNeeded();
     q.L0 = __cmwSteps().invJobs;
     queueMicrotask(() => { const L1 = __cmwSteps().invJobs; q.n1 = L1.length; q.kept = q.L0.filter((j) => L1.includes(j)).length; q.added = L1.filter((j) => !q.L0.includes(j)).length; });
     return r;
   };
   __cmwSteps({ warmInv: true });
-  __cmwGateMissing();
+  __cmwGateNeeded();
   return 1; })()`);
 await settled({ max: WARM_MAX_MS, until: '!window.__rq.armed && window.__rq.n1 != null' });
 await settled({ max: WARM_MAX_MS, until: '__cmwSteps().invWarm' });

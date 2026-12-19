@@ -18,7 +18,7 @@ const Phone = (() => {
   let anim = 0;                        // the sheet's opening or closing timer
   const homes = [];                    // [el, placeholder] of the moved elements
   const els = {};
-  let opener = null;   // the key the Display or tools sheet opened from, which gets the focus back
+  let opener = null;   // the key the open sheet opened from, which gets the focus back when it closes
   const SPLIT = new Set(['edit', 'tools', 'display']);   // the non-modal sheets: the plane above them
   const MQP = '(max-width: 767px)';
   const MQL = '(orientation: landscape) and (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)';
@@ -99,7 +99,7 @@ const Phone = (() => {
     els.dsp = dsp;
     // the tool row's More key and the header's More open sheets on a phone
     $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); const tk = $('toolMore').querySelector(':scope > summary'); opener = document.activeElement === tk ? tk : null; open('tools'); }, true);
-    $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); open('more'); }, true);
+    $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); opener = $('hdrMoreBtn'); open('more'); }, true);
     // the tool row follows the tool: a tool from More tools lights the More key with its icon and name
     new MutationObserver(() => syncTools()).observe($('tools'), { subtree: true, attributes: true, attributeFilter: ['class'] });
     { const sum = document.querySelector('#toolMore > summary'), rc = $('railCount');
@@ -167,15 +167,23 @@ const Phone = (() => {
       if (reduced()) back(); else setTimeout(back, DUR + 40);
     };
   }
-  // the sheet keys (Display, the tool row's More, the header's More) say whether their sheet is open (aria-expanded): on a phone
-  // each opens and closes its sheet; off it the two More keys are a details and a popover again, whose state the browser says. (The
-  // header's More invokes its popover off a phone, and a popover's state would stand for the key's: on a phone it invokes none)
+  // the sheet keys (Display, the tool row's More, the header's More) say that they open a sheet, a dialog (aria-haspopup), and
+  // whether it is open (aria-expanded): on a phone each opens and closes its sheet; off it the two More keys are a details and a
+  // popover again, whose state the browser says, and they open no dialog. (The header's More invokes its popover off a phone, and a
+  // popover's state would stand for the key's: on a phone it invokes none)
+  // each sheet's own key: the Display key, the tool row's More, the header's More
+  const sheetKeyMap = () => ({ display: els.dsp, tools: $('toolMore') && $('toolMore').querySelector(':scope > summary'), more: $('hdrMoreBtn') });
+  const sheetKeyOf = (k) => /** @type {HTMLElement | null} */ (sheetKeyMap()[k] || null);
   function sheetKeys() {
-    const keys = { display: els.dsp, tools: $('toolMore') && $('toolMore').querySelector(':scope > summary'), more: $('hdrMoreBtn') };
+    const keys = sheetKeyMap();
     const pop = keys.more;
     if (pop && on && pop.hasAttribute('popovertarget')) { pop.dataset.pop = pop.getAttribute('popovertarget'); pop.removeAttribute('popovertarget'); }
     if (pop && !on && pop.dataset.pop) { pop.setAttribute('popovertarget', pop.dataset.pop); delete pop.dataset.pop; }
-    for (const [k, b] of Object.entries(keys)) if (b) { if (on) b.setAttribute('aria-expanded', String(kind === k)); else b.removeAttribute('aria-expanded'); }
+    for (const [k, b] of Object.entries(keys)) {
+      if (!b) continue;
+      if (on) { b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', String(kind === k)); }
+      else { b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded'); }
+    }
     // (the tool row's More lies under its own open sheet, or is not shown, and Chrome reads a summary's state from its details, which
     // a phone keeps closed: while its sheet is open the key is left out, and the sheet takes the focus it held, after)
     if (keys.tools) /** @type {HTMLElement} */ (keys.tools).inert = on && kind === 'tools';
@@ -516,7 +524,12 @@ const Phone = (() => {
     // display to their home
     homeDisplay();
     els.viewOpts.replaceChildren();
-    if (k === 'display' || k === 'tools') { const o = opener && opener.isConnected ? opener : null; opener = null; if (o) o.focus({ preventScroll: true }); }
+    // (the focus goes back to the key the sheet opened from, whichever sheet it is; with none, a focus left in the sheet goes to
+    // the sheet's own key, never staying on a control of the hidden sheet)
+    const o = opener && opener.isConnected ? opener : null, inSheet = els.sheet.contains(document.activeElement);
+    opener = null;
+    const back = o || (inSheet ? sheetKeyOf(k) : null);
+    if (back) back.focus({ preventScroll: true }); else if (inSheet) /** @type {HTMLElement} */ (document.activeElement).blur();
     els.sheet.classList.remove('open');
     els.scrim.hidden = true;
     rootEl.classList.remove('ph-sheet-on');

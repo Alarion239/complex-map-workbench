@@ -156,17 +156,18 @@
     if (d.error || d.failed) revFailed.add(q.key);
     else {
       revLog(revLands, q.id);
-      const tab = Reversion.fromPacked(d.packed);
+      const k0 = svInvKey(), tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
       if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
       const r = Object.assign({ tab, ms: d.ms, cells: d.cells, maxErr: d.maxErr }, q);
       // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
       // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
-      // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      // that plan with it are queued again, svInvKey naming the warming table (svInvRevRequeue, k0: the key before it);
+      // with none to run it is taken at once)
       // (under a glide, a play or a scrub it waits as the warming table, taken in at the next frame with nothing moving:
       // glideRevRest)
       if (revLinked.has(revLinkKey(q.step)) && !svGliding()) revTakeIn(r);
-      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svPrestartInv(); }
+      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svInvRevRequeue(k0); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
