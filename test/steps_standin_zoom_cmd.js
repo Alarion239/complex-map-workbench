@@ -23,14 +23,15 @@
 //   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
 //   ring's), none while the drag runs; the frame after it, under the bar at rest;
 // - over the run, the longest slice of the finer linking meshes (the ones smLinkTau changes) in which the page's JS heap
-//   did not drop by GC_MB MB or more is at most SLICE_CAP ms (twice SM_SLICE): a drop is a major collection, whose pause
+//   did not drop by GC_MB MB or more is at most SLICE_CAP ms (twice SM_SLICE): a drop is a collection, whose pause
 //   lands in whatever slice it falls in (the pump's TEST-HOOK reads the heap around each slice over 6 ms, and its job;
 //   Chrome gives the heap whole with --enable-precise-memory-info, which ci/browser_suites.js adds to the run); the other
-//   jobs' longest is info. Judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at
-//   the run's start (waiting up to QUIET_MS, quietWait) and end; else, or where a slice has no heap read, it is listed in
-//   noCheck (ci/browser_no_check.js). info.slices: the pump's slices, those over 6 ms (ms, the job's slice, the mesher's
-//   phase, the heap before and after, MB) and the collections among them. Their number against base's is a paired
-//   measure outside the suite.
+//   jobs' longest is info. Judged where Chrome runs with that flag (PRECISE: without it the heap is coarsened, and a
+//   collection's drop can be missed), every slice over 6 ms has its heap read, and the 1-min load is under
+//   ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to QUIET_MS, quietWait) and end; else it is listed in
+//   noCheck (ci/browser_no_check.js) with the reason. info.slices: the pump's slices, those over 6 ms (ms, the job's
+//   slice, the mesher's phase, the heap before and after, MB, the job) and the collections among them. Their number
+//   against base's is a paired measure outside the suite.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
 // lands), the time the new view's meshes took, the meshes' views, work and slices, the pump's slices over 6 ms (long),
 // and (#3847) whether the stand-in at rest had to be asked for by a render: where none came within REST_WAIT ms, one
@@ -41,7 +42,13 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, GC_MB = 8, QUIET_MS = 60000;
+const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
+// (a slice in which the heap dropped by GC_MB MB or more had a collection in it: of 88 slices over 6 ms with the heap read
+// (llvmpipe, 13 runs), those with no drop grew by 1 to 11 MB; those with one dropped by 9 MB (2) and 26 to 296 MB (42))
+const GC_MB = 8;
+// (the heap is read whole only where Chrome runs with --enable-precise-memory-info, which ci/browser_suites.js adds to
+// the suite's runs; elsewhere it is coarsened, and a collection's drop can be missed)
+const PRECISE = /--enable-precise-memory-info/.test(process.env.CMW_CHROME_ARGS || '');
 // (the boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px, every run the same; it only
 // goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2)
 const SWAP_MAX = { 1: { past: 11, most: 2 }, 2: { past: 212, most: 4 } };
@@ -54,26 +61,26 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
-// so twice it, against base cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2). At rest and after the pan
+// so twice it rounded up to 0.01 percentage points, against base cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2). At rest and after the pan
 // base draws within the bar too: those rows have no must-fail, they keep the share from rising. null: a control, info)
 const OFF_MAX = {
   desk: {
     1: { 1: 0.0002,      // 6 runs: 0.0071 %; base 0.0071 %
-      2: 0.0016 },       // 6 runs: 0.077 %; base 0.115 %
-    1.5: { 1: 0.0014,    // 6 runs: 0.067 %; base 0.329 %
-      2: 0.0009 },       // 6 runs: 0.044 %; base 28.5 %
-    2: { 1: 0.0012,      // 6 runs: 0.056 %; base 12.9 %
-      2: 0.0015 },       // 6 runs: 0.071 %; base 55.7 %
+      2: 0.0016 },       // 6 runs: 0.0773 %; base 0.1146 %
+    1.5: { 1: 0.0014,    // 6 runs: 0.0668 %; base 0.3291 %
+      2: 0.0009 },       // 6 runs: 0.0436 %; base 28.47 %
+    2: { 1: 0.0012,      // 6 runs: 0.0559 %; base 12.89 %
+      2: 0.0015 },       // 6 runs: 0.0710 %; base 55.68 %
     pan: { 1: 0.0002,    // 6 runs: 0.0071 %; base 0.0071 %
-      2: 0.0016 },       // 6 runs: 0.077 %; base 0.115 %
+      2: 0.0016 },       // 6 runs: 0.0773 %; base 0.1146 %
   },
   phone: {
-    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within the bar: 0.014 % off,
-    // the new view's 0.094 %. A control: its share is info)
+    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within the bar: 0.0141 % off,
+    // the new view's 0.0935 %. A control: its share is info)
     1.5: { 1: null,
-      2: 0.0018 },       // 6 runs: 0.089 %; base 0.80 %
-    2: { 1: 0.0012,      // 6 runs: 0.056 %; base 1.20 %
-      2: 0.0027 },       // 6 runs: 0.130 %; base 21.6 %
+      2: 0.0018 },       // 6 runs: 0.0890 %; base 0.8016 %
+    2: { 1: 0.0012,      // 6 runs: 0.0559 %; base 1.204 %
+      2: 0.0027 },       // 6 runs: 0.1303 %; base 21.65 %
   },
 };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -278,11 +285,12 @@ info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).len
   othersPlain: Math.max(0, ...plain.filter((x) => !finer(x)).map((x) => x[0])),
   unread: longs.filter((x) => x.length < 5).length, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)],
   loadMax: LOAD_MAX, judged };
-const sliceRow = `the finer linking meshes' longest slice with no major collection of the heap in it is at most ${SLICE_CAP} ms `
+const sliceRow = `the finer linking meshes' longest slice with no collection of the heap in it is at most ${SLICE_CAP} ms `
   + '(twice SM_SLICE), over the run';
-if (judged && !info.slices.unread) ok(sliceRow, pump.n > 0 && info.slices.longestPlain <= SLICE_CAP, Object.assign({ longs }, info.slices));
+if (judged && PRECISE && !info.slices.unread) ok(sliceRow, pump.n > 0 && info.slices.longestPlain <= SLICE_CAP, Object.assign({ longs }, info.slices));
 else {
-  const why = info.slices.unread ? `${info.slices.unread} slices over 6 ms with no heap read`
+  const why = !PRECISE ? 'Chrome runs without --enable-precise-memory-info: the heap reads can miss a collection'
+    : info.slices.unread ? `${info.slices.unread} slices over 6 ms with no heap read`
     : `the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX}`;
   noCheck.push(`${sliceRow} (${why})`);
 }
