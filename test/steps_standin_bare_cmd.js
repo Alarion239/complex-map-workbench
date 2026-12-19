@@ -32,7 +32,10 @@
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
-// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
+// info: each mesh's work, nodes and schedule from the pump's TEST-HOOK (sched: its slices by the mesher's phase, -1 the
+// set-up, 0 the refinement, 1 on the publication; its yields, and their summed wait, ms), so a change's cost before the
+// coarse frame shows as yields and their waits on top of the same work;
+// the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
 // held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
 // coarse.sig), the linked read's time, the stand-in's ask (asked), and, so a stand-in that never shows can be told from
@@ -106,7 +109,7 @@ const SAMPLE = `(() => {
     }
     return { t: +(performance.now() - B.t0).toFixed(1), out, tip, grey, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], hash: hash(d),
       slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n),
-      work: es.map((e) => e.work), nodes: es.map((e) => e.nodes) }; };
+      work: es.map((e) => e.work), nodes: es.map((e) => e.nodes), sched: es.map((e) => e.sched || null) }; };
   const tick = () => {
     const q = __cmwSteps(), sp = __cmwSphere();
     { const g = __cmwPaneStatus('L') || {};

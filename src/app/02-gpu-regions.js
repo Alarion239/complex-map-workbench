@@ -1167,6 +1167,13 @@
         sm.stats.heap0 = pm ? pm.usedJSHeapSize : null;
         // TEST-HOOK
         const t0 = performance.now();
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the job's schedule: its slices by the mesher's phase at the slice's start (-1 the set-up, 0 the refinement, 1 on
+        // the publication), and its yields, each the wait from its last slice's end to this one's start, ms: info.sched)
+        const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
+        sc.phase[ph] = (sc.phase[ph] || 0) + 1;
+        if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // TEST-HOOK
         let st;
         try {
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
@@ -1182,6 +1189,7 @@
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         // TEST-HOOK (dropped from the published page by build.py)
+        job.sched.end = performance.now();
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
           sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),
@@ -1211,6 +1219,9 @@
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
+    // TEST-HOOK
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
