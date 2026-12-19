@@ -13,6 +13,7 @@
 //   pixels within 14);
 // - All at once (z to w₂, one span): the map is { mode 3, a 0, b 2, t 1 - u, post 2 }, and its ends are z's and w₂'s
 //   rest frames as above;
+// - control: each of those reads is of a frame the classic core took up, not one held for a link (plane z at rest);
 // - the flag off at the same place: the carry core draws (core 'carry') and the classic core drew nothing;
 // - a push plane (colour from w₁, the thread between w₁ and w₂) with the flag on: the carry core draws, and the frame
 //   is counted under the reason the classic core left it, 'push plane'.
@@ -38,11 +39,17 @@ const levels = (got, ref) => {
   }
   return { n, worst };
 };
-// the thread parked at x, then the frame drawn there: the hook's record and the grid's pixels
-const at = async (x, pts) => {
+// the thread parked at x, then the frame drawn there: the hook's record, the grid's pixels and, with the flag on, whether
+// a frame the classic core took up came (decided: it drew it or left it to the carry core, svClassic's drawn and fell). A
+// frame held for a link (svLinkHold: where links run behind fences, a glide's frame waits for its programs) is plane z's
+// frame at rest, which the classic core does not see, so with the flag on the wait is for its counts to pass theirs
+// before the move; with it off, for the frame drawn
+const CLASSIC_N = `(() => { const c = __cmwSteps().classic; return c.drawn + Object.values(c.fell).reduce((s, n) => s + n, 0); })()`;
+const at = async (x, pts, on = true) => {
+  const n0 = on ? await ev(CLASSIC_N) : null;
   await ev(`__cmwSteps({ x: ${x} }); 1`);
-  await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && ${DRAWN}` });
-  return { hook: await ev(HOOK), px: (await lpx(pts)).px };
+  const w = await settled({ max: 60000, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && ${DRAWN}${on ? ` && ${CLASSIC_N} > ${n0}` : ''}` });
+  return { hook: await ev(HOOK), px: (await lpx(pts)).px, decided: on ? w.ok : null };
 };
 const same = (m, want) => !!m && Object.keys(want).every((k) => Math.abs(m[k] - want[k]) < 1e-9) && Object.keys(m).every((k) => k in want || m[k] == null);
 const run = async (label, metrics) => {
@@ -88,17 +95,19 @@ const run = async (label, metrics) => {
   ok(`${label}: All at once, next to z and to w₂ the classic frame is that plane's rest frame, within ${END_LEVELS} level a channel`,
     s0.hook.core === 'still' && s2.hook.core === 'still' && R.all.z.n === NX * NY && R.all.w2.n === NX * NY &&
     R.all.z.worst <= END_LEVELS && R.all.w2.worst <= END_LEVELS, R.all);
+  ok(`${label}: control: each read with the flag on is of a frame the classic core took up (not one held for a link)`,
+    [mid, e0, e1, s0, s2].every((r) => r.decided === true), [mid, e0, e1, s0, s2].map((r) => r.decided));
   await ev(`__cmwSteps({ span: null, order: 'steps' }); 1`);
   // the flag off: the carry core
   await ev(`__cmwSteps({ glideCore: '' }); 1`);
-  const back = await at(0.25, pts);
+  const back = await at(0.25, pts, false);
   R.off = back.hook;
   ok(`${label}: the flag off, the carry core draws the same place and the classic core draws nothing`,
     back.hook.core === 'carry' && !!back.hook.classic && back.hook.classic.drawn === 0, back.hook);
   // a push plane: colour from w₁, the thread between w₁ and w₂
   // (the colour plane and the place first, the flag once the frame there is drawn: its counts start at the push plane)
   await ev(`__cmwSteps({ T: 1 }); 1`);
-  await at(1.5, pts);
+  await at(1.5, pts, false);
   await ev(`__cmwSteps({ glideCore: 'still' }); 1`);
   await settled({ max: 60000, until: DRAWN });
   const push = { hook: await ev(HOOK) };
