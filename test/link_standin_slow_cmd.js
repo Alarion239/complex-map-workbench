@@ -15,8 +15,12 @@
 // against the finished frame, once the links are released: at most 2.5 % (desk) and 2 % (phone) of the pixels over 24
 // levels apart, and 0.6 % and 0.75 % of the pixels with a false edge (a step of over 30 levels to a neighbour where the
 // finished frame has under 12).
-// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
-const fails = [], info = {};
+// On a pane of 2800 x 900 CSS px at dpr 1 (a 3392 x 1080 viewport), past the 2,688 px over which cell 64 has more than 700 nodes, the
+// first level is cell 128 (207 nodes): the job stopped after it has drawn the colour plot from cell 128 (GLR.drawColorPlot's stand-in),
+// and its frame against the finished one is within WIDE.apart of the pixels over 24 levels apart and WIDE.edges with a false edge,
+// judged on llvmpipe or a renderer name that cannot be read (elsewhere returned in noCheck with the name).
+// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const RATES = [1, 5, 16, 32, 64];
@@ -46,7 +50,21 @@ try {
     ok(`CPU slowed ×${rate}: the pane is in colour, the frame pending`, r.hue > 0.6 && r.pending === true, r);
   }
 
-  const FIRST_NODES = 700, VIEWS = [['desk', 1200, 800, false, 32, { apart: 0.025, edges: 0.006 }], ['phone', 360, 640, true, 16, { apart: 0.02, edges: 0.0075 }], ['large', 2560, 1440, false, null, null]];
+  // (the cells GLR.drawColorPlot is given as the stand-in, in order, in window.__drawn: wrapped as soon as GLR exists)
+  const DRAWN = `(() => {
+    const t = setInterval(() => {
+      const G = window.GLR;
+      if (!G || !G.drawColorPlot || G.__drawn) return;
+      G.__drawn = true;
+      const f = G.drawColorPlot;
+      window.__drawn = [];
+      G.drawColorPlot = function (st) { if (st && st.standIn) window.__drawn.push(st.standIn.cell); return f.apply(this, arguments); };
+      clearInterval(t);
+    }, 0);
+  })();`;
+  // (the share rule's bars over six head runs on llvmpipe, the wide pane's first level against the finished frame: twice the head's)
+  const WIDE = { apart: 0.0808, edges: 0.0069 };
+  const FIRST_NODES = 700, VIEWS = [['desk', 1200, 800, false, 32, { apart: 0.025, edges: 0.006 }], ['phone', 360, 640, true, 16, { apart: 0.02, edges: 0.0075 }], ['large', 2560, 1440, false, null, null], ['wide', 3392, 1080, false, 128, WIDE]];
   const METR = `(() => { const cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, A = window.__st, B = cv.getContext('2d').getImageData(0, 0, W, H).data;
     const g = (D, i, j) => Math.max(Math.abs(D[i] - D[j]), Math.abs(D[i + 1] - D[j + 1]), Math.abs(D[i + 2] - D[j + 2]));
     let apart = 0, fe = 0, n = 0;
@@ -63,7 +81,9 @@ try {
     await seed(ns, { steps: [{ type: 'custom', params: { expr: '\\frac{z^2-1}{z^2+1}', cut: 180 } }], shapes: [{ kind: 'disc', c: [0, 0], r: 1, id: 's1' }], sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
     // (the job stops after its first level: the hook, when the page installs it, is called with 0 before any job exists)
     const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, '__cmwStandInStopAfter', { configurable: true, set(f) { Object.defineProperty(window, '__cmwStandInStopAfter', { value: f, writable: true, configurable: true }); f(0); } });` });
-    let w, si;
+    // (the wide pane: the stand-in's cells drawn, from the page's start)
+    const injD = tag === 'wide' ? await send('Page.addScriptToEvaluateOnNewDocument', { source: DRAWN }) : null;
+    let w, si, drawn = null, pane = null;
     try {
       await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold`);
       await settled({ max: 60000, panes: false, until: loaded });
@@ -71,14 +91,26 @@ try {
       w = await settled({ only: true, max: 60000, panes: false, until: stopped });
       await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
       si = await ev('__cmwStandIn()');
+      if (injD) { drawn = await ev('(window.__drawn || []).slice()'); pane = await ev("(() => { const c = document.getElementById('canvasL'); return { w: c.clientWidth, h: c.clientHeight, dpr: c.width / c.clientWidth }; })()"); }
       await ev(`(() => { const cv = document.getElementById('canvasL'); window.__st = new Uint8ClampedArray(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data); return 1; })()`);
       await ev('__cmwStandInStopAfter(null), GLR.holdLinks(false), 1');
       await settled({ max: 60000 });
-    } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier }); }
+    } finally {
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: inj.identifier });
+      if (injD) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: injD.identifier });
+    }
     const m = await evJson(`JSON.stringify(${METR})`);
-    const r = info['first_' + tag] = { standIn: si, m, wait: w };
+    const r = info['first_' + tag] = { standIn: si, m, wait: w, drawn, pane };
     ok(`${tag}: the first level has at most ${FIRST_NODES} nodes (a stand-in job stopped after it: end 'stopped')`, !!si && !!si.first && si.first.nodes <= FIRST_NODES && si.end === 'stopped', r);
-    if (cell) {
+    if (tag === 'wide') {
+      ok('wide: the pane is 2800 x 900 CSS px at dpr 1, past the 2,688 px over which cell 64 has more than 700 nodes', !!pane && pane.w === 2800 && pane.h === 900 && pane.dpr === 1, r);
+      ok('wide: the first level is cell 128', !!si && !!si.first && si.first.cell === 128, r);
+      ok('wide: the colour plot was drawn from cell 128 (GLR.drawColorPlot\'s stand-in)', !!drawn && drawn.includes(128), r);
+      const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
+      r.renderer = renderer;
+      if (!renderer || /llvmpipe/.test(renderer)) ok(`wide: the first level's frame is within ${bound.apart * 100} % of the pixels over 24 levels from the finished one, and ${bound.edges * 100} % false-edge pixels`, !!m && m.apart <= bound.apart && m.edges <= bound.edges, r);
+      else noCheck.push(`wide: the first level's frame against the finished one, ${JSON.stringify(m)}, not judged (${renderer})`);
+    } else if (cell) {
       ok(`${tag}: the first level is cell ${cell}`, !!si && !!si.first && si.first.cell === cell, r);
       ok(`${tag}: the first level's frame is within ${bound.apart * 100} % of the pixels over 24 levels from the finished one, and ${bound.edges * 100} % false-edge pixels`, !!m && m.apart <= bound.apart && m.edges <= bound.edges, r);
     }
@@ -87,17 +119,6 @@ try {
   // The first level drawn on a slowed CPU: the cells GLR.drawColorPlot is given as the stand-in (wrapped as soon as GLR
   // exists), in order, with the CPU slowed ×16 until the first is drawn. None is coarser than the level the job starts at
   // (the desk's and the phone's cell above): no coarse level is drawn in its place while the first is computed.
-  const DRAWN = `(() => {
-    const t = setInterval(() => {
-      const G = window.GLR;
-      if (!G || !G.drawColorPlot || G.__drawn) return;
-      G.__drawn = true;
-      const f = G.drawColorPlot;
-      window.__drawn = [];
-      G.drawColorPlot = function (st) { if (st && st.standIn) window.__drawn.push(st.standIn.cell); return f.apply(this, arguments); };
-      clearInterval(t);
-    }, 0);
-  })();`;
   for (const [tag, vw, vh, touch, cell] of VIEWS.slice(0, 2)) {
     await view(vw, vh, false, touch);
     const ns = `lsd${tag}x${Date.now()}`;
@@ -118,4 +139,4 @@ try {
     ok(`${tag}, CPU slowed ×16: no stand-in level drawn is coarser than the first level, cell ${cell} (a frame late under load draws a finer one first)`, !!drawn && drawn.length > 0 && Math.max(...drawn) <= cell, r);
   }
 } finally { await send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
