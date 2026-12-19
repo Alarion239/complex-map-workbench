@@ -849,6 +849,8 @@
   function smLinkDone() { clearTimeout(smLink.T); smLink.T = 0; smLink.stamp = NaN; }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
+    // (what asks the frame past SM_LINKING_MS (#3847): Everywhere, the carried colour's clock, smLinkDue, as tfRegion is
+    // among its programs too; Inside regions, the shape's region fix-up, whose install for the new map asks one, refineAsk)
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
