@@ -3343,8 +3343,10 @@
   // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
   // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
   // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv).
-  // id: the svPrestartSoon timer that asked for it, which it clears unless a later request has armed another
+  // id: the svPrestartSoon timer that asked for it. A callback a later request has superseded (another timer armed)
+  // returns at once, as that request's svPrestart runs; otherwise it clears the timer
   function svPrestart(id) {
+    if (id !== undefined && id !== svPrestartTimer && svPrestartTimer) return;
     if (id === svPrestartTimer) svPrestartTimer = 0;
     try {
       if (!GLR.ok) return;

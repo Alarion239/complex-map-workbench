@@ -14,6 +14,8 @@
 //   pane: the queue then holds the jobs that plan with it alone, one queue more (invGens), and none of them starts
 //   before the input has been still SV_WARM_IDLE_MS (the idle wait, #3557: a table is no input, and the input holds
 //   the jobs back; the margin and the jitter in info); the table is then taken into use;
+// - A5: an edit while a prestart waits for its idle callback (svPrestartSoon) runs svPrestart once: the superseded
+//   callback returns at once, the later request's runs (invGens: one queue more);
 // - A4: the warmed state after such a landing is the one made with the table there from the start (below).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -157,6 +159,26 @@ await ev(`window.__wrStart = () => ${WATCH}; 1`);
       && w.sinceInput >= SV_WARM_IDLE_MS - SLACK_MS
       && w.remainder + w.jitter < SV_WARM_IDLE_MS - SLACK_MS && w.taken != null && w.out != null, w);
   }
+}
+// A5: a second request for a prestart while the first waits for its idle callback runs svPrestart once. The page
+// holds the idle callbacks svPrestart is asked for (window.requestIdleCallback wrapped) and runs them when the row
+// says: the first one after the second request (the same scope chosen again, svPrestartSoon(300)), the second one
+// once its timer has fired. Each svPrestart that runs makes the queue again (svPrestartInv: invGens.gen one more)
+{
+  const SAME = '__cmwSteps({ scope: __cmwSteps().scope })';
+  await settled({ max: WAIT_MS, until: `${RAN_OUT} && !__cmwSteps().prestartPending` });
+  const gen0 = await ev(`(() => { const ric = window.requestIdleCallback; window.__ric = { ric, held: [] };
+    window.requestIdleCallback = (f, o) => (/svPrestart/.test(f.name) ? (__ric.held.push(f), 0)
+      : ric.call(window, f, o));
+    ${SAME}; return __cmwSteps().invGens.gen; })()`);
+  await settled({ max: WAIT_MS, panes: false, until: '__ric.held.length === 1' });
+  const mid = await ev(`(${SAME}, __ric.held.shift()(), __cmwSteps().invGens.gen)`);
+  await settled({ max: WAIT_MS, panes: false, until: '__ric.held.length === 1' });
+  await ev('(window.requestIdleCallback = __ric.ric, __ric.held.shift()(), 1)');
+  await settled({ max: WAIT_MS, until: '!__cmwSteps().prestartPending' });
+  const r = info.a5 = { gen0, mid, gen: await ev('__cmwSteps().invGens.gen') };
+  ok('A5: an edit while a prestart waits for its idle callback runs svPrestart once (the superseded callback returns '
+    + 'at once, the later request\'s runs): one queue more', r.mid === gen0 && r.gen === gen0 + 1, r);
 }
 // A4: the warmed state after a landing is the one made with the table there from the start. Two pages opened afresh
 // with ?glprof: (a) the table held until the queue has run out, then let go (svInvRevRequeue's landing); (b) the
