@@ -956,9 +956,11 @@
   // where its own view did not reach: the frame's view at rest is that view, and they are drawn nowhere; a pan or a
   // zoom with the links held brings the guard band's far side into the pane, where its far leaves fill what its other
   // leaves leave bare (drawPreMapped's st.farClip: the box its view covered, in the plane; posed: a glide's frame,
-  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole
+  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole, as its first publication
+  // (e.passing): its own view has leaves the budget left far from their chords there, which its pane pass refines,
+  // and until then its far leaves' grey fills them, behind every other leaf, not the paper
   function smFarClip(e, posed) {
-    if (!e || !e.farN || !e.view || e.view.kind !== 'flat') return null;
+    if (!e || !e.farN || !e.view || e.view.kind !== 'flat' || (e.passing && !posed)) return null;
     const v = e.view, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return { n: e.farN, box: posed ? null : [v.cx - hw, v.cx + hw, v.cy - hh, v.cy + hh] };
   }
@@ -1268,14 +1270,16 @@
     if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
     const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
-    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth)) job.pane = true;
+    // (passing: this is the first publication, and its pane pass follows)
+    const passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
+    if (passing) job.pane = true;
     else { end(); job.mesh.dispose(); }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN, passing,
       info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // TEST-HOOK (dropped from the published page by build.py)
     if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
