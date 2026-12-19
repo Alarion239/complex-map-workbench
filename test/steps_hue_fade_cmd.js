@@ -31,7 +31,10 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
 const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 15, ARB_POINT_MIN = 150, IDENT_MAX = 572, PAIRS = 6, PAIR_MS = 10, MASK_MAX = 0.12, ARB_STEP = 16, S_ORD = 60, ORD_STEP = 8;
-const ORD_MAX = { arbPhase: [26, 238], arb: [3, 35], arbDodge: [28, 192], chrome: [52, 336], warm: [64, 403], cold: [50, 318], tomato: [27, 239] };
+const ORD_MAX = {
+  1: { arbPhase: [26, 238], arb: [3, 35], arbDodge: [28, 185], chrome: [52, 317], warm: [64, 395], cold: [50, 318], tomato: [27, 228] },
+  2: { arbPhase: [18, 206], arb: [0, 32], arbDodge: [21, 192], chrome: [38, 336], warm: [40, 403], cold: [42, 285], tomato: [16, 239] },
+};
 const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
@@ -261,17 +264,20 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     ok(`where the argument is known the picture holds (the product at s 6e6 in arbPhase): of the ${flatN} pixels over 1e-35 that the point-sampled palette draws flat, at most ${IDENT_MAX} differ by more than 1 level from the filtered one (and under half of all the ${all} that differ)`, flatN > 20000 && diff <= IDENT_MAX && diff <= all / 2, info.identity);
     // ordinary maps (z and z^3 - 1 at s S_ORD, Phase): the prefilter softens each Arb palette's rays where they meet a zero (the footprint of
     // the argument there is wide), so a pixel changes: pixels whose largest channel differs by more than ORD_STEP levels between the
-    // point-sampled and the filtered frame, at most ORD_MAX[palette][scene] (the count the page draws on llvmpipe, which is the same
-    // run to run); the wheel's frames are unchanged
-    for (let sc = 0; sc < 2; sc++) {
+    // point-sampled and the filtered frame, at most ORD_MAX[dpr][palette][scene] (the count the page draws on llvmpipe at that dpr, the same
+    // run to run); the wheel's frames are unchanged. The over-blur mutant (arbc's footprint four times as wide) draws 151 to 9,275 at dpr 1
+    // and 100 to 7,018 at dpr 2, each cell far over its bar (a bar is at most halfway from the page's count to the mutant's)
+    const ordMax = ORD_MAX[Math.round(dpr)];
+    if (!ordMax) noCheck.push(`ordinary maps: no bars at dpr ${dpr}`);
+    else for (let sc = 0; sc < 2; sc++) {
       await frame(['z', 'z^3-1'][sc], S_ORD, 'phase', 0, 'arb');
-      for (const pal of Object.keys(ORD_MAX)) {
+      for (const pal of Object.keys(ordMax)) {
         const at = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); return readCanvas(); };
         const fl = await at(false), pt = await at(true);
         let n = 0;
         for (let i = 0; i < fl.d.length; i += 4) if (Math.max(Math.abs(fl.d[i] - pt.d[i]), Math.abs(fl.d[i + 1] - pt.d[i + 1]), Math.abs(fl.d[i + 2] - pt.d[i + 2])) > ORD_STEP) n++;
         (info.ordinary = info.ordinary || {})[pal + (sc ? ' z^3-1' : ' z')] = n;
-        ok(`${pal} on ${['z', 'z^3 - 1'][sc]}, s ${S_ORD}: at most ${ORD_MAX[pal][sc]} pixels (of ${W * H}) change by more than ${ORD_STEP} levels with the prefilter`, n <= ORD_MAX[pal][sc], n);
+        ok(`${pal} on ${['z', 'z^3 - 1'][sc]}, s ${S_ORD}: at most ${ordMax[pal][sc]} pixels (of ${W * H}) change by more than ${ORD_STEP} levels with the prefilter at dpr ${Math.round(dpr)}`, n <= ordMax[pal][sc], n);
       }
     }
     // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
