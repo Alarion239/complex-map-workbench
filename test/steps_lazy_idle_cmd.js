@@ -35,7 +35,7 @@ const QUIET_MS = 1000;      // how long the view has drawn no frame before that 
 const QUIET_WAIT_MS = 15000;
 const CLOCK_MS = 15;        // the in-flight glide's fixed clock: ms of glide time a frame
 const RELEASE_MS = 300;     // when the held lazy links are released, after the press
-const LAZY_ID = /carry(?:whole)?(?:cz)?L:/;   // a lazy variant's program id (07-inverse-api.js carryKey)
+const LAZY_ID = /carrywhole(?:cz)?L(?:lean)?:/;   // a lazy variant's program id (07-inverse-api.js carryKey)
 // the GL state a pass sets, read in the page: name -> value (objects by an id kept on them)
 const STATE = `(() => {
   const g = GLR.gl, P = (n) => g.getParameter(n);
