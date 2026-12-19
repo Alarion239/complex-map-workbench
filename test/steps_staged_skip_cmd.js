@@ -16,8 +16,8 @@
 //   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is under LOAD_MAX
 //   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and end (a load
 //   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
-//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio), and a
-//   row's frames' ms (info.ms: ci/skip_ab.js pairs the frame with the exclusion on against a base's). Pinned by a row: the
+//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio), and its
+//   frames' ms (info.ms: ci/skip_ab.js pairs the frame with the exclusion on against a base's). Pinned by a row: the
 //   decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets it):
 //   `CMW_STSKIP_LOAD=99 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads that load in place of the
 //   machine's, and the run returns all four rows in noCheck;
@@ -118,8 +118,8 @@ for (const dpr of [1, 2]) {
       const d = info[at] = compareKept(`off${x}`, `on${x}`);
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
+      (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
       if (bound) {
-        (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
         const load1 = loadNow(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
         if (judged(info.renderer, load0, load1)) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
         else noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r} (${/llvmpipe/.test(info.renderer) || !info.renderer ? loads : info.renderer})`);
