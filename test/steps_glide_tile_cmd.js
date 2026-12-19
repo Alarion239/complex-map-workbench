@@ -49,7 +49,13 @@ const tileNow = () => evJson(`JSON.stringify((() => {
 })())`);
 const frames = async () => { await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 // a held frame: the thread at x, the frame settled (__cmwSteps().ready.ready, as a held glide is waited for)
-const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await settled({ max: 60000, until: '__cmwSteps().ready.ready' }); await frames(); };
+const { readyWait } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ready_kit.js'), 'utf8'))({ ev, settled, sleep });
+// (a wait that runs out is a row naming what the page still lacked, test/lib/ready_kit.js)
+const readyBy = async (what, max) => {
+  const r = await readyWait('__cmwSteps().ready.ready', { max });
+  ok(`${what}: the page is ready within ${max || 60000} ms`, r.ok, r.ok ? undefined : r.why);
+};
+const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await readyBy(`the thread held at ${x}`); await frames(); };
 const check = (tag, t, mustShow) => {
   if (mustShow) ok(`${tag}: the tile shows`, t.shown, t);
   if (t.shown) {
@@ -162,7 +168,7 @@ for (const c of CASES) {
 // the chain, its Undo, the tour's Esc); and it clears the Look down key once the key is there
 {
   const tex2 = () => ev(`(document.querySelectorAll('#svTile .sv-tile-f')[1] || { dataset: {} }).dataset.tex || null`);
-  const ready = () => settled({ max: 60000, until: '__cmwSteps().ready.ready' });
+  const ready = () => readyBy('the chain changed');
   await view(1200, 800, false, false);
   await loadView('steps', 'svtilechain' + Date.now(), { shapes: [{ id: 'd', kind: 'disc', c: [1, 0], r: 0.5, stage: 2 }], steps: TILE_CHAIN }, { lang: 'en' });
   await settled({ max: 30000, until: READY });
@@ -234,7 +240,7 @@ for (const c of CASES) {
   ok('Repeat: the ⋯ of step 1 is there', await press('#svStrip .sv-step[data-k="1"] .sv-more'), null);
   await settled({ max: 10000, until: `!!document.querySelector('#popHost .menu .mi')` });
   ok('Repeat: its Repeat… item is there', await pickItem('Repeat…'), null);
-  await settled({ max: 30000, until: '__cmwSteps().ready.ready' });
+  await readyBy('Repeat added', 30000);
   await hold(1.5);
   await hold(1.25);
   const after = info.repeatAfter = await tex1();
