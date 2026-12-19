@@ -44,7 +44,10 @@
   }
   // after a change in the number of steps, the shown plane and the colour plane stay on their stages: stages from `from` on
   // moved by d (a remove: the removed stage's plane goes to the one before), and a stage that is gone to the one before it
-  function svEdit(from, d, n) { SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now() }; }
+  // (P: the planes before the change, for a glide or play under way: svShifted)
+  function svEdit(from, d, n) {
+    SV.shift = { st: svStage(), T: SV.T, alone: SV.alone, from, d, n: n == null ? S.steps.length : n, t: performance.now(), P: svPlanes() };
+  }
   // a formula step k split into n steps (splitStep): the thread keeps its place, as the planes keep their pictures
   // (Funcs.splitSvPlace). A glide or a play under way is remapped through the same map and goes on from the same picture
   // (svRemapMotion); svSplitEdit is called before the chain changes. An undo of that split while one is under way remaps it
@@ -122,10 +125,31 @@
     if (sh.alone) SV.alone = sh.d < 0 && sh.alone === sh.from ? 0 : m(sh.alone);
     if (SV.alone) return;
     SV.T = m(sh.T);
-    const st = m(sh.st), P = svPlanes();
+    // (a glide or play under way goes on in the new planes: svRemapMotion, through svShiftPlace; a glide whose place
+    // lands on its destination, as when the step it was in is gone and that step's plane was its destination, has arrived)
+    if (SV.anim || SV.play || SV.g.moving()) {
+      svRemapMotion((x) => svShiftPlace(sh, m, x));
+      if (SV.anim && !SV.play && Math.abs(SV.anim.to - SV.g.x) < SV_REST_U) { SV.anim = null; svArrive(); }
+      return;
+    }
+    const i = svStagePlane(svPlanes(), m(sh.st));
+    SV.i = i; SV.g.set(i);
+  }
+  // a stage -> its plane in the planes P (a stage with no plane: the last plane at or before it, else plane 0)
+  function svStagePlane(P, st) {
     let i = P.indexOf(st);
     if (i < 0) { i = 0; P.forEach((x, j) => { if (x <= st) i = j; }); }
-    SV.i = i; SV.g.set(i);
+    return i;
+  }
+  // a place x on the thread before the shift sh (m: its map of stages) -> the place after it: a plane, its stage's plane
+  // (a plane that is gone, the plane before it); a place in a step's glide, the same progress in that step's glide (the
+  // step now at its new place); a place in the glide of a step that is gone (removed, or bypassed), the plane before it
+  function svShiftPlace(sh, m, x) {
+    const P = svPlanes(), O = sh.P, i = Math.max(0, Math.min(O.length - 1, Math.floor(x))), u = x - i;
+    const at = (st) => svStagePlane(P, st);
+    if (!(u > 0) || i + 1 >= O.length) return at(m(O[i]));
+    const b = O[i + 1], gone = sh.d <= 0 && b === sh.from;
+    return gone ? at(m(O[i])) : at(m(b)) - 1 + u;
   }
   // an element of the thread: the chip or the ⋯ of step k, "+ Add function", the "Whole chain" chip
   function svEl(k, part) {
@@ -211,10 +235,19 @@
     setTimeout(() => { if (SV.els) SV.els.live.textContent = msg; }, 30);
     return true;
   }
-  // open step k in the Inspector; on a phone its sheet too
+  // open step k in the Inspector; on a phone its sheet too, which gives the focus back to svEditKey(k) when it closes
   function svInspect(k) {
     inspectStep(k);
-    if (document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined' && Phone.open) Phone.open('edit');
+    if (document.documentElement.classList.contains('ph') && typeof Phone !== 'undefined' && Phone.open) Phone.open('edit', { from: () => svEditKey(k) });
+  }
+  // the key of the Edit sheet showing step k: its chip; with that one gone (the step removed, the chain re-split) the chip now at
+  // its place, then the nearest before it, then the Whole map chip; only a shown one, else null. k 'F' is the Whole map chip
+  function svEditKey(k) {
+    if (!SV.els) return null;
+    const whole = SV.els.wholeMap, wholeShown = whole && whole.getClientRects().length ? /** @type {HTMLElement} */ (whole) : null;
+    if (k === 'F') return wholeShown;
+    for (let j = Math.min(Number(k), S.steps.length); j >= 1; j--) { const c = svEl(j, 'chip'); if (c) return /** @type {HTMLElement} */ (c); }
+    return wholeShown;
   }
   // a menu a long press raised: clear of the finger where it fits, and deaf for 450 ms to the lift that ends the press
   // (a tall menu opened under the finger would otherwise activate the item it landed on)

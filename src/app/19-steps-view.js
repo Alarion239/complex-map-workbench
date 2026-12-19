@@ -942,7 +942,8 @@
       Fat: (T) => svBetween(lo + T * len).F, T: Math.max(0, Math.min(hi - lo, x - lo)) / len, Tend: (hi - lo) / len, seq: !all && hi - lo > 1,
       startId: start === 0,
       key: JSON.stringify(['steps', chainSig[nSteps()], lo, hi, P, all, svStepTKey(all ? SV.span.stepT : null)]),
-      alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin),
+      // (current: the source the next frame draws, svRenderMoving's and the globe's own, null on a plane at rest)
+      alive: () => pathsOn(), side: 'L', win: (pane) => (start === 0 ? pane.box() : clipWin), current: svPathsSource,
     };
   }
   const svColourMap = (k) => (k === 0 ? stageMap(svT()) : { mode: 0, a: k, b: svT() });
@@ -1053,7 +1054,7 @@
     const whole = {};
     // (a plane at rest whose step has no exact inverse is drawn as the glide's last frame is: the homotopy's inverse at t = 1)
     const restHom = () => svSheetKey(b).sing;
-    const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e));
+    const via = (x, t, sing, e) => (span ? invSpanPath(x, 0, span.a, b, t, span.stepT, sing) : invHomPath(x, 0, b, t, sing, e, scope));
     const viaHom = (x, t, sing, e) => (shapeStage(x) ? whole[!!e] || (whole[!!e] = via(SV_ALL, t, sing, e)) : x === SV_ALL && !span && !e ? invEdgeAlt(via(x, t, sing, e), x, b, t, sing) : via(x, t, sing, e));
     const paths = list.map((x) => {
       if (hom) return end ? viaHom(x, 1, restHom, true) : viaHom(x, u, singAt);
@@ -1098,7 +1099,7 @@
     if (base < 1) return { alpha: base, alphaOwn: base };
     const slider = svOpacity();
     if (shape !== SV_ALL || S.sheets || !glide) return { alpha: slider, alphaOwn: slider };
-    const look = (k) => (k <= T ? 1 : slider), la = look(glide.a), lb = look(glide.b);
+    const look = (k) => (k <= T && !svLookSliderTest ? 1 : slider), la = look(glide.a), lb = look(glide.b);
     return { alpha: la + (lb - la) * glide.u, alphaOwn: la === 1 && lb === 1 ? 1 : slider };
   };
   const svCarryLook = (base, shape, glide, T) => Object.assign(svCarryAlpha(base, shape, glide, T), { lastOpaque: base >= 1, pattern: 'carry', cell: 1, lines: false });
@@ -1678,7 +1679,7 @@
     const sts = lay.map((d, i) => {
       const depth = n === 1 && !svStripOn(map, b) ? 'only' : i === 0 ? 'first' : i === n - 1 && !tail && !svStripOn(map, b) ? 'last' : 'mid';
       // (preZ: under graph paper the SphereMesh keeps the source point itself as vP, not its polar coordinates)
-      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null, lip: svStripLip(map, b) };
+      return { map, view: pane.view, dpr: pane.dpr, L: d.L, skip: d.skip, scissors: d.scissors, scissor: d.scissor, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry, key, depth, lim: 0.35 * Math.max(pane.w, pane.h) / pane.view.s, preZ: d.pre && GLR.PATTERNS[S.pattern] === GLR.PATTERNS.grid, prep: null, peel: false, behind: d.behind || 0, own: d.own || null, lip: svStripLip(map, b), farClip: d.pre ? smFarClip(d.e, false) : null };
     });
     // (every mesh's off-screen passes first, then the draws: the frame's framebuffer is left once, not once a mesh. Below full
     // opacity every covering layer shows, as the exact pass composites them: the meshes are drawn once per layer
@@ -1773,7 +1774,7 @@
           svRenderMoving(pane, hold, asks);
           return;
         }
-        SV.core = 'carry';
+        if (svGlideStill(pane, still)) return;
         if (svLandMoving(pane)) { svHeldOn = null; svMotionDrawn(svMotion()); } else svRenderMoving(pane, onPlane && !SV.anim && !SV.play && !(svHoldB && svKeyShort(svHoldP, SV.g.x)) ? null : hold, asks);
         return;
       }
@@ -2023,7 +2024,7 @@
     // pass (svStagedLayer); into the open frame, else a frame of its own; left out with the strokes, hideStrokes)
     const pullLayer = (inFrame) => {
       if (bare || hideStrokes) return;
-      if (still) { stagePullbacks(pane, a, inFrame, true); return; }
+      if (still) { svRestPullLayer(pane, a, inFrame); return; }
       const f = { open: inFrame };
       svStagedLayer(pane, f);
       if (f.open && !inFrame) GLR.blit(pane.ctx);
@@ -3341,8 +3342,11 @@
   }
   // the programs a glide draws with, started without waiting (KHR_parallel_shader_compile): the homotopy maps' (map
   // mode 1, or 3 All at once: those svReady counts), the carried colour's pre-mapped mesh and its GPU programs; at
-  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv)
-  function svPrestart() {
+  // start-up, when the chain changes and when the thread arrives at another plane (that plane's glides, svPrestartInv).
+  // id: the svPrestartSoon timer that asked for it, which it clears; a callback a later request has superseded (another
+  // timer armed) returns at once, as that request's svPrestart runs
+  function svPrestart(id) {
+    if (id === svPrestartTimer) svPrestartTimer = 0; else if (id !== undefined && svPrestartTimer) return;
     try {
       if (!GLR.ok) return;
       if (GLR.prestartModes) GLR.prestartModes(homAll() ? [3] : [1]);
@@ -3387,15 +3391,15 @@
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
   // idle moment: a drag or typing is never held back by it, and a run of edits starts it once. Where links are slow, a
-  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit)
+  // formula being typed holds it until the edit is committed (typingHold), and the commit starts it (svTypedCommit).
+  // svPrestartTimer: the timer, kept set until the svPrestart it asks for has started (so it also covers the idle wait)
   let svPrestartTimer = 0;
   function svPrestartSoon(ms) {
     svInvStates = null;
     clearTimeout(svPrestartTimer);
     svPrestartTimer = setTimeout(() => {
-      svPrestartTimer = 0;
       if (interacting() || typingHold() > 0) { svPrestartSoon(typingHold() || 250); return; }
-      (window.requestIdleCallback || setTimeout)(svPrestart);
+      (window.requestIdleCallback || setTimeout)(svPrestart.bind(null, svPrestartTimer));
     }, ms);
   }
   // a program of the main panes landed (GLR.onReady) and the left pane has drawn no frame since (svDrawPlane clears it)

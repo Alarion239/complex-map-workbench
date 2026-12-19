@@ -390,6 +390,7 @@ float wabs(vec2 w) {
     return $t('The GPU could not compile this chain ({err}).', { err: String(err).split('\n')[0].slice(0, 90) });
   }
   let useClock = 0, pollT = 0;
+  let useTap = null;   // (tests) set only by GLR.tapUse in the test hooks; null in the published page
   const PROG_KEEP = 3;   // chain versions kept per program (undo, redo and bypass toggles reuse them)
   // the id of program `name` in progs: chain programs per chain version and map mode (the draw's map, as use() applies
   // it to version ch), the others once; landTF also per kind (tfKind): a log's or z^a's cut angle and branch are
@@ -437,6 +438,7 @@ float wabs(vec2 w) {
       else if (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!d.chain || (groupDone(e) && canFinish(e)))) { finishLink(e); if (d.chain) finishGroup(e); }
       else schedulePoll();
     }
+    if (useTap && e.state === 'ready') useTap(e.name);
     return e.state === 'ready' ? e : null;
   }
   // The static programs (the ones no chain owns, as the globes': sphere, regionSC, lineSC, disc, mark) that prestart was asked for a view
@@ -1056,13 +1058,19 @@ float wabs(vec2 w) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return lutTex;
   }
+  // the colour of a pre-mapped mesh's far leaves (PRE_VS's uFarRGB): a grey of colour c's Rec. 709 luma (of its
+  // encoded channels; setFarRGB; readTheme gives the theme's well), no hue at all, so nothing reads it as a colour of the
+  // plane
+  let farRGB = [237 / 255, 237 / 255, 237 / 255];
+  const setFarRGB = (c) => { const q = col3(c, farRGB), y = 0.2126 * q[0] + 0.7152 * q[1] + 0.0722 * q[2]; farRGB = [y, y, y]; };
   // ---------------- Phase colors (issue 8): the chosen palette, an Arb one baked in its own texture (unit 14) ----------------
   let palId = 0, palData = null, palTex = null, palUp = false;
   // id: one of Palette.LIST's; true when the choice changed
   function setPalette(id) {
     const i = Palette.indexOf(id);
     if (i === palId) return false;
-    palId = i; palData = i ? Palette.bake(id) : null; palUp = false;
+    // (the bake, about 0.1 s of the CPU and 5.2 MB of texture, is paid when an Arb palette is chosen: never for the wheel, never per frame)
+    palId = i; palData = i ? Palette.bakeLevels(id) : null; palUp = false;
     return true;
   }
   const palette = () => Palette.LIST[palId][0];
@@ -1074,17 +1082,22 @@ float wabs(vec2 w) {
       gl.activeTexture(gl.TEXTURE14);
       if (!palTex) {
         palTex = gl.createTexture(); palUp = false;
-        gl.bindTexture(gl.TEXTURE_2D, palTex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      } else gl.bindTexture(gl.TEXTURE_2D, palTex);
+        gl.bindTexture(gl.TEXTURE_3D, palTex);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+      } else gl.bindTexture(gl.TEXTURE_3D, palTex);
       if (!palUp) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Palette.W, Palette.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, palData);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (a test's reference: every level the texels themselves, a point-sampled palette: set GLR._palPoint, then choose the palette again)
+        try { if (api._palPoint) { const n = Palette.W * Palette.H * 4; for (let l = 1; l < Palette.LEVELS; l++) palData.copyWithin(l * n, 0, n); } } catch (e) { /* api is not built yet */ }
+        // TEST-HOOK
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, Palette.W, Palette.H, Palette.LEVELS, 0, gl.RGBA, gl.UNSIGNED_BYTE, palData);
         palUp = true;
       }
     }
@@ -1333,6 +1346,16 @@ float wabs(vec2 w) {
     for (const [r] of preAll) { if (preBytes <= PRE_BYTES) break; if (r !== res) destroy(r); }
     return res;
   }
+  // the frame's part outside box [x0, x1, y0, y1] of the plane, the box shrunk a device pixel inward, as at most 4
+  // rectangles [x0, y0, x1, y1] of the frame's device pixels (y up, the viewport's): none while the box covers the frame
+  function farClipRects(box, v, dpr) {
+    const S = v.s * dpr, X0 = fw / 2 + (box[0] - v.cx) * S, X1 = fw / 2 + (box[1] - v.cx) * S, Y0 = fh / 2 + (box[2] - v.cy) * S, Y1 = fh / 2 + (box[3] - v.cy) * S;
+    if (X0 <= 0 && Y0 <= 0 && X1 >= fw && Y1 >= fh) return [];
+    const cl = (x, m) => Math.min(m, Math.max(0, x));
+    const a = cl(Math.ceil(X0 + 1), fw), b = cl(Math.floor(X1 - 1), fw), c = cl(Math.ceil(Y0 + 1), fh), d = cl(Math.floor(Y1 - 1), fh);
+    if (a >= b || c >= d) return [[0, 0, fw, fh]];
+    return [[0, 0, fw, c], [0, d, fw, fh], [0, c, a, d], [b, c, fw, d]].filter((r) => r[2] > r[0] && r[3] > r[1]);
+  }
   // st: {view, dpr, color, color2, edge, ink, alpha, pattern, cell, lines, sphN, stretch, sphere: {MVP, eye},
   //      scissor [x, y, w, h] (device px of the pane, bottom-left origin),
   //      key: {win, R, rs, sing} (flat: the inverse path's sheet key, SPEC 5; null: the leaf order alone)}
@@ -1366,6 +1389,7 @@ float wabs(vec2 w) {
       const v = st.view, dpr = st.dpr || 1;
       u2f(P, 'uRel', v.cx - res.org[0], v.cy - res.org[1]);
       u2f(P, 'uScale', 2 * v.s * dpr / fw, 2 * v.s * dpr / fh);
+      u3(P, 'uFarRGB', farRGB);
     }
     // (origin [0, 0]: uQ = 0, the attributes are already reduced; the pattern origin is 0)
     if (carry) { u1i(P, 'uGs', st.carry.s); u1i(P, 'uGt', st.carry.T); dcUniforms(P, st.carry, st.dpr || 1); carryCauchy(P, st.carry); u1i(P, 'uPreZ', st.preZ ? 1 : 0); }
@@ -1382,14 +1406,33 @@ float wabs(vec2 w) {
     const k = !sph && st.key && st.key.win && (peelOn || resOn || gl.getParameter(gl.FRAMEBUFFER_BINDING) === null) ? st.key : null;
     keyUniforms(P, k, st.own);
     gl.bindVertexArray(st.posed ? res.gvao : res.vao);
-    if (carry) carryDraw(k, st.depth, () => gl.drawArrays(gl.TRIANGLES, 0, res.count));
+    // (st.farClip, smFarClip's: its first n triangles, a finer linking mesh's far leaves, are drawn first and only
+    // outside the box its view covered, the box shrunk a device pixel inward so they reach under its edge, where its
+    // other leaves hide them; none while the box covers the frame, or with no box; the rest as ever)
+    const fc = st.farClip, nf = fc ? Math.min(3 * fc.n, res.count) : 0, far = nf && fc.box ? farClipRects(fc.box, st.view, st.dpr || 1) : [];
+    const tris = () => {
+      if (far.length) {
+        const on = gl.isEnabled(gl.SCISSOR_TEST), was = on ? scissorBox() : null;
+        gl.enable(gl.SCISSOR_TEST);
+        for (const r of far) {
+          let x0 = vpX + r[0], y0 = vpY + r[1], x1 = vpX + r[2], y1 = vpY + r[3];
+          if (was) { x0 = Math.max(x0, was[0]); y0 = Math.max(y0, was[1]); x1 = Math.min(x1, was[0] + was[2]); y1 = Math.min(y1, was[1] + was[3]); }
+          if (x1 <= x0 || y1 <= y0) continue;
+          setScissor(x0, y0, x1 - x0, y1 - y0);
+          gl.drawArrays(gl.TRIANGLES, 0, nf);
+        }
+        if (was) setScissor(was[0], was[1], was[2], was[3]); else gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.drawArrays(gl.TRIANGLES, nf, res.count - nf);
+    };
+    if (carry) carryDraw(k, st.depth, tris);
     else if (k) {
       const dt = gl.isEnabled(gl.DEPTH_TEST);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LEQUAL);
-      gl.drawArrays(gl.TRIANGLES, 0, res.count);
+      tris();
       gl.clear(gl.DEPTH_BUFFER_BIT); gl.depthFunc(gl.LESS);
       if (!dt) gl.disable(gl.DEPTH_TEST);
-    } else gl.drawArrays(gl.TRIANGLES, 0, res.count);
+    } else tris();
     gl.bindVertexArray(null);
     if (sc) { if (scOn) setScissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]); else gl.disable(gl.SCISSOR_TEST); }
     return true;

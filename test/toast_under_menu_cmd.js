@@ -8,8 +8,8 @@
 //   the menu closes; it leaves within its time left (at least 0.8 s) once uncovered. Control: the same message uncovered leaves on time;
 // - the phone's Playback sheet lies over a message, which keeps its time while the sheet covers it, and the sheet's own controls
 //   raise no message;
-// - the export dialog (desk): a message said while it is open lies over it (its layer over the dialog's), and the dialog's Size menu lies
-//   over the message.
+// - the export dialog (desk): a message said while it is open lies clear of it (the dialog ends above the message, #3663; its layer is
+//   over the dialog's), and the dialog's Size menu lies over the message.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
@@ -138,7 +138,7 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     ok(`${tag}: the Playback sheet's controls raise no message`, said.length === 0, said);
     await closeAll();
   } else {
-    // the export dialog: a message said in it lies over it, and its Size menu over the message
+    // the export dialog: a message said in it lies clear of it, and its Size menu over the message
     await closeAll();
     await key('e', 2);
     await settled({ max: 20000, panes: false, until: `!!document.querySelector('.modal-bg #xfSize')` }).then(waited('the export dialog opens'));
@@ -146,7 +146,7 @@ for (const [w, h, phone] of [[1200, 800, false], [390, 844, true]]) {
     await shown();
     const dlg = await meets('.modal-bg > *');
     info[`${tag} export dialog`] = dlg;
-    ok(`${tag}: a message said in the export dialog meets it`, !!dlg.over, dlg);
+    ok(`${tag}: a message said in the export dialog lies clear of it: the dialog ends above the message`, !!dlg.toast && !!dlg.layer && dlg.toast.t >= dlg.layer.b - 0.5 && !dlg.over, dlg);
     // (over a dialog a message takes no press where it lies over the dialog's controls (page.html), so elementFromPoint passes through
     // it: its layer is compared)
     const zs = await ev(`({ toast: +getComputedStyle(document.getElementById('toastHost')).zIndex, dialog: +getComputedStyle(document.querySelector('.modal-bg')).zIndex })`);

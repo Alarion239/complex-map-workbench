@@ -156,17 +156,18 @@
     if (d.error || d.failed) revFailed.add(q.key);
     else {
       revLog(revLands, q.id);
-      const tab = Reversion.fromPacked(d.packed);
+      const k0 = svInvKey(), tab = Reversion.fromPacked(d.packed);
       tab.gpu = d.gpu;
       if (revWarm) { GLR.revFree(revWarm.tab); revWarm = null; }
       const r = Object.assign({ tab, ms: d.ms, cells: d.cells, maxErr: d.maxErr }, q);
       // (a step whose REV programs a table has linked, in this chain and look, takes the next at once: they read a table
       // through their uniforms and its two textures alone, so the programs are the same. Else the steps view's warm jobs
-      // are queued again, svInvKey naming the warming table; with none to run it is taken at once)
+      // that plan with it are queued again, svInvKey naming the warming table (svInvRevRequeue, k0: the key before it);
+      // with none to run it is taken at once)
       // (under a glide, a play or a scrub it waits as the warming table, taken in at the next frame with nothing moving:
       // glideRevRest)
       if (revLinked.has(revLinkKey(q.step)) && !svGliding()) revTakeIn(r);
-      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svPrestartInv(); }
+      else { revWarm = r; if (!revLinked.has(revLinkKey(q.step))) svInvRevRequeue(k0); }
     }
     if (revWant) { const n = revWant; revWant = null; if (!revCovers(revWarm || revCur, n)) revStart(n); }
   }
@@ -236,9 +237,10 @@
   // hook's, Newton's method draws it instead, as REV's reference)
   const revStep = (b) => !!(b && b.def && REV_STEPS.has(b.def.id) && b.nat && b.nat.kind === 'gzoom');
   // whether the glide from plane a into plane k is REV's to draw once its table is there: Inside regions, z to plane 1,
-  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it). Its plans
-  // ask glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
-  const glideRevServes = (a, k, skel) => SV.scope === 'in' && a === 0 && k === 1
+  // through a step revStep takes (skel: the glide's skeleton, invHomSkeleton(a, k), when the caller has it; scope: the
+  // scope it is drawn in, the one shown by default, a warm job's for the scope not shown its own). Its plans ask
+  // glideRevOf for the table, and its frames are REV's or wait for the table (glideRevAwait); Newton's with REV off
+  const glideRevServes = (a, k, skel, scope = SV.scope) => scope === 'in' && a === 0 && k === 1
     && revStep((skel || invHomSkeleton(a, k) || [])[0]);
   function glideRevOf(b) {
     if (revOff || !revStep(b) || !b.natData || !S.srcView || !(S.srcView.s > 0)) return null;

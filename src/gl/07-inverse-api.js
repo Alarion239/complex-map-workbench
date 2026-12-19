@@ -221,7 +221,7 @@
   // which calls it; dcolor after it, which declares uDpr)
   function invCarrySrc(info, extra) {
     const lazy = lazyOf(extra) ? '#define IX_LAZY 1\n' : '';
-    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + info.source + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
+    return '#define IX_CARRY 1\n' + lazy + 'uniform int uGs;\n' + (extra.staged ? info.sourceJ : info.source) + 'vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY);\n';
   }
   // (cz: the Cauchy style's variant, CARRY_CAUCHY; without it the function has none of CAUCHY_CORE)
   function invCarryFns(cz) {
@@ -418,6 +418,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   let powStopOn = true, powStops = 0, stopsOff = false;
   // (secAllForce, a test's setSecAll(v), null on the published page: true or false in place of every draw's st.secAll)
   let secAllForce = null;
+  // (chainJOn, false in a test's setChainJ(false) A / B: a later plane's shape takes its footprints from the chain's
+  // differences in the colour pass too, as without chainRangeJ; true on the published page)
+  let chainJOn = true;
   // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
   // the draw; null on the published page)
   let kLog = null;
@@ -1009,6 +1012,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // uniforms hold half widths: the line reaches width / 2 to each side
     const staged = rec.stage > 0;
     u1i(P, 'uEdgeOnly', staged && st.edge ? 1 : 0);
+    u1i(P, 'uIxChainJ', chainJOn ? 1 : 0);
     if (staged && st.edge) {
       const e = st.edge, cs = e.casing;
       u1f(P, 'uEdgeW', 0.5 * e.width); u1f(P, 'uEdgeA', e.alpha); u3(P, 'uEdgeC', e.color || [0, 0, 0]);
@@ -1021,19 +1025,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (P.loc.uStJ) {
       let sp = staged ? stSpec(st, rec, stIds(cur.info), d.secOp >= 0 && !(secAllForce ?? st.secAll)) : null;
       // TEST-HOOK (dropped from the published page by build.py)
-      if (sp && stTest.off) sp = null;
-      if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge)) {
-        const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
-        sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], 0] });
-      }
-      stTally[sp ? 'on' : staged ? 'off' : 'plain']++;
+      sp = stTestSpec(sp, st, staged);
       // TEST-HOOK
       u1i(P, 'uStJ', sp ? sp.j : -1);
       if (sp) {
         u1i(P, 'uStK', sp.k); u4f(P, 'uStY', ...sp.y); u4f(P, 'uStPre', ...sp.pre);
-        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box); u4f(P, 'uStT', sp.T, 0, 0, 0);
+        u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box);
+        const tu = stTUni(st, sp.T, P.stTx);
+        P.stTx = tu[0];
+        u4f(P, 'uStT', tu[0], tu[1], 0, 0);
       }
     }
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (stProbe) stProbeAdd(P, st, staged);
+    // TEST-HOOK
     u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
@@ -1836,7 +1841,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,
@@ -1905,7 +1910,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stSkipStats: () => Object.assign({}, stTally),
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
@@ -1954,6 +1959,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
     landProgs: () => [...progs.values()].map((e) => `${e.id} ${e.state}`),
+    // (the frame suites of #3452) the names of the ready programs the draws took since the tap was set: tapUse(true) starts it
+    // afresh, tapUse(false) stops it, tapUse() reads it on; each answers the names taken until then
+    tapUse: (() => { let names = null; return (on) => { const s = names ? [...names] : []; if (on !== undefined) { names = on ? new Set() : null; useTap = names ? (n) => names.add(n) : null; } return s; }; })(),
     // (a program's sources for the current chain, landTF of a given kind, to time its link)
     landSrc: (name, mode, kind) => {
       const d = DEFS[name], save = d.vs;
@@ -1964,6 +1972,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setStopsOff: (off) => { stopsOff = !!off; },
     // (steps_glide_sector_alone_cmd.js) every draw's st.secAll set (true / false), or each draw's own (null): secAllForce
     setSecAll: (v) => { secAllForce = v == null ? null : !!v; },
+    // (test/steps_shape_chain_j_cmd.js) the later plane's shape's footprints from chainRangeJ (true) or the differences
+    // (false) in the colour pass: chainJOn
+    setChainJ: (on) => { chainJOn = !!on; },
     // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
     // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
     setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },

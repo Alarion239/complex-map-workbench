@@ -528,6 +528,29 @@ void ixDirHalf(vec2 d, float th, vec2 dLX, vec2 dLY, float sg, out float s, out 
 // plane's shape's points, ixCarryCol and ixShapePx). IX_CHAIN3_CALLS (SwiftShader, invSources): three calls, as
 // SwiftShader's compiler (Subzero) links the loop some 20 times slower than the three copies; there no backward
 // difference is taken (two more copies of the chain would add their link time)
+// ixChainJ, in the staged program alone: in a chain with its derivative (CHAIN_J, GLChain's sourceJ, chainRangeJ),
+// g0 = G(z) and its derivative d in one evaluation, the same steps in the same order as chainRange, and gx = d dX,
+// gy = d dY in place of ixChain3's differences: true; false in a chain without, or with uIxChainJ 0 (a test's A / B,
+// GLR.setChainJ(false))
+#ifdef IX_STAGED
+#ifdef CHAIN_J
+uniform int uIxChainJ;
+bool ixChainJ(vec2 z, vec2 dX, vec2 dY, int a, int b, out vec2 g0, out vec2 gx, out vec2 gy) {
+  vec2 d;
+  g0 = chainRangeJ(z, a, b, d);
+  gx = cmul(d, dX);
+  gy = cmul(d, dY);
+  return uIxChainJ == 1;
+}
+#else
+bool ixChainJ(vec2 z, vec2 dX, vec2 dY, int a, int b, out vec2 g0, out vec2 gx, out vec2 gy) {
+  g0 = z;
+  gx = dX;
+  gy = dY;
+  return false;
+}
+#endif
+#endif
 void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 g0, out vec2 gx, out vec2 gy, out vec2 gbx, out vec2 gby) {
 #ifdef IX_CHAIN3_CALLS
   g0 = chainRange(z, a, b); gx = chainRange(z + dX, a, b) - g0; gy = an ? vec2(0.0) : chainRange(z + dY, a, b) - g0;
@@ -547,7 +570,8 @@ void ixChain3(vec2 z, vec2 dX, vec2 dY, int a, int b, bool an, int bk, out vec2 
 // signed distance (image px, positive inside) of a candidate to the region boundary and its unit image-space normal
 // (SPEC 4.3), with the Lambda rule for |Re Lambda| > 60. IX_WHOLE (the carried program of the whole plane, the steps
 // view's Everywhere): every point is inside, IX_BIG px from any boundary, but a point at infinity or past 1e30, which
-// is outside as for any shape; a point the Lambda rule takes (|Re Lambda| > 60) is inside
+// is outside as for any shape; a point the Lambda rule takes (|Re Lambda| > 60) is inside. A later plane's shape in the
+// colour pass takes its point's image and its footprints' from ixChainJ where it returns true, ixChain3 elsewhere
 void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out float s, out vec2 n) {
 #ifdef IX_WHOLE
   n = vec2(0.0);
@@ -569,7 +593,11 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
     ixRough = bk && ixErrPx > rt;
     ixWide = ixRough && ixErrPx >= IX_WIDEN_PX;
     float m = ixWide ? max(1.0, IX_DIFF_REL * cx_abs(z) / fp) : 1.0;
-    ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
+    if (bk || !ixChainJ(z, m * dX, m * dY, uGs, uShStage, g0, gx, gy)) ixChain3(z, m * dX, m * dY, uGs, uShStage, false, bk ? 1 : 0, g0, gx, gy, gbx, gby);
+    else {
+      gbx = gx;
+      gby = gy;
+    }
     gx /= m; gy /= m; gbx /= m; gby /= m;
     if (!ixFin(g0) || !ixFin(gx) || !ixFin(gy)) return;
     ixErrPx = max(ixErrPx, IX_ULP2 * cx_abs(g0) / max(max(cx_abs(gx), cx_abs(gy)), 1e-37));

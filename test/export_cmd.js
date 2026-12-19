@@ -196,6 +196,8 @@ const pdfB64 = await ev(`await (async () => { const s = window.__saved.find((x) 
 if (typeof pdfB64 === 'string') { fs.writeFileSync(path.join(OUT, 'dialog-overleaf.pdf'), Buffer.from(pdfB64, 'base64')); fs.writeFileSync(path.join(OUT, 'dialog-overleaf-boxes.json'), JSON.stringify({ target: 246, boxes: [], lines: [] })); }
 // For Docs: the PNG with its size and the caption in the image (headless: the clipboard write is recorded)
 await ev('window.__copied.length = 0; window.__saved.length = 0; 1');
+// (the dialog ends above a message, and its footer moves with it: the press waits for the messages the step before raised to be gone)
+await settled({ max: 20000, only: true, until: `!document.querySelector('#toastHost .toast')` });
 await clickSel('#xfDocs');
 for (let i = 0; i < 60; i++) { await sleep(200); if (await ev('window.__copied.length > 0 || window.__saved.length > 0')) break; }
 const docs = await ev(`({ copied: window.__copied, saved: window.__saved.map((s) => s.name), btn: document.getElementById('xfDocs').textContent })`);
@@ -211,6 +213,8 @@ for (const label of ['SVG', 'PNG · 300 dpi', 'Save LaTeX (.txt)']) {
   await clickSel('#xfMore'); await sleep(250);
   await ev(`(() => { const b = [...document.querySelectorAll('.pop.menu button, .pop.menu [role="menuitem"]')].find((x) => x.textContent.includes(${JSON.stringify(label)})); if (b) b.click(); return !!b; })()`);
   for (let i = 0; i < 50; i++) { await sleep(200); if (await ev(`window.__saved.length >= ${['SVG', 'PNG · 300 dpi', 'Save LaTeX (.txt)'].indexOf(label) + 1}`)) break; }
+  // (the message that says the file is saved takes no press while it is fresh, 300 ms; only: the wait is on that shield alone, which outlasts the dialog's 150 ms edge ease under the message)
+  await settled({ max: 5000, only: true, until: `!document.querySelector('#toastHost .toast[data-fresh]')` });
 }
 const mf = await ev('window.__saved.map((s) => s.name)');
 ok('More formats: .svg, .png and LaTeX as .txt (the allowed download types)', mf.some((n) => /\.svg$/.test(n)) && mf.some((n) => /\.png$/.test(n)) && mf.some((n) => /-latex\.txt$/.test(n)), mf);

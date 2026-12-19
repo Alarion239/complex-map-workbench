@@ -152,6 +152,9 @@
     if (on) {
       segPending.set(el, on);
       if (!segRaf) segRaf = requestAnimationFrame(placeSegs);
+    } else {
+      // (nothing chosen, as the View row of a camera turned by hand: no thumb, and none placed later)
+      segPending.delete(el); el.style.removeProperty('--seg-x'); el.style.removeProperty('--seg-w');
     }
   }
   // (opt.cls: more classes; opt.loop: ↑ ↓ move too, as the steps view's scope switch does. The arrows ← → wrap in every row, as a
@@ -480,7 +483,13 @@
     // (the open pop-up follows its controls: built again when its button, the controls it lends or their measure changed, else left
     // as it is, its focus and its place in a screen reader's reading too, and only placed again by its button)
     if (open) {
-      if (!b) closePalette();
+      // (a phone shows no button to hang the pop-up under, the controls being the Display sheet's: the pop-up closes, and a focus that
+      // was in it goes to the phone's Display button once the phone's bar is laid out, on the next frame)
+      if (!b || phone) {
+        const had = ft.pop.contains(document.activeElement);
+        closePalette();
+        if (had) requestAnimationFrame(() => { const d = /** @type {HTMLElement} */ (document.querySelector('.ph-dsp')); if (document.activeElement === document.body && d && d.getClientRects().length) d.focus({ preventScroll: true }); });
+      }
       else if (measured || ft.pop._opener !== b || ft.pop._lent !== rest.map((k) => k.id || k.className).join('|')) openFootPop(b, true);
       else placeFootPop(ft.pop, b);   // (kept: placed again by its button, which a narrower head moved)
     }
@@ -822,6 +831,16 @@
     const near = (a, b) => Math.abs((((a - b) % TAU) + TAU + Math.PI) % TAU - Math.PI) < 1e-3;
     return Object.keys(VIEW_CAMS).find((k) => near(at.yaw, VIEW_CAMS[k].yaw) && near(at.pitch, VIEW_CAMS[k].pitch)) || '';
   }
+  // the kept View row (in the strip, or lent to the closed ⋯ pop-up) put to the camera's preset when that has changed since the row was
+  // last put to it: called by a frame that draws the Landscape, so the row follows a turn to a preset and a camera turned by hand without
+  // a strip build. A camera a hand turns (a drag, or the coast after it) is judged once it rests: Top's pitch is the orbit's limit, so a
+  // drag along it passes Top's yaw, which would light the chip for a moment
+  function viewSegFollow() {
+    const k = keptCtl.get('viewSeg');
+    if (!k || (drag && drag.cam === cam) || Math.abs(cam.vyaw) > SPIN_END || Math.abs(cam.vpitch) > SPIN_END) return;
+    const p = camPreset(cam);
+    if (k.el._cam !== p) { k.el._cam = p; setSeg(k.el, p); }
+  }
   // X's strip's controls, in order: each kept from the last build (keepCtl), its state put in again
   function buildFootL() {
     const out = [];
@@ -955,7 +974,8 @@
       }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else if (!ph) {
-      if (leg.parentNode !== head) { head.insertBefore(leg, led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
+      // (the key goes before the strip, [key][controls][⋯], whichever of the two came to the head first)
+      if (leg.parentNode !== head) { head.insertBefore(leg, ft.parentNode === head ? ft : led && led.parentNode === head ? led : null); leg.classList.remove('collapsed'); moved = true; }
       if (ft.parentNode !== head) head.insertBefore(ft, led && led.parentNode === head ? led : null);
     } else {
       const ro = $('leftReadout'), vs = plot.querySelector(':scope > .viewstack');

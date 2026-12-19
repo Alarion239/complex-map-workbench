@@ -105,6 +105,7 @@ const MAP = [
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
+  ['src/app/19-steps-classic.js', ui('views')],                                                 // the classic core's glide frames, a test hook's (the glide scoreboard's classic column, #3441)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
   ['src/app/19-steps-warp.js', { core: true, areas: ['views'] }],                               // the steps view's glide departure: a pace that does not depend on the zoom
@@ -129,6 +130,7 @@ const MAP = [
   ['src/app/22-start.js', full('the app\'s start')],
   ['src/app/{03-glide-rev,03-glide-revwait}.js', { core: true, named: ['steps_glide_rev_cmd.js'] }],   // glides by series reversion and their tables' wait, and their suite
   ['src/app/02-sm-deep.js', { core: true, named: ['steps_rest_front_cmd.js'] }],   // the parked whole plane's deeper mesh, and its suite
+  ['src/app/02-refine-gate.js', { core: true, named: ['steps_refine_gate_cmd.js'] }],   // the refinement gate, and its suite
   ['src/app/{02-gpu-regions,03-exact-images,03-span-paths,05-colour-standin,07-preimages-integrals}.js', { core: true }],   // regions, exact images, All-at-once spans' inverse paths, the colour plot's stand-in, preimages
   ['src/app/04-labels-zeros-poles.js', ui('views', 'constructions')],                     // labels, zeros and poles
   ['src/app/05-panes-rulers.js', chipLines(ui('views', 'desktop', 'phone'))],             // view fitting, panes, rulers (and the chip's lines)
@@ -185,7 +187,7 @@ const MAP = [
   // the inverse pass's files add its suite, the series reversion's its, #3577)
   ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
   ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
-  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl}.js', { core: true, named: MATHS_SENTINELS }],
+  ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
   // the generators of the tables in src/ and their inputs
   ['tools/{it_table,ru_extra}.json', ui('i18n')],
