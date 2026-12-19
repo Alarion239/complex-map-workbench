@@ -26,18 +26,20 @@
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 183, ARB_MAX_STEP = 40, MASK_MAX = 0.12, ARB_STEP = 16;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 16, ARB_POINT_MIN = 150, IDENT_MAX = 788, PAIRS = 6, PAIR_MS = 75, LOAD_MAX = 2, MASK_MAX = 0.12, ARB_STEP = 16;
 const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
-const frame = async (expr, s, dc = 'phase', cx = 0, pal = '') => {
+const frame = async (expr, s, dc = 'phase', cx = 0, pal = '', point = false) => {
   const ns = 'huefade' + Date.now();
   await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx, cy: 0, s }, nextId: 50, dc, sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!window.GLR && __cmwSteps().ready.ready" });
   await ev('__cmwHideStrokes(true), 1');
   if (pal) { await ev(`GLR.setPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); }
+  // (the palette point-sampled, as the fa = 0 mutant: every level of its prefilter the texels themselves)
+  if (point) { await ev(`GLR._palPoint = true, __cmwPalette('wheel'), __cmwPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); }
   await settled({ max: 60000, until: '__cmwSvFixed() && !__cmwSvIdle().busy' }); await settled({ max: 60000 });
   return ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
 };
@@ -184,23 +186,24 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     ok(`${name}: where the argument is not known the colour is one tone (at least 98 % of those pixels within 1 level of luma of the median, the pane's own grid lines being the rest; control: at least 20,000 pixels)`, ls.length >= 20000 && one >= 0.98, info['faded ' + name]);
   }
 }
-// A ratchet, not a goal (#3863: arbPhase and the Arb palettes sampled over the argument's footprint): arbPhase draws its colours with the
-// argument, so a quantized argument steps them. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring pixel pairs (each pixel
-// with its right and its down neighbour, counted once each) whose largest channel difference is over ARB_STEP levels are counted, and
-// the largest such difference. The pane's grid lines are left out (pixels within 2 px of one). The lines are read from a frame the shader
-// cannot change: the constant -1 in the same view and palette (one tone, the lines the columns and rows that are mostly not it); each run of
-// adjacent flagged columns or rows is one line, the row needs 5 to 7 of each (this view has 7 across and 5 down: the floor of 5 is the count down, with no
-// margin, so a frame that loses a line down fails the control, which is meant: the grid's geometry is fixed for this view) and at most MASK_MAX
-// of the pane masked, so
-// that a frame that is not flat cannot mask the pane and pass on nothing. ARB_STEPS_MAX and ARB_MAX_STEP are the largest of 6
-// readings at the head on llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits), 848 x 620 px at dpr 1: 183 pairs and a largest step of 40 in
-// every run (the frames are the same each time), with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %. Both only go down: they
-// are what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that cannot
-// be read; else the row made no check and is returned in noCheck with the name.
+// A bar at 0 (#3863: the Arb palettes sample the palette over the argument's footprint, Palette.bakeLevels and arbc): arbPhase draws its
+// colours with the argument, so a quantized argument steps them. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring
+// pixel pairs (each pixel with its right and its down neighbour, counted once each) whose largest channel difference is over ARB_STEP
+// levels are counted, and the largest such difference. The pane's grid lines are left out (pixels within 2 px of one). The lines are
+// read from a frame the shader cannot change: the constant -1 in the same view and palette (one tone, the lines the columns and rows that
+// are mostly not it); each run of adjacent flagged columns or rows is one line, the row needs 5 to 7 of each (this view has 7 across and
+// 5 down: the floor of 5 is the count down, with no margin, so a frame that loses a line down fails the control, which is meant: the
+// grid's geometry is fixed for this view) and at most MASK_MAX of the pane masked, so that a frame that is not flat cannot mask the pane
+// and pass on nothing. llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits), 848 x 620 px at dpr 1: the page draws 0 pairs and a largest
+// step of 16 (with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %); the page before the prefilter drew 183 pairs
+// and 40 (#3755's head), 3,906 and 255 before the fade. The point-sampled palette (GLR._palPoint, the fa = 0 mutant) is red. The other
+// Arb palettes at the same place are held at 0 pairs. Judged on llvmpipe or a renderer name that cannot be read; else the row made no
+// check and is returned in noCheck with the name.
+const lumaOf = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 {
   const renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
   info.renderer = renderer;
-  const flat = await frame('-1', 6e7, 'phase', ROOT_X, 'arbPhase'), f = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase');
+  const flat = await frame('-1', 6e7, 'phase', ROOT_X, 'arbPhase');
   const med = (a) => a.slice().sort((u, v) => u - v)[a.length >> 1];
   const tone = [0, 1, 2].map((c) => { const v = []; for (let i = 0; i < W * H; i += 37) v.push(flat.d[4 * i + c]); return med(v); });
   const isLine = (i) => Math.max(Math.abs(flat.d[4 * i] - tone[0]), Math.abs(flat.d[4 * i + 1] - tone[1]), Math.abs(flat.d[4 * i + 2] - tone[2])) > 2;
@@ -210,21 +213,68 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
   for (let y = 0; y < H; y++) { let k = 0; for (let x = 0; x < W; x++) if (isLine(y * W + x)) k++; if (k > 0.6 * W) { if (y !== prevY + 1) runsY++; prevY = y; for (let d = -2; d <= 2; d++) rows.add(y + d); } }
   const inX = [...cols].filter((x) => x >= 0 && x < W).length, inY = [...rows].filter((y) => y >= 0 && y < H).length;
   const masked = 1 - (1 - inX / W) * (1 - inY / H);
-  let n = 0, mx = 0;
-  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
-    if (cols.has(x) || rows.has(y)) continue;
-    const i = y * W + x;
-    for (const j of [1, W]) {
-      if (j === 1 ? cols.has(x + 1) : rows.has(y + 1)) continue;
-      const st = Math.max(Math.abs(f.d[4 * i] - f.d[4 * (i + j)]), Math.abs(f.d[4 * i + 1] - f.d[4 * (i + j) + 1]), Math.abs(f.d[4 * i + 2] - f.d[4 * (i + j) + 2]));
-      if (st > ARB_STEP) n++;
-      mx = Math.max(mx, st);
-    }
-  }
-  info.arbSteps = { n, max: mx, runsX, runsY, masked: +masked.toFixed(3) };
   const mask = runsX >= 5 && runsX <= 7 && runsY >= 5 && runsY <= 7 && masked <= MASK_MAX;
-  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: 5 to 7 grid lines each way and at most ${MASK_MAX} of the pane masked)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && mask, info.arbSteps);
-  else noCheck.push(`arbPhase colour steps at the root, s 6e7: ${n} pairs, not judged (${renderer})`);
+  const steps = (f) => {
+    let n = 0, mx = 0;
+    for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+      if (cols.has(x) || rows.has(y)) continue;
+      const i = y * W + x;
+      for (const j of [1, W]) {
+        if (j === 1 ? cols.has(x + 1) : rows.has(y + 1)) continue;
+        const st = Math.max(Math.abs(f.d[4 * i] - f.d[4 * (i + j)]), Math.abs(f.d[4 * i + 1] - f.d[4 * (i + j) + 1]), Math.abs(f.d[4 * i + 2] - f.d[4 * (i + j) + 2]));
+        if (st > ARB_STEP) n++;
+        mx = Math.max(mx, st);
+      }
+    }
+    return { n, max: mx };
+  };
+  const f = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase');
+  const r = steps(f);
+  info.arbSteps = Object.assign({ runsX, runsY, masked: +masked.toFixed(3) }, r);
+  if (!renderer || /llvmpipe/.test(renderer)) {
+    ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (#3863; control: 5 to 7 grid lines each way and at most ${MASK_MAX} of the pane masked)`, r.n <= ARB_STEPS_MAX && r.max <= ARB_MAX_STEP && mask, info.arbSteps);
+    // the point-sampled palette (the fa = 0 mutant) draws the wedges: the row is red there (control)
+    const fp = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase', true), rp = steps(fp);
+    info.arbStepsPoint = rp;
+    ok(`control: the point-sampled palette (every level the texels) draws arbPhase's wedges at the root: more than ${ARB_POINT_MIN} pairs`, rp.n > ARB_POINT_MIN, rp);
+    // where the argument is known the picture holds: pixels whose |w| is over 1e-35 and that the point-sampled frame draws flat (no step over
+    // 2 levels to the right or down, a footprint under a column) differ by more than 1 level from the filtered frame in at most IDENT_MAX
+    const f6 = await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase'), p6 = await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase', true);
+    let flatN = 0, diff = 0, all = 0;
+    for (let py = 0; py < H - 1; py++) for (let px = 0; px < W - 1; px++) {
+      const i = 4 * (py * W + px);
+      const d = Math.max(Math.abs(f6.d[i] - p6.d[i]), Math.abs(f6.d[i + 1] - p6.d[i + 1]), Math.abs(f6.d[i + 2] - p6.d[i + 2]));
+      if (d > 1) all++;
+      if (exactProd(...zAt(px, py, S_PROD))[1] < -35) continue;
+      const stp = Math.max(Math.abs(p6.d[i] - p6.d[i + 4]), Math.abs(p6.d[i + 1] - p6.d[i + 5]), Math.abs(p6.d[i + 2] - p6.d[i + 6]), Math.abs(p6.d[i] - p6.d[i + 4 * W]), Math.abs(p6.d[i + 1] - p6.d[i + 4 * W + 1]), Math.abs(p6.d[i + 2] - p6.d[i + 4 * W + 2]));
+      if (stp > 2) continue;
+      flatN++; if (d > 1) diff++;
+    }
+    info.identity = { flat: flatN, differ: diff, differAll: all };
+    ok(`where the argument is known the picture holds (the product at s 6e6 in arbPhase): of the ${flatN} pixels over 1e-35 that the point-sampled palette draws flat, at most ${IDENT_MAX} differ by more than 1 level from the filtered one (and under half of all the ${all} that differ)`, flatN > 20000 && diff <= IDENT_MAX && diff <= all / 2, info.identity);
+    // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
+    // point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms (a trilinear fetch of the 3-D
+    // texture reads 8 texels against 4); judged with the machine's load under LOAD_MAX at the start and the end, else no check
+    {
+      const load = () => { try { return parseFloat(fs.readFileSync('/proc/loadavg', 'utf8').split(' ')[0]); } catch (e) { return 0; } };
+      const l0 = load();
+      await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
+      const T = `(async () => { const ms = [], px = new Uint8Array(4); for (let i = 0; i < 5; i++) { const t0 = performance.now(); __cmwSteps({ x: 0.2 + 0.1 * i }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); GLR.gl.readPixels(0, 0, 1, 1, GLR.gl.RGBA, GLR.gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t0); } return ms; })()`;
+      const run = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette('arbPhase'), 1`); await settled({ max: 30000 }); await ev('__cmwSteps({ x: 0.1 }), 1'); await settled({ max: 30000 }); const ms = await ev(T); return med(ms); };
+      const diffs = [];
+      for (let k = 0; k < PAIRS; k++) { const a = await run(false), b = await run(true); diffs.push(a - b); }
+      const l1 = load(), md = med(diffs);
+      info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), load0: l0, load1: l1 };
+      if (l0 < LOAD_MAX && l1 < LOAD_MAX) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
+      else noCheck.push(`prefilter cost pairs: load ${l0} to ${l1} is not under ${LOAD_MAX}`);
+    }
+    // the other Arb palettes at the same place stay at 0 pairs: they go dark at tiny |w|, so no argument-driven edge, and the filter adds none
+    for (const pal of ['arb', 'arbDodge', 'chrome', 'warm', 'cold', 'tomato']) {
+      const g = steps(await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, pal));
+      info['arb_' + pal] = g;
+      ok(`${pal} at the root 2e-5, s 6e7: 0 off-grid pixel pairs more than ${ARB_STEP} levels apart (the filter adds no edge)`, g.n === 0, g);
+    }
+  } else noCheck.push(`arbPhase colour steps at the root, s 6e7: ${r.n} pairs, not judged (${renderer})`);
 }
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
 // a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither

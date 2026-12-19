@@ -107,6 +107,22 @@ const Palette = (function <T>(factory: () => T): T {
     }
     return d;
   }
+  // The baked texels prefiltered along the argument: LEVELS levels, level l the circular box mean over 2^l columns (the columns i - 2^(l-1)
+  // to i + 2^(l-1) - 1 of the row, wrapping at the ends), level 0 the texels themselves and the top level the row's mean; the levels
+  // are W x H texel planes one after another (a W x H x LEVELS 3-D texture, where the GPU's arbc reads the mean over a footprint of
+  // the argument with one trilinear fetch). Circular prefix sums, so each level is O(W H)
+  const LEVELS = 10;
+  function bakeLevels(id: string): Uint8Array {
+    const base = bake(id), d = new Uint8Array(LEVELS * W * H * 4), ps = new Int32Array(3 * W + 1);
+    for (let j = 0; j < H; j++) for (let k = 0; k < 4; k++) {
+      for (let i = 0; i < 3 * W; i++) ps[i + 1] = ps[i] + base[4 * (j * W + (i % W)) + k];
+      for (let l = 0; l < LEVELS; l++) {
+        const w = 1 << l, h = w >> 1, o = 4 * (l * H + j) * W;
+        for (let i = 0; i < W; i++) { const a = i - h + W; d[o + 4 * i + k] = Math.round((ps[a + w] - ps[a]) / w); }
+      }
+    }
+    return d;
+  }
   // the baked texels at (arg, ln|w|), bilinear and wrapping in arg as the GPU's arbc(): sRGB floats
   function sample(d: Uint8Array, arg: number, lr: number): RGB {
     const u = arg / (2 * Math.PI) * W, v = CL(mOf(lr)) * (H - 1);
@@ -122,6 +138,6 @@ const Palette = (function <T>(factory: () => T): T {
   // the shaders' pwheel() for an Arb color pb: a style that asks for lightness L where its neutral lightness is ref
   // gets pb darkened below ref and lightened above it
   const shade = (pb: RGB, L: number, ref: number): RGB => (L <= ref ? pb.map((x) => x * (L / ref)) : pb.map((x) => x + (1 - x) * (L - ref) / (1 - ref)));
-  return { LIST, W, H, arb, bake, sample, shade, mOf, modeOf, indexOf };
+  return { LIST, W, H, LEVELS, arb, bake, bakeLevels, sample, shade, mOf, modeOf, indexOf };
 });
 export { Palette, Palette as 'module.exports' };
