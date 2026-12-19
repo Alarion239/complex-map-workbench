@@ -18,7 +18,7 @@
 //   neighbouring pixels more than 6 levels of luma apart, at most STEPS_ENH (control: over 300, the zeros' own colours);
 // - one tone: where |w| is under the fade's bottom (the product at its root 2e-5, in the wheel at s 6e7 and s 6e8, in arbPhase and in
 //   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
-// - a ratchet (#3863): arbPhase's colour at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs with a channel more than
+// - a bar at 0 (#3863): arbPhase's colour at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs with a channel more than
 //   ARB_STEP levels apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
@@ -26,11 +26,17 @@
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 16, ARB_POINT_MIN = 150, IDENT_MAX = 788, PAIRS = 6, PAIR_MS = 75, LOAD_MAX = 2, MASK_MAX = 0.12, ARB_STEP = 16;
+// (the 1-min load average under which the cost bar is judged, and the wait for it: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 15, ARB_POINT_MIN = 150, IDENT_MAX = 572, PAIRS = 6, PAIR_MS = 10, MASK_MAX = 0.12, ARB_STEP = 16, S_ORD = 60, ORD_STEP = 8;
+const ORD_MAX = { arbPhase: [26, 238], arb: [3, 35], arbDodge: [28, 192], chrome: [52, 336], warm: [64, 403], cold: [50, 318], tomato: [27, 239] };
 const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
+const readCanvas = () => ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
 const frame = async (expr, s, dc = 'phase', cx = 0, pal = '', point = false) => {
   const ns = 'huefade' + Date.now();
   await seed(ns, { v3: true, v4: true, shapes: [], steps: [{ type: 'custom', params: { expr, cut: 180 }, on: true }], srcView: { cx, cy: 0, s }, nextId: 50, dc, sv: { at: 0, T: 1, scope: 'all', surf: 'plane' } });
@@ -41,7 +47,7 @@ const frame = async (expr, s, dc = 'phase', cx = 0, pal = '', point = false) => 
   // (the palette point-sampled, as the fa = 0 mutant: every level of its prefilter the texels themselves)
   if (point) { await ev(`GLR._palPoint = true, __cmwPalette('wheel'), __cmwPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); }
   await settled({ max: 60000, until: '__cmwSvFixed() && !__cmwSvIdle().busy' }); await settled({ max: 60000 });
-  return ev(`(() => { const c = document.getElementById('canvasL'); return { W: c.width, H: c.height, cw: c.clientWidth, d: Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data) }; })()`);
+  return readCanvas();
 };
 const idf = await frame('z', S_PROD), prod = await frame(PROD_EXPR, S_PROD), gam = await frame('\\Gamma(z)\\cdot\\Gamma(z)', S_GAMMA);
 const { W, H } = idf;
@@ -195,11 +201,10 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
 // 5 down: the floor of 5 is the count down, with no margin, so a frame that loses a line down fails the control, which is meant: the
 // grid's geometry is fixed for this view) and at most MASK_MAX of the pane masked, so that a frame that is not flat cannot mask the pane
 // and pass on nothing. llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits), 848 x 620 px at dpr 1: the page draws 0 pairs and a largest
-// step of 16 (with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %); the page before the prefilter drew 183 pairs
+// step of 15 (with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %), and the same at dpr 2 (1696 x 1240, CMW_DPR=2, 5.2 % masked); the page before the prefilter drew 183 pairs
 // and 40 (#3755's head), 3,906 and 255 before the fade. The point-sampled palette (GLR._palPoint, the fa = 0 mutant) is red. The other
 // Arb palettes at the same place are held at 0 pairs. Judged on llvmpipe or a renderer name that cannot be read; else the row made no
 // check and is returned in noCheck with the name.
-const lumaOf = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
 {
   const renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
   info.renderer = renderer;
@@ -233,12 +238,14 @@ const lumaOf = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
   info.arbSteps = Object.assign({ runsX, runsY, masked: +masked.toFixed(3) }, r);
   if (!renderer || /llvmpipe/.test(renderer)) {
     ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (#3863; control: 5 to 7 grid lines each way and at most ${MASK_MAX} of the pane masked)`, r.n <= ARB_STEPS_MAX && r.max <= ARB_MAX_STEP && mask, info.arbSteps);
-    // the point-sampled palette (the fa = 0 mutant) draws the wedges: the row is red there (control)
+    // the point-sampled palette (the fa = 0 mutant) draws the wedges: the row is red there (control: 236 pairs and a largest step of 40 on
+    // llvmpipe, the same every run; the floor ARB_POINT_MIN is under it)
     const fp = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase', true), rp = steps(fp);
     info.arbStepsPoint = rp;
     ok(`control: the point-sampled palette (every level the texels) draws arbPhase's wedges at the root: more than ${ARB_POINT_MIN} pairs`, rp.n > ARB_POINT_MIN, rp);
     // where the argument is known the picture holds: pixels whose |w| is over 1e-35 and that the point-sampled frame draws flat (no step over
-    // 2 levels to the right or down, a footprint under a column) differ by more than 1 level from the filtered frame in at most IDENT_MAX
+    // 2 levels to the right or down, a footprint under a column) differ by more than 1 level from the filtered frame in at most IDENT_MAX (572 of 264,985 on llvmpipe, the same every run; of the
+    // whole pane 86,745 pixels differ)
     const f6 = await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase'), p6 = await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase', true);
     let flatN = 0, diff = 0, all = 0;
     for (let py = 0; py < H - 1; py++) for (let px = 0; px < W - 1; px++) {
@@ -252,18 +259,33 @@ const lumaOf = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
     }
     info.identity = { flat: flatN, differ: diff, differAll: all };
     ok(`where the argument is known the picture holds (the product at s 6e6 in arbPhase): of the ${flatN} pixels over 1e-35 that the point-sampled palette draws flat, at most ${IDENT_MAX} differ by more than 1 level from the filtered one (and under half of all the ${all} that differ)`, flatN > 20000 && diff <= IDENT_MAX && diff <= all / 2, info.identity);
+    // ordinary maps (z and z^3 - 1 at s S_ORD, Phase): the prefilter softens each Arb palette's rays where they meet a zero (the footprint of
+    // the argument there is wide), so a pixel changes: pixels whose largest channel differs by more than ORD_STEP levels between the
+    // point-sampled and the filtered frame, at most ORD_MAX[palette][scene] (the count the page draws on llvmpipe, which is the same
+    // run to run); the wheel's frames are unchanged
+    for (let sc = 0; sc < 2; sc++) {
+      await frame(['z', 'z^3-1'][sc], S_ORD, 'phase', 0, 'arb');
+      for (const pal of Object.keys(ORD_MAX)) {
+        const at = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette(${JSON.stringify(pal)}), 1`); await settled({ max: 30000 }); return readCanvas(); };
+        const fl = await at(false), pt = await at(true);
+        let n = 0;
+        for (let i = 0; i < fl.d.length; i += 4) if (Math.max(Math.abs(fl.d[i] - pt.d[i]), Math.abs(fl.d[i + 1] - pt.d[i + 1]), Math.abs(fl.d[i + 2] - pt.d[i + 2])) > ORD_STEP) n++;
+        (info.ordinary = info.ordinary || {})[pal + (sc ? ' z^3-1' : ' z')] = n;
+        ok(`${pal} on ${['z', 'z^3 - 1'][sc]}, s ${S_ORD}: at most ${ORD_MAX[pal][sc]} pixels (of ${W * H}) change by more than ${ORD_STEP} levels with the prefilter`, n <= ORD_MAX[pal][sc], n);
+      }
+    }
     // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
     // point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms (a trilinear fetch of the 3-D
-    // texture reads 8 texels against 4); judged with the machine's load under LOAD_MAX at the start and the end, else no check
+    // texture reads 8 texels against 4; on llvmpipe the six differences were -3.8 to +1.2 ms, median -0.2);
+    // judged with the machine's load under LOAD_MAX at the start and the end, else no check
     {
-      const load = () => { try { return parseFloat(fs.readFileSync('/proc/loadavg', 'utf8').split(' ')[0]); } catch (e) { return 0; } };
-      const l0 = load();
+      const l0 = await quietLoad();
       await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
       const T = `(async () => { const ms = [], px = new Uint8Array(4); for (let i = 0; i < 5; i++) { const t0 = performance.now(); __cmwSteps({ x: 0.2 + 0.1 * i }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); GLR.gl.readPixels(0, 0, 1, 1, GLR.gl.RGBA, GLR.gl.UNSIGNED_BYTE, px); ms.push(performance.now() - t0); } return ms; })()`;
       const run = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette('arbPhase'), 1`); await settled({ max: 30000 }); await ev('__cmwSteps({ x: 0.1 }), 1'); await settled({ max: 30000 }); const ms = await ev(T); return med(ms); };
       const diffs = [];
       for (let k = 0; k < PAIRS; k++) { const a = await run(false), b = await run(true); diffs.push(a - b); }
-      const l1 = load(), md = med(diffs);
+      const l1 = +os.loadavg()[0].toFixed(2), md = med(diffs);
       info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), load0: l0, load1: l1 };
       if (l0 < LOAD_MAX && l1 < LOAD_MAX) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
       else noCheck.push(`prefilter cost pairs: load ${l0} to ${l1} is not under ${LOAD_MAX}`);

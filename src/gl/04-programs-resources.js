@@ -1067,6 +1067,7 @@ float wabs(vec2 w) {
   function setPalette(id) {
     const i = Palette.indexOf(id);
     if (i === palId) return false;
+    // (the bake, about 0.1 s of the CPU and 5.2 MB of texture, is paid when an Arb palette is chosen: never for the wheel, never per frame)
     palId = i; palData = i ? Palette.bakeLevels(id) : null; palUp = false;
     return true;
   }
