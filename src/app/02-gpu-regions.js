@@ -771,9 +771,7 @@
   const SM_APP = /** @type {any} */ (SphereMesh.APP || { maxWork: 250000, maxNodes: 300000, guard: 2 });
   const smWork = () => (SM_APP.workOf ? SM_APP.workOf(SphereMesh.kOf(S.alpha)) : SM_APP.maxWork);
   const SM_GUARD = SM_APP.guard, SM_SLICE = 5, SM_CPU_BYTES = 32 * 1024 * 1024, SM_LIVE_NODES = 1500000, SM_NODES = SM_APP.maxNodes, SM_MS_CAP = 10000;
-  // (stats.asked: the jobs asked for since the page opened, each counted as it is made; kcap: those among them that
-  // saturate no pixel, smKMax's KCAP)
-  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, deep: 0, asked: 0, kcap: 0 } };
+  const sm = { entries: new Map(), jobs: new Map(), want: new Map(), running: false, kickT: 0, cpuBytes: 0, exportPartial: 0, exportGen: 0, stats: { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, deep: 0 } };
   const smOn = () => GLR.ok && !!GLR.createPreMesh;
   function smStretched(s) {
     let bb = null;
@@ -1156,7 +1154,12 @@
       sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, paneKey, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
       if (late === 'deep') sm.stats.deep++;
-      sm.stats.asked++; if (kMax === SphereMesh.KCAP) sm.stats.kcap++;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (stats.asked: the jobs asked for since the page opened, each counted as it is made; kcap: those among them that
+      // saturate no pixel, smKMax's KCAP)
+      sm.stats.asked = (sm.stats.asked || 0) + 1;
+      if (kMax === SphereMesh.KCAP) sm.stats.kcap = (sm.stats.kcap || 0) + 1;
+      // TEST-HOOK
     }
     smPumpLater();
   }

@@ -258,7 +258,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && typeof __cmwSphere === 'function'", only: true });
     const pr = await prepared('!__cmwSphere().running && !__cmwSphere().jobs.length');
     const first = info[`${size}, first visit`] = Object.assign({ prepared: pr.ok },
-      await ev('(({ asked, kcap, built }) => ({ asked, kcap, built }))(__cmwSphere().stats)'),
+      await ev('(({ asked = 0, kcap = 0, built }) => ({ asked, kcap, built }))(__cmwSphere().stats)'),
       { meshes: await ev('__cmwSphere().entries.map((e) => ({ slot: e.slot, why: e.why, K: e.K }))') });
     ok(`${size}, first visit: the pump is asked for no sphere mesh by the time the chain is prepared (${first.kcap} of ${first.asked} `
       + 'saturating no pixel)', pr.ok && first.asked === 0 && first.kcap === 0, first);
@@ -283,7 +283,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   R.rest = await ev(MESHES);
   if (zf === 1) {
     // (the first-visit row's control: the same count sees the stand-in's meshes, which saturate no pixel)
-    R.asked = await ev('(({ asked, kcap }) => ({ asked, kcap }))(__cmwSphere().stats)');
+    R.asked = await ev('(({ asked = 0, kcap = 0 }) => ({ asked, kcap }))(__cmwSphere().stats)');
     ok(`${name}: control: the pump's count sees the stand-in's jobs, each saturating no pixel (dpr ${dpr})`,
       R.asked.asked >= 1 && R.asked.kcap >= 1, R.asked);
   }
