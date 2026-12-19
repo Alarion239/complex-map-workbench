@@ -8,11 +8,11 @@
 // - pending first: [z^5 + z, Cayley, z^2 + 0.3], its carried colour's own programs alone held (regionKCN: the area rule's,
 //   region and tfRegion, link), plane 2 gone to and plane 3 from the task after plane 2's frame, so the pane is pending
 //   before plane 3's wait starts and plane 2's own wait never comes due: plane 3's SphereMeshes' jobs;
-// - Inside regions (#3847, a regression guard): [z^5 + z, then Cayley] with a disc, from its first plane to its
-//   last, the area rule's programs (region, tfRegion) alone held. No carried colour waits there (the plane has
-//   inverse paths), and the frame past SM_LINKING_MS comes from the shape's region fix-up, whose install for the
-//   new map asks one (refineAsk): a change to that install would leave the area wait to whatever frame comes next,
-//   and this row shows it.
+// - Inside regions (#3847): [z^5 + z, then Cayley] with a disc, from its first plane to its last, the area rule's
+//   programs (region, tfRegion) alone held. No carried colour waits there (the plane has inverse paths): the area
+//   rule's wait keeps the clock itself (its stamp, the programs' birth: smLinkDue), so the frame past SM_LINKING_MS
+//   comes when it is due, not with the shape's region fix-up's install for the new map (refineAsk), whose compute
+//   time set it before (615-1,199 ms).
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
 // (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
 // the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
@@ -37,7 +37,7 @@ const REST_MS = 3000;
 const BAR = {
   carry: 445,   // 348-375 ms
   first: 390,   // 308-318 ms
-  area: 1270,   // 615-1199 ms: the fix-up's install, so its compute time, not SM_LINKING_MS, sets it
+  area: 405,    // 314-331 ms, n = 6 (the 1-min load up to 1.6)
 };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
@@ -105,7 +105,7 @@ await ev(SAMPLER(JOBS));
 await ev('(window.__clk.start = 0, __cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1)');
 await settled({ max: 40000, only: true,
   until: 'window.__clk.ask !== null || performance.now() - window.__clk.t0 > 30000' });
-await judge('area', 'Inside regions, the area rule\'s wait served by the region fix-up\'s install (refineAsk)', ld);
+await judge('area', 'Inside regions (#3847), the area rule\'s wait on its own clock', ld);
 await ev('(GLR.holdLinks(false), 1)');
 // pending first: plane 2, then plane 3 from the task after plane 2's frame, the carried colour's own programs alone held
 await loadView('steps', 'clockf' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY, { type: 'custom', params: { expr: 'z^2+0.3', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });

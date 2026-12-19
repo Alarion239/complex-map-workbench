@@ -829,29 +829,46 @@
     if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); smLinkDone(); return false; }
     return smLinkDue(svCarryBare.t);
   };
-  // the carried mesh's wait's clock (#3808): the wait asks for its stand-in on the first frame of the left pane drawn
-  // past SM_LINKING_MS from its stamp (svCarryBare.t), and a pane that drew nothing more would never ask (the steps
-  // view's bare frames are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a
-  // wait still short of it asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later, once
-  // a stamp; a wait that ends drops its timer (smLinkDone). The stamp's own frame sets the timer: the frame that records
-  // it (svCarryBareAt) then draws the stand-in, whose meshes ask smFor, and so smNeed, smCarryLinking and smLinkDue
-  const smLink = { T: 0, stamp: NaN };
+  // the linking waits' clock (#3808, #3847): a wait asks for its stand-in on the first frame of the left pane drawn
+  // past SM_LINKING_MS from its stamp, and a pane that drew nothing more would never ask (the steps view's bare frames
+  // are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a wait still short of it
+  // asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later. Each wait is kept by its
+  // key with its stamp (waits): the carried mesh's ('carry', svCarryBare.t) and the area rule's, one a map ('area|' and
+  // its key, the programs' birth, GLR.bareMs); one timer serves them all, armed for the earliest stamp, and moved only
+  // when that changes (a stamp read again within 1 ms is the same). A wait that ends drops its stamp (smLinkDone); the
+  // timer's frame forgets the stamps it was due for. The stamp's own frame sets the timer: the frame that records it
+  // draws the stand-in, whose meshes ask smFor, and so smNeed, smCarryLinking and smLinkDue
+  const smLink = { T: 0, at: NaN, waits: new Map() };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
-  function smLinkDue(stamp) {
-    if (performance.now() - stamp > SM_LINKING_MS) { smLinkDone(); return true; }
-    if (smLink.stamp !== stamp) {
-      clearTimeout(smLink.T);
-      smLink.stamp = stamp;
-      smLink.T = setTimeout(() => { smLink.T = 0; requestRender('L'); }, Math.max(0, stamp + SM_LINKING_MS + 20 - performance.now()));
-    }
+  function smLinkDue(stamp, key = 'carry') {
+    if (performance.now() - stamp > SM_LINKING_MS) { smLinkDone(key); return true; }
+    const was = smLink.waits.get(key);
+    if (was === undefined || Math.abs(was - stamp) > 1) { smLink.waits.set(key, stamp); smLinkArm(); }
     return false;
   }
-  function smLinkDone() { clearTimeout(smLink.T); smLink.T = 0; smLink.stamp = NaN; }
+  function smLinkDone(key = 'carry') { if (smLink.waits.delete(key)) smLinkArm(); }
+  // (the timer for the earliest stamp kept, or none)
+  function smLinkArm() {
+    const at = smLink.waits.size ? Math.min(...smLink.waits.values()) + SM_LINKING_MS + 20 : NaN;
+    if (at === smLink.at || (Number.isNaN(at) && Number.isNaN(smLink.at))) return;
+    clearTimeout(smLink.T);
+    smLink.T = 0; smLink.at = at;
+    if (Number.isNaN(at)) return;
+    smLink.T = setTimeout(() => {
+      smLink.T = 0; smLink.at = NaN;
+      for (const [k, t] of smLink.waits) if (performance.now() - t > SM_LINKING_MS) smLink.waits.delete(k);
+      smLinkArm();
+      requestRender('L');
+    }, Math.max(0, at - performance.now()));
+  }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    // (what asks the frame past SM_LINKING_MS (#3847): Everywhere, the carried colour's clock, smLinkDue, as tfRegion is
-    // among its programs too; Inside regions, the shape's region fix-up, whose install for the new map asks one, refineAsk)
-    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';
+    // (the left pane's waits keep the linking clock, smLinkDue: its frame comes past SM_LINKING_MS, whatever else draws)
+    if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs) {
+      const lm = linkOf || m, waited = GLR.bareMs(lm), key = 'area|' + mapKeyOf(lm);
+      if (role !== 'R') { if (waited > 0) smLinkDue(performance.now() - waited, key); else smLinkDone(key); }
+      if (waited > SM_LINKING_MS) return 'linking';
+    }
     // (the steps view's still map with no inverse plan: no sheet key the mesher could keep its layers by, as the GPU
     // orders them, so the live carried mesh draws it, the mesh its glides end on (smRestPre), once the programs it draws
     // with have linked (smCarryLinking): until then the stand-in, as for the area programs above)
