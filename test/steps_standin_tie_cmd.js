@@ -11,7 +11,8 @@
 // - the finer frame before the pass is the one with no pass (__cmwSmPaneWork(0), a page of its own), pixel for pixel;
 // - after the pass: no paper and no grey fill outside TIP_R (the far leaves' grey: the finer mesh draws its own
 //   outside its view only, smFarClip);
-// - the pass moves the boundary only toward the linked frame: each bucket past 1 px holds no more pixels than before it;
+// - the pass moves the boundary only toward the linked frame: at each bucket's bound from 1 px on, the pixels farther
+//   than it are no more than before it (a pixel the pass brings nearer may land in a nearer bucket that then grows);
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
 // - #3843's ratchets, by the linked frame's settled outcome (OUTCOMES): the pixels past 4 px from the linked frame's
 //   boundary (far) and past 16 px (far16), and at scale 360 the pixels the linked frame changes by over POP_D in a
@@ -67,7 +68,10 @@ info.outcomes = { unknown: 0, list: [] };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
-// none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes)
+// none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes. Each frame
+// is read once the left pane has drawn it: a draw that ended (__cmwPaneStatus('L').t) after the newest of those meshes
+// was published (pubT), with the same meshes still published; the tick that first finds them reads the frame drawn
+// before them)
 const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coarse: null, fine0: null, fine: null };
   // (a frame is copied canvas to canvas, and read after the links land: reading it here would allocate megabytes in the
   // frames the pass runs in, and their collection would land in its slices)
@@ -77,8 +81,9 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
       const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, work: e.work, nodes: e.nodes });
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
-      if (!B.fine0 && fine.length >= 2 && !coarse.length) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial))) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      const pubT = Math.max(...fine.map((e) => e.pubT)), sig = fine.map((e) => e.pubT).join(), g = __cmwPaneStatus('L'), drawnAfter = !!g && g.t > pubT;
+      if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job), sig }; B.px0 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, sig, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
@@ -146,7 +151,8 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const A = on.M.after, P = on.M.before;
   ok(`${name}: the finer frame before the pass is the one with no pass, pixel for pixel`, on.M.hash0 === off.M.hash0, [on.M.hash0, off.M.hash0]);
   ok(`${name}: after the pass no paper and no grey fill outside ${TIP_R} px of w = 1`, A.paper === 0 && A.grey === 0, A);
-  ok(`${name}: the pass moves the boundary only toward the linked frame's: no bucket past 1 px holds more pixels after it`, A.b.slice(2).every((x, i) => x <= P.b[i + 2]), { before: P.b, after: A.b });
+  const tail = (b, i) => b.slice(i).reduce((x, y) => x + y, 0);
+  ok(`${name}: the pass moves the boundary only toward the linked frame's: past each bucket's bound from 1 px on, no more pixels after it`, [2, 3, 4, 5, 6].every((i) => tail(A.b, i) <= tail(P.b, i)), { before: P.b, after: A.b });
   ok(`${name}: no pop at link: the linked frame changes no more pixels from the stand-in after the pass than before it`, A.off <= P.off, { before: P.off, after: A.off });
   // (#3843's ratchets: the settled outcome's, known by the linked frame's hash, or the envelope of the case's outcomes)
   const T = OUTCOMES[size][s][d], env = envelope(T), hashed = !DRAWN_BY.v || /llvmpipe/i.test(DRAWN_BY.v);
