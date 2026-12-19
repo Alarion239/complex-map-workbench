@@ -55,10 +55,45 @@
     // TEST-HOOK
     const pres = asked ? svPreFor(pane, src, frame) : [];
     svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone() && !interacting() && !svGliding());
+    if (svStripFine) svStripRecheckStop();
+    else if (SV.preGrids && svPreWant.size === 0 && svFixDone() && !svGliding() && interacting()) svStripRecheckArm();
     // TEST-HOOK (dropped from the published page by build.py)
     svStripGrids.fixed = svFixDone();
     // TEST-HOOK
     return pres;
+  }
+  // the strips' recheck (#3862): a frame coarse for interacting() alone (a slider's input, a held key, a drag, inside their
+  // 150 ms) is fine once that ends, but its end asks no frame of its own, and an input that changes no grid (the Opacity
+  // slider) leaves nothing else to ask one. So that frame keeps one recheck, SV_STRIP_RECHECK_MS apart, which asks one frame
+  // of the left pane once interacting() is false and ends; a fine frame ends it, and so does another plane or place of the
+  // thread (key: svStripRecheckKey), without asking. At most one is kept: a frame that finds one for its key leaves it
+  const SV_STRIP_RECHECK_MS = 100;
+  let svStripRecheck = null;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // the rechecks armed and the frames they asked (__cmwStripRecheck)
+  let svStripRecheckArms = 0, svStripRecheckAsks = 0;
+  // TEST-HOOK
+  const svStripRecheckKey = () => `${svStage()}|${SV.g.x}`;
+  function svStripRecheckStop() { if (svStripRecheck) { clearTimeout(svStripRecheck.T); svStripRecheck = null; } }
+  function svStripRecheckArm() {
+    const key = svStripRecheckKey();
+    if (svStripRecheck && svStripRecheck.key === key) return;
+    svStripRecheckStop();
+    const r = svStripRecheck = { T: 0, key };
+    // TEST-HOOK (dropped from the published page by build.py)
+    svStripRecheckArms++;
+    // TEST-HOOK
+    const svStripRecheckTick = () => {
+      if (svStripRecheck !== r) return;
+      if (r.key !== svStripRecheckKey()) { svStripRecheck = null; return; }
+      if (interacting()) { r.T = setTimeout(svStripRecheckTick, SV_STRIP_RECHECK_MS); return; }
+      svStripRecheck = null;
+      // TEST-HOOK (dropped from the published page by build.py)
+      svStripRecheckAsks++;
+      // TEST-HOOK
+      requestRender('L');
+    };
+    r.T = setTimeout(svStripRecheckTick, SV_STRIP_RECHECK_MS);
   }
   function svStripSides(b) {
     const m = svStripLips(b);
