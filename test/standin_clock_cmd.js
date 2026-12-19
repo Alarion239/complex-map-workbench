@@ -11,8 +11,8 @@
 // - Inside regions (#3847): [z^5 + z, then Cayley] with a disc, from its first plane to its last, the area rule's
 //   programs (region, tfRegion) alone held. No carried colour waits there (the plane has inverse paths): the area
 //   rule's wait keeps the clock itself (its stamp, the programs' birth: smLinkDue), so the frame past SM_LINKING_MS
-//   comes when it is due, not with the shape's region fix-up's install for the new map (refineAsk), whose compute
-//   time set it before (615-1,199 ms).
+//   comes when it is due. The row fails when anything but that clock serves the wait: the shape's region fix-up's
+//   install for the new map (refineAsk) asks a frame only once its computing is done, past the bar.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
 // (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
 // the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's

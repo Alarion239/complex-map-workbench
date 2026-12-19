@@ -832,12 +832,14 @@
   // the linking waits' clock (#3808, #3847): a wait asks for its stand-in on the first frame of the left pane drawn
   // past SM_LINKING_MS from its stamp, and a pane that drew nothing more would never ask (the steps view's bare frames
   // are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a wait still short of it
-  // asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later. Each wait is kept by its
-  // key with its stamp (waits): the carried mesh's ('carry', svCarryBare.t) and the area rule's, one a map ('area|' and
-  // its key, the programs' birth, GLR.bareMs); one timer serves them all, armed for the earliest stamp, and moved only
-  // when that changes (a stamp read again within 1 ms is the same). A wait that ends drops its stamp (smLinkDone); the
-  // timer's frame forgets the stamps it was due for. The stamp's own frame sets the timer: the frame that records it
-  // draws the stand-in, whose meshes ask smFor, and so smNeed, smCarryLinking and smLinkDue
+  // asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later. The waits kept, by key
+  // (waits): the carried mesh's, 'carry', stamped svCarryBare.t; and the area rule's, a wait for each map it is read
+  // for, keyed 'area|' and the map's key, stamped at the programs' birth (GLR.bareMs). One timer serves them all,
+  // armed for the earliest stamp and moved only when that changes (a stamp read again within 1 ms is the same). A wait
+  // that ends drops its stamp (smLinkDone); the timer's frame forgets the stamps it was due for, so a map left before
+  // its wait came due costs one frame of the left pane more, which draws what it would anyway. The stamp's own frame
+  // sets the timer: the frame that records it draws the stand-in, whose meshes ask smFor, and so smNeed,
+  // smCarryLinking and smLinkDue
   const smLink = { T: 0, at: NaN, waits: new Map() };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
   function smLinkDue(stamp, key = 'carry') {
@@ -863,7 +865,8 @@
   }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
-    // (the left pane's waits keep the linking clock, smLinkDue: its frame comes past SM_LINKING_MS, whatever else draws)
+    // (the left pane's waits keep the linking clock, smLinkDue: its frame comes past SM_LINKING_MS, whatever else
+    // draws)
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs) {
       const lm = linkOf || m, waited = GLR.bareMs(lm), key = 'area|' + mapKeyOf(lm);
       if (role !== 'R') { if (waited > 0) smLinkDue(performance.now() - waited, key); else smLinkDone(key); }
