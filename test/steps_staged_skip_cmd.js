@@ -116,7 +116,7 @@ for (const dpr of [1, 2]) {
     await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
-      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound && bound !== SPREAD ? await quietLoad() : null;
+      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound ? await quietLoad() : null;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
@@ -124,11 +124,11 @@ for (const dpr of [1, 2]) {
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
-      if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
-      else if (bound) {
+      if (bound) {
         const load1 = loadNow(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
         info.ms[at].judged = judged(info.renderer, load0, load1);
-        if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
+        if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
+        else if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
         else noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r} (${/llvmpipe/.test(info.renderer) || !info.renderer ? loads : info.renderer})`);
       }
     }

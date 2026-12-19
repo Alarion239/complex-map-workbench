@@ -513,7 +513,7 @@
      "keys": [
       "pull uni"
      ],
-     "why": "#3745: the staged reduction's per-draw data: its q fraction and flags (uStT.zw) and side crosses (uStC), and its parity (uStPre.w), re-uploaded between draws that all reduce",
+     "why": "#3745: the staged reduction's per-draw data, re-uploaded between draws that all reduce (each reads all of it in ixStRed): by location, over a run of pull, uStT 41 of the 51 new uploads (its z, q's fraction, and w, the flags), uStPre 9 (its w, round(q)'s parity), uStC 1 (each ray's cross(e, dy)); the 0.40 per frame of uStT.zw and uStC, the 0.08 of uStPre.w",
      "made": "79a6cface4a754d2b887f4b8a612ee293e5ab4dd"
     }
    ],
