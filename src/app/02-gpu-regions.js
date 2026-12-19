@@ -1091,12 +1091,15 @@
     if (!sm.jobs.has(key)) {
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
       // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
-      // layers that key puts in front)
+      // layers that key puts in front. Without an inverse plan the draw orders them by the window's key, svSheetKey's,
+      // and the mesher's own depth is not that order, so a linking mesh there saturates no pixel (KCAP): a leaf behind
+      // in the mesher's order can be the one that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      const kMax = kp ? 2 : role === 'SV' && why === 'linking' ? SphereMesh.KCAP : SphereMesh.kOf(lk.alpha);
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
-        view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
+        view: v, Kmax: kMax, depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,

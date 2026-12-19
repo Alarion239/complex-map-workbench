@@ -19,6 +19,13 @@
 //   none is farther than its farthest. The pixels past SWAP_PX are the stand-in's chords along the boundary (#3773, its
 //   refinement #3841), so SWAP_MAX only goes down; deterministic on llvmpipe, whose numbers they are: on a renderer
 //   whose name says otherwise the row is listed in noCheck;
+// - inside the two discs |w - i| <= sqrt 2 and |w + i| <= sqrt 2 (the plane's sheets meet along their circles), outside
+//   TIP_R px of w = 1, no more than SHARD_MAX px (a bar per size, zoom and device pixel ratio, as OFF_MAX's) are off where
+//   the linked frame is smooth (no pixel within SMOOTH px of it more than OFF levels from it): another sheet's colour
+//   through a hole in the front sheet, a shard (#3861: the finer mesh with no sheet key saturated no pixel, its depth
+//   not being the order the draw's key gives the sheets). The bars are llvmpipe's: elsewhere the row is info;
+// - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
+//   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
 //   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
 //   ring's), none while the drag runs; the frame after it, under the bar at rest;
@@ -42,7 +49,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
+const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SMOOTH = 3, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
 // (a slice in which the heap dropped by GC_MB MB or more had a collection in it: of 88 slices over 6 ms with the heap read
 // (llvmpipe, 13 runs), those with no drop grew by 1 to 11 MB; those with one dropped by 9 MB (2) and 26 to 296 MB (42))
 const GC_MB = 8;
@@ -59,7 +66,7 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the cases: size, pane, touch, zooms)
-const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1.5, 2]]];
+const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1, 1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
 // so twice it rounded up to 0.01 percentage points, against base cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2). At rest and after the pan
 // base draws within the bar too: those rows have no must-fail, they keep the share from rising. null: a control, info)
@@ -75,6 +82,7 @@ const OFF_MAX = {
       2: 0.0016 },       // 6 runs: 0.0773 %; base 0.1146 %
   },
   phone: {
+    1: { 1: null, 2: null },
     // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within the bar: 0.0141 % off,
     // the new view's 0.0935 %. A control: its share is info)
     1.5: { 1: null,
@@ -82,6 +90,11 @@ const OFF_MAX = {
     2: { 1: 0.0012,      // 6 runs: 0.0559 %; base 1.204 %
       2: 0.0027 },       // 6 runs: 0.1303 %; base 21.65 %
   },
+};
+// (the shards' bars: the pixels off inside the discs where the linked frame is smooth, by size, zoom and device pixel ratio)
+const SHARD_MAX = {
+  desk: { 1: { 1: null, 2: null }, 1.5: { 1: null, 2: null }, 2: { 1: null, 2: null }, pan: { 1: null, 2: null } },
+  phone: { 1: { 1: null, 2: null }, 1.5: { 1: null, 2: null }, 2: { 1: null, 2: null } },
 };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 // (the pane at rest once the programs link, as steps_standin_bare's)
@@ -151,6 +164,30 @@ const SHARE = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)
     if (Math.abs(a[i] - 252) <= 3 && Math.abs(a[i + 1] - 253) <= 3 && Math.abs(a[i + 2] - 253) <= 3) paper++;
   }
   return { n, off, share: +(off / n).toFixed(6), all, allShare: +(all / n).toFixed(6), paper }; })()`;
+// (frame `name` against the linked one inside the discs |w -+ i| <= sqrt 2, outside TIP_R px of w = 1: the pixels there,
+// and those off where the linked frame is smooth, no pixel within SMOOTH px of it more than OFF levels from it)
+const SHARD = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}], b = window.__zoom.linked, v = ${PANE_VIEW}, W = v.W, H = v.H;
+  if (!a || !b || a.length !== b.length) return null;
+  const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s, ox = W / 2 - v.cx * v.s, r2 = 2 * v.s * v.s, R = ${SMOOTH};
+  const oy = [H / 2 - (1 - v.cy) * v.s, H / 2 + (1 + v.cy) * v.s];
+  const far = (d, e, i, j) => Math.max(Math.abs(d[i] - e[j]), Math.abs(d[i + 1] - e[j + 1]), Math.abs(d[i + 2] - e[j + 2])) > ${OFF};
+  let n = 0, off = 0;
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    const x = X + 0.5 - ox;
+    if (oy.every((c) => x * x + (Y + 0.5 - c) * (Y + 0.5 - c) > r2) || Math.hypot(X + 0.5 - tx, Y + 0.5 - ty) <= ${TIP_R}) continue;
+    n++;
+    const i = 4 * (Y * W + X);
+    if (!far(a, b, i, i)) continue;
+    let smooth = true;
+    for (let dy = -R; dy <= R && smooth; dy++) for (let dx = -R; dx <= R; dx++) {
+      const X2 = X + dx, Y2 = Y + dy;
+      if (X2 >= 0 && X2 < W && Y2 >= 0 && Y2 < H && far(b, b, i, 4 * (Y2 * W + X2))) { smooth = false; break; } }
+    if (smooth) off++;
+  }
+  return { n, off }; })()`;
+// (a hash of every byte of the frame kept as window.__zoom[name])
+const FULL = (name) => `((d) => { let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619) >>> 0; return h; })(
+  window.__zoom[${JSON.stringify(name)}])`;
 // (the sheets' boundary of frame `name` against the linked frame's: for each linked boundary pixel, outside TIP_R of
 // w = 1 and of w = -1, the distance to the nearest boundary pixel of the frame (a chamfer distance, up to 8 px): their
 // count past SWAP_PX, the largest, and a histogram by px)
@@ -183,14 +220,23 @@ const SWAP = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}
 
 let DRAWN_BY, JUDGED = true;
 const slices = [], pump = { n: 0 }, longs = [];
-for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
-  const name = `${size}, ${zf === 1 ? 'at rest' : zf === 'pan' ? 'panned W/8 x H/10 and back' : 'zoomed out ' + zf + 'x'}`;
-  const R = info[name] = {};
-  await view(w, h, false, mobile);
+// (the page: the chain at rest on its first plane, All at once, Phase, bare)
+const open = async () => {
   const state = { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true };
   await loadView('steps', 'standinzoom' + Date.now(), state, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
+    __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
+  await settled({});
+  await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
+  await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
+};
+for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
+  const name = `${size}, ${zf === 1 ? 'at rest' : zf === 'pan' ? 'panned W/8 x H/10 and back' : 'zoomed out ' + zf + 'x'}`;
+  const R = info[name] = {};
+  await view(w, h, false, mobile);
+  await open();
   if (DRAWN_BY === undefined) {
     DRAWN_BY = await ev(`(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info');
       return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()`);
@@ -198,11 +244,6 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     info.drawnBy = DRAWN_BY;
   }
   const dpr = await ev('devicePixelRatio'), dk = dpr < 2 ? 1 : 2;
-  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
-    __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
-  await settled({});
-  await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
-  await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
   await ev('(GLR.holdLinks(true), 1)');
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   let up = await settled({ max: REST_WAIT, until: FINE_UP, only: true });
@@ -273,8 +314,27 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     if (JUDGED) ok(swapRow, R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
     else noCheck.push(`${swapRow}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   }
+  R.shard = await ev(SHARD('stand'));
+  const sbar = SHARD_MAX[size][zf][dk];
+  if (sbar != null && JUDGED) {
+    ok(`${name}: inside the discs |w -+ i| <= sqrt 2, outside ${TIP_R} px of w = 1, no more than ${sbar} px are more than ${OFF} levels off `
+      + `the linked frame where it is smooth within ${SMOOTH} px: no other sheet shows through the front one (#3861) (dpr ${dpr})`,
+    R.tries > 0 && !!R.shard && R.shard.n > 0 && R.shard.off <= sbar, R.shard);
+  } else if (sbar != null) R.shardNotJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
   for (const m of [...(R.meshes || []), ...(R.rest || [])]) if (m.fine) slices.push(m.maxSlice);
   pump.n += R.pump.slices; longs.push(...R.pump.long);
+  if (zf === 1) {
+    // (the linked frame against a page that never held its links: the same chain, the same view, at rest)
+    R.linkedHash = await ev(FULL('linked'));
+    await open();
+    await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
+    await settled({ max: 180000, until: `${drawn} && ${AT_REST}` }); await settled({});
+    await ev('(window.__zoom = {}, 1)');
+    R.freshTries = await ev(SETTLED);
+    R.freshHash = await ev(FULL('linked'));
+    ok(`${name}: the linked frame is the one a page that never held its links draws, byte for byte (dpr ${dpr})`,
+      R.tries > 0 && R.freshTries > 0 && R.linkedHash === R.freshHash, { linked: R.linkedHash, fresh: R.freshHash });
+  }
   await ev('(window.__zoom = {}, 1)');
 }
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart; judged only where the
