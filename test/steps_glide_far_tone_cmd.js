@@ -11,7 +11,7 @@
 // jump, half a pixel of which a row covers), and those whose luma (0.2126 R + 0.7152 G + 0.0722 B) differs by more than STEP_LEVELS
 // (steps). The truth is flat to 0.01 level, and an 8-bit gradient steps by at most 1 level, so 2 levels is a step by construction.
 // Each place (dpr, x) has its own bar, FAR_STEPS[dpr][x], the count on the fixed head, a ratchet: 0 at x 1.0005 and 1.002 and 108, 66
-// at dpr 1 and 195, 132 at dpr 3 at x 1.0006 and 1.0007, which are isolated one-pixel specks along a diagonal below the near copy (about
+// at dpr 1 and 195, 132 at dpr 3 at x 1.0006 and 1.0007, which are #3893's isolated one-pixel specks along a diagonal below the near copy (about
 // x 449 to 510, y 356 to 460 at dpr 1: a pixel of another colour in a flat one, the same before the fix; two pairs each). The frame before
 // the fix counts 272, 9,121, 17,450 and 1,056 at dpr 1 and 672, 19,024, 38,354 and 3,872 at dpr 3 (each bar is under 3 % of it, far
 // under half of it). llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits): the counts are the same every run; other renderers return
