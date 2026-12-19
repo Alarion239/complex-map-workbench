@@ -48,18 +48,18 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (OUTCOMES: #3843's ratchets (target 0, only lowered), by size, scale and device pixel ratio (below 2 takes 1's), then
-// by the hash of the settled linked frame: far, far16 and, at scale 360, pop. From 6 runs at dpr 1 and 2 of #3841's
-// head after train 32t (llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); a hash seen
-// in fewer runs is one of the outcomes those runs found. At scale 90 the pass changes no pixel (its frame after is the
-// one before), so there the rows are #3843's ratchets alone: phone, dpr 2, measured 587 far here, at most 215 in an
+// by the hash of the settled linked frame: far, far16 and, at scale 360, pop. From 8 runs at dpr 1 and 10 at dpr 2 of
+// #3841's head after train 32t (llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the
+// counts beside a case with several are its outcomes' runs. At scale 90 the pass changes no pixel (its frame after is
+// the one before), so there the rows are #3843's ratchets alone: phone, dpr 2, measured 587 far here, at most 215 in an
 // earlier container's runs)
 const OUTCOMES = {
   desk: { 90: { 1: { 1862574510: { far: 37, far16: 0 } },
-    2: { 1424524418: { far: 3054, far16: 1998 }, 2058878696: { far: 2454, far16: 2029 } } },   // 5 runs, 1 run
+    2: { 1424524418: { far: 3054, far16: 1998 }, 2058878696: { far: 2454, far16: 2029 } } },   // 8 runs, 2
   360: { 1: { 2062230114: { far: 2101, far16: 1, pop: 4421 } }, 2: { 4188257361: { far: 12313, far16: 3787, pop: 18429 } } } },
   phone: { 90: { 1: { 2889146374: { far: 87, far16: 63 } }, 2: { 3033308573: { far: 587, far16: 0 } } },
-    360: { 1: { 3650704107: { far: 16, far16: 0, pop: 334 }, 3606635784: { far: 11, far16: 0, pop: 364 } },   // 6 runs, 1 of 2 later
-      2: { 3909875945: { far: 70, far16: 16, pop: 1009 }, 3165480999: { far: 44, far16: 0, pop: 851 }, 3401197079: { far: 74, far16: 32, pop: 995 } } } },   // 4 runs, 1, 1
+    360: { 1: { 3650704107: { far: 16, far16: 0, pop: 334 }, 3606635784: { far: 11, far16: 0, pop: 364 } },   // 6 runs, 2
+      2: { 3909875945: { far: 70, far16: 16, pop: 1009 }, 3165480999: { far: 44, far16: 0, pop: 851 }, 3401197079: { far: 74, far16: 32, pop: 995 } } } },   // 7 runs, 2, 1
 };
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
