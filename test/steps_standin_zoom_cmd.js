@@ -11,13 +11,15 @@
 // - under OFF_MAX of the pane is off (a bar per size, zoom and device pixel ratio, below 2 takes 1's, 2 and above 2's:
 //   from at least 6 runs, max(largest + 2 SD, 2 x largest) rounded up to 0.01 percentage points, and at most half the
 //   smallest must-fail. The bars are llvmpipe's: on a renderer whose name says otherwise the row is info);
-// - at rest on the desk (zoom 1), the boundary between the sheets is no farther from the linked frame's than on base
-//   (bc842dc37, SWAP_BASE): of the linked frame's boundary pixels (a step of more than EDGE levels to a neighbour), the
-//   singular points' surroundings left out (TIP_R px of w = 1 and of w = -1, the image of z = 0), no more have none of
-//   the stand-in's within SWAP_PX px, and the farthest is no farther (#3773's chords, deterministic on llvmpipe);
+// - at rest on the desk (zoom 1), the boundary between the sheets, a ratchet (SWAP_MAX): of the linked frame's boundary
+//   pixels (a step of more than EDGE levels to a neighbour), the singular points' surroundings left out (TIP_R px of
+//   w = 1 and of w = -1, the image of z = 0), no more than SWAP_MAX's have none of the stand-in's within SWAP_PX px, and
+//   none is farther than its farthest. The pixels past SWAP_PX are the stand-in's chords along the boundary (#3773, its
+//   refinement #3841), so SWAP_MAX only goes down; deterministic on llvmpipe, whose numbers they are: on a renderer
+//   whose name says otherwise the row is listed in noCheck;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
-//   meshes for the pane's view, and starts at most one linking job a slot (the whole plane's, the ring's), none while
-//   the drag runs; the frame after it, under the bar at rest;
+//   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
+//   ring's), none while the drag runs; the frame after it, under the bar at rest;
 // - over the run, pooled across its cases, at most 1 % of the mesh pump's slices are over SLICE_MS (with fewer than 100,
 //   at most one), judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to
 //   QUIET_MS, quietWait) and end; else it is listed in noCheck (ci/browser_no_check.js). info.slices: the finer meshes'
@@ -34,8 +36,10 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, OFF = 48, EDGE = 40, SWAP_PX = 1, REST_WAIT = 20000, SLICE_MS = 6, QUIET_MS = 60000;
-// (base's boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px; every run the same)
-const SWAP_BASE = { 1: { past: 11, most: 2 }, 2: { past: 614, most: 6 } };
+// (the boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px, every run the same; it only
+// goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2)
+const SWAP_MAX = { 1: { past: 11, most: 2 }, 2: { past: 212, most: 4 } };
+const noCheck = [];
 // (the 1-min load average under which the slice row is judged, and the wait for it before the run: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
@@ -199,8 +203,9 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     const per = (ph) => { const n = {}; for (const j of R.jobs) if (j.phase === ph) n[j.slot] = (n[j.slot] || 0) + 1; return n; };
     R.perSettle = { out: per('out'), back: per('back') };
     ok(`${name}: each settle makes the stand-in's meshes for the pane's view (dpr ${dpr})`, R.settles.every((x) => x.ok), R.settles);
-    ok(`${name}: each settle starts at most one linking job a slot, none while the drag runs (dpr ${dpr})`,
-      Object.values(R.perSettle).every((n) => Object.values(n).every((k) => k <= 1)) && R.jobs.every((j) => !/drag$/.test(j.phase)), R.jobs);
+    ok(`${name}: each settle starts at most one linking job a slot and two in all, none while the drag runs (dpr ${dpr})`,
+      Object.values(R.perSettle).every((n) => Object.values(n).every((k) => k <= 1) && Object.values(n).reduce((a, k) => a + k, 0) <= 2)
+        && R.jobs.every((j) => !/drag$/.test(j.phase)), R.jobs);
   } else if (zf !== 1) {
     const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect();
       return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
@@ -238,10 +243,10 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   } else if (bar != null) R.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
   if (zf === 1 && size === 'desk') {
     R.swap = await ev(SWAP('stand'));
-    const B = SWAP_BASE[dk];
-    ok(`${name}: the sheets' boundary of the stand-in is no farther from the linked frame's than on base: no more of its pixels past ${SWAP_PX} px `
-      + `than ${B.past}, none past ${B.most} px (dpr ${dpr})`,
-      R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
+    const B = SWAP_MAX[dk], swapRow = `${name}: the sheets' boundary of the stand-in against the linked frame's, a ratchet (#3773, #3841): no more `
+      + `of its pixels past ${SWAP_PX} px than ${B.past}, none past ${B.most} px (dpr ${dpr})`;
+    if (JUDGED) ok(swapRow, R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
+    else noCheck.push(`${swapRow}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   }
   for (const m of [...(R.meshes || []), ...(R.rest || [])]) if (m.fine) slices.push(m.maxSlice);
   pump.n += R.pump.slices; pump.over += R.pump.long.filter((x) => x[0] > SLICE_MS).length;
@@ -249,7 +254,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 }
 // (the pump's slices over SLICE_MS, pooled over the run, judged only where the 1-min load is under LOAD_MAX at its start
 // and end)
-const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
+const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
 info.slices = { pooled: pump, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged };
 const sliceRow = `at most 1 % of the mesh pump's slices over ${SLICE_MS} ms, over the run (with fewer than 100, at most one)`;
 if (judged) ok(sliceRow, pump.n > 0 && pump.over <= (pump.n < 100 ? 1 : 0.01 * pump.n), info.slices);
