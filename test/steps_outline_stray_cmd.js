@@ -56,10 +56,14 @@ const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
 // sharp edge with no discontinuity, prohibited, ratcheted and not met (#3598, #3731). KING_EVENT, where a pair has just
 // vanished, and the worst of KING_SWEEP + 1 u evenly over KING_SPAN, at most the measured css px rounded up to 0.1
 // (KING_EVENT_CSS, KING_SWEEP_CSS, by device), and the count of those u over GLIDE_KING_CSS at most KING_OVER, each
-// with its target: GLIDE_KING_CSS, and 0 u over it)
+// with its target: GLIDE_KING_CSS, and 0 u over it. KING_EVENT_CSS and KING_OVER are by device and dpr: the outline's
+// splits are judged in device px, so its polylines differ by dpr, and at the event the desk's pieces drawn stray
+// 34.64 css px at dpr 1 and 49.67 at dpr 2 (#3860), the phone's count over is 18 and 16; the rest read the same in css
+// px at both. A dpr with no measurement fails its row)
 const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
-const KING_EVENT_CSS = { desk: 34.7, phone: 25.3 }, KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
-const KING_OVER = { desk: 13, phone: 18 };
+const KING_EVENT_CSS = { desk: { 1: 34.7, 2: 49.7 }, phone: { 1: 25.3, 2: 25.3 } };
+const KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
+const KING_OVER = { desk: { 1: 13, 2: 13 }, phone: { 1: 18, 2: 16 } };
 // (on the phone, the worst of the sweep's u from 0.3026 to 0.3061, on the glide's polylines: at most KING_EARLY_CSS
 // css px, the measured 10.15 rounded up, its target GLIDE_KING_CSS; the same known defect)
 const KING_EARLY = 0.3035, KING_EARLY_CSS = 10.2;
@@ -302,10 +306,13 @@ for (const d of DEVICES) {
     + `most ${KING_RATCHET_CSS} css px (target ${GLIDE_KING_CSS}, #3598)`, held[KING_RATCHET].length > 0
     && drawn(held[KING_RATCHET]) <= KING_RATCHET_CSS * kdpr, held[KING_RATCHET]);
   const known = 'known defect, a sharp edge with no discontinuity, prohibited; ratcheted, not met';
+  // (the bounds measured at this dpr: undefined where none was, and the row fails)
+  const eventCss = KING_EVENT_CSS[d.name][kdpr], overMax = KING_OVER[d.name][kdpr];
+  const atDpr = (v, unit) => (v === undefined ? `(no measurement at dpr ${kdpr})` : `${v}${unit}`);
   ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_EVENT}, a pair of the cut's crossings just `
-    + `vanished: the pieces drawn stray at most ${KING_EVENT_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; `
-    + `${known})`,
-  glides(swept[KING_EVENT]) && drawn(swept[KING_EVENT]) <= KING_EVENT_CSS[d.name] * kdpr, swept[KING_EVENT]);
+    + `vanished: the pieces drawn stray at most ${atDpr(eventCss, ' css px')} at dpr ${kdpr} (target ${GLIDE_KING_CSS}, `
+    + `#3598, #3860; ${known})`,
+  eventCss !== undefined && glides(swept[KING_EVENT]) && drawn(swept[KING_EVENT]) <= eventCss * kdpr, swept[KING_EVENT]);
   ok(`ratchet: example 15, ${d.name}, its last glide held at ${KING_SWEEP + 1} u over [${KING_SPAN}]: the pieces `
     + `drawn stray at most ${KING_SWEEP_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
   sweep.length > 0
@@ -316,8 +323,8 @@ for (const d of DEVICES) {
       + `${KING_EARLY_CSS} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
     !!early && glides(early) && drawn(early) <= KING_EARLY_CSS * kdpr, early);
   }
-  ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${KING_OVER[d.name]} stray more than `
-    + `${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, over.length <= KING_OVER[d.name], over);
+  ok(`ratchet: example 15, ${d.name}, its last glide over those u: at most ${atDpr(overMax, '')} at dpr ${kdpr} stray `
+    + `more than ${GLIDE_KING_CSS} css px (target 0, #3598; ${known})`, overMax !== undefined && over.length <= overMax, over);
   ok(`example 15, ${d.name}, its last glide over those u: every piece the jump test drops is a jump`,
     Object.values(swept).every((r) => r.length > 0 && r.every((x) => x.dropCont === 0)),
     info[`${d.name} example 15, the transient`]);
