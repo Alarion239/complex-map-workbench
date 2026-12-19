@@ -957,6 +957,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // a pre-pass draw (beginHalfPre) is a half-resolution draw or none
     const pre = !!st.halfPre && preActive;
     if (st.halfPre && (!pre || !half)) return 'nohalf';
+    // (a carried colour pass under Inside regions walks only where its coarse draw, made first, reaches: 06-inverse-coarse.js)
+    const walkCull = !cmake && P.warmHalf && walkCullWants(st, extra, rec.stage > 0, globe, isRept, half, sat)
+      && drawInverse(Object.assign({}, st, { coarse: 'make', coarseK: WALK_CULL_K, walkCull: true })) === 'drawn';
     if (globe || !half || cmake) flushHalf();
     const hw = half ? Math.max(1, Math.ceil(fw / (st.coarseK || 2))) : fw, hh = half ? Math.max(1, Math.ceil(fh / (st.coarseK || 2))) : fh;
     gl.useProgram(P.p);
@@ -1039,7 +1042,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // TEST-HOOK (dropped from the published page by build.py)
     if (stProbe) stProbeAdd(P, st, staged);
     // TEST-HOOK
-    u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake);
+    u1f(P, 'uStageGrow', staged ? st.grow || 0 : 0); u1f(P, 'uIxTieW', st.tieW || 0); { const r = st.tieRot || [0, 0, 0, 0]; u4f(P, 'uIxRot', r[0], r[1], r[2], r[3]); } coarseUniforms(P, st, staged && !!st.edge, cmake, walkCull);
     const win = st.prep.win;
     u4f(P, 'uWin', win.x0, win.y0, win.x1, win.y1);
     u1f(P, 'uWinR', st.prep.R); u1f(P, 'uWinRs', st.prep.rs);
@@ -1208,6 +1211,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
     resetState();
+    walkCullStill(e);
     gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised
@@ -1832,7 +1836,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get inverseInfo() { const v = cur.info && cur.info.inverse; return v ? { ok: !!v.ok, key: v.key, reason: v.reason || null, nOps: v.nOps || 0 } : null; },
     // draws made with an inverse program since load (tests, perf counters)
     get inverseDraws() { return invDraws; },
-    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, get bandWalks() { return { kept: distKeeps, used: distUses, bytes: distTex ? distW * distH * 8 : 0 }; }, bandWalkHas: distHas, bandWalkFree: () => distFree(), bandWalkMarked: distMarked, setBandWalkTarget: (on) => { distOn = !!on; distOf = null; }, coarseCold,
+    get inverseHalfDraws() { return invHalfDraws; }, get inverseCoarseDraws() { return invCoarse; }, setWalkCull: (on, m) => { walkCullOn = !!on; if (m !== undefined) walkCullM = m; }, get walkCullDraws() { return invWalkCull; }, get bandWalks() { return { kept: distKeeps, used: distUses, bytes: distTex ? distW * distH * 8 : 0 }; }, bandWalkHas: distHas, bandWalkFree: () => distFree(), bandWalkMarked: distMarked, setBandWalkTarget: (on) => { distOn = !!on; distOf = null; }, coarseCold,
     // globe passes drawn with a scissor (globeScissorOf) and their scissored device px (tests)
     get carriedGlobeGraticule() { return carriedGlobeGraticule; },
     get inverseGlobeScissors() { return { n: invGlobeSc, px: invGlobeScPx }; },

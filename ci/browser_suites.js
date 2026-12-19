@@ -60,6 +60,9 @@ const SUITES = {
   // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
   'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the walk cull's identity at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its margin is in coarse texels of device px,
+  // and its strip and small disc are narrower than one at both)
+  'steps_walk_cull_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a

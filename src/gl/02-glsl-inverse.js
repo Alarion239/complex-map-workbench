@@ -249,6 +249,14 @@ bool ixRough, ixWide, ixSmooth;
 float ixErrPx, ixWErr, ixEdgeR, ixEdgeCR, ixFillR;
 const float IX_ULP2 = 2.384e-7, IX_ROUGH_PX = 0.25, IX_ROUGH_K = 16.0, IX_DIFF_REL = 1.526e-5, IX_WIDEN_PX = 1.0;
 #endif
+#if defined(IX_CARRY) && !defined(IX_STAGED) && !defined(IX_WHOLE)
+// IX_WCULL: a carried colour pass under Inside regions, culled by a coarse draw (06-inverse-coarse.js): uCoarse = 5, the coarse
+// draw, marks a texel where the largest coverage of its candidates before the clamp (ixCovMax) passes uWalkCut; uCoarse = 6, the
+// pass, walks only the pixels with a marked texel within its four samples half a texel about it (each texel less than a texel
+// from it along both axes), and draws none at the others, as its walk would there
+#define IX_WCULL 1
+uniform int uCoarse; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz; uniform float uWalkCut; float ixCovMax;
+#endif
 uniform vec4 uClipH; uniform vec4 uClipP[16]; uniform vec4 uShBox; uniform int uIxOne;   // the clip primitive: (nIn, nHole), 2 texels per piece (the first 8 here)
 ${PAT_UNIFORMS}layout(location = 0) out vec4 o;
 ${PAT_FNS}${forms ? '#define IX_FORMS 1\n' + forms : ''}
@@ -1324,7 +1332,14 @@ float invLeaf(Lf L, out bool cov) {
 #endif
   vec2 lgi = cut ? ixUnit(vec2(dot(L.lg, ixDwX), dot(L.lg, ixDwY))) : vec2(0.0);
   bool facing = bound && dot(n, lgi) < -0.5;
-  float cv = clamp(sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5, 0.0, 1.0);
+#define IX_CVR sec ? s + 0.5 : facing ? min(s, 0.5) + min(L.lvl, 0.5) : min(s, L.lvl) + 0.5
+#ifdef IX_WCULL
+  float cvR = IX_CVR;
+  if (uCoarse == 5 && cvR > ixCovMax) ixCovMax = cvR;
+  float cv = clamp(cvR, 0.0, 1.0);
+#else
+  float cv = clamp(IX_CVR, 0.0, 1.0);
+#endif
 #ifdef IX_SEC
   // (a copy drawn alone, uIxSecAlone: the layer's coverage is its share of it, which the admission, the stop's front key
   // (ixDK), the composite and the tail rule all read; its colour then takes no share again)
@@ -1396,7 +1411,9 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixRepFail = false; ixRepCap = false; ixRepUnres = false; ixRepCont = false; ixRepRim = false; ixRepFull = 0; ixRepDel = -1.0; ixRepW = w; ixRepOwn = false;
   if (ixRepKeep()) discard;
 #endif
+${globe ? '' : '#ifdef IX_WCULL\n  ixCovMax = -1e38;\n  if (uCoarse == 6) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 0.5 / vec2(textureSize(uCoarseM, 0));\n    float m = max(max(textureLod(uCoarseM, cu - ct, 0.0).r, textureLod(uCoarseM, cu + ct, 0.0).r), max(textureLod(uCoarseM, cu + vec2(ct.x, -ct.y), 0.0).r, textureLod(uCoarseM, cu + vec2(-ct.x, ct.y), 0.0).r));\n    if (m <= 0.0) { o = vec4(0.0); return; }\n  }\n#endif\n'}
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uCoarse == 2) {\n    vec2 cu = (gl_FragCoord.xy - uVp.xy) / uVp.zw * uCoarseSz, ct = 1.0 / vec2(textureSize(uCoarseM, 0));\n    vec4 m0 = textureLod(uCoarseM, cu + ct * vec2(-1.0, -1.0), 0.0), m1 = textureLod(uCoarseM, cu + ct * vec2(1.0, -1.0), 0.0);\n    vec4 m2 = textureLod(uCoarseM, cu + ct * vec2(-1.0, 1.0), 0.0), m3 = textureLod(uCoarseM, cu + ct * vec2(1.0, 1.0), 0.0);\n    float gmin = min(min(m0.g, m1.g), min(m2.g, m3.g)), gmax = max(max(m0.g, m1.g), max(m2.g, m3.g)), rmax = max(max(m0.r, m1.r), max(m2.r, m3.r));\n    if (rmax <= 0.0 && (gmax <= 0.0 || gmin >= 1.0)) { float f = gmin * uTint.a; o = uEdgeOnly == 2 ? vec4(1e38, gmin >= 1.0 ? 1e38 : -1e38, 0.0, 0.0) : vec4(uTint.rgb * f, f); return; }\n  }\n  vec4 dd = uCoarse >= 3 ? texelFetch(uCoarseM, ivec2(gl_FragCoord.xy - uVp.xy), 0) : vec4(0.0);\n  bool mk = dd.x < 0.0;\n  if (uCoarse >= 3 && (!mk || uCoarse == 3)) { ixSmooth = true; float d = !mk ? dd.x : dd.x == IX_D0 ? 0.0 : -dd.x; ixEdge = clamp(uEdgeW - d + 0.5, 0.0, 1.0); ixEdgeC = clamp(uEdgeCW - d + 0.5, 0.0, 1.0); ixFill = mk ? dd.y : clamp(dd.y + 0.5, 0.0, 1.0); }\n  else\n#endif\n'}  invWalk(w);
+${globe ? '' : '#ifdef IX_WCULL\n  if (uCoarse == 5) { o = vec4(ixCovMax > uWalkCut ? 1.0 : 0.0, 0.0, 0.0, 0.0); return; }\n#endif\n'}
 ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (!ixSmooth) ixFill = max(ixFill, ixFillR); float d = ixSmooth ? ixDMin : ixDMinR; o = vec4(d > 0.0 ? -d : IX_D0, ixFill, 0.0, 0.0); } else o = vec4(ixDMin, ixDMax, 0.0, 0.0); return; }\n  if (uEdgeOnly == 1) { if (!ixSmooth) { ixEdge = ixEdgeR; ixEdgeC = ixEdgeCR; ixFill = max(ixFill, ixFillR); } float cc = ixEdgeC * uEdgeCA, l = uCoarse == 1 && ixNearAll ? 1.0 : ixEdge * uEdgeA, f = ixFill * uTint.a; o = vec4(uEdgeC * l, l) + (vec4(uEdgeCC * cc, cc) + vec4(uTint.rgb * f, f) * (1.0 - cc)) * (1.0 - l); return; }\n#endif\n'}#ifdef IX_REPT
   // a pixel of a REPT search with no cover and no certified answer (a failed certificate, the node budget, a leaf
   // unresolved by its chain error): the grey no-value hatch of the plane's colouring (dcolorAt's NaN), opaque, in the
