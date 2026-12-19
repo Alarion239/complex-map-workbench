@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "784d865ab84a08543b3ee3d3915e164eb944d7b9",
+   "made": "79a6cface4a754d2b887f4b8a612ee293e5ab4dd",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -93,7 +93,9 @@
       "drawColorPlot": 0.1389,
       "drawInverse.colour": 0.9444,
       "drawLines": 1.9444,
+      "inverseHalfCold": 0.0069,
       "inverseStopK": 12,
+      "inverseWarmup": 0.0069,
       "layerDraw": 0.9167,
       "layerDrop": 0.1111,
       "layerKeep": 0.1111,
@@ -129,7 +131,9 @@
       "drawInverse.fill": 0.0278,
       "drawLines": 1.9444,
       "flushHalf": 0.0278,
+      "inverseHalfCold": 0.0069,
       "inverseStopK": 7.4444,
+      "inverseWarmup": 0.0069,
       "keepInAlpha": 0.0556,
       "packShapes": 0.9722,
       "reptPendingTake": 0.9722,
@@ -152,7 +156,7 @@
      "verts": 62595.6111,
      "mpx": 6.0987,
      "full": 9.8472,
-     "uni": 143.2778,
+     "uni": 143.7639,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -164,7 +168,9 @@
       "drawInverse.colour": 0.9722,
       "drawInverse.edge": 4.8611,
       "drawLines": 1.9444,
+      "inverseHalfCold": 0.0069,
       "inverseStopK": 28.0278,
+      "inverseWarmup": 0.0069,
       "layerDraw": 0.9306,
       "layerKeep": 0.1667,
       "packShapes": 4.8333,
@@ -196,12 +202,12 @@
       "blit": 0.9722,
       "drawLandscape": 0.9722,
       "fitDist": 0.9722,
-      "inverseHalfCold": 0.0069,
-      "inverseWarmup": 0.0069,
+      "inverseStopK": 0.0139,
       "landGeom": 0.9722,
-      "onReady": 0.0486,
+      "onReady": 0.0625,
+      "packShapes": 0.0069,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.3056
+      "warmBarStep": 0.3611
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -211,10 +217,10 @@
      "frames": 72,
      "draws": 7.9722,
      "draws50": 8,
-     "verts": 833840,
+     "verts": 833839.3333,
      "mpx": 3.8746,
      "full": 5.7222,
-     "uni": 23.5,
+     "uni": 22.8333,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -258,9 +264,7 @@
       "carryPrep": 1.0278,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 23.9306,
-      "inverseWarmup": 0.0139,
       "layerDraw": 0.875,
       "layerDrop": 0.1111,
       "layerKeep": 0.2222,
@@ -504,6 +508,13 @@
      ],
      "why": "#3713: the staged exclusion's per-frame bounds (uStY follows the glide's AFF, uStT alternates edge and fill draws) on pull's 1.25 engaged staged draws a frame; #3750 folds uStT into one upload (target ≈143.28); prestart race measured apart in #3751 (rvC 7796305724, 7796484172)",
      "made": "784d865ab84a08543b3ee3d3915e164eb944d7b9"
+    },
+    {
+     "keys": [
+      "pull uni"
+     ],
+     "why": "#3745: the staged reduction's per-draw data: its q fraction and flags (uStT.zw) and side crosses (uStC), and its parity (uStPre.w), re-uploaded between draws that all reduce",
+     "made": "79a6cface4a754d2b887f4b8a612ee293e5ab4dd"
     }
    ],
    "setup": [
