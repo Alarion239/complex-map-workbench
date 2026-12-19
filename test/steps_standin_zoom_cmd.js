@@ -7,6 +7,7 @@
 // paper, the far leaves' grey, another sheet's colour. The pixels within TIP_R px of w = 1, the image of z = infinity,
 // which no source point reaches, are left out, and those within NEAR px of the linked frame's sheet boundary, which the
 // boundary's own row judges. Rows, at each size and zoom:
+// - the finer stand-in comes at rest with the links held, asked for by the pane's own frames (#3847);
 // - the zoomed view's stand-in is meshed for it: each linking mesh drawn has the pane's view (a mesh is kept only for a
 //   view inside its own, 02-gpu-regions.js's smValid);
 // - under OFF_MAX of the pane is off (a bar per size, zoom and device pixel ratio, below 2 takes 1's, 2 and above 2's:
@@ -24,32 +25,36 @@
 //   the linked frame is smooth (no pixel within SMOOTH px of it more than OFF levels from it): another sheet's colour
 //   through a hole in the front sheet, a shard (#3861: the finer mesh with no sheet key saturated no pixel, its depth
 //   not being the order the draw's key gives the sheets). The bars are llvmpipe's: elsewhere the row is info;
+// - once, the saturation K of a mesh by its scope (02-gpu-regions.js's smKMax, __cmwSmKMax): a steps view's linking mesh
+//   with no sheet key saturates no pixel (SphereMesh's KCAP, 32), a keyed one keeps 2 layers, and every other mesh with
+//   no key saturates at SphereMesh.kOf of the alpha (KSCOPE: the left and right panes' meshes, linking or not, and the
+//   steps view's other meshes);
+// - at each size, the first visit (the default page in the steps view, a namespace of its own) makes no mesh that
+//   saturates no pixel (KCAP): FIRST_MS from the load, its sphere meshes and jobs read every FIRST_POLL ms (its chain has
+//   an inverse plan, and it makes none at all: info.first);
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
 //   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
 //   ring's), none while the drag runs; the frame after it, under the bar at rest;
-// - over the run, the longest slice of the finer linking meshes (the ones smLinkTau changes) in which the page's JS heap
-//   did not drop by GC_MB MB or more is at most SLICE_CAP ms (twice SM_SLICE): a drop is a collection, whose pause
-//   lands in whatever slice it falls in (the pump's TEST-HOOK reads the heap around each slice over 6 ms, and its job;
-//   Chrome gives the heap whole with --enable-precise-memory-info, which ci/browser_suites.js adds to the run); the other
-//   jobs' longest is info. Judged where Chrome runs with that flag (PRECISE: without it the heap is coarsened, and a
-//   collection's drop can be missed), every slice over 6 ms has its heap read, and the 1-min load is under
-//   ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to QUIET_MS, quietWait) and end; else it is listed in
-//   noCheck (ci/browser_no_check.js) with the reason. info.slices: the pump's slices, those over 6 ms (ms, the job's
-//   slice, the mesher's phase, the heap before and after, MB, the job) and the collections among them. Their number
-//   against base's is a paired measure outside the suite.
+// info.slices, no row: over the run, the finer linking meshes' slices over 6 ms (the pump's TEST-HOOK reads the page's
+// JS heap around each, and its job; Chrome gives the heap whole with --enable-precise-memory-info, which
+// ci/browser_suites.js adds to the run) with no collection in them (a heap drop of GC_MB MB or more): the longest after a
+// job's first COLD slices, how many of those are past SLICE_CAP ms (twice SM_SLICE), and the cold ones' longest apart;
+// the other jobs' longest; the collections; the 1-min load at the run's start (after waiting up to QUIET_MS for it to
+// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and end. A change to the meshes is judged by them paired
+// against the change undone, outside the suite (#3861: the median longest within 2 ms, and no more past SLICE_CAP); a
+// cap on the slices alone is #3883's, the stalls inside a single step of the mesher that llvmpipe's threads bring.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
-// lands), the time the new view's meshes took, the meshes' views, work and slices, the pump's slices over 6 ms (long),
-// and (#3847) whether the stand-in at rest had to be asked for by a render: where none came within REST_WAIT ms, one
-// render is requested (__cmwSmReset).
+// lands), the time the new view's meshes took, the meshes' views, work and slices, and the pump's slices over 6 ms (long).
 // (ci/browser_suites.js runs the suite at dpr 1 and 2.)
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SMOOTH = 3, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
+const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SMOOTH = 3, SWAP_PX = 1, SLICE_CAP = 10, COLD = 5, QUIET_MS = 60000, FIRST_MS = 15000, FIRST_POLL = 250;
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (a slice in which the heap dropped by GC_MB MB or more had a collection in it: of 88 slices over 6 ms with the heap read
 // (llvmpipe, 13 runs), those with no drop grew by 1 to 11 MB; those with one dropped by 9 MB (2) and 26 to 296 MB (42))
 const GC_MB = 8;
@@ -57,10 +62,14 @@ const GC_MB = 8;
 // the suite's runs; elsewhere it is coarsened, and a collection's drop can be missed)
 const PRECISE = /--enable-precise-memory-info/.test(process.env.CMW_CHROME_ARGS || '');
 // (the boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px, every run the same; it only
-// goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2)
-const SWAP_MAX = { 1: { past: 11, most: 2 }, 2: { past: 212, most: 4 } };
+// goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2; with the stand-in's finer mesh refined where a
+// boundary crosses it (#3841's pane pass) and saturating no pixel, 6 runs had 1 and 2, and 75 and 3)
+const SWAP_MAX = { 1: { past: 1, most: 2 }, 2: { past: 75, most: 3 } };
 const noCheck = [];
-// (the 1-min load average under which the slice row is judged, and the wait for it before the run: ci/perf_busy.js's)
+// (the scope row's cases: [keyed, role, why, alpha, K]; kOf(0.85) is 3, kOf(0.5) 8, kOf(1) 1)
+const KSCOPE = [[false, 'SV', 'linking', 0.85, 32], [false, 'SV', 'linking', 1, 32], [true, 'SV', 'linking', 1, 2], [false, 'L', 'linking', 0.85, 3],
+  [false, 'R', 'linking', 0.5, 8], [false, 'R', 'unbounded', 0.85, 3], [false, 'SV', 'unbounded', 1, 1], [false, 'L', 'trouble', 1, 1]];
+// (the 1-min load average at the run's start, after waiting for it to fall under ci/perf_busy.js's defaultLoadMax: info.slices)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
@@ -68,33 +77,37 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1, 1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
-// so twice it rounded up to 0.01 percentage points, against base cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2). At rest and after the pan
-// base draws within the bar too: those rows have no must-fail, they keep the share from rising. null: a control, info)
+// so twice it rounded up to 0.01 percentage points, and at least that, against base cd50adacd's share (its wheel stopped
+// at 1.495x and 1.995x at dpr 2). Where base draws within the bar too (at rest and after the pan at dpr 1) the row has no
+// must-fail: it keeps the share from rising. null: a control, info)
 const OFF_MAX = {
   desk: {
-    1: { 1: 0.0002,      // 6 runs: 0.0071 %; base 0.0071 %
-      2: 0.0016 },       // 6 runs: 0.0773 %; base 0.1146 %
-    1.5: { 1: 0.0014,    // 6 runs: 0.0668 %; base 0.3291 %
-      2: 0.0009 },       // 6 runs: 0.0436 %; base 28.47 %
-    2: { 1: 0.0012,      // 6 runs: 0.0559 %; base 12.89 %
-      2: 0.0015 },       // 6 runs: 0.0710 %; base 55.68 %
-    pan: { 1: 0.0002,    // 6 runs: 0.0071 %; base 0.0071 %
-      2: 0.0016 },       // 6 runs: 0.0773 %; base 0.1146 %
+    1: { 1: 0.0001,      // 6 runs: 0 %; base 0.0071 %
+      2: 0.0001 },       // 6 runs: 0.0001 %; base 0.1146 %
+    1.5: { 1: 0.0001,    // 6 runs: 0 %; base 0.3291 %
+      2: 0.0002 },       // 6 runs: 0.0063 %; base 28.47 %
+    2: { 1: 0.0001,      // 6 runs: 0 %; base 12.89 %
+      2: 0.0005 },       // 6 runs: 0.0226 %; base 55.68 %
+    pan: { 1: 0.0001,    // 6 runs: 0 %; base 0.0071 %
+      2: 0.0001 },       // 6 runs: 0.0001 %; base 0.1146 %
   },
   phone: {
-    1: { 1: null, 2: null },
-    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within the bar: 0.0141 % off,
-    // the new view's 0.0935 %. A control: its share is info)
+    1: { 1: 0.0001,      // 6 runs: 0.0004 %; base 0.0331 %
+      2: 0.0001 },       // 6 runs: 0.0002 %; 0835a4bc3 0.1102 %
+    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within twice the bar: 0.0141 %
+    // off, the new view's 0 %. A control: its share is info)
     1.5: { 1: null,
-      2: 0.0018 },       // 6 runs: 0.0890 %; base 0.8016 %
-    2: { 1: 0.0012,      // 6 runs: 0.0559 %; base 1.204 %
-      2: 0.0027 },       // 6 runs: 0.1303 %; base 21.65 %
+      2: 0.0001 },       // 6 runs: 0 %; base 0.8016 %
+    2: { 1: 0.0001,      // 6 runs: 0 %; base 1.204 %
+      2: 0.0001 },       // 6 runs: 0 %; base 21.65 %
   },
 };
-// (the shards' bars: the pixels off inside the discs where the linked frame is smooth, by size, zoom and device pixel ratio)
+// (the shards' bars: the pixels off inside the discs where the linked frame is smooth, by size, zoom and device pixel
+// ratio; 6 runs had none in every case. 0835a4bc3 had 37, 348, 291 and 37 on the desk (at rest, 1.5x, 2x, the pan) and
+// 76, 225 and 135 on the phone (at rest, 1.5x, 2x) at dpr 1; 1556, 681, 1353, 1556 and 1079, 870, 1280 at dpr 2)
 const SHARD_MAX = {
-  desk: { 1: { 1: null, 2: null }, 1.5: { 1: null, 2: null }, 2: { 1: null, 2: null }, pan: { 1: null, 2: null } },
-  phone: { 1: { 1: null, 2: null }, 1.5: { 1: null, 2: null }, 2: { 1: null, 2: null } },
+  desk: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 }, pan: { 1: 0, 2: 0 } },
+  phone: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } },
 };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 // (the pane at rest once the programs link, as steps_standin_bare's)
@@ -236,6 +249,19 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   const name = `${size}, ${zf === 1 ? 'at rest' : zf === 'pan' ? 'panned W/8 x H/10 and back' : 'zoomed out ' + zf + 'x'}`;
   const R = info[name] = {};
   await view(w, h, false, mobile);
+  if (zf === 1) {
+    // (the first visit: every sphere mesh and job seen while it loads and settles, with its K)
+    await go(`http://localhost:${PORT}/test.html?ns=standinfirst${Date.now()}&lang=en&view=steps`);
+    const seen = new Map(), t0 = Date.now();
+    while (Date.now() - t0 < FIRST_MS) {
+      const e = await ev(`typeof __cmwSphere === 'function'
+        ? __cmwSphere().entries.map((x) => [x.key, x.K]).concat(__cmwSphere().jobs.map((x) => [x.key, null])) : []`);
+      for (const [k, K] of Array.isArray(e) ? e : []) if (!seen.has(k) || K != null) seen.set(k, K);
+      await sleep(FIRST_POLL);
+    }
+    const first = info[`${size}, first visit`] = { meshes: seen.size, kcap: [...seen.values()].filter((K) => K === 32).length, keys: [...seen.keys()] };
+    ok(`${size}, first visit: no sphere mesh saturates no pixel (KCAP): ${first.kcap} of its ${first.meshes}`, first.kcap === 0, first);
+  }
   await open();
   if (DRAWN_BY === undefined) {
     DRAWN_BY = await ev(`(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info');
@@ -244,12 +270,15 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     info.drawnBy = DRAWN_BY;
   }
   const dpr = await ev('devicePixelRatio'), dk = dpr < 2 ? 1 : 2;
+  if (!info.kScope) {
+    info.kScope = await ev(`${JSON.stringify(KSCOPE)}.map(([k, r, w, a]) => __cmwSmKMax(k, r, w, a))`);
+    ok('a steps view\'s linking mesh with no sheet key saturates no pixel (KCAP), a keyed mesh keeps 2 layers, and every other mesh '
+      + 'with no key saturates at SphereMesh.kOf of the alpha (smKMax)', KSCOPE.every((c, i) => info.kScope[i] === c[4]),
+    { want: KSCOPE.map((c) => c[4]), got: info.kScope });
+  }
   await ev('(GLR.holdLinks(true), 1)');
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
-  let up = await settled({ max: REST_WAIT, until: FINE_UP, only: true });
-  // (#3847: the stand-in is asked for by a render, and none may come at rest once the links have waited long enough)
-  if (!up.ok && !(await ev(`${MESHES}.length`))) { R.nudged = true; await ev('__cmwSmReset()'); }
-  if (!up.ok) up = await settled({ max: 180000, until: FINE_UP, only: true });
+  const up = await settled({ max: 180000, until: FINE_UP, only: true });
   R.rest = await ev(MESHES);
   ok(`${name}: the finer stand-in is up at rest (dpr ${dpr})`, up.ok, R);
   if (zf === 'pan') {
@@ -337,21 +366,13 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   }
   await ev('(window.__zoom = {}, 1)');
 }
-// (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart; judged only where the
-// 1-min load is under LOAD_MAX at its start and end, and every such slice has its heap read)
-const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
-const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, plain = longs.filter((x) => !gc(x)), finer = (x) => /\+$/.test(x[5] || '');
-info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...plain.filter(finer).map((x) => x[0])),
-  othersPlain: Math.max(0, ...plain.filter((x) => !finer(x)).map((x) => x[0])),
-  unread: longs.filter((x) => x.length < 5).length, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)],
-  loadMax: LOAD_MAX, judged };
-const sliceRow = `the finer linking meshes' longest slice with no collection of the heap in it is at most ${SLICE_CAP} ms `
-  + '(twice SM_SLICE), over the run';
-if (judged && PRECISE && !info.slices.unread) ok(sliceRow, pump.n > 0 && info.slices.longestPlain <= SLICE_CAP, Object.assign({ longs }, info.slices));
-else {
-  const why = !PRECISE ? 'Chrome runs without --enable-precise-memory-info: the heap reads can miss a collection'
-    : info.slices.unread ? `${info.slices.unread} slices over 6 ms with no heap read`
-    : `the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX}`;
-  noCheck.push(`${sliceRow} (${why})`);
-}
+// (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart, and a job's first COLD
+// slices apart)
+const load1 = os.loadavg()[0];
+const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, finer = (x) => /\+$/.test(x[5] || ''), cold = (x) => x[1] <= COLD;
+const warm = longs.filter((x) => !gc(x) && finer(x) && !cold(x));
+info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...warm.map((x) => x[0])),
+  overCap: warm.filter((x) => x[0] > SLICE_CAP).length, coldPlain: Math.max(0, ...longs.filter((x) => !gc(x) && finer(x) && cold(x)).map((x) => x[0])),
+  othersPlain: Math.max(0, ...longs.filter((x) => !gc(x) && !finer(x)).map((x) => x[0])), unread: longs.filter((x) => x.length < 5).length,
+  finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, precise: PRECISE };
 return { pass: fails.length === 0, fails, info, noCheck };

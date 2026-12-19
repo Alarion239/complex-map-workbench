@@ -30,7 +30,6 @@
 //          layers are the ones that key puts in front (a drawing that orders its fragments by it)
 //   maxWork (evaluations; deterministic), maxNodes (300000), budgetMs (1500: a safety stop in CPU ms; the app passes
 //   a large one, so its meshes do not depend on the machine's load)
-//   tauDev (px, 0.3): the chord deviation within which a leaf is final
 //   devExpiry (px, 2): at a budget's expiry the pending leaves with a chord deviation this small are drawn too
 //   fillPending (flat views): at a budget's expiry the pending leaves farther from their chords are drawn too, behind
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
@@ -201,7 +200,7 @@ const SphereMesh = (() => {
     const flat = view.kind === 'flat';
     const K = Math.max(1, Math.min(KCAP, cfg.Kmax || 1));
     const KSAT = K;
-    const TAU_DEV = cfg.tauDev || 0.3;               // px: chord deviation (cfg.tauDev)
+    const TAU_DEV = 0.3;                             // px: chord deviation
     const EMAX = 64, EBND = 24;                      // px: image edge length (boundary leaves: 24)
     const TAU_BND = 0.5, TAU_PAT = 0.5;              // px
     const P_SRC = 12, P_REF = 4;                     // px of the left view: boundary feature resolution, depth reference

@@ -809,18 +809,11 @@
   // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
   // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
   // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
-  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does. The steps view's finer one takes
-  // a leaf as final within smLinkTau px of its chord (cfg.tauDev): the sheet key puts the leaves beside the chain's poles
-  // last, the leaves whose images are the pane's outer part, and within 0.3 device px, every other mesh's, its budget
-  // ends before them at dpr 2, where they would be drawn as long straight-edged spikes with the back sheets between
-  // them (#3837). A steps view's linking mesh stands in while the pane's view lies inside its own view (smValid), not
-  // its guard box: a zoom out or a pan past it asks for the new view's once the view settles)
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does. A steps view's linking mesh
+  // stands in while the pane's view lies inside its own view (smValid), not its guard box: its guard band's leaves are
+  // the last its budget reaches, and past its view they would be drawn as long straight-edged spikes with the back
+  // sheets between them (#3837), so a zoom out or a pan past it asks for the new view's once the view settles)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
-  // the finer stand-in's chord deviation for a final leaf, device px, at the pane's device pixel ratio: 0.3 at dpr 1,
-  // as every other mesh's (its budget reaches the poles' images there), up to SM_LINK_FINE_TAU at dpr 2 and above, the
-  // least that does at dpr 2 (0.6 leaves a zoom out by 2 bare in places; 1 leaves the dpr 1 disc's edge a pixel off)
-  const SM_LINK_FINE_TAU = 1;
-  const smLinkTau = (dpr) => 0.3 + (SM_LINK_FINE_TAU - 0.3) * Math.min(1, Math.max(0, dpr - 1));
   // (the finer linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the
   // pane that a boundary crosses (between two sheets, or a region's edge) and that lie farther than SM_LINK_PANE_DEV CSS
   // px from their chords are refined on smPaneWork more evaluations, and it is drawn again. An expiry's leaf is placed
@@ -1037,6 +1030,13 @@
   // or its centre snapped to the map's centre of symmetry; its R and rs, the accumulation set P of the chain's plan) and its
   // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
   // mesh's own far-to-near leaf order, 8.6)
+  // the saturation K of a mesh (SphereMesh's Kmax): keyed (the steps view's carried colour, opaque, orders its fragments
+  // by the sheet key, and the mesher keeps the two layers that key puts in front), 2; a steps view's linking mesh with no
+  // key, KCAP, none saturated: the draw orders the sheets by the window's key (svSheetKey's), which the mesher's own depth
+  // is not, so a leaf behind in its order can be the one that key puts in front (#3837); any other, kOf of the alpha
+  function smKMax(keyed, role, why, alpha) {
+    return keyed ? 2 : role === 'SV' && why === 'linking' ? SphereMesh.KCAP : SphereMesh.kOf(alpha);
+  }
   function smKeyOf(map) {
     const m = normalizeMap(map), plan = smPlan(m);
     if (!plan) return null;
@@ -1133,12 +1133,8 @@
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
-      // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
-      // layers that key puts in front. Without an inverse plan the draw orders them by the window's key, svSheetKey's,
-      // and the mesher's own depth is not that order, so a linking mesh there saturates no pixel (KCAP): a leaf behind
-      // in the mesher's order can be the one that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
-      const kMax = kp ? 2 : role === 'SV' && why === 'linking' ? SphereMesh.KCAP : SphereMesh.kOf(lk.alpha);
+      const kMax = smKMax(!!kp, role, why, lk.alpha);
       // (the finer linking mesh of a still map with no inverse plan is meshed without a key, as its coarse one is; its pane
       // pass reads the key its carried draws order the sheets by, smKeyBare)
       const paneKey = role === 'SV' && fine && why === 'linking' && !kp ? smKeyBare(m) : null;
@@ -1150,7 +1146,6 @@
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
-        tauDev: why === 'linking' && fine && role === 'SV' ? smLinkTau(paneL.dpr) : undefined,
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
@@ -1275,7 +1270,7 @@
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // TEST-HOOK (dropped from the published page by build.py)
     if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
     // TEST-HOOK
