@@ -14,11 +14,14 @@
   const coarseHalfWanted = (e) => !!e.warmHalfWanted && !e.warmHalf && !!e.p && e.state === 'ready';
   // (a test hook's) every program without its half-size pipeline, as before the first glide asked for it: the next coarse draw is refused
   function coarseCold() { for (const e of progs.values()) { e.warmHalf = false; e.warmHalfWanted = false; } }
-  // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one
-  function coarseUniforms(P, st, staged, cmake) {
-    const reads = st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
-    u1i(P, 'uCoarse', cmake ? 1 : reads ? 2 : 0);
+  // the program P's coarse uniforms for a pass: cmake, a coarse draw (a walk cull's with st.walkCull); else a pass of an edge
+  // (staged) or a culled pass (cull) that reads the last one
+  function coarseUniforms(P, st, staged, cmake, cull) {
+    const reads = ((st.coarse === 'use' && staged) || cull) && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
+    u1i(P, 'uCoarse', cmake ? (st.walkCull ? 5 : 1) : reads ? (cull ? 6 : 2) : 0);
     u1i(P, 'uCoarseM', reads ? 5 : 0);
+    if (cmake && st.walkCull) u1f(P, 'uWalkCut', 0.5 - walkCullM);
+    if (reads && cull) invWalkCull++;
     if (!reads) return;
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
     u2f(P, 'uCoarseSz', coarseOf.hw / halfW, coarseOf.hh / halfH);
@@ -45,6 +48,22 @@
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
   }
+  // ---- the carried colour pass under Inside regions, culled by a coarse draw (#3892) ----
+  // A carried colour pass that is not the whole plane's walks every pixel of the pane, though under Inside regions most hold
+  // no region. A coarse draw of the same walk first (st.coarse 'make' with st.walkCull, WALK_CULL_K times smaller each way)
+  // marks the texels where a candidate's coverage before the clamp passes 0.5 - walkCullM (walkCullM in coarse px); the pass
+  // then walks only the pixels with a marked texel less than a texel from them along both axes (its four samples half a texel
+  // about the pixel) and draws none at the others, as its walk does there (02-glsl-inverse.js, uCoarse 5 and 6). A pixel is
+  // covered where min(s, lvl) > -0.5 px for one of its candidates, both distances in the draw's own px; the nearest texel
+  // centre, always sampled, lies within 0.53 coarse px of the pixel, so a margin of 0.66 reaches the pixel from that texel
+  // alone (1: twice the largest need a glide's frames showed, #3892). Not culled: a scissored, staged,
+  // half-resolution, saturated, REPT or globe draw, an edge's. A program without its half-size pipeline draws whole
+  // (coarseRefused) until warmInverse builds it. walkCullOn false (GLR.setWalkCull: the kill switch, and the tests' frames
+  // drawn whole) walks every pixel, GLR.setWalkCull's m sets walkCullM; invWalkCull: the culled draws (tests)
+  let walkCullOn = true, walkCullM = 1, invWalkCull = 0;
+  const WALK_CULL_K = 4;
+  const walkCullWants = (st, extra, staged, globe, isRept, half, sat) => walkCullOn && !!extra && !!extra.carry && !extra.whole
+    && !staged && !globe && !isRept && !half && !sat && !st.scissor && !st.coarse && !st.halfPre && !st.edge;
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
   // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a
