@@ -835,10 +835,28 @@
   // when they have not linked); on the panes alone. The record is dropped on the first frame whose programs have linked,
   // the style's now: a style changed to programs that have linked ends the wait
   const smCarryLinking = (m) => {
-    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) return false;
-    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); return false; }
-    return performance.now() - svCarryBare.t > SM_LINKING_MS;
+    if (offRender || !svCarryBare || svCarryBare.k !== mapKeyOf(m)) { smLinkDone(); return false; }
+    if (GLR.carryState(m, null, { cauchy: svCauchyCarry() }) !== 'pending') { svCarryBareDrop(); smLinkDone(); return false; }
+    return smLinkDue(svCarryBare.t);
   };
+  // the carried mesh's wait's clock (#3808): the wait asks for its stand-in on the first frame of the left pane drawn
+  // past SM_LINKING_MS from its stamp (svCarryBare.t), and a pane that drew nothing more would never ask (the steps
+  // view's bare frames are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a
+  // wait still short of it asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later, once
+  // a stamp; a wait that ends drops its timer (smLinkDone). The stamp's own frame sets the timer: the frame that records
+  // it (svCarryBareAt) then draws the stand-in, whose meshes ask smFor, and so smNeed, smCarryLinking and smLinkDue
+  const smLink = { T: 0, stamp: NaN };
+  // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
+  function smLinkDue(stamp) {
+    if (performance.now() - stamp > SM_LINKING_MS) { smLinkDone(); return true; }
+    if (smLink.stamp !== stamp) {
+      clearTimeout(smLink.T);
+      smLink.stamp = stamp;
+      smLink.T = setTimeout(() => { smLink.T = 0; requestRender('L'); }, Math.max(0, stamp + SM_LINKING_MS + 20 - performance.now()));
+    }
+    return false;
+  }
+  function smLinkDone() { clearTimeout(smLink.T); smLink.T = 0; smLink.stamp = NaN; }
   function smNeed(s, r, role, m, linkOf) {
     if (!smOn() || s._err || kindType(s) !== 'area' || (role !== 'R' && role !== 'L' && role !== 'SV')) return null;
     if (!offRender && (m.mode || 0) === 0 && !isIdentMap(m) && GLR.bareMs && GLR.bareMs(linkOf || m) > SM_LINKING_MS) return 'linking';

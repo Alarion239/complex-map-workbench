@@ -8,6 +8,13 @@
 //   its own leaves alone, and the whole plane's covers the pane);
 // - the finer stand-in replaces it, fills nothing, and leaves no paper outside TIP_R either;
 // - control, on the desk at scale 90: the coarse stand-in does fill far leaves (its corners are bare without them);
+// - on the desk at scale 90 and dpr 2, the stand-in is asked (asked: the first frame with a linking job or entry of the
+//   steps view's meshes, ms from the sampler's start before the go) within ASK_MS: the carried colour's wait asks its
+//   frame when it is due (smLinkDue, #3808); a bare frame is quiet, so without it the ask came only with the region
+//   fix-up's install, 8 s to past 180 s later; and the coarse stand-in is drawn (coarse.t) within COARSE_MS. The bars
+//   are llvmpipe's, as the hue rows' (HUE_JUDGED): on another renderer both make no check. Each judged only while the 1-min load average is under LOAD_MAX
+//   (ci/perf_busy.js's defaultLoadMax) at the go (after waiting up to QUIET_MS for it, quietWait) and at the ask's read;
+//   else it made no check, returned in noCheck (ci/browser_no_check.js) with its time and loads;
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
 //   wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's once
 //   the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio (below 2
@@ -28,16 +35,22 @@
 // info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
 // held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
-// coarse.sig), the linked read's time, and, so a stand-in that never shows can be told from one the sampler missed
-// (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the hold (atHold), and
-// each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the steps view's sphere
-// entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or compiling).
+// coarse.sig), the linked read's time, the stand-in's ask (asked), and, so a stand-in that never shows can be told from
+// one the sampler missed (#3808), the frames the sampler saw (ticks), the links pending and the chain's programs at the
+// hold (atHold), and each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the
+// steps view's sphere entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or
+// compiling).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
-const fails = [], info = {};
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
+// (the stand-in's ask and the coarse stand-in's frame at desk 90, dpr 2: the largest of 6 runs + 75 ms, rounded down to
+// 5 ms; 374-392 ms and 1,276-1,532 ms, llvmpipe, 4 cores)
+const ASK_MS = 465, COARSE_MS = 1605;
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 // (the pane's paper, and the far leaves' grey: the Rec. 709 luma of the theme's well, as a page expression)
 const PAPER = [252, 253, 253];
 const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
@@ -65,7 +78,7 @@ const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h 
 // ones alone; each with its paper outside and inside TIP_R and the leaves its meshes filled; seen: the coarse frames
 // read before one held. With no frame read before they landed, no coarse frame holds and the rows fail)
 const SAMPLE = `(() => {
-  const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null };
+  const B = window.__bare = { t0: performance.now(), coarse: null, fine: null, seen: 0, last: null, pre: null, asked: null };
   Object.assign(B, { trace: [], st: null, ticks: 0 });
   const hash = ${HASH};
   const frame = () => {
@@ -108,6 +121,7 @@ const SAMPLE = `(() => {
       B.st = st; B.ticks++; }
     const es = sp.entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot));
     const coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
+    if (B.asked === null && (es.some((e) => e.why === 'linking') || sp.jobs.some((j) => /^__sv(All|Ring)\\|/.test(j.slot) && j.why === 'linking'))) B.asked = +(performance.now() - B.t0).toFixed(1);
     if (!B.coarse && !coarse.length) B.pre = sig();
     if (!q.moving && q.carryPre > 0) {
       if (!B.coarse && coarse.length >= 2 && !fine.length) {
@@ -200,11 +214,12 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
   const atHold = await ev('({ pend: GLR.pendingLinks, progs: GLR.chainProgs().length })');
+  const load0 = name === 'desk, scale 90' ? (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after : null;
   await ev('(GLR.holdLinks(true), 1)');
   await ev(SAMPLE);
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   await settled({ max: 200000, until: '!!window.__bare.fine || performance.now() - window.__bare.t0 > 180000', only: true });
-  const PICK = '(({ coarse, fine, seen, ticks, trace }) => ({ coarse, fine, seen, ticks, trace }))';
+  const PICK = '(({ coarse, fine, seen, ticks, trace, asked }) => ({ coarse, fine, seen, ticks, trace, asked }))';
   const B = info[name] = await ev(`${PICK}(window.__bare)`);
   B.atHold = atHold;
   ok(`${name}: the coarse stand-in is drawn while the links are held, and none of it farther than ${TIP_R} px from the image of z = infinity is paper`, !!B.coarse && B.coarse.out === 0, B);
@@ -215,6 +230,17 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   if (name === 'desk, scale 90') {
     const fdpr = await ev('devicePixelRatio'), all = B.fine ? B.fine.slot.indexOf('__svAll') : -1, want = FINE_WORK[fdpr < 2 ? 1 : 2];
     ok(`${name}: control: the finer stand-in's whole-plane mesh fills far leaves (drawn past its own view alone)`, all >= 0 && B.fine.filled[all] > 0, B.fine);
+    const load1 = os.loadavg()[0], askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
+    B.loads = [+load0.toFixed(2), +load1.toFixed(2)];
+    const coarseT = B.coarse ? B.coarse.t : null, coarseRow = `${name}: the coarse stand-in is drawn within ${COARSE_MS} ms of the go (dpr ${fdpr})`;
+    const why = !HUE_JUDGED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${B.loads.join(' / ')}, under ${LOAD_MAX}`;
+    if (fdpr >= 2 && !why) {
+      ok(askRow, B.asked !== null && B.asked <= ASK_MS, { asked: B.asked, coarseT, loads: B.loads });
+      ok(coarseRow, coarseT !== null && coarseT <= COARSE_MS, { asked: B.asked, coarseT, loads: B.loads });
+    } else if (fdpr >= 2) {
+      noCheck.push(`${askRow}: ${B.asked} ms (${why})`);
+      noCheck.push(`${coarseRow}: ${coarseT} ms (${why})`);
+    }
     ok(`${name}: the finer meshes make the leaves they made without the fill: their evaluations and nodes are base's (dpr ${fdpr})`,
       !!B.fine && B.fine.slot.every((x, i) => !!want[x] && B.fine.work[i] === want[x][0] && B.fine.nodes[i] === want[x][1]), { got: B.fine && [B.fine.slot, B.fine.work, B.fine.nodes], want });
   }
@@ -255,4 +281,4 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
     ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
   }
 }
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
