@@ -5,12 +5,14 @@
 // is read once the stand-in's meshes are made for the zoomed view; the links are let go and the linked frame at the same
 // view is the reference. A pixel is off where its colour is more than OFF levels from the linked frame's in a channel:
 // paper, the far leaves' grey, another sheet's colour. The pixels within TIP_R px of w = 1, the image of z = infinity,
-// which no source point reaches, are left out. Rows, at each size and zoom:
+// which no source point reaches, are left out, and those within NEAR px of the linked frame's sheet boundary, which the
+// boundary's own row judges. Rows, at each size and zoom:
 // - the zoomed view's stand-in is meshed for it: each linking mesh drawn has the pane's view (a mesh is kept only for a
 //   view inside its own, 02-gpu-regions.js's smValid);
 // - under OFF_MAX of the pane is off (a bar per size, zoom and device pixel ratio, below 2 takes 1's, 2 and above 2's:
 //   from at least 6 runs, max(largest + 2 SD, 2 x largest) rounded up to 0.01 percentage points, and at most half the
-//   smallest must-fail. The bars are llvmpipe's: on a renderer whose name says otherwise the row is info);
+//   smallest must-fail: base's share, or a mutant's. A case base draws within its bar is a control, its bar null and
+//   its share info. The bars are llvmpipe's: on a renderer whose name says otherwise the row is info);
 // - at rest on the desk (zoom 1), the boundary between the sheets, a ratchet (SWAP_MAX): of the linked frame's boundary
 //   pixels (a step of more than EDGE levels to a neighbour), the singular points' surroundings left out (TIP_R px of
 //   w = 1 and of w = -1, the image of z = 0), no more than SWAP_MAX's have none of the stand-in's within SWAP_PX px, and
@@ -20,11 +22,14 @@
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
 //   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
 //   ring's), none while the drag runs; the frame after it, under the bar at rest;
-// - over the run, pooled across its cases, at most 1 % of the mesh pump's slices are over SLICE_MS (with fewer than 100,
-//   at most one), judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to
-//   QUIET_MS, quietWait) and end; else it is listed in noCheck (ci/browser_no_check.js). info.slices: the finer meshes'
-//   longest slice and the slices over SLICE_MS (ms, the job's slice, the mesher's phase): a major collection of the page's
-//   heap that lands in a slice makes it 10 to 45 ms on llvmpipe, about one run in six, whatever the mesher does in it.
+// - over the run, the mesh pump's longest slice in which the page's JS heap did not drop by GC_MB MB or more is at most
+//   SLICE_CAP ms (twice SM_SLICE): a drop is a major collection, whose pause lands in whatever slice it falls in (the
+//   pump's TEST-HOOK reads the heap around each slice over 6 ms; Chrome gives it whole with --enable-precise-memory-info,
+//   which ci/browser_suites.js adds to the run). Judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at
+//   the run's start (waiting up to QUIET_MS, quietWait) and end; else, or where a slice has no heap read, it is listed in
+//   noCheck (ci/browser_no_check.js). info.slices: the pump's slices, those over 6 ms (ms, the job's slice, the mesher's
+//   phase, the heap before and after, MB) and the collections among them. Their number against base's is a paired
+//   measure outside the suite.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
 // lands), the time the new view's meshes took, the meshes' views, work and slices, the pump's slices over 6 ms (long),
 // and (#3847) whether the stand-in at rest had to be asked for by a render: where none came within REST_WAIT ms, one
@@ -35,7 +40,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, SWAP_PX = 1, REST_WAIT = 20000, SLICE_MS = 6, QUIET_MS = 60000;
+const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, GC_MB = 8, QUIET_MS = 60000;
 // (the boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px, every run the same; it only
 // goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2)
 const SWAP_MAX = { 1: { past: 11, most: 2 }, 2: { past: 212, most: 4 } };
@@ -47,24 +52,27 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1.5, 2]]];
-// (the bars: the share of the pane off, by size, zoom and device pixel ratio; from 6 runs each, all six the same share
-// (SD 0), so each is twice it; base bc842dc37's share beside it, its wheel's zoom where it stopped short)
+// (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
+// so twice it, against base cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2). At rest and after the pan
+// base draws within the bar too: those rows have no must-fail, they keep the share from rising. null: a control, info)
 const OFF_MAX = {
   desk: {
-    1: { 1: 0.0014,      // 0.067 %; base 0.067 %
-      2: 0.0027 },       // 0.134 %; base 0.201 %
-    1.5: { 1: 0.0019,    // 0.093 %; base 0.356 %
-      2: 0.0014 },       // 0.065 %; base 26.5 % (at 1.46x)
-    2: { 1: 0.0014,      // 0.069 %; base 12.9 %
-      2: 0.0018 },       // 0.087 %; base 52.1 % (at 1.92x)
-    pan: { 1: 0.0014,    // at rest's
-      2: 0.0027 },
+    1: { 1: 0.0002,      // 6 runs: 0.0071 %; base 0.0071 %
+      2: 0.0016 },       // 6 runs: 0.077 %; base 0.115 %
+    1.5: { 1: 0.0014,    // 6 runs: 0.067 %; base 0.329 %
+      2: 0.0009 },       // 6 runs: 0.044 %; base 28.5 %
+    2: { 1: 0.0012,      // 6 runs: 0.056 %; base 12.9 %
+      2: 0.0015 },       // 6 runs: 0.071 %; base 55.7 %
+    pan: { 1: 0.0002,    // 6 runs: 0.0071 %; base 0.0071 %
+      2: 0.0016 },       // 6 runs: 0.077 %; base 0.115 %
   },
   phone: {
-    1.5: { 1: 0.0028,    // 0.139 %; base 0.060 %
-      2: 0.0027 },       // 0.132 %; base 0.463 % (at 1.46x)
-    2: { 1: 0.0017,      // 0.084 %; base 1.23 %
-      2: 0.0033 },       // 0.162 %; base 18.6 % (at 1.92x)
+    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within the bar: 0.014 % off,
+    // the new view's 0.094 %. A control: its share is info)
+    1.5: { 1: null,
+      2: 0.0018 },       // 6 runs: 0.089 %; base 0.80 %
+    2: { 1: 0.0012,      // 6 runs: 0.056 %; base 1.20 %
+      2: 0.0027 },       // 6 runs: 0.130 %; base 21.6 %
   },
 };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -86,7 +94,8 @@ const PANE_VIEW = `(() => { const c = document.getElementById('canvasL'), v = __
 // (every linking mesh drawn is the pane's view's, and no job is left)
 const MESHED = `(() => { const v = ${PANE_VIEW}, m = ${MESHES};
   return !__cmwSphere().running && !__cmwSphere().jobs.length && m.length >= 2
-    && m.every((x) => Math.abs(x.view.s - v.s) < 1e-9 * v.s && x.view.cx === v.cx && x.view.cy === v.cy && x.view.W === v.W); })()`;
+    && m.every((x) => Math.abs(x.view.s - v.s) < 1e-9 * v.s && x.view.cx === v.cx && x.view.cy === v.cy && x.view.W === v.W
+    && x.view.H === v.H); })()`;
 // (the linking jobs started from now on, each once, with the phase the suite set (a drag's: '<phase> drag'): window.__jobs)
 const JOBS = `(() => { const J = window.__jobs = { seen: new Map(), on: true, phase: '' };
   const tick = () => { for (const j of __cmwSphere().jobs) if (/^__sv(All|Ring)\\|/.test(j.slot) && !J.seen.has(j.key))
@@ -113,19 +122,27 @@ const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, 
     else if (tries > 600) done(-tries);
     else { last = ${AT_REST} ? h : null; requestAnimationFrame(tick); } };
   requestAnimationFrame(tick); })`;
-// (frame `name` against the linked one: the pixels off, outside TIP_R of w = 1, and its paper and grey)
-const SHARE = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}], b = window.__zoom.linked, v = ${PANE_VIEW}, W = v.W;
+// (frame `name` against the linked one: the pixels off, outside TIP_R of w = 1 and NEAR px of the linked frame's sheet
+// boundary (a step of more than EDGE levels to a neighbour, the boundary row's), and its paper; all: the pixels off with
+// the boundary's surroundings counted too)
+const SHARE = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}], b = window.__zoom.linked, v = ${PANE_VIEW}, W = v.W, H = v.H;
   if (!a || !b || a.length !== b.length) return null;
-  const tx = W / 2 + (1 - v.cx) * v.s, ty = v.H / 2 + v.cy * v.s;
-  let n = 0, off = 0, paper = 0;
+  const tx = W / 2 + (1 - v.cx) * v.s, ty = H / 2 + v.cy * v.s, near = new Uint8Array(W * H), R = ${NEAR};
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x);
+    for (const j of [x + 1 < W ? i + 4 : -1, y + 1 < H ? i + 4 * W : -1]) if (j >= 0
+      && Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2])) > ${EDGE}) {
+      for (let dy = -R; dy <= R + 1; dy++) for (let dx = -R; dx <= R + 1; dx++) {
+        const X = x + dx, Y = y + dy; if (X >= 0 && X < W && Y >= 0 && Y < H) near[Y * W + X] = 1; } } }
+  let n = 0, off = 0, all = 0, paper = 0;
   for (let i = 0; i < a.length; i += 4) {
     const p = i / 4, X = p % W, Y = (p - X) / W;
     if (Math.hypot(X + 0.5 - tx, Y + 0.5 - ty) <= ${TIP_R}) continue;
     n++;
-    if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${OFF}) off++;
+    const o = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${OFF};
+    if (o) { all++; if (!near[p]) off++; }
     if (Math.abs(a[i] - 252) <= 3 && Math.abs(a[i + 1] - 253) <= 3 && Math.abs(a[i + 2] - 253) <= 3) paper++;
   }
-  return { n, off, share: +(off / n).toFixed(6), paper }; })()`;
+  return { n, off, share: +(off / n).toFixed(6), all, allShare: +(all / n).toFixed(6), paper }; })()`;
 // (the sheets' boundary of frame `name` against the linked frame's: for each linked boundary pixel, outside TIP_R of
 // w = 1 and of w = -1, the distance to the nearest boundary pixel of the frame (a chamfer distance, up to 8 px): their
 // count past SWAP_PX, the largest, and a histogram by px)
@@ -157,7 +174,7 @@ const SWAP = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}
   return { n, past, most, hist }; })()`;
 
 let DRAWN_BY, JUDGED = true;
-const slices = [], pump = { n: 0, over: 0 };
+const slices = [], pump = { n: 0 }, longs = [];
 for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   const name = `${size}, ${zf === 1 ? 'at rest' : zf === 'pan' ? 'panned W/8 x H/10 and back' : 'zoomed out ' + zf + 'x'}`;
   const R = info[name] = {};
@@ -229,7 +246,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     ok(`${name}: control: the stand-in's meshes are the pane's view's (dpr ${dpr})`, m.ok, R);
   }
   R.hash = await ev(KEEP('stand'));
-  // (the mesh pump's slices since the page opened, and those over 6 ms: ms, the job's slice, the mesher's phase)
+  // (the mesh pump's slices since the page opened, and those over 6 ms: ms, the job's slice, the mesher's phase, the heap)
   R.pump = await ev('({ slices: __cmwSphere().stats.slices, long: (__cmwSphere().stats.long || []).slice() })');
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
@@ -249,14 +266,22 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     else noCheck.push(`${swapRow}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   }
   for (const m of [...(R.meshes || []), ...(R.rest || [])]) if (m.fine) slices.push(m.maxSlice);
-  pump.n += R.pump.slices; pump.over += R.pump.long.filter((x) => x[0] > SLICE_MS).length;
+  pump.n += R.pump.slices; longs.push(...R.pump.long);
   await ev('(window.__zoom = {}, 1)');
 }
-// (the pump's slices over SLICE_MS, pooled over the run, judged only where the 1-min load is under LOAD_MAX at its start
-// and end)
+// (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart; judged only where the
+// 1-min load is under LOAD_MAX at its start and end, and every such slice has its heap read)
 const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
-info.slices = { pooled: pump, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged };
-const sliceRow = `at most 1 % of the mesh pump's slices over ${SLICE_MS} ms, over the run (with fewer than 100, at most one)`;
-if (judged) ok(sliceRow, pump.n > 0 && pump.over <= (pump.n < 100 ? 1 : 0.01 * pump.n), info.slices);
-else noCheck.push(`${sliceRow} (the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX})`);
+const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, plain = longs.filter((x) => !gc(x));
+info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...plain.map((x) => x[0])),
+  unread: longs.filter((x) => x.length < 5).length, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)],
+  loadMax: LOAD_MAX, judged };
+const sliceRow = `the mesh pump's longest slice with no major collection of the heap in it is at most ${SLICE_CAP} ms (twice SM_SLICE), `
+  + 'over the run';
+if (judged && !info.slices.unread) ok(sliceRow, pump.n > 0 && info.slices.longestPlain <= SLICE_CAP, Object.assign({ longs }, info.slices));
+else {
+  const why = info.slices.unread ? `${info.slices.unread} slices over 6 ms with no heap read`
+    : `the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX}`;
+  noCheck.push(`${sliceRow} (${why})`);
+}
 return { pass: fails.length === 0, fails, info, noCheck };

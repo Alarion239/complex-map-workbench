@@ -1159,6 +1159,12 @@
         if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
+        // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work)
+        const pm = /** @type {any} */ (performance).memory;
+        sm.stats.heap0 = pm ? pm.usedJSHeapSize : null;
+        // TEST-HOOK
         const t0 = performance.now();
         let st;
         try {
@@ -1174,6 +1180,12 @@
         job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (dt > 6 && sm.stats.heap0 != null) {
+          const pm = /** @type {any} */ (performance).memory;
+          sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6));
+        }
+        // TEST-HOOK
         if (st.done) smFinish(job, st);
         const turn = performance.now() - idleAt >= SM_IDLE_EVERY;
         if (turn) idleAt = performance.now();
