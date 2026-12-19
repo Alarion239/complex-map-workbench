@@ -18,7 +18,10 @@ const Phone = (() => {
   let anim = 0;                        // the sheet's opening or closing timer
   const homes = [];                    // [el, placeholder] of the moved elements
   const els = {};
-  let opener = null;   // the key the open sheet opened from, which gets the focus back when it closes
+  // the key a sheet opened from, which gets the focus back when that sheet closes: the sheet (k) and its key, an element or a
+  // function that finds it when the sheet closes (the Edit sheet's step chip, which the strip rebuilds)
+  /** @type {{ k: string, key: HTMLElement | (() => HTMLElement | null) } | null} */
+  let opener = null;
   const SPLIT = new Set(['edit', 'tools', 'display']);   // the non-modal sheets: the plane above them
   const MQP = '(max-width: 767px)';
   const MQL = '(orientation: landscape) and (max-height: 500px) and (max-width: 1023px) and (pointer: coarse)';
@@ -94,12 +97,12 @@ const Phone = (() => {
     els.undo = h('button', { class: 'ph-undo tool ph-only', type: 'button', 'aria-label': $t('Undo'), html: `${I.undo}<span>${$t('Undo')}</span>` });
     undoKey(els.undo);
     // the plane: the key the phone adds to its view stack (Display options)
-    const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = dsp; open('display'); } });
+    const dsp = h('button', { class: 'vbtn ph-only ph-dsp', type: 'button', 'aria-label': $t('Display options'), html: I.sliders, onclick: () => { opener = { k: 'display', key: dsp }; open('display'); } });
     $('plotL').querySelector(':scope > .viewstack').append(dsp);
     els.dsp = dsp;
     // the tool row's More key and the header's More open sheets on a phone
-    $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); const tk = $('toolMore').querySelector(':scope > summary'); opener = document.activeElement === tk ? tk : null; open('tools'); }, true);
-    $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); opener = $('hdrMoreBtn'); open('more'); }, true);
+    $('toolMore').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); const tk = /** @type {HTMLElement | null} */ ($('toolMore').querySelector(':scope > summary')); opener = document.activeElement === tk ? { k: 'tools', key: tk } : null; open('tools'); }, true);
+    $('hdrMoreBtn').addEventListener('click', (e) => { if (!on) return; e.preventDefault(); e.stopPropagation(); opener = { k: 'more', key: $('hdrMoreBtn') }; open('more'); }, true);
     // the tool row follows the tool: a tool from More tools lights the More key with its icon and name
     new MutationObserver(() => syncTools()).observe($('tools'), { subtree: true, attributes: true, attributeFilter: ['class'] });
     { const sum = document.querySelector('#toolMore > summary'), rc = $('railCount');
@@ -443,14 +446,17 @@ const Phone = (() => {
     const row = ($('secDraw') && $('secDraw').getBoundingClientRect().height) || 56;
     rootEl.style.setProperty('--ph-ride', Math.max(0, H - (56 + hp + bar) - row) + 'px');
   }
+  // opt.from: the key the sheet opens from (an element, or a function that finds it when the sheet closes)
   function open(k, opt = {}) {
     if (!on) return;
+    if (opt.from) opener = { k, key: opt.from };
     if (kind === k && k === 'tools' && opt.tab) { setTab(opt.tab); return; }
     // (a sheet's own key closes it; an open Display sheet already follows the surface shown)
     if (kind === k) { if (k !== 'edit') close(); return; }
     clearTimeout(anim);
     const was = kind;
-    if (was && SPLIT.has(was) !== SPLIT.has(k)) close(true);
+    // (the sheet that was showing closes first; the opener the new sheet's key has just set is kept across that close)
+    if (was && SPLIT.has(was) !== SPLIT.has(k)) { const mine = opener && opener.k === k ? opener : null; close(true); opener = mine; }
     if (typeof A.closePops === 'function') A.closePops();
     kind = k;
     sheetKeys();
@@ -499,14 +505,21 @@ const Phone = (() => {
     // steps-12); the sheet scrolls only as far as that needs
     if (k === 'edit') { const sm = els.body.edit.querySelector('.split-offer:not([hidden]) > summary'); if (sm) sm.scrollIntoView({ block: 'nearest', behavior: 'auto' }); }
     const f = els.sheet.querySelector('.ph-sh .ph-x');
-    if ((!SPLIT.has(k) || (k === 'tools' && opener)) && f) f.focus({ preventScroll: true });
+    if ((!SPLIT.has(k) || (k === 'tools' && opener && opener.k === 'tools')) && f) f.focus({ preventScroll: true });
     // (the Display sheet is the colour panel: it opens at its top, and focus starts on the current style, or on the Landscape's current Colouring, the first control)
     if (k === 'display') { els.body.display.scrollTop = 0; const c = els.viewOpts.querySelector('.sty-seg > .on, #landPaint [aria-checked="true"]') || els.viewOpts.querySelector('.sty-seg > button, input, select, button'); if (c) c.focus({ preventScroll: true }); }
   }
+  // a key the focus may go back to: connected, laid out and outside the sheet
+  /** @param {HTMLElement | null} el */
+  const shownKey = (el) => (el && el.isConnected && el.getClientRects().length && !els.sheet.contains(el) ? el : null);
   function close(now) {
     if (!kind) return;
     clearTimeout(anim);
     const k = kind;
+    // (where the focus is, read before the sheet's controls go home: in the sheet, or lost (on <body>, or on a control the sheet
+    // rebuilt or hid), it is the sheet's to place)
+    const a = /** @type {HTMLElement | null} */ (document.activeElement), inSheet = !!a && els.sheet.contains(a);
+    const lost = !a || a === document.body || !a.isConnected || !a.getClientRects().length;
     kind = null; full = false; kb.grew = false;
     sheetKeys();
     queueMicrotask(ctxSync);
@@ -524,12 +537,15 @@ const Phone = (() => {
     // display to their home
     homeDisplay();
     els.viewOpts.replaceChildren();
-    // (the focus goes back to the key the sheet opened from, whichever sheet it is; with none, a focus left in the sheet goes to
-    // the sheet's own key, never staying on a control of the hidden sheet)
-    const o = opener && opener.isConnected ? opener : null, inSheet = els.sheet.contains(document.activeElement);
+    // (the focus goes back to the key this sheet opened from; with none, a focus left in the sheet goes to the sheet's own key,
+    // never staying on a control of the hidden sheet. The Edit sheet is not modal: the focus goes back to its key only from the
+    // sheet or when lost, and is left where the user put it otherwise; its key is a shown one outside the sheet, or none)
+    const mine = opener && opener.k === k ? opener.key : null;
     opener = null;
-    const back = o || (inSheet ? sheetKeyOf(k) : null);
-    if (back) back.focus({ preventScroll: true }); else if (inSheet) /** @type {HTMLElement} */ (document.activeElement).blur();
+    let back = null;
+    if (k === 'edit') back = inSheet || lost ? shownKey(typeof mine === 'function' ? mine() : mine) : null;
+    else back = (mine && typeof mine !== 'function' && mine.isConnected ? mine : null) || (inSheet ? sheetKeyOf(k) : null);
+    if (back) back.focus({ preventScroll: true }); else if (inSheet && a) a.blur();
     els.sheet.classList.remove('open');
     els.scrim.hidden = true;
     rootEl.classList.remove('ph-sheet-on');
