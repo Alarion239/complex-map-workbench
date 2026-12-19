@@ -109,10 +109,10 @@ const parked = async (u) => {
 // runs out is a row, with the strip frame. The moving frames and the frames with the fade held read with layers moved or fading by
 // design, and are not waited on this way: their strip frames were fine at every read)
 const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
-// (the ms the wait took, once the page's jobs were done, are kept in info: the idle render that draws the fine frame, #3808, #3847)
+// (the ms the wait took, once the page's jobs were done, are kept in info: the idle render that draws the fine frame, #3862)
 const drawnFine = async (scene, what) => {
   const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
-  info[`${scene}: ms waited for the fine frame ${what}`] = Date.now() - t0;
+  info[`${scene}: ms waited for the fine frame ${what} (#3862)`] = Date.now() - t0;
   ok(`${scene}: the frame ${what} is fine within 120 s`, w.ok,
     w.ok ? undefined : { w, strip: await ev('JSON.stringify(__cmwStripFrame())') });
 };
