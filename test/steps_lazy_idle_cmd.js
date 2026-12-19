@@ -95,12 +95,17 @@ for (const scope of ['in', 'all']) {
   ok(`${scope}: at the first frame the page is ready, no lazy program has drawn and no key draws lazily`,
     !!ready1 && ready1[4] === 0 && ready1[5] === 0, ready1);
   ok(`${scope}: the glide pressed before ready draws no lazy program`, !!arrived && arrived[4] === 0, arrived);
-  await settled({ max: IDLE_MS, until: 'GLR.lazyOn > 0' }).catch(() => null);
+  // (under Inside regions the wait is for the steps view's warm-ups, which the upgrade would follow, and IDLE_REST_MS)
+  if (scope === 'all') await settled({ max: IDLE_MS, until: 'GLR.lazyOn > 0' }).catch(() => null);
+  else {
+    await settled({ max: IDLE_MS, until: '__cmwSteps().invWarm' }).catch(() => null);
+    await sleep(IDLE_REST_MS);
+  }
   const up = info[scope + ' upgrade'] = (await frames()).find((r) => r[5] > 0);
   if (scope === 'all') {
     ok(`${scope}: at rest after ready, a key draws lazily within ${IDLE_MS} ms`,
       !!up && !!ready1 && up[0] > ready1[0] && up[1] && !up[2], up);
-  } else ok(`${scope}: Inside regions draws eagerly: no key draws lazily within ${IDLE_MS} ms`, !up, up);
+  } else ok(`${scope}: Inside regions draws eagerly: no key draws lazily once the warm-ups are done`, !up, up);
   const d0 = await ev('GLR.lazyDraws');
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="0"]').click(); 1`);
   await settled({ max: READY_MS, until: rested(0) });
