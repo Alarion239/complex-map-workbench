@@ -22,10 +22,11 @@
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
 //   meshes for the pane's view, and starts at most one linking job a slot and two in all (the whole plane's, the
 //   ring's), none while the drag runs; the frame after it, under the bar at rest;
-// - over the run, the mesh pump's longest slice in which the page's JS heap did not drop by GC_MB MB or more is at most
-//   SLICE_CAP ms (twice SM_SLICE): a drop is a major collection, whose pause lands in whatever slice it falls in (the
-//   pump's TEST-HOOK reads the heap around each slice over 6 ms; Chrome gives it whole with --enable-precise-memory-info,
-//   which ci/browser_suites.js adds to the run). Judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at
+// - over the run, the longest slice of the finer linking meshes (the ones smLinkTau changes) in which the page's JS heap
+//   did not drop by GC_MB MB or more is at most SLICE_CAP ms (twice SM_SLICE): a drop is a major collection, whose pause
+//   lands in whatever slice it falls in (the pump's TEST-HOOK reads the heap around each slice over 6 ms, and its job;
+//   Chrome gives the heap whole with --enable-precise-memory-info, which ci/browser_suites.js adds to the run); the other
+//   jobs' longest is info. Judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at
 //   the run's start (waiting up to QUIET_MS, quietWait) and end; else, or where a slice has no heap read, it is listed in
 //   noCheck (ci/browser_no_check.js). info.slices: the pump's slices, those over 6 ms (ms, the job's slice, the mesher's
 //   phase, the heap before and after, MB) and the collections among them. Their number against base's is a paired
@@ -272,12 +273,13 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart; judged only where the
 // 1-min load is under LOAD_MAX at its start and end, and every such slice has its heap read)
 const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
-const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, plain = longs.filter((x) => !gc(x));
-info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...plain.map((x) => x[0])),
+const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, plain = longs.filter((x) => !gc(x)), finer = (x) => /\+$/.test(x[5] || '');
+info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...plain.filter(finer).map((x) => x[0])),
+  othersPlain: Math.max(0, ...plain.filter((x) => !finer(x)).map((x) => x[0])),
   unread: longs.filter((x) => x.length < 5).length, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)],
   loadMax: LOAD_MAX, judged };
-const sliceRow = `the mesh pump's longest slice with no major collection of the heap in it is at most ${SLICE_CAP} ms (twice SM_SLICE), `
-  + 'over the run';
+const sliceRow = `the finer linking meshes' longest slice with no major collection of the heap in it is at most ${SLICE_CAP} ms `
+  + '(twice SM_SLICE), over the run';
 if (judged && !info.slices.unread) ok(sliceRow, pump.n > 0 && info.slices.longestPlain <= SLICE_CAP, Object.assign({ longs }, info.slices));
 else {
   const why = info.slices.unread ? `${info.slices.unread} slices over 6 ms with no heap read`

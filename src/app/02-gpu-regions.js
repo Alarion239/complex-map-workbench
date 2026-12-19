@@ -1161,7 +1161,8 @@
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
         // TEST-HOOK (dropped from the published page by build.py)
         // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
-        // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work)
+        // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work,
+        // and its job: its shape's slot, + a linking stand-in's finer mesh, ~ its coarse one)
         const pm = /** @type {any} */ (performance).memory;
         sm.stats.heap0 = pm ? pm.usedJSHeapSize : null;
         // TEST-HOOK
@@ -1183,7 +1184,8 @@
         // TEST-HOOK (dropped from the published page by build.py)
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
-          sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6));
+          sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),
+            job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''));
         }
         // TEST-HOOK
         if (st.done) smFinish(job, st);
