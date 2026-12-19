@@ -26,7 +26,7 @@
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 183, ARB_MAX_STEP = 40, ARB_STEP = 16;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 183, ARB_MAX_STEP = 40, MASK_MAX = 0.12, ARB_STEP = 16;
 const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
@@ -187,21 +187,27 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
 // A ratchet, not a goal (#3863: arbPhase and the Arb palettes sampled over the argument's footprint): arbPhase draws its colours with the
 // argument, so a quantized argument steps them. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring pixel pairs (each pixel
 // with its right and its down neighbour, counted once each) whose largest channel difference is over ARB_STEP levels are counted, and
-// the largest such difference. The pane's grid lines are left out (pixels within 2 px of one; the lines are the columns and rows that
-// are mostly not the one tone of the flat frame at s 6e8, at least 5 of each, the pane has 7). Both numbers only go down: ARB_STEPS_MAX and ARB_MAX_STEP
-// are what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that
-// cannot be read; else the row made no check and is returned in noCheck with the name.
+// the largest such difference. The pane's grid lines are left out (pixels within 2 px of one). The lines are read from a frame the shader
+// cannot change: the constant -1 in the same view and palette (one tone, the lines the columns and rows that are mostly not it); each run of
+// adjacent flagged columns or rows is one line, the row needs 5 to 7 of each (the pane has 7) and at most MASK_MAX of the pane masked, so
+// that a frame that is not flat cannot mask the pane and pass on nothing. ARB_STEPS_MAX and ARB_MAX_STEP are the largest of 6
+// readings at the head on llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits), 848 x 620 px at dpr 1: 183 pairs and a largest step of 40 in
+// every run (the frames are the same each time), with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %. Both only go down: they
+// are what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that cannot
+// be read; else the row made no check and is returned in noCheck with the name.
 {
   const renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
   info.renderer = renderer;
-  const flat = await frame(PROD_EXPR, 6e8, 'phase', ROOT_X, 'arbPhase'), f = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase');
+  const flat = await frame('-1', 6e7, 'phase', ROOT_X, 'arbPhase'), f = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase');
   const med = (a) => a.slice().sort((u, v) => u - v)[a.length >> 1];
   const tone = [0, 1, 2].map((c) => { const v = []; for (let i = 0; i < W * H; i += 37) v.push(flat.d[4 * i + c]); return med(v); });
   const isLine = (i) => Math.max(Math.abs(flat.d[4 * i] - tone[0]), Math.abs(flat.d[4 * i + 1] - tone[1]), Math.abs(flat.d[4 * i + 2] - tone[2])) > 2;
   const cols = new Set(), rows = new Set();
-  let nCols = 0, nRows = 0;
-  for (let x = 0; x < W; x++) { let k = 0; for (let y = 0; y < H; y++) if (isLine(y * W + x)) k++; if (k > 0.6 * H) { nCols++; for (let d = -2; d <= 2; d++) cols.add(x + d); } }
-  for (let y = 0; y < H; y++) { let k = 0; for (let x = 0; x < W; x++) if (isLine(y * W + x)) k++; if (k > 0.6 * W) { nRows++; for (let d = -2; d <= 2; d++) rows.add(y + d); } }
+  let runsX = 0, runsY = 0, prevX = -9, prevY = -9;
+  for (let x = 0; x < W; x++) { let k = 0; for (let y = 0; y < H; y++) if (isLine(y * W + x)) k++; if (k > 0.6 * H) { if (x !== prevX + 1) runsX++; prevX = x; for (let d = -2; d <= 2; d++) cols.add(x + d); } }
+  for (let y = 0; y < H; y++) { let k = 0; for (let x = 0; x < W; x++) if (isLine(y * W + x)) k++; if (k > 0.6 * W) { if (y !== prevY + 1) runsY++; prevY = y; for (let d = -2; d <= 2; d++) rows.add(y + d); } }
+  const inX = [...cols].filter((x) => x >= 0 && x < W).length, inY = [...rows].filter((y) => y >= 0 && y < H).length;
+  const masked = 1 - (1 - inX / W) * (1 - inY / H);
   let n = 0, mx = 0;
   for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
     if (cols.has(x) || rows.has(y)) continue;
@@ -213,8 +219,9 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
       mx = Math.max(mx, st);
     }
   }
-  info.arbSteps = { n, max: mx, lineCols: nCols, lineRows: nRows };
-  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: the grid lines are found)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && nCols >= 5 && nRows >= 5, info.arbSteps);
+  info.arbSteps = { n, max: mx, runsX, runsY, masked: +masked.toFixed(3) };
+  const mask = runsX >= 5 && runsX <= 7 && runsY >= 5 && runsY <= 7 && masked <= MASK_MAX;
+  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: 5 to 7 grid lines each way and at most ${MASK_MAX} of the pane masked)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && mask, info.arbSteps);
   else noCheck.push(`arbPhase colour steps at the root, s 6e7: ${n} pairs, not judged (${renderer})`);
 }
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
