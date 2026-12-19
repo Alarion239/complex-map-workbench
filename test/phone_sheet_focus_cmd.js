@@ -3,11 +3,12 @@
 // #hdrMoreBtn again; the Display sheet open, the header's More opened over it and Escape: the focus is on #hdrMoreBtn (the key of the
 // sheet that was showing), not on <body> and not on a control of the hidden sheet; then the Display sheet opened again and closed
 // gives it back to the Display key (no stale opener); and the tool row's More, opened from the keyboard and closed by Escape, gives it
-// back to its key as before. The Edit sheet (#3832) gives it back to the chip of the step it shows, from inside the sheet: opened from
-// the chip, by the step's ⋯ menu's Open in the Inspector and by its Repeat… (the focus in the sheet's N field), closed by Escape or ✕;
-// with the step removed while the sheet is open, to the chip now at its place; the header's More opened over it, to More's key; and a
-// focus the user moved out of the sheet (the plane's readout) stays there. On a phone in portrait (390 × 844) and at the phone
-// layout's widest (740 × 900). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// back to its key as before. The non-modal sheets (#3858), Display and the tool row's More, leave a focus the user moved out to the
+// plane's readout where it is, and give a focus lost to <body> back to their key. The Edit sheet (#3832) gives it back to the chip of
+// the step it shows, from inside the sheet: opened from the chip, by the step's ⋯ menu's Open in the Inspector and by its Repeat…
+// (the focus in the sheet's N field), closed by Escape or ✕; with the step removed while the sheet is open, to the chip now at its
+// place; the header's More opened over it, to More's key; and a focus the user moved out of the sheet (the plane's readout) stays
+// there. On a phone in portrait (390 × 844) and at the phone layout's widest (740 × 900). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -24,6 +25,8 @@ const FOCUS = `(() => { const a = document.activeElement, sh = a && a.closest &&
   const st = a && a.closest && a.closest('.sv-step');
   const name = a === document.body ? 'BODY' : a.id === 'hdrMoreBtn' ? 'hdrMore' : a.id === 'leftReadout' ? 'readout' : st && a.classList.contains('sv-fchip') ? 'chip' + st.dataset.k : a.classList.contains('sv-wholemap') ? 'whole' : a.classList.contains('ph-dsp') ? 'display' : a.closest && a.closest('#toolMore') && a.tagName === 'SUMMARY' ? 'toolMore' : (a.getAttribute('aria-label') || a.className || a.tagName);
   return { name, inSheet: !!sh, sheetHidden: !!sh && (sh.hidden || !sh.classList.contains('open')), open: (document.querySelector('.ph-sheet.open') || {}).dataset ? document.querySelector('.ph-sheet.open').dataset.k : null }; })()`;
+// the focus moved to the plane's readout (a key the phone shows beside a non-modal sheet); answers where the focus is then
+const toReadout = async () => (await ev(`(() => { const b = document.getElementById('leftReadout'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); return 1; })()`)) && (await ev(FOCUS)).name;
 const press = async (sel, k = 'Enter') => { await ev(`(document.querySelector(${JSON.stringify(sel)}).focus(), 1)`); await key(k); };
 // the Edit sheet: a chain of three steps, the second repeated (its ⋯ menu has Repeat…); a step's chip and its ⋯ key
 const CHAIN = { v3: true, v4: true, v5: true, v6: true, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 1, visible: true }], nextId: 50, focus: 0,
@@ -76,6 +79,22 @@ for (const [w, h] of [[390, 844], [740, 900]]) {
   const w8 = await closed(), r3 = await ev(FOCUS);
   info[`${tag} tools`] = { w7, w8, r3 };
   ok(`${tag}: the tool row's More, opened from the keyboard and closed by Escape: the focus is on its key`, w7 && w8 && r3.open === null && r3.name === 'toolMore', { w7, w8, r3 });
+  // the non-modal sheets (#3858): a focus the user moved out of the sheet (the plane's readout, shown beside it) stays where it was put
+  for (const [sh, keySel] of [['display', '.ph-dsp'], ['tools', '#toolMore > summary']]) {
+    await press(keySel);
+    const n0 = await opened(sh), moved = await toReadout();
+    await key('Escape');
+    const n1 = await closed(), r = await ev(FOCUS);
+    info[`${tag} ${sh} plane`] = { n0, moved, n1, r };
+    ok(`${tag}: the ${sh === 'display' ? 'Display sheet' : "tool row's More"}, opened from its key, the focus moved to the plane's readout, Escape: the focus stays on the readout`, n0 && moved === 'readout' && n1 && r.name === 'readout' && !r.inSheet, { n0, moved, n1, r });
+  }
+  // the Display sheet with the focus lost (on <body>), Escape: back to the Display key
+  await press('.ph-dsp');
+  const l0 = await opened('display'), lostAt = await ev(`(document.activeElement && document.activeElement.blur(), document.activeElement === document.body)`);
+  await key('Escape');
+  const l1 = await closed(), rl = await ev(FOCUS);
+  info[`${tag} display lost`] = { l0, lostAt, l1, rl };
+  ok(`${tag}: the Display sheet, the focus lost to <body>, Escape: the focus is on the Display key`, l0 && lostAt && l1 && rl.name === 'display', { l0, lostAt, l1, rl });
   // the Edit sheet (#3832): its key is the chip of the step it shows
   await loadView('steps', 'phfocusE' + w + Date.now(), CHAIN, { lang: 'en' });
   const upE = (await settled({ max: 30000, until: `typeof __cmwSteps === "function" && !!window.GLR && !!document.querySelector(${JSON.stringify(CHIP(3))})` })).ok && await closed();
@@ -118,8 +137,7 @@ for (const [w, h] of [[390, 844], [740, 900]]) {
   // the focus moved out of the Edit sheet to a key of the plane, then Escape: it stays where it was put
   await press(CHIP(2));
   const e8 = await editOpen(), into4 = await intoSheet();
-  // (the plane's key shown beside the Edit sheet on a phone: its readout, which copies the reading)
-  const plane = (await ev(`(() => { const b = document.getElementById('leftReadout'); if (b && b.getClientRects().length) b.focus({ preventScroll: true }); return 1; })()`)) && (await ev(FOCUS)).name;
+  const plane = await toReadout();
   await key('Escape');
   const e9 = await closed(), r7 = await ev(FOCUS);
   info[`${tag} edit plane`] = { e8, into4, plane, e9, r7 };
