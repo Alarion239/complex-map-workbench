@@ -61,6 +61,11 @@ const OUTCOMES = {
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
       2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
 };
+// (SHEETS: #3842's ratchets, the stand-in's pixels showing another sheet than the exact key's front, by ring (RINGS), size,
+// scale and dpr; AGREE: the raster's pixels apart from the drawn frame's sheet, its bar; LINKED: the linked frame's
+// pixels apart from the exact front, by ring and outcome hash (#3843, #3885); filled below from their runs)
+const SHEETS = {}, AGREE = {}, LINKED = {};
+const noCheck = [];
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
 // (the cases judged by an envelope: a hash not among their outcomes, or a renderer whose hashes are not llvmpipe's)
@@ -83,7 +88,7 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
       const g = __cmwPaneStatus('L'), drawnAfter = !!g && fine.length > 0 && g.t > Math.max(...fine.map((e) => e.usedT));
       if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); B.meshes = __cmwSmData(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
@@ -135,6 +140,32 @@ async function scene1(w, h, mobile, s, setup) {
   return { B, M, left, long };
 }
 
+// (the sheets each frame shows against the exact sheet key, #3842: test/lib/exact_key_ref.js and standin_sheets.js)
+const XKR = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'exact_key_ref.js'), 'utf8'));
+const SSH = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_sheets.js'), 'utf8'));
+const RINGS = [40, 60, 100, 160, Infinity], RING_NAMES = ['within 40 px', '40-60 px', '60-100 px', '100-160 px', 'past 160 px (every 4th pixel in x and y)'];
+// (on the "on" page once its links have landed: the linked frame kept, the carried draws' source readback taken on a redraw
+// (until it has every draw, at the canvas's own size; #3901: at dpr 2 about half of its reads are unusable, and the rows
+// that need it go to noCheck where too few of its pixels classify), and the analysis of the settled frame after the pass)
+async function sheets() {
+  await ev("window.__tie.pxL = (() => { const c = document.getElementById('canvasL'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; })(), 1");
+  let sr = null;
+  for (let tries = 0; tries < 6; tries++) {
+    await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; __cmwSteps({ fixPx: null }); 1'); await settled({});
+    await ev('new Promise((r) => setTimeout(r, 300))');
+    await ev('GLR._srcRead.miss = 0; GLR._srcRead.clear = true; __cmwSteps({ fixPx: null }); 1'); await settled({});
+    await ev('new Promise((r) => setTimeout(r, 300))');
+    sr = await ev("(() => { const s = GLR._srcRead, c = document.getElementById('canvasL'); return { miss: s.miss, has: !!s.f, draws: (s.draws || []).length, W: s.W, H: s.H, cw: c.width, ch: c.height, ok: !!s.f && s.W >= c.width && s.H >= c.height }; })()");
+    if (sr.ok && !sr.miss && sr.draws) break;
+  }
+  await ev(XKR.SCRIPT); await ev(SSH.SCRIPT);
+  const out = await ev(`(() => { const B = window.__tie, px = (k) => k.getContext('2d').getImageData(0, 0, k.width, k.height).data, s = GLR._srcRead, Kv = __cmwSvKey(), w = Kv.win;
+    const K = { c: [0.5 * ((w.x0 ?? w[0]) + (w.x1 ?? w[2])), 0.5 * ((w.y0 ?? w[1]) + (w.y1 ?? w[3]))], R: Kv.R, rs: Kv.rs, sing: Kv.sing || [], per: Kv.per };
+    const F = { poly: [1, 0, 0, 0, 1, 0], mobius: { a: [1, 0], b: [0, -1], c: [1, 0], d: [0, 1] } };
+    return window.__ssh.analyze({ S: px(B.px1), L: px(B.pxL), W: B.px1.width, H: B.px1.height, view: B.fine0.view, F, K, meshes: B.meshes || [], sr: ${sr && sr.ok && !sr.miss && sr.draws ? 's' : 'null'}, rings: [40, 60, 100, 160, Infinity], step: 4 }); })()`);
+  await ev('GLR._srcRead = null; 1');
+  return Object.assign(out, { readback: sr });
+}
 const DRAWN_BY = { v: undefined };
 // (the pass's slices over the run: number, over SLICE_MS, longest)
 const SL = { n: 0, over6: 0, max: 0 }, COST = [];
@@ -144,6 +175,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const name = `${size}, scale ${s}`;
   const off = await scene(w, h, mobile, s, '__cmwSmPaneWork(0), __cmwSmDiag(false), 1');
   const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`);
+  const SH = on.M ? await sheets() : null;
   if (DRAWN_BY.v === undefined) DRAWN_BY.v = info.drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
   const work = await ev('__cmwSmPaneWork()'), dpr = await ev('devicePixelRatio'), d = dpr < 2 ? 1 : 2;
   const I = info[name] = { dpr, budget: work, off: off.M && { b: off.M.before.b, hash: off.M.hash0, t: off.B.fine0.t }, linked: on.M && on.M.hashL, noop: on.M && on.M.hash1 === on.M.hash0, before: on.M && on.M.before, after: on.M && on.M.after, fine: on.B.fine, t0: on.B.fine0 && on.B.fine0.t, left: on.left, long: on.long };
@@ -166,6 +198,30 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const tail = (b, i) => b.slice(i).reduce((x, y) => x + y, 0), away = R.away16 || 0;
   ok(`${name}: the pass moves the boundary only toward the linked frame's: past each bucket's bound from 1 px on, no more pixels after it (past 16 px, at most ${away} more: #3888's ratchet, #3843 beside it)`,
     [2, 3, 4, 5].every((i) => tail(A.b, i) <= tail(P.b, i)) && tail(A.b, 6) - tail(P.b, 6) <= away, { before: P.b, after: A.b, away16: away, ...by });
+  // (the sheets against the exact key, #3842: the stand-in's by the raster of its meshes, which a judged row ties to the
+  // drawn frame; the linked frame's by its readback, keyed by its outcome; ambiguous pixels apart, in info)
+  if (SH) {
+    I.sheets = SH;
+    const per = (a) => RING_NAMES.map((r, i) => `${r} ${a[i]}`).join(', ');
+    const AG = AGREE[size] && AGREE[size][s] && AGREE[size][s][d], ST = SHEETS[size] && SHEETS[size][s] && SHEETS[size][s][d];
+    const LT = LINKED[size] && LINKED[size][s] && LINKED[size][s][d], LR = LT ? (hashed && LT[on.M.hashL]) || envelope(LT) : null;
+    if (SH.disagree) {
+      const judged = SH.n.reduce((a, x, i) => a + x - SH.amb[i], 0), uncl = SH.uncl.reduce((a, x) => a + x, 0), dis = SH.disagree.reduce((a, x) => a + x, 0);
+      const row = `${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows: at most ${AG} pixels apart (dpr ${dpr})`;
+      if (AG === undefined) I.sheets.agreeInfo = dis;
+      else if (uncl > 0.05 * judged) noCheck.push(`${row} (#3901: ${uncl} of ${judged} pixels unclassified, over 5 %)`);
+      else ok(row, dis <= AG, { disagree: SH.disagree, uncl: SH.uncl });
+    } else if (AG !== undefined) noCheck.push(`${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows (dpr ${dpr}) (#3901: no usable source readback)`);
+    if (ST) ok(`${name}: the stand-in shows the exact key's front sheet but at most ${per(ST)} pixels (#3842's ratchet; dpr ${dpr})`, SH.standWrong.every((x, i) => x <= ST[i]), { standWrong: SH.standWrong, ratchet: ST, amb: SH.amb });
+    if (LR && SH.linkedWrong) RINGS.forEach((_, i) => {
+      const off = SH.uncl[i] + SH.linkedOff[i], m = SH.n[i] - SH.amb[i];
+      const row = `${name}: the linked frame shows the exact key's front sheet but at most ${LR[i]} pixels ${RING_NAMES[i]} (#3843's and #3885's ratchet, by the linked frame's outcome; dpr ${dpr})`;
+      if (m > 0 && off > 0.05 * m) noCheck.push(`${row} (#3901: ${off} of ${m} pixels unclassified or off the readback, over 5 %)`);
+      else ok(row, SH.linkedWrong[i] <= LR[i], { linkedWrong: SH.linkedWrong[i], ratchet: LR[i], linked: on.M.hashL });
+    });
+    // (#3842's done-when, info: the stand-in no worse than the linked frame, ring by ring)
+    if (SH.linkedWrong) I.sheets.doneWhen = RINGS.map((_, i) => SH.standWrong[i] <= SH.linkedWrong[i]);
+  }
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   ok(`${name}: the pass's work is within its budget (${work})`, wk.every((x) => x <= work), wk);
   const noImage = on.B.fine.m.reduce((a, m) => a + (m.pane ? m.pane.noImage : 0), 0);
@@ -194,7 +250,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
 }
 // (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
 // end; else listed in noCheck)
-const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
+const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
