@@ -22,12 +22,12 @@ const fails = [], info = {};
 let pass = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else fails.push({ name, got }); };
 const until = (expr, max = READY_MS) => settled({ until: expr, max });
-const { readyWait } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ready_kit.js'), 'utf8'))({ ev, settled, sleep });
-// the page ready on plane z; a wait that runs out fails its own row, which names what was missing then and READY_WHY_MS later, and
-// whether the gauge was still progressing (a longer budget would help) or stuck (none would), test/lib/ready_kit.js
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+// the page ready on plane z; a wait that runs out records a failure that names what was missing then and READY_WHY_MS later, and whether
+// the gauge was still progressing (a longer budget would help) or stuck (none would), test/lib/wait_kit.js
 const readyOnZ = async (max = READY_MS) => {
-  const r = await readyWait('__cmwSteps().ready.ready && __cmwSteps().i === 0', { max });
-  ok(`the page is ready on plane z within ${max} ms`, r.ok, r.ok ? undefined : r.why);
+  const r = await prepared('__cmwSteps().i === 0', max, { what: 'plane z' });
+  ok(`the page is ready on plane z within ${max} ms`, r.ok, null);
 };
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const DEG = Math.PI / 180;

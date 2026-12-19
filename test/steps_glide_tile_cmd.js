@@ -49,12 +49,9 @@ const tileNow = () => evJson(`JSON.stringify((() => {
 })())`);
 const frames = async () => { await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))'); };
 // a held frame: the thread at x, the frame settled (__cmwSteps().ready.ready, as a held glide is waited for)
-const { readyWait } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'ready_kit.js'), 'utf8'))({ ev, settled, sleep });
-// (a wait that runs out is a row naming what the page still lacked, test/lib/ready_kit.js)
-const readyBy = async (what, max) => {
-  const r = await readyWait('__cmwSteps().ready.ready', { max });
-  ok(`${what}: the page is ready within ${max || 60000} ms`, r.ok, r.ok ? undefined : r.why);
-};
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+// (a wait for the chain prepared that runs out records a failure that names what the page still lacked, test/lib/wait_kit.js)
+const readyBy = (what, max) => prepared('true', max, { what });
 const hold = async (x) => { await ev(`__cmwSteps({ x: ${x} }); 1`); await readyBy(`the thread held at ${x}`); await frames(); };
 const check = (tag, t, mustShow) => {
   if (mustShow) ok(`${tag}: the tile shows`, t.shown, t);
