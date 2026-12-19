@@ -81,8 +81,8 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // rose about 0.16 KB, under 0.3 %, and their lean twins about 0.1 KB, and the others' sizes held; the Everywhere
 // row's lean twin links 0.5 KB under its full program, as IX_LEAN's ixKindLevel cut does in the others)
 // (and the walk cull of a carried colour pass under Inside regions, its coarse draw's mark and the pass's read (#3892,
-// IX_WCULL): the plane rows +0.93 KB, 0.7 to 1.9 %, their globe twins +0.44 KB, the Everywhere row +0.38 KB, all under
-// the 5 % line; the programs without a carried colour held token for token)
+// IX_WCULL): the plane rows +0.49 KB, 0.4 to 1.0 %, under the 5 % line; their globe twins and the Everywhere row held,
+// and the programs without a carried colour token for token)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 59.64, globe: 62.27 }, lean: { plane: 55.77, globe: 58.41 } },
   { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 54.04, globe: 57.16 }, lean: { plane: 53.54, globe: 56.66 } },
