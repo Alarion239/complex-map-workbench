@@ -28,7 +28,8 @@
 // disc on plane 2 { c, r }]) at the glide's record's place, o.cut and o.copy the root's -> { path, u, curves, err (the
 // largest err over its allowance), off, miss, ex (up to 4 of them), on (the pixels on a curve in the sector), gap, onPast
 // (the pixels near members past the side only), past, exG (up to 8 gaps and pasts, a gap with the least |s| of its curve's
-// members), ends, onEnd, endGap, exE (up to 4 end gaps) }
+// members), ends, onEnd, endGap, exE (up to 4 end gaps), at (the places, [x, y] device px, up to 400 of each: off and miss at
+// the scan's pixel by the crossing, gap, past and endGap) }
 (() => {
   const grade = (tagW, tagK, sc, o) => ev(`(() => {
   const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), ab = (z) => Math.hypot(z.re, z.im);
@@ -74,7 +75,8 @@
     }
     return out;
   };
-  const g = { path: rec.path, u: t, curves: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [] };
+  const g = { path: rec.path, u: t, curves: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [], at: { off: [], miss: [], gap: [], past: [], endGap: [] } };
+  const place = (k, x, y) => { if (g.at[k].length < 400) g.at[k].push([x, y]); };
   // (ii) at a pixel, once: on a curve in the sector by more than 1 px and not band (a gap); band with every member near it past
   // the side by more than 1 px (past); ends, the pixels on a curve within 1 px of a side
   const seen = new Uint8Array(W * H);
@@ -89,9 +91,9 @@
       if (Math.abs(m.l) <= 0.5) sMin = Math.min(sMin, Math.abs(m.s));
       if (Math.abs(m.l) <= WIN) { if (m.s >= -1) nearIn = true; else nearPast = true; }
     }
-    if (onIn && !end) { g.on++; if (d <= DON) { g.gap++; if (g.exG.length < 4) g.exG.push(['gap', x, y, d, +sMin.toFixed(2)]); } }
-    if (onIn && end) { g.onEnd++; if (d <= DON) { g.endGap++; if (g.exE.length < 4) g.exE.push([x, y, d]); } }
-    if (nearPast && !nearIn) { g.onPast++; if (d > DON) { g.past++; if (g.exG.length < 8) g.exG.push(['past', x, y, d]); } }
+    if (onIn && !end) { g.on++; if (d <= DON) { g.gap++; place('gap', x, y); if (g.exG.length < 4) g.exG.push(['gap', x, y, d, +sMin.toFixed(2)]); } }
+    if (onIn && end) { g.onEnd++; if (d <= DON) { g.endGap++; place('endGap', x, y); if (g.exE.length < 4) g.exE.push([x, y, d]); } }
+    if (nearPast && !nearIn) { g.onPast++; if (d > DON) { g.past++; place('past', x, y); if (g.exG.length < 8) g.exG.push(['past', x, y, d]); } }
     if (end) g.ends++;
   };
   // (one scan: pixel (x0 + i dx, y0 + i dy) for i < len)
@@ -127,7 +129,7 @@
       let at = -1;
       for (let r = 0; r <= WIN && at < 0; r++) { if (D[p0 + r] > DON) at = p0 + r; else if (D[p0 - r] > DON) at = p0 - r; }
       const px = x0 + p0 * dx, py = y0 + p0 * dy;
-      if (at < 0) { g.miss++; if (g.ex.length < 4) g.ex.push(['miss', px, py]); continue; }
+      if (at < 0) { g.miss++; place('miss', px, py); if (g.ex.length < 4) g.ex.push(['miss', px, py]); continue; }
       let a = at, b = at;
       while (a - 1 >= 0 && D[a - 1] > DON) a--;
       while (b + 1 < len && D[b + 1] > DON) b++;
@@ -135,7 +137,7 @@
       for (let i = a; i <= b; i++) { sw += D[i]; sx += D[i] * (i + 0.5); }
       const err = Math.abs(sx / sw - x) * c.dl, allow = TOL + c.fl;
       g.err = Math.max(g.err, err / allow);
-      if (err > allow) { g.off++; if (g.ex.length < 4) g.ex.push(['off', px, py, +err.toFixed(2), +allow.toFixed(3), b - a + 1]); }
+      if (err > allow) { g.off++; place('off', px, py); if (g.ex.length < 4) g.ex.push(['off', px, py, +err.toFixed(2), +allow.toFixed(3), b - a + 1]); }
     }
   };
   for (let y = EDGE; y < H - EDGE; y += STEP) scan(0, y, 1, 0, W);

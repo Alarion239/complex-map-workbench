@@ -2,19 +2,22 @@
 // (02-glsl-inverse-staged.js's ixStRy and ixStRed), the shape's line drawn at the members' boundary, as band_truth.js grades
 // it: (i) its centre within a footprint (TOL device px) plus the float32 floor at the member of the float64 boundary, none
 // missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side. A curve
-// pixel where one member's band ends (a member on the curve within 1 px of its side) is recorded, not graded: there a
-// member of the same curve deep in the sector (at t = 1 / N every k's curve is one) is not drawn either, at base as here,
-// a notch of 1 or 2 px (#3853).
+// pixel where one member's band ends (a member on the curve within 1 px of its side) is not a gap of (ii): there a member
+// of the same curve deep in the sector (at t = 1 / N every k's curve is one) is not drawn either, at base as here, a notch
+// of 1 or 2 px (#3853), its places (endGap) a ratchet. At a generic far t, thin spots of the band near Im y = 0 (#3854)
+// are a ratchet at their places (gaps, curves missed or off). A ratchet (RATCHET, by frame): each place the frame has is
+// one listed, or within 1 px of one; a frame with none listed has none; the list may only shrink.
 // The scenes: z^(1/n) (branch copy, cut degrees) then sin or exp, a disc on plane 2, Inside, the shapes' lines, paths off,
 // srcView s 240, the thread held at each x (t = x - 1), dpr 1, graded with band_truth.js's o (WIN, TOL, D_ON, STEP, K_MAX):
-// - ∛z then sin at FAR_X (1 / t a whole number, as the glide leaves rest; its far members some 10^5 from 0) and at PARITY_X
-//   (round(1 / t) odd): (i) and (ii);
+// - ∛z then sin at FAR_X (1 / t a whole number, as the glide leaves rest; its far members some 10^5 from 0) and at ODD_X
+//   (generic far t, round(1 / t) odd: 1667, 1429, 1111, 909 and 769): (i) and (ii);
 // - the same at NEAR_X, with the reduction and without it (GLR.stSkipTest's noReduce): each frame (i) and (ii), at the
 //   same tolerance;
 // - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
 //   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
 // - the must-fails: the unreduced frame at each FAR_X misplaces or misses some of the band ((i)); the reduced point's base
-//   constant without round(q)'s parity (noParity) at PARITY_X misses some ((i); at FAR_X round(q) is even and the term 0);
+//   constant without round(q)'s parity (noParity) at each PARITY_X misses some ((i); at FAR_X round(q) is even and the term
+//   0);
 //   and with every copy as one of all (GLR.setSecAll(true), the band drawn on past the side) the z^(1/5) scene draws some
 //   past the side ((ii)).
 // The frames compared against st.secAll true (steps_glide_sector_band_cmd.js) are a float32 picture of the members
@@ -29,7 +32,31 @@ const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'c
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const BT = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'band_truth.js'), 'utf8'));
 const O = { WIN: 6, TOL: 1, D_ON: 12, STEP: 8, K_MAX: 40 };
-const FAR_X = [1.0005, 1.002, 1.01], NEAR_X = [1.03, 1.05, 1.5], PARITY_X = 1.0006, CURVES_MIN = 20, ENDS_MIN = 1, WAIT = 120000;
+const FAR_X = [1.0005, 1.002, 1.01], ODD_X = [1.0006, 1.0007, 1.0009, 1.0011, 1.0013], PARITY_X = [1.0006, 1.0007];
+const NEAR_X = [1.03, 1.05, 1.5], CURVES_MIN = 20, ENDS_MIN = 1, WAIT = 120000;
+// (the ratchets' places by frame, measured at this branch's head (lavapipe): 'x,y' device px, ';' between them; endGap
+// #3853's, off, miss and gap #3854's; a frame not listed, and a kind not listed, has none)
+const RATCHET = {
+  "∛z then sin, x 1.0005": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.002": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.01": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.0006": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.0007": { miss: "440,337", gap: "510,160;436,288;440,337;436,287", endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.0009": { gap: "434,328;481,408;516,149;439,283", endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.0011": { miss: "432,323", gap: "519,144;439,336;522,480;432,323;432,324;440,282;456,254;457,252;439,282", endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.0013": { miss: "457,368;481,408", gap: "425,312;457,368;481,408;494,432;499,440;517,472;518,472;424,311;432,325;440,337;480,407;496,435;496,436", endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.03": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.03, the reduction left out": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.05": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.05, the reduction left out": { endGap: "521,141;450,263;451,263" },
+  "∛z then sin, x 1.5": { endGap: "451,263" },
+  "∛z then sin, x 1.5, the reduction left out": { endGap: "451,263" },
+  "√z cut 170 then exp, x 1.002": { endGap: "426,286" },
+  "√z cut 170 then exp, x 1.01": { endGap: "428,286" },
+  "√z cut 170 then exp, x 1.05": { endGap: "449,110;437,286;438,286" },
+  "∛z cut -170, copy 1, then sin, x 1.05": { endGap: "506,146;505,147;449,259" },
+  "∛z cut -170, copy 1, then sin, x 1.5": { endGap: "509,146;510,146" },
+};
 const S = (type, params = {}) => ({ type, params, on: true });
 // [name, n, f, the disc on plane 2, the places, cut, copy]
 const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, FAR_X, 180, 0];
@@ -59,17 +86,25 @@ const under = async (o, all, f) => {
   await ev(`GLR.stSkipTest(${JSON.stringify(o)}), ${all ? 'GLR.setSecAll(true)' : '0'}, 1`);
   try { return await f(); } finally { await ev('GLR.stSkipTest(null), GLR.setSecAll(null), 1'); }
 };
+// (the places of kind k the frame has that its ratchet does not list, none within 1 px)
+const outside = (name, k, g) => {
+  const list = ((RATCHET[name] || {})[k] || '').split(';').filter(Boolean).map((p) => p.split(',').map(Number));
+  return g.at[k].filter(([x, y]) => !list.some(([u, v]) => Math.abs(u - x) <= 1 && Math.abs(v - y) <= 1));
+};
 const rows = (name, g) => {
+  const r = RATCHET[name] || {}, n = (k) => (r[k] || '').split(';').filter(Boolean).length;
+  const out = (k) => outside(name, k, g), oi = out('off').concat(out('miss')), og = out('gap'), oe = out('endGap');
   ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
-  ok(`${name}: (i) the band's centre at every curve within its allowance (${g.curves} curves; ${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, g.curves >= CURVES_MIN && g.off === 0 && g.miss === 0, g);
-  ok(`${name}: (ii) no gap on a curve in the sector, none past a side (${g.on} on; ${g.gap} gaps, ${g.past} past)`, g.on > 0 && g.gap === 0 && g.past === 0, g);
+  ok(`${name}: (i) the band's centre at every curve within its allowance, but at the ratchet's places (#3854: ${n('off')} off, ${n('miss')} missed) (${g.curves} curves; ${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, g.curves >= CURVES_MIN && oi.length === 0, { oi, g });
+  ok(`${name}: (ii) no gap on a curve in the sector, but at the ratchet's places (#3854: ${n('gap')}), none past a side (${g.on} on; ${g.gap} gaps, ${g.past} past)`, g.on > 0 && og.length === 0 && g.past === 0, { og, g });
+  ok(`${name}: a band's end at a side, its notch at the ratchet's places only (#3853: ${n('endGap')}; ${g.endGap} here)`, oe.length === 0, { oe, at: g.at.endGap });
 };
 await view(1200, 800, false, false);
 await open(SIN);
-for (const x of FAR_X.concat([PARITY_X])) {
+for (const x of FAR_X.concat(ODD_X)) {
   const name = `${SIN[0]}, x ${x}`;
   rows(name, info[name] = await band(SIN, x));
-  if (x === PARITY_X) continue;
+  if (!FAR_X.includes(x)) continue;
   const u = info[`must-fail: ${name}, the reduction left out`] = await under({ noReduce: true }, false, () => band(SIN, x));
   ok(`must-fail: ${name}, the reduction left out: (i) some of the band off or missed (${u.off}, ${u.miss})`, u.off + u.miss > 0, u);
 }
@@ -78,10 +113,10 @@ for (const x of NEAR_X) {
   rows(name, info[name] = await band(SIN, x));
   rows(`${name}, the reduction left out`, info[`${name}, the reduction left out`] = await under({ noReduce: true }, false, () => band(SIN, x)));
 }
-{
-  const name = `must-fail: ${SIN[0]}, x ${PARITY_X}, the base constant without round(q)'s parity`;
-  const p = info[name] = await under({ noParity: true }, false, () => band(SIN, PARITY_X));
-  ok(`${name}: (i) some of the band missed (${p.miss}) or off (${p.off})`, p.off + p.miss > 0, p);
+for (const x of PARITY_X) {
+  const name = `must-fail: ${SIN[0]}, x ${x}, the base constant without round(q)'s parity`;
+  const p = info[name] = await under({ noParity: true }, false, () => band(SIN, x));
+  ok(`${name}: (i) some of the band missed (${p.miss}) or off (${p.off}) past the ratchet's places`, outside(`${SIN[0]}, x ${x}`, 'off', p).length + outside(`${SIN[0]}, x ${x}`, 'miss', p).length > 0, p);
 }
 for (const sc of SIDES) {
   await open(sc);
