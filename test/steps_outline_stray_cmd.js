@@ -17,8 +17,8 @@
 // one judging past it), not one for each piece; a grid of 26 curves under the same map: those with no singular point
 // by them stop at their pool, BEND_TOTAL budgets of GRID_BUDGET, the same work when refined again.
 // The staged judge's parabola check walks a segment whose inflection its quarter points hide: a segment of the real
-// axis under z + 0.15i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide) takes splits with
-// the check on and none with it off, and meets the bound with it on.
+// axis under z + (0.15 / dpr)i sin(420z) e^(-(15z)^2) (a wave about one sample step long, a few steps wide, its height the
+// same in device px at every dpr) takes splits with the check on and none with it off, and meets the bound with it on.
 // The ζ example on its last plane, on the desk and the phone: its strip's outline strays more than STRAY_PX on the
 // strip's left edge, Re z = 0, far up (|Im z| ≈ 168 to 1,728: that curve's splits are skipped, its first pass over
 // the cap), and those pieces draw nothing: GLR.drawLines' jump test drops them. Without the points above |Im z| =
@@ -84,12 +84,16 @@ const DEFAULT = (s) => ({
   steps: [{ type: 'exp', params: {}, on: true }, { type: 'mobius', params: { a: '1', b: '-1', c: '1', d: '1' }, on: true }],
   srcView: { cx: 0, cy: 0, s },
 });
-// (a segment of the real axis under a wave about one sample step long, a few steps wide: an inflection inside a segment)
-const WAVE = {
+// (a segment of the real axis under a wave about one sample step long, a few steps wide: an inflection inside a segment.
+// Its height is WAVE_H / dpr, the same in device px at every dpr: the segment's samples follow the window, in css px,
+// and the staged judge's bounds are in device px, so at dpr 2 a wave of WAVE_H bends a segment past the parabola
+// bound itself, a split whatever the check says)
+const WAVE_H = 0.15;
+const WAVE = (dpr) => ({
   shapes: [{ id: 's1', kind: 'segment', a: [-1, 0], b: [1, 0] }],
-  steps: [{ type: 'custom', params: { expr: 'z+0.15i\\sin(420z)e^{-(15z)^2}', cut: 180 }, on: true }],
+  steps: [{ type: 'custom', params: { expr: `z+${WAVE_H / dpr}i\\sin(420z)e^{-(15z)^2}`, cut: 180 }, on: true }],
   srcView: { cx: 0, cy: 0, s: 110 },
-};
+});
 // (a shape under 1/(z² − 1), poles at ±1)
 const POLES = (shape) => ({ shapes: [shape], steps: [{ type: 'custom', params: { expr: '\\frac{1}{z^2-1}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 90 } });
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
@@ -216,7 +220,7 @@ for (const d of DEVICES) {
       g1.length === 1 && plain >= T && plain < T + GRID_BUDGET / 2 && gb.singCost <= T && gb.capped > 0
         && same(g1[0], g2[0]), [g1, g2]);
     // (the wave: the check on walks the segments its inflections hide from the parabola test, off it walks none)
-    await open(WAVE, 1);
+    await open(WAVE(await ev('devicePixelRatio')), 1);
     const on = await rest(), lOn = await ev(LINES);
     await ev('__cmwRept({ bendGuard: false })');
     await settled({ max: 120000, until: `${REFINED} && ${DRAWN}` });
