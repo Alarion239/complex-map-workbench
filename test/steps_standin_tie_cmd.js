@@ -11,7 +11,9 @@
 // - the finer frame before the pass is the one with no pass (__cmwSmPaneWork(0), a page of its own), pixel for pixel;
 // - after the pass: no paper and no grey fill outside TIP_R (the far leaves' grey: the finer mesh draws its own
 //   outside its view only, smFarClip);
-// - the pass moves the boundary only toward the linked frame: each bucket past 1 px holds no more pixels than before it;
+// - the pass moves the boundary only toward the linked frame: at each bucket's bound from 1 px on, the pixels farther
+//   than it are no more than before it (a pixel the pass brings nearer may land in a nearer bucket that then grows);
+//   past 16 px, at most the outcome's away16 more (OUTCOMES: the pixels the pass sends there, #3888's ratchet);
 // - no pop at link: the pixels the linked frame changes from the stand-in are no more after the pass than before it;
 // - #3843's ratchets, by the linked frame's settled outcome (OUTCOMES): the pixels past 4 px from the linked frame's
 //   boundary (far) and past 16 px (far16), and at scale 360 the pixels the linked frame changes by over POP_D in a
@@ -47,18 +49,17 @@ const os = process.mainModule.require('os'), BUSY = process.mainModule.require(p
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (OUTCOMES: #3843's ratchets (target 0, only lowered), by size, scale and device pixel ratio (below 2 takes 1's), then
-// by the hash of the settled linked frame: far, far16 and, at scale 360, pop. From 8 runs at dpr 1 and 10 at dpr 2 of
-// #3841's head after train 32t (llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the
-// counts beside a case with several are its outcomes' runs. At scale 90 the pass changes no pixel (its frame after is
-// the one before), so there the rows are #3843's ratchets alone: phone, dpr 2, measured 587 far here, at most 215 in an
-// earlier container's runs)
+// by the hash of the settled linked frame: far, far16, at scale 360 pop, and away16 (the pixels the pass sends past
+// 16 px, #3888's; 0 where it is not given). From 7 runs at dpr 1 and 2 with every frame read once the pane drew it
+// (#3886; llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the counts beside a case
+// with several are its outcomes' runs. An outcome these runs did not settle on is judged by the envelope of those they
+// did. Phone at scale 90, dpr 2: 185 far here, at most 215 in an earlier container's runs)
 const OUTCOMES = {
-  desk: { 90: { 1: { 1862574510: { far: 37, far16: 0 } },
-    2: { 1424524418: { far: 3054, far16: 1998 }, 2058878696: { far: 2454, far16: 2029 } } },   // 8 runs, 2
-  360: { 1: { 2062230114: { far: 2101, far16: 1, pop: 4421 } }, 2: { 4188257361: { far: 12313, far16: 3787, pop: 18429 } } } },
-  phone: { 90: { 1: { 2889146374: { far: 87, far16: 63 } }, 2: { 3033308573: { far: 587, far16: 0 } } },
-    360: { 1: { 3650704107: { far: 16, far16: 0, pop: 334 }, 3606635784: { far: 11, far16: 0, pop: 364 } },   // 6 runs, 2
-      2: { 3909875945: { far: 70, far16: 16, pop: 1009 }, 3165480999: { far: 44, far16: 0, pop: 851 }, 3401197079: { far: 74, far16: 32, pop: 995 } } } },   // 7 runs, 2, 1
+  desk: { 90: { 1: { 1862574510: { far: 32, far16: 0 } }, 2: { 1424524418: { far: 2448, far16: 1866 } } },
+    360: { 1: { 2062230114: { far: 1937, far16: 0, pop: 4116 } }, 2: { 4188257361: { far: 10569, far16: 3284, pop: 16362 } } } },
+  phone: { 90: { 1: { 2889146374: { far: 85, far16: 63 } }, 2: { 3033308573: { far: 185, far16: 1, away16: 1 } } },   // far16 1: 0 read a frame early (#3886), not a raise; #3888
+    360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
+      2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
 };
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
@@ -67,7 +68,10 @@ info.outcomes = { unknown: 0, list: [] };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
-// none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes)
+// none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes. Each frame
+// is read once the left pane has drawn those meshes: a draw of it ended (__cmwPaneStatus('L').t) after the last time a
+// draw took each of them (__cmwSphere()'s usedT); the tick that first finds them published reads the frame drawn before
+// them)
 const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coarse: null, fine0: null, fine: null };
   // (a frame is copied canvas to canvas, and read after the links land: reading it here would allocate megabytes in the
   // frames the pass runs in, and their collection would land in its slices)
@@ -77,8 +81,9 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
       const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, work: e.work, nodes: e.nodes });
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
-      if (!B.fine0 && fine.length >= 2 && !coarse.length) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial))) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      const g = __cmwPaneStatus('L'), drawnAfter = !!g && fine.length > 0 && g.t > Math.max(...fine.map((e) => e.usedT));
+      if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
@@ -146,7 +151,6 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const A = on.M.after, P = on.M.before;
   ok(`${name}: the finer frame before the pass is the one with no pass, pixel for pixel`, on.M.hash0 === off.M.hash0, [on.M.hash0, off.M.hash0]);
   ok(`${name}: after the pass no paper and no grey fill outside ${TIP_R} px of w = 1`, A.paper === 0 && A.grey === 0, A);
-  ok(`${name}: the pass moves the boundary only toward the linked frame's: no bucket past 1 px holds more pixels after it`, A.b.slice(2).every((x, i) => x <= P.b[i + 2]), { before: P.b, after: A.b });
   ok(`${name}: no pop at link: the linked frame changes no more pixels from the stand-in after the pass than before it`, A.off <= P.off, { before: P.off, after: A.off });
   // (#3843's ratchets: the settled outcome's, known by the linked frame's hash, or the envelope of the case's outcomes)
   const T = OUTCOMES[size][s][d], env = envelope(T), hashed = !DRAWN_BY.v || /llvmpipe/i.test(DRAWN_BY.v);
@@ -157,6 +161,11 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: at most ${R.far} pixels lie farther than 4 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far <= R.far, by);
   ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far16 <= R.far16, by);
   if (R.pop !== undefined) ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3843's ratchet, by the linked frame's outcome)`, got.pop <= R.pop, by);
+  // (the pass moves the boundary only toward the linked frame's: past each bucket's bound from 1 px on, no more pixels
+  // after it; past 16 px, at most the outcome's away16 more, #3888's ratchet)
+  const tail = (b, i) => b.slice(i).reduce((x, y) => x + y, 0), away = R.away16 || 0;
+  ok(`${name}: the pass moves the boundary only toward the linked frame's: past each bucket's bound from 1 px on, no more pixels after it (past 16 px, at most ${away} more: #3888's ratchet, #3843 beside it)`,
+    [2, 3, 4, 5].every((i) => tail(A.b, i) <= tail(P.b, i)) && tail(A.b, 6) - tail(P.b, 6) <= away, { before: P.b, after: A.b, away16: away, ...by });
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   ok(`${name}: the pass's work is within its budget (${work})`, wk.every((x) => x <= work), wk);
   const noImage = on.B.fine.m.reduce((a, m) => a + (m.pane ? m.pane.noImage : 0), 0);
