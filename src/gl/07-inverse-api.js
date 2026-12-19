@@ -1033,8 +1033,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         u4f(P, 'uStSec', ...sp.sec); u4f(P, 'uStBox', ...sp.box);
         const tu = stTUni(st, sp.T, P.stTx);
         P.stTx = tu[0];
-        u4f(P, 'uStT', tu[0], tu[1], 0, 0);
-        u3(P, 'uStQ', [sp.q ?? 0, sp.q == null ? 0 : 1, sp.off ? 1 : 0]); u2f(P, 'uStC', ...sp.c);
+        u4f(P, 'uStT', tu[0], tu[1], sp.q ?? 0, (sp.q == null ? 0 : 1) + (sp.off ? 2 : 0)); u2f(P, 'uStC', ...sp.c);
       }
     }
     // TEST-HOOK (dropped from the published page by build.py)

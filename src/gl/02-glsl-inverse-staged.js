@@ -57,8 +57,8 @@
   // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo;
   // cos, sin of s hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, T's terms beside uEdgeW and uEdgeCW (stTUni): x,
   // half the kept walk's reach px, set by a draw that keeps its walk and read in that walk alone, so the draws of other
-  // bands keep it as it was; y, 0, or a test switch's change of T; uStQ (ST_AT_GLSL's: q's fraction, 1 for the members
-  // reduced, 1 for no exclusion); uStC (ST_AT_GLSL's: each ray's cross(e, dy)). ixStIv narrows [mlo, mhi] to the integers m with lo
+  // bands keep it as it was; y, 0, or a test switch's change of T; z, q's fraction (ST_AT_GLSL's); w, 1 with the members
+  // reduced, plus 2 for no exclusion; uStC (ST_AT_GLSL's: each ray's cross(e, dy)). ixStIv narrows [mlo, mhi] to the integers m with lo
   // < a + b m < hi (taken a little wide: a member at an end counts). ixStSkip(j, L, u0, p, d0, lo, hi, hl, hh, ms, nmax): whether
   // no member of op j's line u0 + m p (its range, hole, start and budget; L the walk state before the op, d0 = du/dv) can
   // reach the staged shape; in order: the walked window, the line in y and its footprint, the sector's edge rays, the curve's
@@ -75,7 +75,7 @@ void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float m
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
-  if (uStQ.z > 0.5) return false;
+  if (uStT.w > 1.5) return false;
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
   if (lo <= -IX_INF && hi >= IX_INF) { m0 = ms - floor(0.5 * nm); m1 = ms + ceil(0.5 * nm) - 1.0; }
@@ -164,12 +164,14 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // 2, so r's float32 error is about |m| 2^-24, 2 pi |m| 2^-24 in y (2e-4 at |m| 300); at t = 1 / N, q' is 0 and every member's
   // point is y0 + m dy'. A member in the copy's own sector (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m
   // back to y_m), so its level is the shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed:
-  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. A member past
-  // a side of the copy's sector is left as it is. The side test is split (ixStIn): cross(e, y0) + m cross(e, dy), stSpec's c
-  // giving each ray's cross(e, dy) in float64, so near a side, where m dy lies along the ray, each term is small and the test
-  // is as exact as y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's
-  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStQ.y 0
-  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStQ.z 1 (its off) walks every branch with the members still
+  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. y0 goes in
+  // with its base's constant k pi / a1 reduced too: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
+  // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi. A member past a side of the copy's sector is left
+  // as it is. The side test is split (ixStIn): cross(e1, y) and cross(y, e2) at y = y0 + m dy are each cross(e, y0) + m
+  // cross(e, dy), stSpec's c giving each ray's cross(e, dy) in float64, so near a side, where m dy lies along the ray, each
+  // term is small and the test is as exact as y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's
+  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.w even
+  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStT.w 2 or more (its off) walks every branch with the members still
   // reduced, so its frames and the exclusion's compare. exp's far members, |Im y_m| about 2 pi |m| / t, lie at arg y within
   // 1e-3 of +-pi/2: outside a cube root's sector, and across a square root's edge, where they draw
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
@@ -178,7 +180,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is the point alone and IX_ST_RED nothing
   const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
-uniform vec3 uStQ; uniform vec2 uStC;
+uniform vec2 uStC;
 float ixStM = 0.0;
 bool ixStHave = false;
 vec2 ixStY0 = vec2(0.0);
@@ -190,26 +192,23 @@ vec2 ixStAt(int j, float m, vec2 u0, vec2 st, vec2 d0, vec4 J) {
 }
 #define IX_ADD_AT(j, m, u0, st, d0, J) ixStAt(j, m, u0, st, d0, J)
 vec2 ixStRy(vec2 y0, vec2 dy, float m) {
-  if (uStQ.y < 0.5) return y0 + m * dy;
-  float r = m * uStQ.x;
+  if (mod(uStT.w, 2.0) < 0.5) return y0 + m * dy;
+  float r = m * uStT.z;
   r -= floor(r + 0.5);
   return y0 + (uStK == 2 ? vec2(m * dy.x, r * CX_TAU) : vec2(r * CX_TAU, m * dy.y));
 }
-// (the copy's sides at y0 + m dy, split: cross(e1, y) and cross(y, e2), each the small y0 term and m times uStC's)
 bool ixStIn() {
   vec2 q = ixStY0;
   return uStSec.x * q.y - uStSec.y * q.x + ixStM * uStC.x > 0.0 && q.x * uStSec.w - q.y * uStSec.z + ixStM * uStC.y > 0.0;
 }
 void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
-  if (uStJ < 0 || uStQ.y < 0.5 || !ixStHave) return;
+  if (uStJ < 0 || mod(uStT.w, 2.0) < 0.5 || !ixStHave) return;
   vec2 dy = cmul(ixStP, uStY.xy);
   ixStY0 = cmul(ixStU0 - uStY.zw, uStY.xy);
   if (uStPre.z > 0.5 && !ixStIn()) return;
   vec2 e = cmul(ixStD0, uStY.xy);
   vec4 J = ixStLJ;
-  // (y0 with its base's constant k pi / a1 reduced: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
-  // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi)
-  float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStQ.x);
+  float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStT.z);
   vec2 y0r = cmul(ixStU0 - (uStK == 2 ? vec2(0.0, k * CX_PI) : vec2(k * CX_PI, 0.0)) - uStY.zw, uStY.xy) + (uStK == 2 ? vec2(0.0, kr) : vec2(kr, 0.0));
   z = ixStRy(y0r, dy, ixStM);
   dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
@@ -291,8 +290,8 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       T: half + 0.5 + (st.grow || 0), q: q - Math.round(q), c: [sec[0] * dyp.im - sec[1] * dyp.re, dyp.re * sec[3] - dyp.im * sec[2]] };
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced, uStQ.z 1
-  // walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced, uStQ.y 0), wide (an
+  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced, uStT.w + 2
+  // walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced, uStT.w even), wide (an
   // edge draw's own pass at stSpec's T, through uStT.y), and the reach's terms left out for the must-fail rows: noGrow
   // (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked), and noParity (the reduced point's
   // base constant k pi taken without round(q)'s parity, uStPre.w 0)

@@ -5,8 +5,11 @@
 // pixel where one member's band ends (a member on the curve within 1 px of its side) is not a gap of (ii): there a member
 // of the same curve deep in the sector (at t = 1 / N every k's curve is one) is not drawn either, at base as here, a notch
 // of 1 or 2 px (#3853), its places (endGap) a ratchet. At a generic far t, thin spots of the band near Im y = 0 (#3854)
-// are a ratchet at their places (gaps, curves missed or off). A ratchet (RATCHET, by frame): each place the frame has is
-// one listed, or within 1 px of one; a frame with none listed has none; the list may only shrink.
+// are a ratchet at their places (gaps, curves missed or off). A ratchet (RATCHET, by frame and kind): each place the frame
+// has is one listed, or within 1 px of one; the list may only shrink. A kind with places listed is judged only where the
+// page draws with llvmpipe, where they were measured (GLR.gl's renderer; one it cannot read counts as llvmpipe); elsewhere
+// it makes no check (noCheck) and its places and counts are recorded (info.places), to seed that renderer's own list. A
+// kind with none listed is a bar at 0 on every renderer, as are the must-fails.
 // The scenes: z^(1/n) (branch copy, cut degrees) then sin or exp, a disc on plane 2, Inside, the shapes' lines, paths off,
 // srcView s 240, the thread held at each x (t = x - 1), dpr 1, graded with band_truth.js's o (WIN, TOL, D_ON, STEP, K_MAX):
 // - ∛z then sin at FAR_X (1 / t a whole number, as the glide leaves rest; its far members some 10^5 from 0) and at ODD_X
@@ -16,8 +19,8 @@
 // - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
 //   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
 // - the must-fails: the unreduced frame at each FAR_X misplaces or misses some of the band ((i)); the reduced point's base
-//   constant without round(q)'s parity (noParity) at each PARITY_X misses some ((i); at FAR_X round(q) is even and the term
-//   0);
+//   constant without round(q)'s parity (noParity) at each PARITY_X misses more than the reduced frame there ((i); at FAR_X
+//   round(q) is even and the term 0);
 //   and with every copy as one of all (GLR.setSecAll(true), the band drawn on past the side) the z^(1/5) scene draws some
 //   past the side ((ii)).
 // The frames compared against st.secAll true (steps_glide_sector_band_cmd.js) are a float32 picture of the members
@@ -26,7 +29,7 @@
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const fails = [], info = {};
+const fails = [], info = { places: {} }, noCheck = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
@@ -91,16 +94,33 @@ const outside = (name, k, g) => {
   const list = ((RATCHET[name] || {})[k] || '').split(';').filter(Boolean).map((p) => p.split(',').map(Number));
   return g.at[k].filter(([x, y]) => !list.some(([u, v]) => Math.abs(u - x) <= 1 && Math.abs(v - y) <= 1));
 };
+// (in the page: the renderer GLR.gl draws with, '' when it cannot be read)
+const RENDERER = `(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info');
+  return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`;
+// (frame name's kinds ks against its ratchet: the places outside it, or null where a kind with places listed is not judged
+// here, the row then in noCheck and the frame's places in info.places)
+const judge = (name, ks, g, what) => {
+  const r = RATCHET[name] || {}, listed = ks.filter((k) => r[k]);
+  if (listed.length && !(!info.renderer || /llvmpipe/.test(info.renderer))) {
+    noCheck.push(`${name}: ${what}: place list measured on llvmpipe; renderer ${info.renderer}`);
+    info.places[name] = Object.assign(info.places[name] || {}, Object.fromEntries(ks.map((k) => [k, g.at[k].map((p) => p.join(',')).join(';')])));
+    return null;
+  }
+  return ks.flatMap((k) => outside(name, k, g));
+};
 const rows = (name, g) => {
   const r = RATCHET[name] || {}, n = (k) => (r[k] || '').split(';').filter(Boolean).length;
-  const out = (k) => outside(name, k, g), oi = out('off').concat(out('miss')), og = out('gap'), oe = out('endGap');
+  const oi = judge(name, ['off', 'miss'], g, '(i)'), og = judge(name, ['gap'], g, '(ii)'), oe = judge(name, ['endGap'], g, 'the notch');
   ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
-  ok(`${name}: (i) the band's centre at every curve within its allowance, but at the ratchet's places (#3854: ${n('off')} off, ${n('miss')} missed) (${g.curves} curves; ${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, g.curves >= CURVES_MIN && oi.length === 0, { oi, g });
-  ok(`${name}: (ii) no gap on a curve in the sector, but at the ratchet's places (#3854: ${n('gap')}), none past a side (${g.on} on; ${g.gap} gaps, ${g.past} past)`, g.on > 0 && og.length === 0 && g.past === 0, { og, g });
-  ok(`${name}: a band's end at a side, its notch at the ratchet's places only (#3853: ${n('endGap')}; ${g.endGap} here)`, oe.length === 0, { oe, at: g.at.endGap });
+  ok(`${name}: (i) at least ${CURVES_MIN} curves graded (${g.curves})`, g.curves >= CURVES_MIN, g.curves);
+  if (oi) ok(`${name}: (i) the band's centre at every curve within its allowance, but at the ratchet's places (#3854: ${n('off')} off, ${n('miss')} missed) (${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, oi.length === 0, { oi, g });
+  ok(`${name}: (ii) none past a side (${g.past} past), on a curve somewhere (${g.on} on)`, g.on > 0 && g.past === 0, g);
+  if (og) ok(`${name}: (ii) no gap on a curve in the sector, but at the ratchet's places (#3854: ${n('gap')}; ${g.gap} gaps)`, og.length === 0, { og, g });
+  if (oe) ok(`${name}: a band's end at a side, its notch at the ratchet's places only (#3853: ${n('endGap')}; ${g.endGap} here)`, oe.length === 0, { oe, at: g.at.endGap });
 };
 await view(1200, 800, false, false);
 await open(SIN);
+info.renderer = String(await ev(RENDERER));
 for (const x of FAR_X.concat(ODD_X)) {
   const name = `${SIN[0]}, x ${x}`;
   rows(name, info[name] = await band(SIN, x));
@@ -116,7 +136,8 @@ for (const x of NEAR_X) {
 for (const x of PARITY_X) {
   const name = `must-fail: ${SIN[0]}, x ${x}, the base constant without round(q)'s parity`;
   const p = info[name] = await under({ noParity: true }, false, () => band(SIN, x));
-  ok(`${name}: (i) some of the band missed (${p.miss}) or off (${p.off}) past the ratchet's places`, outside(`${SIN[0]}, x ${x}`, 'off', p).length + outside(`${SIN[0]}, x ${x}`, 'miss', p).length > 0, p);
+  const red = info[`${SIN[0]}, x ${x}`];
+  ok(`${name}: (i) more of the band missed or off (${p.miss}, ${p.off}) than the reduced frame (${red.miss}, ${red.off})`, p.off + p.miss > red.off + red.miss, p);
 }
 for (const sc of SIDES) {
   await open(sc);
@@ -134,4 +155,4 @@ for (const sc of SIDES) {
   const a = info[name] = await under(null, true, () => band(sc, x));
   ok(`${name}: (ii) some of the band past the side (${a.past})`, a.past > 0, a);
 }
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
