@@ -62,11 +62,11 @@
   window.__cmwCertRedone = () => invCertRedone;
   window.__cmwClipWin = () => ({ win: Object.assign({}, clipWin), pane: [paneL.w, paneL.h], srcView: Object.assign({}, S.srcView), pending: !!sourceViewChanged.pending, dflt: clipDefault });
   // exact images (SPEC 10.1): the path of every visible area shape in every visible view: [{id, role, viewKind, path, reason}]
-  // (entries: each published mesh, its slot `<shape id>|<role>|<kind>`, when it was published (pubT, the performance
-  // clock: a frame of the left pane drawn after it, __cmwPaneStatus('L').t, draws it) and what its job spent; end: why
-  // the job ended, 'done', 'work' or 'nodes' (its deterministic budgets) or 'budgetMs' (the safety stop, cap ms of CPU:
-  // a partial mesh that depends on the machine's speed))
-  window.__cmwSphere = () => ({ cap: SM_MS_CAP, entries: [...sm.entries.values()].map((e) => ({ key: e.key, slot: e.slot, why: e.why, view: e.view, guardBox: e.guardBox, gpu: !!(e.res && e.res.n), pubT: e.t, ...e.info, end: e.info.budgetWhy === 'time' ? 'budgetMs' : e.info.budgetWhy || 'done' })), jobs: [...sm.jobs.values()].map((j) => ({ key: j.key, slot: j.slot, why: j.why, ms: +j.ms.toFixed(1), slices: j.slices, nodes: j.mesh ? j.mesh.nodes : 0 })), want: [...sm.want.entries()], running: sm.running, kick: !!sm.kickT, stats: Object.assign({}, sm.stats), cpuBytes: sm.cpuBytes, preBytes: GLR.preBytes, lastExport: sm.lastExport || null });   // (kick: a frame is still due to ask for the jobs the motion frames could not, smKick)
+  // (entries: each published mesh, its slot `<shape id>|<role>|<kind>`, when a draw last took it (usedT, the
+  // performance clock, smFor's e.t: a draw of the left pane that ended after it, __cmwPaneStatus('L').t, drew it)
+  // and what its job spent; end: why the job ended, 'done', 'work' or 'nodes' (its deterministic budgets) or
+  // 'budgetMs' (the safety stop, cap ms of CPU: a partial mesh that depends on the machine's speed))
+  window.__cmwSphere = () => ({ cap: SM_MS_CAP, entries: [...sm.entries.values()].map((e) => ({ key: e.key, slot: e.slot, why: e.why, view: e.view, guardBox: e.guardBox, gpu: !!(e.res && e.res.n), usedT: e.t, ...e.info, end: e.info.budgetWhy === 'time' ? 'budgetMs' : e.info.budgetWhy || 'done' })), jobs: [...sm.jobs.values()].map((j) => ({ key: j.key, slot: j.slot, why: j.why, ms: +j.ms.toFixed(1), slices: j.slices, nodes: j.mesh ? j.mesh.nodes : 0 })), want: [...sm.want.entries()], running: sm.running, kick: !!sm.kickT, stats: Object.assign({}, sm.stats), cpuBytes: sm.cpuBytes, preBytes: GLR.preBytes, lastExport: sm.lastExport || null });   // (kick: a frame is still due to ask for the jobs the motion frames could not, smKick)
   // the SphereMesh verdict (SPEC 8.1) of every visible area shape for a role's map (SV: the steps view's shown plane's; L: X's)
   window.__cmwSmVerdict = (role = 'SV') => S.shapes.filter((s) => s.visible !== false && kindType(s) === 'area').map((s) => ({ id: s.id, why: smNeed(s, gpu.get(s.id), role, normalizeMap(stageMap(role === 'SV' ? svStage() : leftStage()))) }));
   window.__cmwSmPaneWork = (n) => { if (n != null) smPaneWork = n; return smPaneWork; };   // (the linking stand-in's pane pass budget, evaluations: 02-gpu-regions.js)

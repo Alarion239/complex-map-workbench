@@ -57,7 +57,7 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 const OUTCOMES = {
   desk: { 90: { 1: { 1862574510: { far: 32, far16: 0 } }, 2: { 1424524418: { far: 2448, far16: 1866 } } },
     360: { 1: { 2062230114: { far: 1937, far16: 0, pop: 4116 } }, 2: { 4188257361: { far: 10569, far16: 3284, pop: 16362 } } } },
-  phone: { 90: { 1: { 2889146374: { far: 85, far16: 63 } }, 2: { 3033308573: { far: 185, far16: 1, away16: 1 } } },
+  phone: { 90: { 1: { 2889146374: { far: 85, far16: 63 } }, 2: { 3033308573: { far: 185, far16: 1, away16: 1 } } },   // far16 1: 0 read a frame early (#3886), not a raise; #3888
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
       2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
 };
@@ -69,9 +69,9 @@ const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
 // none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes. Each frame
-// is read once the left pane has drawn it: a draw that ended (__cmwPaneStatus('L').t) after the newest of those meshes
-// was published (pubT), with the same meshes still published; the tick that first finds them reads the frame drawn
-// before them)
+// is read once the left pane has drawn those meshes: a draw of it ended (__cmwPaneStatus('L').t) after the last time a
+// draw took each of them (__cmwSphere()'s usedT); the tick that first finds them published reads the frame drawn before
+// them)
 const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coarse: null, fine0: null, fine: null };
   // (a frame is copied canvas to canvas, and read after the links land: reading it here would allocate megabytes in the
   // frames the pass runs in, and their collection would land in its slices)
@@ -81,9 +81,9 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       const es = __cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot)), coarse = es.filter((e) => e.key.includes('|link|')), fine = es.filter((e) => e.key.includes('|link+|'));
       const job = (e) => ({ slot: e.slot.split('|')[0], ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, work: e.work, nodes: e.nodes });
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
-      const pubT = Math.max(...fine.map((e) => e.pubT)), sig = fine.map((e) => e.pubT).join(), g = __cmwPaneStatus('L'), drawnAfter = !!g && g.t > pubT;
-      if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job), sig }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, sig, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      const g = __cmwPaneStatus('L'), drawnAfter = !!g && fine.length > 0 && g.t > Math.max(...fine.map((e) => e.usedT));
+      if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
