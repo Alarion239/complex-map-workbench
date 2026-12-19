@@ -1647,7 +1647,7 @@
       const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
-      const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
+      const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes, e: smd.old } : null;
       fixed.push(x);
       const fx = F && !src && SV.fix ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
@@ -1664,9 +1664,9 @@
       const d = draws[i], o = d.stand, end = !o || i + 1 >= draws.length || draws[i + 1].stand !== o;
       if (o && o.so === undefined) o.so = GLR.standInOf(o.box, pane.view, pane.dpr);
       if (!o || !o.so) { lay.push(d); continue; }
-      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true, own: d.own }); continue; }
+      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true, own: d.own, e: o.e }); continue; }
       lay.push(Object.assign({}, d, { scissors: o.so.around }));
-      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
+      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own, e: o.e });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
     // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle with a

@@ -42,9 +42,10 @@ const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
 const PAPER = [252, 253, 253];
 const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
   return 0.2126 * parseInt(w.slice(1, 3), 16) + 0.7152 * parseInt(w.slice(3, 5), 16) + 0.0722 * parseInt(w.slice(5, 7), 16); })()`;
-// (the finer meshes' evaluations and nodes at desk 90 on base, by device pixel ratio: the fill publishes leaves already
-// made, so it changes neither; from steps_standin_bare's runs, the mesher deterministic)
-const FINE_WORK = { 1: { __svAll: [52361, 37092], __svRing: [7638, 7864] }, 2: { __svAll: [56017, 41216], __svRing: [7638, 7864] } };
+// (the finer meshes' evaluations and nodes at desk 90, by device pixel ratio, the whole plane's at dpr 2 with its leaves
+// final within smLinkTau's 1 px: the fill publishes leaves already made, so it changes neither; from steps_standin_bare's
+// runs, the mesher deterministic)
+const FINE_WORK = { 1: { __svAll: [52361, 37092], __svRing: [7638, 7864] }, 2: { __svAll: [49871, 34464], __svRing: [7638, 7864] } };
 // (the bars, each from its runs' share of the pane: n runs, the largest share, its SD)
 const HUE_MAX = {
   desk: { 1: 0.0013,    // 6 runs: largest 0.062 %, SD 0

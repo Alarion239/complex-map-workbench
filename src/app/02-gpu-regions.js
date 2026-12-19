@@ -1043,8 +1043,10 @@
       if (!fine && fk && !offRender) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
-    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
-    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
+    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links;
+    // where the old one is a finer mesh, a view past it, its finer one for the new view, one job and no coarser picture)
+    const refine = !!fk && !!old && old.ck === fk;
+    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, refine ? fk : ck, s, role, kind, m, v, why, refine);
     return old ? { old, why } : { why };
   }
   // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled

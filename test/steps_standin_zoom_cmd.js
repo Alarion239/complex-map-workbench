@@ -1,0 +1,211 @@
+// The steps view's linking stand-in after a zoom out with the links held draws no spikes (#3837): [z^5 + z, then Cayley],
+// a still map, at rest on its last plane with the chain's programs held linking (GLR.holdLinks), All at once, Phase, bare,
+// at scale 90, on the desk (1200 x 800) and the phone (390 x 844, touch). Once the finer stand-in ('|link+|') is up, the
+// wheel zooms the pane out about its centre (ZOOMS: 1, none; 1.5; 2, the most a mesh's scale is kept for), and the frame
+// is read once the stand-in's meshes are made for the zoomed view; the links are let go and the linked frame at the same
+// view is the reference. A pixel is off where its colour is more than OFF levels from the linked frame's in a channel:
+// paper, the far leaves' grey, another sheet's colour. The pixels within TIP_R px of w = 1, the image of z = infinity,
+// which no source point reaches, are left out. Rows, at each size and zoom:
+// - the zoomed view's stand-in is meshed for it: each linking mesh drawn has the pane's view (a mesh is kept only for a
+//   view inside its own, 02-gpu-regions.js's smValid);
+// - under OFF_MAX of the pane is off (a bar per size, zoom and device pixel ratio, below 2 takes 1's, 2 and above 2's:
+//   from at least 6 runs, max(largest + 2 SD, 2 x largest) rounded up to 0.01 percentage points, and at most half the
+//   smallest must-fail. The bars are llvmpipe's: on a renderer whose name says otherwise the row is info);
+// - at rest on the desk (zoom 1), the boundary between the sheets is no farther from the linked frame's than on base
+//   (bc842dc37, SWAP_BASE): of the linked frame's boundary pixels (a step of more than EDGE levels to a neighbour), the
+//   singular points' surroundings left out (TIP_R px of w = 1 and of w = -1, the image of z = 0), no more have none of
+//   the stand-in's within SWAP_PX px, and the farthest is no farther (#3773's chords, deterministic on llvmpipe);
+// - over the run, the finer linking meshes' longest slice is at most SLICE_CAP ms (twice SM_SLICE), judged where the
+//   1-min load is under ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to QUIET_MS, quietWait) and end;
+//   else it is listed in noCheck (ci/browser_no_check.js).
+// info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
+// lands), the time the new view's meshes took, the meshes' views and their work, and (#3847) whether the stand-in at rest
+// had to be asked for by a render: where none came within REST_WAIT ms, one render is requested (__cmwSmReset).
+// (ci/browser_suites.js runs the suite at dpr 1 and 2.)
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
+const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
+const TIP_R = 40, OFF = 48, EDGE = 40, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
+// (base's boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px; every run the same)
+const SWAP_BASE = { 1: { past: 11, most: 2 }, 2: { past: 614, most: 6 } };
+// (the 1-min load average under which the slice row is judged, and the wait for it before the run: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
+const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
+// (the cases: size, pane, touch, zooms)
+const CASES = [['desk', 1200, 800, false, [1, 1.5, 2]], ['phone', 390, 844, true, [1.5, 2]]];
+// (the bars: the share of the pane off, by size, zoom and device pixel ratio; from 6 runs each, all six the same share
+// (SD 0), so each is twice it; base bc842dc37's share beside it, its wheel's zoom where it stopped short)
+const OFF_MAX = {
+  desk: {
+    1: { 1: 0.0014,      // 0.067 %; base 0.067 %
+      2: 0.0027 },       // 0.134 %; base 0.201 %
+    1.5: { 1: 0.0019,    // 0.093 %; base 0.356 %
+      2: 0.0014 },       // 0.065 %; base 26.5 % (at 1.46x)
+    2: { 1: 0.0014,      // 0.069 %; base 12.9 %
+      2: 0.0018 },       // 0.087 %; base 52.1 % (at 1.92x)
+  },
+  phone: {
+    1.5: { 1: 0.0028,    // 0.139 %; base 0.060 %
+      2: 0.0027 },       // 0.132 %; base 0.463 % (at 1.46x)
+    2: { 1: 0.0017,      // 0.084 %; base 1.23 %
+      2: 0.0033 },       // 0.162 %; base 18.6 % (at 1.92x)
+  },
+};
+const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
+// (the pane at rest once the programs link, as steps_standin_bare's)
+const AT_REST = `!__cmwSteps().moving && GLR.pendingLinks === 0 && __cmwSvFixed() && !__cmwSphere().running && !__cmwSphere().jobs.length
+  && !__cmwSvIdle({ watch: true }).busy`;
+// (a cheap fingerprint of a frame: every 7th byte)
+const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; })';
+// (the steps view's linking meshes: the whole plane's and the ring's, with their views, their work and their nodes)
+const MESHES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.why === 'linking')
+  .map((e) => ({ slot: e.slot.split('|')[0], fine: e.key.includes('|link+|'), view: e.view, work: e.work, nodes: e.nodes, end: e.end,
+    ms: e.ms, slices: e.slices, maxSlice: e.maxSlice }))`;
+// (the finer stand-in up: both finer meshes published, no job left)
+const FINE_UP = `(() => { const m = ${MESHES}; return !__cmwSteps().moving && m.filter((x) => x.fine).length >= 2 && !__cmwSphere().running
+  && !__cmwSphere().jobs.length; })()`;
+// (the pane's view as the meshes take it: device px)
+const PANE_VIEW = `(() => { const c = document.getElementById('canvasL'), v = __cmwPlaneMenu().view('L'), k = c.width / c.clientWidth;
+  return { cx: v.cx, cy: v.cy, s: v.s * k, W: c.width, H: c.height }; })()`;
+// (every linking mesh drawn is the pane's view's, and no job is left)
+const MESHED = `(() => { const v = ${PANE_VIEW}, m = ${MESHES};
+  return !__cmwSphere().running && !__cmwSphere().jobs.length && m.length >= 2
+    && m.every((x) => Math.abs(x.view.s - v.s) < 1e-9 * v.s && x.view.cx === v.cx && x.view.cy === v.cy && x.view.W === v.W); })()`;
+// (the frame two animation frames on, its pixels kept in the page as window.__zoom[name])
+const KEEP = (name) => `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const c = document.getElementById('canvasL');
+  (window.__zoom = window.__zoom || {})[${JSON.stringify(name)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  done(${HASH}(window.__zoom[${JSON.stringify(name)}])); })))`;
+// (the linked frame, settled: the first frame at rest that is the same as the frame before it, kept as 'linked')
+const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, tries = 0;
+  const tick = () => { const c = document.getElementById('canvasL'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(x); tries++;
+    if (${AT_REST} && h === last) { window.__zoom.linked = x; done(tries); }
+    else if (tries > 600) done(-tries);
+    else { last = ${AT_REST} ? h : null; requestAnimationFrame(tick); } };
+  requestAnimationFrame(tick); })`;
+// (frame `name` against the linked one: the pixels off, outside TIP_R of w = 1, and its paper and grey)
+const SHARE = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}], b = window.__zoom.linked, v = ${PANE_VIEW}, W = v.W;
+  if (!a || !b || a.length !== b.length) return null;
+  const tx = W / 2 + (1 - v.cx) * v.s, ty = v.H / 2 + v.cy * v.s;
+  let n = 0, off = 0, paper = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const p = i / 4, X = p % W, Y = (p - X) / W;
+    if (Math.hypot(X + 0.5 - tx, Y + 0.5 - ty) <= ${TIP_R}) continue;
+    n++;
+    if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${OFF}) off++;
+    if (Math.abs(a[i] - 252) <= 3 && Math.abs(a[i + 1] - 253) <= 3 && Math.abs(a[i + 2] - 253) <= 3) paper++;
+  }
+  return { n, off, share: +(off / n).toFixed(6), paper }; })()`;
+// (the sheets' boundary of frame `name` against the linked frame's: for each linked boundary pixel, outside TIP_R of
+// w = 1 and of w = -1, the distance to the nearest boundary pixel of the frame (a chamfer distance, up to 8 px): their
+// count past SWAP_PX, the largest, and a histogram by px)
+const SWAP = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}], b = window.__zoom.linked, v = ${PANE_VIEW}, W = v.W, H = v.H;
+  if (!a || !b || a.length !== b.length) return null;
+  const edge = (d) => { const e = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x);
+      for (const j of [x + 1 < W ? i + 4 : -1, y + 1 < H ? i + 4 * W : -1]) if (j >= 0
+        && Math.max(Math.abs(d[i] - d[j]), Math.abs(d[i + 1] - d[j + 1]), Math.abs(d[i + 2] - d[j + 2])) > ${EDGE}) { e[y * W + x] = 1; e[(j / 4) | 0] = 1; } }
+    return e; };
+  const ea = edge(a), eb = edge(b), INF = 255, D = new Uint8Array(W * H).fill(INF);
+  for (let k = 0; k < W * H; k++) if (ea[k]) D[k] = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    const f = pass === 0, y0 = f ? 0 : H - 1, y1 = f ? H : -1, dy = f ? 1 : -1, x0 = f ? 0 : W - 1, x1 = f ? W : -1, dx = f ? 1 : -1;
+    for (let y = y0; y !== y1; y += dy) for (let x = x0; x !== x1; x += dx) { const k = y * W + x;
+      if (x - dx >= 0 && x - dx < W) D[k] = Math.min(D[k], D[k - dx] + 1);
+      if (y - dy >= 0 && y - dy < H) {
+        D[k] = Math.min(D[k], D[k - dy * W] + 1);
+        if (x - dx >= 0 && x - dx < W) D[k] = Math.min(D[k], D[k - dy * W - dx] + 1);
+      } }
+  }
+  const t1 = [W / 2 + (1 - v.cx) * v.s, H / 2 + v.cy * v.s], t2 = [W / 2 + (-1 - v.cx) * v.s, H / 2 + v.cy * v.s];
+  const hist = new Array(10).fill(0);
+  let n = 0, past = 0, most = 0;
+  for (let k = 0; k < W * H; k++) { if (!eb[k]) continue;
+    const X = (k % W) + 0.5, Y = ((k / W) | 0) + 0.5;
+    if (Math.hypot(X - t1[0], Y - t1[1]) <= ${TIP_R} || Math.hypot(X - t2[0], Y - t2[1]) <= ${TIP_R}) continue;
+    n++; const d = Math.min(D[k], 9); hist[d]++; if (d > ${SWAP_PX}) past++; most = Math.max(most, d); }
+  return { n, past, most, hist }; })()`;
+
+let DRAWN_BY, JUDGED = true;
+const slices = [];
+for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
+  const name = `${size}, ${zf === 1 ? 'at rest' : 'zoomed out ' + zf + 'x'}`;
+  const R = info[name] = {};
+  await view(w, h, false, mobile);
+  const state = { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true };
+  await loadView('steps', 'standinzoom' + Date.now(), state, { lang: 'en' });
+  await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
+  await adopted();
+  if (DRAWN_BY === undefined) {
+    DRAWN_BY = await ev(`(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info');
+      return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()`);
+    JUDGED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
+    info.drawnBy = DRAWN_BY;
+  }
+  const dpr = await ev('devicePixelRatio'), dk = dpr < 2 ? 1 : 2;
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
+    __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
+  await settled({});
+  await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
+  await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
+  await ev('(GLR.holdLinks(true), 1)');
+  await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
+  let up = await settled({ max: REST_WAIT, until: FINE_UP, only: true });
+  // (#3847: the stand-in is asked for by a render, and none may come at rest once the links have waited long enough)
+  if (!up.ok && !(await ev(`${MESHES}.length`))) { R.nudged = true; await ev('__cmwSmReset()'); }
+  if (!up.ok) up = await settled({ max: 180000, until: FINE_UP, only: true });
+  R.rest = await ev(MESHES);
+  ok(`${name}: the finer stand-in is up at rest (dpr ${dpr})`, up.ok, R);
+  if (zf !== 1) {
+    const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect();
+      return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+    const s0 = (await ev("__cmwPlaneMenu().view('L')")).s, t0 = Date.now();
+    // (the wheel's zoom for a delta depends on the device pixel ratio: wheel again for what is left, up to 8 times)
+    for (let i = 0; i < 8; i++) {
+      const left = (await ev("__cmwPlaneMenu().view('L')")).s / (s0 / zf);
+      if (Math.abs(left - 1) < 0.005) break;
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: r[0], y: r[1], deltaX: 0, deltaY: Math.log(left) / 0.0016 });
+      await settled({ max: 20000, until: '!__cmwSteps().moving', only: true });
+    }
+    R.zoom = +(s0 / (await ev("__cmwPlaneMenu().view('L')")).s).toFixed(3);
+    R.oldHash = await ev(KEEP('old'));
+    const m = await settled({ max: 180000, until: MESHED, only: true });
+    R.meshedMs = Date.now() - t0;
+    R.meshes = await ev(MESHES);
+    ok(`${name}: the stand-in's meshes are made for the zoomed view (dpr ${dpr})`, m.ok && Math.abs(R.zoom / zf - 1) < 0.01, R);
+  } else {
+    const m = await settled({ max: 30000, until: MESHED, only: true });
+    R.meshes = await ev(MESHES);
+    ok(`${name}: control: the stand-in's meshes are the pane's view's (dpr ${dpr})`, m.ok, R);
+  }
+  R.hash = await ev(KEEP('stand'));
+  await ev('(GLR.holdLinks(false), 1)');
+  await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
+  R.tries = await ev(SETTLED);
+  R.off = await ev(SHARE('stand'));
+  if (zf !== 1) R.oldOff = await ev(SHARE('old'));
+  const bar = OFF_MAX[size][zf][dk];
+  if (bar != null && JUDGED) {
+    ok(`${name}: under ${+(100 * bar).toFixed(2)} % of the pane, outside ${TIP_R} px of w = 1, is more than ${OFF} levels off the linked frame (dpr ${dpr})`,
+      R.tries > 0 && !!R.off && R.off.off < bar * R.off.n, R);
+  } else if (bar != null) R.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
+  if (zf === 1 && size === 'desk') {
+    R.swap = await ev(SWAP('stand'));
+    const B = SWAP_BASE[dk];
+    ok(`${name}: the sheets' boundary of the stand-in is no farther from the linked frame's than on base: no more of its pixels past ${SWAP_PX} px `
+      + `than ${B.past}, none past ${B.most} px (dpr ${dpr})`,
+      R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
+  }
+  for (const m of [...(R.meshes || []), ...(R.rest || [])]) if (m.fine) slices.push(m.maxSlice);
+}
+// (the finer meshes' longest slice over the run, judged only where the 1-min load is under LOAD_MAX at its start and end)
+const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
+info.slices = { max: Math.max(0, ...slices), n: slices.length, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged };
+const sliceRow = `the finer linking meshes' longest slice is at most ${SLICE_CAP} ms (twice SM_SLICE), over the run`;
+if (judged) ok(sliceRow, slices.length > 0 && info.slices.max <= SLICE_CAP, info.slices);
+else noCheck.push(`${sliceRow} (the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX})`);
+return { pass: fails.length === 0, fails, info, noCheck };
