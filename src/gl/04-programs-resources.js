@@ -1069,7 +1069,8 @@ float wabs(vec2 w) {
   function setPalette(id) {
     const i = Palette.indexOf(id);
     if (i === palId) return false;
-    palId = i; palData = i ? Palette.bake(id) : null; palUp = false;
+    // (the bake, about 0.1 s of the CPU and 5.2 MB of texture, is paid when an Arb palette is chosen: never for the wheel, never per frame)
+    palId = i; palData = i ? Palette.bakeLevels(id) : null; palUp = false;
     return true;
   }
   const palette = () => Palette.LIST[palId][0];
@@ -1081,17 +1082,22 @@ float wabs(vec2 w) {
       gl.activeTexture(gl.TEXTURE14);
       if (!palTex) {
         palTex = gl.createTexture(); palUp = false;
-        gl.bindTexture(gl.TEXTURE_2D, palTex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      } else gl.bindTexture(gl.TEXTURE_2D, palTex);
+        gl.bindTexture(gl.TEXTURE_3D, palTex);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE);
+      } else gl.bindTexture(gl.TEXTURE_3D, palTex);
       if (!palUp) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, Palette.W, Palette.H, 0, gl.RGBA, gl.UNSIGNED_BYTE, palData);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (a test's reference: every level the texels themselves, a point-sampled palette: set GLR._palPoint, then choose the palette again)
+        try { if (api._palPoint) { const n = Palette.W * Palette.H * 4; for (let l = 1; l < Palette.LEVELS; l++) palData.copyWithin(l * n, 0, n); } } catch (e) { /* api is not built yet */ }
+        // TEST-HOOK
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, Palette.W, Palette.H, Palette.LEVELS, 0, gl.RGBA, gl.UNSIGNED_BYTE, palData);
         palUp = true;
       }
     }
