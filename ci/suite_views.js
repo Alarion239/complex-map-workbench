@@ -146,6 +146,7 @@ const VIEWS = {
   'steps_half_warm_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_alpha_cmd.js': steps({ pin: true }),
   'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_handover_cmd.js': steps(),
   'steps_land_arrive_cmd.js': steps(),
