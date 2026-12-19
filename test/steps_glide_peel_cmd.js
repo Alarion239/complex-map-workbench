@@ -103,11 +103,25 @@ const parked = async (u) => {
     await settled({ max: 30000 });
   }
 };
+// (the frame kept at rest is the DRAWN one: the page's jobs done (ready, the fix-up in, no layer moved) say nothing of the strip frame
+// it last drew, the coarse one, drawn before the fix-up's end, until the next render draws the fine one, a picture that differs from it
+// at the lips and in the pixels along them; so the frames at rest wait for the drawn frame not to be coarse, bounded, and a wait that
+// runs out is a row, with the strip frame. The moving frames and the frames with the fade held read with layers moved or fading by
+// design, and are not waited on this way: their strip frames were fine at every read)
+const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
+// (the ms the wait took, once the page's jobs were done, are kept in info: the idle render that draws the fine frame, #3808, #3847)
+const drawnFine = async (scene, what) => {
+  const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
+  info[`${scene}: ms waited for the fine frame ${what}`] = Date.now() - t0;
+  ok(`${scene}: the frame ${what} is fine within 120 s`, w.ok,
+    w.ok ? undefined : { w, strip: await ev('JSON.stringify(__cmwStripFrame())') });
+};
 // the frame parked at u, the view at sv, with the moving frame's layers and with its own -> the two frames' diff
 const pair = async (name, u, sv) => {
   need(await ev(`(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet('srcView', ${JSON.stringify(sv)}), 1)`), 'the view');
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   await parked(u);
+  await drawnFine(name, 'at rest');
   const rest = need(await ev('__cmwSteps().layerN'), 'the layers at rest');
   await keep('rest');
   // (the press, the fade held at its start, then let go)
@@ -126,6 +140,7 @@ const pair = async (name, u, sv) => {
   const switchFading = need(await ev('__cmwSteps().layerFading'), 'the fade at the switch');
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
+  await drawnFine(name, 'after the fade');
   await keep('after');
   const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { press, pressDiff: await diff('press', 'rest'), switchFading, switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
   return r;
