@@ -833,7 +833,8 @@
   // past SM_LINKING_MS from its stamp (svCarryBare.t), and a pane that drew nothing more would never ask (the steps
   // view's bare frames are quiet: glStatusNote does not run waitNotes, whose frames a waiting pane would get). So a
   // wait still short of it asks a frame of the pane for when it is due, its stamp's SM_LINKING_MS and 20 ms later, once
-  // a stamp; a wait that ends drops its timer (smLinkDone)
+  // a stamp; a wait that ends drops its timer (smLinkDone). The stamp's own frame sets the timer: the frame that records
+  // it (svCarryBareAt) then draws the stand-in, whose meshes ask smFor, and so smNeed, smCarryLinking and smLinkDue
   const smLink = { T: 0, stamp: NaN };
   // whether the wait since stamp is past SM_LINKING_MS; not yet: its frame is asked for when it is
   function smLinkDue(stamp) {

@@ -9,13 +9,23 @@
 //   region and tfRegion, link), plane 2 gone to and plane 3 from the task after plane 2's frame, so the pane is pending
 //   before plane 3's wait starts and plane 2's own wait never comes due: plane 3's SphereMeshes' jobs.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
-// (the runs on llvmpipe, 4 cores, with the 1-min load average under the cores: quietLoad). Then, at rest once the links
-// land, no frame is asked for REST_MS but by a program landing (GLR.onReady): no wait's timer is left.
-// info: per scene the wait's start and the ask (ms from the scene's start), the load, and the frames asked (the asker ring).
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
-const fails = [], info = {};
+// (the runs on llvmpipe, 4 cores). A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
+// defaultLoadMax) at the scene's start (after waiting up to QUIET_MS for it, quietWait) and at its ask; else the row
+// made no check, returned in noCheck (ci/browser_no_check.js: the runner's log, head line and summary show it) with its
+// time and loads. Then, at rest once the links land, no frame is asked for REST_MS but by a program landing
+// (GLR.onReady): no wait's timer is left.
+// info: per scene the wait's start and the ask (ms from the scene's start), the loads, and the frames asked (the asker
+// ring).
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000, REST_MS = 3000;
+// (the 1-min load average under which a bar is judged, and the wait for it: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the window at rest: a wait's timer asks its frame SM_LINKING_MS + 20 ms (270 ms) after its stamp, so one left behind
+// would ask within the first 270 ms; REST_MS is over ten of those)
+const REST_MS = 3000;
 // (the bars, ms from the wait's start to the ask: each from its runs, the largest + 75 ms rounded down to 5 ms; 6 runs on
 // llvmpipe, 4 cores, the 1-min load 1.0-1.5)
 const BAR = {
@@ -26,12 +36,6 @@ const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const QUIET = "__cmwSteps({ holdJobs: true, holdWarm: true, fix: false })";
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
-// (the 1-min load average, after waiting up to QUIET_MS for it to fall below the cores)
-async function quietLoad() {
-  const t0 = Date.now();
-  while (os.loadavg()[0] >= CORES && Date.now() - t0 < QUIET_MS) await sleep(1000);
-  return +os.loadavg()[0].toFixed(2);
-}
 // (in the page: each animation frame after the wait's start (start: the go, which the scene stamps), the first that has
 // asked (asked(): a page expression))
 const SAMPLER = (asked) => `(() => { const W = window.__clk = { t0: performance.now(), start: null, ask: null };
@@ -46,10 +50,13 @@ const JOBS = "__cmwSphere().jobs.some((j) => j.why === 'linking') || __cmwSphere
 // (plane k's own: a job or an entry of the steps view's meshes under the map from plane 0 to k, stamped in its content)
 const JOBS_AT = (k) => `[...__cmwSphere().jobs, ...__cmwSphere().entries].some((j) => j.why === 'linking' && String(j.key).includes('|SV|flat|0|0|${k}|'))`;
 const judge = async (key, name, load) => {
-  const W = info[key] = Object.assign(await ev('window.__clk'), { load, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
+  const load1 = +os.loadavg()[0].toFixed(2);
+  const W = info[key] = Object.assign(await ev('window.__clk'), { load, load1, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;
-  ok(`${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page kept quiet`, ms !== null && ms <= BAR[key], W);
+  const row = `${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page kept quiet`;
+  if (load < LOAD_MAX && load1 < LOAD_MAX) ok(row, ms !== null && ms <= BAR[key], W);
+  else noCheck.push(`${row}: ${ms} ms (load ${load} / ${load1}, under ${LOAD_MAX})`);
 };
 
 // the carried colour: the suite's scene of steps_standin_bare, at rest on its first plane, then its last with the links held
@@ -90,4 +97,4 @@ info.rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag + (e.ms !
 ok(`at rest once the links land, in ${REST_MS} ms no frame is asked but by a program landing (GLR.onReady): no wait's timer left`,
   info.rest.filter((t) => !/^draw/.test(t) && !/^GLR\.onReady/.test(t)).length === 0, info.rest);
 
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
