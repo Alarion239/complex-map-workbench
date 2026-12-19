@@ -1001,8 +1001,9 @@ float preKeyRes(vec2 sa) {
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_far_early_cmd.js, #3836) farOldTest(on): while on, the programs with PRE_FAR (FAR_PROGS) link in the
   // form they had before the far leaf returned early (farOldText: the key and the colour computed for it in full, then
-  // the depth 1 and the grey written over them), their linked programs dropped at each switch -> the dropped programs'
-  // name and info log (getProgramInfoLog: ANGLE's Direct3D 11 back end gives its compiler's warnings there)
+  // the depth 1 and the grey written over them), their linked programs dropped at each switch and the static ones among
+  // them linked again in the new form (the view's readiness counts those it prestarted, staticWanted) -> the dropped
+  // programs' name and info log (getProgramInfoLog: ANGLE's Direct3D 11 back end gives its compiler's warnings there)
   const FAR_PROGS = ['regionPK', 'regionPKid', 'regionPW', 'regionPKZ', 'regionP'], farDefs = new Map();
   const FAR_OLD = '  if (vFar > 0.5) { if (uKRes.x == 1) discard; gl_FragDepth = 1.0; }\n';
   function farOldText(t) {
@@ -1013,7 +1014,7 @@ float preKeyRes(vec2 sa) {
     return t.slice(0, i) + `  if (vFar > 0.5) ${FAR_CARRY_O};\n` + t.slice(i);
   }
   function farOldTest(on) {
-    const logs = [];
+    const logs = [], again = new Set();
     for (const n of FAR_PROGS) {
       if (!farDefs.has(n)) farDefs.set(n, DEFS[n]);
       const d = farDefs.get(n);
@@ -1021,11 +1022,13 @@ float preKeyRes(vec2 sa) {
       for (const [id, e] of [...progs]) {
         if (e.name !== n) continue;
         if (e.p) { logs.push({ name: n, log: gl.getProgramInfoLog(e.p) || '' }); gl.deleteProgram(e.p); }
+        if (!e.chain) again.add(n);
         if (e.vs) gl.deleteShader(e.vs);
         if (e.fs) gl.deleteShader(e.fs);
         progs.delete(id);
       }
     }
+    for (const n of again) program(n);
     return logs;
   }
   // TEST-HOOK

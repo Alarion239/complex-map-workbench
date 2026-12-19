@@ -6,20 +6,21 @@
 // draw only outside the box its view covered, so each frame is read with the pane panned W/8 x H/10 and then zoomed out
 // with the wheel, the mouse button still down (no mesh job starts while it is), and so the same meshes draw in each
 // form. Rows, each case:
-// - control: the frame has pixels of the far leaves' grey, and the same form drawn twice is the same frame;
+// - control: the same form drawn twice is the same frame, and the frame zoomed out has pixels of the far leaves' grey
+//   (panned alone, the far leaves show at dpr 2, not at 1, as #3782's frames);
 // - the frame with the early return is byte-identical to the frame without it; the pixels on the far leaves' border
 //   (a 2 x 2 block of the frame without it holding the grey and another colour: a quad the return would split, were a
 //   quad to shade two triangles) are counted apart, and none differs;
-// - the ring's mesh fills no far leaf: so no far fragment draws with the ring's share of the plane (uKBandOwn.y below 0),
-//   where PRE_FAR_EARLY leaves the far leaf to PRE_KEY's discards;
+// - the ring's mesh fills no far leaf: so no far fragment draws with the ring's share of the plane (uKBandOwn.y below
+//   0), where PRE_FAR_EARLY leaves the far leaf to PRE_KEY's discards;
 // - the source readback (GLR._srcRead) draws no pre-mapped program: it wraps drawRegionCarry's programs alone, in their
-//   $src variant, which writes the source point at main's end (CARRY_SRC_OUT); were a pre-mapped draw routed through it,
-//   a far fragment would return before that line.
+//   $src variant, which writes the source point at main's end (CARRY_SRC_OUT); were a pre-mapped draw routed through
+//   it, a far fragment would return before that line.
 // Cases: z^5 + z at full opacity (the early return at main's top), below full opacity (the layers: past the first,
 // uPeelOn 1, the return after PRE_KEY), z^2 first (its sheets tie, z and -z: the resolve, whose first pass discards a
-// far fragment), and a held glide frame (the moving path: the same programs, no far leaf). Each case's info names the
-// programs with PRE_FAR it drew (GLR._farOld's dropped programs), their info logs (Direct3D 11's compiler warnings, where
-// ANGLE runs on it) and, the page opened with ?glprof, each form's link times (GLR.profile()).
+// far fragment), and a glide frame of the first held at x 0.5 (the moving path: the same programs, no far leaf). Each
+// case's info names the programs with PRE_FAR it drew (GLR._farOld's dropped programs), their info logs (Direct3D 11's
+// compiler warnings, where ANGLE runs on it) and, the page opened with ?glprof, each form's link times (GLR.profile()).
 // (ci/browser_suites.js runs the suite at dpr 1 and 2.)
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
 const fails = [], info = {};
@@ -108,7 +109,7 @@ async function panZoom(name) {
   const x0 = r[0] + r[2] / 2, y0 = r[1] + r[3] / 2, x1 = x0 + Math.round(r[2] / 8), y1 = y0 + Math.round(r[3] / 10);
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: x0, y: y0, button: 'left', clickCount: 1 });
   for (let i = 1; i <= 16; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (x1 - x0) * i / 16, y: y0 + (y1 - y0) * i / 16, button: 'left', buttons: 1 });
-  await pair(`${name}, panned`, true, WANT[name]);
+  await pair(`${name}, panned`, false, WANT[name]);
   const ring = await ev("__cmwSphere().entries.filter((e) => /^__svRing\\|/.test(e.slot)).map((e) => e.filled || 0)");
   ok(`${name}: the ring's mesh fills no far leaf`, ring.length > 0 && ring.every((f) => f === 0), ring);
   if (name === CASES[0][0]) {
@@ -137,10 +138,14 @@ for (const [name, steps, alpha] of CASES) {
     D3D = /Direct3D11|D3D11/i.test(info.drawnBy || '');
   }
   await panZoom(name);
+  // (the first case: a glide frame held at x 0.5, the links free: the same programs on the moving path, no far leaf;
+  // its wait's state kept where it runs out)
+  if (name !== CASES[0][0]) continue;
+  await ev('__cmwSteps({ x: 0.5 }), 1');
+  const g = await settled({ max: 240000, until: '__cmwSteps().ready.ready' });
+  if (!g.ok) info.glideWait = await ev('JSON.parse(JSON.stringify({ ready: __cmwSteps().ready, x: __cmwSteps().x, moving: __cmwSteps().moving, pend: GLR.pendingLinks, pane: __cmwPaneStatus("L") }))');
+  ok(`${name}: control: the glide frame held at x 0.5 is ready`, g.ok, info.glideWait || g);
+  await pair(`${name}, a glide held at x 0.5`, false);
+  await ev('(GLR._farOld(false), 1)');
 }
-// (a held glide frame, the links free: the same programs on the moving path, no far leaf)
-await ev('__cmwSteps({ x: 0.5 }), 1');
-await settled({ max: 240000, until: '__cmwSteps().ready.ready' });
-await pair(`${CASES[2][0]}, a glide held at x 0.5`, false);
-await ev('(GLR._farOld(false), 1)');
 return { pass: fails.length === 0, fails, info };
