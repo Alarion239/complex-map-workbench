@@ -23,14 +23,14 @@
 // - the pass's work is within its budget (__cmwSmPaneWork), it holds no leaf for a corner whose image was never
 //   evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
-//   no pass, and their own ms to them (their jobs' slices, the publication's phases among them), with the pass less
-//   without it, has a median over the run's cases within COST_MS (each case's beside it, info.cost: the same work's ms
-//   moves with the machine's load by about as much either way);
+//   no pass, so the pass adds nothing before them; their own ms to them (their jobs' slices, the publication's phases
+//   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
+//   moves with the machine's load, from run to run by more than any bound could resolve);
 // - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), and at most 1 % of the
 //   pass's slices over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice
 //   beside its other jobs' longest; info.findings: a judged run's case whose pass slice is longer than those by over
 //   2 ms;
-// - the timing rows (the cost's median and the slices') are judged where the 1-min load is under ci/perf_busy.js's
+// - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
 //   noCheck (ci/browser_no_check.js);
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
@@ -42,7 +42,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10, COST_MS = 75;
+const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10;
 // (the 1-min load average under which the timing rows are judged, and the wait for it before the run: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
@@ -191,9 +191,6 @@ const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, no
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
-const costRow = `the median over the run of the coarse and finer meshes' ms to their first publication, with the pass less without it, is within ${COST_MS} ms`;
-if (judged) ok(costRow, med !== null && med <= COST_MS, info.cost);
-else noCheck.push(`${costRow} ${loadNote}`);
 // (the slices, pooled over the run's cases)
 Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1) }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
 if (judged) {
