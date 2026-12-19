@@ -51,7 +51,7 @@ const CAP = (tag, old) => `new Promise((done) => { const dropped = GLR._farOld($
   requestAnimationFrame(tick); })`;
 // (frames a and b: their pixels apart, the far leaves' grey in a (the Rec. 709 luma of the theme's well), and the border
 // pixels of a: a 2 x 2 block at even (x, y) holding the grey and another colour, its four pixels each counted, and how
-// many of them are apart)
+// many of them are apart; at: the first pixels apart, [x, y, a's RGBA, b's RGBA])
 const CMP = (a, b) => `(() => { const A = window.__fe['${a}'], B = window.__fe['${b}'];
   if (!A || !B || A.W !== B.W || A.H !== B.H) return null;
   const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim(), wy = 0.2126 * parseInt(w.slice(1, 3), 16) + 0.7152 * parseInt(w.slice(3, 5), 16) + 0.0722 * parseInt(w.slice(5, 7), 16);
@@ -59,19 +59,31 @@ const CMP = (a, b) => `(() => { const A = window.__fe['${a}'], B = window.__fe['
   const grey = (i) => Math.abs(x[i] - wy) <= 2 && Math.abs(x[i + 1] - wy) <= 2 && Math.abs(x[i + 2] - wy) <= 2;
   const off = (i) => x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3];
   let apart = 0, g = 0, border = 0, borderApart = 0;
-  for (let i = 0; i < x.length; i += 4) { if (off(i)) apart++; if (grey(i)) g++; }
+  const at = [];
+  for (let i = 0; i < x.length; i += 4) {
+    if (off(i)) { apart++; if (at.length < 4) at.push([(i / 4) % W, Math.floor(i / 4 / W), [...x.slice(i, i + 4)], [...y.slice(i, i + 4)]]); }
+    if (grey(i)) g++;
+  }
   for (let Y = 0; Y + 1 < H; Y += 2) for (let X = 0; X + 1 < W; X += 2) {
     const q = [4 * (Y * W + X), 4 * (Y * W + X + 1), 4 * ((Y + 1) * W + X), 4 * ((Y + 1) * W + X + 1)], n = q.filter(grey).length;
     if (n > 0 && n < 4) { border += 4; borderApart += q.filter(off).length; }
   }
-  return { apart, grey: g, border, borderApart, px: W * H }; })()`;
-// (the form with the early return, the form without it, and the first again)
+  return { apart, grey: g, border, borderApart, px: W * H, at }; })()`;
+// (the form with the early return, the form without it, and the first again; twice: each form drawn twice in a row, and
+// its frames taken as a set: a held glide frame of [z^5 + z, then Cayley] drawn again is one of two frames, one green
+// level apart at a pixel or two, on base as with the early return (#3867), so the first form's set is its three draws'
+// frames, at most two, and each of the second form's must be in it)
 // (link: the links GLR.profile() timed in each form, by program: the form left at each switch is the one before it)
-async function pair(at, far = true, want = null) {
+async function pair(at, far = true, want = null, twice = false) {
   const p0 = (await ev('GLR.profile().length'));
-  const head = await ev(CAP('head', false)), p1 = await ev('GLR.profile().length'), old = await ev(CAP('old', true)), p2 = await ev('GLR.profile().length');
+  const head = await ev(CAP('head', false)), head2 = twice ? await ev(CAP('head2', false)) : head;
+  const p1 = await ev('GLR.profile().length'), old = await ev(CAP('old', true)), old2 = twice ? await ev(CAP('old2', true)) : old;
+  const p2 = await ev('GLR.profile().length');
   const again = await ev(CAP('again', false));
-  const c = await ev(CMP('old', 'head')), s = await ev(CMP('head', 'again'));
+  const tags = twice ? { head, head2, again } : { head }, hs = Object.values(tags).map((f) => f.h), os = [old.h, old2.h];
+  const match = os.every((h) => hs.includes(h)) && (twice || hs.every((h) => os.includes(h)));
+  const near = Object.keys(tags).find((t) => tags[t].h === old.h) || 'head';
+  const c = await ev(CMP('old', near)), s = await ev(CMP('head', 'again'));
   const prof = await ev(`GLR.profile().map((r) => ({ name: r.name, ms: r.ms }))`);
   // (each program's longest link in a form, ms)
   const far5 = (rs) => { const m = {}; for (const r of rs) if (/^region(P|PK|PKid|PW|PKZ)$/.test(r.name) && r.ms != null) m[r.name] = Math.max(m[r.name] || 0, Math.round(r.ms)); return m; };
@@ -80,11 +92,13 @@ async function pair(at, far = true, want = null) {
   // (on Direct3D 11, where ANGLE links with FXC: no program's link in the form with the early return longer than in the
   // form without it by more than LINK_GROW or LINK_MS, #3791's bar; elsewhere the links are info)
   if (D3D) for (const n of Object.keys(link.old)) ok(`${at}: ${n} links within ${100 * LINK_GROW} % and ${LINK_MS} ms of its form without the early return (Direct3D 11)`, link.head[n] != null && link.head[n] <= link.old[n] * (1 + LINK_GROW) && link.head[n] <= link.old[n] + LINK_MS, link);
-  ok(`${at}: control: each form's frame held (two reads in a row the same)`, head.tries > 0 && old.tries > 0 && again.tries > 0, I);
-  ok(`${at}: control: the form with the early return drawn twice is the same frame`, !!s && s.apart === 0, I);
+  if (twice) Object.assign(I, { head2, old2 });
+  ok(`${at}: control: each form's frame held (two reads in a row the same)`, [head, head2, old, old2, again].every((f) => f.tries > 0), I);
+  if (twice) ok(`${at}: control: the form with the early return drew at most two frames (#3867)`, new Set(hs).size <= 2, I);
+  else ok(`${at}: control: the form with the early return drawn again is the same frame`, !!s && s.apart === 0, I);
   if (far) ok(`${at}: control: the frame has pixels of the far leaves' grey`, !!c && c.grey > 0, I);
   if (want) ok(`${at}: control: the frame drew through ${want}`, head[want] > 0 && old[want] > 0, I);
-  ok(`${at}: the frame with the early return is byte-identical to the one without it (border pixels ${c ? c.border : '?'}, ${c ? c.borderApart : '?'} apart)`, !!c && c.apart === 0 && c.borderApart === 0, I);
+  ok(`${at}: the frame with the early return is byte-identical to the one without it (border pixels ${c ? c.border : '?'}, ${c ? c.borderApart : '?'} apart)`, match && !!c && c.apart === 0 && c.borderApart === 0, I);
 }
 // (the case's scene: its steps and opacity, its last plane at rest with the links held and the finer stand-in up)
 async function scene(name, steps, alpha) {
@@ -145,7 +159,7 @@ for (const [name, steps, alpha] of CASES) {
   const g = await settled({ max: 240000, until: '__cmwSteps().ready.ready' });
   if (!g.ok) info.glideWait = await ev('JSON.parse(JSON.stringify({ ready: __cmwSteps().ready, x: __cmwSteps().x, moving: __cmwSteps().moving, pend: GLR.pendingLinks, pane: __cmwPaneStatus("L") }))');
   ok(`${name}: control: the glide frame held at x 0.5 is ready`, g.ok, info.glideWait || g);
-  await pair(`${name}, a glide held at x 0.5`, false);
+  await pair(`${name}, a glide held at x 0.5`, false, null, true);
   await ev('(GLR._farOld(false), 1)');
 }
 return { pass: fails.length === 0, fails, info };
