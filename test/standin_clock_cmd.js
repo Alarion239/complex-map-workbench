@@ -9,7 +9,8 @@
 //   region and tfRegion, link), plane 2 gone to and plane 3 from the task after plane 2's frame, so the pane is pending
 //   before plane 3's wait starts and plane 2's own wait never comes due: plane 3's SphereMeshes' jobs.
 // Each is asked within its bar of the wait's start, from at least 6 runs: the largest + 75 ms, rounded down to 5 ms
-// (the runs on llvmpipe, 4 cores). A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
+// (the runs on llvmpipe, 4 cores). The bars are llvmpipe's: on a renderer whose name says otherwise (DRAWN_BY, read from
+// the page; one whose name cannot be read is judged) the rows make no check. A bar is judged only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's
 // defaultLoadMax) at the scene's start (after waiting up to QUIET_MS for it, quietWait) and at its ask; else the row
 // made no check, returned in noCheck (ci/browser_no_check.js: the runner's log, head line and summary show it) with its
 // time and loads. Then, at rest once the links land, no frame is asked for REST_MS but by a program landing
@@ -49,14 +50,22 @@ const SAMPLER = (asked) => `(() => { const W = window.__clk = { t0: performance.
 const JOBS = "__cmwSphere().jobs.some((j) => j.why === 'linking') || __cmwSphere().entries.some((e) => e.why === 'linking')";
 // (plane k's own: a job or an entry of the steps view's meshes under the map from plane 0 to k, stamped in its content)
 const JOBS_AT = (k) => `[...__cmwSphere().jobs, ...__cmwSphere().entries].some((j) => j.why === 'linking' && String(j.key).includes('|SV|flat|0|0|${k}|'))`;
+// (the renderer the pane draws with, read once; TIMED: the bars hold for it)
+let DRAWN_BY, TIMED = true;
 const judge = async (key, name, load) => {
+  if (DRAWN_BY === undefined) {
+    DRAWN_BY = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
+    TIMED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
+    info.drawnBy = DRAWN_BY;
+  }
   const load1 = +os.loadavg()[0].toFixed(2);
   const W = info[key] = Object.assign(await ev('window.__clk'), { load, load1, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;
   const row = `${name}: the stand-in is asked within ${BAR[key]} ms of the wait's start, the page kept quiet`;
-  if (load < LOAD_MAX && load1 < LOAD_MAX) ok(row, ms !== null && ms <= BAR[key], W);
-  else noCheck.push(`${row}: ${ms} ms (load ${load} / ${load1}, under ${LOAD_MAX})`);
+  const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load} / ${load1}, under ${LOAD_MAX}`;
+  if (!why) ok(row, ms !== null && ms <= BAR[key], W);
+  else noCheck.push(`${row}: ${ms} ms (${why})`);
 };
 
 // the carried colour: the suite's scene of steps_standin_bare, at rest on its first plane, then its last with the links held

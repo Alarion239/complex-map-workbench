@@ -11,8 +11,8 @@
 // - on the desk at scale 90 and dpr 2, the stand-in is asked (asked: the first frame with a linking job or entry of the
 //   steps view's meshes, ms from the sampler's start before the go) within ASK_MS: the carried colour's wait asks its
 //   frame when it is due (smLinkDue, #3808); a bare frame is quiet, so without it the ask came only with the region
-//   fix-up's install, 8 s to past 180 s later; and the coarse stand-in is drawn (coarse.t) within COARSE_MS. Each judged
-//   only while the 1-min load average is under LOAD_MAX
+//   fix-up's install, 8 s to past 180 s later; and the coarse stand-in is drawn (coarse.t) within COARSE_MS. The bars
+//   are llvmpipe's, as the hue rows' (HUE_JUDGED): on another renderer both make no check. Each judged only while the 1-min load average is under LOAD_MAX
 //   (ci/perf_busy.js's defaultLoadMax) at the go (after waiting up to QUIET_MS for it, quietWait) and at the ask's read;
 //   else it made no check, returned in noCheck (ci/browser_no_check.js) with its time and loads;
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
@@ -232,12 +232,13 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
     const load1 = os.loadavg()[0], askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
     B.loads = [+load0.toFixed(2), +load1.toFixed(2)];
     const coarseT = B.coarse ? B.coarse.t : null, coarseRow = `${name}: the coarse stand-in is drawn within ${COARSE_MS} ms of the go (dpr ${fdpr})`;
-    if (fdpr >= 2 && load0 < LOAD_MAX && load1 < LOAD_MAX) {
+    const why = !HUE_JUDGED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${B.loads.join(' / ')}, under ${LOAD_MAX}`;
+    if (fdpr >= 2 && !why) {
       ok(askRow, B.asked !== null && B.asked <= ASK_MS, { asked: B.asked, coarseT, loads: B.loads });
       ok(coarseRow, coarseT !== null && coarseT <= COARSE_MS, { asked: B.asked, coarseT, loads: B.loads });
     } else if (fdpr >= 2) {
-      noCheck.push(`${askRow}: ${B.asked} ms (load ${B.loads.join(' / ')}, under ${LOAD_MAX})`);
-      noCheck.push(`${coarseRow}: ${coarseT} ms (load ${B.loads.join(' / ')}, under ${LOAD_MAX})`);
+      noCheck.push(`${askRow}: ${B.asked} ms (${why})`);
+      noCheck.push(`${coarseRow}: ${coarseT} ms (${why})`);
     }
     ok(`${name}: the finer meshes make the leaves they made without the fill: their evaluations and nodes are base's (dpr ${fdpr})`,
       !!B.fine && B.fine.slot.every((x, i) => !!want[x] && B.fine.work[i] === want[x][0] && B.fine.nodes[i] === want[x][1]), { got: B.fine && [B.fine.slot, B.fine.work, B.fine.nodes], want });
