@@ -1,7 +1,7 @@
 // The steps view's linking stand-in after a zoom out with the links held draws no spikes (#3837): [z^5 + z, then Cayley],
 // a still map, at rest on its last plane with the chain's programs held linking (GLR.holdLinks), All at once, Phase, bare,
 // at scale 90, on the desk (1200 x 800) and the phone (390 x 844, touch). Once the finer stand-in ('|link+|') is up, the
-// wheel zooms the pane out about its centre (ZOOMS: 1, none; 1.5; 2, the most a mesh's scale is kept for), and the frame
+// wheel zooms the pane out about its centre (1, none; 1.5; 2, the most a mesh's scale is kept for), and the frame
 // is read once the stand-in's meshes are made for the zoomed view; the links are let go and the linked frame at the same
 // view is the reference. A pixel is off where its colour is more than OFF levels from the linked frame's in a channel:
 // paper, the far leaves' grey, another sheet's colour. The pixels within TIP_R px of w = 1, the image of z = infinity,
@@ -15,19 +15,25 @@
 //   (bc842dc37, SWAP_BASE): of the linked frame's boundary pixels (a step of more than EDGE levels to a neighbour), the
 //   singular points' surroundings left out (TIP_R px of w = 1 and of w = -1, the image of z = 0), no more have none of
 //   the stand-in's within SWAP_PX px, and the farthest is no farther (#3773's chords, deterministic on llvmpipe);
-// - over the run, the finer linking meshes' longest slice is at most SLICE_CAP ms (twice SM_SLICE), judged where the
-//   1-min load is under ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to QUIET_MS, quietWait) and end;
-//   else it is listed in noCheck (ci/browser_no_check.js).
+// - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
+//   meshes for the pane's view, and starts at most one linking job a slot (the whole plane's, the ring's), none while
+//   the drag runs; the frame after it, under the bar at rest;
+// - over the run, pooled across its cases, at most 1 % of the mesh pump's slices are over SLICE_MS (with fewer than 100,
+//   at most one), judged where the 1-min load is under ci/perf_busy.js's defaultLoadMax at the run's start (waiting up to
+//   QUIET_MS, quietWait) and end; else it is listed in noCheck (ci/browser_no_check.js). info.slices: the finer meshes'
+//   longest slice and the slices over SLICE_MS (ms, the job's slice, the mesher's phase): a major collection of the page's
+//   heap that lands in a slice makes it 10 to 45 ms on llvmpipe, about one run in six, whatever the mesher does in it.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
-// lands), the time the new view's meshes took, the meshes' views and their work, and (#3847) whether the stand-in at rest
-// had to be asked for by a render: where none came within REST_WAIT ms, one render is requested (__cmwSmReset).
+// lands), the time the new view's meshes took, the meshes' views, work and slices, the pump's slices over 6 ms (long),
+// and (#3847) whether the stand-in at rest had to be asked for by a render: where none came within REST_WAIT ms, one
+// render is requested (__cmwSmReset).
 // (ci/browser_suites.js runs the suite at dpr 1 and 2.)
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, SWAP_PX = 1, REST_WAIT = 20000, SLICE_CAP = 10, QUIET_MS = 60000;
+const TIP_R = 40, OFF = 48, EDGE = 40, SWAP_PX = 1, REST_WAIT = 20000, SLICE_MS = 6, QUIET_MS = 60000;
 // (base's boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px; every run the same)
 const SWAP_BASE = { 1: { past: 11, most: 2 }, 2: { past: 614, most: 6 } };
 // (the 1-min load average under which the slice row is judged, and the wait for it before the run: ci/perf_busy.js's)
@@ -36,7 +42,7 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (the cases: size, pane, touch, zooms)
-const CASES = [['desk', 1200, 800, false, [1, 1.5, 2]], ['phone', 390, 844, true, [1.5, 2]]];
+const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; from 6 runs each, all six the same share
 // (SD 0), so each is twice it; base bc842dc37's share beside it, its wheel's zoom where it stopped short)
 const OFF_MAX = {
@@ -47,6 +53,8 @@ const OFF_MAX = {
       2: 0.0014 },       // 0.065 %; base 26.5 % (at 1.46x)
     2: { 1: 0.0014,      // 0.069 %; base 12.9 %
       2: 0.0018 },       // 0.087 %; base 52.1 % (at 1.92x)
+    pan: { 1: 0.0014,    // at rest's
+      2: 0.0027 },
   },
   phone: {
     1.5: { 1: 0.0028,    // 0.139 %; base 0.060 %
@@ -75,15 +83,29 @@ const PANE_VIEW = `(() => { const c = document.getElementById('canvasL'), v = __
 const MESHED = `(() => { const v = ${PANE_VIEW}, m = ${MESHES};
   return !__cmwSphere().running && !__cmwSphere().jobs.length && m.length >= 2
     && m.every((x) => Math.abs(x.view.s - v.s) < 1e-9 * v.s && x.view.cx === v.cx && x.view.cy === v.cy && x.view.W === v.W); })()`;
+// (the linking jobs started from now on, each once, with the phase the suite set (a drag's: '<phase> drag'): window.__jobs)
+const JOBS = `(() => { const J = window.__jobs = { seen: new Map(), on: true, phase: '' };
+  const tick = () => { for (const j of __cmwSphere().jobs) if (/^__sv(All|Ring)\\|/.test(j.slot) && !J.seen.has(j.key))
+    J.seen.set(j.key, { slot: j.slot.split('|')[0], phase: J.phase });
+  if (J.on) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); return 1; })()`;
 // (the frame two animation frames on, its pixels kept in the page as window.__zoom[name])
 const KEEP = (name) => `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
   const c = document.getElementById('canvasL');
   (window.__zoom = window.__zoom || {})[${JSON.stringify(name)}] = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   done(${HASH}(window.__zoom[${JSON.stringify(name)}])); })))`;
-// (the linked frame, settled: the first frame at rest that is the same as the frame before it, kept as 'linked')
+// (the linked frame, settled: the first frame at rest whose 16 rows across the pane are the same as the frame before's,
+// read whole once then and kept as 'linked'; the rows alone each frame, so the wait leaves the page little garbage, which
+// would be collected in the next case's mesh slices)
 const SETTLED = `new Promise((done) => { const hash = ${HASH}; let last = null, tries = 0;
-  const tick = () => { const c = document.getElementById('canvasL'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(x); tries++;
-    if (${AT_REST} && h === last) { window.__zoom.linked = x; done(tries); }
+  const sig = () => { const c = document.getElementById('canvasL'), g = c.getContext('2d'); let h = 0;
+    for (let k = 0; k < 16; k++) h = (h * 31 + hash(g.getImageData(0, Math.floor((k + 0.5) * c.height / 16), c.width, 1).data)) >>> 0;
+    return h; };
+  const tick = () => { const h = sig(); tries++;
+    if (${AT_REST} && h === last) {
+      const c = document.getElementById('canvasL');
+      window.__zoom.linked = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; done(tries);
+    }
     else if (tries > 600) done(-tries);
     else { last = ${AT_REST} ? h : null; requestAnimationFrame(tick); } };
   requestAnimationFrame(tick); })`;
@@ -131,9 +153,9 @@ const SWAP = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)}
   return { n, past, most, hist }; })()`;
 
 let DRAWN_BY, JUDGED = true;
-const slices = [];
+const slices = [], pump = { n: 0, over: 0 };
 for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
-  const name = `${size}, ${zf === 1 ? 'at rest' : 'zoomed out ' + zf + 'x'}`;
+  const name = `${size}, ${zf === 1 ? 'at rest' : zf === 'pan' ? 'panned W/8 x H/10 and back' : 'zoomed out ' + zf + 'x'}`;
   const R = info[name] = {};
   await view(w, h, false, mobile);
   const state = { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true };
@@ -160,7 +182,26 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   if (!up.ok) up = await settled({ max: 180000, until: FINE_UP, only: true });
   R.rest = await ev(MESHES);
   ok(`${name}: the finer stand-in is up at rest (dpr ${dpr})`, up.ok, R);
-  if (zf !== 1) {
+  if (zf === 'pan') {
+    // (#3834's held pan: a drag of W/8 x H/10, the view settled, and back; the linking jobs each settle starts, by slot)
+    const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
+    const x0 = r[0] + r[2] / 2, y0 = r[1] + r[3] / 2, x1 = x0 + Math.round(r[2] / 8), y1 = y0 + Math.round(r[3] / 10);
+    await ev(JOBS);
+    R.settles = [];
+    for (const [a, b, c, d, phase] of [[x0, y0, x1, y1, 'out'], [x1, y1, x0, y0, 'back']]) {
+      await ev(`(window.__jobs.phase = ${JSON.stringify(phase + ' drag')}, 1)`);
+      await drag(a, b, c, d, 16, 16);
+      await ev(`(window.__jobs.phase = ${JSON.stringify(phase)}, 1)`);
+      const m = await settled({ max: 180000, until: MESHED, only: true });
+      R.settles.push({ phase, ok: m.ok, meshes: await ev(MESHES) });
+    }
+    R.jobs = await ev('(window.__jobs.on = false, [...window.__jobs.seen.values()])');
+    const per = (ph) => { const n = {}; for (const j of R.jobs) if (j.phase === ph) n[j.slot] = (n[j.slot] || 0) + 1; return n; };
+    R.perSettle = { out: per('out'), back: per('back') };
+    ok(`${name}: each settle makes the stand-in's meshes for the pane's view (dpr ${dpr})`, R.settles.every((x) => x.ok), R.settles);
+    ok(`${name}: each settle starts at most one linking job a slot, none while the drag runs (dpr ${dpr})`,
+      Object.values(R.perSettle).every((n) => Object.values(n).every((k) => k <= 1)) && R.jobs.every((j) => !/drag$/.test(j.phase)), R.jobs);
+  } else if (zf !== 1) {
     const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect();
       return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
     const s0 = (await ev("__cmwPlaneMenu().view('L')")).s, t0 = Date.now();
@@ -183,11 +224,13 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     ok(`${name}: control: the stand-in's meshes are the pane's view's (dpr ${dpr})`, m.ok, R);
   }
   R.hash = await ev(KEEP('stand'));
+  // (the mesh pump's slices since the page opened, and those over 6 ms: ms, the job's slice, the mesher's phase)
+  R.pump = await ev('({ slices: __cmwSphere().stats.slices, long: (__cmwSphere().stats.long || []).slice() })');
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
   R.tries = await ev(SETTLED);
   R.off = await ev(SHARE('stand'));
-  if (zf !== 1) R.oldOff = await ev(SHARE('old'));
+  if (zf !== 1 && zf !== 'pan') R.oldOff = await ev(SHARE('old'));
   const bar = OFF_MAX[size][zf][dk];
   if (bar != null && JUDGED) {
     ok(`${name}: under ${+(100 * bar).toFixed(2)} % of the pane, outside ${TIP_R} px of w = 1, is more than ${OFF} levels off the linked frame (dpr ${dpr})`,
@@ -201,11 +244,14 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
       R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
   }
   for (const m of [...(R.meshes || []), ...(R.rest || [])]) if (m.fine) slices.push(m.maxSlice);
+  pump.n += R.pump.slices; pump.over += R.pump.long.filter((x) => x[0] > SLICE_MS).length;
+  await ev('(window.__zoom = {}, 1)');
 }
-// (the finer meshes' longest slice over the run, judged only where the 1-min load is under LOAD_MAX at its start and end)
+// (the pump's slices over SLICE_MS, pooled over the run, judged only where the 1-min load is under LOAD_MAX at its start
+// and end)
 const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
-info.slices = { max: Math.max(0, ...slices), n: slices.length, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged };
-const sliceRow = `the finer linking meshes' longest slice is at most ${SLICE_CAP} ms (twice SM_SLICE), over the run`;
-if (judged) ok(sliceRow, slices.length > 0 && info.slices.max <= SLICE_CAP, info.slices);
+info.slices = { pooled: pump, finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged };
+const sliceRow = `at most 1 % of the mesh pump's slices over ${SLICE_MS} ms, over the run (with fewer than 100, at most one)`;
+if (judged) ok(sliceRow, pump.n > 0 && pump.over <= (pump.n < 100 ? 1 : 0.01 * pump.n), info.slices);
 else noCheck.push(`${sliceRow} (the 1-min load was ${info.slices.load.join(' and ')}, over ${LOAD_MAX})`);
 return { pass: fails.length === 0, fails, info, noCheck };
