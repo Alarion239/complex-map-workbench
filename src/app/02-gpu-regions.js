@@ -809,8 +809,18 @@
   // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
   // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
   // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
-  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does. The steps view's finer one takes
+  // a leaf as final within smLinkTau px of its chord (cfg.tauDev): the sheet key puts the leaves beside the chain's poles
+  // last, the leaves whose images are the pane's outer part, and within 0.3 device px, every other mesh's, its budget
+  // ends before them at dpr 2, where they would be drawn as long straight-edged spikes with the back sheets between
+  // them (#3837). A steps view's linking mesh stands in while the pane's view lies inside its own view (smValid), not
+  // its guard box: a zoom out or a pan past it asks for the new view's once the view settles)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
+  // the finer stand-in's chord deviation for a final leaf, device px, at the pane's device pixel ratio: 0.3 at dpr 1,
+  // as every other mesh's (its budget reaches the poles' images there), up to SM_LINK_FINE_TAU at dpr 2 and above, the
+  // least that does at dpr 2 (0.6 leaves a zoom out by 2 bare in places; 1 leaves the dpr 1 disc's edge a pixel off)
+  const SM_LINK_FINE_TAU = 1;
+  const smLinkTau = (dpr) => 0.3 + (SM_LINK_FINE_TAU - 0.3) * Math.min(1, Math.max(0, dpr - 1));
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
   const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
@@ -886,11 +896,15 @@
     return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD };
   }
   const smViewKey = (v) => (v.kind === 'sphere' ? `R${v.R.toFixed(2)}` : `${v.cx},${v.cy},${v.s},${v.W}x${v.H}`);
+  // whether published mesh e may draw the view v: a scale within twice its own, and the view inside its guard box; a
+  // steps view's linking mesh, inside its own view (its guard band's leaves are the last it refines)
   function smValid(e, v) {
     if (e.view.kind !== v.kind) return false;
     if (v.kind === 'sphere') return v.R <= 2 * e.view.R && e.view.R <= 2 * v.R;
     if (!(v.s <= 2 * e.view.s && e.view.s <= 2 * v.s)) return false;
-    const g = e.guardBox, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
+    const m = e.view, own = e.why === 'linking' && e.role === 'SV';
+    const g = own ? { x0: m.cx - m.W / 2 / m.s, x1: m.cx + m.W / 2 / m.s, y0: m.cy - m.H / 2 / m.s, y1: m.cy + m.H / 2 / m.s } : e.guardBox;
+    const hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return !!g && v.cx - hw >= g.x0 && v.cx + hw <= g.x1 && v.cy - hh >= g.y0 && v.cy + hh <= g.y1;
   }
   // the far leaves of a steps view's finer linking mesh (e.farN of its first triangles, cfg.fillPending) are drawn only
@@ -1067,6 +1081,7 @@
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
+        tauDev: why === 'linking' && fine && role === 'SV' ? smLinkTau(paneL.dpr) : undefined,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
       const ck0 = smContent(s, role, kind, m, false) + (why === 'linking' ? '|link' : '');
