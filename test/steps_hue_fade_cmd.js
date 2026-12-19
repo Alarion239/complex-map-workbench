@@ -19,14 +19,14 @@
 // - one tone: where |w| is under the fade's bottom (the product at its root 2e-5, in the wheel at s 6e7 and s 6e8, in arbPhase and in
 //   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
 // - a ratchet (#3863): arbPhase's luma at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs more than ARB_STEP levels
-//   apart, judged on llvmpipe (other renderers go to noCheck with their name);
+//   apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_STEP = 16;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 12.5, ARB_STEP = 16;
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
@@ -186,8 +186,8 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
 // A ratchet, not a goal (#3863: arbPhase and the Arb palettes sampled over the argument's footprint): arbPhase draws black and white with
 // the argument, so a quantized argument steps its luma. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring pixel pairs
 // (right and down), off the pane's grid lines, more than ARB_STEP levels of luma apart are counted (the grid lines are the columns and
-// rows whose median step over three pixels is over 1 level). The count only goes down: ARB_STEPS_MAX is what the page draws now, and a
-// lower count is entered here, never taken as done. Judged on llvmpipe or a renderer name that cannot be read; else the row made no
+// rows whose median step over three pixels is over 1 level), and the largest step. Both only go down: ARB_STEPS_MAX and ARB_MAX_STEP are
+// what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that cannot be read; else the row made no
 // check and is returned in noCheck with the name.
 {
   const renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
@@ -205,7 +205,7 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     for (const j of [1, W]) { const st = Math.abs(L[y * W + x] - L[y * W + x + j]); if (st > ARB_STEP) n++; mx = Math.max(mx, st); }
   }
   info.arbSteps = { n, max: mx, gridCols: off.size, gridRows: offY.size };
-  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase's luma at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs more than ${ARB_STEP} levels apart (a ratchet, #3863; control: the grid lines are found)`, n <= ARB_STEPS_MAX && off.size >= 10 && offY.size >= 10, info.arbSteps);
+  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase's luma at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: the grid lines are found)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && off.size >= 10 && offY.size >= 10, info.arbSteps);
   else noCheck.push(`arbPhase luma steps at the root, s 6e7: ${n} pairs, not judged (${renderer})`);
 }
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
