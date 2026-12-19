@@ -390,6 +390,9 @@ float wabs(vec2 w) {
     return $t('The GPU could not compile this chain ({err}).', { err: String(err).split('\n')[0].slice(0, 90) });
   }
   let useClock = 0, pollT = 0;
+  // (tests: GLR.tapUse: the names of the ready programs the draws take while it is on; null in the app)
+  /** @type {Set<string> | null} */
+  let useTap = null;
   const PROG_KEEP = 3;   // chain versions kept per program (undo, redo and bypass toggles reuse them)
   // the id of program `name` in progs: chain programs per chain version and map mode (the draw's map, as use() applies
   // it to version ch), the others once; landTF also per kind (tfKind): a log's or z^a's cut angle and branch are
@@ -437,6 +440,7 @@ float wabs(vec2 w) {
       else if (gl.getProgramParameter(e.p, pcExt.COMPLETION_STATUS_KHR) && (!d.chain || (groupDone(e) && canFinish(e)))) { finishLink(e); if (d.chain) finishGroup(e); }
       else schedulePoll();
     }
+    if (useTap && e.state === 'ready') useTap.add(e.name);
     return e.state === 'ready' ? e : null;
   }
   // The static programs (the ones no chain owns, as the globes': sphere, regionSC, lineSC, disc, mark) that prestart was asked for a view
