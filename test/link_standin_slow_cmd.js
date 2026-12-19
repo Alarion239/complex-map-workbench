@@ -62,8 +62,8 @@ try {
       clearInterval(t);
     }, 0);
   })();`;
-  // (the share rule's bars over the head's runs on llvmpipe, the wide pane's first level against the finished frame)
-  const WIDE = { apart: 0.081, edges: 0.0069 };
+  // (the share rule's bars over six head runs on llvmpipe, the wide pane's first level against the finished frame: twice the head's)
+  const WIDE = { apart: 0.0808, edges: 0.0069 };
   const FIRST_NODES = 700, VIEWS = [['desk', 1200, 800, false, 32, { apart: 0.025, edges: 0.006 }], ['phone', 360, 640, true, 16, { apart: 0.02, edges: 0.0075 }], ['large', 2560, 1440, false, null, null], ['wide', 3392, 1080, false, 128, WIDE]];
   const METR = `(() => { const cv = document.getElementById('canvasL'), W = cv.width, H = cv.height, A = window.__st, B = cv.getContext('2d').getImageData(0, 0, W, H).data;
     const g = (D, i, j) => Math.max(Math.abs(D[i] - D[j]), Math.abs(D[i + 1] - D[j + 1]), Math.abs(D[i + 2] - D[j + 2]));

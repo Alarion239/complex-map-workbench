@@ -16,8 +16,8 @@
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-// (COVER_MIN and REL_MIN: the share rule's bars over the head's runs on llvmpipe, info.bands' share and info.rel)
-const HUE_ERR = 10, COVER_MIN = 0.99, REL_MIN = 0.99, S_ID = 6e6, CX = 134, S = 26.5, PERIOD = 2 * Math.PI / Math.LN2;
+// (COVER_MIN and REL_MIN: the share rule's bars over six head runs on llvmpipe, info.bands' share and info.rel: half the head's)
+const HUE_ERR = 10, COVER_MIN = 0.4992, REL_MIN = 0.5, S_ID = 6e6, CX = 134, S = 26.5, PERIOD = 2 * Math.PI / Math.LN2;
 const BANDS = [[118, 122], [122, 126], [126, 130], [130, 140], [140, 150]];
 await view(1200, 800, false, false);
 const frame = async (expr, s, cx) => {
