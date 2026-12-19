@@ -1963,6 +1963,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     landRfEdge: carryRfEdge,
     // (the programs compiled so far, name|chain|mode and state)
     landProgs: () => [...progs.values()].map((e) => `${e.id} ${e.state}`),
+    // (the frame suites of #3452) the names of the ready programs the draws took since the tap was set: tapUse(true) starts it
+    // afresh, tapUse(false) stops it, tapUse() reads it on; each answers the names taken until then
+    tapUse: (() => { let names = null; return (on) => { const s = names ? [...names] : []; if (on !== undefined) { names = on ? new Set() : null; useTap = names ? (n) => names.add(n) : null; } return s; }; })(),
     // (a program's sources for the current chain, landTF of a given kind, to time its link)
     landSrc: (name, mode, kind) => {
       const d = DEFS[name], save = d.vs;

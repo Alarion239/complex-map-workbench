@@ -123,9 +123,20 @@ for (const [what, on, off] of changes) {
 {
   await frameAt(MID, 1, 'pre');
   await ev('__cmwSteps({ go: 1, now: true }); 1');
+  // (the frame on plane w₁ is drawn at the next render, not by the call: until it is, the thread is on w₁ with the glide's last frame
+  // still on the canvas, core 'carry', and its plots layer kept; the frame at rest, core 'still', is the one that drops the layer, so the
+  // read waits for it)
+  const state = () => ev(`(s => ({ x: s.x, moving: s.moving, core: s.core, plots: s.plots,
+    glide: s.glide && { u: s.glide.u, path: s.glide.path }, half: s.half, probe: s.aheadProbe, links: GLR.pendingLinks }))(__cmwSteps())`);
+  const t0 = Date.now(), at = "(s => s.x === 1 && !s.moving && s.core === 'still')(__cmwSteps())";
+  const arrived = await settled({ max: 60000, until: at });
+  info.restMs = Date.now() - t0;
+  ok('at rest on plane w₁ the frame at rest is drawn within 60 s', arrived.ok,
+    arrived.ok ? undefined : { arrived, state: await state() });
   await settled({ max: 60000 });
   const rest = info.rest = await plots();
-  ok('at rest on plane w₁ no layer is kept', rest && rest.held === false, rest);
+  ok('at rest on plane w₁ no layer is kept', rest && rest.held === false,
+    rest && rest.held === false ? undefined : { plots: rest, state: await state() });
   await ev('__cmwSteps({ go: 0 }); 1');
   await settled({ max: 2000, until: '__cmwSteps().moving' });
   await ev('__cmwSteps({ go: 1 }); 1');
