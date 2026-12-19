@@ -1,8 +1,9 @@
 'use strict';
 // ci/skip_ab.js's verdict on synthetic runs (no browser): per place, the median over the pairs of (head - base) of the frame
 // with the exclusion on must be at most MAX_MS, over at least the place's count of pairs (MIN_PAIRS, or 12 for ∛z then exp at
-// x 1.25, dpr 2, PLACES); a pair either run made no check of (noCheck) is left out of that place, and a place no pair timed
-// fails. The runs whose on frame is the longer are counted, and the head's ratios are those its guard judged.
+// x 1.25, dpr 2, PLACES); a pair either run's guard did not judge (judged false, or without it a noCheck entry) is left out of
+// that place, and a place no pair timed fails. The runs whose on frame is the longer are counted, and the head's ratios are those
+// its guard judged.
 //   node test/t_skip_ab_verdict.js
 const { verdict: verdictOf, median, ratios, MAX_MS, MIN_PAIRS, PLACES } = require('../ci/skip_ab.js');
 
@@ -27,6 +28,15 @@ check(`fewer than MIN_PAIRS pairs fail`, verdict(pairs(B.slice(0, MIN_PAIRS - 1)
   p[0].base = run(B[0], [`${P}: the frame with the exclusion on over the one with it off, 0.3 (load 9)`]);
   const v = verdict(p);
   check('a pair left out by noCheck', v.code === 1 && v.places[P].d.length === MIN_PAIRS - 1 && v.places[P].left === 1, JSON.stringify(v.places));
+}
+{
+  // (judged: the guard's own decision; a noCheck entry naming the place for another reason leaves no pair out)
+  const p = pairs(B, B);
+  p[0].base = { ms: { [P]: { off: 3 * B[0], on: B[0], judged: false } }, noCheck: [] };
+  const why = `${P}: the frame with the exclusion on over the one with it off, 0.3: its runs' spread is over half the way to 1 (RATIO)`;
+  for (const q of p.slice(1)) for (const r of [q.base, q.head]) { r.ms[P].judged = true; r.noCheck = [why]; }
+  const v = verdict(p);
+  check('judged false leaves the pair out, judged true counts despite a noCheck entry', v.places[P].left === 1 && v.places[P].d.length === MIN_PAIRS - 1, JSON.stringify(v.places[P]));
 }
 check('a place no pair timed fails', verdict([{ base: { ms: {}, noCheck: [] }, head: run(1000) }]).code === 1);
 check('PLACES: the ratio rows at MIN_PAIRS, ∛z then exp at x 1.25, dpr 2 at 12', PLACES['∛z then sin, x 1.05, dpr 2'] === MIN_PAIRS && PLACES['∛z then exp, x 1.25, dpr 2'] === 12);

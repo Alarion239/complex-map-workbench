@@ -6,10 +6,11 @@
 // REF defaults to origin/claude/funny-darwin-l5uis3, N to 5. Builds REF in a worktree (this checkout's copy of the suite, KIT, in
 // it, so both record the same) and the working tree, then runs the suite in each by turns, the base first, N pairs, on this host.
 // Each run records, per held frame's place (scene, dpr and x), the longest frame callback with the exclusion off and on (info.ms)
-// and the rows its load guard made no check of (noCheck: ci/perf_busy.js's). --out writes the pairs so far after each pair, and
+// and, where the place has a ratio row, whether its load guard judged it (judged: ci/perf_busy.js's). --out writes the pairs so far after each pair, and
 // --in adds the pairs of an earlier run's --out (the same base and head), so that the pairs a rule needs can span runs.
 // The rule, per place of PLACES: the median over the pairs counted of (head - base) of the on frame's ms is at most MAX_MS, over
-// at least the place's count of pairs; a pair either run made no check of the place is left out. Also printed: per place, the
+// at least the place's count of pairs; a pair either run's guard did not judge at the place is left out (a run recorded before
+// judged: one whose noCheck names the place). Also printed: per place, the
 // runs whose on frame is the longer of the two, and each head run's ratio (on / off) where the guard judged it. Exit 1 on a fail.
 // verdict(pairs) is the rule, exported for test/t_skip_ab_verdict.js; the run is the module's main.
 // Needs the browser setup of ci/README.md (CHROME_BIN, CMW_ANGLE, CMW_CHROME_ARGS).
@@ -30,8 +31,11 @@ const PLACES = {
 // Files the run needs in a tree that predates them.
 const KIT = ['test/' + SUITE, 'ci/suite_views.js', 'ci/browser_shards.js'];
 const median = (a) => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
-// (whether run made no check of place at: a noCheck entry names it)
-const unchecked = (run, at) => (run.noCheck || []).some((s) => s.startsWith(at + ':'));
+// (whether run's guard did not judge place at: its judged false, or, recorded without one, a noCheck entry naming it)
+const unchecked = (run, at) => {
+  const m = run.ms && run.ms[at];
+  return m && m.judged !== undefined ? !m.judged : (run.noCheck || []).some((s) => s.startsWith(at + ':'));
+};
 // pairs: [{ base, head }], each a run's { ms: { place: { off, on } }, noCheck: [names] }; places: { place: pairs needed }
 // -> { code, lines, places }
 function verdict(pairs, places = PLACES) {

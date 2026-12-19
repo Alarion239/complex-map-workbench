@@ -17,8 +17,10 @@
 //   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and end (a load
 //   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
 //   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio), and its
-//   frames' ms (info.ms: ci/skip_ab.js pairs the frame with the exclusion on against a base's). Pinned by a row: the
-//   decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets it):
+//   frames' ms (info.ms, with the guard's decision: ci/skip_ab.js pairs the frame with the exclusion on against a base's). A
+//   place whose runs spread past half the way to 1 (RATIO's SPREAD) makes no check of its ratio, its pair row judging it.
+//   Pinned by a row: the decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets
+//   it):
 //   `CMW_STSKIP_LOAD=99 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads that load in place of the
 //   machine's, and the run returns all four rows in noCheck;
 // - the kept walk's reach (#3750): its uniforms, the fallback's frames, and a wide reach's frames, below.
@@ -35,8 +37,11 @@ const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
 // exclusion off the more, so the ratio rises while the frame with it on gets faster (ci/skip_ab.js pairs that frame against
 // the base's); with GLR.stSkipTest's noReduce the frames are the base's again. Each bound at most half the way from the runs'
 // median to 1 (the exclusion off). The runs: x 1.5 dpr 1 0.384 0.311 0.408 0.348 0.232 0.333 0.332 0.359 0.21; x 1.05 dpr 2
-// 0.313 0.426 0.338 0.389 0.305 0.398 0.347 0.427 0.313; x 1.5 dpr 2 0.288 0.191 0.21 0.21 0.301 0.24 0.273 0.243 0.269)
-const RATIO = { 1: { 1.05: 0.44, 1.5: 0.54 }, 2: { 1.05: 0.53, 1.5: 0.38 } };
+// 0.313 0.426 0.338 0.389 0.305 0.398 0.347 0.427 0.313; x 1.5 dpr 2 0.288 0.191 0.21 0.21 0.301 0.24 0.273 0.243 0.269. x 1.05
+// dpr 1, SPREAD: its 12 runs, 0.462 0.462 0.785 0.325 0.441 0.477 0.653 0.484 0.346 0.338 0.425 0.485, give 1.05, over half the
+// way from their median 0.462 to 1, 0.73; the row makes no check there (noCheck), and ci/skip_ab.js's pair row judges the place)
+const SPREAD = 'spread';
+const RATIO = { 1: { 1.05: SPREAD, 1.5: 0.54 }, 2: { 1.05: 0.53, 1.5: 0.38 } };
 // (the 1-min load average under which a ratio row is judged, and the wait for it: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
@@ -111,7 +116,7 @@ for (const dpr of [1, 2]) {
     await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
-      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound ? await quietLoad() : null;
+      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound && bound !== SPREAD ? await quietLoad() : null;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
@@ -119,9 +124,11 @@ for (const dpr of [1, 2]) {
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
-      if (bound) {
+      if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
+      else if (bound) {
         const load1 = loadNow(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
-        if (judged(info.renderer, load0, load1)) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
+        info.ms[at].judged = judged(info.renderer, load0, load1);
+        if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
         else noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r} (${/llvmpipe/.test(info.renderer) || !info.renderer ? loads : info.renderer})`);
       }
     }
