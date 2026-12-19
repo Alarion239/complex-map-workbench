@@ -209,17 +209,20 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
 `;
   // The colour near float32's floor. A component of w under the least normal, 1.1755e-38, is flushed, so within a decade above it
   // the argument is off by at most asin(HUE_ERR / |w|): each component of a product is a difference of two products, each flushed
-  // under 1.1755e-38, so a component is off by 2.35e-38 and w by HUE_ERR = 3.3e-38 (the frames measured reach 2.7e-38); where w is 0 the
-  // colour is arg 0's. dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
-  // filter away where the argument is not known and come in as |w| grows. It takes the wheel colours (the style's p0 and p1, and the 3D
-  // albedo's) to pneutral, the palette's colour with no argument at the style's lightness (the grey of that lightness for the wheel, the mean of the Arb palette's colours for the others), so that where the argument is unknown the
-  // colour is one tone, not the luma of a wrong hue, and the style's lines and modulus shading, which do not read the argument, stay. (Modulus's
-  // wheel colour has weight 0 where |w| is that small, so it is not faded.)
-  // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4; it is under
+  // under 1.1755e-38, so a component is off by 2.35e-38 and w by HUE_ERR = 3.3e-38 (the frames measured reach 2.7e-38). Where w is 0
+  // the colour is arg 0's. Two parts keep a wrong argument from being drawn:
+  // - dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
+  //   filter away where the argument is not known and come in as |w| grows;
+  // - pwheelF takes the style's wheel colours (dcolorAt's p0, p1 and Grid's last, and the 3D albedo's) to the colour the palette has
+  //   with no argument at the style's lightness: the grey of that lightness for the wheel, arbMean (the mean of the Arb palette's
+  //   colours) shaded as pwheel shades pb for the others. Where the argument is unknown the colour is one tone, not the luma of a
+  //   wrong hue, and the style's lines and modulus shading, which do not read the argument, stay. Modulus's wheel colour has weight 0
+  //   where |w| is that small, so it is not faded.
+  // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4. It is under
   // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
-  // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or infinite
-  // keeps dcolorAt's colour (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept arguments
-  // (CX_KEEP's stand-ins, from 1e-35) are above the band, so their colours stay.
+  // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or
+  // infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept
+  // arguments (CX_KEEP's stand-ins, from 1e-35) are above the band, so their colours stay.
   const HUE_BAR_DEG = 10, HUE_ERR_ABS = 3.3e-38;
   const HUE_FADE = (() => {
     const lo = HUE_ERR_ABS / Math.sin(HUE_BAR_DEG * Math.PI / 180) / 4 ** 0.642;

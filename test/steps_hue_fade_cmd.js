@@ -1,18 +1,25 @@
 // The colour near float32's floor (#3379): a value whose |w| is in the decade above the least normal (1.1755e-38) has a quantized
-// argument (a component of w under the least normal is flushed), and under it none. hueFade, around each dcolorAt call, fades the style's hue to its neutral over
-// |w| from 1.2e-38 to 1e-36 (hueFade), so no pattern of a wrong hue is drawn there. Products of in-range factors are what no kept
-// argument (CX_KEEP's stand-ins, from 1e-35) covers: the product of eight distinct factors, (z - a)(z + a)(z - ai)(z + ai) and the same
-// with b, a = 2e-5, b = 3e-5, and Γ(z)·Γ(z), whose factors are each about 1e-19. The steps view at rest on the z plane coloured from w1,
-// the Phase colouring (the colour is the wheel's alone), strokes hidden, 848 × 620 px of the left pane; each frame is decoded to an
-// argument through a calibration frame of `z` (the pixel's own argument, by the colour's hue) and compared with the argument in
-// float64, by log10 |w| of the exact value:
+// argument (a component of w under the least normal is flushed), and under it none. dcolorAt's wheel colours (pwheelF) fade to the
+// palette's colour with no argument, one tone, by the weight hueW over |w| from 7.8e-38 to 3.1e-37 (HUE_BAR_DEG 10 degrees, HUE_ERR
+// 3.3e-38), and its phase footprint takes the argument's error, so no pattern of a wrong hue or of a wrong phase is drawn there.
+// Products of in-range factors are what no kept argument (CX_KEEP's stand-ins, from 1e-35) covers: the product of eight distinct
+// factors, (z - a)(z + a)(z - ai)(z + ai) and the same with b, a = 2e-5, b = 3e-5, and Γ(z)·Γ(z), whose factors are each about 1e-19.
+// The steps view at rest on the z plane coloured from w1, the Phase colouring (the colour is the wheel's alone), strokes hidden,
+// 848 × 620 px of the left pane; each frame is decoded to an argument through a calibration frame of `z` (the pixel's own argument,
+// by the colour's hue) and compared with the argument in float64, by log10 |w| of the exact value:
 // - in [log10 1.2e-38, -36) no pixel draws a hue more than HUE_ERR degrees off the exact argument with a chroma over half the wheel's
-//   (control: at least BAND_MIN pixels of the band, in both scenes);
+//   at that argument (the product and Γ(z)·Γ(z); control: at least BAND_MIN pixels of the band, in both scenes);
+// - the product keeps its colour where its argument is known: at least KEEP_MIN of its band pixels over 3.1e-37 keep 90 % of the
+//   wheel's chroma at their argument;
 // - under 1.2e-38 the frame is neutral: Γ(z)·Γ(z)'s pixels there (about 50,000) have a mean chroma of at most a twentieth of the wheel's;
-// - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
-//   least GREY_MIN pixels of each grey and none under 60 levels;
 // - the product's colours near its roots do not step in blocks: in a 21 × 21 px window about each of its 8 roots, the neighbouring
-//   pixels (right and down) differing by more than 40 levels, not counting the middle 5 × 5 px, are at most STEPS_MAX.
+//   pixels (right and down) differing by more than 40 levels, not counting the middle 5 × 5 px, are at most STEPS_MAX;
+// - the enhanced phase (its saw and lines read the argument) does not step in brightness there: the same window on the product,
+//   neighbouring pixels more than 6 levels of luma apart, at most STEPS_ENH (control: over 300, the zeros' own colours);
+// - one tone: where |w| is under the fade's bottom (the product at its root 2e-5, in the wheel at s 6e7 and s 6e8, in arbPhase and in
+//   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
+// - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
+//   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
