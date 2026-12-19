@@ -10,8 +10,9 @@
 //   be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
 //   ended, it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls) no frame is asked
 //   but by a program landing (GLR.onReady);
-// - one step, and from its coarse frame on a slider held HELD_MS more (the input events of a range of the test's own,
-//   which the app counts as motion, motionInT, and draws nothing for): the recheck asks no frame while interacting()
+// - one step, and on its coarse frame a second (0.84 to 0.83: its frame is coarse too, drawn under interacting(), and
+//   keeps the recheck the first frame left), then a slider held HELD_MS more (the input events of a range of the test's
+//   own, which the app counts as motion, motionInT, and draws nothing for): the recheck asks no frame while interacting()
 //   holds (before the last of those inputs' 150 ms are over), exactly one after, and the fine frame comes;
 // - one step, and on its coarse frame, in the same animation frame, the thread to plane 1 (a frame at rest there draws
 //   no strips) while the recheck waits: the recheck ends without asking a frame.
@@ -83,7 +84,7 @@ await settle();
     const hold = () => { const now = performance.now() - W.t0; if (now - W.coarse > ${HELD_MS}) { range.remove(); return; }
       range.dispatchEvent(new Event('input', { bubbles: true })); W.held.push(Math.round(performance.now() - W.t0)); setTimeout(hold, 50); };
     const tick = () => { const now = performance.now() - W.t0, f = __cmwStripFrame().fine;
-      if (W.coarse === null && !f) { W.coarse = now; hold(); }
+      if (W.coarse === null && !f) { W.coarse = now; ${slide(0.83)}; hold(); }
       else if (W.coarse !== null && W.fine === null && f) W.fine = now;
       if (W.fine === null && now < ${CAP_MS}) requestAnimationFrame(tick); };
     requestAnimationFrame(tick); return 1; })()`;
