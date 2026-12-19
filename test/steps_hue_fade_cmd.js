@@ -155,12 +155,12 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
   ok(`the enhanced phase's brightness near the roots does not step: at most ${STEPS_ENH} neighbouring pixel pairs more than 6 levels of luma apart within 10 px of the 8 roots (control: over 300, the zeros' own colours)`, st <= STEPS_ENH && st > 300, st);
 }
 // where the argument is not known (|w| under the fade's bottom, 7.8e-38, with the root of the product at the pane's centre) the colour is one
-// tone: those pixels' luma is one level, in the wheel at two zooms and in arbPhase, whose luma runs from black to white
+// tone: those pixels' luma is one level, in the wheel at two zooms, in Grid (whose axis lines cover the region) and in arbPhase, whose luma runs from black to white
 // with the argument
 {
   const FADED = Math.log10(7.8e-38) - 0.05, ROOT_X = 2e-5;
-  for (const [name, sc, pal] of [['the wheel, s 6e7', 6e7, ''], ['the wheel, s 6e8', 6e8, ''], ['arbPhase, s 6e7', 6e7, 'arbPhase']]) {
-    const f = await frame(PROD_EXPR, sc, 'phase', ROOT_X, pal);
+  for (const [name, sc, pal, dc] of [['the wheel, s 6e7', 6e7, '', 'phase'], ['the wheel, s 6e8', 6e8, '', 'phase'], ['arbPhase, s 6e7', 6e7, 'arbPhase', 'phase'], ['Grid, s 6e7', 6e7, '', 'grid']]) {
+    const f = await frame(PROD_EXPR, sc, dc, ROOT_X, pal);
     const ls = [];
     for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
       if (Math.abs(px + 0.5 - W / 2) < 3 || Math.abs(py + 0.5 - H / 2) < 3) continue;
