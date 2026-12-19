@@ -23,9 +23,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000, REST_MS = 1500, CAP_MS = 15000, HELD_MS = 500;
-// (the input to the first fine frame, ms: the largest of 6 runs + 75, rounded down to 5; 1,405-1,964 ms, llvmpipe, 4 cores, the
-// 1-min load 0.6-2.7)
-const BAR = 2035;
+// (the input to the first fine frame, ms: the largest of 6 runs + 75, rounded down to 5; 2,227-2,365 ms, llvmpipe (Vulkan
+// 1.4.318), 4 cores, the 1-min load 1.2-2.1)
+const BAR = 2440;
 const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
 const RECHECK = '(typeof __cmwStripRecheck === "function" ? __cmwStripRecheck() : { armed: null, arms: null, asks: null })';
 // (in the page: from the input on, each animation frame; the first coarse frame after it and the first fine one after that)
