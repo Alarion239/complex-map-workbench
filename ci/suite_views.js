@@ -587,6 +587,7 @@ const VIEWS = {
   'export_sheet_cmd.js': steps({ pin: true }),
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
+  'steps_hue_fade_cmd.js': steps(),
   'export_wait_room_cmd.js': steps(),   // (its URLs ask for the steps view)
   'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
@@ -616,6 +617,7 @@ const VIEWS = {
   'land_release_cmd.js': steps({ pin: true }),
   'link_standin_cmd.js': steps({ pin: true }),
   'steps_standin_bare_cmd.js': steps({ pin: true }),
+  'steps_standin_tie_cmd.js': steps({ pin: true }),
   'standin_clock_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),

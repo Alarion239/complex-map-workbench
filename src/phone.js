@@ -537,14 +537,12 @@ const Phone = (() => {
     // display to their home
     homeDisplay();
     els.viewOpts.replaceChildren();
-    // (the focus goes back to the key this sheet opened from; with none, a focus left in the sheet goes to the sheet's own key,
-    // never staying on a control of the hidden sheet. The Edit sheet is not modal: the focus goes back to its key only from the
-    // sheet or when lost, and is left where the user put it otherwise; its key is a shown one outside the sheet, or none)
+    // (the focus goes back to the key this sheet opened from, or with none to the sheet's own key: a shown one outside the sheet,
+    // never a control of the hidden sheet. A non-modal sheet gives it back only from the sheet or when lost, and leaves it where the
+    // user put it otherwise; the modal More always does)
     const mine = opener && opener.k === k ? opener.key : null;
     opener = null;
-    let back = null;
-    if (k === 'edit') back = inSheet || lost ? shownKey(typeof mine === 'function' ? mine() : mine) : null;
-    else back = (mine && typeof mine !== 'function' && mine.isConnected ? mine : null) || (inSheet ? sheetKeyOf(k) : null);
+    const back = !SPLIT.has(k) || inSheet || lost ? shownKey(typeof mine === 'function' ? mine() : mine) || shownKey(sheetKeyOf(k)) : null;
     if (back) back.focus({ preventScroll: true }); else if (inSheet && a) a.blur();
     els.sheet.classList.remove('open');
     els.scrim.hidden = true;
