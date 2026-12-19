@@ -1398,10 +1398,11 @@ const SphereMesh = (() => {
     function pubStep(deadline) {
       if (pubCache) return true;
       if (!pub) pub = { phase: 0, t: 0, leaves: [], over: [], k: 0, tris: [] };
+      // (the deadline read every 4 leaves, a pending one's chord evaluated at a budget's expiry, and every 64 triangles)
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
         for (let i = 0; pub.t < nt; pub.t++, i++) {
-          if (late(i, 15)) return false;
+          if (late(i, 3)) return false;
           const t = pub.t;
           if (TCH[t] >= 0) continue;
           if (TST[t] === FINAL) pub.leaves.push(t);
@@ -1420,7 +1421,7 @@ const SphereMesh = (() => {
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
         const nl = pub.leaves.length;
         for (let i = 0; pub.k < nl + pub.over.length; pub.k++, i++) {
-          if (late(i, 15)) return false;
+          if (late(i, 3)) return false;
           const far = pub.k >= nl, t = far ? pub.over[pub.k - nl] : pub.leaves[pub.k];
           let m = 0;
           for (const tri of leafTris(t)) {
@@ -1472,7 +1473,7 @@ const SphereMesh = (() => {
       if (pub.phase === 3) {
         const per = 10, g0 = [0, 0], p0 = [0, 0], q3 = [0, 0, 0], origin = pub.origin, pos = pub.pos, pos3 = pub.pos3, attr = pub.attr, bx = pub.box;
         for (let i = 0; pub.k < pub.n; pub.k++, i++) {
-          if (late(i, 255)) return false;
+          if (late(i, 63)) return false;
           const k = pub.k, v = pub.tris[k].v;
           // Q_t: the vertex of smallest |z| snapped to 10 cells
           let qi = v[0];
