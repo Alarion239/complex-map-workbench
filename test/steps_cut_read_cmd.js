@@ -485,11 +485,12 @@ const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
 // (a frame kept once the programs are linked, the fix-up in where fixed, and it is still. The fix-up's being in is job state, which
 // svFixDone() also reports when none is asked yet: the frame read is the one drawn with it in once the strip frame's last draw
 // found it in (__cmwStripFrame().fixedAtDraw), and until then the last drawn frame may be the one without it)
+const READY_MS = 120000;
 const keepReady = async (what, tag, fixed) => {
   const until = `__cmwSteps().ready.ready${fixed ? ' && __cmwSvFixed() && __cmwStripFrame().fixedAtDraw' : ''}`;
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');   // (the redraw the change asked for has run)
-  const w = await settled({ max: 120000, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
-  ok(`${what}: the page is ready within 120 s`, w.ok, w.ok ? undefined : { w, strip: await ev('JSON.stringify(__cmwStripFrame())') });
+  const w = await settled({ max: READY_MS, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
+  ok(`${what}: the page is ready within ${READY_MS / 1000} s`, w.ok, w.ok ? undefined : { w, strip: await ev('JSON.stringify(__cmwStripFrame())') });
   return ok(what, await grab(tag), null);
 };
 for (const scale of BRANCH_SCALES) {
