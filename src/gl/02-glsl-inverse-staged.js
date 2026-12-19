@@ -27,8 +27,10 @@
   //
   // The reach. A leaf's level in px is s = L / g, L the shape's signed distance at F (negative outside) and g = |J^T grad L| <=
   // sqrt(|gx|^2 + |gy|^2) <= sqrt 2 max(|gx|, |gy|), gx and gy the differences of F over the pixel's footprints (ixChain3). A
-  // leaf adds nothing to any pass when s < -T, T (uStT.x, stSpec) the widest band any pass of the draw or its kept walk reads
-  // (half the edge, casing or kept reach width) + 1/2 (the fill's ramp) + uStageGrow. So a member is out of reach when its F
+  // leaf adds nothing to a pass when s < -T, T the band that pass reads: half the wider of the line and casing on an edge
+  // draw (uEdgeOnly 1: uEdgeW, uEdgeCW), half the widest of those and the reach of the stroke that reads the walk in a kept
+  // walk (uEdgeOnly 2: uStT.x too), 0 on a fill draw; + 1/2 (the fill's ramp) + uStageGrow (+ uStT.y, 0 but under a test
+  // switch). stSpec's T, the widest of a draw's passes, is each pass's or more. So a member is out of reach when its F
   // is farther than T sqrt 2 sup|f'| e' from the shape, e' bounding the footprint's image in y: dy/dw = d0 J / a1 (d0 = du/dv,
   // the same for every member, J the walk's dv/dw, conformal), e_y = |d0 / a1| |J| max(|dwX|, |dwY|), and through a root
   // e' <= e_y / (1 - n e_y / |y|) while n e_y <= |y| / 2. The box grows by that distance, the differences' rounding (2 ulps
@@ -52,9 +54,11 @@
   // IX_STAGED; ixRangeAdd (02-glsl-inverse.js) calls ixStSkip last, under IX_STSKIP, and empties the range of a branch it
   // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
-  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo; cos, sin of s
-  // hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, (T px; then ST_AT_GLSL's: q's fraction, 1 for the
-  // members reduced, 1 for no exclusion), declared in ST_AT_GLSL. ixStIv narrows [mlo, mhi] to the integers m with lo
+  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo;
+  // cos, sin of s hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, T's terms beside uEdgeW and uEdgeCW (stTUni): x,
+  // half the kept walk's reach px, set by a draw that keeps its walk and read in that walk alone, so the draws of other
+  // bands keep it as it was; y, 0, or a test switch's change of T; uStQ (ST_AT_GLSL's: q's fraction, 1 for the members
+  // reduced, 1 for no exclusion); uStC (ST_AT_GLSL's: each ray's cross(e, dy)). ixStIv narrows [mlo, mhi] to the integers m with lo
   // < a + b m < hi (taken a little wide: a member at an end counts). ixStSkip(j, L, u0, p, d0, lo, hi, hl, hh, ms, nmax): whether
   // no member of op j's line u0 + m p (its range, hole, start and budget; L the walk state before the op, d0 = du/dv) can
   // reach the staged shape; in order: the walked window, the line in y and its footprint, the sector's edge rays, the curve's
@@ -71,7 +75,7 @@ void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float m
 }
 float ixStX(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float hl, float hh, float ms, int nmax) {
-  if (uStT.w > 0.5) return false;
+  if (uStQ.z > 0.5) return false;
   if (IX_KOP_IS(j) || !(hl > hh)) return false;
   float nm = float(min(nmax, 64)), m0, m1;
   if (lo <= -IX_INF && hi >= IX_INF) { m0 = ms - floor(0.5 * nm); m1 = ms + ceil(0.5 * nm) - 1.0; }
@@ -119,7 +123,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
     if (!(max(eA, eB) < IX_ROUGH_PX) || (uCoarse == 1 && !(bend <= 0.5 * IX_BEND))) return false;
   }
   vec4 bx = uStBox;
-  float dl = uStT.x * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1.0 + max(max(abs(bx.x), abs(bx.z)), max(abs(bx.y), abs(bx.w)))) + 4e-6 * s1 * (ymax + 1.0);
+  float T = (uEdgeOnly >= 1 ? max(max(uEdgeW, uEdgeCW), uEdgeOnly == 2 ? uStT.x : 0.0) : 0.0) + 0.5 + uStageGrow + uStT.y;
+  float dl = T * (1.4143 * s1 * ep + 4.8e-7 * sF) + 1e-5 * (1.0 + max(max(abs(bx.x), abs(bx.z)), max(abs(bx.y), abs(bx.w)))) + 4e-6 * s1 * (ymax + 1.0);
   if (!(dl < 1e30)) return false;
   vec4 g = vec4(bx.xy - dl, bx.zw + dl);
   vec2 q = vec2(clamp(0.0, g.x, g.z), clamp(0.0, g.y, g.w));
@@ -163,8 +168,8 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // a side of the copy's sector is left as it is. The side test is split (ixStIn): cross(e, y0) + m cross(e, dy), stSpec's c
   // giving each ray's cross(e, dy) in float64, so near a side, where m dy lies along the ray, each term is small and the test
   // is as exact as y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's
-  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.z 0
-  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStT.w 1 (its off) walks every branch with the members still
+  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStQ.y 0
+  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStQ.z 1 (its off) walks every branch with the members still
   // reduced, so its frames and the exclusion's compare. exp's far members, |Im y_m| about 2 pi |m| / t, lie at arg y within
   // 1e-3 of +-pi/2: outside a cube root's sector, and across a square root's edge, where they draw
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
@@ -173,7 +178,7 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is the point alone and IX_ST_RED nothing
   const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
-uniform vec2 uStC;
+uniform vec3 uStQ; uniform vec2 uStC;
 float ixStM = 0.0;
 bool ixStHave = false;
 vec2 ixStY0 = vec2(0.0);
@@ -185,8 +190,8 @@ vec2 ixStAt(int j, float m, vec2 u0, vec2 st, vec2 d0, vec4 J) {
 }
 #define IX_ADD_AT(j, m, u0, st, d0, J) ixStAt(j, m, u0, st, d0, J)
 vec2 ixStRy(vec2 y0, vec2 dy, float m) {
-  if (uStT.z < 0.5) return y0 + m * dy;
-  float r = m * uStT.y;
+  if (uStQ.y < 0.5) return y0 + m * dy;
+  float r = m * uStQ.x;
   r -= floor(r + 0.5);
   return y0 + (uStK == 2 ? vec2(m * dy.x, r * CX_TAU) : vec2(r * CX_TAU, m * dy.y));
 }
@@ -196,7 +201,7 @@ bool ixStIn() {
   return uStSec.x * q.y - uStSec.y * q.x + ixStM * uStC.x > 0.0 && q.x * uStSec.w - q.y * uStSec.z + ixStM * uStC.y > 0.0;
 }
 void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
-  if (uStJ < 0 || uStT.z < 0.5 || !ixStHave) return;
+  if (uStJ < 0 || uStQ.y < 0.5 || !ixStHave) return;
   vec2 dy = cmul(ixStP, uStY.xy);
   ixStY0 = cmul(ixStU0 - uStY.zw, uStY.xy);
   if (uStPre.z > 0.5 && !ixStIn()) return;
@@ -204,7 +209,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   vec4 J = ixStLJ;
   // (y0 with its base's constant k pi / a1 reduced: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
   // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi)
-  float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStT.y);
+  float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStQ.x);
   vec2 y0r = cmul(ixStU0 - (uStK == 2 ? vec2(0.0, k * CX_PI) : vec2(k * CX_PI, 0.0)) - uStY.zw, uStY.xy) + (uStK == 2 ? vec2(0.0, kr) : vec2(kr, 0.0));
   z = ixStRy(y0r, dy, ixStM);
   dX = cmul(e, vec2(J.x * dwX.x + J.y * dwX.y, J.z * dwX.x + J.w * dwX.y));
@@ -239,6 +244,15 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       && ['sin', 'cos', 'exp'].includes(ids[o.step - 1]));
     return can ? '#define IX_STSKIP 1\n' : '';
   }
+  // (the band of staged draw st: half the widest of its edge, casing and kept walk's reach, px; 0 on a fill draw)
+  const stHalf = (st) => { const e = st.edge; return e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0; };
+  // T (stSpec's, or a test switch's) of staged draw st -> uStT's x and y: x, half the reach of the walk st keeps (st.dist
+  // keep: svBandKeep's stroke width), else keep (the program's x as it was, which no pass of st reads); y, T less stSpec's
+  // own, 0 but under a test switch
+  const stTUni = (st, T, keep = 0) => {
+    const e = st.edge, x = e && st.dist && st.dist.keep ? (e.reach || 0) / 2 : keep;
+    return [x, T - (stHalf(st) + 0.5 + (st.grow || 0))];
+  };
   // stSpec(st, rec, ids, secAlone) -> the uniforms of a staged draw's exclusion {j, k, y: [1/a1, b1], pre (its last, round(q)'s
   // parity: ixStRed's), sec, box, T, q, c (each ray's cross(e, dy): ixStIn's)}, or null
   // (uStJ -1) when it does not apply (the conditions above). ids: the chain's steps' catalog ids (stIds)
@@ -272,18 +286,46 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     if (!k) return null;
     // (q: dy's part along f's period over 2 pi (sin's and cos's real, exp's imaginary, by k's test), less its nearest whole
     // number: ixStRy's)
-    const e = st.edge, half = e ? Math.max(e.width || 0, e.casing ? e.casing.width : 0, e.reach || 0) / 2 : 0, q = (k === 2 ? dyp.im : dyp.re) / (2 * Math.PI);
+    const half = stHalf(st), q = (k === 2 ? dyp.im : dyp.re) / (2 * Math.PI);
     return { j, k, y: [ia.re, ia.im, aff.p.b.re, aff.p.b.im], pre: [n, CX.abs(B), nr ? 1 : 0, ((Math.round(q) % 2) + 2) % 2], sec, box: [sh.c[0] - r, sh.c[1] - r, sh.c[0] + r, sh.c[1] + r],
       T: half + 0.5 + (st.grow || 0), q: q - Math.round(q), c: [sec[0] * dyp.im - sec[1] * dyp.re, dyp.re * sec[3] - dyp.im * sec[2]] };
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (every walk runs), and the reach's terms
-  // left out for the must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked),
-  // and noParity (the reduced point's base constant k pi taken without round(q)'s parity, uStPre.w 0)
+  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced, uStQ.z 1
+  // walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced, uStQ.y 0), wide (an
+  // edge draw's own pass at stSpec's T, through uStT.y), and the reach's terms left out for the must-fail rows: noGrow
+  // (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked), and noParity (the reduced point's
+  // base constant k pi taken without round(q)'s parity, uStPre.w 0)
   let stTest = {};
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
+  // (GLR.stSkipProbe(true): from then on, for each draw of GLR.drawInverse that reaches its program, the program (a number),
+  // whether the exclusion is engaged, uStT.x as the program holds it once the draw's uniforms are set (gl.getUniform; null: a
+  // program without it) and as uHeld keeps it, and the band's walk (keep, use) and reach: GLR.stSkipProbe() -> the list; false: off)
+  let stProbe = null;
+  const stProbeIds = new WeakMap();
+  let stProbeN = 0;
+  const stSkipProbe = (on) => { if (on === undefined) return stProbe; stProbe = on ? [] : null; return stProbe; };
   // (the staged draws made with the exclusion's uniforms set, without them, and the programs' other draws: GLR.stSkipStats)
   const stTally = { on: 0, off: 0, plain: 0 };
+  // (drawInverse's: sp, stSpec's for staged draw st or null, under the switches, the draw counted in stTally -> sp)
+  function stTestSpec(sp, st, staged) {
+    if (sp && stTest.off && sp.q == null) sp = null;
+    if (sp && (stTest.off || stTest.noReduce)) sp = Object.assign({}, sp, { off: !!stTest.off, q: stTest.noReduce ? null : sp.q });
+    if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge || stTest.noParity)) {
+      const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
+      sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], stTest.noParity ? 0 : sp.pre[3]] });
+    }
+    if (sp && stTest.wide && st.edge) sp = Object.assign({}, sp, { T: sp.T + stHalf(st) - Math.max(st.edge.width || 0, st.edge.casing ? st.edge.casing.width : 0) / 2 });
+    stTally[sp && !sp.off ? 'on' : staged ? 'off' : 'plain']++;
+    return sp;
+  }
+  // (drawInverse's, once draw st's uniforms are set on program P: its entry in GLR.stSkipProbe's list)
+  function stProbeAdd(P, st, staged) {
+    if (!stProbeIds.has(P.loc)) stProbeIds.set(P.loc, ++stProbeN);
+    const held = UHELD.get(P.loc), e = staged ? st.edge : null;
+    stProbe.push({ prog: stProbeIds.get(P.loc), sp: P.loc.uStJ ? gl.getUniform(P.p, P.loc.uStJ) >= 0 : false, x: P.loc.uStT ? gl.getUniform(P.p, P.loc.uStT)[0] : null,
+      held: held && held.uStT ? held.uStT[0] : null, walk: e && st.dist ? (st.dist.keep ? 'keep' : 'use') : null, reach: e ? e.reach ?? null : null });
+  }
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's (its members' points reduced by spec.q, ixStRy's; none
   // with q null), a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,
   // hl, hh, ms, nmax, IX_BEND, bk (a band pass: uEdgeOnly >= 1), coarse (the coarse draw: uCoarse 1), mf (a must-fail row's change: 'lineFp' or

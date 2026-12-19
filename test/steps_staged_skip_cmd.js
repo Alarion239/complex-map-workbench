@@ -13,30 +13,32 @@
 // - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge;
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
 //   with it off at most RATIO's bound for the dpr, judged where the page draws with llvmpipe (GLR.gl's renderer; one it
-//   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is below the cores
-//   at the pair's start (after waiting up to QUIET_MS for it) and end; else "not judged here", listed in info.notJudged.
-//   Every ratio is recorded (info.ratio).
+//   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is under LOAD_MAX
+//   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and end (a load
+//   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
+//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio). Pinned by
+//   a row: the decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets it):
+//   `CMW_STSKIP_LOAD=99 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads that load in place of the
+//   machine's, and the run returns all four rows in noCheck;
+// - the kept walk's reach (#3750): its uniforms, the fallback's frames, and a wide reach's frames, below.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
-const fails = [], info = { notJudged: [] };
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const { grab, keep, compareKept } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
-// (the bound on the frame's on / off ratio, by dpr and x: the largest of n 6 runs plus 2 SD, rounded up to 0.01, lavapipe,
-// locally, at #3772's head, which set them anew: its far members reduced make the frame with the exclusion off much cheaper,
-// both frames' costs fall and the ratio rises (rvC's ruling, #3790's comment 7832926452; the glide ratchet's work counts
-// hold the frame with it on). The runs: x 1.05 dpr 2 0.363 0.393 0.356 0.41 0.341 0.369; x 1.5 dpr 2 0.234 0.26 0.236 0.24
-// 0.274 0.264; x 1.05 dpr 1 0.557 0.494 0.569 0.468 0.359 0.36; x 1.5 dpr 1 0.326 0.329 0.365 0.262 0.298 0.323)
-const RATIO = { 1: { 1.05: 0.76, 1.5: 0.44 }, 2: { 1.05: 0.47, 1.5: 0.31 } };
-// (the 1-min load average, after waiting up to QUIET_MS for it to fall below the cores)
-const os = process.mainModule.require('os'), CORES = os.cpus().length, QUIET_MS = 60000;
-const quietLoad = async () => {
-  const t0 = Date.now();
-  while (os.loadavg()[0] >= CORES && Date.now() - t0 < QUIET_MS) await sleep(1000);
-  return +os.loadavg()[0].toFixed(2);
-};
+// (the bound on the frame's on / off ratio, by dpr and x)
+const RATIO = { 1: { 1.05: 0.44, 1.5: 0.47 }, 2: { 1.05: 0.31, 1.5: 0.42 } };
+// (the 1-min load average under which a ratio row is judged, and the wait for it: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+// (CMW_STSKIP_LOAD: a load to read in place of the machine's, for the hand run that checks the guard: above)
+const loadNow = process.env.CMW_STSKIP_LOAD ? () => +process.env.CMW_STSKIP_LOAD : () => os.loadavg()[0];
+const quietLoad = async () => (await BUSY.quietWait({ load: loadNow, limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
+// (whether a ratio row is judged: on llvmpipe, or a renderer it cannot read, with the load under LOAD_MAX at both ends)
+const judged = (renderer, load0, load1) => (!renderer || /llvmpipe/.test(renderer)) && load0 < LOAD_MAX && load1 < LOAD_MAX;
 // (in the page: the longest requestAnimationFrame callback since __sxLong was last set to 0, in ms; the draw's callback waits
 // on the renderer at the blit's read)
 const TIMER = `(() => {
@@ -111,9 +113,9 @@ for (const dpr of [1, 2]) {
       ok(`${at}: byte-identical with the exclusion off and on`, !!d && d.shown && d.apart === 0, d);
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       if (bound) {
-        const load1 = +os.loadavg()[0].toFixed(2), llvm = !info.renderer || /llvmpipe/.test(info.renderer);
-        if (llvm && load0 < CORES && load1 < CORES) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, load: [load0, load1, CORES] });
-        else info.notJudged.push(`${at}: ${r}, not judged here (${llvm ? `load ${load0} / ${load1}, cores ${CORES}` : info.renderer})`);
+        const load1 = loadNow(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
+        if (judged(info.renderer, load0, load1)) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
+        else noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r} (${/llvmpipe/.test(info.renderer) || !info.renderer ? loads : info.renderer})`);
       }
     }
   }
@@ -142,5 +144,110 @@ info.mustFail = mustFail;
 // (noGrow and noEdge are recorded, not asserted: the bands of the edge passes, drawn over the fill's grown fringe and the
 // sector edge's partial members, keep the frames these change the same; test/t_st_skip.js holds those two terms' must-fails)
 ok(`must-fail: with noReach some frame differs from the walk's`, mustFail.noReach > 0, mustFail);
+// The kept walk's reach (#3750), on ∛z then sin (SCENES[0]) held at x 1.5, dpr 2, where the disc's band keeps its walk for the
+// outline's stroke (reach 7 px) with the exclusion engaged:
+// - uniforms (GLR.stSkipProbe): each kept walk's program holds uStT.x half the band's reach, as uHeld keeps it; with draws
+//   of two other programs between each kept walk and the stroke drawn from it (the first glide's inverse draw and colour
+//   plot, x 0.5, replayed; GL's current program after each, both other than the kept walk's and each other), the stroke's
+//   draw uploads no uStT: its program holds that x as the walk set it (no pass of the stroke reads x: the row is the
+//   upload saved); and wherever a draw's program has uStT, uHeld keeps what it holds;
+// - the fallback (GLR.setBandWalkTarget(false): the band that would keep its walk walks its own line and casing at uEdgeOnly
+//   1, and the stroke walks its own): its frame with each pass at its own band's T, at stSpec's (wide: uStT.y), and walked
+//   whole (off) byte-identical, the exclusion engaged on that band and no walk kept or drawn from; and with the reach's band
+//   term left out (noReach) the frame differs from the walk's, so these rows can fail.
+// (One walk's frame with the exclusion on and off: the rows above, at x 1.5.)
+const KX = 1.5, f32 = (v) => Math.fround(v);
+{
+  const [kname, ksteps, kshape] = SCENES[0], at = `${kname}, x ${KX}, dpr 2`;
+  await open(ksteps, kshape, 'sxk');
+  // (the first glide's first inverse draw that reaches its program and colour plot, kept in the page as drawn)
+  need(await ev('(__cmwSteps({ x: 0.5001 }), 1)'), 'the first glide');
+  await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 0.5001) < 1e-6' });
+  need(await ev(`(() => { window.__kxF = GLR.drawInverse; window.__kxC = GLR.drawColorPlot; window.__kxA = null; window.__kxP = null;
+    GLR.drawInverse = function (a) { const r = __kxF.apply(this, arguments); if (!__kxA && a && !a.dist && r === 'drawn') __kxA = a; return r; };
+    GLR.drawColorPlot = function () { if (!__kxP) __kxP = [...arguments]; return __kxC.apply(this, arguments); }; return 1; })()`), 'the draws kept');
+  need(await ev('(__cmwSteps({ x: 0.5 }), 1)'), 'the first glide');
+  await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 0.5) < 1e-6' });
+  const kept1 = await ev('(GLR.drawInverse = __kxF, GLR.drawColorPlot = __kxC, !!__kxA && !!__kxP)');
+  // (each kept walk followed by the two draws replayed; __kxR: whether the programs current after the kept walk and after each
+  // replayed draw are three)
+  need(await ev(`(() => { window.__kxR = [];
+    GLR.drawInverse = function (a) {
+      const r = __kxF.apply(this, arguments);
+      if (a && a.dist && a.dist.keep) {
+        const g = GLR.gl, cur = () => g.getParameter(g.CURRENT_PROGRAM), p0 = cur();
+        __kxF.call(this, __kxA); const p1 = cur(); __kxC.apply(GLR, __kxP); const p2 = cur();
+        __kxR.push(!!p0 && !!p1 && !!p2 && p1 !== p0 && p2 !== p0 && p2 !== p1);
+      }
+      return r;
+    }; return 1; })()`), 'the replay');
+  need(await ev(`(__cmwSteps({ x: ${KX + 1e-4} }), 1)`), 'the second glide');
+  await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${KX + 1e-4}) < 1e-6` });
+  need(await ev('(GLR.stSkipProbe(true), __kxR = [], 1)'), 'the probe');
+  need(await ev(`(__cmwSteps({ x: ${KX} }), 1)`), 'the place');
+  const held = await settled({ max: 180000, until: `!__cmwSteps().gating && Math.abs(__cmwSvX() - ${KX}) < 1e-6` });
+  const pr = info.keptProbe = await ev('GLR.stSkipProbe()'), three = info.keptBetween = await ev('__kxR.slice()');
+  need(await ev('(GLR.drawInverse = __kxF, GLR.stSkipProbe(false), 1)'), 'the probe off');
+  const keeps = pr.map((p, i) => [p, i]).filter(([p]) => p.walk === 'keep');
+  const strokes = keeps.map(([k, i]) => {
+    const j = pr.findIndex((p, n) => n > i && p.prog === k.prog && p.walk === 'use');
+    return { keep: k, use: j < 0 ? null : pr[j], other: pr.slice(i + 1, j < 0 ? i + 1 : j).some((p) => p.prog !== k.prog) };
+  });
+  ok(`${at}: held and drawn; the first glide's inverse draw and colour plot kept; a band keeps its walk with the exclusion engaged`,
+    held.ok && kept1 && keeps.length > 0 && keeps.every(([p]) => p.sp), { kept1, keeps: keeps.length });
+  ok(`${at}: each kept walk's program holds uStT.x half the band's reach (> 0), as uHeld keeps it`,
+    keeps.every(([p]) => p.reach > 0 && p.x === f32(p.reach / 2) && f32(p.held) === p.x), keeps.map(([p]) => p));
+  ok(`${at}: uStT is not uploaded again for the stroke: with draws of two other programs between each kept walk and its stroke, the stroke's draw leaves its program's x as the walk set it, in GL and uHeld (no pass of the stroke reads it)`,
+    strokes.length > 0 && three.length === keeps.length && three.every(Boolean) && strokes.every((s) => s.use && s.other && s.use.x === s.keep.x && f32(s.use.held) === s.use.x), { strokes, three });
+  ok(`${at}: wherever a draw's program has uStT, uHeld keeps what it holds`,
+    pr.every((p) => p.x === null || p.held === null || f32(p.held) === p.x), pr.filter((p) => p.x !== null && p.held !== null && f32(p.held) !== p.x));
+  // (the fallback: no target for the kept walk)
+  need(await ev('(GLR.setBandWalkTarget(false), 1)'), 'the target refused');
+  const w0 = await ev('GLR.bandWalks');
+  need(await ev('(GLR.stSkipProbe(true), 1)'), 'the probe');
+  const own = await frame(KX, {}, 'kown');
+  const fb = info.fallbackProbe = await ev('GLR.stSkipProbe()');
+  need(await ev('(GLR.stSkipProbe(false), 1)'), 'the probe off');
+  const wide = await frame(KX, { wide: true }, 'kwide'), all = await frame(KX, { off: true }, 'kall');
+  const w1 = await ev('GLR.bandWalks'), fk = fb.filter((p) => p.walk === 'keep');
+  ok(`${at}, the fallback: the three frames held and read; the band that would keep its walk drawn with the exclusion engaged; no walk kept or drawn from`,
+    own.ok && wide.ok && all.ok && fk.length > 0 && fk.every((p) => p.sp) && !fb.some((p) => p.walk === 'use') && w1.kept === w0.kept && w1.used === w0.used && own.on > 0 && wide.on > 0 && all.on === 0,
+    { own, wide, all, fk, w0, w1 });
+  const dw = info.fallbackWide = compareKept('kown', 'kwide'), da = info.fallbackOff = compareKept('kown', 'kall');
+  ok(`${at}, the fallback: byte-identical with each pass at its own band's T and at stSpec's`, !!dw && dw.shown && dw.apart === 0, dw);
+  ok(`${at}, the fallback: byte-identical with each pass at its own band's T and walked whole`, !!da && da.shown && da.apart === 0, da);
+  await frame(KX, { noReach: true }, 'knr');
+  const dn = info.fallbackNoReach = compareKept('kall', 'knr');
+  ok(`${at}, the fallback: must-fail: with noReach the frame differs from the walk's`, !!dn && dn.apart > 0, dn);
+  need(await ev('(GLR.setBandWalkTarget(true), GLR.stSkipTest({}), 1)'), 'the target back');
+}
+// A wide reach (#3750): the same frame with the stroke's casing and the kept walk's reach WIDE_R CSS px (set on
+// drawInverse's arguments in the page; the kept walk's own line and casing as drawn, far narrower), and the coarse draw
+// off (its mask is as wide as the band's reach as the app sets it): the kept walk must reach members out to WIDE_R / 2,
+// which its own band does not, and the stroke draws them. The frame with the exclusion on, off, and at stSpec's T in
+// every edge pass (wide) byte-identical. No row here runs a mutant: with the kept walk's T not reading uStT.x (ixStSkip
+// edited by hand, not in this suite) these frames differ.
+const WIDE_R = 10;
+{
+  const at = `${SCENES[0][0]}, x ${KX}, dpr 2, a reach of ${WIDE_R} px`;
+  need(await ev(`(() => { const f = window.__kwF = GLR.drawInverse, R = ${WIDE_R} * devicePixelRatio;
+    window.__kwN = { keep: 0, use: 0 };
+    GLR.drawInverse = function (a) {
+      if (a && a.edge && a.dist && a.dist.keep) { __kwN.keep++; a = Object.assign({}, a, { edge: Object.assign({}, a.edge, { reach: R }) }); }
+      else if (a && a.edge && a.dist && a.dist.use && a.edge.casing) { __kwN.use++; a = Object.assign({}, a, { edge: Object.assign({}, a.edge, { casing: Object.assign({}, a.edge.casing, { width: R }) }) }); }
+      return f.call(this, a);
+    };
+    __cmwSteps({ coarse: false }); return 1; })()`), 'the wide reach');
+  const on = await frame(KX, {}, 'kw1'), off = await frame(KX, { off: true }, 'kw0'), wd = await frame(KX, { wide: true }, 'kw2');
+  const n = info.wideDraws = await ev('__kwN');
+  need(await ev('(GLR.drawInverse = __kwF, __cmwSteps({ coarse: true }), GLR.stSkipTest({}), 1)'), 'the reach back');
+  const d0 = info.wideOff = compareKept('kw1', 'kw0'), d2 = info.wideWide = compareKept('kw1', 'kw2');
+  ok(`${at}: the frames held and read; the walk kept and drawn from, with the exclusion engaged`, on.ok && off.ok && wd.ok && on.on > 0 && off.on === 0 && n.keep > 0 && n.use > 0, { on, off, wd, n });
+  ok(`${at}: byte-identical with the exclusion on and off`, !!d0 && d0.shown && d0.apart === 0, d0);
+  ok(`${at}: byte-identical with the exclusion on and at stSpec's T in every edge pass`, !!d2 && d2.shown && d2.apart === 0, d2);
+}
 await ev('(GLR.stSkipTest({}), 1)');
-return { pass: fails.length === 0, fails, info };
+// (pinned: a row is judged under LOAD_MAX at both ends on llvmpipe, and makes no check over it)
+ok('the ratio rows\' guard: judged on llvmpipe under the load limit, no check over it at either end', judged('llvmpipe', 0, 0) && judged('', 0, 0)
+  && !judged('llvmpipe', LOAD_MAX + 1, 0) && !judged('llvmpipe', 0, LOAD_MAX + 1) && !judged('ANGLE (Apple M1)', 0, 0), LOAD_MAX);
+return { pass: fails.length === 0, fails, noCheck, info };

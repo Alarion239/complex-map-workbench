@@ -5,8 +5,13 @@
 // the reach T), and in every case the twin skips, each walked member of the copy's own sector is out of reach, its level in
 // px below -T, and none lies within a footprint of the sector's edge rays. A member's level is the GPU's, in float64:
 // z = y^n (the prefix's inverse), F = f(root(z)) with the root on its branch, its footprints' forward differences gx, gy,
-// and s = L / |J^T grad L| with L the shape's signed distance at F. The must-fail rows: with the reach's grow and band terms
-// left out (T at 0.5, and each alone), with the sector's edges not walked, with |f'| taken on the line instead of over its tube, or with
+// and s = L / |J^T grad L| with L the shape's signed distance at F. ixStSkip takes each pass's T from uEdgeW, uEdgeCW,
+// uStT (GLR.stTUni: x, half the kept walk's reach; y, 0 but under a test switch) and uStageGrow (passT, its twin): a row
+// checks, for the draws of every case's band (its line, casing and, on a draw that keeps its walk, the reach, drawOf), that
+// the kept walk's T is stSpec's, an edge draw's is its own band's and at most stSpec's, a fill draw's 1/2 + grow, y 0, and
+// that a draw that keeps no walk keeps x as it was. The must-fail rows: with the reach's grow and band terms left out (T at
+// 0.5, and each alone), with the reach left out of the kept walk's T where it is the band's widest, with the sector's edges
+// not walked, with |f'| taken on the line instead of over its tube, or with
 // exp's circle about -1 (the glide's EXPM1 op in place of the step's exp, which F is), some skipped case has a member in
 // reach. 15 % of the cases have the line's c about 0 (the ellipse a segment), 15 % dense members at a sector edge, 10 % a
 // wide footprint by the top of sin's ellipse.
@@ -100,12 +105,26 @@ function members(cs) {
   }
   return { worst, edge };
 }
+// the draws a case's band comes from (its own generator, so makeCase's cases stay as they are): its line, casing and, on a
+// draw that keeps its walk (dist keep, 68 % of the cases with a band and every one whose reach is the widest), the reach;
+// the widest twice the case's half width -> { st, w, wc, past: the reach the widest }
+let seed2 = 20261218;
+const rnd2 = () => { seed2 = (Math.imul(seed2, 1103515245) + 12345) | 0; return ((seed2 >>> 8) & 0xFFFFFF) / 16777216; };
+function drawOf(spec) {
+  const h2 = 2 * spec._h, top = spec._h > 0 ? Math.floor(rnd2() * 5) : -1, cs = rnd2() < 0.5 || top === 1, keep = top >= 2 || rnd2() < 0.2;
+  const w = top === 0 ? h2 : h2 * rnd2(), wc = top === 1 ? h2 : cs ? h2 * rnd2() : 0, reach = top >= 2 ? h2 : h2 * rnd2();
+  const edge = spec._h > 0 ? Object.assign({ width: w }, cs ? { casing: { width: wc } } : {}, keep ? { reach } : {}) : null;
+  const st = { edge, grow: spec._g, dist: edge && keep ? { keep: true } : null };
+  return { st, w, wc: cs ? wc : 0, past: !!edge && keep && reach > Math.max(w, cs ? wc : 0) };
+}
+// (ixStSkip's T in pass o (uEdgeOnly: 0 a fill draw, 1 an edge draw, 2 its kept walk) of staged draw st under uStT (x, y))
+const passT = (st, o, x, y) => { const e = st.edge; return (o >= 1 && e ? Math.max(0.5 * e.width, e.casing ? 0.5 * e.casing.width : 0, o === 2 ? x : 0) : 0) + 0.5 + (st.grow || 0) + y; };
 const run = (twk) => {
-  seed = 20261216;
+  seed = 20261216; seed2 = 20261218;
   let skips = 0, bad = 0, first = null;
   for (let i = 0; i < N; i++) {
     const cs = makeCase();
-    const spec = Object.assign({}, cs.spec, twk.spec ? twk.spec(cs.spec) : {});
+    const spec = Object.assign({}, cs.spec, twk.spec ? twk.spec(cs.spec, drawOf(cs.spec)) : {});
     const r = GLR.stSkipTwin(spec, twk.mf ? Object.assign({}, cs.a, { mf: twk.mf }) : cs.a);
     if (!r.skip) continue;
     skips++;
@@ -199,12 +218,30 @@ const mfG = run({ spec: (s) => ({ T: s.T - s._g }) });
 ok(`must-fail: with the grow term left out some skipped case has a member in reach (${mfG.bad})`, mfG.bad > 0, mfG);
 const mfR = run({ spec: (s) => ({ T: s.T - s._h }) });
 ok(`must-fail: with the band term left out some skipped case has a member in reach (${mfR.bad})`, mfR.bad > 0, mfR);
+// (each pass's T, from uEdgeW, uEdgeCW, uStT and uStageGrow: the kept walk's is stSpec's, an edge draw's its own band's and
+// at most stSpec's, a fill draw's 1/2 + grow; y 0, and x kept as it was by a draw that keeps no walk)
+let sumBad = 0, past = 0, sumFirst = null;
+seed = 20261216; seed2 = 20261218;
+const near = (a, b) => Math.abs(a - b) <= 1e-12 * (1 + Math.abs(b));
+for (let i = 0; i < N; i++) {
+  const cs = makeCase(), d = drawOf(cs.spec), st = d.st, T = cs.spec.T, g = cs.spec._g, keep = 7.25;
+  const [x, y] = GLR.stTUni(st, T, keep), fill = { edge: null, grow: g, dist: null }, [fx, fy] = GLR.stTUni(fill, 0.5 + g, keep);
+  const own = Math.max(d.w, d.wc) / 2 + 0.5 + g, kept = !!st.dist;
+  const good = y === 0 && fy === 0 && fx === keep && near(passT(fill, 0, fx, fy), 0.5 + g)
+    && (!st.edge || (near(passT(st, 1, x, y), own) && passT(st, 1, x, y) <= T + 1e-12 * T))
+    && (kept ? near(passT(st, 2, x, y), T) : x === keep && (!st.edge || near(own, T)));
+  if (!good) { sumBad++; if (!sumFirst) sumFirst = { i, T, own, x, y, fx, fy, kept }; }
+  if (d.past) past++;
+}
+ok(`each pass's T: the kept walk's stSpec's, an edge draw's its own band's, a fill draw's 1/2 + grow, y 0, x kept by a draw that keeps no walk (${past} of ${N} cases' reach the widest)`, sumBad === 0 && past > 0, sumFirst);
+const mfS = run({ spec: (s, d) => ({ T: s.T - s._h + Math.max(d.w, d.wc) / 2 }) });
+ok(`must-fail: with the reach left out of the kept walk's T some skipped case has a member in reach (${mfS.bad})`, mfS.bad > 0, mfS);
 const mfE = run({ spec: (s) => ({ pre: [s.pre[0], s.pre[1], 0, 0] }) });
 const mfL = run({ mf: 'lineFp' });
 ok(`must-fail: with |f'| on the line, not over its tube, some skipped case has a member in reach (${mfL.bad})`, mfL.bad > 0, mfL);
 const mfC = run({ mf: 'circM1' });
 ok(`must-fail: with exp's circle about -1 (the family op's EXPM1, not the step's exp) some skipped case has a member in reach (${mfC.bad})`, mfC.bad > 0, mfC);
 ok(`must-fail: with the sector's edges not walked some skipped case has a member by an edge ray (${mfE.bad})`, mfE.bad > 0, mfE);
-console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfG.bad} (no grow), ${mfR.bad} (no band), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
+console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfG.bad} (no grow), ${mfR.bad} (no band), ${mfS.bad} (no kept reach), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log('the staged exclusion holds on every skipped case');
