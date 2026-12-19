@@ -210,6 +210,9 @@
 
   // TEST-HOOK (dropped from the published page by build.py)
   // (the test hooks go on: a block of their own, as t_publish caps a block's length)
+  // the arrival rows' mutants (svLookSliderTest, svLandOpaqueTest): o.look, a plane at or before T takes the slider in a glide
+  // frame; o.land, the Landscape's glide frames draw opaque; none, both off -> the switches as set
+  window.__cmwSvAlphaTest = (o) => { svLookSliderTest = !!(o && o.look); svLandOpaqueTest = !!(o && o.land); requestRender('L'); return { look: svLookSliderTest, land: svLandOpaqueTest }; };
   // (-> whether example i is now the current one: false past the last example)
   window.__cmwExample = (i) => { loadExample(i); return currentExample === i; };
   // the selection, the step shown alone, the temporary Inspector and X's view
