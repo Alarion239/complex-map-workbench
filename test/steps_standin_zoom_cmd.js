@@ -29,9 +29,11 @@
 //   with no sheet key saturates no pixel (SphereMesh's KCAP, 32), a keyed one keeps 2 layers, and every other mesh with
 //   no key saturates at SphereMesh.kOf of the alpha (KSCOPE: the left and right panes' meshes, linking or not, and the
 //   steps view's other meshes);
-// - at each size, the first visit (the default page in the steps view, a namespace of its own) makes no mesh that
-//   saturates no pixel (KCAP): FIRST_MS from the load, its sphere meshes and jobs read every FIRST_POLL ms (its chain has
-//   an inverse plan, and it makes none at all: info.first);
+// - at each size, the first visit (the default page in the steps view, a namespace of its own) asks the pump for no
+//   sphere mesh by the time its chain is prepared (wait_kit's prepared, and no mesh job left): the pump's own count of
+//   the jobs asked for (__cmwSphere().stats.asked, and .kcap, those that saturate no pixel). Its chain has an inverse
+//   plan; a first visit that made a mesh would be red. The control: at rest with the links held, the same count sees the
+//   stand-in's jobs, at least one, saturating no pixel;
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
@@ -53,7 +55,8 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SMOOTH = 3, SWAP_PX = 1, SLICE_CAP = 10, COLD = 5, QUIET_MS = 60000, FIRST_MS = 15000, FIRST_POLL = 250;
+const TIP_R = 40, OFF = 48, EDGE = 40, NEAR = 2, SMOOTH = 3, SWAP_PX = 1, SLICE_CAP = 10, COLD = 5, QUIET_MS = 60000;
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (a slice in which the heap dropped by GC_MB MB or more had a collection in it: of 88 slices over 6 ms with the heap read
 // (llvmpipe, 13 runs), those with no drop grew by 1 to 11 MB; those with one dropped by 9 MB (2) and 26 to 296 MB (42))
@@ -249,17 +252,16 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   const R = info[name] = {};
   await view(w, h, false, mobile);
   if (zf === 1) {
-    // (the first visit: every sphere mesh and job seen while it loads and settles, with its K)
+    // (the first visit: the jobs the pump was asked for from the load until the chain is prepared and no mesh job is
+    // left, its own count, __cmwSphere().stats.asked, and those that saturate no pixel, .kcap)
     await go(`http://localhost:${PORT}/test.html?ns=standinfirst${Date.now()}&lang=en&view=steps`);
-    const seen = new Map(), t0 = Date.now();
-    while (Date.now() - t0 < FIRST_MS) {
-      const e = await ev(`typeof __cmwSphere === 'function'
-        ? __cmwSphere().entries.map((x) => [x.key, x.K]).concat(__cmwSphere().jobs.map((x) => [x.key, null])) : []`);
-      for (const [k, K] of Array.isArray(e) ? e : []) if (!seen.has(k) || K != null) seen.set(k, K);
-      await sleep(FIRST_POLL);
-    }
-    const first = info[`${size}, first visit`] = { meshes: seen.size, kcap: [...seen.values()].filter((K) => K === 32).length, keys: [...seen.keys()] };
-    ok(`${size}, first visit: no sphere mesh saturates no pixel (KCAP): ${first.kcap} of its ${first.meshes}`, first.kcap === 0, first);
+    await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && typeof __cmwSphere === 'function'", only: true });
+    const pr = await prepared('!__cmwSphere().running && !__cmwSphere().jobs.length');
+    const first = info[`${size}, first visit`] = Object.assign({ prepared: pr.ok },
+      await ev('(({ asked, kcap, built }) => ({ asked, kcap, built }))(__cmwSphere().stats)'),
+      { meshes: await ev('__cmwSphere().entries.map((e) => ({ slot: e.slot, why: e.why, K: e.K }))') });
+    ok(`${size}, first visit: the pump is asked for no sphere mesh by the time the chain is prepared (${first.kcap} of ${first.asked} `
+      + 'saturating no pixel)', pr.ok && first.asked === 0 && first.kcap === 0, first);
   }
   await open();
   if (DRAWN_BY === undefined) {
@@ -279,6 +281,12 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   const up = await settled({ max: 180000, until: FINE_UP, only: true });
   R.rest = await ev(MESHES);
+  if (zf === 1) {
+    // (the first-visit row's control: the same count sees the stand-in's meshes, which saturate no pixel)
+    R.asked = await ev('(({ asked, kcap }) => ({ asked, kcap }))(__cmwSphere().stats)');
+    ok(`${name}: control: the pump's count sees the stand-in's jobs, each saturating no pixel (dpr ${dpr})`,
+      R.asked.asked >= 1 && R.asked.kcap >= 1, R.asked);
+  }
   ok(`${name}: the finer stand-in is up at rest (dpr ${dpr})`, up.ok, R);
   if (zf === 'pan') {
     // (#3834's held pan: a drag of W/8 x H/10, the view settled, and back; the linking jobs each settle starts, by slot)
