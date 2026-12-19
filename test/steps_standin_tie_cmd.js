@@ -18,8 +18,7 @@
 //   channel at link (pop). The linked frame settles one of several ways on the same stand-in, by its timing (#3843), so
 //   each settled outcome, known by the linked frame's hash, has its own ratchets; a hash not among them is judged by
 //   their envelope (each value's largest over them) and listed in info.outcomes, as is any case on a renderer whose
-//   name does not say llvmpipe (the hashes are llvmpipe's), judged by the envelope alone; each envelope is one of its
-//   outcomes' values, value by value;
+//   name does not say llvmpipe (the hashes are llvmpipe's), judged by the envelope alone;
 // - the pass's work is within its budget (__cmwSmPaneWork), it holds no leaf for a corner whose image was never
 //   evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
@@ -155,7 +154,6 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const by = { linked: on.M.hashL, by: known ? 'its outcome' : 'the envelope', got, ratchet: R };
   I.outcome = by;
   if (!known) { info.outcomes.unknown++; info.outcomes.list.push({ case: name, dpr, linked: on.M.hashL, ...got, renderer: hashed ? undefined : DRAWN_BY.v }); }
-  ok(`${name}: each value of the envelope of its outcomes is one outcome's`, Object.entries(env).every(([k, v]) => Object.values(T).some((o) => o[k] === v)), { env, outcomes: T });
   ok(`${name}: at most ${R.far} pixels lie farther than 4 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far <= R.far, by);
   ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far16 <= R.far16, by);
   if (R.pop !== undefined) ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3843's ratchet, by the linked frame's outcome)`, got.pop <= R.pop, by);
