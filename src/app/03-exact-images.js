@@ -914,7 +914,9 @@
     const c = seedCheck(b);
     return !!c && !c.done;
   }).length;
-  function invHomPath(s, a, k, t, singAt, end) {
+  // (scope: the scope the glide is drawn in, the one shown by default; a warm job for the scope not shown passes its own,
+  // which glideRevServes reads, so its plans are that scope's glide's)
+  function invHomPath(s, a, k, t, singAt, end, scope) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     // (a NEWT op's seeds sit about the shape's anchor: its plan is the shape's, the other plans are shared; whether the
@@ -924,7 +926,7 @@
     // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
     // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
     // left the table's guard asks for one of its own though its plans by Newton's method are kept)
-    const rev = glideRevServes(a, k, skel), revOf = rev ? glideRevOf : null;
+    const rev = glideRevServes(a, k, skel, scope), revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
     const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
