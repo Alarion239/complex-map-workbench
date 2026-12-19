@@ -958,7 +958,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const pre = !!st.halfPre && preActive;
     if (st.halfPre && (!pre || !half)) return 'nohalf';
     // (a carried colour pass under Inside regions walks only where its coarse draw, made first, reaches: 06-inverse-coarse.js)
-    const walkCull = !cmake && walkCullWants(st, extra, rec.stage > 0, globe, isRept, half, sat)
+    const walkCull = !cmake && P.warmHalf && walkCullWants(st, extra, rec.stage > 0, globe, isRept, half, sat)
       && drawInverse(Object.assign({}, st, { coarse: 'make', coarseK: WALK_CULL_K, walkCull: true })) === 'drawn';
     if (globe || !half || cmake) flushHalf();
     const hw = half ? Math.max(1, Math.ceil(fw / (st.coarseK || 2))) : fw, hh = half ? Math.max(1, Math.ceil(fh / (st.coarseK || 2))) : fh;
@@ -1211,6 +1211,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (half) { gl.bindFramebuffer(gl.FRAMEBUFFER, halfTarget(Math.max(1, halfW), Math.max(1, halfH))); gl.viewport(0, 0, 1, 1); }
     gl.useProgram(e.p);
     resetState();
+    walkCullStill(e);
     gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1);
     // a globe program draws the globe's vertex layout (the pipeline includes it): one triangle, uMVP still 0, so
     // nothing is rasterised

@@ -19,10 +19,10 @@
   function coarseUniforms(P, st, staged, cmake, cull) {
     const reads = ((st.coarse === 'use' && staged) || cull) && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
     u1i(P, 'uCoarse', cmake ? (st.walkCull ? 5 : 1) : reads ? (cull ? 6 : 2) : 0);
-    u1i(P, 'uCoarseM', reads ? 5 : 0);
+    u1i(P, 'uCoarseM', reads || P.loc.uWalkCut ? 5 : 0);
     if (cmake && st.walkCull) u1f(P, 'uWalkCut', 0.5 - walkCullM);
     if (reads && cull) invWalkCull++;
-    if (!reads) return;
+    if (!reads) { walkCullStill(P); return; }
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
     u2f(P, 'uCoarseSz', coarseOf.hw / halfW, coarseOf.hh / halfH);
   }
@@ -57,10 +57,29 @@
   // covered where min(s, lvl) > -0.5 px for one of its candidates, both distances in the draw's own px; the nearest texel
   // centre, always sampled, lies within 0.53 coarse px of the pixel, so a margin of 0.66 reaches the pixel from that texel
   // alone (1: twice the largest need a glide's frames showed, #3892). Not culled: a scissored, staged,
-  // half-resolution, saturated, REPT or globe draw, an edge's. A program without its half-size pipeline draws whole
-  // (coarseRefused) until warmInverse builds it. walkCullOn false (GLR.setWalkCull: the kill switch, and the tests' frames
-  // drawn whole) walks every pixel, GLR.setWalkCull's m sets walkCullM; invWalkCull: the culled draws (tests)
+  // half-resolution, saturated, REPT or globe draw, an edge's. A program without its half-size pipeline draws whole, and
+  // the cull does not ask for that pipeline: the half-resolution frames and the steps view's jobs do (wantHalf,
+  // wantHalfSince), whose warm the Play gate counts, so a first visit and a first press wait for nothing new (#3892).
+  // walkCullOn false (GLR.setWalkCull: the kill switch, and the tests' frames drawn whole) walks every pixel,
+  // GLR.setWalkCull's m sets walkCullM; invWalkCull: the culled draws (tests)
   let walkCullOn = true, walkCullM = 1, invWalkCull = 0;
+  // A culled pass reads its coarse draw on unit 5, and a software renderer (llvmpipe) builds its program again for a texture there that
+  // the program's other draws did not have: some seconds a 60 KB program, in the first glide's frame or a first visit's (#3892). So
+  // every draw of a program that can cull, its warm draw's too (warmDraw), holds a texture of the same kind there: the coarse draw's
+  // own when it reads it, else walkCullTex, 1 x 1 (a coarse draw, which draws into halfTex, never reads it)
+  let walkCullTex = null;
+  function walkCullStill(P) {
+    if (!P.loc.uWalkCut) return;
+    if (!walkCullTex) {
+      walkCullTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, walkCullTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    u1i(P, 'uCoarseM', 5);
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, walkCullTex);
+  }
   const WALK_CULL_K = 4;
   const walkCullWants = (st, extra, staged, globe, isRept, half, sat) => walkCullOn && !!extra && !!extra.carry && !extra.whole
     && !staged && !globe && !isRept && !half && !sat && !st.scissor && !st.coarse && !st.halfPre && !st.edge;
