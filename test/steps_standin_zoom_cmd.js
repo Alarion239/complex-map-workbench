@@ -63,8 +63,8 @@ const GC_MB = 8;
 const PRECISE = /--enable-precise-memory-info/.test(process.env.CMW_CHROME_ARGS || '');
 // (the boundary at rest, by device pixel ratio: its pixels past SWAP_PX and the farthest, px, every run the same; it only
 // goes down. bc842dc37 had 11 and 2 at dpr 1, 614 and 6 at dpr 2; with the stand-in's finer mesh refined where a
-// boundary crosses it (#3841's pane pass) and saturating no pixel, 6 runs had 1 and 2, and 75 and 3)
-const SWAP_MAX = { 1: { past: 1, most: 2 }, 2: { past: 75, most: 3 } };
+// boundary crosses it (#3841's pane pass) and saturating no pixel, 6 runs had 1 and 2, and 46 and 3)
+const SWAP_MAX = { 1: { past: 1, most: 2 }, 2: { past: 46, most: 3 } };
 const noCheck = [];
 // (the scope row's cases: [keyed, role, why, alpha, K]; kOf(0.85) is 3, kOf(0.5) 8, kOf(1) 1)
 const KSCOPE = [[false, 'SV', 'linking', 0.85, 32], [false, 'SV', 'linking', 1, 32], [true, 'SV', 'linking', 1, 2], [false, 'L', 'linking', 0.85, 3],
@@ -77,34 +77,33 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1, 1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
-// so twice it rounded up to 0.01 percentage points, and at least that, against base cd50adacd's share (its wheel stopped
-// at 1.495x and 1.995x at dpr 2). Where base draws within the bar too (at rest and after the pan at dpr 1) the row has no
-// must-fail: it keeps the share from rising. null: a control, info)
+// so twice it rounded up to 0.01 percentage points, and at least that, and at most half the smallest must-fail: base
+// cd50adacd's share (its wheel stopped at 1.495x and 1.995x at dpr 2), the stand-in with the line of smKMax that makes
+// it saturate no pixel undone (unsat), or with a steps view's linking mesh kept inside its guard box (guard). A case
+// whose must-fails all draw within twice the bar has none: its row keeps the share from rising)
 const OFF_MAX = {
   desk: {
-    1: { 1: 0.0001,      // 6 runs: 0 %; base 0.0071 %
-      2: 0.0001 },       // 6 runs: 0.0001 %; base 0.1146 %
-    1.5: { 1: 0.0001,    // 6 runs: 0 %; base 0.3291 %
-      2: 0.0002 },       // 6 runs: 0.0063 %; base 28.47 %
-    2: { 1: 0.0001,      // 6 runs: 0 %; base 12.89 %
-      2: 0.0005 },       // 6 runs: 0.0226 %; base 55.68 %
-    pan: { 1: 0.0001,    // 6 runs: 0 %; base 0.0071 %
-      2: 0.0001 },       // 6 runs: 0.0001 %; base 0.1146 %
+    1: { 1: 0.0001,      // 6 runs: 0 %; base 0.0071 %, unsat 0.0071 %
+      2: 0.0017 },       // 6 runs: 0.0823 %; base 0.1146 %, unsat 0.1004 %
+    1.5: { 1: 0.0001,    // 6 runs: 0 %; base 0.3291 %, unsat 0.0668 %, guard 0.3315 %
+      2: 0.0073 },       // 6 runs: 0.3632 %; base 28.47 %, guard 25.92 %
+    2: { 1: 0.0001,      // 6 runs: 0 %; base 12.89 %, unsat 0.0559 %, guard 12.92 %
+      2: 0.0021 },       // 6 runs: 0.1022 %; base 55.68 %, guard 53.50 %
+    pan: { 1: 0.0001,    // 6 runs: 0 %; base 0.0071 %, unsat 0.0071 %
+      2: 0.0017 },       // 6 runs: 0.0823 %; base 0.1146 %, unsat 0.1004 %
   },
   phone: {
-    1: { 1: 0.0001,      // 6 runs: 0.0004 %; base 0.0331 %
-      2: 0.0001 },       // 6 runs: 0.0002 %; 0835a4bc3 0.1102 %
-    // (at dpr 1 base's own mesh covers the phone's view zoomed out by 1.5, and draws it within twice the bar: 0.0141 %
-    // off, the new view's 0 %. A control: its share is info)
-    1.5: { 1: null,
-      2: 0.0001 },       // 6 runs: 0 %; base 0.8016 %
-    2: { 1: 0.0001,      // 6 runs: 0 %; base 1.204 %
-      2: 0.0001 },       // 6 runs: 0 %; base 21.65 %
+    1: { 1: 0.0001,      // 6 runs: 0.0004 %; base 0.0331 %, unsat 0.0319 %
+      2: 0.0001 },       // 6 runs: 0.0001 %; unsat 0.0001 %
+    1.5: { 1: 0.0001,    // 6 runs: 0 %; unsat 0.0931 %
+      2: 0.0001 },       // 6 runs: 0 %; base 0.8016 %, guard 0.798 %
+    2: { 1: 0.0001,      // 6 runs: 0 %; base 1.204 %, unsat 0.0559 %, guard 1.196 %
+      2: 0.0001 },       // 6 runs: 0 %; base 21.65 %, guard 21.65 %
   },
 };
 // (the shards' bars: the pixels off inside the discs where the linked frame is smooth, by size, zoom and device pixel
-// ratio; 6 runs had none in every case. 0835a4bc3 had 37, 348, 291 and 37 on the desk (at rest, 1.5x, 2x, the pan) and
-// 76, 225 and 135 on the phone (at rest, 1.5x, 2x) at dpr 1; 1556, 681, 1353, 1556 and 1079, 870, 1280 at dpr 2)
+// ratio; 6 runs had none in every case. unsat had 37, 348, 291 and 37 on the desk (at rest, 1.5x, 2x, the pan) and 76,
+// 225 and 135 on the phone (at rest, 1.5x, 2x) at dpr 1; 380, 76, 50, 380 and 0, 0, 87 at dpr 2)
 const SHARD_MAX = {
   desk: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 }, pan: { 1: 0, 2: 0 } },
   phone: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } },
