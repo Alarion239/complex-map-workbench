@@ -220,6 +220,8 @@ const SphereMesh = (() => {
     // (a leaf no boundary crosses goes back on the heap with the key LATE less its deviation, past every depth: it waits
     // for every other leaf, the largest deviation first)
     const LATE = 1e9, LATE_HALF = LATE / 2;
+    // (the most one leaf of the pass takes, evaluations: its 3 corners and 1 for its refinement, pane.leafMax)
+    const PANE_LEAF = 4;
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -1358,9 +1360,8 @@ const SphereMesh = (() => {
         // are evaluated first: a split for the region's resolution (srcRes) makes children whose new corners have none
         // yet)
         if (pane) {
-          // (the budget read before each leaf's corners: at most 3 evaluations for them and 1 for its refinement,
-          // pane.leafMax, so the pass's work stays within PANE_WORK)
-          if (workDone() - pane.work0 + 4 > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break; }
+          // (the budget read before each leaf, PANE_LEAF to spare, so the pass's work stays within PANE_WORK)
+          if (workDone() - pane.work0 + PANE_LEAF > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break; }
           if (late) {
             // (cut: one taken while a leaf still to be seen waited, which the band rules out)
             pane.late++; if (pane.waiting > 0) pane.cut++;

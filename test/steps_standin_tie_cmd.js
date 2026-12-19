@@ -20,10 +20,10 @@
 //   their envelope (each value's largest over them) and listed in info.outcomes, as is any case on a renderer whose
 //   name does not say llvmpipe (the hashes are llvmpipe's), judged by the envelope alone;
 // - the pass's work (its refinement's evaluations; the publication's after it are its pubWork) is within its budget
-//   (__cmwSmPaneWork) and L_MAX more, the most one leaf's evaluations take once the pass has read the budget before it
-//   (its 3 corners and 1 for its refinement: 6 runs had a leafMax of 1 in every case); and on desk at scale 90 with a
-//   budget that binds, SMALL_WORK, as well. It holds no leaf for a corner whose image was never evaluated (its
-//   pane.noImage), and once the links land no pass is left running;
+//   (__cmwSmPaneWork): the pass reads it before each leaf with L_MAX to spare, the most one leaf's evaluations take (its
+//   3 corners, and 1 for its refinement, its leafMax: 1 in every case); and on desk at scale 90 with a budget that binds,
+//   SMALL_WORK, as well (read only after each leaf, the pass ran 2 and 3 evaluations over it). It holds no leaf for a
+//   corner whose image was never evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
 //   no pass, so the pass adds nothing before them; their own ms to them (their jobs' slices, the publication's phases
 //   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
@@ -163,7 +163,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   I.pass = on.B.fine.m.map((m) => m.pane && { work: m.pane.work, over: m.pane.work - work, leafMax: m.pane.leafMax, pubWork: m.pane.pubWork,
     late: m.pane.late, left: m.pane.left });
-  ok(`${name}: the pass's work is within its budget (${work}) and ${L_MAX} more, read before each leaf`, wk.every((x) => x <= work + L_MAX), I.pass);
+  ok(`${name}: the pass's work is within its budget (${work}), read before each leaf with ${L_MAX} to spare`, wk.every((x) => x <= work), I.pass);
   const noImage = on.B.fine.m.reduce((a, m) => a + (m.pane ? m.pane.noImage : 0), 0);
   ok(`${name}: the pass holds no leaf for a corner whose image was never evaluated`, noImage === 0, noImage);
   // (cost: CPU to the first publications, with the pass and without, the same page's; wall times beside them)
@@ -194,8 +194,8 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const ps = small.B.fine
     ? small.B.fine.m.map((m) => m.pane && { work: m.pane.work, over: m.pane.work - SMALL_WORK, leafMax: m.pane.leafMax, left: m.pane.left }) : null;
   info.smallBudget = ps;
-  ok(`desk, scale 90, a budget of ${SMALL_WORK}: the pass's work is within it and ${L_MAX} more, read before each leaf`,
-    !!ps && ps.some((x) => x && x.left > 0) && ps.every((x) => !x || x.work <= SMALL_WORK + L_MAX), ps);
+  ok(`desk, scale 90, a budget of ${SMALL_WORK}: the pass's work is within it, read before each leaf with ${L_MAX} to spare`,
+    !!ps && ps.some((x) => x && x.left > 0) && ps.every((x) => !x || (x.work <= SMALL_WORK && x.leafMax + 3 <= L_MAX)), ps);
 }
 // (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
 // end; else listed in noCheck)
