@@ -268,7 +268,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     if (aff.kind !== 'AFF' || aff.step !== b) return null;
     const pre = ops.slice(0, j - 1), nr = pre.filter((o) => o.kind === 'ROOTPOW').length;
     if (pre.some((o) => o.step >= b || (o.kind !== 'AFF' && o.kind !== 'ROOTPOW')) || nr > 1 || (nr && pre[pre.length - 1].kind !== 'ROOTPOW')) return null;
-    if (nr ? !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
+    if (nr ? prep.secRoot >= 0 && !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
     // the prefix's affine part: y = A z + B (no root), or the root's argument A1 z + B1
     let A = CX.C(1, 0), B = CX.C(0, 0);
     for (const o of pre) if (o.kind === 'AFF') { A = CX.mul(o.p.a, A); B = CX.add(CX.mul(o.p.a, B), o.p.b); }
