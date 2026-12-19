@@ -18,15 +18,16 @@
 //   neighbouring pixels more than 6 levels of luma apart, at most STEPS_ENH (control: over 300, the zeros' own colours);
 // - one tone: where |w| is under the fade's bottom (the product at its root 2e-5, in the wheel at s 6e7 and s 6e8, in arbPhase and in
 //   Grid at s 6e7), at least 98 % of those pixels lie within 1 level of luma of the median (the pane's grid lines are the rest);
-// - a ratchet (#3863): arbPhase's luma at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs more than ARB_STEP levels
-//   apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
+// - a ratchet (#3863): arbPhase's colour at the product's root, s 6e7: at most ARB_STEPS_MAX off-grid pixel pairs with a channel more than
+//   ARB_STEP levels apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 12.5, ARB_STEP = 16;
+const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 183, ARB_MAX_STEP = 40, ARB_STEP = 16;
+const ROOT_X = 2e-5;   // (the product's root the zoomed rows look at)
 const PROD_ROOTS = [[2e-5, 0], [-2e-5, 0], [0, 2e-5], [0, -2e-5], [3e-5, 0], [-3e-5, 0], [0, 3e-5], [0, -3e-5]];
 const PROD_EXPR = '(z-0.00002)\\cdot(z+0.00002)\\cdot(z-0.00002i)\\cdot(z+0.00002i)\\cdot(z-0.00003)\\cdot(z+0.00003)\\cdot(z-0.00003i)\\cdot(z+0.00003i)';
 await view(1200, 800, false, false);
@@ -167,7 +168,7 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
 // tone: those pixels' luma is one level, in the wheel at two zooms, in Grid (whose axis lines cover the region) and in arbPhase, whose luma runs from black to white
 // with the argument
 {
-  const FADED = Math.log10(7.8e-38) - 0.05, ROOT_X = 2e-5;
+  const FADED = Math.log10(7.8e-38) - 0.05;
   for (const [name, sc, pal, dc] of [['the wheel, s 6e7', 6e7, '', 'phase'], ['the wheel, s 6e8', 6e8, '', 'phase'], ['arbPhase, s 6e7', 6e7, 'arbPhase', 'phase'], ['Grid, s 6e7', 6e7, '', 'grid']]) {
     const f = await frame(PROD_EXPR, sc, dc, ROOT_X, pal);
     const ls = [];
@@ -183,30 +184,38 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     ok(`${name}: where the argument is not known the colour is one tone (at least 98 % of those pixels within 1 level of luma of the median, the pane's own grid lines being the rest; control: at least 20,000 pixels)`, ls.length >= 20000 && one >= 0.98, info['faded ' + name]);
   }
 }
-// A ratchet, not a goal (#3863: arbPhase and the Arb palettes sampled over the argument's footprint): arbPhase draws black and white with
-// the argument, so a quantized argument steps its luma. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring pixel pairs
-// (right and down), off the pane's grid lines, more than ARB_STEP levels of luma apart are counted (the grid lines are the columns and
-// rows whose median step over three pixels is over 1 level), and the largest step. Both only go down: ARB_STEPS_MAX and ARB_MAX_STEP are
-// what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that cannot be read; else the row made no
-// check and is returned in noCheck with the name.
+// A ratchet, not a goal (#3863: arbPhase and the Arb palettes sampled over the argument's footprint): arbPhase draws its colours with the
+// argument, so a quantized argument steps them. The product at its root 2e-5 at s 6e7 in arbPhase: the neighbouring pixel pairs (each pixel
+// with its right and its down neighbour, counted once each) whose largest channel difference is over ARB_STEP levels are counted, and
+// the largest such difference. The pane's grid lines are left out (pixels within 2 px of one; the lines are the columns and rows that
+// are mostly not the one tone of the flat frame at s 6e8, at least 5 of each, the pane has 7). Both numbers only go down: ARB_STEPS_MAX and ARB_MAX_STEP
+// are what the page draws now, and lower values are entered here, never taken as done. Judged on llvmpipe or a renderer name that
+// cannot be read; else the row made no check and is returned in noCheck with the name.
 {
   const renderer = String(await ev(`(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()`));
   info.renderer = renderer;
-  const f = await frame(PROD_EXPR, 6e7, 'phase', 2e-5, 'arbPhase');
-  const L = new Float64Array(W * H);
-  for (let i = 0; i < W * H; i++) L[i] = 0.2126 * f.d[4 * i] + 0.7152 * f.d[4 * i + 1] + 0.0722 * f.d[4 * i + 2];
-  const med = (a) => a.sort((u, v) => u - v)[a.length >> 1];
-  const off = new Set(), offY = new Set();
-  for (let x = 3; x < W - 3; x++) { const m = []; for (let y = 0; y < H; y += 3) m.push(Math.abs(L[y * W + x] - (L[y * W + x - 3] + L[y * W + x + 3]) / 2)); if (med(m) > 1) for (let k = -2; k <= 2; k++) off.add(x + k); }
-  for (let y = 3; y < H - 3; y++) { const m = []; for (let x = 0; x < W; x += 3) m.push(Math.abs(L[y * W + x] - (L[(y - 3) * W + x] + L[(y + 3) * W + x]) / 2)); if (med(m) > 1) for (let k = -2; k <= 2; k++) offY.add(y + k); }
+  const flat = await frame(PROD_EXPR, 6e8, 'phase', ROOT_X, 'arbPhase'), f = await frame(PROD_EXPR, 6e7, 'phase', ROOT_X, 'arbPhase');
+  const med = (a) => a.slice().sort((u, v) => u - v)[a.length >> 1];
+  const tone = [0, 1, 2].map((c) => { const v = []; for (let i = 0; i < W * H; i += 37) v.push(flat.d[4 * i + c]); return med(v); });
+  const isLine = (i) => Math.max(Math.abs(flat.d[4 * i] - tone[0]), Math.abs(flat.d[4 * i + 1] - tone[1]), Math.abs(flat.d[4 * i + 2] - tone[2])) > 2;
+  const cols = new Set(), rows = new Set();
+  let nCols = 0, nRows = 0;
+  for (let x = 0; x < W; x++) { let k = 0; for (let y = 0; y < H; y++) if (isLine(y * W + x)) k++; if (k > 0.6 * H) { nCols++; for (let d = -2; d <= 2; d++) cols.add(x + d); } }
+  for (let y = 0; y < H; y++) { let k = 0; for (let x = 0; x < W; x++) if (isLine(y * W + x)) k++; if (k > 0.6 * W) { nRows++; for (let d = -2; d <= 2; d++) rows.add(y + d); } }
   let n = 0, mx = 0;
   for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
-    if (off.has(x) || offY.has(y)) continue;
-    for (const j of [1, W]) { const st = Math.abs(L[y * W + x] - L[y * W + x + j]); if (st > ARB_STEP) n++; mx = Math.max(mx, st); }
+    if (cols.has(x) || rows.has(y)) continue;
+    const i = y * W + x;
+    for (const j of [1, W]) {
+      if (j === 1 ? cols.has(x + 1) : rows.has(y + 1)) continue;
+      const st = Math.max(Math.abs(f.d[4 * i] - f.d[4 * (i + j)]), Math.abs(f.d[4 * i + 1] - f.d[4 * (i + j) + 1]), Math.abs(f.d[4 * i + 2] - f.d[4 * (i + j) + 2]));
+      if (st > ARB_STEP) n++;
+      mx = Math.max(mx, st);
+    }
   }
-  info.arbSteps = { n, max: mx, gridCols: off.size, gridRows: offY.size };
-  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase's luma at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: the grid lines are found)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && off.size >= 10 && offY.size >= 10, info.arbSteps);
-  else noCheck.push(`arbPhase luma steps at the root, s 6e7: ${n} pairs, not judged (${renderer})`);
+  info.arbSteps = { n, max: mx, lineCols: nCols, lineRows: nRows };
+  if (!renderer || /llvmpipe/.test(renderer)) ok(`arbPhase at the root 2e-5, s 6e7: at most ${ARB_STEPS_MAX} off-grid pixel pairs with a channel more than ${ARB_STEP} levels apart and no step over ${ARB_MAX_STEP} (a ratchet, #3863 lowers it; control: the grid lines are found)`, n <= ARB_STEPS_MAX && mx <= ARB_MAX_STEP && nCols >= 5 && nRows >= 5, info.arbSteps);
+  else noCheck.push(`arbPhase colour steps at the root, s 6e7: ${n} pairs, not judged (${renderer})`);
 }
 // (a regression guard, not red before the guard on a software renderer: the guard is for drivers where max(NaN, x) is undefined)
 // a w that is NaN or infinite keeps dcolorAt's colour: the no-value hatch (two greys, #7F7F7F and #6A6A6A) and the infinity's #F5F5F5, neither
