@@ -903,7 +903,8 @@
     // (J 0): the carried grids keep their triangles across a jump; noCarryRf: a still carried frame is not refined; farDepth:
     // the far rings by depth alone, without the stencil, and noAlone: without their second pass (steps_land_chord_cmd);
     // farX: each far ring at this many times its own points a side (steps_land_far_copies_cmd); copyDepthFull: the fading
-    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); cull: the
+    // copies' depth pass draws with landCarry, not its depth-only program landCarryZ (steps_land_copy_depth_cmd); markFull: a
+    // pass of the layers marks the stencil with landCarry, not landCarryZ (steps_land_mark_cmd); cull: the
     // copies' cull, 'read' or 'off' in place of 'flag' (06-carry-cull.js); copyFaintAlpha: COPY_FAINT_ALPHA's value, 0 for
     // the fading copies drawn in full at every alpha (steps_land_copy_faint_cmd); copyCoarseAlpha: COPY_COARSE_ALPHA's, 0
     // for their full grid over COPY_FAINT_ALPHA; copyFlat: the fading copies' colour pass drawn flat, the k-th copy zeroing
@@ -1074,11 +1075,12 @@
       const po = lay.far ? -1 : 1;
       // (the far patches draw where the box's cells and the pole patches cover nothing, which the stencil marks. In a pass
       // of the layers those drop the fragments the pass does not keep, so f, their draw, runs first for the stencil alone:
-      // every pixel they cover is marked, kept or not, as at opacity 1)
-      const marked = (P, f) => {
+      // every pixel they cover is marked, kept or not, as at opacity 1. fm, when given, is that draw with a program whose
+      // fragment stage only keeps f's discards, so the same pixels are marked for less of the GPU's work)
+      const marked = (P, f, fm = null) => {
         if (lay.mark) {
           u1i(P, 'uPeelOn', 0); colorMask(false, false, false, false); gl.depthMask(false); gl.depthFunc(gl.ALWAYS);
-          f();
+          (fm || f)();
           u1i(P, 'uPeelOn', lay.on); colorMask(...lay.cm); gl.depthMask(true); gl.depthFunc(lay.df);
         }
         f();
@@ -1117,7 +1119,7 @@
             drawRefined(base ? {} : p.o);
           };
           // (one surface, its patches in the stencil's order: stencilPatches; far, its far rings' draw)
-          const patched = (cells, ps, fs, f, u, far) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0);
+          const patched = (cells, ps, fs, f, u, far, m) => stencilPatches(marked, P, drawPatch, cells, ps, fs, f, u, far, lay.s > 0, m);
           return { P, setUp, refOn, drawRefined, drawPatch, patched };
         };
         const kit = kitOf(Pc), { setUp, refOn, drawRefined, drawPatch, patched } = kit;
@@ -1202,8 +1204,21 @@
         copies.forEach((cp, i) => { if (alphaOf(cp) >= 1) drawCopy(cp, i, 'opaque'); });
         setUp(sb);
         u1i(Pc, 'uN', hd.N);
-        // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole)
-        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg));
+        // (the principal surface's patches a little behind its box's cells, so a patch shows only where they leave a hole.
+        // A pass of the layers marks the stencil with landCarryZ once it has linked (km): its fragment stage keeps
+        // landCarry's discards, the block's clip, the points drawn (vDrawn) and the regions (uMaskCut), and none of its
+        // colour; landCarry is bound again for the pass's own draw. dbg.markFull: the mark drawn with landCarry)
+        const Pm = lay.mark && !dbg.markFull ? getProg('landCarryZ', cur, true) : null, km = Pm && kitOf(Pm);
+        const back = () => use(Pc, st.carry.map);
+        const m = km && {
+          cells: () => {
+            km.setUp(sb); u1i(Pm, 'uPeelOn', 0); u1i(Pm, 'uN', hd.N);
+            km.refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); km.drawRefined(hd); back();
+          },
+          drawPatch: (p) => { use(Pm, st.carry.map); km.drawPatch(p); back(); },
+        };
+        info.mark = lay.mark ? (Pm ? 'landCarryZ' : 'landCarry') : null;
+        patched(() => { refOn(hd, hd.N); gl.drawArrays(gl.TRIANGLES, 0, 6 * (hd.N - 1) * (hd.N - 1)); drawRefined(hd); }, pp, farPatches, 2 * po, 8 * po, () => drawFarRings(Pc, st, farPatches, drawPatch, dbg), m);
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
         // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
