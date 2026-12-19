@@ -189,7 +189,9 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
 // with its right and its down neighbour, counted once each) whose largest channel difference is over ARB_STEP levels are counted, and
 // the largest such difference. The pane's grid lines are left out (pixels within 2 px of one). The lines are read from a frame the shader
 // cannot change: the constant -1 in the same view and palette (one tone, the lines the columns and rows that are mostly not it); each run of
-// adjacent flagged columns or rows is one line, the row needs 5 to 7 of each (the pane has 7) and at most MASK_MAX of the pane masked, so
+// adjacent flagged columns or rows is one line, the row needs 5 to 7 of each (this view has 7 across and 5 down: the floor of 5 is the count down, with no
+// margin, so a frame that loses a line down fails the control, which is meant: the grid's geometry is fixed for this view) and at most MASK_MAX
+// of the pane masked, so
 // that a frame that is not flat cannot mask the pane and pass on nothing. ARB_STEPS_MAX and ARB_MAX_STEP are the largest of 6
 // readings at the head on llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits), 848 x 620 px at dpr 1: 183 pairs and a largest step of 40 in
 // every run (the frames are the same each time), with 7 lines across, 5 down and 8.3 % of the pane masked, MASK_MAX 12 %. Both only go down: they
