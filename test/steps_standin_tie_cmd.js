@@ -58,7 +58,7 @@ const OUTCOMES = {
     2: { 1424524418: { far: 3054, far16: 1998 }, 2058878696: { far: 2454, far16: 2029 } } },   // 5 runs, 1 run
   360: { 1: { 2062230114: { far: 2101, far16: 1, pop: 4421 } }, 2: { 4188257361: { far: 12313, far16: 3787, pop: 18429 } } } },
   phone: { 90: { 1: { 2889146374: { far: 87, far16: 63 } }, 2: { 3033308573: { far: 587, far16: 0 } } },
-    360: { 1: { 3650704107: { far: 16, far16: 0, pop: 334 } },
+    360: { 1: { 3650704107: { far: 16, far16: 0, pop: 334 }, 3606635784: { far: 11, far16: 0, pop: 364 } },   // 6 runs, 1 of 2 later
       2: { 3909875945: { far: 70, far16: 16, pop: 1009 }, 3165480999: { far: 44, far16: 0, pop: 851 }, 3401197079: { far: 74, far16: 32, pop: 995 } } } },   // 4 runs, 1, 1
 };
 // (the envelope of a case's outcomes: each value's largest over them)
