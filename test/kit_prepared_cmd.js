@@ -37,7 +37,7 @@ const legKit = () => { const own = []; return { own, kit: eval(fs.readFileSync(p
   info.held = { r: r && r.ok, took, own };
   ok('a held part: prepared() gives up and says so (ok false)', !!r && r.ok === false, info.held);
   ok('a held part: it gave up near its bound, not at the kit\'s default', took < GIVE_UP_MS * 6, took);
-  ok('a held part: one failure, naming the chain as not prepared and the part (poles 0/1, ring 0/1, meshes 0/1)', own.length === 1 && /not prepared/.test(own[0].name) && /poles 0\/1, ring 0\/1, meshes 0\/1/.test(String(own[0].got)), own);
+  ok('a held part: one failure, naming the chain as not prepared and the part (poles 0/1, ring 0/1, meshes 0/1)', own.length === 1 && /not prepared/.test(own[0].name) && !!own[0].got && /poles 0\/1, ring 0\/1, meshes 0\/1/.test(String(own[0].got.left)), own);
   await ev('(__cmwSteps({ holdJobs: false }), 1)');
   const { own: own2, kit: kit2 } = legKit();
   const r2 = await kit2.prepared('true', WARM_MS);
@@ -50,7 +50,7 @@ const legKit = () => { const own = []; return { own, kit: eval(fs.readFileSync(p
   const r = await kit.prepared('window.__never === 1', GIVE_UP_MS);
   info.also = { r: r && r.ok, own };
   ok('an extra condition that never holds: ok false', !!r && r.ok === false, info.also);
-  ok('an extra condition that never holds: the failure names it and no part', own.length === 1 && /window\.__never === 1/.test(String(own[0].got)) && !/\d\/\d/.test(String(own[0].got)), own);
+  ok('an extra condition that never holds: the failure names it and no part', own.length === 1 && !!own[0].got && own[0].got.also === 'window.__never === 1' && own[0].got.left === undefined, own);
 }
 // a chain that is not up (a chain with no step has none: ready.total 0): the failure says that, not that an extra condition did not hold
 {
@@ -60,6 +60,6 @@ const legKit = () => { const own = []; return { own, kit: eval(fs.readFileSync(p
   const r = await kit.prepared('true', GIVE_UP_MS);
   info.down = { r: r && r.ok, own };
   ok('a chain that is not up: prepared() gives up (ok false)', !!r && r.ok === false, info.down);
-  ok('a chain that is not up: one failure, naming the chain as not up and not an extra condition', own.length === 1 && /not up/.test(own[0].name) && !/extra condition/.test(own[0].name) && /ready\.total 0/.test(String(own[0].got)), own);
+  ok('a chain that is not up: one failure, naming the chain as not up and not an extra condition', own.length === 1 && /not up/.test(own[0].name) && !/extra condition/.test(own[0].name) && !!own[0].got && own[0].got.total === 0, own);
 }
 return { pass: fails.length === 0, fails, info };
