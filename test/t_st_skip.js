@@ -71,7 +71,8 @@ function makeCase() {
   const cx = wide ? Fw.re : graze ? Fg.re + gd * Math.cos(ga) : U(-3, 3), cy = wide ? Fw.im + gw : graze ? Fg.im + gd * Math.sin(ga) : U(-2, 2), sh = wide ? { kind: 'disc', c: C(cx, cy), r: rw } : graze ? { kind: 'disc', c: C(cx, cy), r: gr } : rnd() < 0.7 ? { kind: 'disc', c: C(cx, cy), r: U(0.02, 1.2) } : (() => { const r1 = U(0.05, 1.5); return { kind: 'annulus', c: C(cx, cy), r1, r2: r1 + U(0.02, 1) }; })();
   const rmax = sh.kind === 'disc' ? sh.r : sh.r2;
   const grow = rnd() < 0.5 ? 0 : U(0, 2), half = rnd() < 0.4 ? 0 : U(0.5, 4), T = half + 0.5 + grow;
-  const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0],
+  // (q: stSpec's, the line's step along f's period over it, Re(1 / a1), less its nearest whole number)
+  const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, 0, sector ? 1 : 0, 0], q: ia.re - Math.round(ia.re),
     sec: sector ? [Math.cos(s * lo), Math.sin(s * lo), Math.cos(s * hi), Math.sin(s * hi)] : [0, 0, 0, 0], box: [cx - rmax, cy - rmax, cx + rmax, cy + rmax], T, _g: grow, _h: half };
   // the walk from the member nearest the apex y = 0 of y_m = (u_m - b1) / a1 (the sector's start; without a root, its stand-in)
   const y0 = mul(sub(u0, b1), ia), dy = mul(p, ia), ms = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dy.re * dy.re + dy.im * dy.im));
@@ -132,6 +133,80 @@ const run = (twk) => {
   }
   return { skips, bad, first };
 };
+// the far members' reduction (#3745; the twin's and ixStRy's): f's member y0 + m dy, dy = 2 pi q along f's period (real for sin
+// and cos, imaginary for exp) and dy' across it (up to ST_REAL, 1e-9, of |dy|), at y0 + 2 pi r + m dy', r = m q' - round(m q'),
+// q' = q - round(q): f there is f at the member within 1e-9 of max(1, |f|), for every |m| <= 300, with q a whole number
+// (t = 1 / N: every member at y0 + m dy'), within 1e-3 of one, and any, N up to 1000
+{
+  let worst = 0, at = null;
+  for (let i = 0; i < 3000; i++) {
+    const k = [1, 3, 2][Math.floor(i / 3) % 3], f = F_OF[k], N = Math.round(U(1, 1000)), kind = i % 3;
+    const q = kind === 0 ? N : kind === 1 ? N + U(-1e-3, 1e-3) : U(1, 1000), qf = q - Math.round(q), y0 = C(U(-3, 3), U(-2, 2));
+    const along = (v) => (k === 2 ? C(0, v) : C(v, 0)), dc = 2 * Math.PI * q * U(-1e-9, 1e-9), cross = k === 2 ? C(dc, 0) : C(0, dc);
+    for (let m = -300; m <= 300; m++) {
+      const r = m * qf - Math.round(m * qf), Fm = f(add(y0, CX.scale(add(along(2 * Math.PI * q), cross), m)));
+      const Fr = f(add(add(y0, along(2 * Math.PI * r)), CX.scale(cross, m)));
+      const e = abs(sub(Fm, Fr)) / Math.max(1, abs(Fm));
+      if (e > worst) { worst = e; at = { k, q, m, kind }; }
+    }
+  }
+  ok(`the reduction: f at the reduced point is f at the member's own (largest ${worst.toExponential(2)})`, worst <= 1e-9, at);
+}
+// the side test against float32 (#3745; ixStIn's): for each n (2, 3, 5), copy j, cut (170, -170, 90, 180, 179.5 degrees) and
+// side, sin's and exp's lines (dy along an axis, y0 off 0 across by the crossing's, m whole) put y_m on the side's ray at |y|
+// from 10 to 10^6 (no ray along the line: halfCover's case), then across it, each way, by 0.25, 0.5, 1 and 2 times the float32
+// error a float32 y_m meets there (half an ulp of each coordinate, projected across the ray) and by 1.5 and 4 times the split
+// test's floor. That floor is 4 ulps of its terms, |y0| and |m c| (c is stSpec's), from the inputs alone, so a point's own
+// place does not widen it. The split test (y0 + d and m c, rounded as the GPU rounds them) misplaces no point beyond it, and
+// the floor, where a band can be (|across| <= 89.4, past which f overflows), is a small share of a footprint: within it no
+// float32 test can place every point, since y_m's rounding lies along dy, an axis, and across a ray it is ulp(across), the
+// same floor. The test on a float32 y_m is recorded beside it: it misplaces points within that floor too, none beyond it.
+// The must-fails: the split test with d dropped, or against sides turned 1e-3 rad, misplaces points beyond the floor
+{
+  const F32 = Math.fround, P2 = 2 * Math.PI, half = (x) => { const a = Math.abs(F32(x)); return a ? Math.pow(2, Math.floor(Math.log2(a)) - 24) : 0; };
+  const t32 = { points: 0, beyond: 0, split: 0, plain: 0, splitBeyond: 0, plainBeyond: 0, noD: 0, turned: 0, ratio: 0, floor: 0, at: null, plainAt: null };
+  // (the split test as the GPU rounds it: q = y0 + d, then each cross plus m c; mf 'noD' drops d, 'turn' turns the sides)
+  const splitTest = (sec, y0, d, m, c, mf) => {
+    const dd = mf === 'noD' ? C(0, 0) : d, S = sec.map(F32), cc = c.map(F32);
+    const qx = F32(F32(y0.re) + F32(dd.re)), qy = F32(F32(y0.im) + F32(dd.im));
+    return F32(F32(F32(S[0] * qy) - F32(S[1] * qx)) + F32(m * cc[0])) > 0 && F32(F32(F32(qx * S[3]) - F32(qy * S[2])) + F32(m * cc[1])) > 0;
+  };
+  const crosses = (sec, dy) => [sec[0] * dy.im - sec[1] * dy.re, dy.re * sec[3] - dy.im * sec[2]];
+  for (const n of [2, 3, 5]) for (const cutD of [170, -170, 90, 180, 179.5]) for (let j = 0; j < n; j++) for (const k of [1, 2]) for (const hiSide of [false, true]) {
+    const lo = (cutD * Math.PI / 180 - P2 + P2 * j) / n, hi = lo + P2 / n, ang = hiSide ? hi : lo, e = C(Math.cos(ang), Math.sin(ang));
+    const sec = [Math.cos(lo), Math.sin(lo), Math.cos(hi), Math.sin(hi)], nrm = hiSide ? C(e.im, -e.re) : C(-e.im, e.re);   // (nrm: into the sector)
+    const tw = 1e-3, secT = [Math.cos(lo + tw), Math.sin(lo + tw), Math.cos(hi + tw), Math.sin(hi + tw)];
+    for (const R of [10, 1e2, 1e3, 1e4, 1e5, 1e6]) {
+      const X = CX.scale(e, R), along = k === 2 ? X.im : X.re;
+      // (y0 at the crossing across and within 3 of 0 along, the rest m dy along the line's axis)
+      const y0 = k === 2 ? C(X.re, U(-3, 3)) : C(U(-3, 3), X.im);
+      if (Math.abs(k === 2 ? e.re : e.im) < 1e-6) continue;   // (a ray along the line never crosses it: halfCover's case, refused)
+      const m = Math.max(1, Math.round(Math.abs(along) / 20)) * Math.sign(along || 1), q = (along - (k === 2 ? y0.im : y0.re)) / (P2 * m), dy = k === 2 ? C(0, P2 * q) : C(P2 * q, 0);
+      const ym = add(y0, CX.scale(dy, m)), eps = Math.max(half(ym.re) * Math.abs(nrm.re) + half(ym.im) * Math.abs(nrm.im), 1e-12);
+      const c = crosses(sec, dy), cT = crosses(secT, dy);
+      // (the floor: 4 ulps of the split test's terms, |y0| and |m c| on this side, from the inputs)
+      const es = 4 * (half(Math.max(Math.abs(y0.re), Math.abs(y0.im))) * 2 + half(m * c[hiSide ? 1 : 0]) * 2);
+      if (Math.abs(k === 2 ? X.re : X.im) <= 89.4) t32.floor = Math.max(t32.floor, es / 1e-3);   // (in footprints of 1e-3 or more)
+      for (const dist of [0.25 * eps, 0.5 * eps, eps, 2 * eps, 1.5 * es, 4 * es]) for (const sg of [1, -1]) {
+        const d = CX.scale(nrm, sg * dist), Y = add(ym, d);
+        const truth = sec[0] * Y.im - sec[1] * Y.re > 0 && Y.re * sec[3] - Y.im * sec[2] > 0, out = dist > es;
+        const split = splitTest(sec, y0, d, m, c);
+        // (the same on a float32 y_m + d)
+        const S = sec.map(F32), yx = F32(F32(F32(y0.re) + F32(m * F32(dy.re))) + F32(d.re)), yy = F32(F32(F32(y0.im) + F32(m * F32(dy.im))) + F32(d.im));
+        const plain = F32(F32(S[0] * yy) - F32(S[1] * yx)) > 0 && F32(F32(yx * S[3]) - F32(yy * S[2])) > 0;
+        t32.points++; if (out) t32.beyond++;
+        if (split !== truth) { t32.split++; t32.ratio = Math.max(t32.ratio, dist / es); if (out) { t32.splitBeyond++; if (!t32.at) t32.at = { n, cutD, j, k, hiSide, R, dist, sg, eps, es }; } }
+        if (plain !== truth) { t32.plain++; if (out) { t32.plainBeyond++; if (!t32.plainAt) t32.plainAt = { n, cutD, j, k, hiSide, R, dist, sg, eps, es }; } }
+        if (out && splitTest(sec, y0, d, m, c, 'noD') !== truth) t32.noD++;
+        if (out && splitTest(secT, y0, d, m, cT, 'turn') !== truth) t32.turned++;
+      }
+    }
+  }
+  ok(`the side test, split, in float32: no point beyond its floor (4 ulps of its terms) off its float64 side (${t32.points} points, ${t32.beyond} beyond; off ${t32.split}, all within it)`, t32.points > 2000 && t32.beyond > 1000 && t32.splitBeyond === 0, t32.at);
+  ok(`must-fail: the split test with d dropped misplaces points beyond its floor (${t32.noD})`, t32.noD > 0, t32);
+  ok(`must-fail: the split test against sides turned 1e-3 rad misplaces points beyond its floor (${t32.turned})`, t32.turned > 0, t32);
+  console.log(`side test against float32: ${t32.points} points (${t32.beyond} beyond the floor); split off ${t32.split} (${t32.splitBeyond} beyond the floor; largest misplacement ${t32.ratio.toFixed(3)} of it), float32 y_m off ${t32.plain} (${t32.plainBeyond} beyond); must-fails ${t32.noD} (no d), ${t32.turned} (turned); the floor at most ${t32.floor.toExponential(2)} footprints where a band can be`);
+}
 const base = run({});
 ok(`the twin skips in a share of the cases (${base.skips} of ${N})`, base.skips > N / 20, base);
 ok(`every skipped case: each walked member of the copy's own sector below -T px, none within a footprint of an edge ray (${base.bad} bad)`, base.bad === 0, base.first);

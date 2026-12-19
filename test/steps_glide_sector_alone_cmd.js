@@ -38,6 +38,7 @@ const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); return pass; };
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const G = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'glide_points.js'), 'utf8'));
 const STEP = 8, MARGIN = 2, K_MAX = 40, MISS_MAX = 0.005, EXTRA_MAX = 0.005, CONTROL_MISS = 0.2;
 const RIDGE = 18, RIDGE_DX = 2, PAPER = 245, WAIT = 60000;
 const S = (type, params = {}) => ({ type, params, on: true });
@@ -58,73 +59,8 @@ const open = async (sc, scope, T, sheets) => {
   await openSteps(PORT, [S('root', { n, cut: 180, k: 0 }), S(f)], { shapes, srcView: { cx: 0, cy: 0, s: 240 } });
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${scope}', T: ${T}, bare: true, glideSheets: ${sheets} }); 1`);
 };
-// (the kept frame tag of scene sc against the truth, inside: the disc's pixels, else every point's: miss / extra over the
-// decided pixels; ridge: the column at Re w = 0's gaps)
-const grade = (tag, sc, inside, ridge = false) => ev(`(() => {
-  const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), ab = (z) => Math.hypot(z.re, z.im);
-  const mul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
-  const sqrt = (z) => {
-    const m = ab(z), r = Math.sqrt((m + z.re) / 2), i = Math.sqrt(Math.max(0, (m - z.re) / 2));
-    return C(r, z.im < 0 ? -i : i);
-  };
-  const log = (z) => C(Math.log(ab(z)), Math.atan2(z.im, z.re));
-  const exp = (z) => C(Math.exp(z.re) * Math.cos(z.im), Math.exp(z.re) * Math.sin(z.im));
-  // (arcsin z = -i log(i z + sqrt(1 - z^2)))
-  const asin = (z) => {
-    const l = log(add(mul(C(0, 1), z), sqrt(C(1 - z.re * z.re + z.im * z.im, -2 * z.re * z.im))));
-    return C(l.im, -l.re);
-  };
-  const sin = (z) => C(Math.sin(z.re) * Math.cosh(z.im), Math.cos(z.re) * Math.sinh(z.im));
-  const cos = (z) => C(Math.cos(z.re) * Math.cosh(z.im), -Math.sin(z.re) * Math.sinh(z.im));
-  const n = ${sc[1]}, isSin = ${sc[2] === 'sin'}, D = ${JSON.stringify(sc[3])};
-  const rec = __cmwSteps().glide, v = rec.view, t = rec.u, c = document.getElementById('canvasL'), W = c.width, dpr = W / rec.w;
-  const d = window.__heldPx[${JSON.stringify(tag)}], P = ${PAPER}, mg = ${MARGIN} / v.s;
-  const at = (px, py) => 4 * (Math.round(py * dpr) * W + Math.round(px * dpr));
-  const paper = (px, py) => { const i = at(px, py); return d[i] > P && d[i + 1] > P && d[i + 2] > P; };
-  const light = (px, py) => { const i = at(px, py); return Math.min(d[i], d[i + 1], d[i + 2]); };
-  // (the points over w)
-  const points = (w) => {
-    const out = [];
-    if (isSin) {
-      const a = asin(C(t * w.re, t * w.im));
-      for (let k = -${K_MAX}; k <= ${K_MAX}; k++) {
-        for (const b of [a, C(Math.PI - a.re, -a.im)]) out.push(C((b.re + 2 * Math.PI * k) / t, b.im / t));
-      }
-    } else {
-      const L = log(C(t * (w.re - t) + 1, t * w.im));
-      for (let k = -${K_MAX}; k <= ${K_MAX}; k++) out.push(C(L.re / t, (L.im + 2 * Math.PI * k) / t));
-    }
-    return out;
-  };
-  let N = 0, inN = 0, outN = 0, miss = 0, extra = 0, gaps = 0; const ex = [];
-  for (let py = 4; py < rec.h - 4; py += ${STEP}) for (let px = 4; px < rec.w - 4; px += ${STEP}) {
-    const w = C(v.cx + (px - rec.w / 2) / v.s, v.cy - (py - rec.h / 2) / v.s);
-    let state = 'out';
-    for (const q of points(w)) {
-      // (in w's units: the point's distance from the sector's sides, and Inside its level in the disc, f(q) on plane 2)
-      const tq = C(t * q.re, t * q.im), dw = isSin ? ab(cos(tq)) : ab(exp(tq));
-      const m = Math.PI / n - Math.abs(Math.atan2(q.im, q.re));
-      let e = ab(q) * Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, m))) * dw;
-      if (${inside}) {
-        const f = isSin ? sin(q) : exp(q), df = isSin ? ab(cos(q)) : ab(exp(q));
-        e = Math.min(e, (D.r - Math.hypot(f.re - D.c[0], f.im - D.c[1])) * dw / Math.max(1e-300, df));
-      }
-      if (e > mg) { state = 'in'; break; }
-      if (e > -mg) state = 'edge';
-    }
-    N++;
-    if (state === 'in') { inN++; if (paper(px, py)) { miss++; if (ex.length < 3) ex.push([px, py]); } }
-    else if (state === 'out') { outN++; if (!paper(px, py)) extra++; }
-  }
-  if (${ridge}) {
-    const x0 = Math.round(rec.w / 2 - v.cx * v.s);
-    for (let py = 4; py < rec.h - 4; py++) {
-      const m = light(x0, py), l = light(x0 - ${RIDGE_DX}, py), r = light(x0 + ${RIDGE_DX}, py);
-      if (m > l + ${RIDGE} && m > r + ${RIDGE}) gaps++;
-    }
-  }
-  return { path: rec.path, u: t, N, inN, outN, miss, extra, gaps, ex };
-})()`, 600000);
+// (the kept frame tag of scene sc against the truth: glide_points.js's grade with this suite's constants)
+const grade = (tag, sc, inside, ridge = false) => G.grade(tag, sc, inside, ridge, { STEP, MARGIN, K_MAX, PAPER, RIDGE, RIDGE_DX });
 const rows = (name, g) => {
   ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
   ok(`${name}: every pixel with a point covered`, g.inN > 50 && g.miss <= MISS_MAX * g.inN, g);

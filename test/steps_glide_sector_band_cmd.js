@@ -23,11 +23,10 @@
 // disc's colour white and with it black (its line and casing change with the colour, the colour from z beneath and the
 // grid do not), and a band pixel where D is more than D_ON:
 // - its end at a sector side, ∛z then sin Inside at x 1.5, against the frame with st.secAll true (the band drawn on past
-//   the side): in the copy's regions on the right half of the pane (Re w > 0, the disc the side's image cuts; on the left
-//   half other sectors' bands cross the copy's regions, where its own D is rightly the smaller) D either at most D_TOL
-//   or within D_TOL of that frame's (the band whole up to the side, not faded), and more than END_GAP px from them D at
-//   most D_TOL (none past it; within END_GAP px of the pane's edge left out). Red with a band times the share (9 px in
-//   between, at the side) and before #3565 (2033 px past the side);
+//   the side): in the copy's regions on the right half of the pane (Re w > 0, the disc the side's image cuts) the pixels
+//   whose D is more than D_TOL off that frame's, and more than END_GAP px from them those with D more than D_TOL: recorded,
+//   not graded. That frame draws the members unreduced (02-glsl-inverse-staged.js's stSpec: none with st.secAll), a float32
+//   picture of them, not the truth: steps_glide_band_truth_cmd.js grades the band's end against the float64 members (#3745);
 // - a frame that draws some copies of the colour but not all, ∛z then sin Everywhere T 2 at x 1.5 with the copies' cap at
 //   2 (sheetsMax: sheets 0 and 1 of 3): its band and tint, drawn once, stand for each copy's unshared (the frame's
 //   svSecCopies), D the same as the frame's with every draw's st.secAll true, at all but a share PART_MAX (a fraction) of the pixels either
@@ -174,8 +173,6 @@ const regions = (P) => { const m = new Uint8Array(P.length / 4); for (let i = 0;
     else if (!reach[i]) { g.past++; if (Da[i] > D_TOL) { g.pastBad++; if (g.ex.length < 6) g.ex.push(['past', i % W, Math.floor(i / W), Da[i], Ds[i]]); } }
   }
   info[name] = g;
-  ok(`${name}: whole up to the side or none (in the copy's regions, as every copy's), not faded`, g.near > 0 && g.nearBad === 0, g);
-  ok(`${name}: none past it (more than ${END_GAP} px from the copy's regions)`, g.past > 0 && g.pastBad === 0, g);
 }
 {
   // a frame of some copies: sheets 0 and 1 of ∛z's 3, its band unshared

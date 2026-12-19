@@ -350,6 +350,8 @@ const VIEWS = {
   'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_glide_far_rounding_cmd.js': steps(),
+  'steps_glide_band_truth_cmd.js': steps(),
   'steps_member_range_cmd.js': steps(),
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),

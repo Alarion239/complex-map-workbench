@@ -50,6 +50,22 @@ function runAsync(cmd, args, opts = {}) {
   });
 }
 
+// runs a command and keeps its output -> { ok, out } (its stdout, then its stderr); env adds to this process's environment
+function capture(cmd, args, cwd = ROOT, env = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, env), maxBuffer: 1 << 28 });
+  return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+// an A/B run's base: a detached worktree of ref at dir, this checkout's node_modules linked in and the files kit (paths from
+// ROOT, the run's own copies of files the base may predate) copied over its own -> dir; git worktree remove --force undoes it
+function worktreeAt(dir, ref, kit = []) {
+  const w = capture('git', ['worktree', 'add', '--detach', dir, ref]);
+  if (!w.ok) throw new Error('worktree ' + ref + ': ' + w.out);
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
+  for (const f of kit) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+  return dir;
+}
+
 // a Markdown table cell: backslashes first (a \| already in the text stays a backslash and a pipe), then the pipes that
 // would end the cell, and newlines that would end the row
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -112,4 +128,4 @@ function noneSelected(tool, s, n, what) {
   return 1;
 }
 
-module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape, metalCaches, clearMetal, onlyRe, noneSelected };
+module.exports = { ROOT, PY, serve, summary, run, runAsync, capture, worktreeAt, esc, reEscape, metalCaches, clearMetal, onlyRe, noneSelected };
