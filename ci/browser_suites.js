@@ -56,6 +56,10 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
+  // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
+  'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (its slice rows read the JS heap around each long slice: Chrome gives it whole with --enable-precise-memory-info, added
   // to the flags the run is given)
   'steps_standin_zoom_cmd.js': (() => { const a = [process.env.CMW_CHROME_ARGS, '--enable-precise-memory-info'].filter(Boolean).join(' ');
