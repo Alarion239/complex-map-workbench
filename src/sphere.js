@@ -35,13 +35,14 @@
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
 //   diag (tests): at each publication, counts.devPane (paneDev) and, after a pane pass, counts.tie (tieStats)
 //   paneDev, paneWork (flat views): after a budget's expiry and its publication, mesh.paneStart() takes the mesh up
-//          again (the pane pass): the pending leaves whose image box meets the view (not its guard band) and whose chord
-//          deviation passes paneDev (device px) are refined on paneWork more evaluations, the refinement's own (the
-//          budget read before each leaf), and the mesh is published again (every other leaf stays as the expiry drew
-//          it). First those a boundary crosses (tieLeaf: a region's level changes sign across the leaf, or a leaf of
-//          another sheet overlaps its image with sheet keys in the same range, so the boundary between the two, where
-//          their keys tie, may run through it), in the same order; then the others, the largest deviation first: an
-//          expiry's leaf far from its chord, a straight-edged wedge of its sheet where another shows
+//          again (the pane pass): the pending leaves whose image box meets the view (not its guard band) are refined
+//          on paneWork more evaluations, the refinement's own (the budget read before each leaf), and the mesh is
+//          published again (every other leaf stays as the expiry drew it). First those a boundary crosses (tieLeaf: a
+//          region's level changes sign across the leaf, or a leaf of another sheet overlaps its image with sheet keys
+//          in the same range, so the boundary between the two, where their keys tie, may run through it) and whose
+//          chord deviation passes paneDev (device px), in the same order; then, once no other leaf is left to see, the
+//          others whose deviation passes paneLateDev (device px, at least paneDev), the largest first: an expiry's
+//          leaf far from its chord, a straight-edged wedge of its sheet where another shows
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.paneStart() -> whether a pane pass follows (then
 // step again until done, and publish); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
@@ -215,6 +216,10 @@ const SphereMesh = (() => {
     const BUDGET_MS = cfg.budgetMs || 1500;
     const DEV_EXPIRY = cfg.devExpiry || 2;           // px: at budget expiry, pending leaves this accurate are drawn
     const PANE_DEV = cfg.paneDev || 0, PANE_WORK = cfg.paneWork || 0;   // the pane pass's (paneStart) bound and budget
+    const PANE_LATE_DEV = Math.max(PANE_DEV, cfg.paneLateDev || 0);       // its bound for a leaf no boundary crosses
+    // (a leaf no boundary crosses goes back on the heap with the key LATE less its deviation, past every depth: it waits
+    // for every other leaf, the largest deviation first)
+    const LATE = 1e9, LATE_HALF = LATE / 2;
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -673,6 +678,7 @@ const SphereMesh = (() => {
       if (hn >= hk.length) { const k2 = new Float64Array(hk.length * 2); k2.set(hk); hk = k2; const v2 = new Int32Array(hv.length * 2); v2.set(hv); hv = v2; }
       let i = hn++;
       const key = k0 !== undefined ? k0 : TD[t] + (hseq++) * 1e-12;
+      if (pane && key < LATE_HALF) pane.waiting++;
       while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= key) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; }
       hk[i] = key; hv[i] = t;
     }
@@ -1202,9 +1208,9 @@ const SphereMesh = (() => {
     // ---------- the driver: resumable, budgeted ----------
     let started = false, finished = false, msUsed = 0, budgetHit = false, budgetWhy = '';
     // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n,
-    // later: the leaves no boundary crosses waiting for its second stage, with their deviations, stage, late: those
-    // refined in it, leafMax: the most work one leaf's refinement took, workEnd: the work when it ended, before its
-    // publication, grid: tieGrid's})
+    // late: the leaves no boundary crosses that it refined, waiting: the leaves on the heap still to be seen, cut: the
+    // late ones taken while one waited, left: the leaves on the heap when it ended, leafMax: the most work one leaf's
+    // refinement took, workEnd: the work when it ended, before its publication, grid: tieGrid's})
     const expired = [];
     let pane = null;
     // the drawn leaves by the TIE_CELL px cells of the view their image box meets, with each one's sheet key range and
@@ -1310,7 +1316,7 @@ const SphereMesh = (() => {
       if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], later: [], late: 0, stage: 1, leafMax: 0, n: 0, noImage: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
+      pane = { work0: workDone(), held: [], late: 0, waiting: hn, cut: 0, left: 0, leafMax: 0, n: 0, noImage: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
       finished = false; pubCache = null; pub = null;
       return true;
     }
@@ -1341,65 +1347,60 @@ const SphereMesh = (() => {
       if (!started) { started = true; init(); }
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
-      pass: for (;;) {
-        while (hn > 0) {
-          const k0 = hk[0], t = heapPop();
-          if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
-          // (the pane pass: a leaf outside the view, or within PANE_DEV of its chord, is held as it is; one no boundary
-          // crosses waits in pane.later for the crossed ones, its first stage, and is taken in its second, the largest
-          // deviation first; the slice's deadline is read as for a refined leaf. Its corners' images are evaluated first: a
-          // split for the region's resolution (srcRes) makes children whose new corners have none yet)
-          if (pane) {
-            // (the budget read before each leaf's corners: at most 3 evaluations for them and 1 for its refinement,
-            // pane.leafMax, so the pass's work stays within PANE_WORK)
-            if (workDone() - pane.work0 + 4 > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break pass; }
+      while (hn > 0) {
+        const k0 = hk[0], t = heapPop();
+        const late = !!pane && k0 > LATE_HALF;
+        if (pane && !late) pane.waiting--;
+        if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
+        // (the pane pass: a leaf outside the view, or within PANE_DEV of its chord, is held as it is, and one no boundary
+        // crosses within PANE_LATE_DEV; another of those waits for every leaf still to be seen (the LATE band), and is
+        // taken the largest deviation first. The slice's deadline is read as for a refined leaf. Its corners' images
+        // are evaluated first: a split for the region's resolution (srcRes) makes children whose new corners have none
+        // yet)
+        if (pane) {
+          // (the budget read before each leaf's corners: at most 3 evaluations for them and 1 for its refinement,
+          // pane.leafMax, so the pass's work stays within PANE_WORK)
+          if (workDone() - pane.work0 + 4 > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break; }
+          if (late) {
+            // (cut: one taken while a leaf still to be seen waited, which the band rules out)
+            pane.late++; if (pane.waiting > 0) pane.cut++;
+          } else {
             evalF(TA[t]); evalF(TB[t]); evalF(TC[t]);
-            const b = imgBox(t, TB4), dev = b ? leafDev(t) : 0;
-            const hold = !b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || dev <= PANE_DEV;
-            if (hold || (pane.stage === 1 && tieLeaf(t, b) === TIE_NONE)) {
+            const b = imgBox(t, TB4), inView = !!b && b[2] >= 0 && b[3] >= 0 && b[0] <= VW && b[1] <= VH;
+            const dev = inView ? leafDev(t) : 0, crossed = inView && dev > PANE_DEV && tieLeaf(t, b) !== TIE_NONE;
+            if (!crossed) {
               // (noImage: those held with no box for a corner whose image was never evaluated)
               if (!b && (WS[TA[t]] < 0 || WS[TB[t]] < 0 || WS[TC[t]] < 0)) pane.noImage++;
-              if (hold) pane.held.push(t); else pane.later.push(t, dev);
+              if (!inView || dev <= PANE_LATE_DEV) pane.held.push(t);
+              else heapPush(t, LATE - dev);
               const el = now() - t0;
               if (el > ms) { msUsed += el; return false; }
               continue;
             }
-            if (pane.stage === 2) pane.late++;
-          }
-          // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
-          // (the pane pass hides no leaf, so it keeps no coverage: no commits)
-          if (!pane && !commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
-          if (!INJ && !pane && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
-            TST[t] = SAT; counts.globalSat++;
-            while (hn > 0) { const u = heapPop(); if (TCH[u] < 0 && TST[u] === PENDING) { TST[u] = SAT; counts.globalSat++; } }
-            break;
-          }
-          const w0 = pane ? workDone() : 0;
-          processT(t);
-          if (pane) { pane.n++; pane.leafMax = Math.max(pane.leafMax, workDone() - w0); }
-          if (nt > MAXNODES) { budgetHit = true; budgetWhy = 'nodes'; break pass; }
-          if (pane ? workDone() - pane.work0 > PANE_WORK : workDone() > MAXWORK) { budgetHit = true; budgetWhy = pane ? 'pane' : 'work'; break pass; }
-          {
-            const el = now() - t0;
-            if (msUsed + el > BUDGET_MS) { budgetHit = true; budgetWhy = 'time'; break pass; }
-            if (el > ms) { msUsed += el; return false; }
           }
         }
-        // (the pane pass's second stage: the leaves no boundary crosses that it kept, the largest deviation first; put
-        // back on the heap in slices, the deadline read every 256 leaves, pane.li the next)
-        if (pane && pane.stage === 1 && pane.later.length) {
-          for (pane.li = pane.li || 0; pane.li < pane.later.length; pane.li += 2) {
-            if ((pane.li & 511) === 0 && now() > deadline) { msUsed += now() - t0; return false; }
-            heapPush(pane.later[pane.li], -pane.later[pane.li + 1]);
-          }
-          pane.stage = 2; pane.later.length = 0;
-          continue;
+        // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
+        // (the pane pass hides no leaf, so it keeps no coverage: no commits)
+        if (!pane && !commitUpTo(TD[t], deadline)) { heapPush(t, k0); msUsed += now() - t0; return false; }
+        if (!INJ && !pane && nUall() === 0) {   // every sample carries K nearer layers: nothing still pending can show
+          TST[t] = SAT; counts.globalSat++;
+          while (hn > 0) { const u = heapPop(); if (TCH[u] < 0 && TST[u] === PENDING) { TST[u] = SAT; counts.globalSat++; } }
+          break;
         }
-        break;
+        const w0 = pane ? workDone() : 0;
+        processT(t);
+        if (pane) { pane.n++; pane.leafMax = Math.max(pane.leafMax, workDone() - w0); }
+        if (nt > MAXNODES) { budgetHit = true; budgetWhy = 'nodes'; break; }
+        if (pane ? workDone() - pane.work0 > PANE_WORK : workDone() > MAXWORK) { budgetHit = true; budgetWhy = pane ? 'pane' : 'work'; break; }
+        {
+          const el = now() - t0;
+          if (msUsed + el > BUDGET_MS) { budgetHit = true; budgetWhy = 'time'; break; }
+          if (el > ms) { msUsed += el; return false; }
+        }
       }
       msUsed += now() - t0;
       finished = true;
-      if (pane && pane.workEnd == null) pane.workEnd = workDone();
+      if (pane && pane.workEnd == null) { pane.workEnd = workDone(); pane.left = hn; }
       return true;
     }
 
@@ -1611,7 +1612,7 @@ const SphereMesh = (() => {
     // TEST-HOOK
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
-        pane: pane && { n: pane.n, late: pane.late, leafMax: pane.leafMax, noImage: pane.noImage, work: (pane.workEnd ?? workDone()) - pane.work0,
+        pane: pane && { n: pane.n, late: pane.late, cut: pane.cut, left: pane.left, leafMax: pane.leafMax, noImage: pane.noImage, work: (pane.workEnd ?? workDone()) - pane.work0,
           pubWork: pane.workEnd == null ? 0 : workDone() - pane.workEnd, held: pane.held.length, tie: counts.tie || null } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays

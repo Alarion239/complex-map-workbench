@@ -38,6 +38,10 @@
 //   read in the page, every second row and column), the new finer mesh's far leaves drawn in its own view until its pane
 //   pass ends (smFarClip's e.passing); and no more than WEDGE_MAX px within EDGE_BAND px of the pane's edges are off: a
 //   leaf drawn far from its chord there is a straight-edged wedge of another sheet;
+// - each finer mesh's pane pass (#3841's, SphereMesh's paneStart), in the frame read: it ends with no leaf left to see
+//   (pane.left 0), so every leaf in the pane lies within its bound, 0.5 CSS px where a boundary crosses it and 2 where
+//   none does (02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once no other
+//   leaf waits to be seen (pane.cut 0);
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
@@ -112,7 +116,8 @@ const OFF_MAX = {
 // ratio; 6 runs had none in every case. unsat had 37, 348, 291 and 37 on the desk (at rest, 1.5x, 2x, the pan) and 76,
 // 225 and 135 on the phone (at rest, 1.5x, 2x) at dpr 1; 380, 76, 50, 380 and 0, 0, 87 at dpr 2)
 // (the wedges' bars: the pixels off within EDGE_BAND px of the pane's edges after a zoom, by size, zoom and device pixel
-// ratio)
+// ratio. EDGE_BAND, 64 device px, is twice the finer mesh's 32 px expiry bound, SM_LINK_FINE_DEV: a leaf up to its bound
+// off its chord falls inside it)
 const WEDGE_MAX = { desk: { 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } }, phone: { 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } } };
 const SHARD_MAX = {
   desk: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 }, pan: { 1: 0, 2: 0 } },
@@ -379,6 +384,13 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     if (JUDGED) ok(swapRow, R.tries > 0 && !!R.swap && R.swap.n > 0 && R.swap.past <= B.past && R.swap.most <= B.most, R.swap);
     else noCheck.push(`${swapRow}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   }
+  // (the finer meshes' pane passes in the frame read: the zoomed view's, the pan's last settle's, or at rest)
+  const finals = (R.meshes || (R.settles && R.settles.length ? R.settles[R.settles.length - 1].meshes : R.rest) || []).filter((m) => m.fine && m.pane);
+  R.pass = finals.map((m) => ({ slot: m.slot, work: m.pane.work, late: m.pane.late, cut: m.pane.cut, left: m.pane.left }));
+  ok(`${name}: each finer mesh's pane pass ends with no leaf left to see: every leaf in the pane within its bound, 0.5 CSS px where a `
+    + `boundary crosses it, 2 where none does (dpr ${dpr})`, finals.length > 0 && finals.every((m) => m.pane.left === 0), R.pass);
+  ok(`${name}: each pane pass takes a leaf no boundary crosses only once no other leaf waits to be seen (dpr ${dpr})`,
+    finals.length > 0 && finals.every((m) => m.pane.cut === 0), R.pass);
   R.shard = await ev(SHARD('stand'));
   const sbar = SHARD_MAX[size][zf][dk];
   if (sbar != null && JUDGED) {

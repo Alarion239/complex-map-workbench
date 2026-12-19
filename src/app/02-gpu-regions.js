@@ -823,7 +823,9 @@
   // the finer mesh when the links land (smDropFine))
   // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
-  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 85000;
+  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses: its chord's error moves the colour,
+  // not an edge, and within 2 px no straight edge of a leaf shows, as one of the expiry's within 32 px did (#3837))
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 2, SM_LINK_PANE_WORK = 85000;
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
   let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
@@ -1149,6 +1151,7 @@
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
+        paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };

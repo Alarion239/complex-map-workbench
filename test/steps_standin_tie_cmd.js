@@ -19,8 +19,11 @@
 //   each settled outcome, known by the linked frame's hash, has its own ratchets; a hash not among them is judged by
 //   their envelope (each value's largest over them) and listed in info.outcomes, as is any case on a renderer whose
 //   name does not say llvmpipe (the hashes are llvmpipe's), judged by the envelope alone;
-// - the pass's work is within its budget (__cmwSmPaneWork), it holds no leaf for a corner whose image was never
-//   evaluated (its pane.noImage), and once the links land no pass is left running;
+// - the pass's work (its refinement's evaluations; the publication's after it are its pubWork) is within its budget
+//   (__cmwSmPaneWork) and L_MAX more, the most one leaf's evaluations take once the pass has read the budget before it
+//   (its 3 corners and 1 for its refinement: 6 runs had a leafMax of 1 in every case); and on desk at scale 90 with a
+//   budget that binds, SMALL_WORK, as well. It holds no leaf for a corner whose image was never evaluated (its
+//   pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
 //   no pass, so the pass adds nothing before them; their own ms to them (their jobs' slices, the publication's phases
 //   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
@@ -41,7 +44,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
-const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10;
+const TIP_R = 40, EDGE_D = 90, POP_D = 24, SLICE_MS = 6, SLICE_CAP = 10, L_MAX = 4, SMALL_WORK = 20000;
 // (the 1-min load average under which the timing rows are judged, and the wait for it before the run: ci/perf_busy.js's)
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
@@ -158,7 +161,9 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: at most ${R.far16} pixels lie farther than 16 px from the linked frame's boundary (#3843's ratchet, by the linked frame's outcome)`, got.far16 <= R.far16, by);
   if (R.pop !== undefined) ok(`${name}: the linked frame changes at most ${R.pop} pixels by over ${POP_D} in a channel at link (#3843's ratchet, by the linked frame's outcome)`, got.pop <= R.pop, by);
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
-  ok(`${name}: the pass's work is within its budget (${work})`, wk.every((x) => x <= work), wk);
+  I.pass = on.B.fine.m.map((m) => m.pane && { work: m.pane.work, over: m.pane.work - work, leafMax: m.pane.leafMax, pubWork: m.pane.pubWork,
+    late: m.pane.late, left: m.pane.left });
+  ok(`${name}: the pass's work is within its budget (${work}) and ${L_MAX} more, read before each leaf`, wk.every((x) => x <= work + L_MAX), I.pass);
   const noImage = on.B.fine.m.reduce((a, m) => a + (m.pane ? m.pane.noImage : 0), 0);
   ok(`${name}: the pass holds no leaf for a corner whose image was never evaluated`, noImage === 0, noImage);
   // (cost: CPU to the first publications, with the pass and without, the same page's; wall times beside them)
@@ -182,6 +187,15 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const n = ties && sum(ties, 'n'), over = ties && sum(ties, 'over'), near = ties && sum(ties, 'near');
   I.tie = ties && { meshes: ties, n, over, near, nearShare: n ? +(near / n).toFixed(4) : 0 };
   ok(`${name}: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord`, over === 0, I.tie);
+}
+// (a budget that binds: desk at scale 90 with SMALL_WORK, the pass's work and its overshoot)
+{
+  const small = await scene(1200, 800, false, 90, `__cmwSmPaneWork(${SMALL_WORK}), __cmwSmDiag(false), 1`);
+  const ps = small.B.fine
+    ? small.B.fine.m.map((m) => m.pane && { work: m.pane.work, over: m.pane.work - SMALL_WORK, leafMax: m.pane.leafMax, left: m.pane.left }) : null;
+  info.smallBudget = ps;
+  ok(`desk, scale 90, a budget of ${SMALL_WORK}: the pass's work is within it and ${L_MAX} more, read before each leaf`,
+    !!ps && ps.some((x) => x && x.left > 0) && ps.every((x) => !x || x.work <= SMALL_WORK + L_MAX), ps);
 }
 // (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
 // end; else listed in noCheck)
