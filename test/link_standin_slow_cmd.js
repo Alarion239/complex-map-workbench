@@ -106,7 +106,7 @@ try {
       ok('wide: the pane is 2800 x 900 CSS px at dpr 1, past the 2,688 px over which cell 64 has more than 700 nodes', !!pane && pane.w === 2800 && pane.h === 900 && pane.dpr === 1, r);
       ok('wide: the first level is cell 128', !!si && !!si.first && si.first.cell === 128, r);
       ok('wide: the colour plot was drawn from cell 128 (GLR.drawColorPlot\'s stand-in)', !!drawn && drawn.includes(128), r);
-      const renderer = String(await ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; } catch (err) { return ''; } })()`));
+      const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
       r.renderer = renderer;
       if (!renderer || /llvmpipe/.test(renderer)) ok(`wide: the first level's frame is within ${bound.apart * 100} % of the pixels over 24 levels from the finished one, and ${bound.edges * 100} % false-edge pixels`, !!m && m.apart <= bound.apart && m.edges <= bound.edges, r);
       else noCheck.push(`wide: the first level's frame against the finished one, ${JSON.stringify(m)}, not judged (${renderer})`);

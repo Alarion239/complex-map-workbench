@@ -9,7 +9,7 @@
 // - carried: plane z coloured from w2 over the steps z + 0.01 sin z (which has no inverse plan, so the glide's colour is carried on
 //   the mesh, carryG and landCarry, not by the inverse pass) and F, the glide from z to w1 frozen at 0.5 on its moving path (a glide
 //   clock of 1e-6 ms a frame, the motion's time set to half its length).
-// Each frame, read once it no longer changes:
+// Each frame, read once the page has drawn it (settled on its programs linked and warm and no frame pending):
 // - the cap is drawn in colour: at least BAR's cap of the pane's pixels (the Landscape's: its relief's, __cmwLandRelief's cover) have a
 //   chroma over 30 levels (the top end without the kept
 //   argument draws infinity's grey there);
@@ -21,7 +21,7 @@
 //   landCarry.
 // Not judged: the Landscape's sheet programs (landSheet, landSheetC, with All sheets over a multivalued F). At the bottom the sheets'
 // values all underflow alike, so the sheets are one (sheetUniq) and the Landscape draws `land`; at the top the sheets' surfaces leave
-// the box and draw no colour, with the kept argument or without it. The row is returned in noCheck (a follow-up's).
+// the box and draw no colour, with the kept argument or without it. The row is returned in noCheck (#3882).
 // The colour rows are judged on llvmpipe or a renderer name that cannot be read; elsewhere they are returned in noCheck with the name.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
@@ -55,12 +55,18 @@ const STATS = (relief) => `(() => { const c = document.getElementById('canvasL')
     hb[Math.floor(((h * 60 + 360) % 360) / 10)]++;
   }
   return { W, H, all, grey: +(grey / Math.max(1, all)).toFixed(5), cap: +(chrom / Math.max(1, all)).toFixed(4), topHue: chrom ? +(Math.max(...hb) / chrom).toFixed(4) : 1 }; })()`;
-// (the frame once two reads 300 ms apart agree)
-const still = async (relief) => { let prev = null; for (let n = 0; n < 60; n++) { if (relief) await ev('__cmwLandRelief(), 1'); const s = await ev(STATS(relief)); if (prev && s.cap === prev.cap && s.topHue === prev.topHue && s.grey === prev.grey) return s; prev = s; await sleep(300); } return null; };
+// the frame's statistics once the page has drawn it: the Landscape's relief cover taken first (it draws the frame again), then the
+// wait on the frame's own state (its programs linked and warm, no frame pending: settled's until and pane checks; a frozen glide's
+// frame stays moving, so its wait leaves the pane checks out); null if the wait runs out
+const frameStats = async (relief, panes) => {
+  if (relief) await ev('__cmwLandRelief(), 1');
+  const w = await settled({ max: 60000, panes, until: RDY });
+  return w.ok ? ev(STATS(relief)) : null;
+};
+// (the renderer that draws the frames: the app's own context, GLR.gl)
+const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
 await view(1200, 800, false, false);
-const renderer = String(await ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; } catch (err) { return ''; } })()`));
-info.renderer = renderer;
-const judged = !renderer || /llvmpipe/.test(renderer);
+let renderer = null, judged = true;
 const judge = (tag, key, surf, kind, r) => {
   ok(`${tag}: the frame's draws took ${PROGS[surf][kind].join(', ')}`, !!r.progs && PROGS[surf][kind].every((p) => r.progs.includes(p)), r);
   if (!r.stats) { ok(`${tag}: the frame comes to rest`, false, r); return; }
@@ -88,11 +94,12 @@ for (const surf of ['sphere', 'land']) for (const end of ['bottom', 'top']) for 
     await ev('(() => { const A = __cmwSteps().anim; if (A) A.el = 0.5 * A.ms; return 1; })()');
     await settled({ max: 60000, panes: false, until: 'GLR.pendingLinks === 0' });
   }
-  const stats = await still(surf === 'land');
+  if (renderer === null) { renderer = String(await ev(RENDERER)); info.renderer = renderer; judged = !renderer || /llvmpipe/.test(renderer); }
+  const stats = await frameStats(surf === 'land', !carried);
   const r = info[`${surf} ${end} ${kind}`] = { up: up.ok, stats, progs: await ev('GLR.tapUse(false)'), x: await ev('__cmwSvX()') };
   if (carried) ok(`${tag}: the glide is held mid-way, on its moving path`, Math.abs(r.x - 0.5) < 0.01 && !!(await ev('!!__cmwSteps().anim')), r);
   judge(tag, `${surf} ${end} ${kind}`, surf, kind, r);
   if (carried) await ev('__cmwSteps({ clock: null }), 1');
 }
-noCheck.push('the Landscape\'s sheet programs (landSheet, landSheetC) at the two ends: not reachable with a coloured frame (the bottom\'s sheets are one, the top\'s leave the box), not judged');
+noCheck.push('the Landscape\'s sheet programs (landSheet, landSheetC) at the two ends: not reachable with a coloured frame (the bottom\'s sheets are one, the top\'s leave the box), not judged (#3882)');
 return { pass: fails.length === 0, fails, noCheck, info };

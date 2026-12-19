@@ -28,9 +28,9 @@ const FLOOR = -80.590478, FADE = -71.380138, Q = 2 * Math.PI / 12, CX = -76, S =
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const RDY = "typeof __cmwSteps === 'function' && __cmwSteps().ready.ready && GLR.pendingLinks === 0";
 await view(1200, 800, false, false);
-const renderer = String(await ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; } catch (err) { return ''; } })()`));
-info.renderer = renderer;
-const judged = !renderer || /llvmpipe/.test(renderer);
+// (the renderer that draws the frames: the app's own context, GLR.gl, read once the first page is up)
+const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
+let renderer = '', judged = true;
 // each column's mean lightness over rows y0..y1 (fractions of the pane's height)
 const PROFILE = (y0, y1) => `(() => { const c = document.getElementById('canvasL'), W = c.width, H = c.height, d = c.getContext('2d').getImageData(0, 0, W, H).data;
   const a = Math.round(${y0} * H), b = Math.round(${y1} * H), col = [];
@@ -75,6 +75,7 @@ const open = async (surf, extra) => {
 // the plane, Contours
 {
   const up = await open('plane', {});
+  renderer = String(await ev(RENDERER)); info.renderer = renderer; judged = !renderer || /llvmpipe/.test(renderer);
   await ev('__cmwHideStrokes(true), GLR.tapUse(true), __cmwSteps({ bare: false }), 1');
   await settled({ max: 30000, until: RDY });
   const p = await ev(PROFILE(0.35, 0.65)), progs = await ev('GLR.tapUse(false)');
