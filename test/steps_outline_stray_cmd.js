@@ -56,11 +56,11 @@ const KING_CLEAN = 0.335, KING_US = [KING_GREEN, KING_RATCHET, ...KING_INFO];
 // sharp edge with no discontinuity, prohibited, ratcheted and not met (#3598, #3731). KING_EVENT, where a pair has just
 // vanished, and the worst of KING_SWEEP + 1 u evenly over KING_SPAN, at most the measured css px rounded up to 0.1
 // (KING_EVENT_CSS, KING_SWEEP_CSS, by device), and the count of those u over GLIDE_KING_CSS at most KING_OVER, each
-// with its target: GLIDE_KING_CSS, and 0 u over it. KING_EVENT_CSS and KING_OVER are by device and dpr: the glide's
-// polylines are judged only at its ring and end maps, and the transient at the event bends segments straight under all
-// of them; the rest lines' nodes, judged in device px, differ by dpr, so a different segment is drawn worst there: on
-// the desk 34.64 css px at dpr 1 and 49.67 at dpr 2 (#3860), and the phone's count over is 18 and 16; the rest read
-// the same in css px at both. A dpr with no measurement fails its row)
+// with its target: GLIDE_KING_CSS, and 0 u over it. KING_EVENT_CSS and KING_OVER are by device and dpr, the phone's
+// count over 18 and 16; the rest read the same in css px at both. desk dpr 2: 49.7 css px, a ratchet at its measured
+// value, not met. #3651's transient at u ≈ 0.3325 bends segments that are straight under every map the glide outline
+// is judged at (#3731). Which segment is worst there follows the rest nodes, which differ by dpr by design, so the
+// bound is measured per dpr. It comes down with #3731 (target 34.7, dpr 1's). A dpr with no measurement fails its row)
 const KING_EVENT = 0.3325, KING_SWEEP = 40, KING_SPAN = [0.3, 0.335];
 const KING_EVENT_CSS = { desk: { 1: 34.7, 2: 49.7 }, phone: { 1: 25.3, 2: 25.3 } };
 const KING_SWEEP_CSS = { desk: 60.9, phone: 44.4 };
@@ -316,7 +316,7 @@ for (const d of DEVICES) {
   const atDpr = (v, unit) => (v === undefined ? `(no measurement at dpr ${kdpr})` : `${v}${unit}`);
   ok(`ratchet: example 15, ${d.name}, its last glide held at u ${KING_EVENT}, a pair of the cut's crossings just `
     + `vanished: the pieces drawn stray at most ${atDpr(eventCss, ' css px')} at dpr ${kdpr} (target ${GLIDE_KING_CSS}, `
-    + `#3598, #3860; ${known})`,
+    + `#3598, #3731; ${known})`,
   eventCss !== undefined && glides(swept[KING_EVENT]) && drawn(swept[KING_EVENT]) <= eventCss * kdpr, swept[KING_EVENT]);
   ok(`ratchet: example 15, ${d.name}, its last glide held at ${KING_SWEEP + 1} u over [${KING_SPAN}]: the pieces `
     + `drawn stray at most ${KING_SWEEP_CSS[d.name]} css px (target ${GLIDE_KING_CSS}, #3598; ${known})`,
