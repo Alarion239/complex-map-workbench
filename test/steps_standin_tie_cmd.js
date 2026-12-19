@@ -87,7 +87,7 @@ const MEASURE = `(() => { const B = window.__tie, c = document.getElementById('c
     return { b, paper, grey, off, pop }; };
   const hash = (d) => { let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) >>> 0; return h; };
   const px = (k) => k.getContext('2d').getImageData(0, 0, W, H).data, p0 = px(B.px0), p1 = px(B.px1);
-  return { W, H, dpr: devicePixelRatio, before: of(p0), after: of(p1), hash0: hash(p0) }; })()`;
+  return { W, H, dpr: devicePixelRatio, before: of(p0), after: of(p1), hash0: hash(p0), hash1: hash(p1), hashL: hash(L) }; })()`;
 
 // (one scene's page; a page whose sampler sees no frame in its wait is loaded once more (#3808's miss))
 async function scene(w, h, mobile, s, setup) {
@@ -127,7 +127,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`);
   if (DRAWN_BY.v === undefined) DRAWN_BY.v = info.drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
   const work = await ev('__cmwSmPaneWork()'), dpr = await ev('devicePixelRatio'), d = dpr < 2 ? 1 : 2;
-  const I = info[name] = { dpr, budget: work, off: off.M && { b: off.M.before.b, hash: off.M.hash0, t: off.B.fine0.t }, before: on.M && on.M.before, after: on.M && on.M.after, fine: on.B.fine, t0: on.B.fine0 && on.B.fine0.t, left: on.left, long: on.long };
+  const I = info[name] = { dpr, budget: work, off: off.M && { b: off.M.before.b, hash: off.M.hash0, t: off.B.fine0.t }, linked: on.M && on.M.hashL, noop: on.M && on.M.hash1 === on.M.hash0, before: on.M && on.M.before, after: on.M && on.M.after, fine: on.B.fine, t0: on.B.fine0 && on.B.fine0.t, left: on.left, long: on.long };
   if (!ok(`${name}: the finer stand-in is drawn before and after its pass (dpr ${dpr})`, !!on.M && !!off.M, { on: on.B, off: off.B })) continue;
   const A = on.M.after, P = on.M.before;
   ok(`${name}: the finer frame before the pass is the one with no pass, pixel for pixel`, on.M.hash0 === off.M.hash0, [on.M.hash0, off.M.hash0]);
