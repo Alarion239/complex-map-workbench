@@ -54,9 +54,12 @@
     if (svStripSeen !== frame) { svStripSeen = frame; svStripCopies = svStripCopy = 0; svStripGrids = { calls: 0, full: true, fixed: false }; }
     // TEST-HOOK
     const pres = asked ? svPreFor(pane, src, frame) : [];
-    svStripFine = !asked || (SV.preGrids && svPreWant.size === 0 && svFixDone() && !interacting() && !svGliding());
+    // (built: the grids it asked for made, the fix-up in, no glide; then fine unless interacting(), and coarse for that alone
+    // the frame keeps the recheck)
+    const built = asked && SV.preGrids && svPreWant.size === 0 && svFixDone() && !svGliding();
+    svStripFine = !asked || (built && !interacting());
     if (svStripFine) svStripRecheckStop();
-    else if (SV.preGrids && svPreWant.size === 0 && svFixDone() && !svGliding() && interacting()) svStripRecheckArm();
+    else if (built) svStripRecheckArm();
     // TEST-HOOK (dropped from the published page by build.py)
     svStripGrids.fixed = svFixDone();
     // TEST-HOOK

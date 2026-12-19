@@ -8,8 +8,8 @@
 //   only while the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the input (after
 //   waiting up to QUIET_MS for it, quietWait) and at the fine frame, and on llvmpipe or a renderer whose name cannot
 //   be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
-//   ended, it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls) no frame is asked
-//   but by a program landing (GLR.onReady);
+//   ended (a bounded wait, END_MS), it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls)
+//   no frame is asked but by a program landing (GLR.onReady: the ring's own draw tags, 'draw' and 'draw moving', left out);
 // - one step, and on its coarse frame a second (0.84 to 0.83: its frame is coarse too, drawn under interacting(), and
 //   keeps the recheck the first frame left), then a slider held HELD_MS more (the input events of a range of the test's
 //   own, which the app counts as motion, motionInT, and draws nothing for): the recheck asks no frame while interacting()
@@ -38,6 +38,9 @@ const SAMPLER = `(() => { const W = window.__rk = { t0: performance.now(), coars
 const slide = (v) => `(() => { const r = document.getElementById('alphaRange'); r.value = ${v}; r.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`;
 // (the asker ring since the sampler's start: ms and the ask's callers)
 const RING = `(() => { const t0 = window.__rk.t0; return (__cmwAskRing(false) || []).map((e) => ({ t: Math.round(e.t - t0), tag: e.tag })); })()`;
+// (whether the recheck has ended within END_MS: a bounded wait on its state, __cmwStripRecheck().armed)
+const END_MS = 5000;
+const ended = async () => (await settled({ max: END_MS, until: `${RECHECK}.armed === false`, only: true })).ok;
 const settle = async () => { for (let i = 0; i < 2; i++) { await settled({ max: 180000, until: FINE }); await settled({ max: 30000 }); } };
 
 await view(1200, 800, false, false);
@@ -59,10 +62,10 @@ await settle();
   need(await ev(`(__cmwAskRing(true), ${SAMPLER}, ${slide(0.84)})`), 'the slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
   const W = await ev('window.__rk'), load1 = os.loadavg()[0], r1 = await ev(RECHECK);
-  await sleep(300);
+  ok(`one Opacity step: the recheck has ended within ${END_MS} ms of the fine frame`, await ended(), await ev(RECHECK));
   await ev('(__cmwAskRing(true), 1)');
   await sleep(REST_MS);
-  const rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag).filter((t) => !/^draw/.test(t) && !/^GLR\.onReady/.test(t));
+  const rest = ((await ev('__cmwAskRing(false)')) || []).map((e) => e.tag).filter((t) => t !== 'draw' && t !== 'draw moving' && !/^GLR\.onReady/.test(t));
   const r2 = await ev(RECHECK);
   const ms = W.fine !== null ? Math.round(W.fine) : null, loads = [+load0.toFixed(2), +load1.toFixed(2)];
   info.step = { coarse: W.coarse, fine: W.fine, loads, recheck: [r0, r1, r2], rest };
@@ -108,7 +111,7 @@ await settle();
     requestAnimationFrame(tick); return 1; })()`;
   need(await ev(`(__cmwAskRing(true), ${LEAVE}, ${slide(0.81)})`), 'the step and the go');
   await settled({ max: 30000, until: '!__cmwSteps().moving' });
-  await sleep(1000);
+  ok(`one Opacity step, then the thread to plane 1: the recheck has ended within ${END_MS} ms`, await ended(), await ev(RECHECK));
   const r1 = await ev(RECHECK), ring = await ev(RING);
   const armed = await ev('window.__rk.armed');
   info.leave = { armedAtGo: armed, recheck: [r0, r1], asks: ring.filter((e) => /svStripRecheckTick/.test(e.tag)) };
