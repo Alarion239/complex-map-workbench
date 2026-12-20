@@ -231,7 +231,7 @@ uniform vec3 uEdgeDash;
 // uCoarse = 3, 4: no walk where uCoarseM, an earlier uEdgeOnly 2 pass of this shape, has this pixel's nearest boundary
 // and deepest fill, which this pass draws in its band's look. A pixel that pass marked (a rough candidate) holds its own
 // look: 3 (that pass's own band) draws it, 4 (another look of the same walk) walks the pixel
-uniform int uCoarse, uCoarseNoFlat; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;
+uniform int uCoarse, uCoarseNoFlat; uniform highp sampler2D uCoarseM; uniform vec2 uCoarseSz;   // (uCoarseNoFlat: GL's 0 on the published page, its setter a fenced test hook, stSkipTest's noFlat)
 bool ixNearAll;   // (a candidate whose band is left out as non-linear, ixNonLin: a coarse draw marks its pixel as reached)
 float ixArcQ;
 uniform vec4 uTint;
