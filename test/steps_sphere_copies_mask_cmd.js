@@ -3,7 +3,7 @@
 // Scenes, the carried mesh's path (z⁵ − 5z, which has no inverse plan, then a root onto the root's plane w2): √ (1 copy)
 // and ∛ (2), Everywhere, lines, paths and strokes hidden, on the desk (1440 x 900) at the kit's dpr (ci/browser_suites.js
 // runs the suite at 1 and 2). Rows:
-// - identity: held at u in PLACES of the glide from w1 to w2, the left pane with the cover (GLR.copyMask true, a frame
+// - identity: parked at u in PLACES of the glide from w1 to w2, the left pane with the cover (GLR.copyMask true, a frame
 //   that drew one: GLR._copyMask.why null) is byte for byte the pane without it (false); THIN, places near the glide's
 //   ends, where the principal sheet's image on the globe is a thin crescent (its edge against the copies the longest);
 // - the copies show: the pane with the cover is not the pane with the copies left out (GLR._carriedCopies.off), so the
@@ -13,7 +13,7 @@
 // - cold: on a fresh page with the cover's program held linking (GLR.holdLinks(true, ['carryGCover'])), the steps view
 //   is ready (ready.ready: nothing waits for the cover), a frame asks for the cover and draws without it (why 'cold'),
 //   byte for byte the pane without it, and the press of a glide (a scrub from the rest plane) draws its frames so;
-// - cost: COST_PAIRS alternating pairs of the left pane's frame ms (__cmwTime(1)) held at u 0.5, with the cover and
+// - cost: COST_PAIRS alternating pairs of the left pane's frame ms (__cmwTime(1)) parked at u 0.5, with the cover and
 //   without: the median of the pairs' differences, reported per scene (info.cost), the cells #3585's flag rule reads
 //   (copyMaskOn). Read on llvmpipe (or a renderer whose name cannot be read) with the 1-min load average under
 //   LOAD_MAX at the pairs' start and end; else noCheck.
@@ -23,7 +23,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const { hold, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], COST_PAIRS = 6, WARM_TRIES = 30;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
@@ -38,16 +38,16 @@ async function open(sc, held) {
   need(await ev("(__cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }), __cmwSteps({ park: 1 }), 1)"), 'the scene');
   await quiet();
 }
-// the frame held at u with the cover on or off (mask) and the copies left out or not (off), kept as tag -> the cover's why
+// the frame parked at u (a still frame of the glide: a held thread is a press, and the cover's warm-up waits for the
+// press to end) with the cover on or off (mask) and the copies left out or not (off), kept as tag -> the cover's why
 async function frameAt(u, mask, tag, off = false) {
   need(await ev(`(GLR.copyMask = ${mask}, GLR._copyMask = { why: 'none', drawn: 0 }, GLR._carriedCopies = ${off ? '{ off: true, scissor: false, drawn: 0 }' : 'null'}, 1)`), 'the mode');
-  await hold(1 + u);
-  need(await ev(`(__cmwSteps({ x: ${1 + u} }), 1)`), 'the frame');
-  await settled({ max: 30000 });
+  need(await ev(`(__cmwSteps({ park: ${1 + u} }), __cmwSteps({ x: ${1 + u} }), 1)`), 'the frame');
+  await settled({ max: 30000, until: UNHELD });
   ok(`${tag}: the frame is still`, await grab(tag), tag);
   return ev('GLR._copyMask.why');
 }
-// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): frames held at u 0.5
+// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): frames parked at u 0.5
 // until one draws a cover
 async function warm() {
   for (let i = 0; i < WARM_TRIES; i++) {
@@ -62,9 +62,10 @@ info.dpr = DPR;
 for (const sc of SCENES) {
   await open(sc);
   info.drawnBy = info.drawnBy || await ev(DRAWN_BY_EV);
+  const tries = info[`${sc.id}: warm tries`] = await warm();
   const g = await ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets }; })()');
   info[`${sc.id}: glide`] = g;
-  const tries = info[`${sc.id}: warm tries`] = await warm();
+  ok(`${sc.id}: the frame is the carried mesh's, with its copies`, g.path === 'mesh' && g.sheets === sc.n, g);
   if (!ok(`${sc.id}: the cover's program links and draws at a quiet moment`, tries !== null, tries)) continue;
   for (const u of [...PLACES, ...THIN]) {
     const name = `${sc.id}, u ${u}${THIN.includes(u) ? ' (thin)' : ''}`;
