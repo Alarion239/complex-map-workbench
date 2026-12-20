@@ -3,28 +3,41 @@
 // tie order), and which sheet is in front: the smallest stepped key, then the tie order. A frame's sheet at the pixel
 // (its source readback, or a mesh's interpolated source point) is judged against it. As plain functions (test/
 // t_exact_key_ref.js runs them in node) and as the page script SCRIPT, which defines them in a page (window.__xkr).
-// An expression for eval, as pixel_diff.js is: `const { preimages, key, front, nearest, SCRIPT } = eval(fs.readFileSync(
-// path.join(DIR, '..', 'lib', 'exact_key_ref.js'), 'utf8'))`.
+// An expression for eval that makes them from src: `const { preimages, key, front, nearest, SCRIPT } =
+// eval(fs.readFileSync(path.join(ROOT, 'test', 'lib', 'exact_key_ref.js'), 'utf8'))({ glsl: fs.readFileSync(path.join(
+// ROOT, 'src', 'gl', '01-state-glsl-2d.js'), 'utf8'), Inverse })`: glsl, the shader source preKeyS's constants are read
+// from (KEY_STEPS, KEY_DMAX, KEY_SMAX in its const float declaration: it throws where one is missing); Inverse, src/inverse.js's (node's require), for
+// key in node (null: none, as a suite that runs only SCRIPT passes; SCRIPT takes the page's own Inverse).
+// preimages runs its own Durand-Kerner, not CX.polyRoots: CX.polyRoots takes no seed, and a row's pixels seeded from
+// their neighbour keep their roots in one order.
 // - preimages(F, wr, wi, seed): the n roots of P(z) = p, P = F.poly (coefficients, highest degree first, complex
 //   [re, im] pairs or reals) and p = M^-1(w), M = F.mobius ({a, b, c, d}, complex [re, im]; null: none, p = w), as a
 //   flat [re0, im0, re1, im1, ...]; seed: a previous pixel's roots to start from (a row's neighbour), else a circle
 //   of the roots' modulus bound. null where p is not finite (w is M's pole);
-// - key(x, y, K): the sheet key of source point x + iy under the key K = {c: [x, y] (the key window's centre), R, rs,
-//   sing: [[x, y, weight], ...], per: [x, y] or null} (__cmwSvKey's: c the centre of its win, R, rs, sing, per), as
-//   preKeyS forms it in float32 on the GPU: D = log2(1 + |z - c| / R) + the sum of each singular point's weight times
-//   keyRamp(log2(rs / |z - p|)) (|z - p| taken modulo the period), s = KEY_STEPS ln(1 + min(D, KEY_DMAX)); -> {s,
-//   step: floor(s + 1/2), tie (in [0, 0.999), smaller in front), err}. err: the largest error, in units of s, that
-//   float32 can make in s at that point: |z - c| and each |z - p| to F32_REL relative (the point's two coordinates
-//   rounded, a difference and a length, F32_REL = 4 ulps), carried through dD/d|z - c| = 1 / (ln 2 (R + |z - c|)) and
-//   dD/d|z - p| = w / (ln 2 |z - p|) (the ramp's slope at most 1), then ds/dD = KEY_STEPS / (1 + D), and the two logs'
-//   own rounding (one ulp each of D and of s);
-// - front(zs, K): the sheet in front among the preimages zs -> {i, second, ambiguous}: i the smallest stepped key,
-//   then the smaller tie order; second the next one; ambiguous when float32's error could change which is in front:
-//   the two sheets' steps within their err could meet (the steps' ranges overlap, and are not the one same step with
-//   tie orders more than TIE_EPS apart). An ambiguous pixel is no frame's error: a suite leaves it out of its counts;
+// - key(x, y, K): the sheet key of source point x + iy under the key K = {win: {x0, y0, x1, y1} (the key window: its
+//   centre c), R, rs, sing: [[x, y, weight], ...], per: [x, y] or null} (__cmwSvKey's shape) as preKeyS steps it: D is
+//   Inverse.sheetKey's (src/inverse.js, in float64: the window term log2(1 + |z - c| / R), each point's weight times
+//   InvPatterns.keyRamp of log2(rs / |z - p|), |z - p| taken modulo the period), s = KEY_STEPS ln(1 + min(D,
+//   KEY_DMAX)) with preKeyS's constants read from src/gl/01-state-glsl-2d.js; -> {s, step: floor(s + 1/2), tie (in
+//   [0, 0.999), smaller in front: preKeyS's), err}. err: the largest error, in units of s, that float32 can make in s
+//   at that point: |z - c| and each |z - p| to F32_REL relative (the point's two coordinates rounded, a difference and
+//   a length, F32_REL = 4 ulps), carried through dD/d|z - c| = 1 / (ln 2 (R + |z - c|)) and dD/d|z - p| = w / (ln 2
+//   |z - p|) (the ramp's slope at most 1), then ds/dD = KEY_STEPS / (1 + D), and the two logs' own rounding (one ulp
+//   each of D and of s);
+// - front(zs, K, opt): the sheet in front among the preimages zs -> {i, second, ambiguous}: i the smallest stepped key,
+//   then the smaller tie order; second the next one; ambiguous when float32's error could change which is in front: the
+//   two sheets' steps within their err could meet (the steps' ranges overlap), unless they are the one same step with
+//   tie orders farther apart than the depth can order them. A stand-in orders one step's sheets by preKeyDepth, (step +
+//   tie) / (KEY_SMAX + 1) in the 24-bit depth buffer: tie orders nearer than its level, (KEY_SMAX + 1) 2^-24 (about
+//   1/31 of a step), plus float32's ulp of step + tie, are ordered by neither (TIE_DEPTH). opt.resolve: the rotation
+//   resolve's frame (GLR.carryResolve), which orders a step's tied sheets by the tie order alone at the depth's full
+//   resolution (TIE_RESOLVE, two of its levels). An ambiguous pixel is no frame's error: a suite leaves it out of its
+//   counts;
 // - nearest(zs, x, y): the preimage nearest source point x + iy -> [index, distance, the next one's distance].
-(() => {
-  const KEY_STEPS = 131072, KEY_DMAX = 63, KEY_RAMP_H = 0.125, F32_ULP = 2 ** -23, F32_REL = 4 * 2 ** -24, TIE_EPS = 1e-6;
+(({ glsl, Inverse }) => {
+  const num = (k) => { const m = new RegExp(`const float [^;]*\\b${k} = ([0-9.]+)`).exec(glsl); if (!m) throw new Error(`exact_key_ref: ${k} not found in 01-state-glsl-2d.js`); return +m[1]; };
+  const KEY_STEPS = num('KEY_STEPS'), KEY_DMAX = num('KEY_DMAX'), KEY_SMAX = num('KEY_SMAX'), F32_ULP = 2 ** -23, F32_REL = 4 * 2 ** -24;
+  const TIE_DEPTH = (KEY_SMAX + 1) * 2 ** -24, TIE_RESOLVE = 2 * 2 ** -24;
   const cx = (v) => (Array.isArray(v) ? v : [v, 0]);
   function preimages(F, wr, wi, seed) {
     let pr = wr, pi = wi;
@@ -64,24 +77,19 @@
     }
     return r;
   }
-  const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
+  // (K as Inverse.sheetKey's prep: win, R, rs, sing as points {re, im, w}, per as {re, im} or null)
+  const prepOf = (K) => ({ win: K.win, R: K.R, rs: K.rs, sing: (K.sing || []).map(([re, im, w]) => ({ re, im, w })), per: K.per ? { re: K.per[0], im: K.per[1] } : null });
   function key(x, y, K) {
-    const c = K.c, dz = Math.hypot(x - c[0], y - c[1]);
-    let D = Math.log2(1 + dz / K.R), dD = dz * F32_REL / (Math.LN2 * (K.R + dz));
-    const per = K.per, tt = per ? per[0] * per[0] + per[1] * per[1] : 0;
-    for (const [px, py, w] of K.sing || []) {
-      let ex = x - px, ey = y - py;
-      if (tt > 0) { const k = Math.floor((ex * per[0] + ey * per[1]) / tt + 0.5); ex -= k * per[0]; ey -= k * per[1]; }
-      const d = Math.max(Math.hypot(ex, ey), 1e-30);
-      D += w * keyRamp(Math.log2(K.rs / d));
-      dD += Math.abs(w) * F32_REL / Math.LN2;
-    }
+    const cx0 = (K.win.x0 + K.win.x1) / 2, cy0 = (K.win.y0 + K.win.y1) / 2, dz = Math.hypot(x - cx0, y - cy0);
+    const D = Inverse.sheetKey(prepOf(K), { re: x, im: y });
+    let dD = dz * F32_REL / (Math.LN2 * (K.R + dz));
+    for (const p of K.sing || []) dD += Math.abs(p[2]) * F32_REL / Math.LN2;
     const Dc = Math.min(D, KEY_DMAX), s = Math.log(1 + Dc) * KEY_STEPS;
     const err = KEY_STEPS * (dD + Dc * F32_ULP) / (1 + Dc) + s * F32_ULP;
-    const tx = Math.atan((x - c[0]) / K.R) / Math.PI + 0.5, ty = Math.atan((y - c[1]) / K.R) / Math.PI + 0.5;
+    const tx = Math.atan((x - cx0) / K.R) / Math.PI + 0.5, ty = Math.atan((y - cy0) / K.R) / Math.PI + 0.5;
     return { s, step: Math.floor(s + 0.5), tie: 0.999 * (1 - (ty + 1e-3 * tx) / 1.001), err };
   }
-  function front(zs, K) {
+  function front(zs, K, opt) {
     const ks = [];
     for (let k = 0; k < zs.length / 2; k++) ks.push(key(zs[2 * k], zs[2 * k + 1], K));
     const ord = ks.map((_, i) => i).sort((a, b) => ks[a].step - ks[b].step || ks[a].tie - ks[b].tie);
@@ -90,7 +98,9 @@
     const lo = (q) => Math.floor(q.s - q.err + 0.5), hi = (q) => Math.floor(q.s + q.err + 0.5);
     const meet = lo(b) <= hi(a);
     const oneStep = lo(a) === hi(a) && lo(b) === hi(b) && a.step === b.step;
-    const ambiguous = meet && !(oneStep && Math.abs(a.tie - b.tie) > TIE_EPS);
+    // (the tie orders' margin: the depth's level and float32's ulp of step + tie, or the resolve's two levels)
+    const eps = opt && opt.resolve ? TIE_RESOLVE : TIE_DEPTH + 2 ** (Math.floor(Math.log2(Math.max(1, a.step + 1))) - 23);
+    const ambiguous = meet && !(oneStep && Math.abs(a.tie - b.tie) > eps);
     return { i, second: j, ambiguous, keys: ks };
   }
   function nearest(zs, x, y) {
@@ -98,10 +108,9 @@
     for (let k = 0; k < zs.length / 2; k++) { const q = Math.hypot(zs[2 * k] - x, zs[2 * k + 1] - y); if (q < d) { d2 = d; d = q; i = k; } else if (q < d2) d2 = q; }
     return [i, d, d2];
   }
-  const SCRIPT = `(() => { const KEY_STEPS = ${KEY_STEPS}, KEY_DMAX = ${KEY_DMAX}, KEY_RAMP_H = ${KEY_RAMP_H}, F32_ULP = 2 ** -23, F32_REL = 4 * 2 ** -24, TIE_EPS = ${TIE_EPS};
-  const cx = ${cx};
-  const keyRamp = ${keyRamp};
+  const SCRIPT = `(() => { const KEY_STEPS = ${KEY_STEPS}, KEY_DMAX = ${KEY_DMAX}, KEY_SMAX = ${KEY_SMAX}, F32_ULP = ${F32_ULP}, F32_REL = ${F32_REL}, TIE_DEPTH = ${TIE_DEPTH}, TIE_RESOLVE = ${TIE_RESOLVE};
+  const Inverse = window.Inverse, cx = ${cx}, prepOf = ${prepOf};
   ${preimages}\n${key}\n${front}\n${nearest}
   window.__xkr = { preimages, key, front, nearest }; })();`;
-  return { preimages, key, front, nearest, keyRamp, SCRIPT, KEY_STEPS, F32_REL };
-})()
+  return { preimages, key, front, nearest, SCRIPT, KEY_STEPS, KEY_DMAX, KEY_SMAX, F32_REL, TIE_DEPTH, TIE_RESOLVE };
+})

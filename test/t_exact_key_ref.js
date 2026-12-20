@@ -1,16 +1,30 @@
 // test/lib/exact_key_ref.js, the exact sheet-key reference the stand-in's and linked frame's rows judge against (#3842,
-// #3885): the preimages of [z^5 + z, then Cayley] (each one maps back to w; a row of pixels seeded from its neighbour
-// finds the same roots as a cold start), the key as preKeyS forms it (its window term growing with |z - c|, a singular
-// point's ramp, the period's fold), the float32 error each key carries, front (the smallest stepped key; an ambiguous
-// pair: keys within their errors; a clear one: far apart), nearest, and the page script SCRIPT defining the same
-// functions in a stand-in page. Run: node test/t_exact_key_ref.js
+// #3885): its constants read from the shader (and none read from a source without them), the preimages of [z^5 + z, then
+// Cayley] (each one maps back to w; a row of pixels seeded from its neighbour finds the same roots as a cold start), the
+// key as preKeyS steps Inverse.sheetKey's D (its window term growing with |z - c|, as log2(1 + |z - c| / R) by hand; a
+// singular point's ramp, t at its upper end and 0 at its lower; the period's fold), the float32 error each key carries,
+// front (the smallest stepped key; an ambiguous pair: keys within their errors, or one step's tie orders nearer than
+// the depth orders them, 0.01 apart, which the rotation resolve's full resolution does order; a clear one: far apart),
+// nearest, and the page script SCRIPT defining the same functions in a stand-in page with its Inverse. Run: node
+// test/t_exact_key_ref.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const { preimages, key, front, nearest, keyRamp, SCRIPT, KEY_STEPS, F32_REL } = eval(fs.readFileSync(path.join(__dirname, 'lib', 'exact_key_ref.js'), 'utf8'));
+const Inverse = require('../src/inverse.js');
+const LIB = fs.readFileSync(path.join(__dirname, 'lib', 'exact_key_ref.js'), 'utf8'), GLSL = fs.readFileSync(path.join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8');
+const { preimages, key, front, nearest, SCRIPT, KEY_STEPS, KEY_DMAX, KEY_SMAX, F32_REL, TIE_DEPTH } = eval(LIB)({ glsl: GLSL, Inverse });
 let pass = 0, fail = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (got !== undefined ? ' ' + JSON.stringify(got) : '')); } };
+{
+  // (the constants: preKeyS's, read from its const float declaration; s at KEY_DMAX within KEY_SMAX; the depth's tie level
+  // about 1/31 of a step)
+  ok("the constants are the shader's", /const float KEY_STEPS = 131072\.0, KEY_DMAX = 63\.0, KEY_SMAX = 545128\.0;/.test(GLSL) && KEY_STEPS === 131072 && KEY_DMAX === 63 && KEY_SMAX === 545128, [KEY_STEPS, KEY_DMAX, KEY_SMAX]);
+  ok('s at KEY_DMAX is within KEY_SMAX', KEY_STEPS * Math.log(1 + KEY_DMAX) <= KEY_SMAX);
+  ok("the depth's tie level is (KEY_SMAX + 1) 2^-24, about 1/31", TIE_DEPTH === (KEY_SMAX + 1) * 2 ** -24 && Math.abs(1 / TIE_DEPTH - 30.8) < 0.1, TIE_DEPTH);
+  let threw = false; try { eval(LIB)({ glsl: 'const float KEY_STEPS = 131072.0;', Inverse }); } catch (e) { threw = /KEY_DMAX/.test(e.message); }
+  ok('a source without the constants throws, naming the missing one', threw);
+}
 
 // [z^5 + z, then Cayley (z - i) / (z + i)]
 const F = { poly: [1, 0, 0, 0, 1, 0], mobius: { a: [1, 0], b: [0, -1], c: [1, 0], d: [0, 1] } };
@@ -35,7 +49,8 @@ const fwd = (x, y) => {
   ok('a seeded pixel finds the roots a cold start finds', seeded === 5, seeded);
   ok("w at the Möbius step's pole has no preimage", preimages(F, 1, 0, seed) === null);
 }
-const K = { c: [0, 0], R: 1.459044, rs: 0.182381, sing: [], per: null };
+const WIN = { x0: -1, y0: -1, x1: 1, y1: 1 }, K = { win: WIN, R: 1.459044, rs: 0.182381, sing: [], per: null };
+const Dof = (q) => Math.exp(q.s / KEY_STEPS) - 1;
 {
   const a = key(0.5, 0.1, K), b = key(1.5, 0.3, K), far = key(40, 0, K);
   ok('the key grows with |z - c|', a.s < b.s && b.s < far.s, [a.s, b.s, far.s]);
@@ -50,10 +65,11 @@ const K = { c: [0, 0], R: 1.459044, rs: 0.182381, sing: [], per: null };
 }
 {
   // (a singular point: its ramp's term, keyRamp, zero far from it and log2(rs / |z - p|) near it; a period folds |z - p|)
-  ok('keyRamp: 0 below -h, t above h, C1 between', keyRamp(-1) === 0 && keyRamp(1) === 1 && Math.abs(keyRamp(0.125) - 0.125) < 1e-12 && keyRamp(0) > 0);
-  const Ks = { c: [0, 0], R: 1, rs: 0.1, sing: [[2, 0, 1]], per: null };
+  const Ks = { win: WIN, R: 1, rs: 0.1, sing: [[2, 0, 1]], per: null }, h = 0.125, term = (d) => Dof(key(2 + d, 0, Ks)) - Dof(key(2 + d, 0, K0));
+  const K0 = { ...Ks, sing: [] };
+  ok("the ramp's ends: t at |z - p| = rs 2^-h, 0 at rs 2^h, between them above 0", Math.abs(term(0.1 * 2 ** -h) - h) < 1e-9 && Math.abs(term(0.1 * 2 ** h)) < 1e-9 && term(0.1) > 0, [term(0.1 * 2 ** -h), term(0.1 * 2 ** h), term(0.1)]);
   ok('a singular point raises the key near it', key(2.01, 0, Ks).s > key(2.01, 0, K).s + 1000);
-  const Kp = { c: [0, 0], R: 1, rs: 0.1, sing: [[0, 0, 1]], per: [2 * Math.PI, 0] };
+  const Kp = { win: WIN, R: 1, rs: 0.1, sing: [[0, 0, 1]], per: [2 * Math.PI, 0] };
   ok('the period folds the distance to the point', Math.abs(key(2 * Math.PI + 0.01, 0, Kp).s - key(2 * Math.PI + 0.01, 0, { ...Kp, sing: [[2 * Math.PI, 0, 1]], per: null }).s) < 1e-6);
 }
 {
@@ -64,13 +80,21 @@ const K = { c: [0, 0], R: 1.459044, rs: 0.182381, sing: [], per: null };
   ok('equal |z|: the smaller tie order in front', f.i === (key(zs[0], zs[1], K).tie < key(zs[2], zs[3], K).tie ? 0 : 1) && f.second <= 1, f);
   const near = [1.2, 0, 1.2 * (1 + 2e-7), 1e-9], fn = front(near, K);
   ok('keys within their float32 error: ambiguous', fn.ambiguous === true || fn.keys[0].step === fn.keys[1].step, fn);
+  // (one step, tie orders 0.01 apart: nearer than the depth's level, so ambiguous; the rotation resolve orders them; 0.1
+  // apart, clear)
+  const at = (t) => [1.2 * Math.cos(t), 1.2 * Math.sin(t)], tieAt = (t) => key(...at(t), K).tie;
+  const apart = (dt) => { let lo = 0, hi = Math.PI / 2; for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (tieAt(0) - tieAt(m) < dt) lo = m; else hi = m; } return [...at(0), ...at(lo)]; };
+  const t01 = apart(0.01), t1 = apart(0.1), f01 = front(t01, K), r01 = front(t01, K, { resolve: true }), f1 = front(t1, K);
+  ok('one step, ties 0.01 apart: ambiguous', f01.keys[0].step === f01.keys[1].step && Math.abs(f01.keys[0].tie - f01.keys[1].tie - 0.01) < 1e-9 && f01.ambiguous === true, f01);
+  ok("one step, ties 0.01 apart, the rotation resolve's frame: ordered", r01.ambiguous === false, r01);
+  ok('one step, ties 0.1 apart: ordered, the smaller tie in front', f1.keys[0].step === f1.keys[1].step && f1.ambiguous === false && f1.i === (f1.keys[0].tie < f1.keys[1].tie ? 0 : 1), f1);
   const clear = front([0.5, 0, 1.5, 0], K);
   ok('keys far apart: not ambiguous, the nearer in front', clear.i === 0 && clear.ambiguous === false, clear);
   ok('nearest: the root nearest a point and the next', JSON.stringify(nearest([0, 0, 1, 0, 3, 0], 0.9, 0).map((x) => +x.toFixed(6))) === JSON.stringify([1, 0.1, 0.9]));
 }
 {
   // (SCRIPT: the same functions in a stand-in page)
-  const win = {}; vm.runInNewContext(SCRIPT, { window: win, Math });
+  const win = { Inverse }; vm.runInNewContext(SCRIPT, { window: win, Math });
   const zs = preimages(F, 0.95, 0.02, null), zp = win.__xkr.preimages(F, 0.95, 0.02, null);
   ok('SCRIPT: the same preimages and key in a page', JSON.stringify(zs) === JSON.stringify(zp) && win.__xkr.key(1.5, 0.3, K).s === key(1.5, 0.3, K).s);
 }

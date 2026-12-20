@@ -8,11 +8,12 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
-const XKR = eval(fs.readFileSync(path.join(__dirname, 'lib', 'exact_key_ref.js'), 'utf8'));
+const Inverse = require('../src/inverse.js');
+const XKR = eval(fs.readFileSync(path.join(__dirname, 'lib', 'exact_key_ref.js'), 'utf8'))({ glsl: fs.readFileSync(path.join(__dirname, '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8'), Inverse });
 const SSH = eval(fs.readFileSync(path.join(__dirname, 'lib', 'standin_sheets.js'), 'utf8'));
 let pass = 0, fail = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('FAIL ' + name + (got !== undefined ? ' ' + JSON.stringify(got) : '')); } };
-const win = {}; vm.runInNewContext(XKR.SCRIPT + ';' + SSH.SCRIPT, { window: win, Math, Array, Float64Array, Number, Infinity });
+const win = { Inverse }; vm.runInNewContext(XKR.SCRIPT + ';' + SSH.SCRIPT, { window: win, Math, Array, Float64Array, Number, Infinity });
 const { raster, analyze } = win.__ssh;
 
 // (a 20 x 20 pane, 10 px a unit about 0; a triangle covering it, or only its upper-left corner, carrying one source point
@@ -24,7 +25,7 @@ const mesh = (tris) => {
   tris.forEach((t, k) => { pos.set(t.at, 6 * k); for (let j = 0; j < 3; j++) attr.set([0, 0, t.P[0], t.P[1]], 12 * k + 4 * j); cart[k] = t.cart; });
   return { view, d: { pos, attr, cart, origin: [0, 0], n } };
 };
-const K = { c: [0, 0], R: 1.459044, rs: 0.182381, sing: [], per: null };
+const K = { win: { x0: -1, y0: -1, x1: 1, y1: 1 }, R: 1.459044, rs: 0.182381, sing: [], per: null };
 const near = (p, z) => !!p && Math.hypot(p[0] - z[0], p[1] - z[1]) < 1e-5;
 {
   const A = { at: BIG, P: [0.5, 0.1], cart: 1 }, B = { at: BIG, P: [1.5, 0.3], cart: 1 };
@@ -40,7 +41,7 @@ const near = (p, z) => !!p && Math.hypot(p[0] - z[0], p[1] - z[1]) < 1e-5;
 }
 {
   // ([z^2]: w's two roots, the front the one nearer the key's centre 1; the mesh carries 1 or -1 everywhere)
-  const F = { poly: [1, 0, 0] }, Kc = { ...K, c: [1, 0] }, S = new Uint8Array(4 * 400);
+  const F = { poly: [1, 0, 0] }, Kc = { ...K, win: { x0: 0, y0: -1, x1: 2, y1: 1 } }, S = new Uint8Array(4 * 400);
   const run = (P, box) => analyze({ S, L: S, W: 20, H: 20, view, F, K: Kc, meshes: [mesh([{ at: BIG, P, cart: 1 }])], sr: null, rings: [5, Infinity], step: 1, box });
   const good = run([1, 0], [0, 9, 0, 9]), bad = run([-1, 0], [0, 9, 0, 9]);
   const judged = (o) => o.n.reduce((a, x, i) => a + x - o.amb[i], 0), sum = (a) => a.reduce((x, y) => x + y, 0);
