@@ -11,9 +11,9 @@
 //   PAN_MS[dpr], the largest of 6 runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe (or a renderer whose name
 //   cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the pairs' start
 //   (after waiting up to QUIET_MS for it, quietWait) and end; else they make no check, returned in noCheck;
-// - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions after their first (the press,
-//   which fades a layer out) peel the moving frame's layers (layerN 1, layerMoved), and the frames at rest after them
-//   all of theirs (the frame at rest's before the motion: 3 Everywhere, 2 Inside);
+// - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions peel the moving frame's
+//   layers (layerN 1, layerMoved) once the press's fade (a layer's, PEEL_FADE_MS) is over, and the frames at rest after
+//   them all of theirs (the frame at rest's before the motion: 3 Everywhere, 2 Inside);
 // - R3, the frame at rest after the motion: with the view put back where it was (__cmwSet('srcView')) and the fade
 //   over, the pane is byte for byte the frame at rest before the motion, for the pan, the wheel zoom and Inside;
 // - R4, no pop: with the fades held at their start (peelFade), the first frame at rest after a pan or a wheel zoom is
@@ -22,8 +22,9 @@
 //   (the recheck that asks one frame once the view's motion has ended) within END_MS;
 // - R6, a slider is no view motion: the frames of an Opacity drag (#alphaRange's input) peel as at rest, every layer
 //   their opacity has (none moved);
-// - R7, a wheel's notches: WHEEL_NOTCHES notches NOTCH_MS apart start no fade back between them (no frame of 3 layers
-//   between the first notch's frame and the last notch's end window, 350 ms: a wheel's change ends later than a drag's).
+// - R7, a wheel's notches: WHEEL_NOTCHES notches NOTCH_MS apart start no fade back between them: every frame from the
+//   first notch's to the last notch moved (a wheel's change ends WHEEL_END_MS after the frame that drew it, a drag's
+//   VIEW_END_MS). In a window of R7_W x R7_H, whose frames take well under NOTCH_MS on llvmpipe.
 // The phone (390 x 844, touch, dpr 2.6) runs R2 and R4 for the pan.
 // info: per case the frames' layers and times, the pairs and the loads, the pictures' differences.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
@@ -32,7 +33,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, WHEEL_END_MS = 350;
+const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, R7_W = 480, R7_H = 360;
 // (R1's bar: a pan frame's mean ms as now, the largest of 6 runs + 75 ms, rounded down to 5 ms; llvmpipe, Vulkan 1.4.318)
 const PAN_MS = { 1: 0, 2: 0 };
 const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && !__cmwSteps().layerFading && __cmwStripFrame().fine';
@@ -56,7 +57,15 @@ const PICDIFF = `(() => { const W = window.__pl; if (!W.moving || !W.rest) retur
 const SNAP = '(() => { const c = document.getElementById(\'canvasL\'); window.__plSnap = c.getContext(\'2d\').getImageData(0, 0, c.width, c.height).data; return 1; })()';
 const SAME = '(() => { const c = document.getElementById(\'canvasL\'), a = window.__plSnap, b = c.getContext(\'2d\').getImageData(0, 0, c.width, c.height).data; let apart = 0, max = 0; for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); if (d) apart++; if (d > max) max = d; } return { apart, max }; })()';
 const paneMid = async () => { const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`); return r; };
-const wheel = async (x, y, dy) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: dy });
+// (wheel notches sent in the page, each at its time from the first (ms) on its own timer, dy each: CDP's wheel waits for
+// the page's frame, half a second or more on llvmpipe, which would set the notches that far apart; a notch due during a
+// frame comes after it, as the browser's own do. Their times from the log's start go in __pl.notches, and NOTCHED is
+// true once all have come)
+const WHEELS = (x, y, ms, dy) => `(() => { const W = window.__pl, at = document.elementFromPoint(${x}, ${y}), t0 = performance.now(); W.notches = [];
+  ${JSON.stringify(ms)}.forEach((m, i) => setTimeout(() => { W.notches.push(Math.round(performance.now() - W.t0));
+    at.dispatchEvent(new WheelEvent('wheel', { clientX: ${x}, clientY: ${y}, deltaY: ${JSON.stringify(dy)}[i], deltaMode: 0, bubbles: true, cancelable: true })); }, Math.max(0, t0 + m - performance.now())));
+  return 1; })()`;
+const NOTCHED = (n) => `window.__pl.notches.length >= ${n}`;
 const DRAWN_BY_EV = "(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()";
 
 async function scene(w, h, mobile, scope) {
@@ -75,25 +84,25 @@ async function motion(kind, keep, a = 40, b = 25) {
   const [x0, y0] = await paneMid();
   need(await ev(`(__cmwAskRing(true), ${LOG(keep)})`), 'the log');
   if (kind === 'pan') await drag(x0, y0, x0 + a, y0 + b, PAN_STEPS, 16);
-  else for (let i = 0; i < 3; i++) { await wheel(x0, y0, -a); await sleep(40); }
+  else { need(await ev(WHEELS(x0, y0, [0, 40, 80], [-a, -a, -a])), 'the notches'); await settled({ max: 30000, until: NOTCHED(3), only: true }); }
   const t = await ev('Math.round(performance.now() - window.__pl.t0)');
   return t;
 }
 // (the pane at rest after a motion within END_MS: no view motion, no recheck kept, the layers at rest's (n) and no fade)
 const atRest = async (n) => (await settled({ max: END_MS, until: `(() => { const s = __cmwSteps(); return !__cmwViewPeel().moving && !__cmwViewPeel().armed && s.layerN === ${n} && !s.layerFading && !s.layerMoved; })()`, only: true })).ok;
 const sv0 = { cx: -0.5, cy: 0, s: 90 };
-// R2 and R3 for one motion: the frames after the first peel 1 and move, those at rest after them peel 3; the pane at rest,
-// the view put back, the frame at rest before
+// R2 and R3 for one motion: the moving frames peel 1 once the press's fade is over, those at rest after them all the
+// layers at rest's; the pane at rest, the view put back, the frame at rest before
 async function layersAndRest(name, kind) {
   await ev(SNAP);
   const n = await ev('__cmwSteps().layerN');
   await motion(kind, false);
   const ended = await atRest(n), F = await frames();
-  const inMotion = F.filter((f) => f.view && f.moved), after = F.filter((f) => !f.moved);
+  const inMotion = F.filter((f) => f.moved), faded = inMotion.filter((f) => !f.fading), after = F.filter((f) => !f.moved);
   info[`${name}: frames`] = F;
   info[`${name}: layers at rest`] = n;
-  ok(`${name}: R2, the motion's frames after its first peel the moving frame's layer (1), and the frames at rest after it all theirs (${n})`,
-    n > 1 && inMotion.length >= 2 && inMotion.slice(1).every((f) => f.n === 1) && after.length > 0 && after[after.length - 1].n === n, F);
+  ok(`${name}: R2, the motion's frames peel the moving frame's layer (1) once the press's fade is over, and the frames at rest after it all theirs (${n})`,
+    n > 1 && faded.length >= 2 && faded.every((f) => f.n === 1) && inMotion.every((f) => f.n <= n) && after.length > 0 && after[after.length - 1].n === n, F);
   ok(`${name}: R5, with nothing else asked the layers have faded back in within ${END_MS} ms`, ended, F.slice(-4));
   need(await ev(`(__cmwSet('srcView', ${JSON.stringify(sv0)}), 1)`), 'the view back');
   await settle();
@@ -170,20 +179,22 @@ if (DPR > 2.2) {
       const F = info['desk, Opacity drag: frames'] = await frames();
       ok('desk, Opacity drag: R6, a slider is no view motion: its frames peel as at rest (none moved, all their layers)', F.length > 1 && F.every((f) => !f.moved && !f.view), F);
     }
-    // R7: a wheel's notches
+  }
+  if (DPR < 2) {
+    // R7: a wheel's notches, in a small window (R7_W x R7_H): its frames take well under NOTCH_MS, so the notches come
+    // NOTCH_MS apart less a frame, and an end window shorter than that lets a frame at rest in between
+    await scene(R7_W, R7_H, false, 'all');
     {
-      const [x0, y0] = await paneMid();
+      const [x0, y0] = await paneMid(), n = await ev('__cmwSteps().layerN');
       need(await ev(`(__cmwAskRing(true), ${LOG(false)})`), 'the log');
-      const at = [];
-      for (let i = 0; i < WHEEL_NOTCHES; i++) { at.push(await ev('Math.round(performance.now() - window.__pl.t0)')); await wheel(x0, y0, i % 2 ? 30 : -30); await sleep(NOTCH_MS); }
-      await atRest(3);
-      const F = await frames(), first = F.find((f) => f.t >= at[0] && f.moved), end = at[at.length - 1] + WHEEL_END_MS;
-      const between = first ? F.filter((f) => f.t > first.t && f.t < end) : [];
-      info['desk, wheel notches'] = { at, frames: F };
-      ok(`desk, ${WHEEL_NOTCHES} wheel notches ${NOTCH_MS} ms apart: R7, no fade back between them (no frame of 3 layers before the last notch's end window)`,
-        !!first && between.every((f) => f.n < 3), info['desk, wheel notches']);
-      need(await ev(`(__cmwSet('srcView', ${JSON.stringify(sv0)}), 1)`), 'the view back');
-      await settle();
+      need(await ev(WHEELS(x0, y0, Array.from({ length: WHEEL_NOTCHES }, (_, i) => i * NOTCH_MS), Array.from({ length: WHEEL_NOTCHES }, (_, i) => (i % 2 ? 30 : -30)))), 'the notches');
+      await settled({ max: 30000, until: NOTCHED(WHEEL_NOTCHES), only: true });
+      await atRest(n);
+      const at = await ev('window.__pl.notches'), F = await frames(), first = F.find((f) => f.t >= at[0] && f.moved);
+      const between = first ? F.filter((f) => f.t > first.t && f.t <= at[at.length - 1]) : [];
+      info[`desk ${R7_W} x ${R7_H}, wheel notches`] = { at, n, frames: F };
+      ok(`desk ${R7_W} x ${R7_H}, ${WHEEL_NOTCHES} wheel notches ${NOTCH_MS} ms apart: R7, no fade back between them (every frame from the first notch's to the last notch moved)`,
+        !!first && between.length > 0 && between.every((f) => f.moved), info[`desk ${R7_W} x ${R7_H}, wheel notches`]);
     }
   }
   // Inside regions
