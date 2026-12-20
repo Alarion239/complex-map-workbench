@@ -9,6 +9,9 @@
 // - far: the same with the camera at FAR_ZOOM's distance (the app's zoom of the globe, __cmwLandViews({ zoom })), at
 //   FAR_PLACES: the globe a quarter of its size, its triangles a few px, so that a copy's triangle can lie wholly in the
 //   pixels along the principal sheet's edge, which the cover's margin keeps;
+// - tilted: the same with the camera turned by TILT (yaw, pitch, radians: __cmwCam), at PLACES: the principal sheet's
+//   edge then seen at a slant, where it covers the globe's far side behind pixels whose near side it leaves to the
+//   copies (the cover keeps only the side facing the camera, as the principal sheet's fragment stage does);
 // - the copies show: the pane with the cover is not the pane with the copies left out (GLR._carriedCopies.off), so the
 //   cover leaves them where the principal sheet does not cover. No copy can lie in front of the principal sheet: each
 //   carried draw clears the depth before it (drawCarriedGlobe), so the principal sheet's fragments are tested against
@@ -30,7 +33,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], COST_PAIRS = 6, WARM_TRIES = 30, READY_PAIRS = 5, READY_MS = 75;
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, WARM_TRIES = 30, READY_PAIRS = 5, READY_MS = 75;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
@@ -97,6 +100,18 @@ for (const sc of SCENES) {
     ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
   }
   need(await ev(`(__cmwLandViews({ zoom: ${1 / FAR_ZOOM} }), 1)`), 'the camera back');
+  // tilted
+  const cam0 = await ev("__cmwCam('L')");
+  need(await ev(`(__cmwCam('L', { yaw: ${TILT.yaw}, pitch: ${TILT.pitch} }), 1)`), 'the tilt');
+  for (const u of PLACES) {
+    const name = `${sc.id}, tilted, u ${u}`;
+    const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
+    await frameAt(u, true, 'none', true);
+    const d = await compare('off', 'on'), shown = await compare('on', 'none');
+    info[name] = { whyOff, whyOn, apart: d && d.apart, max: d && d.max, copiesApart: shown && shown.apart };
+    ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
+  }
+  need(await ev(`(__cmwCam('L', { yaw: ${cam0.yaw}, pitch: ${cam0.pitch} }), 1)`), 'the camera back');
   // cost: alternating pairs at u 0.5
   const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [];
   for (let i = 0; i < COST_PAIRS; i++) {
