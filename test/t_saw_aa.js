@@ -1,14 +1,14 @@
 // The antialiased saw's float32 error (#3887): DCOLOR's sawAA is the difference of Gsaw, the saw's antiderivative, over a width w (at
 // least 1e-5). Unreduced, Gsaw(x +- w/2) is two numbers near x / 2 (ulp 2e-6 at x = 56, 8e-6 at 170) whose difference is fract(x) w (3e-6
-// at w = 1e-5): the far members of a zoom glide, where ln |w| / q is large and its footprint tiny, drew the Tiles' lightness in steps of
-// 0.19 of the saw (7 levels). The source's form takes fract(x) first, which is the same in reals (Gsaw(x + n) = Gsaw(x) + n / 2), and
+// at w = 1e-5): the far members of a zoom glide, where ln |w| / q is large and its footprint tiny, would take the Tiles' lightness in steps
+// of 0.19 of the saw (7 levels). The source's form takes fract(x) first, which is the same in reals (Gsaw(x + n) = Gsaw(x) + n / 2), and
 // the difference is of numbers under 1.
 // The shader's sawAA is read from the source (src/gl/01-state-glsl-2d.js), its text pinned, and run with every operation rounded to
 // float32 (Math.fround), against float64, at every (x, w) of a grid: x = n + f for the whole n from -170 to 170 (the colour reads
 // ln |w| / q: the far members at +56, the near copy's small |w| at the negative end) and f from 0 to 1 - 2^-20, w from the floor 1e-5
 // to 1e-2. The bound of each cell is 2 ulp(1/2) / w, ulp(1/2) = 2^-24, from the rounding of f +- w/2 (each at most ulp(1/2)) and of
-// Gsaw's two terms: 0.012 at w = 1e-5, 0.3 level of the lightness's saw 0.2 amplitude. The control: the unreduced form (the source
-// before the fix) is far outside it (about 0.2 at x = 56).
+// Gsaw's two terms: 0.012 at w = 1e-5, 0.3 level of the lightness's saw 0.2 amplitude. The control: the unreduced form (without fract(x))
+// is far outside it (about 0.2 at x = 56).
 // Run: node test/t_saw_aa.js
 const fs = require('fs');
 const path = require('path');

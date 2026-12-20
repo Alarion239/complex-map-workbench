@@ -1,8 +1,8 @@
 // The tone of a zoom glide's far copies (#3887). ∛z then sin at x = 1 + t (1 / t not a whole number: 1 / t = 2000, 1666.7, 1428.6 and
 // 500 at the places below), a disc on plane 2, Inside, the colour alone, paths off, srcView s 240: each far member's copy is one tone (the
 // Tiles' colour of z = y^3 at |z| about 1e12 changes by 6e-5 of the saw across a copy), but the Tiles' saw of ln |z| (DCOLOR's sawAA: xm
-// about 56, its footprint 4.6e-6, at the width floor 1e-5) was a difference of two float32 numbers near 28, whose ulp is 1.9e-6: stripes
-// of steps of 0.19 of the saw, 7 to 11 levels of the lightness, a coarse grid several px wide at 1x. The far copies of the frame are
+// about 56, its footprint 4.6e-6, at the width floor 1e-5) takes fract(x) first: unreduced it is a difference of two float32 numbers near 28,
+// whose ulp is 1.9e-6, and draws stripes of steps of 0.19 of the saw, 7 to 11 levels of the lightness, a coarse grid several px wide at 1x. The far copies of the frame are
 // found from the exact float64 members (the points of test/lib/glide_points.js's grade, |k| <= K_MAX, every COARSE px, a pixel taking
 // the state of its four coarse corners where they agree): a sample's state is the list of the far members (copy k other than 0, branch)
 // in the disc by more than MARGIN px, and it is not counted where a member of the near copy (k 0) or one with an edge within MARGIN px
@@ -12,14 +12,16 @@
 // (steps). The truth is flat to 0.01 level, and an 8-bit gradient steps by at most 1 level, so 2 levels is a step by construction.
 // Each place (dpr, x) has its own bar, FAR_STEPS[dpr][x], the count on the fixed head, a ratchet: 0 at x 1.0005 and 1.002 and 108, 66
 // at dpr 1 and 195, 132 at dpr 3 at x 1.0006 and 1.0007, which are #3893's isolated one-pixel specks along a diagonal below the near copy (about
-// x 449 to 510, y 356 to 460 at dpr 1: a pixel of another colour in a flat one, the same before the fix; two pairs each). The frame before
-// the fix counts 272, 9,121, 17,450 and 1,056 at dpr 1 and 672, 19,024, 38,354 and 3,872 at dpr 3 (each bar is under 3 % of it, far
+// x 449 to 510, y 356 to 460 at dpr 1: a pixel of another colour in a flat one, the same with the unreduced sawAA; two pairs each). With the
+// unreduced sawAA (the mutant) the places count 272, 9,121, 17,450 and 1,056 at dpr 1 and 672, 19,024, 38,354 and 3,872 at dpr 3 (each bar is under 3 % of it, far
 // under half of it). llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits): the counts are the same every run; other renderers return
 // noCheck with their name.
 // - control: at least PAIRS_MIN pairs of far copies are counted (1,316 to 549,068 by place);
 // - outside every member (by more than MARGIN px) every sample is the pane's background byte for byte (the frame's corner pixel, as
 //   steps_glide_far_rounding_cmd.js's extra 0 holds it paper), judged on every renderer: the colour function runs only inside a copy, so
-//   the pixels outside every copy are the background in any build, and this is that identity with the frame before the fix.
+//   the pixels outside every copy are the background in any build, and this is that identity with the unreduced sawAA's frame.
+// The page-side members (the complex helpers, the points and their disc rule) are test/lib/glide_points.js's grade, copied: that file and
+// test/lib/band_truth.js each carry their own inside their page-side template, and no shared helper exists to take them from.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];

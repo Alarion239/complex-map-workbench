@@ -235,7 +235,7 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // The antialiased saw (DCOLOR's sawAA, the Tiles' lightness and the patterns' modulus saw) is the difference of Gsaw, the saw's
   // antiderivative, over a width w of at least 1e-5, and takes fract(x) first: Gsaw(x + n) = Gsaw(x) + n / 2 for a whole n, so the
   // difference is the same in reals, and in float32 it is not the difference of two numbers near x / 2 (ulp 2e-6 at x = 56, 8e-6 at 170,
-  // against a difference of fract(x) w = 3e-6): far members' ln |w| / q is large and its footprint tiny, where it drew steps of 0.19.
+  // against a difference of fract(x) w = 3e-6): far members' ln |w| / q is large and its footprint tiny, so the unreduced difference steps by 0.19 of the saw.
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
   // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
