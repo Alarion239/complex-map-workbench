@@ -45,8 +45,8 @@
 //   no other leaf waits to be seen (pane.cut 0);
 // - each finer mesh's pane pass is published twice: once no leaf it has left lies over 2 CSS px from its chord (t2,
 //   02-gpu-regions.js's SM_LINK_PANE_MID_DEV), within MID_WORK evaluations, and at its end (t1), within T21_WORK more
-//   (info.t12: the job's ms from t2 to t1, against T12_MAX); after a zoom, the first frame that draws t2 shows no paper
-//   and no wedge, and the frame at t1 is off no more than it;
+//   and, in each run, T12_GROSS ms of the job (info.t12: those ms, against T12_MAX); after a zoom, the first frame
+//   that draws t2 shows no paper and no wedge, and the frame at t1 is off no more than it;
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
@@ -133,6 +133,11 @@ const MID_WORK = { desk: { 1: { 1: 55668, 2: 61058 }, 1.5: { 1: 58603, 2: 65120 
 const T21_WORK = { desk: { 1: { 1: 7782, 2: 7582 }, 1.5: { 1: 9865, 2: 9797 }, 2: { 1: 9994, 2: 9858 }, pan: { 1: 7782, 2: 7582 } },
   phone: { 1: { 1: 3481, 2: 3238 }, 1.5: { 1: 5120, 2: 5205 }, 2: { 1: 6343, 2: 6398 } } };
 const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
+// (T12_GROSS: one run's bar on the job's ms from t2 to t1, by size, zoom and device pixel ratio: the largest over 14 runs
+// of #3861's head, + 75, rounded down to 5 ms; judged on llvmpipe with the load at the run's start under LOAD_MAX. It
+// sees a pass whose slices wait longer than they did, which its evaluations (T21_WORK) do not)
+const T12_GROSS = { desk: { 1: { 1: 425, 2: 740 }, 1.5: { 1: 600, 2: 2670 }, 2: { 1: 605, 2: 1855 }, pan: { 1: 435, 2: 980 } },
+  phone: { 1: { 1: 305, 2: 445 }, 1.5: { 1: 380, 2: 585 }, 2: { 1: 340, 2: 685 } } };
 // (CHORD_MAX: the chord bound's row, device px, by device pixel ratio (below 2 takes 1's): the largest deviation over
 // the cases' leaves, rounded up to 0.01. The pass bounds them by its own measure (vertices, edge midpoints, centroid) at
 // 0.5 CSS px where a boundary crosses, 1 where none does; the 28 points find a little more. From 18 runs of #3861's
@@ -429,7 +434,10 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     + `evaluations into it (t2), and again at its end (t1), at most ${ww} after t2 (dpr ${dpr})`,
   finals.length > 0 && finals.every((m) => m.pane.mid === 2 && m.pane.midWork <= mw && m.pane.work - m.pane.midWork <= ww), R.mid);
   // (T12_MAX is the largest over 9 runs, judged on them, paired outside the suite: one run's ms move with the load)
-  R.t12 = { ms: finals.map((m) => (m.midMs != null ? m.settleMs - m.midMs : null)), max: tb };
+  R.t12 = { ms: finals.map((m) => (m.midMs != null ? m.settleMs - m.midMs : null)), max: tb, gross: T12_GROSS[size][zf][dk] };
+  const grossRow = `${name}: the pass ends at most ${R.t12.gross} ms after its t2 publication, in this run (dpr ${dpr})`;
+  if (JUDGED && load0 <= LOAD_MAX) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
+  else noCheck.push(`${grossRow}: ${JUDGED ? `the load at the run's start, ${load0.toFixed(2)}, is over ${LOAD_MAX}` : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`}`);
   // (the bound, sampled densely apart from the pass's own measure: the finer mesh kept after its pass, __cmwSmChords)
   R.chords = await ev(`typeof __cmwSmChords === 'function' ? __cmwSmChords('^__svAll\\\\|') : []`);
   const cb = CHORD_MAX[dk], ch = R.chords.map((x) => x.chords);
