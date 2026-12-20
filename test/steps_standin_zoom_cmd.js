@@ -141,8 +141,8 @@ const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
 // that host read the desk's dpr 2 cells two to three times slower than a day before), it is derived again by the same
 // rule, downward, at the first gate whose host is quiet; a raise a change causes names its issue. Judged on llvmpipe
 // with the load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its
-// evaluations (T21_WORK) do not)
-const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 835 } },
+// evaluations (T21_WORK) do not. Desk pan at dpr 2 from 8 quiet runs, a later one over the 6 runs' bar, 871 ms: #3943)
+const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 945 } },
   phone: { 1: { 1: 355, 2: 450 }, 1.5: { 1: 395, 2: 730 }, 2: { 1: 560, 2: 650 } } };
 // (CHORD_MAX: the chord bound's row, device px, by device pixel ratio (below 2 takes 1's): the largest deviation over
 // the cases' leaves, rounded up to 0.01. The pass bounds them by its own measure (vertices, edge midpoints, centroid) at
