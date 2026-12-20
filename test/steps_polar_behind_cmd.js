@@ -25,11 +25,13 @@ const STEPS = [{ type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true }, {
 const RINGS = [[0, 40], [40, 60], [60, 100], [100, 160], [160, Infinity]];
 // (rings within 160 px: today's wrong-sheet counts, by dpr)
 const TODAY = { 1: [173, 87, 205, 78], 2: [730, 346, 834, 310] };
-// (the share rule's bars, less is good, max(L + 2 SD, 2 L) rounded up at the row's precision: far, the wrong-sheet count past
-// 160 px over six head runs (70 and 273 at dpr 1 and 2 in each; the offset at 2^-10, 260 and 1035); res and iso, the band's
-// residual p99 in device px and its isolated pixels over six runs of the frame at 2^-10 (0.315 and 0.711 px, 0 and 0 in each;
-// the head reads 0.318 and 0.716 px, 0 and 0; at 2^-13, 3.1 and 6.19 px; at 2^-16, 10 and 8 isolated pixels))
-const BAR = { 1: { far: 140, res: 0.63, iso: 0 }, 2: { far: 546, res: 1.43, iso: 0 } };
+// (the bars. far, the wrong-sheet count past 160 px, at its measured value: the same in each of six head runs (70 and 273 at
+// dpr 1 and 2), so the reading itself is the bar, as the rings' ratchets beside it; the share rule's 2 L (140 and 546) lies
+// above half of the 260 and 1035 of the offset at 2^-10, which must fail. res and iso, the band's residual p99 in device
+// px and its isolated pixels, the share rule's max(L + 2 SD, 2 L) rounded up at the row's precision over six runs of the
+// frame at 2^-10 (0.315 and 0.711 px, 0 and 0 in each; the head reads 0.318 and 0.716 px, 0 and 0; at 2^-13, 3.1 and 6.19
+// px; at 2^-16, 10 and 8 isolated pixels))
+const BAR = { 1: { far: 70, res: 0.63, iso: 0 }, 2: { far: 273, res: 1.43, iso: 0 } };
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
 const RDY = "!__cmwSteps().moving && __cmwSteps().ready.ready && GLR.pendingLinks === 0";
 // (complex float64 helpers, and the chain's map H)
