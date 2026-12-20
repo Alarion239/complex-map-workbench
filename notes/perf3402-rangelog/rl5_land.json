@@ -1,0 +1,127 @@
+{
+ "meta": {
+  "dpr": 1,
+  "frames": 5,
+  "vars": [
+   "c6",
+   "c7",
+   "ctl",
+   "exact",
+   "ctl",
+   "exact",
+   "pxctl",
+   "pxexact"
+  ],
+  "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)"
+ },
+ "land": {
+  "load": 0.12,
+  "canvas": [
+   866,
+   738
+  ],
+  "v": [
+   {
+    "v": "c6",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0
+    ],
+    "err": null,
+    "build": [],
+    "count": []
+   },
+   {
+    "v": "c7",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0
+    ],
+    "err": null,
+    "build": [],
+    "count": []
+   },
+   {
+    "v": "ctl",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "exact",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "ctl",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "exact",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "pxctl",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0
+    ],
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "pxexact",
+    "draws": 0,
+    "ms": 0,
+    "all": [
+     0
+    ],
+    "err": null,
+    "build": []
+   }
+  ],
+  "pxdiff": null,
+  "uni": null,
+  "load1": 0.01
+ }
+}

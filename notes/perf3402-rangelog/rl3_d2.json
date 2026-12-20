@@ -1,0 +1,334 @@
+{
+ "meta": {
+  "dpr": 2,
+  "frames": 5,
+  "vars": [
+   "ctl",
+   "exact",
+   "ctl",
+   "exact",
+   "ctl",
+   "exact",
+   "pxctl",
+   "pxexact"
+  ],
+  "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)"
+ },
+ "pull": {
+  "load": 0.33,
+  "canvas": [
+   1696,
+   1440
+  ],
+  "v": [
+   {
+    "v": "ctl",
+    "draws": 1,
+    "ms": 158.6,
+    "all": [
+     737.6,
+     158.6,
+     156.5,
+     153.3,
+     161.2
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     5.4
+    ]
+   },
+   {
+    "v": "exact",
+    "draws": 1,
+    "ms": 171.2,
+    "all": [
+     883,
+     143,
+     171.2,
+     184.9,
+     143.3
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     35.8
+    ]
+   },
+   {
+    "v": "ctl",
+    "draws": 1,
+    "ms": 164.5,
+    "all": [
+     154.7,
+     170.5,
+     164.5,
+     164.4,
+     172.6
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "exact",
+    "draws": 1,
+    "ms": 144,
+    "all": [
+     141,
+     145.2,
+     165.8,
+     141,
+     144
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "ctl",
+    "draws": 1,
+    "ms": 178.8,
+    "all": [
+     167.3,
+     185.7,
+     178.8,
+     180.5,
+     173.1
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "exact",
+    "draws": 1,
+    "ms": 144.8,
+    "all": [
+     158.1,
+     145,
+     144.8,
+     140.6,
+     141.6
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "pxctl",
+    "draws": 1,
+    "ms": 840.4,
+    "all": [
+     840.4
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     37.6
+    ]
+   },
+   {
+    "v": "pxexact",
+    "draws": 1,
+    "ms": 732.6,
+    "all": [
+     732.6
+    ],
+    "vp": [
+     0,
+     0,
+     1696,
+     1440
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     4.8
+    ]
+   }
+  ],
+  "pxdiff": {
+   "pxexact": {
+    "px": 2442240,
+    "apart": 0,
+    "max": 0
+   }
+  },
+  "uni": {
+   "uIxStopMobOn": false,
+   "uGan": true,
+   "uNoUnroll": 0,
+   "uIxSecOp": -1,
+   "uIxSecAlone": 0,
+   "uIxKOp": -1,
+   "uIxK": [
+    0,
+    0
+   ],
+   "uInv[0]": [
+    0.66667,
+    0,
+    -3.1416,
+    3.1416
+   ],
+   "uIxRef[0]": [
+    0,
+    0
+   ],
+   "uIxN[0]": 5,
+   "uIxRK[0]": 3,
+   "uIxAB[0]": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uIxBox[0]": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uIxA": 0,
+   "uIxB": 1,
+   "uGs": 0,
+   "uIxStopOp": -1,
+   "uIxStopT[0]": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uIxPAccInP": 0,
+   "uIxTieW": 0,
+   "uIxRot": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uVp": [
+    0,
+    0,
+    1696,
+    1440
+   ],
+   "uCenter": [
+    0,
+    0
+   ],
+   "uCenterLo": [
+    0,
+    0
+   ],
+   "uInvScale": [
+    0.0045455,
+    0.0045455
+   ],
+   "uWin": [
+    -3.8545,
+    -3.2733,
+    3.8545,
+    3.2733
+   ],
+   "uWinR": 5.0568647384643555,
+   "uWinRs": 0.6321080923080444,
+   "uSing[0]": [
+    0,
+    0,
+    0
+   ],
+   "uSingN": 0,
+   "uSingT": [
+    0,
+    0
+   ],
+   "uKsat": 1,
+   "uKall": 1,
+   "uLastOpaque": 1,
+   "uCutIn": 0,
+   "uIxTail": 0,
+   "uShOff": 6,
+   "uClipH": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "uIxOne": 1,
+   "uAlpha": 1,
+   "uDpr": 2,
+   "uIxStopPer": [
+    -2,
+    0,
+    0,
+    0
+   ],
+   "uStyle": 0,
+   "uSectors": 12,
+   "uGrid": 0.5,
+   "uPlane": [
+    0.98824,
+    0.99216,
+    0.99216
+   ],
+   "uInk": [
+    0.070588,
+    0.10196,
+    0.12549
+   ],
+   "uDark": 0,
+   "uRim": 0,
+   "uPal": 0,
+   "uGt": 3,
+   "uStraight": 0,
+   "uLut": 0,
+   "uPts": 4,
+   "uPalT": 14
+  },
+  "load1": 1.32
+ }
+}

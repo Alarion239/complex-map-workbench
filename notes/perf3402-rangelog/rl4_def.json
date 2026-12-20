@@ -1,0 +1,384 @@
+{
+ "meta": {
+  "dpr": 1,
+  "frames": 5,
+  "vars": [
+   "c6",
+   "c7",
+   "ctl",
+   "exact",
+   "ctl",
+   "exact",
+   "pxctl",
+   "pxexact"
+  ],
+  "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)"
+ },
+ "def": {
+  "load": 0.4,
+  "canvas": [
+   848,
+   720
+  ],
+  "v": [
+   {
+    "v": "c6",
+    "draws": 1,
+    "ms": 816.2,
+    "all": [
+     816.2
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     25.6
+    ],
+    "count": [
+     {
+      "n": 610560,
+      "leaf": {
+       "mean": 0,
+       "max": 0,
+       "hist": [
+        610560,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "blk4x4": 0,
+       "blk8x4": 0
+      },
+      "shade": {
+       "mean": 0,
+       "max": 0,
+       "hist": [
+        610560,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "blk4x4": 0,
+       "blk8x4": 0
+      },
+      "trip": {
+       "mean": 0,
+       "max": 0,
+       "hist": [
+        610560,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "blk4x4": 0,
+       "blk8x4": 0
+      },
+      "nb": {
+       "mean": 2.0012054507337527,
+       "max": 3,
+       "hist": [
+        0,
+        0,
+        609824,
+        736,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "blk4x4": 2.002017819706499,
+       "blk8x4": 2.002044025157233
+      }
+     }
+    ]
+   },
+   {
+    "v": "c7",
+    "draws": 1,
+    "ms": 34.3,
+    "all": [
+     34.3
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": "Error: c7: ERROR: 0:1523: 'uIxSecOp' : undeclared identifier\nERROR: 0:1523: '!=' : wrong operand types - no operation '!=' exists that takes a left-hand operand of type 'const highp float' and a right operand of type 'in highp int' (or there is no acceptable conversion)\n",
+    "build": [],
+    "count": [
+     null
+    ]
+   },
+   {
+    "v": "ctl",
+    "draws": 1,
+    "ms": 35,
+    "all": [
+     262.4,
+     35,
+     35.2,
+     33.7,
+     34.7
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     3.6
+    ]
+   },
+   {
+    "v": "exact",
+    "draws": 1,
+    "ms": 34.5,
+    "all": [
+     34.5,
+     34.9,
+     35.4,
+     34.2,
+     34.2
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": "Error: exact: ERROR: 0:1522: 'uIxSecOp' : undeclared identifier\nERROR: 0:1522: '!=' : wrong operand types - no operation '!=' exists that takes a left-hand operand of type 'const highp float' and a right operand of type 'in highp int' (or there is no acceptable conversion)\n",
+    "build": []
+   },
+   {
+    "v": "ctl",
+    "draws": 1,
+    "ms": 35,
+    "all": [
+     35,
+     34.7,
+     34.5,
+     35.4,
+     35.4
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": null,
+    "build": []
+   },
+   {
+    "v": "exact",
+    "draws": 1,
+    "ms": 35.4,
+    "all": [
+     35.4,
+     40.8,
+     34,
+     38,
+     34.6
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": "Error: exact: ERROR: 0:1522: 'uIxSecOp' : undeclared identifier\nERROR: 0:1522: '!=' : wrong operand types - no operation '!=' exists that takes a left-hand operand of type 'const highp float' and a right operand of type 'in highp int' (or there is no acceptable conversion)\n",
+    "build": []
+   },
+   {
+    "v": "pxctl",
+    "draws": 1,
+    "ms": 1340.4,
+    "all": [
+     1340.4
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": null,
+    "build": [
+     26
+    ]
+   },
+   {
+    "v": "pxexact",
+    "draws": 1,
+    "ms": 34.4,
+    "all": [
+     34.4
+    ],
+    "vp": [
+     0,
+     0,
+     848,
+     720
+    ],
+    "fb0": true,
+    "err": "Error: pxexact: ERROR: 0:1522: 'uIxSecOp' : undeclared identifier\nERROR: 0:1522: '!=' : wrong operand types - no operation '!=' exists that takes a left-hand operand of type 'const highp float' and a right operand of type 'in highp int' (or there is no acceptable conversion)\n",
+    "build": []
+   }
+  ],
+  "pxdiff": {},
+  "uni": {
+   "uGan": true,
+   "uIxRef[0]": [
+    0,
+    0
+   ],
+   "uIxN[0]": 1,
+   "uIxRK[0]": 0,
+   "uIxAB[0]": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uIxBox[0]": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uIxA": 0,
+   "uIxB": 1,
+   "uGs": 0,
+   "uIxStopOp": 1,
+   "uIxTieW": 0,
+   "uIxRot": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "uVp": [
+    0,
+    0,
+    848,
+    720
+   ],
+   "uCenter": [
+    0,
+    0
+   ],
+   "uCenterLo": [
+    0,
+    0
+   ],
+   "uInvScale": [
+    0.019231,
+    0.019231
+   ],
+   "uWin": [
+    -8.1538,
+    -6.9242,
+    8.1538,
+    6.9242
+   ],
+   "uWinR": 10.697214126586914,
+   "uWinRs": 1.3371517658233643,
+   "uSing[0]": [
+    0,
+    0,
+    0
+   ],
+   "uSingN": 0,
+   "uSingT": [
+    0,
+    12.566
+   ],
+   "uKsat": 1,
+   "uKall": 1,
+   "uLastOpaque": 1,
+   "uCutIn": 0,
+   "uIxTail": 0,
+   "uShOff": 3,
+   "uClipH": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "uIxOne": 1,
+   "uAlpha": 1,
+   "uDpr": 1,
+   "uIxStopPer": [
+    -1,
+    17,
+    0,
+    9.54e-7
+   ],
+   "uStyle": 0,
+   "uSectors": 12,
+   "uGrid": 0.5,
+   "uPlane": [
+    0.98824,
+    0.99216,
+    0.99216
+   ],
+   "uInk": [
+    0.070588,
+    0.10196,
+    0.12549
+   ],
+   "uDark": 0,
+   "uRim": 0,
+   "uPal": 0,
+   "uGt": 2,
+   "uStraight": 0,
+   "uLut": 0,
+   "uPts": 4,
+   "uPalT": 14
+  },
+  "load1": 0.78
+ }
+}
