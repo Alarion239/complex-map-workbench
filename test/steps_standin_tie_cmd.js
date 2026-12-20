@@ -37,6 +37,20 @@
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
 //   near ties among them, #3695's kind).
+// - the sheets against the exact sheet key (#3842; test/lib/exact_key_ref.js and standin_sheets.js), on the settled
+//   frame after the pass, in rings about w = 1 (RINGS: device px; past 160, every 4th pixel in x and y), a pixel whose
+//   exact front float32 could change (amb) left out of every count:
+//   - the raster of the finer meshes as published (__cmwSmData) shows the sheet the drawn frame's colour shows (its
+//     hue table taken from the linked frame by its source readback, GLR._srcRead): at most AGREE pixels apart, so the
+//     raster stands for the frame. Listed in noCheck where over 5 % of the judged pixels classify to no sheet, or with
+//     no usable readback (#3901: at dpr 2 about half of the reads);
+//   - the stand-in, by that raster, shows another sheet than the exact front on at most SHEETS pixels per ring (#3842's
+//     ratchets);
+//   - the linked frame, by its readback, on at most LINKED's per ring, by its outcome (#3843, #3885), each ring listed in
+//     noCheck where over 5 % of its pixels classify to no sheet or have no readback (#3901);
+//   - #3890's shard: in BOX, at desk scale 90 dpr 2, at most BOX.bar pixels on another sheet than the exact front;
+//   - info.sheets: the counts, the ambiguous pixels and the stand-in's no worse than the linked frame's, ring by ring
+//     (#3842's done-when).
 // info: the buckets before and after, the pass's work and slices, the times of the frames.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
@@ -61,10 +75,30 @@ const OUTCOMES = {
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
       2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
 };
-// (SHEETS: #3842's ratchets, the stand-in's pixels showing another sheet than the exact key's front, by ring (RINGS), size,
-// scale and dpr; AGREE: the raster's pixels apart from the drawn frame's sheet, its bar; LINKED: the linked frame's
-// pixels apart from the exact front, by ring and outcome hash (#3843, #3885); filled below from their runs)
-const SHEETS = {}, AGREE = {}, LINKED = {};
+// (the sheets against the exact key, by size, scale and dpr (below 2 takes 1's), from 6 runs at dpr 1 and 2 (llvmpipe, 4
+// cores), every frame read once the pane drew it:
+// - SHEETS: #3842's ratchets (target 0, only lowered), the stand-in's pixels the raster shows on another sheet than the
+//   exact key's front, ring by ring (RINGS): the same in every run (SD 0), so each bar is its value;
+// - AGREE: the raster's pixels apart from the sheet the drawn frame's colour shows, max(L + 2 SD, 2 L) over the runs with
+//   a usable readback (L their mean: 1 to 6 runs, the same value in each);
+// - LINKED: the linked frame's pixels apart from the exact front, ring by ring, by the linked frame's outcome hash
+//   (#3843, #3885), max(L + 2 SD, 2 L) over the runs whose ring classified (1 to 6); its readback classifies the
+//   linked frame's colour only as well as the stand-in's (a run differs from another by up to 156 at desk s90 dpr 1, in
+//   two modes); a hash not among them is judged by their envelope)
+const SHEETS = {
+  desk: { 90: { 1: [152, 12, 98, 32, 13], 2: [118, 14, 20, 452, 142] }, 360: { 1: [350, 12, 36, 42, 7], 2: [1178, 148, 84, 82, 37] } },
+  phone: { 90: { 1: [74, 14, 22, 112, 6], 2: [83, 12, 20, 60, 41] }, 360: { 1: [0, 0, 0, 0, 3], 2: [0, 0, 0, 0, 14] } },
+};
+const AGREE = { desk: { 90: { 1: 94, 2: 82 }, 360: { 1: 62, 2: 222 } }, phone: { 90: { 1: 62, 2: 24 }, 360: { 1: 18, 2: 74 } } };
+const LINKED = {
+  desk: { 90: { 1: { 1862574510: [64, 40, 126, 286, 63] }, 2: { 1424524418: [186, 52, 64, 116, 24], 2058878696: [186, 52, 64, 116, 24] } },
+    360: { 1: { 2062230114: [346, 174, 410, 156, 473] }, 2: { 4188257361: [728, 330, 826, 1206, 2154] } } },
+  phone: { 90: { 1: { 2889146374: [164, 32, 76, 160, 27] }, 2: { 3033308573: [372, 54, 66, 102, 30] } },
+    360: { 1: { 3650704107: [0, 0, 0, 0, 8] }, 2: { 3165480999: [0, 0, 0, 0, 18], 3909875945: [0, 0, 0, 0, 18] } } },
+};
+// (#3890's shard: the box at desk, scale 90, dpr 2 where the finer stand-in showed a sheet the exact key puts behind,
+// device px, inclusive; its pixels the raster shows on another sheet than the exact front, at most bar)
+const BOX = { px: [893, 920, 562, 576], size: 'desk', s: 90, d: 2, bar: 0 };
 const noCheck = [];
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
@@ -141,7 +175,8 @@ async function scene1(w, h, mobile, s, setup) {
 }
 
 // (the sheets each frame shows against the exact sheet key, #3842: test/lib/exact_key_ref.js and standin_sheets.js)
-const XKR = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'exact_key_ref.js'), 'utf8'));
+// (exact_key_ref.js: preKeyS's constants from the shader's source; its key runs in the page, with the page's Inverse)
+const XKR = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'exact_key_ref.js'), 'utf8'))({ glsl: fs.readFileSync(path.join(DIR, '..', '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8'), Inverse: null });
 const SSH = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_sheets.js'), 'utf8'));
 const RINGS = [40, 60, 100, 160, Infinity], RING_NAMES = ['within 40 px', '40-60 px', '60-100 px', '100-160 px', 'past 160 px (every 4th pixel in x and y)'];
 // (on the "on" page once its links have landed: the linked frame kept, the carried draws' source readback taken on a redraw
@@ -159,10 +194,10 @@ async function sheets() {
     if (sr.ok && !sr.miss && sr.draws) break;
   }
   await ev(XKR.SCRIPT); await ev(SSH.SCRIPT);
-  const out = await ev(`(() => { const B = window.__tie, px = (k) => k.getContext('2d').getImageData(0, 0, k.width, k.height).data, s = GLR._srcRead, Kv = __cmwSvKey(), w = Kv.win;
-    const K = { c: [0.5 * ((w.x0 ?? w[0]) + (w.x1 ?? w[2])), 0.5 * ((w.y0 ?? w[1]) + (w.y1 ?? w[3]))], R: Kv.R, rs: Kv.rs, sing: Kv.sing || [], per: Kv.per };
+  const out = await ev(`(() => { const B = window.__tie, px = (k) => k.getContext('2d').getImageData(0, 0, k.width, k.height).data, s = GLR._srcRead, Kv = __cmwSvKey();
+    const K = { win: Kv.win, R: Kv.R, rs: Kv.rs, sing: Kv.sing || [], per: Kv.per };
     const F = { poly: [1, 0, 0, 0, 1, 0], mobius: { a: [1, 0], b: [0, -1], c: [1, 0], d: [0, 1] } };
-    return window.__ssh.analyze({ S: px(B.px1), L: px(B.pxL), W: B.px1.width, H: B.px1.height, view: B.fine0.view, F, K, meshes: B.meshes || [], sr: ${sr && sr.ok && !sr.miss && sr.draws ? 's' : 'null'}, rings: [40, 60, 100, 160, Infinity], step: 4 }); })()`);
+    return window.__ssh.analyze({ S: px(B.px1), L: px(B.pxL), W: B.px1.width, H: B.px1.height, view: B.fine0.view, F, K, meshes: B.meshes || [], sr: ${sr && sr.ok && !sr.miss && sr.draws ? 's' : 'null'}, rings: [40, 60, 100, 160, Infinity], step: 4, box: ${JSON.stringify(BOX.px)} }); })()`);
   await ev('GLR._srcRead = null; 1');
   return Object.assign(out, { readback: sr });
 }
@@ -212,7 +247,9 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
       else if (uncl > 0.05 * judged) noCheck.push(`${row} (#3901: ${uncl} of ${judged} pixels unclassified, over 5 %)`);
       else ok(row, dis <= AG, { disagree: SH.disagree, uncl: SH.uncl });
     } else if (AG !== undefined) noCheck.push(`${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows (dpr ${dpr}) (#3901: no usable source readback)`);
-    if (ST) ok(`${name}: the stand-in shows the exact key's front sheet but at most ${per(ST)} pixels (#3842's ratchet; dpr ${dpr})`, SH.standWrong.every((x, i) => x <= ST[i]), { standWrong: SH.standWrong, ratchet: ST, amb: SH.amb });
+    const offPane = SH.n[0] === 0 ? ' (w = 1 lies off the pane: its nearer rings hold no pixel)' : '';
+    if (ST) ok(`${name}: the stand-in shows the exact key's front sheet but at most ${per(ST)} pixels (#3842's ratchet; dpr ${dpr})${offPane}`, SH.standWrong.every((x, i) => x <= ST[i]), { standWrong: SH.standWrong, ratchet: ST, amb: SH.amb });
+    if (size === BOX.size && s === BOX.s && d === BOX.d) ok(`${name}: #3890's shard box (x ${BOX.px[0]}-${BOX.px[1]}, y ${BOX.px[2]}-${BOX.px[3]}) shows the exact key's front sheet but at most ${BOX.bar} of its pixels`, SH.box.standWrong <= BOX.bar, SH.box);
     if (LR && SH.linkedWrong) RINGS.forEach((_, i) => {
       const off = SH.uncl[i] + SH.linkedOff[i], m = SH.n[i] - SH.amb[i];
       const row = `${name}: the linked frame shows the exact key's front sheet but at most ${LR[i]} pixels ${RING_NAMES[i]} (#3843's and #3885's ratchet, by the linked frame's outcome; dpr ${dpr})`;
