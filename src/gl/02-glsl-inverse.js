@@ -1295,7 +1295,7 @@ float invLeaf(Lf L, out bool cov) {
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   bool cutIn = sh > 0.5 || (sh == 0.5 && shHi), bandIn = uCoarse == 1 ? sh > 0.0 : cutIn;
   if (uEdgeOnly >= 1 && s == s && bandIn) {
-    float sD = done ? s : ixBendX ? min(s, ixReach()) : ixNonLin && sLin > 0.0 && sLin < 1e37 ? IX_BEND_IN : s;
+    float sD = done ? s : ixBendX || (ixNonLin && sLin > 0.0 && sLin < 1e37) ? min(sLin, ixReach()) : s;
     if (cutIn) ixDMax = max(ixDMax, sD);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
