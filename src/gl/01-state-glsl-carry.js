@@ -55,8 +55,10 @@ ${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = 
   // (2, 2, 2, 1) outside the view volume, which the clipper drops whole. Only a whole triangle is left out: the box of
   // the pixels it can touch (its corners' pixels, one more for the rasteriser's rounding and the cover's erosion
   // uCoverAt.z more on every side) must be covered at every texel of the cover, which the cover's min-pyramid uCover
-  // answers with four texels at the level where the box spans at most two (textureLod: a vertex stage has no
-  // derivatives). uCoverAt: the viewport's size (px), the erosion, the pyramid's top level (0: no cover, nothing left out)
+  // answers with four texels at the level where the box spans at most two, fetched at that level given explicitly
+  // (texelFetch, HLSL's Load: a vertex stage has no derivatives for an implicit level; textureLod at the same level and
+  // texel centres read other texels on ANGLE's Vulkan back end over llvmpipe, and left out triangles the cover does not
+  // cover). uCoverAt: the viewport's size (px), the erosion, the pyramid's top level (0: no cover, nothing left out)
   const COVER_CULL_VS = `uniform highp sampler2D uCover; uniform vec4 uCoverAt;
 bool coverCull(vec3 a, vec3 b, vec3 c) {
   if (uCoverAt.w < 0.5) return false;
@@ -69,12 +71,9 @@ bool coverCull(vec3 a, vec3 b, vec3 c) {
   int lv = -1;
   for (int k = 0; k <= 8; k++) if (lv < 0 && (h.x >> k) - (l.x >> k) <= 1 && (h.y >> k) - (l.y >> k) <= 1) lv = k;
   if (lv < 0 || float(lv) > uCoverAt.w) return false;
-  vec2 sz = vec2(textureSize(uCover, lv));
   ivec2 a0 = l >> lv, a1 = h >> lv;
-  for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
-    vec2 t = vec2(i == 0 ? a0.x : a1.x, j == 0 ? a0.y : a1.y);
-    if (textureLod(uCover, (t + 0.5) / sz, float(lv)).r < 0.5) return false;
-  }
+  for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++)
+    if (texelFetch(uCover, ivec2(i == 0 ? a0.x : a1.x, j == 0 ? a0.y : a1.y), lv).r < 0.5) return false;
   return true;
 }
 `;

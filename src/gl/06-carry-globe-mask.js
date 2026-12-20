@@ -111,7 +111,7 @@
     gl.activeTexture(at);
   }
   // the cover's target: an R8 texture of the least power-of-two sides that hold w x h, with levels 0 to COVER_LEVELS
-  // (sampled nearest, the level asked: the pyramid's), or null when it is not complete (bad: not made again at that
+  // (read by texel and level, texelFetch), or null when it is not complete (bad: not made again at that
   // size); fb, the framebuffer bound again after it
   function coverTarget(w, h, fb) {
     if (copyCoverT && copyCoverT.w === w && copyCoverT.h === h) return copyCoverT.bad ? null : copyCoverT;
