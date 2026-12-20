@@ -4,16 +4,17 @@
 // 'standin_sheets.js'), 'utf8'))`; SCRIPT defines window.__ssh = { raster, analyze } and needs exact_key_ref.js's SCRIPT
 // (window.__xkr) defined first.
 // - raster(meshes, W, H, K) -> at(x, y): the stand-in's front source point at pane pixel (x, y), rasterizing the published
-//   finer meshes as the GPU draws them (__cmwSmData(): each one's pos, attr, cart and origin in its own view): each
+//   finer meshes as the GPU draws them (meshes: [{ view: {cx, cy, s, W, H}, d }], each one's publication d, SphereMesh's
+//   pos (three vertices of two floats per triangle, about origin), attr (four floats per vertex), cart, origin and n): each
 //   covering triangle's source point interpolated as PRE_SRC does (the polar pattern coordinates (ln |z|, arg z) 16 / tau,
 //   z itself (cart 1) or u = 1/z (cart 2)), the front one by the stepped key, then the tie order (exact_key_ref.js's key),
 //   a far leaf's (cart's FAR_BIT, 4) behind every other; null where no triangle covers it;
 // - analyze(o): o = { S, L, W, H (the settled stand-in frame and the linked one, RGBA bytes), view (the pane's mesh view:
 //   cx, cy, s in device px), F, K (exact_key_ref.js's chain and key), meshes, sr (GLR._srcRead's {f, W, H}: the linked
 //   frame's source point per pixel, row 0 at the bottom, the pane's frame in its bottom-left W x H as the GL canvas
-//   holds it; null: none), rings (radii in device px from w = 1, the last
-//   Infinity), step (the last ring's pixels taken every step-th, in x and y), box (optional [x0, x1, y0, y1], device px,
-//   inclusive: its pixels' counts again in out.box, {n, amb, standWrong, colour}) }. Per ring:
+//   holds it; null: none), rings (radii in device px from w = 1, the last Infinity), step (the last ring's pixels taken
+//   every step-th, in x and y), box (optional [x0, x1, y0, y1], device px, inclusive: its pixels' counts again in
+//   out.box, {n, amb, standWrong, colour}) }. Per ring:
 //   n (pixels judged), amb (the exact front ambiguous under float32: left out of every other count), standWrong (the
 //   raster's sheet not the exact front's), linkedWrong (the readback's nearest preimage not the exact front's), linkedOff
 //   (no readback there, or a source point no nearer one preimage than a quarter of the next), uncl (the stand-in's colour
