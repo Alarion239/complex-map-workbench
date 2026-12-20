@@ -8,16 +8,18 @@
 // A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
 // framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
 // format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
-// in each call that no animation frame makes (the warm-up's). The Mountain King (example 15), Inside regions, the
-// thread on z, Play pressed in the first animation frame that reads ready and at rest (the carried colour's fix-up in)
-// with the outline made (__cmwSvWarm().lines), the click in that frame:
+// in each call that no animation frame makes (the warm-up's). The Mountain King (example 15's saved state, loaded in a
+// fresh namespace as a first visit would), Inside regions, the thread on z, Play pressed in the first animation frame
+// that reads ready and at rest (the carried colour's fix-up in) with the outline made (__cmwSvWarm().lines), the click
+// in that frame:
 // - control: the press is made at ready, and the thread moves within REST_MS;
 // - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
 //   it;
 // - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
 //   first draw the lines' point pass;
-// - with the warm's outline draw throwing (every GLR.drawLines call outside an animation frame, ?throw=1), Play's gauge
-//   reads ready and the outline is counted made within READY_MS: a throw counts as one of svWarmLines' tries.
+// - with svWarmLines' draw throwing (__cmwSteps({ warmLinesThrow: true }), a test hook's; the warm-up's other draws as
+//   they are), Play's gauge reads ready and the outline is counted made within READY_MS: a throw counts as one of
+//   svWarmLines' tries.
 // Recorded: the first ready frame to the outline made (ms), and a press in the first frame that reads ready (early).
 // The cost, on the same pages with no draw keyed (the recorder's reads of the GL state wait on the GPU process, so a
 // timed call would include the compile it waits for): the warm-up drew the speck's outline before the press (a
@@ -40,7 +42,7 @@ const WARM_MS = 50;        // the longest main-thread task the warm's outline dr
 const RECORDER = `(() => {
   const pp = (/[?&]pp=(\\d)/.exec(location.search) || [])[1];
   if (!pp) return;
-  const R = window.__pp = { all: new Map(), inRaf: 0, press: null, lines: [], ticks: [], long: [], throwWarm: /[?&]throw=1/.test(location.search), thrown: 0 };
+  const R = window.__pp = { all: new Map(), inRaf: 0, press: null, lines: [], ticks: [], long: [] };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { R.long = null; }
   const raf = window.requestAnimationFrame;
   window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; try { return cb(t); } finally { R.inRaf--; } }); };
@@ -88,7 +90,6 @@ const RECORDER = `(() => {
     const dl = GLR.drawLines;
     GLR.drawLines = function () {
       if (R.inRaf > 0) return dl.apply(this, arguments);
-      if (R.throwWarm) { R.thrown++; throw new Error('the warm outline draw throws (steps_press_points)'); }
       const a = performance.now();
       try { return dl.apply(this, arguments); } finally { R.lines.push([+(performance.now() - a).toFixed(1), Math.round(a)]); }
     };
@@ -99,14 +100,30 @@ const RECORDER = `(() => {
 })()`;
 await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
 await view(1200, 800, false, false);
+// (the Mountain King's saved state: example 15, Inside regions, on z, read back once the app has saved it; each page below
+// opens a fresh namespace holding it, so the app loads the scene as a first visit would)
+const KEY = 'complex-map-workbench-v1:', prepNs = 'svppk' + Date.now();
+await go(`http://localhost:${PORT}/test.html?ns=${prepNs}&lang=en&view=steps`);
+await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function'` });
+await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)`);
+await settled({ max: READY_MS, panes: false, until: `!__cmwSteps().moving && __cmwSteps().scope === 'in' && !!localStorage.getItem('${KEY}${prepNs}')` });
+await settled({ max: 5000, panes: false, until: `JSON.parse(localStorage.getItem('${KEY}${prepNs}')).sv.scope === 'in'` });
+const MK = await ev(`localStorage.getItem('${KEY}${prepNs}')`);
+// (a fresh page with the Mountain King, its namespace seeded from this origin; pp: the recorder's mode)
+const openMk = async (pp, o) => {
+  const ns = 'svpp' + Date.now();
+  await ev(`localStorage.setItem('${KEY}${ns}', ${JSON.stringify(MK)}), 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps&pp=${pp}`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!window.__pp && __pp.hook()` });
+  if (o) await ev(`(__cmwSteps(${JSON.stringify(o)}), 1)`);
+  await ev('window.__ppT0 = performance.now(), 1');
+};
 // (the page with the Mountain King, Inside regions, on z; o: __cmwSteps' switches made before the example loads; Play
 // pressed in the first animation frame at ready and at rest with the outline made (early: at ready alone), then REST_MS
 // of its glide -> the record, with readyAt, the first frame at ready, and linesAt, the outline made)
 // (keyed: every draw keyed, pp=1; else pp=2, the cost's page)
 const pressAtReady = async (o, keyed = true, early = false) => {
-  await go(`http://localhost:${PORT}/test.html?ns=svpp${Date.now()}&lang=en&view=steps&pp=${keyed ? 1 : 2}`);
-  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.__pp && __pp.hook()` });
-  await ev(`(${o ? `__cmwSteps(${JSON.stringify(o)}), ` : ''}__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)`);
+  await openMk(keyed ? 1 : 2, o);
   await ev(`(() => { const tick = () => { const s = __cmwSteps(), at = s.ready.ready && !s.moving && __cmwSvFixed();
     if (at && __pp.readyAt == null) __pp.readyAt = performance.now();
     if (at && (${early} || __cmwSvWarm().lines)) { __pp.press = performance.now(); __pp.x0 = __cmwSvX(); __pp.ready = s.ready.ready; document.querySelector('.sv-play').click(); return; }
@@ -133,10 +150,8 @@ info['cost: without the outline'] = await pressAtReady({ warmLines: false }, fal
 info['early: pressed in the first frame at ready'] = await pressAtReady(null, false, true);
 ok(`the warm-up drew the speck's outline before the press, each call ${WARM_MS} ms or less of the main thread`, c.pressed && c.warmLines.length > 0 && c.warmLines.every(([ms]) => ms <= WARM_MS), c.warmLines);
 // (the warm's outline draw throwing: the Mountain King on z, Inside regions, no press; when Play's gauge reads ready)
-await go(`http://localhost:${PORT}/test.html?ns=svppt${Date.now()}&lang=en&view=steps&pp=2&throw=1`);
-await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.__pp && __pp.hook()` });
-await ev(`(__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), window.__ppT0 = performance.now(), 1)`);
+await openMk(2, { warmLinesThrow: true });
 const tr = await settled({ max: READY_MS, panes: false, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvWarm().lines' });
-const th = info['the warm outline draw throwing'] = Object.assign({ made: tr.ok }, await ev('({ thrown: __pp.thrown, ms: Math.round(performance.now() - window.__ppT0) })'));
+const th = info['the warm outline draw throwing'] = Object.assign({ made: tr.ok }, await ev('({ thrown: __cmwSvWarm().thrown, ms: Math.round(performance.now() - window.__ppT0) })'));
 ok(`with the warm's outline draw throwing, Play's gauge reads ready and the outline is counted made within ${READY_MS} ms (it threw)`, th.made && th.thrown > 0, th);
 return { pass: fails.length === 0, fails, info };

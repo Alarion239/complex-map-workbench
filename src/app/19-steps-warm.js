@@ -746,8 +746,13 @@
   // svWarmCarry's fence starts)
   let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
-  // (svWarmCarry's draw made for the chain shown: the outline's step at once)
-  const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) k(); };
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made
+  let svWarmLinesThrow = false, svWarmLinesThrown = 0;
+  // TEST-HOOK
+  // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
+  // its fence settles in, where a pane's frame draws)
+  const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) setTimeout(k, 0); };
   function svWarmLines(n, t0, kicked = false) {
     const sig = chainSig[nSteps()];
     if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
@@ -763,6 +768,9 @@
       // SV_WARM_TRIES the outline is counted made)
       try {
         if (!r || !r.lineRes) return false;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (svWarmLinesThrow) { svWarmLinesThrown++; throw new Error('svWarmLines: a test throw'); }
+        // TEST-HOOK
         GLR.begin(pane.pw, pane.ph);
         GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
       } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
