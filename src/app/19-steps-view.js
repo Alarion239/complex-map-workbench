@@ -3435,7 +3435,8 @@
     let left = {};
     try { left = { poles: svPolesLeft(), ring: svRingLeft() || svPreLeft(true), meshes: svMeshNext() }; } catch (e) { left = {}; }
     parts.programs = GLR.progStatus(homAll() ? [3] : [1]);
-    parts.warm = { done: !svWarmHold && svWarmSig === chainSig[nSteps()] && svWarmLinesDone() && !held('warm') ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
+    const warmDone = !svWarmHold && svWarmSig === chainSig[nSteps()] && svWarmLinesDone() && !held('warm');
+    parts.warm = { done: warmDone ? 1 : 0, total: derivIn(0, 1) ? 0 : 1, whole: true };
     for (const k of ['poles', 'ring', 'meshes']) parts[k] = { done: left[k] || held(k) ? 0 : 1, total: 1 };
     if (['L', 'R'].some((r) => paneGl[r] && paneGl[r].rept)) parts.rept = { done: 0, total: 1, whole: true };
     if (svRedrawDue || held('redraw')) parts.redraw = { done: 0, total: 1, whole: true };
@@ -3466,6 +3467,8 @@
   // (prestartCarry), for as long as they take (svWarmWhenIdle); the programs themselves link without waiting
   // (prestartCarry, the parallel compile)
   const SV_WARM = { id: '__svWarm', kind: 'disc', c: [0, 0], r: 0.01, visible: true }, SV_WARM_IDLE_MS = 2000;
+  // (the glide frame's map the warm draws are made under: svWarmCarry's and svWarmLines'; a fresh one for each draw)
+  const svWarmMap = () => ({ mode: 1, hi: 1, t: 0.5 });
   // f in an idle moment of the idle warm-ups (svWarmCarry, svInvWarmNext): run after SV_IDLE_CB_MS at the latest, or, with
   // no requestIdleCallback, SV_IDLE_FALLBACK_MS from now
   const SV_IDLE_CB_MS = 1000, SV_IDLE_FALLBACK_MS = 250;
@@ -3502,7 +3505,7 @@
       try {
         if (r && r.meshRes && pane && pane.view) {
           GLR.begin(pane.pw, pane.ph);
-          const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
+          const map = svWarmMap(), key = svSheetKey(1);
           done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
         }
       } catch (e) { done = false; }

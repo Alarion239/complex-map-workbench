@@ -709,35 +709,41 @@
       return true;
     });
   }
-  // The carried colour's outline, warmed: a glide's first frame draws each shape's outline through the lines' map cache
-  // with no cache key (GLR.drawLines, tmpEntry's point pass: the template points as POINTS into an RG32F texture), a
-  // pipeline of its own that the frame would build (#3779). The warm speck's outline under the warm draw's map, in an
-  // idle moment once that draw has run on the GPU (svWarmSig: a read of the GL state then waits for no build) and the
-  // lines' programs have linked (no link on the main thread); made once GLR.gpuDone's fence has passed, once a chain
-  // (svWarmLinesSig), and counted in svReady's warm part with the carried colour's (svWarmLinesDone). Past
-  // SV_WARM_TRIES tries, or SV_WARM_LINES_WAITS waits (w) for the carried colour's draw, it is left out and counted
-  // made, so the gauge never waits on it; svWarmLinesOff (a test hook's, __cmwSteps({ warmLines: false })) leaves it
-  // out
-  const SV_WARM_LINES_WAITS = 240;
-  let svWarmLinesSig = null, svWarmLinesOff = false;
+  // The carried colour's outline, warmed (under svWarmMap, svWarmCarry's map): a glide's first frame draws each shape's
+  // outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's point pass: the template points
+  // as POINTS into an RG32F texture), a pipeline of its own that the frame would build (#3779). The warm speck's
+  // outline under the warm draw's map, in an idle moment once that draw has run on the GPU (svWarmSig: a read of the GL
+  // state then waits for no build) and the lines' programs have linked (no link on the main thread); made once
+  // GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig), and counted in svReady's warm part with the carried
+  // colour's (svWarmLinesDone). Past SV_WARM_TRIES tries, or SV_WARM_LINES_WAITS waits (w) for the carried colour's
+  // draw, it is left out and counted made, so the gauge never waits on it; svWarmLinesOff (a test hook's, its
+  // warmLines: false) leaves it out
+  // (2 min of SV_WARM_RETRY_MS waits; svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no
+  // second time)
+  const SV_WARM_LINES_WAITS = Math.ceil(120000 / SV_WARM_RETRY_MS);
+  let svWarmLinesSig = null, svWarmLinesOff = false, svWarmLinesFlushing = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
   function svWarmLines(n, t0, w = 0) {
     const sig = chainSig[nSteps()];
-    if (svWarmLinesDone() || !GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
+    if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
+    if (!GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
     if (n > SV_WARM_TRIES || w > SV_WARM_LINES_WAITS) { svWarmLinesSig = sig; return; }
     svWarmWhenIdle(svWarmLines, n, t0, () => {
-      const map = { mode: 1, hi: 1, t: 0.5 }, pane = paneL;
+      const map = svWarmMap(), pane = paneL;
       // (the carried colour's warm draw first: a wait for it costs no try)
       if (svWarmSig !== sig) { setTimeout(() => svWarmLines(n, t0, w + 1), SV_WARM_RETRY_MS); return true; }
       if (!pane || !pane.view || svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;
       const r = shapeGPU(SV_WARM, { base: 2 });
+      // (a throw counts as a try, as svWarmCarry's: the step returns false, svWarmWhenIdle retries, and past
+      // SV_WARM_TRIES the outline is counted made)
       try {
         if (!r || !r.lineRes) return false;
         GLR.begin(pane.pw, pane.ph);
         GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
-      } finally { dropShapeGPU(SV_WARM.id); }
-      const made = () => { if (chainSig[nSteps()] === sig) svWarmLinesSig = sig; };
-      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
+      } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
+      const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) svWarmLinesSig = sig; };
+      svWarmLinesFlushing = sig;
+      if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
     });
   }
