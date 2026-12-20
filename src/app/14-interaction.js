@@ -325,9 +325,9 @@
   // a drag) it waits for pointer-up (onUp calls sourceViewChanged.flush); a wheel or a key zoom applies it after 200 ms
   // without view changes. The meshes rebuilt for the new window keep their old (mesh, fix-up) pair on screen until
   // their own fix-ups land (shapeGPU's hold), so no unfixed intermediate is ever drawn.
-  // (viewMovedT: the view's last change, the steps view's view motion (svViewMoving), and viewEndMs the window after it in
-  // which the view counts as still moving: VIEW_END_MS after a drag's or a pinch's, WHEEL_END_MS after a wheel's, whose
-  // notches come further apart; wheelT: the last wheel event on a pane)
+  // (viewMovedT: when the view last changed, for the steps view's view motion (svViewMoving); viewEndMs: how long after
+  // it the view still counts as moving, VIEW_END_MS after a drag's or a pinch's change and WHEEL_END_MS after a wheel's,
+  // whose notches come further apart; wheelT: when a pane last had a wheel event)
   function sourceViewChanged() {
     viewMovedT = performance.now(); viewEndMs = viewMovedT - wheelT < 50 ? WHEEL_END_MS : VIEW_END_MS;
     if (leftStage() !== 0 && !clipDefault) return;
