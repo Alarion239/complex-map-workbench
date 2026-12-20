@@ -60,6 +60,8 @@ const SUITES = {
   // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
   'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (its ratchets are the desk's at the device pixel ratio 2, where the lines' corners show at 1:1)
+  'steps_standin_lines_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (its slice rows read the JS heap around each long slice: Chrome gives it whole with --enable-precise-memory-info, added
   // to the flags the run is given)
   'steps_standin_zoom_cmd.js': (() => { const a = [process.env.CMW_CHROME_ARGS, '--enable-precise-memory-info'].filter(Boolean).join(' ');

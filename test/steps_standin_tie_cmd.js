@@ -24,7 +24,7 @@
 // - the pass's work (its refinement's evaluations; the publication's after it are its pubWork) is within its budget
 //   (__cmwSmPaneWork): the pass reads it before each leaf with L_MAX to spare, the most one leaf's evaluations take (its
 //   3 corners, and 1 for its refinement, its leafMax: 1 in every case); and on desk at scale 90 with a budget that binds,
-//   SMALL_WORK, as well (read only after each leaf, the pass ran 2 and 3 evaluations over it). It holds no leaf for a
+//   SMALL_WORK, as well (a pass that reads the budget only after each leaf runs over it there). It holds no leaf for a
 //   corner whose image was never evaluated (its pane.noImage), and once the links land no pass is left running;
 // - cost: the coarse and finer meshes' first publications with the pass make the same work and nodes as the page with
 //   no pass, so the pass adds nothing before them; their own ms to them (their jobs' slices, the publication's phases
@@ -73,10 +73,10 @@ info.outcomes = { unknown: 0, list: [] };
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
-// none passed yet) and after it (fine: each one passed, or never past its budget), their pixels and meshes. Each frame
-// is read once the left pane has drawn those meshes: a draw of it ended (__cmwPaneStatus('L').t) after the last time a
-// draw took each of them (__cmwSphere()'s usedT); the tick that first finds them published reads the frame drawn before
-// them)
+// none passed yet) and after it (fine: each one passed to its end, past its interim publication, or never past its
+// budget), their pixels and meshes. Each frame is read once the left pane has drawn those meshes: a draw of it ended
+// (__cmwPaneStatus('L').t) after the last time a draw took each of them (__cmwSphere()'s usedT); the tick that first
+// finds them published reads the frame drawn before them)
 const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coarse: null, fine0: null, fine: null };
   // (a frame is copied canvas to canvas, and read after the links land: reading it here would allocate megabytes in the
   // frames the pass runs in, and their collection would land in its slices)
@@ -88,7 +88,7 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
       const g = __cmwPaneStatus('L'), drawnAfter = !!g && fine.length > 0 && g.t > Math.max(...fine.map((e) => e.usedT));
       if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => e.pane || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => (e.pane && e.pane.mid !== 1) || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;

@@ -826,9 +826,13 @@
   // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses: its chord's error moves the colour
   // and the lines drawn across it, not an edge. Within 1 px no straight edge of a leaf shows, as one of the expiry's
   // within 32 px did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837))
-  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_WORK = 85000;
-  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
-  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
+  // (SM_LINK_PANE_MID_DEV: once every leaf the pass has left is within it, CSS px, the mesh is published and the pass
+  // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
+  // its chords at 1 px after it (#3837))
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
+  // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
+  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false, smKeep = null;
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
   const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
@@ -1153,6 +1157,7 @@
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
         paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
+        paneMidDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_MID_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
@@ -1238,8 +1243,8 @@
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
           // long leaf at its end stays within the 6 ms of a slice)
           if (!job.mesh) { job.mesh = SphereMesh.create(job.cfg); st = { done: false }; }
-          // (a pane pass aims a ms lower: its leaves' tests and refinements run past their deadline check by up to 3 ms)
-          else st = job.mesh.step(SM_SLICE - (job.pane ? 3 : 2));
+          // (a pane pass's leaves' tests and refinements run past the deadline check by up to 3 ms, within twice SM_SLICE)
+          else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
         job.ms += dt;
@@ -1267,24 +1272,34 @@
       }
     } finally { sm.running = false; updateLeds(); }
   }
-  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second)
+  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second, with
+  // an interim one between where the pass has leaves left past SM_LINK_PANE_MID_DEV)
   function smFinish(job, st) {
     const stale = smDeepStale(job);
     const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
     if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
     const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
-    // (passing: this is the first publication, and its pane pass follows)
-    const passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
+    // (passing: this is the first publication, and its pane pass follows, or the pass's interim one, job.midMs)
+    let passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
     if (passing) job.pane = true;
-    else { end(); job.mesh.dispose(); }
+    else if (job.pane && job.mesh.paneResume()) { passing = true; job.midMs = +(performance.now() - job.t0).toFixed(0); }
+    else {
+      end();
+      let kept = false;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (smKeep: a finer mesh whose pane pass ended stays undisposed, one a slot, for its chords, __cmwSmChords)
+      if (smKeep && job.pane) { const o = smKeep.get(job.slot); if (o) o.mesh.dispose(); smKeep.set(job.slot, { key: job.key, mesh: job.mesh }); kept = true; }
+      // TEST-HOOK
+      if (!kept) job.mesh.dispose();
+    }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN, passing,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), midMs: job.midMs, budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // TEST-HOOK (dropped from the published page by build.py)
     if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
     // TEST-HOOK

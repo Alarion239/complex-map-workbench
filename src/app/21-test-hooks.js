@@ -73,6 +73,16 @@
   window.__cmwSmVerdict = (role = 'SV') => S.shapes.filter((s) => s.visible !== false && kindType(s) === 'area').map((s) => ({ id: s.id, why: smNeed(s, gpu.get(s.id), role, normalizeMap(stageMap(role === 'SV' ? svStage() : leftStage()))) }));
   window.__cmwSmPaneWork = (n) => { if (n != null) smPaneWork = n; return smPaneWork; };   // (the linking stand-in's pane pass budget, evaluations: 02-gpu-regions.js)
   window.__cmwSmDiag = (on) => { if (on != null) smDiag = !!on; return smDiag; };   // (the meshes' publish-time diagnostics, SphereMesh's cfg.diag: devPane, tie)
+  // (the finer meshes kept after their pane passes, one a slot, smFinish: on keeps them; off disposes those kept)
+  window.__cmwSmKeep = (on) => {
+    if (on && !smKeep) smKeep = new Map();
+    if (!on && smKeep) { for (const x of smKeep.values()) x.mesh.dispose(); smKeep = null; }
+    return !!smKeep;
+  };
+  // the chords of the kept finer mesh drawn now for each slot matching re (SphereMesh's chords: crossed and other, n and
+  // max, device px); a slot whose kept mesh is not its published one reads null
+  window.__cmwSmChords = (re) => [...(smKeep || new Map()).entries()].filter(([slot]) => new RegExp(re).test(slot))
+    .map(([slot, x]) => ({ slot, key: x.key, chords: sm.entries.has(x.key) ? x.mesh.chords() : null }));
   window.__cmwSmReset = () => { for (const e of [...sm.entries.values()]) smDrop(e); for (const j of [...sm.jobs.values()]) smCancel(j); sm.want.clear(); Object.assign(sm.stats, { built: 0, ms: 0, slices: 0, maxSlice: 0, cancelled: 0, partial: 0, idle: 0 }); requestRender('L', 'R'); return true; };
   // (issue #72) a screen pane's own last GPU frame (glStatusNote): {pending, rept, compiling, error, exact, t}, null before one;
   // the left pane's also fading: a glide's hand-over fades the carried picture into the plane's (svHandOver)

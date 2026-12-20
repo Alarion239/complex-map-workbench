@@ -38,10 +38,15 @@
 //   read in the page, every second row and column), the new finer mesh's far leaves drawn in its own view until its pane
 //   pass ends (smFarClip's e.passing); and no more than WEDGE_MAX px within EDGE_BAND px of the pane's edges are off: a
 //   leaf drawn far from its chord there is a straight-edged wedge of another sheet;
-// - each finer mesh's pane pass (#3841's, SphereMesh's paneStart), in the frame read: it ends with no leaf left to see
-//   (pane.left 0), so every leaf in the pane lies within its bound, 0.5 CSS px where a boundary crosses it and 1 where
-//   none does (02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once no other
-//   leaf waits to be seen (pane.cut 0);
+// - each finer mesh's pane pass (#3841's, SphereMesh's paneStart), in the frame read: its leaves in the pane lie within
+//   CHORD_MAX of their chords, sampled densely apart from the pass's own measure (SphereMesh's chords, on the mesh kept
+//   after the pass, __cmwSmKeep), those a boundary crosses and the others apart (its bounds: 0.5 and 1 CSS px,
+//   02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once
+//   no other leaf waits to be seen (pane.cut 0);
+// - each finer mesh's pane pass is published twice: once no leaf it has left lies over 2 CSS px from its chord (t2,
+//   02-gpu-regions.js's SM_LINK_PANE_MID_DEV), within MID_WORK evaluations, and at its end (t1), within T21_WORK more and
+//   T12_MAX ms of the job after t2; after a zoom, the first frame that draws t2 shows no paper and no wedge, and the
+//   frame at t1 is off no more than it;
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
 //   the links' stand-in leaving nothing behind;
 // - #3834's held pan on the desk, a drag of W/8 x H/10, the view settled, and back: each settle makes the stand-in's
@@ -118,6 +123,20 @@ const OFF_MAX = {
 // (the wedges' bars: the pixels off within EDGE_BAND px of the pane's edges after a zoom, by size, zoom and device pixel
 // ratio. EDGE_BAND, 64 device px, is twice the finer mesh's 32 px expiry bound, SM_LINK_FINE_DEV: a leaf up to its bound
 // off its chord falls inside it)
+// (MID_WORK: the pass's work at its interim publication (t2), and T21_WORK, from it to the pass's end (t1), by size,
+// zoom and device pixel ratio, from 18 runs of #3861's head, the same in each: ratchets naming #3908, as is phone 2x
+// dpr 2's MID_WORK. T12_MAX: the job's ms from t2 to t1, at most T12_CAP but where it is over that on 9 runs of
+// #3861's head, there their largest: desk 1.5x and 2x at dpr 2, ratchets naming #3908 (their largest elsewhere: 649 ms)
+const MID_WORK = { desk: { 1: { 1: 55668, 2: 61058 }, 1.5: { 1: 58603, 2: 65120 }, 2: { 1: 60814, 2: 68015 }, pan: { 1: 55668, 2: 61058 } },
+  phone: { 1: { 1: 27507, 2: 31977 }, 1.5: { 1: 30683, 2: 35882 }, 2: { 1: 31358, 2: 37305 } } };
+const T21_WORK = { desk: { 1: { 1: 7778, 2: 7582 }, 1.5: { 1: 9865, 2: 9777 }, 2: { 1: 9994, 2: 9872 }, pan: { 1: 7778, 2: 7582 } },
+  phone: { 1: { 1: 3470, 2: 3238 }, 1.5: { 1: 5113, 2: 5203 }, 2: { 1: 6343, 2: 6398 } } };
+const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
+// (CHORD_MAX: the chord bound's row, device px, by device pixel ratio (below 2 takes 1's): the largest deviation over
+// the cases' leaves, rounded up to 0.01. The pass bounds them by its own measure (vertices, edge midpoints, centroid) at
+// 0.5 CSS px where a boundary crosses, 1 where none does; the 28 points find a little more. From 18 runs of #3861's
+// head, the same in each: dpr 1 0.5205 and 1.1428, dpr 2 1.0411 and 2.2857, desk at rest)
+const CHORD_MAX = { 1: { crossed: 0.53, other: 1.15 }, 2: { crossed: 1.05, other: 2.29 } };
 const WEDGE_MAX = { desk: { 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } }, phone: { 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 } } };
 const SHARD_MAX = {
   desk: { 1: { 1: 0, 2: 0 }, 1.5: { 1: 0, 2: 0 }, 2: { 1: 0, 2: 0 }, pan: { 1: 0, 2: 0 } },
@@ -132,7 +151,7 @@ const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h 
 // (the steps view's linking meshes: the whole plane's and the ring's, with their views, their work and their nodes)
 const MESHES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.why === 'linking')
   .map((e) => ({ slot: e.slot.split('|')[0], fine: e.key.includes('|link+|'), view: e.view, work: e.work, nodes: e.nodes, end: e.end,
-    ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, settleMs: e.settleMs, pane: e.pane || null }))`;
+    ms: e.ms, slices: e.slices, maxSlice: e.maxSlice, settleMs: e.settleMs, midMs: e.midMs, pane: e.pane || null }))`;
 // (the finer stand-in up: both finer meshes published, no job left)
 const FINE_UP = `(() => { const m = ${MESHES}; return !__cmwSteps().moving && m.filter((x) => x.fine).length >= 2 && !__cmwSphere().running
   && !__cmwSphere().jobs.length; })()`;
@@ -193,10 +212,19 @@ const SHARE = (name) => `(() => { const a = window.__zoom[${JSON.stringify(name)
   return { n, off, share: +(off / n).toFixed(6), all, allShare: +(all / n).toFixed(6), paper, edge }; })()`;
 // (the pane's paper in every frame from the first wheel until the zoomed view's meshes are made: a sampler in the page,
 // window.__paper, each frame's pixels of every second row and column the paper's colour, outside TIP_R of w = 1, times 4;
-// on: false ends it, max: the most in a frame)
-const PAPER_ON = `(window.__paper = { on: true, max: 0, frames: 0 }, (() => { const c = document.getElementById('canvasL'), g = c.getContext('2d');
+// on: false ends it, max: the most in a frame. seen: the first frames that draw the zoomed view's finer mesh, ms from the
+// first wheel (w0) and the frame kept (window.__zoom): t2, its interim publication's (or its last's where it has none),
+// and t1, its last's, once no job of its slot is left)
+const PAPER_ON = `(window.__paper = { on: true, max: 0, frames: 0, w0: performance.now(), seen: {} }, (() => {
+  const c = document.getElementById('canvasL'), g = c.getContext('2d'), s0 = __cmwPlaneMenu().view('L').s * c.width / c.clientWidth;
   const tick = () => { const P = window.__paper; if (!P.on) return;
     const v = __cmwPlaneMenu().view('L'), k = c.width / c.clientWidth, W = c.width, H = c.height, d = g.getImageData(0, 0, W, H).data;
+    const S = __cmwSphere(), e = S.entries.find((x) => /^__svAll\\|/.test(x.slot) && x.key.includes('|link+|')
+      && Math.abs(x.view.s - v.s * k) < 1e-9 * v.s * k && Math.abs(x.view.s - s0) > 1e-3 * s0), mid = !!e && !!e.pane && e.pane.mid === 1;
+    const fin = !!e && !mid && !S.jobs.some((j) => /^__svAll\\|/.test(j.slot));
+    for (const [n, on] of [['t2', mid || fin], ['t1', fin]]) {
+      const q = P.seen[n] = P.seen[n] || { k: 0 };
+      if (on && q.k < 3) { q.k++; if (q.k === 2) q.ms = +(performance.now() - P.w0).toFixed(0); if (q.k === 3) (window.__zoom = window.__zoom || {})[n] = d; } }
     const tx = W / 2 + (1 - v.cx) * v.s * k, ty = H / 2 + v.cy * v.s * k; let p = 0;
     for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = 4 * (y * W + x);
       if (Math.abs(d[i] - 252) <= 3 && Math.abs(d[i + 1] - 253) <= 3 && Math.abs(d[i + 2] - 253) <= 3
@@ -265,7 +293,7 @@ const open = async () => {
   await loadView('steps', 'standinzoom' + Date.now(), state, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
+  await ev(`typeof __cmwSmKeep === 'function' && __cmwSmKeep(true), __cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', 'phase'),
     __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
   await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
@@ -348,7 +376,8 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
     R.oldHash = await ev(KEEP('old'));
     const m = await settled({ max: 180000, until: MESHED, only: true });
     R.meshedMs = Date.now() - t0;
-    R.paper = await ev('(window.__paper.on = false, { max: window.__paper.max, frames: window.__paper.frames })');
+    await settled({ max: 10000, until: '!!window.__paper.seen.t1 && window.__paper.seen.t1.k === 3', only: true });
+    R.paper = await ev('(window.__paper.on = false, { max: window.__paper.max, frames: window.__paper.frames, seen: window.__paper.seen })');
     ok(`${name}: no frame from the wheel until the zoomed view's meshes are made shows the pane's paper, outside ${TIP_R} px of w = 1 (dpr ${dpr})`,
       R.paper.frames > 0 && R.paper.max === 0, R.paper);
     R.meshes = await ev(MESHES);
@@ -365,7 +394,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   await settled({ max: 120000, until: `${drawn} && ${AT_REST}` }); await settled({});
   R.tries = await ev(SETTLED);
   R.off = await ev(SHARE('stand'));
-  if (zf !== 1 && zf !== 'pan') R.oldOff = await ev(SHARE('old'));
+  if (zf !== 1 && zf !== 'pan') { R.oldOff = await ev(SHARE('old')); R.t2 = await ev(SHARE('t2')); }
   const bar = OFF_MAX[size][zf][dk];
   if (bar != null && JUDGED) {
     ok(`${name}: under ${+(100 * bar).toFixed(2)} % of the pane, outside ${TIP_R} px of w = 1, is more than ${OFF} levels off the linked frame (dpr ${dpr})`,
@@ -376,6 +405,11 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
       + `the linked frame: no straight-edged wedge of a leaf left far from its chord (dpr ${dpr})`;
     if (JUDGED) ok(wRow, R.tries > 0 && !!R.off && R.off.edge <= wb, R.off);
     else noCheck.push(`${wRow}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
+    // (t2: the first frame that draws the finer mesh's interim publication, or its last where it has none; t1: its last's)
+    const t2Row = `${name}: the first frame with no leaf past 2 CSS px from its chord (t2) shows no wedge either, and the frame `
+      + `at the pass's end is no farther off the linked frame than it (dpr ${dpr})`;
+    if (JUDGED) ok(t2Row, !!R.t2 && !!R.off && R.t2.edge <= wb && R.t2.paper === 0 && R.off.off <= R.t2.off, { t2: R.t2, t1: R.off });
+    else noCheck.push(`${t2Row}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   }
   if (zf === 1 && size === 'desk') {
     R.swap = await ev(SWAP('stand'));
@@ -387,8 +421,21 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   // (the finer meshes' pane passes in the frame read: the zoomed view's, the pan's last settle's, or at rest)
   const finals = (R.meshes || (R.settles && R.settles.length ? R.settles[R.settles.length - 1].meshes : R.rest) || []).filter((m) => m.fine && m.pane);
   R.pass = finals.map((m) => ({ slot: m.slot, work: m.pane.work, late: m.pane.late, cut: m.pane.cut, left: m.pane.left }));
-  ok(`${name}: each finer mesh's pane pass ends with no leaf left to see: every leaf in the pane within its bound, 0.5 CSS px where a `
-    + `boundary crosses it, 1 where none does (dpr ${dpr})`, finals.length > 0 && finals.every((m) => m.pane.left === 0), R.pass);
+  // (the interim publication, t2, and the end of the pass, t1: the job's ms from its start to each)
+  R.mid = finals.map((m) => ({ slot: m.slot, mid: m.pane.mid, midWork: m.pane.midWork, work: m.pane.work, midMs: m.midMs, settleMs: m.settleMs }));
+  const mw = MID_WORK[size][zf][dk], ww = T21_WORK[size][zf][dk], tb = ((T12_MAX[size] || {})[zf] || {})[dk] || T12_CAP;
+  ok(`${name}: each finer mesh's pass is published once every leaf it has left lies within 2 CSS px of its chord, at most ${mw} `
+    + `evaluations into it (t2), and again at its end (t1), at most ${ww} after t2 (dpr ${dpr})`,
+  finals.length > 0 && finals.every((m) => m.pane.mid === 2 && m.pane.midWork <= mw && m.pane.work - m.pane.midWork <= ww), R.mid);
+  const t12Row = `${name}: the pass ends at most ${tb} ms after its t2 publication, a ratchet (#3908) (dpr ${dpr})`;
+  if (JUDGED) ok(t12Row, finals.length > 0 && finals.every((m) => m.midMs != null && m.settleMs - m.midMs <= tb), R.mid);
+  else noCheck.push(`${t12Row}: the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`);
+  // (the bound, sampled densely apart from the pass's own measure: the finer mesh kept after its pass, __cmwSmChords)
+  R.chords = await ev(`typeof __cmwSmChords === 'function' ? __cmwSmChords('^__svAll\\\\|') : []`);
+  const cb = CHORD_MAX[dk], ch = R.chords.map((x) => x.chords);
+  ok(`${name}: after its pane pass, no leaf in the pane a boundary crosses lies farther than ${cb.crossed} device px from its chord, `
+    + `and no other farther than ${cb.other}, sampled at 28 points a triangle (dpr ${dpr})`,
+  ch.length > 0 && ch.every((c) => !!c && c.other.n > 0 && c.crossed.max <= cb.crossed && c.other.max <= cb.other), R.chords);
   ok(`${name}: each pane pass takes a leaf no boundary crosses only once no other leaf waits to be seen (dpr ${dpr})`,
     finals.length > 0 && finals.every((m) => m.pane.cut === 0), R.pass);
   R.shard = await ev(SHARD('stand'));
