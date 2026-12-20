@@ -10,7 +10,10 @@
 //   integration drew 1,466 and 1,459 of its 2,925 pixels at dpr 1, 650 of 11,700 at dpr 2;
 // - the identity map z: the pixels with a line are Z_LINES, as they were (the widening reaches only where |w| is tiny);
 // - e^(e^(e^z)), where w is NaN and infinite over much of the pane: the pixels with a line are EE_LINES (a w that is not finite keeps
-//   the screen's footprint: without that 24,953 at dpr 1; integration drew 34,066, the rest of the change is the flushed corners).
+//   the screen's footprint: without that 24,953 at dpr 1; integration drew 34,066, the rest of the change is the flushed corners). Here
+//   |w| reaches e^80, where ln |w| / q is about 150 and sawAA takes fract(x) first: the base tone is exact there, and against the unreduced
+//   sawAA (31,534 and 107,044) 4 and 7 pixels at dpr 1 and 2 change sides of the line test (all have a largest channel difference of 9
+//   against the threshold's 8: a level of the base tone moves them), 2 and 3 more lit.
 // The counts are the same every run on llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits); other renderers return noCheck with their name,
 // and so does a dpr other than 1 and 2.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
@@ -18,7 +21,7 @@ const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const LINE_STEP = 8, TONE = 3, RECT_MIN = 2000, PLATEAU_LOG = -70;
-const Z_LINES = { 1: 2879, 2: 5949 }, EE_LINES = { 1: 31534, 2: 107044 };
+const Z_LINES = { 1: 2879, 2: 5949 }, EE_LINES = { 1: 31536, 2: 107047 };
 await view(1200, 800, false, false);
 const loadScene = async (expr) => {
   const ns = 'landplat' + Date.now();
