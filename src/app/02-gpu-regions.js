@@ -462,14 +462,82 @@
       if (token !== fixJob.token) return null;
     }
   }
+  // The steps view's cap on the midpoint test's subdivision (fixGen's refine, with the view's tolerance tolV: its box, its
+  // device pixel px, its chain's kind), so its extra mesh carries no pieces the view cannot tell apart (#3924). A piece
+  // the midpoint test would split is kept whole when its seven samples' images (P: its corners and edges' midpoints
+  // around it, z their sources, flat; wm its centroid's) either
+  // (i) all lie outside the view's box widened by their own extent (nearView's rule): the piece draws no pixel of any
+  //     view the fix-up serves, and a view past the box makes a new fix-up (svFixTol). The widening is what keeps a piece
+  //     beside a pole split, whose image bends between its samples by up to its own extent; or
+  // (ii) all fit within one device pixel, and the map has no critical point in or beside the piece, where a pixel's
+  //     source swings across the piece and an unsplit one draws a speck: kind 'holo' (every step analytic), the
+  //     difference quotients along its six edges' halves, f' there, turn by at most pi/2 a step and wind 0 times,
+  //     and those from its centroid to its edges' midpoints are at least a quarter of the smallest of the six (a zero
+  //     of f' just outside); kind 'smooth' (a step real-analytic in z and its conjugate, svFixKind), the Jacobian's
+  //     determinant has one sign over the six triangles fanned from the centroid and the four the midpoints cut, and
+  //     the middle one's at least a quarter of the smallest corner one's (a fold, where it changes sign).
+  //     One device pixel (svFixTol's px, the pixel rounded down to a power of 2) is the bound by construction: a piece
+  //     split inside one pixel moves where that pixel samples the map by less than the pixel, and with no critical
+  //     point or fold beside it the colour does not swing across it. A wider threshold can read the same where a map
+  //     is nearly linear over the piece; it is not the bound.
+  // A piece split further still meets the same test; one that fails it is split as before. -> 1 kept by (i), 2 by (ii), 3
+  // split by the kind's test though its image fits in a pixel, 0 split. (fixCapSlot: a test hook's {off}, the uncapped
+  // fix-up; null on the published page)
+  let fixCapSlot = null;
+  function fixCapped(tv, z, P, wm) {
+    const X = P.map((w) => w.re).concat(wm.re), Y = P.map((w) => w.im).concat(wm.im);
+    if (!X.concat(Y).every(Number.isFinite)) return 0;
+    const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), d = Math.max(x1 - x0, y1 - y0), b = tv.box;
+    if (x1 < b.x0 - d || x0 > b.x1 + d || y1 < b.y0 - d || y0 > b.y1 + d) return 1;
+    if (!(d < tv.px)) return 0;
+    return fixNoCrit(tv.kind, z, P, wm) ? 2 : 3;
+  }
+  // (whether the map has no critical point (kind 'holo') or fold (kind 'smooth') in or beside the piece: fixCapped's (ii))
+  function fixNoCrit(kind, z, P, wm) {
+    const zc = [(z[0] + z[4] + z[8]) / 3, (z[1] + z[5] + z[9]) / 3];
+    // (the quotient (w_j - w_i) / (z_j - z_i) of samples i and j, -1 the centroid)
+    const q = (i, j) => {
+      const wi = i < 0 ? wm : P[i], wj = j < 0 ? wm : P[j], zi = i < 0 ? zc : [z[2 * i], z[2 * i + 1]], zj = j < 0 ? zc : [z[2 * j], z[2 * j + 1]];
+      const dx = zj[0] - zi[0], dy = zj[1] - zi[1], n = dx * dx + dy * dy, ur = wj.re - wi.re, ui = wj.im - wi.im;
+      return [(ur * dx + ui * dy) / n, (ui * dx - ur * dy) / n];
+    };
+    if (kind === 'holo') {
+      const E = [0, 1, 2, 3, 4, 5].map((i) => q(i, (i + 1) % 6)), mag = E.map((v) => Math.hypot(v[0], v[1])), lo = Math.min(...mag);
+      if (!(lo > 0)) return false;
+      let turn = 0;
+      for (let i = 0; i < 6; i++) {
+        const [a, c] = [E[i], E[(i + 1) % 6]], s = Math.atan2(a[0] * c[1] - a[1] * c[0], a[0] * c[0] + a[1] * c[1]);
+        if (Math.abs(s) > Math.PI / 2) return false;
+        turn += s;
+      }
+      return Math.abs(turn) < Math.PI && [1, 3, 5].every((i) => Math.hypot(...q(-1, i)) >= lo / 4);
+    }
+    // (kind 'smooth': the signed ratio of image to source area of the triangle on samples i, j, k)
+    const det = (i, j, k) => {
+      const pt = (n) => (n < 0 ? [zc, [wm.re, wm.im]] : [[z[2 * n], z[2 * n + 1]], [P[n].re, P[n].im]]), A = pt(i), B = pt(j), Cc = pt(k);
+      const area = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (w[0] - u[0]) * (v[1] - u[1]);
+      return area(A[1], B[1], Cc[1]) / area(A[0], B[0], Cc[0]);
+    };
+    const fan = [0, 1, 2, 3, 4, 5].map((i) => det(-1, i, (i + 1) % 6)), corner = [det(0, 1, 5), det(2, 3, 1), det(4, 5, 3)], mid = det(1, 3, 5), all = fan.concat(corner, [mid]);
+    if (!(all.every((v) => v > 0) || all.every((v) => v < 0))) return false;
+    return Math.abs(mid) >= Math.min(...corner.map(Math.abs)) / 4;
+  }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
   // last resumed, and returns {flags, extra, trouble, keepFailed}. Two drivers: computeFix (the idle job above) and liveFix (the shape
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
   // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
-    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
+  function* fixGen(mesh, F0, slice, keepFailed = false, tolV = null) {
+    let F = F0;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the map's evaluations and the cap's decisions (kept whole by (i), by (ii), and those (ii) would keep that the
+    // kind's test split), counted for __cmwSvFixStats: the result's evals and capped)
+    let evals = 0;
+    const capN = [0, 0, 0];
+    F = (z) => (evals++, F0(z));
+    // TEST-HOOK
+    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box, cap = tolV && tolV.kind && !(fixCapSlot && fixCapSlot.off) ? tolV : null;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
     const inView = (xa, ya, xb, yb, xc, yc) => !vb || (Math.max(xa, xb, xc) >= vb.x0 && Math.min(xa, xb, xc) <= vb.x1 && Math.max(ya, yb, yc) >= vb.y0 && Math.min(ya, yb, yc) <= vb.y1);
@@ -500,9 +568,10 @@
       stack.push([ax0, ay0, bx0, by0, cx0, cy0, wa0, wb0, wc0, 0]);
       while (stack.length) {
         const [ax, ay, bx, by, cx, cy, wa, wb, wc, depth] = stack.pop();
+        let wm = null;
         if (ok(wa.re, wa.im) && ok(wb.re, wb.im) && ok(wc.re, wc.im)) {
           const e = Math.max(Math.hypot(wa.re - wb.re, wa.im - wb.im), Math.hypot(wb.re - wc.re, wb.im - wc.im), Math.hypot(wc.re - wa.re, wc.im - wa.im));
-          const wm = F(C((ax + bx + cx) / 3, (ay + by + cy) / 3));
+          wm = F(C((ax + bx + cx) / 3, (ay + by + cy) / 3));
           budget--;
           if (Math.hypot(wm.re - (wa.re + wb.re + wc.re) / 3, wm.im - (wa.im + wb.im + wc.im) / 3) <= 0.2 * e) {
             extra.push(ax, ay, bx, by, cx, cy);
@@ -517,6 +586,12 @@
         const abx = (ax + bx) / 2, aby = (ay + by) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, cax = (cx + ax) / 2, cay = (cy + ay) / 2;
         const wab = F(C(abx, aby)), wbc = F(C(bcx, bcy)), wca = F(C(cax, cay));
         budget -= 3;
+        // (the steps view's cap, fixCapped: a piece that draws no pixel, or whose image fits in one, is kept whole)
+        const kept = cap && wm ? fixCapped(cap, [ax, ay, abx, aby, bx, by, bcx, bcy, cx, cy, cax, cay], [wa, wab, wb, wbc, wc, wca], wm) : 0;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (kept) capN[kept === 3 ? 2 : kept - 1]++;
+        // TEST-HOOK
+        if (kept === 1 || kept === 2) { extra.push(ax, ay, bx, by, cx, cy); continue; }
         // pushed in reverse, so the pieces are visited in the same order as the recursive version
         stack.push([abx, aby, bcx, bcy, cax, cay, wab, wbc, wca, depth + 1]);
         stack.push([cax, cay, bcx, bcy, cx, cy, wca, wbc, wc, depth + 1]);
@@ -653,7 +728,11 @@
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
       for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
     }
-    return { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    const res = { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    // TEST-HOOK (dropped from the published page by build.py)
+    Object.assign(res, { evals, capped: { off: capN[0], sub: capN[1], kind: capN[2] } });
+    // TEST-HOOK
+    return res;
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -677,26 +756,50 @@
   // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
   // tolCell); the pixel's size at the view's scale rounded up to a power of 2, and the box kept while the view stays in
   // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
-  // change; 0: none)
+  // change; 0: none). The same rounded pixel, px, is the cap's device pixel (fixCapped's (ii))
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
-  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
-  // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
-  // pan or zoom that keeps the view inside it keeps the fix-up
+  // the steps view's tolerance for fixGen: {t, px, box} in the left pane's image units (px: the device pixel rounded down
+  // to a power of 2, t its share svFixPx), or null. The box is the view a quarter wider each way when it is made, and
+  // kept (svFixKept) while the view stays inside it and t is the same, so a pan or zoom that keeps the view inside it
+  // keeps the fix-up
   let svFixKept = null;
   const svFixTol = () => {
     if (!(svFixPx > 0) || !paneL) return null;
     const v = paneL.view, t = svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), hw = 0.5 * paneL.w / v.s, hh = 0.5 * paneL.h / v.s, k = svFixKept;
     if (k && k.t === t && v.cx - hw >= k.box.x0 && v.cx + hw <= k.box.x1 && v.cy - hh >= k.box.y0 && v.cy + hh <= k.box.y1) return k;
-    svFixKept = { t, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
+    svFixKept = { t, px: t / svFixPx, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
     return svFixKept;
   };
   function svWantFix(F, map, shapes, keepFailed) {
     const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
     if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed && svFixWant.tol === tol) return;
-    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV };
+    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV: tolV && Object.assign({ kind: svFixKind(map) }, tolV) };
     scheduleFix();
+  }
+  // the kind of map's chain for the fix-up's cap (fixCapped): 'holo', every step analytic; 'smooth', the others
+  // real-analytic in z and its conjugate (conjugation, or a formula of analytic functions, z̄, Re and Im: no |.|, arg or
+  // comparison); null otherwise, a homotopy's frame or a d/dz in range included (the cap is off)
+  const FIX_SMOOTH_NOT = new Set(['abs', 'arg']);
+  function svFixKind(map) {
+    if ((map.mode || 0) !== 0) return null;
+    let kind = 'holo';
+    // (an expression's tree: no call of FIX_SMOOTH_NOT, no comparison, no variable but z)
+    const smooth = (n) => {
+      if (!n || typeof n !== 'object') return true;
+      if (Array.isArray(n)) return n.every(smooth);
+      if ((n.t === 'call' && FIX_SMOOTH_NOT.has(n.f)) || ['cmp', 'and', 'or', 'not'].includes(n.t) || (n.t === 'var' && n.n !== 'z')) return false;
+      return Object.keys(n).every((k) => k === 't' || smooth(n[k]));
+    };
+    for (let k = (map.a || 0) + 1; k <= (map.b || 0); k++) {
+      if (isDeriv(k)) return null;
+      const b = stepFn(k) ? built[k - 1] : null;
+      if (!b || (b.props && b.props.analytic)) continue;
+      if ((b.def && b.def.id === 'conj') || (b.ast && smooth(b.ast))) kind = 'smooth';
+      else return null;
+    }
+    return kind;
   }
   // shape s's steps-view fix-up under map for its current mesh, or null while it has none
   function carryFix(s, map) {

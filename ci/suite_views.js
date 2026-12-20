@@ -65,6 +65,7 @@ const VIEWS = {
   'steps_carry_src_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -353,6 +354,7 @@ const VIEWS = {
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
   'steps_glide_far_rounding_cmd.js': steps(),
+  'steps_glide_far_tone_cmd.js': steps(),
   'steps_glide_band_truth_cmd.js': steps(),
   'steps_exact_margins_cmd.js': steps(),
   'steps_member_range_cmd.js': steps(),
@@ -627,6 +629,7 @@ const VIEWS = {
   'link_standin_cmd.js': steps({ pin: true }),
   'steps_standin_bare_cmd.js': steps({ pin: true }),
   'steps_standin_tie_cmd.js': steps({ pin: true }),
+  'steps_far_early_cmd.js': steps(),
   'standin_clock_cmd.js': steps({ pin: true }),
   'steps_strip_recheck_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
