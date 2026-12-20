@@ -22,19 +22,12 @@ const fails = [], info = {};
 let pass = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else fails.push({ name, got }); };
 const until = (expr, max = READY_MS) => settled({ until: expr, max });
-// what the page still lacks for ready on plane z: the plane, each part of the gauge not done (svReady's parts; programs is
-// GLR.progStatus's count, with its pending and failed) and the links GLR has pending
-const READY_WHY = `(() => { const s = __cmwSteps(), r = s.ready, lack = {}; for (const k in r.parts) if (r.parts[k].done < r.parts[k].total) lack[k] = r.parts[k]; return { i: s.i, moving: s.moving, done: r.done, total: r.total, failed: r.failed, lack, pendingLinks: window.GLR ? GLR.pendingLinks : null }; })()`;
-const READY_WHY_MS = 3000;   // the second read, after which a gauge whose done grew is still progressing, not stuck
-// the page ready on plane z; a wait that runs out fails its own row, which names what was missing then and READY_WHY_MS
-// later, and whether the gauge was still progressing (a longer budget would help) or stuck (none would)
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+// the page ready on plane z; a wait that runs out records a failure that names what was missing then and READY_WHY_MS later, and whether
+// the gauge was still progressing (a longer budget would help) or stuck (none would), test/lib/wait_kit.js
 const readyOnZ = async (max = READY_MS) => {
-  const r = await until('__cmwSteps().ready.ready && __cmwSteps().i === 0', max);
-  if (r.ok) return;
-  const at = await ev(READY_WHY);
-  await sleep(READY_WHY_MS);
-  const later = await ev(READY_WHY);
-  ok(`the page is ready on plane z within ${max} ms`, false, { progressing: later.done > at.done, at, later });
+  const r = await prepared('__cmwSteps().i === 0', max, { what: 'plane z' });
+  ok(`the page is ready on plane z within ${max} ms`, r.ok, null);
 };
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const DEG = Math.PI / 180;

@@ -7,7 +7,9 @@
 // colour's warm draw made, the idle jobs finished, which is what a press of Play or an arrow waits for behind the gate) and `also`
 // (an expression in the page, none by default) holds. When it has not come by max ms (PREPARED_MS by default) it answers as settled
 // does (ok false) and records a failure that names the parts of the chain not done (jobs 1/3), that the chain is not up (no steps view,
-// no step or no GL: ready.total 0), or the extra condition when the chain is prepared.
+// no step or no GL: ready.total 0), or the extra condition when the chain is prepared; with the page's state when it ran out (the plane,
+// whether the view moves, the gauge's done of total and failed, the links GLR has pending) read twice, READY_WHY_MS apart, and whether the
+// gauge was still progressing (a longer budget would help) or stuck (none would). o.what puts the wait's name before the failure's.
 // viewsQuiet(max, { panes }): the views have stopped moving (the test hook __cmwViewsBusy: X's meshing window still to
 // re-centre, or a plane's or a globe camera's tween running) and the panes are drawn (panes false: the views alone); a
 // failure that says so when that has not come by max ms.
@@ -16,7 +18,7 @@
 // readings in a row agree, and that reading; the last one if none has by limit ms (the default max). With flag, the
 // answer is { reading, agreed }: agreed false when it is the last one.
 ({ settled, ev, sleep, fails, max = 8000, only = false }) => {
-  const PREPARED_MS = 60000;
+  const PREPARED_MS = 60000, READY_WHY_MS = 3000;
   const until = async (expr, ms = max) => { const r = await settled({ until: expr, max: ms, only }); if (!r.ok) fails.push({ name: 'wait timed out', got: expr }); return r; };
   // a tap on it would reach it and stay on it: it is inside the open sheet (the app scrolls the card it added into view
   // with a smooth scroll, which the page cannot list as an animation, and until then the card can lie below the sheet),
@@ -49,13 +51,20 @@
     for (let i = 0; i < limit / step; i++) { await sleep(step); const b = JSON.stringify(await read()); if (a === b) return answer(b, true); a = b; }
     return answer(a, false);
   };
+  // (the page's state when prepared() ran out: the plane, whether the view moves, the gauge, the pending links; and the parts not done)
+  const READY_WHY = `(() => { const s = __cmwSteps(), r = s.ready;
+    return { i: s.i, moving: s.moving, done: r.done, total: r.total, failed: r.failed, pendingLinks: window.GLR ? GLR.pendingLinks : null }; })()`;
+  const PARTS_LEFT = `(() => { const r = __cmwSteps().ready;
+    return { total: r.total, left: Object.entries(r.parts || {}).filter(([, p]) => p.done !== p.total).map(([k, p]) => k + ' ' + p.done + '/' + p.total).join(', ') }; })()`;
   const prepared = async (also = 'true', ms = PREPARED_MS, o = {}) => {
     const r = await settled({ until: `__cmwSteps().ready.ready && (${also})`, max: ms, only: o.only === undefined ? only : o.only });
     if (!r.ok) {
-      const why = await ev(`(() => { const r = __cmwSteps().ready; return { total: r.total, left: Object.entries(r.parts || {}).filter(([, p]) => p.done !== p.total).map(([k, p]) => k + ' ' + p.done + '/' + p.total).join(', ') }; })()`);
-      if (why.left) fails.push({ name: 'the chain was not prepared in time', got: why.left });
-      else if (!why.total) fails.push({ name: 'the chain is not up (the steps view is off, there is no step, or there is no GL)', got: 'ready.total 0' });
-      else fails.push({ name: 'the extra condition of prepared() did not hold', got: also });
+      const why = await ev(PARTS_LEFT), at = await ev(READY_WHY);
+      await sleep(READY_WHY_MS);
+      const later = await ev(READY_WHY), state = { progressing: later.done > at.done, at, later }, name = o.what ? o.what + ': ' : '';
+      if (why.left) fails.push({ name: name + 'the chain was not prepared in time', got: Object.assign({ left: why.left }, state) });
+      else if (!why.total) fails.push({ name: name + 'the chain is not up (the steps view is off, there is no step, or there is no GL)', got: Object.assign({ total: 0 }, state) });
+      else fails.push({ name: name + 'the extra condition of prepared() did not hold', got: Object.assign({ also }, state) });
     }
     return r;
   };
