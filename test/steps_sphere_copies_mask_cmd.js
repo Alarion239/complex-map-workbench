@@ -6,6 +6,9 @@
 // - identity: parked at u in PLACES of the glide from w1 to w2, the left pane with the cover (GLR.copyMask true, a frame
 //   that drew one: GLR._copyMask.why null) is byte for byte the pane without it (false); THIN, places near the glide's
 //   ends, where the principal sheet's image on the globe is a thin crescent (its edge against the copies the longest);
+// - far: the same with the camera at FAR_ZOOM's distance (the app's zoom of the globe, __cmwLandViews({ zoom })), at
+//   FAR_PLACES: the globe a quarter of its size, its triangles a few px, so that a copy's triangle can lie wholly in the
+//   pixels along the principal sheet's edge, which the cover's margin keeps;
 // - the copies show: the pane with the cover is not the pane with the copies left out (GLR._carriedCopies.off), so the
 //   cover leaves them where the principal sheet does not cover. No copy can lie in front of the principal sheet: each
 //   carried draw clears the depth before it (drawCarriedGlobe), so the principal sheet's fragments are tested against
@@ -27,7 +30,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], COST_PAIRS = 6, WARM_TRIES = 30, READY_PAIRS = 5, READY_MS = 75;
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], COST_PAIRS = 6, WARM_TRIES = 30, READY_PAIRS = 5, READY_MS = 75;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
@@ -84,6 +87,16 @@ for (const sc of SCENES) {
     ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
     ok(`${name}: the copies show where the principal sheet does not cover (the pane with the cover is not the pane without the copies)`, !!shown && shown.apart > 0, info[name]);
   }
+  // far
+  need(await ev(`(__cmwLandViews({ zoom: ${FAR_ZOOM} }), 1)`), 'the far camera');
+  for (const u of FAR_PLACES) {
+    const name = `${sc.id}, far, u ${u}`;
+    const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
+    const d = await compare('off', 'on');
+    info[name] = { whyOff, whyOn, apart: d && d.apart, max: d && d.max };
+    ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
+  }
+  need(await ev(`(__cmwLandViews({ zoom: ${1 / FAR_ZOOM} }), 1)`), 'the camera back');
   // cost: alternating pairs at u 0.5
   const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [];
   for (let i = 0; i < COST_PAIRS; i++) {
