@@ -18,10 +18,11 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const OFF = 48, WIN = 200, BORDER = 150, LINE_Y = 200, SEARCH = 12;
-// (the cases: line style, zoom; LINES_MAX and SWITCH_MAX by case, device px, from 3 runs of #3861's head, the same in
-// each and as 610ef55d1's, its pass to 1 CSS px with one publication; null: info. In the window where the t2 frame is
-// farthest off (t1inT2) the head's t1 frame reads 113, 154, 272 and 181. Base 9192c548a, whose pass had no bound for a
-// leaf no boundary crosses: 793, 421, 333 and 178 in its own worst window; 787, 367, 333 and 177 in the head's t2 one)
+// (the cases: line style, zoom; LINES_MAX and SWITCH_MAX by case, device px, from 6 runs of #3861's head, the same in
+// each and as 610ef55d1's, its pass to 1 CSS px with one publication; null: info, Grid 2x as base draws it. LINES_MAX
+// is the t1 frame's own worst window (rvC's ruling on #3861). In the window where the t2 frame is farthest off (t1inT2,
+// info) the head's t1 frame reads 113, 154, 272 and 181. Base 9192c548a, whose pass had no bound for a leaf no boundary
+// crosses: 793, 421, 333 and 178 in its own worst window; 787, 367, 333 and 177 in the head's t2 one)
 const CASES = [['modulus', 1.5], ['modulus', 2], ['grid', 1.5], ['grid', 2]];
 const LINES_MAX = { modulus: { 1.5: 278, 2: 270 }, grid: { 1.5: 272, 2: null } };
 const SWITCH_MAX = { modulus: { 1.5: 2, 2: 1.42 }, grid: { 1.5: 1.42, 2: null } };
