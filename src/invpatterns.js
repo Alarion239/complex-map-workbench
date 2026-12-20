@@ -332,7 +332,7 @@ const InvPatterns = (() => {
     const W = prep.win, sp = prep.stopPer, ac = sub(add(zm, v), C(0.5 * (W.x0 + W.x1), 0.5 * (W.y0 + W.y1))), u = scale(v, 1 / abs(v));
     const e = PER_EPS * (abs(zm) + sp.n * abs(v) + sp.o);
     let lb = Math.log2(1 + Math.max(0, abs(add(ac, scale(u, Math.max(0, -(ac.re * u.re + ac.im * u.im))))) - e) / prep.R);
-    if (sp.d >= 0) for (const p of prep.sing) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
+    if (sp.d >= 0) for (const p of prep.sing) if (!p.fade) lb += keyW(p) * Math.max(0, Math.log2(prep.rs / (abs(perReduce(sub(zm, p), prep.per)) + sp.d + e)));
     return lb;
   }
   // The Möbius stop's bound (3.6): the members still to come lie within r = |z - pAcc| of the accumulation point pAcc,

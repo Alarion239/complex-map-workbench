@@ -170,6 +170,9 @@ float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #endif
 uniform vec4 uVp; uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uInvScale;
 uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec3 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
+#ifdef IX_CARRY
+uniform int uSingF; uniform float uFadeS;
+#endif
 // uKsat: the front count K of the drawn alpha (uncapped); uKall = 1: every covering candidate counts (the shape's own
 // alpha: when K > IX_B the early stop is off, and the candidates the buffer does not keep enter the composite through
 // their transmittance ixTr); uKall = 0 (hover-dimmed draws): K capped at IX_B, the stop at the IX_B-th key
@@ -270,6 +273,10 @@ IxS bS[IX_B]; IxS ixSNew;
 highp uint ixPack(vec3 c) { uvec3 u = uvec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5); return u.r | (u.g << 8) | (u.b << 16); }
 vec3 ixUnpack(highp uint u) { return vec3(float(u & 255u), float((u >> 8) & 255u), float((u >> 16) & 255u)) / 255.0; }
 int nb; int nCov; float U; bool ixTailInf; float ixTr; float ixRestC; float ixRestG; int ixRestN;
+#ifdef IX_CARRY
+// the start key's front with fading poles (uSingF): its key, and its point, finiteness and footprints for its colour
+float ixSD; vec2 ixSZ; bool ixSF; vec2 ixSdX; vec2 ixSdY;
+#endif
 bool ixLastOk; bool ixLastFin; float ixLastD; vec2 ixLastZ;
 vec4 ixRec(int i) { i += uShOff; return texelFetch(uPts, ivec2(i & 1023, i >> 10), 0); }
 float ixBoxDistTo(vec2 z, vec4 b) { return cx_abs(max(max(b.xy - z, z - b.zw), vec2(0.0))); }
@@ -656,7 +663,9 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
 #endif
 }
 // ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p s_h(log2(rs / |z - p|_T)), c W's centre;
-// uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
+// uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW; in a carried colour's pass, with bit i of uSingF a
+// glide's fading pole (Inverse.sheetKey's start, #3267): left out of D, the end key, its term (at its track's weight, z)
+// summed in ixDSx, the start key's part past D. The bounds leave such points out: the start key's D is at least D ----
 ${KEY_RAMP}float ixBoxDist(vec2 z) { return ixBoxDistTo(z, uWin); }
 // z - p reduced modulo the key's period uSingT (0: none), Inverse's perReduce
 vec2 ixSingD(vec2 z, vec2 p) {
@@ -664,7 +673,13 @@ vec2 ixSingD(vec2 z, vec2 p) {
   float tt = dot(uSingT, uSingT);
   return tt > 0.0 ? d - uSingT * floor(dot(d, uSingT) / tt + 0.5) : d;
 }
+#ifdef IX_CARRY
+float ixDSx;
+#endif
 float ixSheetKey(vec2 z, bool zf, Lf L) {
+#ifdef IX_CARRY
+  ixDSx = 0.0;
+#endif
   if (IX_HASLAM(L) && L.lam.x > 60.0) return (L.lam.x - log(uWinR)) / IX_LN2;
   if (!zf) return 1e38;
   // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold; each pole's
@@ -673,8 +688,11 @@ float ixSheetKey(vec2 z, bool zf, Lf L) {
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
     vec2 p = uSing[i].xy;
-    if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * keyRamp(log2(uWinRs) - L.lam.x / IX_LN2);
-    else D += uSing[i].z * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, p))));
+    float t = IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0 ? log2(uWinRs) - L.lam.x / IX_LN2 : log2(uWinRs / cx_abs(ixSingD(z, p)));
+#ifdef IX_CARRY
+    if (((uSingF >> i) & 1) == 1) { ixDSx += uSing[i].z * keyRamp(t); continue; }
+#endif
+    D += uSing[i].z * keyRamp(t);
   }
   return D;
 }
@@ -697,6 +715,9 @@ float ixKeyExp(vec2 z) {
   float K = 1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR;
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
+#ifdef IX_CARRY
+    if (((uSingF >> i) & 1) == 1) continue;
+#endif
     K *= exp2(min(uSing[i].z, 1.0) * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, uSing[i].xy)))));
   }
   return K;
@@ -887,6 +908,10 @@ float ixDK() {
     if (dk == 1e38 && i < nb) { T *= 1.0 - ixLayerA(i, a, bC[i], a); if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
   }
   if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
+#ifdef IX_CARRY
+  // (with fading poles, not before the start key's front, ixSD: its key is at least its end key's)
+  if (uSingF != 0) dk = max(dk, ixSD);
+#endif
   return dk;
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
@@ -902,6 +927,9 @@ float ixDK() {
 #ifndef IX_STAGED
 float ixDKTail() {
   if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
+#ifdef IX_CARRY
+  if (uSingF != 0) return max(bD[IX_B - 1], ixSD);
+#endif
   return bD[IX_B - 1];
 }
 #endif
@@ -968,6 +996,9 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN || uIxStopPer.x < 0.0) break;
+#ifdef IX_CARRY
+    if (((uSingF >> i) & 1) == 1) continue;
+#endif
     lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e)));
   }
   return lb;
@@ -1048,6 +1079,9 @@ bool ixStopLog(int j, vec2 S, bool goUp, float dk) {
       lb = log2(1.0 + ixRayBoxDist(z, za - z, 1.0) / uWinR);
       for (int i = 0; i < 4; i++) {
         if (i >= uSingN) break;
+#ifdef IX_CARRY
+        if (((uSingF >> i) & 1) == 1) continue;
+#endif
         float far = max(cx_abs(z - uSing[i].xy), cx_abs(za - uSing[i].xy));
         if (far < uWinRs) lb += uSing[i].z * log2(uWinRs / far);
       }
@@ -1363,6 +1397,9 @@ float invLeaf(Lf L, out bool cov) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
+#ifdef IX_CARRY
+    if (uSingF != 0 && D + ixDSx < ixSD) { ixSD = D + ixDSx; ixSZ = z; ixSF = zf; ixSdX = dX; ixSdY = dY; }
+#endif
     ixAdmit(D, tz, cv, ga, cx_abs(dX) + cx_abs(dY), z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, pdLX, pdLY);
   }
   IX_RECORD(L, D, cov)
@@ -1392,6 +1429,9 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixDwX = vec2(uInvScale.x, 0.0); ixDwY = vec2(0.0, uInvScale.y);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixRestC = 1.0; ixRestG = 99.0; ixRestN = 0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
+#ifdef IX_CARRY
+  ixSD = 1e38;
+#endif
 #ifdef IX_STAGED
   ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
   ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false;
@@ -1485,6 +1525,11 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
   float cover = uIxSecOp >= 0 ? A : 1.0 - T;
 #else
   float cover = 1.0 - T;
+#endif
+#ifdef IX_CARRY
+  // (with fading poles: the end key's composite mixed with the start key's front, its colour packed as an entry's, by the
+  // glide's weight uFadeS, Inverse.sheetKey's start)
+  if (uSingF != 0 && ixSD < 1e38) C = mix(C, cover * ixUnpack(ixPack(ixCarryColKept(ixSZ, ixSF, ixSdX, ixSdY))), uFadeS);
 #endif
 ${globe ? `  float a = U * cover;
   if (!(a > 0.0)) { o = vec4(0.0); return; }

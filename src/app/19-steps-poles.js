@@ -1006,6 +1006,34 @@
   // __svPathStats where a measurement sets that object: the calls that refined, the points, and the longest call's ms);
   // each counts in the tracks' revision (P.rev), as the polish's do
   const SV_KEY_REFINE_STEPS = 2;
+  // Whether a glide's pole p is a pole of the map up to its source plane, F_{b-1} (#3267): a zero of 1 / F_{b-1} within
+  // 1e-6 (1 + |p|) of p, by its Newton step there. Such a point of a frame keys the start key alone, at its track's
+  // weight (ks; Inverse.sheetKey's start), and the frame mixes that key's front into its end key's picture by the start
+  // share, svKeyShare, 0 from u = SV_KEY_START_T on, where the point leaves the inverse pass's key (the consultant's
+  // decision on #3267): no weight moves an edge. The meshes keep its term in z at the glide's weight. None for a span's
+  // or another plane's tracks, past a d/dz step, or from plane 0
+  const SV_KEY_START_T = 0.25;
+  // The start share of step b's frame at u (rvC 7886900524, 7886908501): 1 - smoothstep(0, SV_KEY_START_T, max(u, t)),
+  // t the motion's own time from the step's u = 0 end: u itself under Play; under an arrow's glide that leaves plane
+  // b - 1 the ease's argument tau at the frame's place (ease3's inverse of its share of the glide, after a Split's e0),
+  // 1 - tau for one that ends there, 0 for any other. A frame that is not moving keeps the share the frame drawn last at
+  // the same place used (svGlideRec's start): a pause does not pop. Elsewhere it reads u alone; 1 at a plane
+  function svKeyShare(b, u) {
+    const ss = (x) => { const y = Math.min(1, Math.max(0, x / SV_KEY_START_T)); return 1 - y * y * (3 - 2 * y); };
+    const A = SV.anim;
+    if (SV.play) return ss(u);
+    if (!A || A.held) { const r = svGlideRec; return r && r.b === b && r.u === u && r.start != null ? r.start : ss(u); }
+    const f = A.to === A.from ? 1 : (b - 1 + u - A.from) / (A.to - A.from), e = A.e0 ? A.e0 + f * (1 - A.e0) : f;
+    const tau = e < 0.5 ? Math.cbrt(e / 4) : 1 - Math.cbrt(2 * (1 - e)) / 2;
+    return ss(Math.max(u, A.from === b - 1 && A.to > A.from ? tau : A.to === b - 1 && A.from > A.to ? 1 - tau : 0));
+  }
+  function svKeyPole(P, p) {
+    const b = P.b;
+    if (P.span || P.src || !(b >= 2) || derivIn(0, b - 1)) return false;
+    const F = stageF(b - 1), G = (z) => { const v = F(z); return CX.isFin(v) ? CX.div(C(1, 0), v) : C(0, 0); };
+    const g = G(p), h = C(1e-7 * (1 + CX.abs(p)), 0), dg = CX.div(CX.sub(G(CX.add(p, h)), g), h);
+    return CX.isFin(g) && CX.isFin(dg) && CX.abs(g) <= 1e-6 * (1 + CX.abs(p)) * CX.abs(dg);
+  }
   function svPolesOn(P, at, t, plan, refine = false) {
     const fw = svKeyFade(plan, t);
     if (refine && P.Ft) {
@@ -1025,7 +1053,7 @@
     // (a track's fade, svTracksAt's kw, scales the glide's weight; a point at weight 0 is left out)
     return (at || svTracksAt(P.tr, t)).filter((p) => p && !(p.kw <= 0)).map((p) => {
       const w = fw * (p.kw ?? 1);
-      return w < 1 ? Object.assign(C(p.re, p.im), { w, d: p.d, m: p.m, rho: p.rho, keyOnly: p.keyOnly }) : p;
+      return w < 1 ? Object.assign(C(p.re, p.im), { w, d: p.d, m: p.m, rho: p.rho, keyOnly: p.keyOnly }, fw < 1 && svKeyPole(P, p) ? { fade: svKeyShare(P.b, t), ks: p.kw ?? 1 } : null) : p;
     });
   }
   // The sheet key's points on a frame of an All-at-once span ({a, stepT}) into plane b at u through a Newton op, h its
