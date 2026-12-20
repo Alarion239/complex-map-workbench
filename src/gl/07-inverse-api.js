@@ -210,9 +210,10 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not
-  // staged; setLazyShade(false) (tests) shades each candidate on admission. The key and the source carry the choice, so a
-  // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
+  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in the whole plane's
+  // variant once warmLazy has made it (06-inverse-lazy.js); setLazyShade(false) (tests) shades each candidate on
+  // admission. The key and the source carry the choice, so a switch links the other variant. lazyDraws: a plane's draws
+  // by that variant (tests)
   // (the lazy variant's upgrade, lazyShade, lazyOn and lazyOf: 06-inverse-lazy.js)
   const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
   const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + (extra.lean ? 'lean' : '') + ':' + cur.key : '');
@@ -1956,6 +1957,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    // (test/steps_far_early_cmd.js) the far leaves' programs in their late form (01-state-glsl-far-test.js)
+    _farLate: farLateTest,
     // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
     landCull: lwCull, landCullProbe: lwCullProbe,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns

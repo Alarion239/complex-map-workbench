@@ -89,25 +89,39 @@ const open = async (cs, k, alpha) => {
   await ev(WATCH);
   await ev(PASS);
 };
-// (the exact pass's draws read back: window.__pass { on, outs, f }; while on, each draw of svCarryExactHom's is drawn
-// once more into a target of its own, cleared, with blending off, and its pixels kept in outs with the frame it is
-// in (f, GLR.begin's count); then it draws as the app drew it)
+// (the exact pass's draws read back: window.__pass { on, outs, f }; while on, each draw made inside GLR.drawInverse
+// for a carried colour with no edge (its argument's carry, and no edge: the glide's inverse pass, not the pulled
+// regions' bands or the outlines) is drawn once more into a target of its own on the last texture unit, which no
+// program samples, cleared, with blending off, and its pixels kept in outs with the frame it is in (f, GLR.begin's
+// count); then it draws as the app drew it, with the unit's 2-D binding put back)
 const PASS = `(() => {
   if (window.__pass) return 1;
   const gl = GLR.gl, dA = gl.drawArrays.bind(gl), P = window.__pass = { on: false, outs: [], f: 0 }, begin = GLR.begin;
+  const drawInverse = GLR.drawInverse, unit = gl.TEXTURE0 + gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) - 1;
+  let inPass = false;
   GLR.begin = function () {
     P.f++;
     return begin.apply(this, arguments);
   };
+  GLR.drawInverse = function (arg) {
+    const was = inPass;
+    inPass = !!(arg && arg.carry && !arg.edge);
+    try {
+      return drawInverse.apply(this, arguments);
+    } finally {
+      inPass = was;
+    }
+  };
   let fbo = null, tex = null, tw = 0, th = 0;
   gl.drawArrays = function (...a) {
-    if (!P.on || !/svCarryExactHom/.test(new Error().stack || '')) return dA(...a);
+    if (!P.on || !inPass) return dA(...a);
     const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING), vp = gl.getParameter(gl.VIEWPORT), bl = gl.isEnabled(gl.BLEND);
     const cm = gl.getParameter(gl.COLOR_WRITEMASK), sc = gl.isEnabled(gl.SCISSOR_TEST);
     const at = gl.getParameter(gl.ACTIVE_TEXTURE);
     const w = vp[0] + vp[2], h = vp[1] + vp[3];
     if (!fbo || tw !== w || th !== h) {
-      gl.activeTexture(gl.TEXTURE14);
+      gl.activeTexture(unit);
+      const bound = gl.getParameter(gl.TEXTURE_BINDING_2D);
       if (tex) gl.deleteTexture(tex);
       tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -115,7 +129,7 @@ const PASS = `(() => {
       if (!fbo) fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindTexture(gl.TEXTURE_2D, bound);
       tw = w;
       th = h;
     }

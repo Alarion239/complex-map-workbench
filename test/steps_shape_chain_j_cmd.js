@@ -5,10 +5,13 @@
 // - a shape edge across a cut: ∛z then sin, the disc (0.5, 0.866) r 0.3 of plane 1, whose edge crosses the image of the
 //   root's cut (arg 60°), at x 0.5.
 // Each scene's two frames, the same place, compared pixel by pixel (each pixel's largest channel difference): every pixel
-// within NEAR (8 levels) but those next to the root's cut, where the differences span the cut and widen the shape's ramp
-// (a seam of lighter pixels along the cut's image) while the derivative does not: each such pixel has a covering leaf
-// within a footprint of the cut, z on the negative real axis (the CPU twin, Inverse.enumerate, on the draw's own plan
-// and prep); none in ∛z then exp, whose leaves keep away from it; those past FAR (32 levels) listed in info.
+// within NEAR (8 levels) in ∛z then sin and ∛z then exp. ∛z then sin's far members a fraction of a pixel past a copy's
+// side, which drew there unreduced with the chain read across the cut (a seam of lighter pixels along the cut's image,
+// where the differences span the cut and widen the shape's ramp while the derivative does not), are dropped (#3816,
+// ixStPast); must-fail: with them kept (GLR.stSkipTest's noDrop) the seam is back, every pixel of it past NEAR with a
+// covering leaf within a footprint of the cut, z on the negative real axis (the CPU twin, Inverse.enumerate, on the
+// draw's own plan and prep). The shape edge across the cut: every pixel past NEAR has such a leaf too. Those past FAR
+// (32 levels) listed in info.
 // The page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
@@ -20,7 +23,7 @@ const { hold, grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_fr
 const S = (type, params = {}) => ({ type, params, on: true });
 const NEAR = 8, FAR = 32;
 const SCENES = [
-  { name: '∛z then sin', steps: [S('root', { n: 3, cut: 180, k: 0 }), S('sin')], shape: { id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }, x: 1.5 },
+  { name: '∛z then sin', clean: true, seam: true, steps: [S('root', { n: 3, cut: 180, k: 0 }), S('sin')], shape: { id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }, x: 1.5 },
   { name: '∛z then exp', clean: true, steps: [S('root', { n: 3, cut: 180, k: 0 }), S('exp')], shape: { id: 's2', kind: 'disc', c: [1, 0.5], r: 0.4, stage: 2 }, x: 1.5 },
   { name: 'a shape edge across the root\'s cut', steps: [S('root', { n: 3, cut: 180, k: 0 }), S('sin')], shape: { id: 's1', kind: 'disc', c: [0.5, 0.866], r: 0.3, stage: 1 }, x: 0.5 },
 ];
@@ -63,6 +66,12 @@ for (const sc of SCENES) {
     ok(`${sc.name}: a picture compared`, !!d && d.shown > 0.1 * d.px, d);
     if (sc.clean) ok(`${sc.name}: every pixel within ${NEAR} levels`, !!d && d.near === 0, d);
     else ok(`${sc.name}: every pixel past ${NEAR} levels has a covering leaf within a footprint of the root's cut (those past ${FAR} in info)`, !!d && d.near > 0 && d.cutFpMax <= 1, d);
-  } finally { await ev('(GLR.setChainJ(true), 1)'); }
+    if (sc.seam) {
+      await ev('(GLR.stSkipTest({ noDrop: true }), 1)');
+      const qj = await frame(true, 'Jk'), qd = await frame(false, 'Dk'), m = await diffOf('Jk', 'Dk');
+      info[`must-fail: ${sc.name}, the members past a side kept`] = { path: [qj, qd], diff: m };
+      ok(`must-fail: ${sc.name}, the members past a copy's side kept (noDrop): a seam past ${NEAR} levels, each pixel with a covering leaf within a footprint of the root's cut`, !!m && m.near > 0 && m.cutFpMax <= 1, m);
+    }
+  } finally { await ev('(GLR.stSkipTest(null), GLR.setChainJ(true), 1)'); }
 }
 return { pass: fails.length === 0, fails, info };
