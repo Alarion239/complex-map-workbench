@@ -692,11 +692,13 @@
   // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
   // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
   // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
-  // the inverse pass's (the plane and the sphere). Asked again while a link is in flight, and while the page is not
-  // ready yet (those waits not counted as tries)
+  // the inverse pass's (the plane and the sphere). None where links are slow (GLR.slowLinks: Direct3D's FXC links on
+  // the CPU, and each lazy variant is a second link of a carried program after every edit, as the other scope's jobs
+  // are, svOtherScopeJobs; there the eager variants draw). Asked again while a link is in flight, and while the page is
+  // not ready yet (those waits not counted as tries)
   function svWarmLazy(n, t0) {
     const surf = () => SV.surf === 'plane' || SV.surf === 'sphere';
-    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.warmLazy || !surf()) return;
+    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.warmLazy || !surf() || (GLR.slowLinks && GLR.slowLinks())) return;
     svWarmWhenIdle(svWarmLazy, n, t0, () => {
       if (!surf()) return true;
       if (svMoving() || svGateWaiting()) return false;
