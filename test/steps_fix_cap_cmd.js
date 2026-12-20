@@ -11,7 +11,8 @@
 //   change: within 1e-3 of the uncapped one relative to 1 + |z|) outside the exempt set;
 // - s360, whose fix-up the cap shrinks: the rest frame's redraw (a frame asked for, two animation frames, gl.finish),
 //   capped against uncapped in six alternating pairs: the median of capped minus uncapped below 0, and the capped redraw's
-//   median at most BAR.ms (the largest of six runs' medians plus 75 ms, rounded down to 5 ms).
+//   median at most BAR.ms (the largest of six runs' medians plus 75 ms, rounded down to 5 ms); judged while the 1-min load
+//   average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
 // Scenes: s360 ([z^5 + z, then Cayley], s 360, bare; critical points the four roots of 5z^4 + 1); poly (glide_perf's,
 // [z^2, then z + 0.2 z̄]: the critical point 0 of z^2, no fold: z + 0.2 z̄'s Jacobian is 0.96 everywhere); z2 (z^2 alone at
 // s 110: its critical point 0, sub-pixel pieces around it); fold (z + 0.5 z̄^2 at s 40: its Jacobian 1 - |z|^2 changes sign
@@ -22,6 +23,10 @@ const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const PNG = process.mainModule.require(path.join(DIR, 'png.js'));
+// (the 1-min load average under which the redraw's rows are judged, and the wait for it: ci/perf_busy.js's)
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
 const RDY = "(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready) && GLR.pendingLinks === 0 && __cmwSvFixed(); })()";
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
 // (the rest frame's redraw: one asked for, two animation frames, the GPU finished)
@@ -114,13 +119,13 @@ for (const dpr of [1, 2]) for (const name of Object.keys(SCENES)) {
   Object.assign(r, { over, overEx, places, flips, flipsEx });
   // (s360: the redraw, capped against uncapped, six alternating pairs)
   if (name === 's360') {
-    const pairs = [], on = [];
+    const pairs = [], on = [], l0 = await quietLoad();
     for (let k = 0; k < 6; k++) {
       const m = {};
       for (const c of [true, false]) { await ev(`__cmwSteps({ fixCap: ${c} }), 1`); await settled({ max: 180000, until: RDY }); m[c] = await ev(REDRAW); }
       pairs.push(+(m.true - m.false).toFixed(1)); on.push(+m.true.toFixed(1));
     }
-    Object.assign(r, { pairs, pairMed: med(pairs), ms: med(on) });
+    Object.assign(r, { pairs, pairMed: med(pairs), ms: med(on), load: [l0, +os.loadavg()[0].toFixed(2)] });
   }
   await ev('__cmwSteps({ fixCap: true }), 1');
   const judged = !renderer || /llvmpipe/.test(renderer);
@@ -132,10 +137,10 @@ for (const dpr of [1, 2]) for (const name of Object.keys(SCENES)) {
   ok(`${tag}: at most ${B.pieces} pieces in the fix-up's extra mesh`, capStats.pieces <= B.pieces, r);
   ok(`${tag}: at most ${B.evals} evaluations of the map`, capStats.evals <= B.evals, r);
   ok(`${tag}: at most ${B.ex} exempt pixels over 8 levels`, overEx <= B.ex, r);
-  if (name === 's360') {
+  if (name === 's360' && r.load.every((l) => l < LOAD_MAX)) {
     ok(`${tag}: the rest redraw is faster capped, the median of six pairs below 0`, r.pairMed < 0, r);
     ok(`${tag}: the capped rest redraw's median at most ${B.ms} ms`, r.ms <= B.ms, r);
-  }
+  } else if (name === 's360') noCheck.push(`${tag}: redraw pairs ${r.pairs.join(', ')} ms, load ${r.load.join(' to ')} not under ${LOAD_MAX}, not judged`);
 }
 await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
 return { pass: fails.length === 0, fails, noCheck, info };

@@ -473,7 +473,7 @@
   //     source swings across the piece and an unsplit one draws a speck: kind 'holo' (every step analytic), the
   //     difference quotients along its six edges' halves, f' there, turn by at most pi/2 a step and wind 0 times,
   //     and those from its centroid to its edges' midpoints are at least a quarter of the smallest of the six (a zero
-  //     of f' just outside); kind 'smooth' (a step real-linear in z and its conjugate, svFixKind), the Jacobian's
+  //     of f' just outside); kind 'smooth' (a step real-analytic in z and its conjugate, svFixKind), the Jacobian's
   //     determinant has one sign over the six triangles fanned from the centroid and the four the midpoints cut, and
   //     the middle one's at least a quarter of the smallest corner one's (a fold, where it changes sign).
   //     One device pixel (svFixTol's px, the pixel rounded down to a power of 2) is the bound by construction: a piece
@@ -529,11 +529,14 @@
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
   // each piece's edges by about that much; tolCell below)
   function* fixGen(mesh, F0, slice, keepFailed = false, tolV = null) {
-    // (the map's evaluations, counted: the result's evals)
+    let F = F0;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the map's evaluations and the cap's decisions (kept whole by (i), by (ii), and those (ii) would keep that the
+    // kind's test split), counted for __cmwSvFixStats: the result's evals and capped)
     let evals = 0;
-    // (the cap's decisions, the result's capped: kept whole by (i), by (ii), and those (ii) would keep that the kind's test split)
     const capN = [0, 0, 0];
-    const F = (z) => (evals++, F0(z));
+    F = (z) => (evals++, F0(z));
+    // TEST-HOOK
     const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box, cap = tolV && tolV.kind && !(fixCapSlot && fixCapSlot.off) ? tolV : null;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
@@ -585,7 +588,9 @@
         budget -= 3;
         // (the steps view's cap, fixCapped: a piece that draws no pixel, or whose image fits in one, is kept whole)
         const kept = cap && wm ? fixCapped(cap, [ax, ay, abx, aby, bx, by, bcx, bcy, cx, cy, cax, cay], [wa, wab, wb, wbc, wc, wca], wm) : 0;
+        // TEST-HOOK (dropped from the published page by build.py)
         if (kept) capN[kept === 3 ? 2 : kept - 1]++;
+        // TEST-HOOK
         if (kept === 1 || kept === 2) { extra.push(ax, ay, bx, by, cx, cy); continue; }
         // pushed in reverse, so the pieces are visited in the same order as the recursive version
         stack.push([abx, aby, bcx, bcy, cax, cay, wab, wbc, wca, depth + 1]);
@@ -723,7 +728,11 @@
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
       for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
     }
-    return { flags, extra: new Float32Array(extra), trouble, keepFailed, evals, capped: { off: capN[0], sub: capN[1], kind: capN[2] } };
+    const res = { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    // TEST-HOOK (dropped from the published page by build.py)
+    Object.assign(res, { evals, capped: { off: capN[0], sub: capN[1], kind: capN[2] } });
+    // TEST-HOOK
+    return res;
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -747,13 +756,14 @@
   // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
   // tolCell); the pixel's size at the view's scale rounded up to a power of 2, and the box kept while the view stays in
   // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
-  // change; 0: none)
+  // change; 0: none). The same rounded pixel, px, is the cap's device pixel (fixCapped's (ii))
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
-  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
-  // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
-  // pan or zoom that keeps the view inside it keeps the fix-up
+  // the steps view's tolerance for fixGen: {t, px, box} in the left pane's image units (px: the device pixel rounded down
+  // to a power of 2, t its share svFixPx), or null. The box is the view a quarter wider each way when it is made, and
+  // kept (svFixKept) while the view stays inside it and t is the same, so a pan or zoom that keeps the view inside it
+  // keeps the fix-up
   let svFixKept = null;
   const svFixTol = () => {
     if (!(svFixPx > 0) || !paneL) return null;
@@ -768,15 +778,20 @@
     svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV: tolV && Object.assign({ kind: svFixKind(map) }, tolV) };
     scheduleFix();
   }
-  // the kind of map's chain for the fix-up's cap (fixCapped): 'holo', every step analytic; 'smooth', the others real-linear in
-  // z and its conjugate (conjugation, or a formula of analytic functions, its conjugate, Re and Im: no |.|, arg or
+  // the kind of map's chain for the fix-up's cap (fixCapped): 'holo', every step analytic; 'smooth', the others
+  // real-analytic in z and its conjugate (conjugation, or a formula of analytic functions, z̄, Re and Im: no |.|, arg or
   // comparison); null otherwise, a homotopy's frame or a d/dz in range included (the cap is off)
   const FIX_SMOOTH_NOT = new Set(['abs', 'arg']);
   function svFixKind(map) {
     if ((map.mode || 0) !== 0) return null;
     let kind = 'holo';
     // (an expression's tree: no call of FIX_SMOOTH_NOT, no comparison, no variable but z)
-    const smooth = (n) => !n || typeof n !== 'object' || (Array.isArray(n) ? n.every(smooth) : !(n.t === 'call' && FIX_SMOOTH_NOT.has(n.f)) && !['cmp', 'and', 'or', 'not'].includes(n.t) && !(n.t === 'var' && n.n !== 'z') && Object.keys(n).every((k) => k === 't' || smooth(n[k])));
+    const smooth = (n) => {
+      if (!n || typeof n !== 'object') return true;
+      if (Array.isArray(n)) return n.every(smooth);
+      if ((n.t === 'call' && FIX_SMOOTH_NOT.has(n.f)) || ['cmp', 'and', 'or', 'not'].includes(n.t) || (n.t === 'var' && n.n !== 'z')) return false;
+      return Object.keys(n).every((k) => k === 't' || smooth(n[k]));
+    };
     for (let k = (map.a || 0) + 1; k <= (map.b || 0); k++) {
       if (isDeriv(k)) return null;
       const b = stepFn(k) ? built[k - 1] : null;
