@@ -97,8 +97,9 @@ void ixTieOrder() {
   // its layer, ixOwn (ixSecShare, InvPatterns.sectorShare's twin: a its place in the branch's window of width W, k px per
   // unit of a; past a critical value by the sign of its level lo), and its level lo kept at -1/2 px at least, so that
   // ixApply keeps a member of every sector (its share 0 below -1/2 px; the leaf reads no more of its level). ixFin and
-  // ixFoot are the chain's library's (INV_LIB), declared here before it. A function: SEC_N_MAX is read when a program
-  // is put together, not when this part loads
+  // ixFoot are the chain's library's (INV_LIB), declared here before it. IX_SEC_IS(j): op j is the root's (its copy keeps
+  // every member, so ixRangeLog's mode 1 takes the member past each end of the window; false in any other program).
+  // A function: SEC_N_MAX is read when a program is put together, not when this part loads
   const INV_SEC = () => glsl`#define IX_SEC 1
 uniform int uIxSecOp;
 // uIxSecAlone = 1: the pass is a copy drawn alone (drawInverse's st.secAll false: the frame does not draw every copy of
@@ -131,6 +132,7 @@ void ixSecAt(vec2 w, vec4 J, vec2 g, vec2 u0, float a, float W, float sa, inout 
   lo = max(lo, -0.5 * sa * cx_abs(w) / k);
 }
 #define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u) if (uIxSecOp == j) ixSecAt(L.u, L.J, g, u0, a, W, sa, lo, u)
+#define IX_SEC_IS(j) (uIxSecOp == j)
 // uIxKOp, uIxK: a copy drawn alone's member range of the sector's family in its colour pass (drawInverse's, from
 // InvPatterns.secRange: op uIxKOp, members uIxK.x to uIxK.y), outside which no member has a share of a pixel of the
 // draw. uIxKOp -1: none
@@ -145,7 +147,7 @@ uniform vec2 uIxK;
 #define IX_KOP_IS(j) (uIxKOp == j)
 #define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
-  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n#define IX_KOP_IS(j) false\n';
+  const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_SEC_IS(j) false\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n#define IX_KOP_IS(j) false\n';
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -790,8 +792,20 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
   ms = floor(dot(uIxRef[j] - L0, S) / dot(S, S) + 0.5);
   if (!(abs(ms) < 1e30)) ms = 0.0;
   if (mode == 1) {
-    float xa = (P.z - L0.y) / S.y, xb = (P.w - L0.y) / S.y;
-    lo = ceil(min(xa, xb)) - 1.0; hi = floor(max(xa, xb)) + 1.0;
+    // (the members past the branch's window that ixApply could keep. A member's level is min(a, b) Q.x |L.u|, a and b
+    // its distances inside the window's ends in Im L (the op's at function); ixApply keeps it while level /
+    // ixFoot(L.J, lg) >= -IX_RAMP, and a flat view's ixFoot, ixScale(L.J) ixPix, is the same for every member and lg:
+    // so only within delta = IX_RAMP ixFoot / (Q.x |L.u|) of the window, dl = delta / |S.y| members. Slack: 1 % of dl
+    // for the rounding of delta's factors (about 1e-6 of it), 1e-3 members for xa and xb against a and b (a few ulp of
+    // M, the largest of |L0.y|, |m S.y| and the window's ends: about 2.4e-7 M / |S.y| members, under 1e-3 while
+    // M < 4000 |S.y|). A globe's footprint depends on lg, a sector's copy keeps every member, and past a critical
+    // value the level's sign alone decides: those take the member past each end)
+    float xa = (P.z - L0.y) / S.y, xb = (P.w - L0.y) / S.y, dl = 1.0;
+#ifndef IX_ANISO
+    if (ixFin(L.J.xy) && ixFin(L.J.zw) && !IX_SEC_IS(j)) dl = 1.01 * IX_RAMP * ixFoot(L.J, vec2(0.0)) / (Q.x * cx_abs(L.u) * abs(S.y)) + 1e-3;
+#endif
+    if (!(dl < 1.0)) dl = 1.0;
+    lo = ceil(min(xa, xb) - dl); hi = floor(max(xa, xb) + dl);
   }
   int rk = uIxRK[j];
   if (rk == 1) {
