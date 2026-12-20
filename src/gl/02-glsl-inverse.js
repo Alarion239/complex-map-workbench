@@ -799,13 +799,13 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
     // for the rounding of delta's factors (about 1e-6 of it), 1e-3 members for xa and xb against a and b (a few ulp of
     // M, the largest of |L0.y|, |m S.y| and the window's ends: about 2.4e-7 M / |S.y| members, under 1e-3 while
     // M < 4000 |S.y|). A globe's footprint depends on lg, a sector's copy keeps every member, and past a critical
-    // value the level's sign alone decides: those take the member past each end)
+    // value the level's sign alone decides: those take the member past each end, as does a dl of 1 or more or NaN)
     float xa = (P.z - L0.y) / S.y, xb = (P.w - L0.y) / S.y, dl = 1.0;
 #ifndef IX_ANISO
     if (ixFin(L.J.xy) && ixFin(L.J.zw) && !IX_SEC_IS(j)) dl = 1.01 * IX_RAMP * ixFoot(L.J, vec2(0.0)) / (Q.x * cx_abs(L.u) * abs(S.y)) + 1e-3;
 #endif
-    if (!(dl < 1.0)) dl = 1.0;
-    lo = ceil(min(xa, xb) - dl); hi = floor(max(xa, xb) + dl);
+    lo = dl < 1.0 ? ceil(min(xa, xb) - dl) : ceil(min(xa, xb)) - 1.0;
+    hi = dl < 1.0 ? floor(max(xa, xb) + dl) : floor(max(xa, xb)) + 1.0;
   }
   int rk = uIxRK[j];
   if (rk == 1) {
