@@ -13,7 +13,7 @@
 //   the screen's footprint: without that 24,953 at dpr 1; integration drew 34,066, the rest of the change is the flushed corners).
 // The counts are the same every run on llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits); other renderers return noCheck with their name,
 // and so does a dpr other than 1 and 2.
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
