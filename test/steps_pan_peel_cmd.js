@@ -5,9 +5,9 @@
 // path, settled at rest (FINE). A step towards the glide frame budget (#3402), not the 16.7 ms fix: a pan's frame still
 // draws the carried meshes once. Rows, the desk at dpr 1 and 2 (ci/browser_suites.js runs the suite at dpr 1, 2 and
 // 2.6, the phone's):
-// - R1, cost: a pan's frames (PAN_STEPS moves of the left pane), PAIRS alternating pairs of the frames peeled as now
-//   and as at rest (__cmwSteps({ peelMoving: false }), the page before #3868): the median of the pairs' differences of
-//   the frames' mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames as now take at most
+// - R1, cost: a pan's frames (PAN_STEPS moves of the left pane), PAIRS alternating pairs of the frames peeled as moving
+//   frames and as at rest (__cmwSteps({ peelMoving: false })): the median of the pairs' differences of the frames'
+//   mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames peeled as moving take at most
 //   PAN_MS[dpr], the largest of 6 runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe (or a renderer whose name
 //   cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the pairs' start
 //   (after waiting up to QUIET_MS for it, quietWait) and end; else they make no check, returned in noCheck;
@@ -34,7 +34,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, R7_W = 480, R7_H = 360;
-// (R1's bar: a pan frame's mean ms as now, the largest of 6 runs + 75 ms, rounded down to 5 ms; llvmpipe, Vulkan 1.4.318)
+// (R1's bar: a pan frame's mean ms peeled as moving, the largest of 6 runs + 75 ms, rounded down to 5 ms; llvmpipe, Vulkan 1.4.318)
 const PAN_MS = { 1: 400, 2: 655 };
 const FINE = '__cmwSteps().ready.ready && !__cmwClipWin().pending && __cmwSvFixed() && !__cmwSteps().layerMoved && !__cmwSteps().layerFading && __cmwStripFrame().fine';
 const settle = async () => { for (let i = 0; i < 2; i++) { await settled({ max: 180000, until: FINE }); await settled({ max: 30000 }); } };
