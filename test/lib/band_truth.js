@@ -2,12 +2,13 @@
 // the float64 members (#3745): steps_glide_far_rounding_cmd.js's and steps_glide_sector_band_cmd.js's truth for the band. An
 // expression for eval in a suite, which supplies ev, fs and DIR:
 // `const B = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'band_truth.js'), 'utf8'))`.
-// The members are glide_points.js's: w = sin(t q) / t, q = (a + 2 pi k) / t and (pi - a + 2 pi k) / t, a = arcsin(t w); w =
-// (e^(t q) - 1) / t + t, q = (L + 2 pi i k) / t, L = log(t (w - t) + 1); |k| <= o.K_MAX; the copy's sector, arg q in
-// ((cut - 360 + 360 copy) / n, (cut + 360 copy) / n] degrees. At a device pixel's centre each member q has, in device px,
-// its level l (the disc's boundary through f(q): (r - |f(q) - c|) |dw/dq| / |f'(q)|, positive inside, |dw/dq| = |cos t q|
-// for sin, |e^(t q)| for exp) and its side distance s (|q| sin(pi / n - |arg q - the sector's middle|), clamped to a
-// quarter turn, times |dw/dq|, positive in the sector). The band is D, the sum over the channels of the difference between
+// The members, by the same formulas as glide_points.js's (computed here per member, with the level, the side distance and
+// the floor that glide_points.js does not keep): w = sin(t q) / t, q = (a + 2 pi k) / t and (pi - a + 2 pi k) / t, a =
+// arcsin(t w); w = (e^(t q) - 1) / t + t, q = (L + 2 pi i k) / t, L = log(t (w - t) + 1); |k| <= o.K_MAX; the copy's sector,
+// arg q in ((cut - 360 + 360 copy) / n, (cut + 360 copy) / n] degrees. At a device pixel's centre each member q has, in
+// device px, its level l (the disc's boundary through f(q): (r - |f(q) - c|) |dw/dq| / |f'(q)|, positive inside, |dw/dq| =
+// |cos t q| for sin, |e^(t q)| for exp) and its side distance s (|q| sin(pi / n - |arg q - the sector's middle|), clamped to
+// a quarter turn, times |dw/dq|, positive in the sector). The band is D, the sum over the channels of the difference between
 // the frame with the disc's colour white and with it black (the line takes the disc's colour, the casing and the colour
 // beneath do not), on where D > o.D_ON. Along rows and columns every o.STEP device px:
 // - (i) the band's centre: where a member's l changes sign between two pixels (|l| changing by under 1.5 px a pixel, so

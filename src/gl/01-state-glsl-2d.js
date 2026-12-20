@@ -214,10 +214,14 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // - dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
   //   filter away where the argument is not known and come in as |w| grows;
   // - pwheelF takes the style's wheel colours (dcolorAt's p0, p1 and Grid's last, and the 3D albedo's) to the colour the palette has
-  //   with no argument at the style's lightness: the grey of that lightness for the wheel, arbMean (the mean of the Arb palette's
-  //   colours) shaded as pwheel shades pb for the others. Where the argument is unknown the colour is one tone, not the luma of a
-  //   wrong hue, and the style's lines and modulus shading, which do not read the argument, stay. Modulus's wheel colour has weight 0
+  //   with no argument at the style's lightness: the grey of that lightness for the wheel, pm (the Arb palette's colour over the
+  //   whole circle) shaded as pwheel shades pb for the others. Where the argument is unknown the colour is one tone, not the luma of
+  //   a wrong hue; the style's lines and modulus shading, which do not read the argument, stay. Modulus's wheel colour has weight 0
   //   where |w| is that small, so it is not faded.
+  // - arbc gives an Arb palette's colour as a triangle mean about the argument, of half-width twice the error (argFoot at 2): the
+  //   quantized argument lies within one error of the true one, and the triangle's support is wider than that interval, as the steps
+  //   of a palette that draws the argument as luma, arbPhase, are then ramps (no pair of pixels over 16 levels apart where the fade
+  //   has not yet taken the colour; with a half-width of one error, 51 pairs are left).
   // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4. It is under
   // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
   // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or
@@ -233,15 +237,17 @@ float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x)
   // difference is the same in reals, and in float32 it is not the difference of two numbers near x / 2 (ulp 2e-6 at x = 56, 8e-6 at 170,
   // against a difference of fract(x) w = 3e-6): far members' ln |w| / q is large and its footprint tiny, where it drew steps of 0.19.
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
-  // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
+  // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
   const DCOLOR = glsl`
 uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uRim;
-uniform int uPal; uniform sampler2D uPalT;
-// the Arb palette's color of w with arg th and ln|w| = lr
-vec3 arbc(float th, float lr) {
+uniform int uPal; uniform highp sampler3D uPalT;
+// the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians, a triangle's half-width): one trilinear fetch of
+// Palette.bakeLevels' 3-D texture at the level whose triangle half-width is fa (fa = 0 is the texel itself)
+vec3 arbc(float th, float lr, float fa) {
   float m = 1.0 / (1.0 + exp(-0.2 * lr));
-  return textureLod(uPalT, vec2(th * (1.0 / TAU) + ${0.5 / Palette.W}, (0.5 + ${Palette.H - 1}.0 * m) / ${Palette.H}.0), 0.0).rgb;
+  float lv = clamp(log2(max(fa, 1e-9) * ${Palette.W / (2 * Math.PI)}), 0.0, ${Palette.LEVELS - 1}.0);
+  return textureLod(uPalT, vec3(th * (1.0 / TAU) + ${0.5 / Palette.W}, (0.5 + ${Palette.H - 1}.0 * m) / ${Palette.H}.0, (lv + 0.5) / ${Palette.LEVELS}.0), 0.0).rgb;
 }
 // a style's wheel(th, L) in the chosen palette, ref the style's neutral lightness: the wheel itself, or the Arb color
 // pb darkened below ref and lightened above it (Palette.shade)
@@ -255,14 +261,11 @@ float hueW(vec2 w, float r) {
   float t = smoothstep(${HUE_FADE.LO}, ${HUE_FADE.HI}, log(max(r, 1.2e-38)));
   return t * t;
 }
-// the Arb palette's colour at |w| 0 averaged over eight arguments: the palette's colour with no argument
-vec3 arbMean() {
-  vec3 s = vec3(0.0);
-  for (int k = 0; k < 8; k++) s += arbc((float(k) + 0.5) * (TAU / 8.0) - PI, -86.0);
-  return s * 0.125;
-}
-// pwheel, taken to its colour with no argument where the weight t of the hue is under 1: the grey of the lightness L for the wheel,
-// pm (arbMean) shaded as pwheel shades pb for an Arb palette; the same for every pixel of a lightness, whatever its argument
+// the footprint of arg w (radians): faw, the screen's, or k times the argument's quantization error near float32's floor, at most the whole circle
+float argFoot(float faw, float r, float k) { return max(faw, min(k * ${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)); }
+// pwheel, taken to its colour with no argument where the weight t of the hue is under 1: the grey of the lightness L for the wheel, pm
+// (the Arb palette's colour at |w| 0 over the whole circle, arbc at the footprint 2 pi) shaded as pwheel shades pb for an Arb palette; the same
+// for every pixel of a lightness, whatever its argument
 vec3 pwheelF(float th, float L, float ref, vec3 pb, float t, vec3 pm) {
   vec3 c = pwheel(th, L, ref, pb);
   if (t >= 1.0) return c;
@@ -304,15 +307,15 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
-  float xp = th / q, fp = max(faw, min(${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)) / q;
+  float xp = th / q, fp = argFoot(faw, r, 1.0) / q;
   float kf = modWeight(lr);
-  vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
+  vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr, argFoot(faw, r, 2.0));
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
     return nanHatch(gl_FragCoord.xy, uDpr);  // NaN: the no-value hatch
   }
   float tf = hueW(w, r);
-  vec3 pm = tf < 1.0 && uPal != 0 ? arbMean() : vec3(0.0);
+  vec3 pm = tf < 1.0 && uPal != 0 ? arbc(0.0, -86.0, 6.3) : vec3(0.0);
   bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
   // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
   float L = 0.75, ref = 0.75, u = 0.0;
