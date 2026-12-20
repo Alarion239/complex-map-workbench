@@ -53,8 +53,9 @@ ${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = 
   // left out before it is rasterised, as a triangle over uLim is (coverCull). Its three vertices compute its three corners
   // alike and so decide alike, and a left-out triangle is the degenerate one, all three vertices at the one clip point
   // (2, 2, 2, 1) outside the view volume, which the clipper drops whole. Only a whole triangle is left out: the box of
-  // the pixels it can touch (its corners' pixels, one more for the rasteriser's rounding and the cover's erosion
-  // uCoverAt.z more on every side) must be covered at every texel of the cover, which the cover's min-pyramid uCover
+  // the pixels it can touch (its corners' pixels, the corners moved out by 1/16 px, the rasteriser's snapping of a
+  // vertex at GL ES 3.0's least SUBPIXEL_BITS of 4, and the cover's erosion uCoverAt.z more on every side) must be
+  // covered at every texel of the cover, which the cover's min-pyramid uCover
   // answers with four texels at the level where the box spans at most two, fetched at that level given explicitly
   // (texelFetch, HLSL's Load: a vertex stage has no derivatives for an implicit level; textureLod at the same level and
   // texel centres read other texels on ANGLE's Vulkan back end over llvmpipe, and left out triangles the cover does not
@@ -65,7 +66,7 @@ bool coverCull(vec3 a, vec3 b, vec3 c) {
   vec4 p0 = uMVP * vec4(a * ${GLOBE_SHELL}, 1.0), p1 = uMVP * vec4(b * ${GLOBE_SHELL}, 1.0), p2 = uMVP * vec4(c * ${GLOBE_SHELL}, 1.0);
   if (p0.w <= 0.0 || p1.w <= 0.0 || p2.w <= 0.0) return false;
   vec2 s0 = (p0.xy / p0.w * 0.5 + 0.5) * uCoverAt.xy, s1 = (p1.xy / p1.w * 0.5 + 0.5) * uCoverAt.xy, s2 = (p2.xy / p2.w * 0.5 + 0.5) * uCoverAt.xy;
-  vec2 lo = floor(min(s0, min(s1, s2))) - (uCoverAt.z + 1.0), hi = floor(max(s0, max(s1, s2))) + (uCoverAt.z + 1.0);
+  vec2 lo = floor(min(s0, min(s1, s2)) - 0.0625) - uCoverAt.z, hi = floor(max(s0, max(s1, s2)) + 0.0625) + uCoverAt.z;
   if (lo.x < 0.0 || lo.y < 0.0 || hi.x >= uCoverAt.x || hi.y >= uCoverAt.y) return false;
   ivec2 l = ivec2(lo), h = ivec2(hi);
   int lv = -1;
