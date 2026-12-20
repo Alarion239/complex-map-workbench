@@ -40,8 +40,8 @@
 //   leaf drawn far from its chord there is a straight-edged wedge of another sheet;
 // - each finer mesh's pane pass (#3841's, SphereMesh's paneStart), in the frame read: its leaves in the pane lie within
 //   CHORD_MAX of their chords, sampled densely apart from the pass's own measure (SphereMesh's chords, on the mesh kept
-//   after the pass, __cmwSmKeep), those a boundary crosses and the others apart (its bounds: 0.5 and 1 CSS px,
-//   02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once
+//   after the pass, __cmwSmKeep), those a boundary crosses and the others apart (its bounds by its own measure: 0.5 and
+//   1 CSS px, 02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once
 //   no other leaf waits to be seen (pane.cut 0);
 // - each finer mesh's pane pass is published twice: once no leaf it has left lies over 2 CSS px from its chord (t2,
 //   02-gpu-regions.js's SM_LINK_PANE_MID_DEV), within MID_WORK evaluations, and at its end (t1), within T21_WORK more and

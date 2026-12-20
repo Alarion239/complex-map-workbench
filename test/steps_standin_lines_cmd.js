@@ -2,7 +2,8 @@
 // 1200 x 800, links held, a wheel zoom out by ZOOMS, the line style DC (modulus: Contours; grid: Grid). Each frame is
 // compared with the linked frame at the same view. Rows, at dpr 2 (ci/browser_suites.js runs it there alone; below 2
 // every row is listed in noCheck):
-// - the finer mesh's pane pass ends with chords at 1 CSS px (02-gpu-regions.js's SM_LINK_PANE_LATE_DEV), and a line
+// - the finer mesh's pane pass ends with its chords bound at 1 CSS px by its own measure (02-gpu-regions.js's
+//   SM_LINK_PANE_LATE_DEV; sampled densely, up to 1.14 at dpr 2: steps_standin_zoom's chord row), and a line
 //   drawn across a leaf still shows them as corners at 1:1 (#3908: its offset is the value's error over its gradient,
 //   which a chord's bound does not limit). A ratchet (#3908, only lowered, to 0 with it): in the stand-in frame at the
 //   pass's end, the most pixels more than OFF levels off the linked frame in any WIN x WIN px window, outside BORDER px
@@ -10,8 +11,8 @@
 // - the switch between the pass's interim publication (t2, 2 CSS px) and its last (t1): every line pixel of the t1
 //   frame (luminance under LINE_Y) lies within SWITCH_MAX px of a line pixel of the t2 frame (searched to SEARCH px;
 //   a ratchet, only lowered, at most 2 CSS px), so the second publication moves the lines no farther.
-// info: each case's counts, the window's place, the frames' times from the first wheel, and t1inT2: the t1 frame's count
-// in the window where the t2 frame's is the most.
+// info: each case's counts, the window's place, the frames' times from the first wheel, t1inT2: the t1 frame's count
+// in the window where the t2 frame's is the most, and the t1 and linked frames' hashes.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -67,6 +68,9 @@ const IN = (name, at) => `(() => { const a = window.__lines[${JSON.stringify(nam
   for (let y = y0; y < y0 + ${WIN}; y++) for (let x = x0; x < x0 + ${WIN}; x++) { const i = 4 * (y * W + x);
     if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${OFF}) n++; }
   return n; })()`;
+// (the t1 and linked frames' bytes, hashed: a build whose pass ends on the same mesh draws the same t1)
+const HASH = `(() => { const h = (d) => { let x = 0; if (!d) return null; for (let i = 0; i < d.length; i++) x = (x * 31 + d[i]) >>> 0; return x; };
+  return { t1: h(window.__lines.t1), linked: h(window.__lines.linked) }; })()`;
 // (the switch: each line pixel of t1 (luminance under LINE_Y, outside BORDER) to the nearest one of t2, the largest)
 const SWITCH = `(() => { const a = window.__lines.t2, b = window.__lines.t1, c = document.getElementById('canvasL'), W = c.width, H = c.height;
   if (!a || !b) return null;
@@ -120,6 +124,7 @@ for (const [dc, zf] of CASES) {
   R.switch = await ev(SWITCH);
   // (the t1 frame in the window where t2's, the 2 CSS px bound's frame, is farthest off: #3861's review's reading)
   R.t1inT2 = await ev(IN('t1', R.t2 && R.t2.at));
+  R.hash = await ev(HASH);
   const lb = LINES_MAX[dc][zf], sb = SWITCH_MAX[dc][zf];
   ok(`${name}: the stand-in is up, zoomed and meshed for the view, with a frame for t2 and t1 (dpr ${dpr})`,
     R.up && R.meshed && !!R.t1 && !!R.t2 && !!R.switch, R);

@@ -823,12 +823,13 @@
   // the finer mesh when the links land (smDropFine))
   // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
-  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses: its chord's error moves the colour
-  // and the lines drawn across it, not an edge. Within 1 px no straight edge of a leaf shows, as one of the expiry's
-  // within 32 px did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837))
+  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses, by its own measure (vertices, edge
+  // midpoints, centroid; sampled densely, its leaves reach 1.14 at dpr 2): its chord's error moves the colour and the
+  // lines drawn across it, not an edge. Near 1 px no straight edge of a leaf shows, as one of the expiry's within 32 px
+  // did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837, #3908))
   // (SM_LINK_PANE_MID_DEV: once every leaf the pass has left is within it, CSS px, the mesh is published and the pass
   // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
-  // its chords at 1 px after it (#3837))
+  // its chords at the pass's bound after it (#3837))
   const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
   // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
