@@ -630,7 +630,7 @@
   // whether a warm draw svPrestart asks for is still to be made for the chain, place and pane shown (each one's own early return)
   const svWarmDrawsWait = () => {
     const sig = chainSig[nSteps()];
-    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
+    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && (svWarmSig !== sig || !svWarmLinesDone()))
       || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
       || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
   };
@@ -686,8 +686,9 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand) and the colour plots' glide states (svWarmPlots)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); };
+  // carried colour (svWarmCarry) and its outline (svWarmLines), the Landscape's glide frame (svWarmLand) and the colour
+  // plots' glide states (svWarmPlots)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLines(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); };
   let svWarmLandSig = null;
   const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
   function svWarmLand(n, t0) {
@@ -705,6 +706,38 @@
       if (!info) return false;
       if (GLR.gpuDone) GLR.gpuDone();
       svWarmLandSig = svWarmLandKey();
+      return true;
+    });
+  }
+  // The carried colour's outline, warmed: a glide's first frame draws each shape's outline through the lines' map cache
+  // with no cache key (GLR.drawLines, tmpEntry's point pass: the template points as POINTS into an RG32F texture), a
+  // pipeline of its own that the frame would build (#3779). The warm speck's outline under the warm draw's map, in an
+  // idle moment once that draw has run on the GPU (svWarmSig: a read of the GL state then waits for no build) and the
+  // lines' programs have linked (no link on the main thread); made once GLR.gpuDone's fence has passed, once a chain
+  // (svWarmLinesSig), and counted in svReady's warm part with the carried colour's (svWarmLinesDone). Past
+  // SV_WARM_TRIES tries, or SV_WARM_LINES_WAITS waits (w) for the carried colour's draw, it is left out and counted
+  // made, so the gauge never waits on it; svWarmLinesOff (a test hook's, __cmwSteps({ warmLines: false })) leaves it
+  // out
+  const SV_WARM_LINES_WAITS = 240;
+  let svWarmLinesSig = null, svWarmLinesOff = false;
+  const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
+  function svWarmLines(n, t0, w = 0) {
+    const sig = chainSig[nSteps()];
+    if (svWarmLinesDone() || !GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
+    if (n > SV_WARM_TRIES || w > SV_WARM_LINES_WAITS) { svWarmLinesSig = sig; return; }
+    svWarmWhenIdle(svWarmLines, n, t0, () => {
+      const map = { mode: 1, hi: 1, t: 0.5 }, pane = paneL;
+      // (the carried colour's warm draw first: a wait for it costs no try)
+      if (svWarmSig !== sig) { setTimeout(() => svWarmLines(n, t0, w + 1), SV_WARM_RETRY_MS); return true; }
+      if (!pane || !pane.view || svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;
+      const r = shapeGPU(SV_WARM, { base: 2 });
+      try {
+        if (!r || !r.lineRes) return false;
+        GLR.begin(pane.pw, pane.ph);
+        GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
+      } finally { dropShapeGPU(SV_WARM.id); }
+      const made = () => { if (chainSig[nSteps()] === sig) svWarmLinesSig = sig; };
+      if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;
     });
   }

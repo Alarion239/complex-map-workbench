@@ -1,0 +1,120 @@
+// A Play pressed at ready draws its glide's first frame with no map-cache point pass it has not drawn before (#3779). A
+// glide's frame draws each shape's outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's
+// point pass: the template points as POINTS into an RG32F texture), a pipeline state of its own; a renderer that makes
+// a draw's machine code at its first use in a state (llvmpipe) holds the first frame that draws it. The warm-up's speck
+// draws its outline in it before ready (19-steps-warm.js's svWarmLines, after svWarmCarry's).
+// A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
+// framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
+// format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
+// in each call that no animation frame makes (the warm-up's). The Mountain King (example 15), Inside regions, the
+// thread on z, Play pressed in the first animation frame that reads ready and at rest (the carried colour's fix-up in),
+// the click in that frame:
+// - control: the press is made at ready, and the thread moves within REST_MS;
+// - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
+//   it;
+// - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
+//   first draw the lines' point pass.
+// The cost, on the same pages with no draw keyed (the recorder's reads of the GL state wait on the GPU process, so a
+// timed call would include the compile it waits for): the warm-up drew the speck's outline before the press (a
+// GLR.drawLines call outside an animation frame), each such call at most WARM_MS of the main thread; recorded, with the
+// outline and without it: the time from the press to the first animation frame with the thread moved (frame 0 drawn),
+// and the main-thread tasks over 50 ms (PerformanceObserver's long tasks) before the press.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
+// Prints {pass, fails, info}.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const READY_MS = 120000;   // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
+const REST_MS = 1500;      // the frames after the press that count as its glide's first ones
+const WARM_MS = 50;        // the longest main-thread task the warm's outline draw may take (a long task's threshold)
+// (the recorder: window.__pp = { all: key -> first draw's time (pp=1 alone), inRaf, press, lines: [ms, at] of each
+// GLR.drawLines call outside an animation frame, ticks: [time, thread's place] of each animation frame from the press,
+// long: [start, ms] of each long task })
+const RECORDER = `(() => {
+  const pp = (/[?&]pp=(\\d)/.exec(location.search) || [])[1];
+  if (!pp) return;
+  const R = window.__pp = { all: new Map(), inRaf: 0, press: null, lines: [], ticks: [], long: [] };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { R.long = null; }
+  const raf = window.requestAnimationFrame;
+  window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; try { return cb(t); } finally { R.inRaf--; } }); };
+  const P = WebGL2RenderingContext.prototype, labels = new WeakMap(), fbs = new WeakMap();
+  const label = (gl, p) => {
+    if (!p) return 'none';
+    let l = labels.get(p);
+    if (l) return l;
+    let h = 0, n = 0;
+    for (const s of gl.getAttachedShaders(p) || []) {
+      if (gl.getShaderParameter(s, gl.SHADER_TYPE) !== gl.FRAGMENT_SHADER) continue;
+      const src = gl.getShaderSource(s) || ''; n = src.length;
+      for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
+    }
+    l = 'fs' + n + '#' + (h >>> 0).toString(16);
+    labels.set(p, l);
+    return l;
+  };
+  const fbOf = (gl) => {
+    const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    if (!fb) return 'default';
+    if (fbs.has(fb)) return fbs.get(fb);
+    const q = (pn) => { try { return gl.getFramebufferAttachmentParameter(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, pn); } catch (e) { return 'x'; } };
+    const col = q(gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) === gl.NONE ? 'nocol' : [q(gl.FRAMEBUFFER_ATTACHMENT_RED_SIZE), q(gl.FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE), q(gl.FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE)].join('.');
+    fbs.set(fb, col);
+    return col;
+  };
+  const keyOf = (gl, mode, inst) => {
+    const b = gl.isEnabled(gl.BLEND);
+    return [label(gl, gl.getParameter(gl.CURRENT_PROGRAM)), fbOf(gl), Array.from(gl.getParameter(gl.COLOR_WRITEMASK)).map(Number).join(''),
+      b ? [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA, gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((q) => gl.getParameter(q)).join('/') : 'noblend',
+      'm' + mode, inst ? 'inst' : 'flat'].join(' ');
+  };
+  for (const k of pp === '1' ? ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] : []) {
+    const f = P[k];
+    P[k] = function (mode) {
+      const key = keyOf(this, mode, /Instanced/.test(k));
+      if (!R.all.has(key)) R.all.set(key, performance.now());
+      return f.apply(this, arguments);
+    };
+  }
+  // (once GLR is up: GLR.drawLines timed in each call outside an animation frame)
+  R.hook = () => {
+    if (R.hooked || !window.GLR || !GLR.drawLines) return !!R.hooked;
+    const dl = GLR.drawLines;
+    GLR.drawLines = function () {
+      if (R.inRaf > 0) return dl.apply(this, arguments);
+      const a = performance.now();
+      try { return dl.apply(this, arguments); } finally { R.lines.push([+(performance.now() - a).toFixed(1), Math.round(a)]); }
+    };
+    return (R.hooked = true);
+  };
+  const tick = () => { if (R.press != null && R.ticks.length < 40 && typeof __cmwSvX === 'function') R.ticks.push([performance.now(), __cmwSvX()]); raf.call(window, tick); };
+  raf.call(window, tick);
+})()`;
+await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
+await view(1200, 800, false, false);
+// (the page with the Mountain King, Inside regions, on z; o: __cmwSteps' switches made before the example loads; Play
+// pressed in the first animation frame at ready and at rest, then REST_MS of its glide -> the record)
+// (keyed: every draw keyed, pp=1; else pp=2, the cost's page)
+const pressAtReady = async (o, keyed = true) => {
+  await go(`http://localhost:${PORT}/test.html?ns=svpp${Date.now()}&lang=en&view=steps&pp=${keyed ? 1 : 2}`);
+  await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function' && !!window.__pp && __pp.hook()` });
+  await ev(`(${o ? `__cmwSteps(${JSON.stringify(o)}), ` : ''}__cmwExample(15), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true }), 1)`);
+  await ev(`(() => { const tick = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && __cmwSvFixed()) { __pp.press = performance.now(); __pp.x0 = __cmwSvX(); __pp.ready = s.ready.ready; document.querySelector('.sv-play').click(); return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
+  const w = await settled({ max: READY_MS, panes: false, until: '__pp.press != null' });
+  await ev('window.__ppT = performance.now(), 1');
+  await settled({ max: 20000, panes: false, until: `performance.now() - window.__ppT > ${REST_MS}` });
+  return ev(`(() => { const R = __pp, t0 = R.press, moved = R.ticks.find(([, x]) => x !== R.x0);
+    return { pressed: ${JSON.stringify(w.ok)}, ready: R.ready, scope: __cmwSteps().scope, press: Math.round(t0), frame0: moved ? Math.round(moved[0] - t0) : null,
+      points: [...R.all].filter(([k, t]) => t >= t0 && t < t0 + ${REST_MS} && / 32\\.\\d+\\.5126 /.test(k) && / m0 /.test(k)).map(([k, t]) => [k, Math.round(t - t0)]),
+      fresh: [...R.all].filter(([, t]) => t >= t0 && t < t0 + ${REST_MS}).map(([k, t]) => [k, Math.round(t - t0)]),
+      warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0) }; })()`);
+};
+const r = info.warm = await pressAtReady(null);
+ok('control: Play is pressed at ready (the Mountain King, Inside regions), and the thread moves after it', r.pressed && r.ready && r.scope === 'in' && r.frame0 != null, r);
+ok(`no map-cache point pass is first drawn in the ${REST_MS} ms after a press at ready`, r.points.length === 0, r.points);
+const m = info['must-fail: the outline left out of the warm draw'] = await pressAtReady({ warmLines: false });
+ok('must-fail: with the outline left out of the warm draw, the glide first draws the lines\' point pass after the press', m.pressed && m.points.length > 0, m.points);
+// (the cost: no draw keyed)
+const c = info['cost: with the outline'] = await pressAtReady(null, false);
+info['cost: without the outline'] = await pressAtReady({ warmLines: false }, false);
+ok(`the warm-up drew the speck's outline before the press, each call ${WARM_MS} ms or less of the main thread`, c.pressed && c.warmLines.length > 0 && c.warmLines.every(([ms]) => ms <= WARM_MS), c.warmLines);
+return { pass: fails.length === 0, fails, info };
