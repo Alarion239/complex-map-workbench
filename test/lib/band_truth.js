@@ -28,12 +28,14 @@
 //   the sector by more than 1 px, expected, is band (D > o.D_ON), else a gap, unless a member on a curve there lies within 1 px of a
 //   side (a band's end: onEnd, and endGap those not band, recorded); a band pixel whose every member within o.WIN px (|l|
 //   <= o.WIN) is past the side by more than 1 px, with at least one such, is past it; ends, the pixels on a curve within
-//   1 px of a side. An interior pixel on a curve in the sector is no band: one that is, inBand.
+//   1 px of a side. An interior pixel on a curve in the sector is no band: one that is, inBand. bendDeep: the interior
+//   pixels on a curve whose deepest member is more than 2 R deep and bends there, its second difference over the
+//   pixel's footprint more than BEND (the shader's IX_BEND) of its first, |f''| |dq| / |f'| (bendMax, the largest).
 // grade(tagW, tagK, sc, o): the kept frames tagW (white) and tagK (black) of scene sc ([name, n, f ('sin' or 'exp'), the
 // disc on plane 2 { c, r }]) at the glide's record's place, o.cut and o.copy the root's -> { path, u, curves, err (the
 // largest err over its allowance), off, miss, ex (up to 4 of them), reach (R), curvesIn (the interior curves of (i)), on
-// (the expected pixels on a curve in the sector), onIn (the interior ones), inBand, dontCare, gap, onPast
-// (the pixels near members past the side only), past, exG (up to 8 gaps and pasts, a gap with the least |s| of its curve's
+// (the expected pixels on a curve in the sector), onIn (the interior ones), inBand, bendDeep, bendMax, dontCare, gap,
+// onPast (the pixels near members past the side only), past, exG (up to 8 gaps and pasts, a gap with the least |s| of its curve's
 // members), ends, onEnd, endGap, exE (up to 4 end gaps), at (the places, [x, y] device px, up to 400 of each: off and miss at
 // the scan's pixel by the crossing, gap, past, endGap and inBand) }
 (() => {
@@ -59,7 +61,7 @@
   const dpr = W / rec.w, sd = v.s * dpr, A = window.__heldPx[${JSON.stringify(tagW)}], B = window.__heldPx[${JSON.stringify(tagK)}];
   const WIN = ${o.WIN}, TOL = ${o.TOL}, DON = ${o.D_ON}, STEP = ${o.STEP}, EDGE = WIN + 2;
   const Dat = (x, y) => { const j = 4 * (y * W + x); return Math.abs(A[j] - B[j]) + Math.abs(A[j + 1] - B[j + 1]) + Math.abs(A[j + 2] - B[j + 2]); };
-  const fl0 = 4 * 2 * ulp(P2);
+  const fl0 = 4 * 2 * ulp(P2), BEND = 0.25;
   const sk = window.__cmwStroke && __cmwStroke('s2', { plane: 2 }), R = sk ? 0.5 * Math.max(sk.width, sk.casing || 0) * dpr + 0.5 : NaN;
   // (the class of the members ms of one or more pixels: 0 expected, 2 interior (a member in its sector deeper than R + TOL),
   // 1 don't-care)
@@ -82,7 +84,8 @@
       const m = Math.PI / n - Math.abs(d);
       out.push({ l: (Dc.r - Math.hypot(f.re - Dc.c[0], f.im - Dc.c[1])) * dw / Math.max(1e-300, df) * sd,
         s: ab(q) * Math.sin(Math.max(-Math.PI / 2, Math.min(Math.PI / 2, m))) * dw * sd,
-        fl: (fl0 + 4 * ulp(isSin ? q.im : q.re)) * dw * sd });
+        fl: (fl0 + 4 * ulp(isSin ? q.im : q.re)) * dw * sd,
+        b: (isSin ? ab(sin(q)) / Math.max(1e-300, df) : 1) / Math.max(1e-300, dw * sd) });
     };
     if (isSin) {
       const a = asin(C(t * w.re, t * w.im));
@@ -93,7 +96,7 @@
     }
     return out;
   };
-  const g = { path: rec.path, u: t, reach: R, curves: 0, curvesIn: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, onIn: 0, inBand: 0, dontCare: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [], at: { off: [], miss: [], gap: [], past: [], endGap: [], inBand: [] } };
+  const g = { path: rec.path, u: t, reach: R, bendDeep: 0, bendMax: 0, curves: 0, curvesIn: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, onIn: 0, inBand: 0, dontCare: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [], at: { off: [], miss: [], gap: [], past: [], endGap: [], inBand: [] } };
   const place = (k, x, y) => { if (g.at[k].length < 400) g.at[k].push([x, y]); };
   // (ii) at a pixel, once: on a curve in the sector by more than 1 px, expected and not band (a gap), interior and band
   // (inBand); band with every member near it past the side by more than 1 px (past); ends, the pixels on a curve within 1 px
@@ -112,7 +115,14 @@
     }
     const c = onIn ? cls(ms) : 0;
     if (onIn && c === 1) g.dontCare++;
-    if (onIn && c === 2) { g.onIn++; if (d > DON) { g.inBand++; place('inBand', x, y); } }
+    if (onIn && c === 2) {
+      g.onIn++;
+      if (d > DON) { g.inBand++; place('inBand', x, y); }
+      // (the deepest member in its sector, bending past BEND over a pixel's footprint and more than 2 R deep: a real bend)
+      let dm = null;
+      for (const m of ms) if (Number.isFinite(m.l) && m.s > 1 && (!dm || m.l > dm.l)) dm = m;
+      if (dm && dm.l > 2 * R && dm.b > BEND) { g.bendDeep++; g.bendMax = Math.max(g.bendMax, +dm.b.toFixed(3)); }
+    }
     if (onIn && !end && c === 0) { g.on++; if (d <= DON) { g.gap++; place('gap', x, y); if (g.exG.length < 4) g.exG.push(['gap', x, y, d, +sMin.toFixed(2)]); } }
     if (onIn && end && c === 0) { g.onEnd++; if (d <= DON) { g.endGap++; place('endGap', x, y); if (g.exE.length < 4) g.exE.push([x, y, d]); } }
     if (nearPast && !nearIn) { g.onPast++; if (d > DON) { g.past++; place('past', x, y); if (g.exG.length < 8) g.exG.push(['past', x, y, d]); } }

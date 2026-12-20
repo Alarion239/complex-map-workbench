@@ -18,6 +18,8 @@
 //   (generic far t, round(1 / t) odd: 1667, 1429, 1111, 909 and 769): (i) and (ii);
 // - the same at NEAR_X, with the reduction and without it (GLR.stSkipTest's noReduce): each frame (i) and (ii), at the
 //   same tolerance;
+// - BENT, the disc over sin's critical value 1 at x 1.9, where the members bend: (iii) with a member
+//   bending more than 2 R deep under a crossing rim (band_truth.js's bendDeep);
 // - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
 //   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
 // - the must-fails: the unreduced frame at each FAR_X misplaces or misses some of the band ((i)); the reduced point's base
@@ -65,6 +67,9 @@ const RATCHET = {
 const S = (type, params = {}) => ({ type, params, on: true });
 // [name, n, f, the disc on plane 2, the places, cut, copy]
 const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, FAR_X, 180, 0];
+// (the disc over sin's critical value 1, its radius |cos(2 pi / t) - 1.2| at x 1.9: the next member's rim, sin(pi / 2 +
+// 2 pi / t), crosses the pixels where a member bends about its critical point)
+const BENT = ['∛z then sin, the disc at the critical value', 3, 'sin', { c: [1.2, 0], r: 0.43 }, [1.9], 180, 0];
 const SIDES = [
   ['√z cut 170 then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.002, 1.01, 1.05], 170, 0],
   ['∛z cut -170, copy 1, then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.05, 1.5], -170, 1],
@@ -152,6 +157,16 @@ for (const sc of SIDES) {
     ends += g.ends;
   }
   ok(`${sc[0]}: the band meets a side (${ends} px on a curve within 1 px of one)`, ends >= ENDS_MIN, ends);
+}
+// ((iii) at a real bend: the disc over sin's critical value 1, where each member's two branches meet and its chain
+// bends over a pixel's footprint; a member bending there, more than 2 R deep under another member's crossing rim, takes
+// no band. A truth row: a rule that counted the bending member deep, depth unknown, would draw none there either)
+await open(BENT);
+for (const x of BENT[4]) {
+  const name = `${BENT[0]}, x ${x}`, g = info[name] = await band(BENT, x);
+  ok(`${name}: (iii) a member bending past IX_BEND (its second difference over the footprint) more than 2 R deep under `
+    + `a crossing rim at ${g.bendDeep} px (largest ${g.bendMax}), no band on an interior curve (${g.inBand} of ${g.onIn} px)`,
+  g.reach > 0 && g.bendDeep > 0 && g.inBand === 0, { at: g.at.inBand, bendDeep: g.bendDeep, bendMax: g.bendMax, onIn: g.onIn });
 }
 {
   const sc = SIDES[2], x = sc[4][0], name = `must-fail: ${sc[0]}, x ${x}, every copy as one of all`;
