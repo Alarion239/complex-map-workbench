@@ -1,7 +1,9 @@
 // The carried colour's lazy variant (IX_LAZY, GLR.setLazyShade) is an upgrade made at rest once the page is ready (#3623):
 // a carried key draws eagerly until GLR.warmLazy has linked and first-drawn the lazy variant of each of its eager programs
 // (GLR.lazyOn: the keys that draw lazily), which the steps view asks for in an idle moment, the view at rest and no press
-// waiting behind the gate (svWarmLazy). Its first draw is a slower pipeline build than the eager one's, so neither the
+// waiting behind the gate (svWarmLazy), where links run in the background (KHR_parallel_shader_compile: here the
+// late-links shim, test/lib/late_links.js, with LINK_MS, as a GPU machine; toast_life judges a page without it, where
+// the upgrade is left out). Its first draw is a slower pipeline build than the eager one's, so neither the
 // load nor a glide waits for it; a glide keeps the variant its keys had when it started, and the upgrade redraws nothing
 // (the pictures are the same: steps_glide_lazy_shade). In steps_opacity_cmd.js's scene (z³, a disc about 0 and a small
 // disc about 1.4, the colour plane first), each animation frame's GLR.lazyDraws and GLR.lazyOn recorded with the view's
@@ -36,6 +38,7 @@ const QUIET_WAIT_MS = 15000;
 const CLOCK_MS = 15;        // the in-flight glide's fixed clock: ms of glide time a frame
 const RELEASE_MS = 300;     // when the held lazy links are released, after the press
 const LAZY_ID = /carrywhole(?:cz)?L(?:lean)?:/;   // a lazy variant's program id (07-inverse-api.js carryKey)
+const LINK_MS = 200;        // how late each link lands (the late-links shim: the app's background-link path)
 // the GL state a pass sets, read in the page: name -> value (objects by an id kept on them)
 const STATE = `(() => {
   const g = GLR.gl, P = (n) => g.getParameter(n);
@@ -48,6 +51,8 @@ const STATE = `(() => {
     mask: P(g.DEPTH_WRITEMASK), tex: P(g.ACTIVE_TEXTURE) };
 })`;
 await view(1200, 800, false, false);
+const { installLateLinks } = process.mainModule.require(path.join(DIR, '..', 'lib', 'late_links_kit.js'));
+await installLateLinks(send, LINK_MS);
 const rested = (i) => `__cmwSteps().stage === ${i} && __cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvFixed()`;
 const frames = () => ev('__lz.f.slice()');
 // the scene's page with the steps view's scope set, and the frame recorder: [t, ready, moving, stage, lazyDraws, lazyOn],
@@ -87,8 +92,9 @@ for (const scope of ['in', 'all']) {
     document.querySelector('#svStrip .sv-plane[data-i="1"]').click();
     return { ready: r.ready, t, scope };
   })()`);
-  ok(`${scope}: control: w₁ is pressed before the page is ready, in scope ${scope}`,
-    press.ready === false && press.scope === scope, press);
+  press.parallel = await ev('GLR.parallelCompile');
+  ok(`${scope}: control: w₁ is pressed before the page is ready, in scope ${scope}, links run in the background`,
+    press.ready === false && press.scope === scope && press.parallel === true, press);
   await settled({ max: READY_MS, until: rested(1) });
   const f1 = await frames(), ready1 = f1.find((r) => r[1]), arrived = f1.find((r) => r[0] > press.t && r[3] === 1 && !r[2]);
   info[scope + ' ready'] = ready1; info[scope + ' arrived'] = arrived;
