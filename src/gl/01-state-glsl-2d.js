@@ -257,8 +257,8 @@ float hueW(vec2 w, float r) {
   float t = smoothstep(${HUE_FADE.LO}, ${HUE_FADE.HI}, log(max(r, 1.2e-38)));
   return t * t;
 }
-// the footprint of arg w (radians): faw, the screen's, or k times the argument's quantization error near float32's floor, at most the whole circle
-float argFoot(float faw, float r, float k) { return max(faw, min(k * ${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)); }
+// the footprint of arg w (radians): faw, the screen's, or k times the argument's quantization error near float32's floor, at most the whole circle; faw alone for a w that is not finite
+float argFoot(float faw, float r, float k) { return r < 3e38 ? max(faw, min(k * ${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)) : faw; }
 // pwheel, taken to its colour with no argument where the weight t of the hue is under 1: the grey of the lightness L for the wheel, pm
 // (the Arb palette's colour at |w| 0 over the whole circle, arbc at the footprint 2 pi) shaded as pwheel shades pb for an Arb palette; the same
 // for every pixel of a lightness, whatever its argument
