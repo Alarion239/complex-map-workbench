@@ -238,6 +238,7 @@ uniform vec4 uTint;
 // uStageGrow: device px a later plane's shape is grown by where it is drawn (its colour reaches as far as its band does)
 uniform float uStageGrow;
 ${IX_UNION_GLSL}
+const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)
 bool ixRoughAny;   // (a rough candidate at this pixel, ixShapePx's: a uEdgeOnly 2 pass writes its own look there, marked)
 // (ixShapePx: the band pass's candidate is where the chain to the shape's plane is not linear over the footprints, its
 // forward and backward differences more than IX_BEND of the larger apart)
