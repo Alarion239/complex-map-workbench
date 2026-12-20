@@ -124,21 +124,24 @@ const OFF_MAX = {
 // ratio. EDGE_BAND, 64 device px, is twice the finer mesh's 32 px expiry bound, SM_LINK_FINE_DEV: a leaf up to its bound
 // off its chord falls inside it)
 // (MID_WORK: the pass's work at its interim publication (t2), and T21_WORK, from it to the pass's end (t1), by size,
-// zoom and device pixel ratio, from #3861's head, the same in each run: ratchets naming #3908, as is phone 2x dpr 2's
-// MID_WORK. T12_CAP and T12_MAX are no row here: the consultant's bar on the job's ms from t2 to t1, judged outside the
-// suite on the largest over 9 alternating pairs (#3861), and only reported here, in info.t12 beside each run's ms: at
-// most T12_CAP, but where 9 runs of #3861's head were over that, their largest, desk 1.5x and 2x at dpr 2, ratchets
-// naming #3908 (their largest elsewhere: 649 ms). Each run's gate is T12_GROSS)
+// zoom and device pixel ratio, from #3861's head, the same in each run: ratchets naming #3908, only lowered, as is phone
+// 2x dpr 2's MID_WORK. T12_CAP and T12_MAX are no row here, only reported in info.t12 beside each run's ms: the quiet
+// host's condition for the anchored pairs (the consultant's decision on #3861, 7891345551), which judge the head
+// outside the suite. Those pairs: the job's ms from t2 to t1, head against the pinned anchor 0faa77d56, alternating (9
+// on desk 1.5x and 2x at dpr 2, at least 5 elsewhere), their median (head - anchor) at most 75 ms a cell, judged only
+// where the anchor's median in the same run is at most T12_MAX (desk 1.5x and 2x at dpr 2) or T12_CAP (the rest), and
+// otherwise reported as not judged with the anchor's readings. Each run's gate is T12_GROSS)
 const MID_WORK = { desk: { 1: { 1: 55668, 2: 61058 }, 1.5: { 1: 58603, 2: 65120 }, 2: { 1: 60814, 2: 68015 }, pan: { 1: 55668, 2: 61058 } },
   phone: { 1: { 1: 27507, 2: 31977 }, 1.5: { 1: 30683, 2: 35882 }, 2: { 1: 31358, 2: 37305 } } };
 const T21_WORK = { desk: { 1: { 1: 7782, 2: 7582 }, 1.5: { 1: 9865, 2: 9797 }, 2: { 1: 9994, 2: 9858 }, pan: { 1: 7782, 2: 7582 } },
   phone: { 1: { 1: 3481, 2: 3238 }, 1.5: { 1: 5120, 2: 5205 }, 2: { 1: 6343, 2: 6398 } } };
 const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
 // (T12_GROSS: one run's bar on the job's ms from t2 to t1, by size, zoom and device pixel ratio: the largest over 6
-// quiet runs of #3861's head on integration cf6e2a440, + 75, rounded down to 5 ms (rvC's ruling on #3861: re-derived
-// on the host the runs moved to, paired against the head before that merge within 75 ms); judged on llvmpipe with the
-// load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its evaluations
-// (T21_WORK) do not)
+// quiet runs of #3861's head on integration cf6e2a440, + 75, rounded down to 5 ms (rvC's rule). Host-inflated (#3943:
+// that host read the desk's dpr 2 cells two to three times slower than a day before), it is derived again by the same
+// rule, downward, at the first gate whose host is quiet; a raise a change causes names its issue. Judged on llvmpipe
+// with the load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its
+// evaluations (T21_WORK) do not)
 const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 835 } },
   phone: { 1: { 1: 355, 2: 450 }, 1.5: { 1: 395, 2: 730 }, 2: { 1: 560, 2: 650 } } };
 // (CHORD_MAX: the chord bound's row, device px, by device pixel ratio (below 2 takes 1's): the largest deviation over
@@ -436,11 +439,15 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   ok(`${name}: each finer mesh's pass is published once every leaf it has left lies within 2 CSS px of its chord, at most ${mw} `
     + `evaluations into it (t2), and again at its end (t1), at most ${ww} after t2 (dpr ${dpr})`,
   finals.length > 0 && finals.every((m) => m.pane.mid === 2 && m.pane.midWork <= mw && m.pane.work - m.pane.midWork <= ww), R.mid);
-  // (T12_MAX is the largest over 9 runs, judged on them, paired outside the suite: one run's ms move with the load)
+  // (T12_CAP and T12_MAX: the anchored pairs' quiet-host condition, info here: the pairs judge the head)
   R.t12 = { ms: finals.map((m) => (m.midMs != null ? m.settleMs - m.midMs : null)), max: tb, gross: T12_GROSS[size][zf][dk] };
   const grossRow = `${name}: the pass ends at most ${R.t12.gross} ms after its t2 publication, in this run (dpr ${dpr})`;
   if (JUDGED && load0 <= LOAD_MAX) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
-  else noCheck.push(`${grossRow}: ${JUDGED ? `the load at the run's start, ${load0.toFixed(2)}, is over ${LOAD_MAX}` : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`}`);
+  else {
+    const why = JUDGED ? `the load at the run's start, ${load0.toFixed(2)}, is over ${LOAD_MAX}`
+      : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`;
+    noCheck.push(`${grossRow}: ${why}`);
+  }
   // (the bound, sampled densely apart from the pass's own measure: the finer mesh kept after its pass, __cmwSmChords)
   R.chords = await ev(`typeof __cmwSmChords === 'function' ? __cmwSmChords('^__svAll\\\\|') : []`);
   const cb = CHORD_MAX[dk], ch = R.chords.map((x) => x.chords);
