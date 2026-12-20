@@ -155,9 +155,11 @@ uniform vec2 uIxK;
   // ixFoot / (Q.x |L.u|) of the window in Im L: dl = delta / |S.y| members. The slack: 1 % of dl for the rounding of
   // delta's factors (a few ulp, about 1e-6 of it), and 1e-3 members for xa and xb against the at function's a and b
   // (a few ulp of M, the largest of |L0.y|, |m S.y| and the window's ends: about 2.4e-7 M / |S.y| members, under 1e-3
-  // while M < 4000 |S.y|). A globe's footprint depends on lg, a root's sector copy keeps every member (IX_SEC_IS),
-  // and past a critical value the level's sign alone decides: those take the member past each end, as does a dl of 1
-  // or more or NaN: ceil(min) - 1 to floor(max) + 1
+  // while M < 4000 |S.y|). near holds the window's ends and |L0.y| under 2000 |S.y|; a member walked lies within one
+  // member of the window, so |m S.y| is at most the far end, |L0.y| and |S.y| together, and M stays under 2001 |S.y|.
+  // A window farther out takes the member past each end, as do a globe (its footprint depends on lg), a root's sector
+  // copy (IX_SEC_IS: ixSecAt holds its levels at -1/2 px or more, so ixApply keeps members past delta), a pixel past
+  // a critical value (the level's sign alone decides) and a dl of 1 or more or NaN: ceil(min) - 1 to floor(max) + 1
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -805,7 +807,8 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
     // (dl: how far past the window a member's level can reach one ixApply keeps; the note before INV_HEAD)
     float xa = (P.z - L0.y) / S.y, xb = (P.w - L0.y) / S.y, dl = 1.0;
 #ifndef IX_ANISO
-    if (ixFin(L.J.xy) && ixFin(L.J.zw) && !IX_SEC_IS(j)) dl = 1.01 * IX_RAMP * ixFoot(L.J, vec2(0.0)) / (Q.x * cx_abs(L.u) * abs(S.y)) + 1e-3;
+    bool near = max(abs(P.z), abs(P.w)) + abs(L0.y) < 2e3 * abs(S.y);
+    if (near && ixFin(L.J.xy) && ixFin(L.J.zw) && !IX_SEC_IS(j)) dl = 1.01 * IX_RAMP * ixFoot(L.J, vec2(0.0)) / (Q.x * cx_abs(L.u) * abs(S.y)) + 1e-3;
 #endif
     lo = dl < 1.0 ? ceil(min(xa, xb) - dl) : ceil(min(xa, xb)) - 1.0;
     hi = dl < 1.0 ? floor(max(xa, xb) + dl) : floor(max(xa, xb)) + 1.0;

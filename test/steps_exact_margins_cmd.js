@@ -13,10 +13,11 @@
 //     past each end of the window, 2 per pixel, every one rejected).
 // The cases: the perf suite's pull-back scene (z² -> +1 -> exp, the shapes of stages3) at ×1, at ×8 and at ×1/8 (the
 // footprint at its extremes: dl smallest and largest), z² then z + 0.2 z̄ and (z² - 1)/(z² + 1)
-// (tools/glide_perf.js's poly and rat), and √z then exp (its root's sector copies: IX_SEC_IS keeps their member past
-// each end), each at Opacity ALPHA (the perf scenes'). The base is put together and drawn
-// in the page from the source the page compiled (PROBE keeps each shader's source: the app deletes its shaders once
-// linked).
+// (tools/glide_perf.js's poly and rat), and √z then exp (the root's own step mid-glide, a mode-1 range in a program
+// that holds the sector copies' code, IX_SEC, and draws no copy), each at Opacity ALPHA (the perf scenes'). The base
+// is put together and drawn in the page from the source the page compiled (PROBE keeps each shader's source: the app
+// deletes its shaders once linked). Each page is opened in the steps view (carry_kit's openSteps:
+// test.html?view=steps).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -37,8 +38,8 @@ const CASES = [
       { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true },
     ],
   },
-  // (√z then exp: the root's sector copies, each a draw whose uIxSecOp is the root's op, which keeps the member past
-  // each end of its window)
+  // (√z then exp at x 0.5: the root mid-glide, z^(3/4), a mode-1 range; its program holds IX_SEC, and its draw's
+  // uIxSecOp is -1)
   {
     name: '√z then exp', xs: [0.5], k: 1, s: 60, shapes: [],
     steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }],
