@@ -1590,7 +1590,22 @@
     // around(draw)}], the other sheets' carried colour, each drawn inside its around (the chain on that copy's sheets,
     // svOnSheets), a later one over an earlier one and st.carried over them all (each draw clears the depth)
     const cm = st.carried ? cmNow : null;
-    for (const cp of P && st.carried ? st.carriedCopies || [] : []) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
+    let copies = P && st.carried ? st.carriedCopies || [] : [], cut = null;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (test/steps_sphere_carried_mac_cmd.js) api._carriedCopies = {off, scissor, drawn: 0}: off leaves the copies out;
+    // scissor draws them in a 1 px scissor, so their vertex stage runs and almost no fragment does; drawn counts the
+    // copies the frames drew
+    if (api._carriedCopies) {
+      if (api._carriedCopies.off) copies = [];
+      if (api._carriedCopies.scissor && copies.length) cut = { on: gl.isEnabled(gl.SCISSOR_TEST), box: scissorBox().slice() };
+      api._carriedCopies.drawn += copies.length;
+    }
+    if (cut) { gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1); }
+    // TEST-HOOK
+    for (const cp of copies) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, cp.carried), sph));
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (cut) { setScissor(...cut.box); if (!cut.on) gl.disable(gl.SCISSOR_TEST); }
+    // TEST-HOOK
     const carried = !!(P && st.carried && drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor }, st.carried), sph));
     // (the globe's depth again by its depth-only program, sphereDepth: the same vertex stage as P and no colour; P with
     // its colour writes off while that program links, which a frame does not wait for)
