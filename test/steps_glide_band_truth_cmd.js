@@ -22,6 +22,9 @@
 //   bending more than 2 R deep under a crossing rim (band_truth.js's bendDeep);
 // - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
 //   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
+// - √z (cut 180) then exp at FAR_X, dpr 1 and SQEXP_DPR: (i) and (ii), its square root's own branch walked with no
+//   sector copy, as Inside regions draws the principal sheet (#3816): its members reduced, and those past a side
+//   dropped;
 // - the must-fails: the unreduced frame at each FAR_X misplaces or misses some of the band ((i)); the reduced point's base
 //   constant without round(q)'s parity (noParity) at each PARITY_X misses more than the reduced frame there ((i); at FAR_X
 //   round(q) is even and the term 0);
@@ -59,6 +62,7 @@ const RATCHET = {
   "∛z then sin, x 1.5": { endGap: "451,263" },
   "∛z then sin, x 1.5, the reduction left out": { endGap: "451,263" },
   "√z cut 170 then exp, x 1.002": { endGap: "426,286" },
+  "√z then exp, dpr 2, x 1.0005": { gap: "849,572" },
   "√z cut 170 then exp, x 1.01": { endGap: "428,286" },
   "√z cut 170 then exp, x 1.05": { endGap: "449,110;437,286;438,286" },
   "∛z cut -170, copy 1, then sin, x 1.05": { endGap: "506,146;505,147;449,259" },
@@ -70,6 +74,9 @@ const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, FAR_X, 180, 0
 // (the disc over sin's critical value 1, its radius |cos(2 pi / t) - 1.2| at x 1.9: the next member's rim, sin(pi / 2 +
 // 2 pi / t), crosses the pixels where a member bends about its critical point)
 const BENT = ['∛z then sin, the disc at the critical value', 3, 'sin', { c: [1.2, 0], r: 0.43 }, [1.9], 180, 0];
+// (√z then exp: the square root's own branch walked with no sector copy, as Inside regions draws the principal sheet,
+// #3816; at dpr 1 and SQEXP_DPR)
+const SQEXP = ['√z then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, FAR_X, 180, 0], SQEXP_DPR = 2;
 const SIDES = [
   ['√z cut 170 then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, [1.002, 1.01, 1.05], 170, 0],
   ['∛z cut -170, copy 1, then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, [1.05, 1.5], -170, 1],
@@ -167,6 +174,16 @@ for (const x of BENT[4]) {
   ok(`${name}: (iii) a member bending past IX_BEND (its second difference over the footprint) more than 2 R deep under `
     + `a crossing rim at ${g.bendDeep} px (largest ${g.bendMax}), no band on an interior curve (${g.inBand} of ${g.onIn} px)`,
   g.reach > 0 && g.bendDeep > 0 && g.inBand === 0, { at: g.at.inBand, bendDeep: g.bendDeep, bendMax: g.bendMax, onIn: g.onIn });
+}
+for (const d of [1, SQEXP_DPR]) {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: d, mobile: false });
+  try {
+    await open(SQEXP);
+    for (const x of FAR_X) {
+      const name = `${SQEXP[0]}${d === 1 ? '' : `, dpr ${d}`}, x ${x}`;
+      rows(name, info[name] = await band(SQEXP, x));
+    }
+  } finally { await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }); }
 }
 {
   const sc = SIDES[2], x = sc[4][0], name = `must-fail: ${sc[0]}, x ${x}, every copy as one of all`;

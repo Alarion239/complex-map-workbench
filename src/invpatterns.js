@@ -31,7 +31,7 @@ const InvPatterns = (() => {
   const iso0 = (x, w, px) => { const d = Math.abs(x) / Math.max(w, 1e-30); return 1 - smooth(0.5 * px - 0.5, 0.5 * px + 0.6, d); };
   const dfade = (w) => 1 - smooth(0.15, 0.35, w);
   const Gsaw = (x) => { const f = fract(x); return 0.5 * Math.floor(x) + 0.5 * f * f; };
-  const sawAA = (x, w) => { w = Math.max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; };
+  const sawAA = (x, w) => { w = Math.max(w, 1e-5); const f = fract(x); return (Gsaw(f + 0.5 * w) - Gsaw(f - 0.5 * w)) / w; };
   const net = (gx, gy, wx, wy) => Math.max(iso(gx, wx, 1), iso(gy, wy, 1)) * (1 - moire(wx, wy));
   const sdBox = (qx, qy, ax, ay, bx, by) => {
     const cx0 = 0.5 * (ax + bx), cy0 = 0.5 * (ay + by), hx = 0.5 * (bx - ax), hy = 0.5 * (by - ay);

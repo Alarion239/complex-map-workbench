@@ -6,12 +6,14 @@
   // ixStSkip proves, per pixel and branch, that no member of the family's line comes within reach of the shape, and the walker
   // then skips that branch's walk: the frame is the walk's, byte for byte, as nothing the skipped members would add can show.
   //
-  // When it applies (stSpec, per draw; otherwise uStJ is -1 and every walk runs): the draw's map is (uGs, uShStage], the shape on
-  // the last plane b of the glide's step; the plan's ops are, in forward order, a prefix of steps before b that is either affine
-  // ops alone (z -> y = A z + B) or affine ops then one ROOTPOW drawn as a sector copy alone (#3192: y = (A1 z + B1)^s on the copy's
-  // own branch, s = 1/n), then step b's ops: one affine op u = a1 y + b1, the additive family op (members u_m = u0 + m p) and any
-  // ops after it; step b at rest is f(y) with f sin or cos and the members' line in y real (p / a1 real), or f exp and the line
-  // imaginary (p / a1 imaginary); the shape is a disc or an annulus (their levels are signed distances, gradient 1), with a box.
+  // When it applies (stSpec, per draw; otherwise uStJ is -1 and every walk runs): the draw's map is (uGs, uShStage],
+  // the shape on the last plane b of the glide's step; the plan's ops are, in forward order, a prefix of steps before b
+  // that is either affine ops alone (z -> y = A z + B) or affine ops then one ROOTPOW drawn as a sector copy alone, or
+  // walked on its own branch with no copy (Inside regions' principal sheet; #3192, #3816: y = (A1 z + B1)^s on the
+  // copy's own branch, s = 1/n), then step b's ops: one affine op u = a1 y + b1, the additive family op (members u_m =
+  // u0 + m p) and any ops after it; step b at rest is f(y) with f sin or cos and the members' line in y real (p / a1
+  // real), or f exp and the line imaginary (p / a1 imaginary); the shape is a disc or an annulus (their levels are
+  // signed distances, gradient 1), with a box.
   //
   // The curves. A member's point at plane b - 1 is y_m = (u_m - b1) / a1 = y0 + m dy, dy = p / a1. A member in the copy's own
   // sector (or any member, with no root) has F(z_m) = f(y_m), since the prefix at rest maps z_m back to y_m.
@@ -155,25 +157,30 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
 #endif
 `;
   // ---- the far members' rounding (#3745) ----
-  // The line's members y_m = y0 + m dy reach far: dy = p / a1 is f's period over t on a zoom glide (H_t = A_t o f o B_t, B_t of
-  // scale a1 = t), so the members a disc's range keeps at t 1/500 lie 10^5 to 10^6 from 0, where a float32 y_m is off by its ulp,
-  // 0.03 to 0.06, and f(y_m) by as much along the member's curve: into the shape for pixels beside it, a fringe the fill draws.
-  // The line runs along f's period: the real axis for sin and cos (stSpec's k 1 and 3), the imaginary for exp (k 2), and dy's
-  // part along it is 2 pi q (q real), so f(y_m) = f(y0 + 2 pi r + m dy'), r = m q - round(m q) = m q' - round(m q'), q' = q -
-  // round(q) (stSpec's q, split in float64), dy' dy's part across the axis (0 to ST_REAL of |dy|, kept): ixStRy. |m q'| <= |m| /
-  // 2, so r's float32 error is about |m| 2^-24, 2 pi |m| 2^-24 in y (2e-4 at |m| 300); at t = 1 / N, q' is 0 and every member's
-  // point is y0 + m dy'. A member in the copy's own sector (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m
-  // back to y_m), so its level is the shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed:
-  // ixShapePx then reads the chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. y0 goes in
-  // with its base's constant k pi / a1 reduced too: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q)
-  // of parity uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi. A member past a side of the copy's sector is left
-  // as it is. The side test is split (ixStIn): cross(e1, y) and cross(y, e2) at y = y0 + m dy are each cross(e, y0) + m
-  // cross(e, dy), stSpec's c giving each ray's cross(e, dy) in float64, so near a side, where m dy lies along the ray, each
-  // term is small and the test is as exact as y0's. The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's
-  // cut makes no copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.w even
-  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStT.w 2 or more (its off) walks every branch with the members still
-  // reduced, so its frames and the exclusion's compare. exp's far members, |Im y_m| about 2 pi |m| / t, lie at arg y within
-  // 1e-3 of +-pi/2: outside a cube root's sector, and across a square root's edge, where they draw
+  // The line's members y_m = y0 + m dy reach far: dy = p / a1 is f's period over t on a zoom glide (H_t = A_t o f o
+  // B_t, B_t of scale a1 = t), so the members a disc's range keeps at t 1/500 lie 10^5 to 10^6 from 0, where a float32
+  // y_m is off by its ulp, 0.03 to 0.06, and f(y_m) by as much along the member's curve: into the shape for pixels
+  // beside it, a fringe the fill draws. The line runs along f's period: the real axis for sin and cos (stSpec's k 1 and
+  // 3), the imaginary for exp (k 2), and dy's part along it is 2 pi q (q real), so f(y_m) = f(y0 + 2 pi r + m dy'), r =
+  // m q - round(m q) = m q' - round(m q'), q' = q - round(q) (stSpec's q, split in float64), dy' dy's part across the
+  // axis (0 to ST_REAL of |dy|, kept): ixStRy. |m q'| <= |m| / 2, so r's float32 error is about |m| 2^-24, 2 pi |m|
+  // 2^-24 in y (2e-4 at |m| 300); at t = 1 / N, q' is 0 and every member's point is y0 + m dy'. A member in the copy's
+  // own sector (any, with no root) has F(z_m) = f(y_m) (the prefix at rest maps z_m back to y_m), so its level is the
+  // shape's at f(ixStRy) along the images of the footprints in y, (d0 / a1) J dw (ixStRed: ixShapePx then reads the
+  // chain from plane b - 1, b the shape's); the leaf's colour, key and record keep z_m. y0 goes in with its base's
+  // constant k pi / a1 reduced too: u0 = k pi + rem along f's period, k pi / a1 = k pi (Q + q'), Q = round(q) of parity
+  // uStPre.w, so it is pi ((k Q) mod 2) + k pi q' modulo 2 pi. A member past a side of the copy's sector is not the
+  // copy's: the walk's own branch test, in float32 at |y_m| 10^5 to 10^6, keeps some a fraction of a pixel past it, and
+  // drawn unreduced they slide into the shape along the side, so ixShapePx drops it (ixStPast, IX_ST_PAST), as a point
+  // with no value; uStPre.z 2 (GLR.stSkipTest's noDrop) keeps it, unreduced. The side test is split (ixStIn): cross(e1,
+  // y) and cross(y, e2) at y = y0 + m dy are each cross(e, y0) + m cross(e, dy), stSpec's c giving each ray's cross(e,
+  // dy) in float64, so near a side, where m dy lies along the ray, each term is small and the test is as exact as y0's.
+  // The sides are the root's alone (stSpec admits no other step before the family: a log's or a power's cut makes no
+  // copy here). ixStSkip's member points are ixStRy's too, so the exclusion and the fill see one point. uStT.w even
+  // (GLR.stSkipTest's noReduce) leaves the members unreduced; uStT.w 2 or more (its off) walks every branch with the
+  // members still reduced, so its frames and the exclusion's compare. exp's far members, |Im y_m| about 2 pi |m| / t,
+  // lie at arg y within 1e-3 of +-pi/2: outside a cube root's sector, and on a square root's sides, where ixStIn tells
+  // the two apart
   // ST_AT_GLSL goes before the op library (invSources): IX_ADD_AT, an additive op's member point (glsl.js), records op uStJ's
   // member as it is made (m, its line's u0 and step, d0 and the walk state's J), so a leaf's level reads the member it
   // descends from (none recorded, ixStHave false: a pass that reads a kept walk, its member points as they are); IX_ST_RED,
@@ -186,6 +193,7 @@ bool ixStHave = false;
 vec2 ixStY0 = vec2(0.0);
 vec2 ixStU0 = vec2(0.0), ixStP = vec2(0.0), ixStD0 = vec2(0.0);
 vec4 ixStLJ = vec4(0.0);
+bool ixStPast = false;
 vec2 ixStAt(int j, float m, vec2 u0, vec2 st, vec2 d0, vec4 J) {
   if (j == uStJ) { ixStM = m; ixStU0 = u0; ixStP = st; ixStD0 = d0; ixStLJ = J; ixStHave = true; }
   return u0 + m * st;
@@ -202,10 +210,11 @@ bool ixStIn() {
   return uStSec.x * q.y - uStSec.y * q.x + ixStM * uStC.x > 0.0 && q.x * uStSec.w - q.y * uStSec.z + ixStM * uStC.y > 0.0;
 }
 void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec2 dwX, vec2 dwY) {
+  ixStPast = false;
   if (uStJ < 0 || mod(uStT.w, 2.0) < 0.5 || !ixStHave) return;
   vec2 dy = cmul(ixStP, uStY.xy);
   ixStY0 = cmul(ixStU0 - uStY.zw, uStY.xy);
-  if (uStPre.z > 0.5 && !ixStIn()) return;
+  if (uStPre.z > 0.5 && !ixStIn()) { ixStPast = uStPre.z < 1.5; return; }
   vec2 e = cmul(ixStD0, uStY.xy);
   vec4 J = ixStLJ;
   float k = floor((uStK == 2 ? ixStU0.y : ixStU0.x) / CX_PI + 0.5), kr = CX_PI * (mod(k * uStPre.w, 2.0) + k * uStT.z);
@@ -216,9 +225,11 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   a = b - 1;
 }
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY) ixStRed(z, dX, dY, a, b, dwX, dwY)
+#define IX_ST_PAST ixStPast
 #else
 #define IX_ADD_AT(j, m, u0, st, d0, J) u0 + m * st
 #define IX_ST_RED(z, dX, dY, a, b, dwX, dwY)
+#define IX_ST_PAST false
 #endif
 `;
   // stCompiled(info) -> the define a staged program compiles ixStSkip under, or '': only for a chain whose inverse ops can
@@ -268,7 +279,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     if (aff.kind !== 'AFF' || aff.step !== b) return null;
     const pre = ops.slice(0, j - 1), nr = pre.filter((o) => o.kind === 'ROOTPOW').length;
     if (pre.some((o) => o.step >= b || (o.kind !== 'AFF' && o.kind !== 'ROOTPOW')) || nr > 1 || (nr && pre[pre.length - 1].kind !== 'ROOTPOW')) return null;
-    if (nr ? !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
+    if (nr ? prep.secRoot >= 0 && !(prep.secRoot === j - 2 && secAlone) : prep.secRoot >= 0) return null;
     // the prefix's affine part: y = A z + B (no root), or the root's argument A1 z + B1
     let A = CX.C(1, 0), B = CX.C(0, 0);
     for (const o of pre) if (o.kind === 'AFF') { A = CX.mul(o.p.a, A); B = CX.add(CX.mul(o.p.a, B), o.p.b); }
@@ -290,12 +301,14 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       T: half + 0.5 + (st.grow || 0), q: q - Math.round(q), c: [sec[0] * dyp.im - sec[1] * dyp.re, dyp.re * sec[3] - dyp.im * sec[2]] };
   }
   // TEST-HOOK (dropped from the published page by build.py)
-  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced, uStT.w + 2
-  // walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced, uStT.w even), wide (an
-  // edge draw's own pass at stSpec's T, through uStT.y), and the reach's terms left out for the must-fail rows: noGrow
-  // (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked), noParity (the reduced point's
-  // base constant k pi taken without round(q)'s parity, uStPre.w 0), and noFlat (a pass that reads the coarse mask takes a
-  // block the mask leaves band-free from its fill alone, flat or not: uCoarseNoFlat, 06-inverse-coarse.js)
+  // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced,
+  // uStT.w + 2 walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced,
+  // uStT.w even), wide (an edge draw's own pass at stSpec's T, through uStT.y), and the reach's terms left out for the
+  // must-fail rows: noGrow (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked),
+  // noParity (the reduced point's base constant k pi taken without round(q)'s parity, uStPre.w 0), noDrop (a member
+  // past the root's side kept, unreduced: uStPre.z 2), copyOnly (a root admitted only as a sector copy drawn alone:
+  // no exclusion for its own branch's walk) and noFlat (a pass that reads the coarse mask takes a block the mask leaves
+  // band-free from its fill alone, flat or not: uCoarseNoFlat, 06-inverse-coarse.js)
   let stTest = {};
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
   // (GLR.stSkipProbe(true): from then on, for each draw of GLR.drawInverse that reaches its program, the program (a number),
@@ -311,9 +324,10 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   function stTestSpec(sp, st, staged) {
     if (sp && stTest.off && sp.q == null) sp = null;
     if (sp && (stTest.off || stTest.noReduce)) sp = Object.assign({}, sp, { off: !!stTest.off, q: stTest.noReduce ? null : sp.q });
-    if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge || stTest.noParity)) {
-      const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T;
-      sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], stTest.noEdge ? 0 : sp.pre[2], stTest.noParity ? 0 : sp.pre[3]] });
+    if (sp && stTest.copyOnly && sp.pre[2] && !(st.prep.secRoot >= 0)) sp = null;
+    if (sp && (stTest.noReach || stTest.noGrow || stTest.noEdge || stTest.noParity || stTest.noDrop)) {
+      const g = st.grow || 0, T = stTest.noReach ? 0.5 + g : sp.T, e = stTest.noEdge ? 0 : stTest.noDrop && sp.pre[2] ? 2 : sp.pre[2];
+      sp = Object.assign({}, sp, { T: stTest.noGrow ? T - g : T, pre: [sp.pre[0], sp.pre[1], e, stTest.noParity ? 0 : sp.pre[3]] });
     }
     if (sp && stTest.wide && st.edge) sp = Object.assign({}, sp, { T: sp.T + stHalf(st) - Math.max(st.edge.width || 0, st.edge.casing ? st.edge.casing.width : 0) / 2 });
     stTally[sp && !sp.off ? 'on' : staged ? 'off' : 'plain']++;
