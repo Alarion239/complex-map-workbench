@@ -148,6 +148,16 @@ uniform vec2 uIxK;
 #define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD) if (uIxKOp == j && t + 2 <= nmax && (!aU || up > uIxK.y) && (!aD || dn < uIxK.x)) { cU = 0; cD = 0; break; }
 `;
   const INV_SEC_NONE = '#define IX_SEC_AT(j, L, u0, a, W, sa, g, lo, u)\n#define IX_SEC_IS(j) false\n#define IX_K_END(j, t, nmax, aU, aD, up, dn, cU, cD)\n#define IX_KOP_IS(j) false\n';
+  // ixRangeLog's mode 1 (a finite branch window) walks the members past the window that ixApply could keep. A
+  // member's level is min(a, b) Q.x |L.u|, a and b its distances inside the window's ends in Im L (the op's at
+  // function), and ixApply keeps it while level / ixFoot(L.J, lg) >= -IX_RAMP. A flat view's ixFoot, ixScale(L.J)
+  // ixPix, is the same for every member of the line and every lg, so a member is kept only within delta = IX_RAMP
+  // ixFoot / (Q.x |L.u|) of the window in Im L: dl = delta / |S.y| members. The slack: 1 % of dl for the rounding of
+  // delta's factors (a few ulp, about 1e-6 of it), and 1e-3 members for xa and xb against the at function's a and b
+  // (a few ulp of M, the largest of |L0.y|, |m S.y| and the window's ends: about 2.4e-7 M / |S.y| members, under 1e-3
+  // while M < 4000 |S.y|). A globe's footprint depends on lg, a root's sector copy keeps every member (IX_SEC_IS),
+  // and past a critical value the level's sign alone decides: those take the member past each end, as does a dl of 1
+  // or more or NaN: ceil(min) - 1 to floor(max) + 1
   const INV_HEAD = (B, forms) => glsl`
 #ifndef IX_RECORD
 #define IX_RECORD(L, D, cov)
@@ -792,14 +802,7 @@ void ixRangeLog(int j, Lf L, vec2 L0, vec2 S, vec4 P, vec4 Q, out float lo, out 
   ms = floor(dot(uIxRef[j] - L0, S) / dot(S, S) + 0.5);
   if (!(abs(ms) < 1e30)) ms = 0.0;
   if (mode == 1) {
-    // (the members past the branch's window that ixApply could keep. A member's level is min(a, b) Q.x |L.u|, a and b
-    // its distances inside the window's ends in Im L (the op's at function); ixApply keeps it while level /
-    // ixFoot(L.J, lg) >= -IX_RAMP, and a flat view's ixFoot, ixScale(L.J) ixPix, is the same for every member and lg:
-    // so only within delta = IX_RAMP ixFoot / (Q.x |L.u|) of the window, dl = delta / |S.y| members. Slack: 1 % of dl
-    // for the rounding of delta's factors (about 1e-6 of it), 1e-3 members for xa and xb against a and b (a few ulp of
-    // M, the largest of |L0.y|, |m S.y| and the window's ends: about 2.4e-7 M / |S.y| members, under 1e-3 while
-    // M < 4000 |S.y|). A globe's footprint depends on lg, a sector's copy keeps every member, and past a critical
-    // value the level's sign alone decides: those take the member past each end, as does a dl of 1 or more or NaN)
+    // (dl: how far past the window a member's level can reach one ixApply keeps; the note before INV_HEAD)
     float xa = (P.z - L0.y) / S.y, xb = (P.w - L0.y) / S.y, dl = 1.0;
 #ifndef IX_ANISO
     if (ixFin(L.J.xy) && ixFin(L.J.zw) && !IX_SEC_IS(j)) dl = 1.01 * IX_RAMP * ixFoot(L.J, vec2(0.0)) / (Q.x * cx_abs(L.u) * abs(S.y)) + 1e-3;
