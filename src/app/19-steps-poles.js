@@ -384,17 +384,43 @@
   // map never ends into the frame of a newer one; a frame at the same key (a hit) leaves it, and the memo's searches count says how
   // many searches were made
   const SV_LAND_KEPT = 4;
-  // the SV_LAND_KEPT poles that svLandPatches draws a patch about, one for each pole: a find in another's stop region (svPoleOne) is its
+  // the poles that svLandPatches draws a patch about: the SV_LAND_KEPT nearest, and past them (torn(p): the carried mesh tears at p,
+  // svLandTorn) the torn ones nearest first, cap in all, one patch for each pole: a find in another's stop region (svPoleOne) is its
   // copy, which Newton's method leaves anywhere in the region of a multiple pole, and does not take a patch from a pole of its own.
   // Nearest the point c first; but in a glide, and in the frame that ends one, a pole the last frame had a patch about (the following
   // of it, marked last) keeps its slot while it lies in box, the carried box grown by a patch's reach, where its patch is drawn: the new
   // finds take the free slots, so a search that has not reached every pole yet, or the arrival, does not move a patch off the sheet it
-  // covers when it reaches an inner pole. At rest a new memo or a new key has none marked, and selection is nearest first
-  function svLandNearest(F, poles, c, E, box) {
-    const near = [], take = (p) => { if (near.length < SV_LAND_KEPT && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
-    for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p);
-    for (const p of poles.slice().sort((a, b) => svLandCloser(a, b, c))) take(p);
+  // covers when it reaches an inner pole (those marked last keep theirs up to cap, the torn ones among them). At rest a new memo or a new key has none marked, and
+  // selection is nearest first
+  function svLandNearest(F, poles, c, E, box, torn, cap = SV_LAND_KEPT) {
+    const near = [], take = (p, n = SV_LAND_KEPT) => { if (near.length < n && !near.some((q) => svPoleOne(F, q, p, E))) near.push(p); };
+    for (const p of poles) if (box && p.last && p.re >= box.x0 && p.re <= box.x1 && p.im >= box.y0 && p.im <= box.y1) take(p, cap);
+    const sorted = poles.slice().sort((a, b) => svLandCloser(a, b, c));
+    for (const p of sorted) take(p);
+    if (torn) for (const p of sorted) if (near.length < cap && !near.includes(p) && torn(p)) take(p, cap);
     return near;
+  }
+  // Whether the carried mesh tears at pole p: an edge of the box's grid (src, N points a side) within the cells about p is left
+  // out of the draw as LAND_CARRY_NRM and the draw leave it out: its step |F(b) - F(a)| on the plane is over lim (the carry's
+  // tear limit, stretched by a pole or a fold), or over GLR.CARRY_JUMP_J times the larger of its neighbours' along the same line
+  // (a jump, jumpOf; a neighbour off the grid or not finite has none). The draw's floor of CARRY_JUMP_PX css px for a jump is not
+  // applied: a step that small is no visible tear. A pole outside src is not in the grid, and its far patch draws it
+  function svLandTorn(F, p, src, N, lim) {
+    const dx = (src.x1 - src.x0) / (N - 1), dy = (src.y1 - src.y0) / (N - 1), J = GLR.CARRY_JUMP_J;
+    if (!(p.re >= src.x0 && p.re <= src.x1 && p.im >= src.y0 && p.im <= src.y1)) return false;
+    const i0 = Math.min(N - 2, Math.floor((p.re - src.x0) / dx)), j0 = Math.min(N - 2, Math.floor((p.im - src.y0) / dy)), memo = new Map();
+    const at = (i, j) => {
+      if (i < 0 || j < 0 || i >= N || j >= N) return null;
+      const k = j * N + i;
+      if (!memo.has(k)) { let w = null; try { w = F(C(src.x0 + i * dx, src.y0 + j * dy)); } catch (e) { w = null; } memo.set(k, w && CX.isFin(w) ? w : null); }
+      return memo.get(k);
+    };
+    const step = (i, j, ex, ey) => { const a = at(i, j), b = at(i + ex, j + ey); return a && b ? CX.abs(CX.sub(b, a)) : -1; };
+    for (let j = j0 - 1; j <= j0 + 2; j++) for (let i = i0 - 1; i <= i0 + 2; i++) for (const [ex, ey] of [[1, 0], [0, 1], [1, 1]]) {
+      const s = step(i, j, ex, ey), m = Math.max(step(i - ex, j - ey, ex, ey), step(i + ex, j + ey, ex, ey));
+      if (s > lim || (s >= 0 && m >= 0 && s > J * m)) return true;
+    }
+    return false;
   }
   // whether pole a is nearer the point c than b, as a number for sort: by distance, two distances 1e-9 (1 + d) apart or less being
   // equal (the finds are Newton iterates: poles at one distance from c differ in the last bits), then by the angle about c in
@@ -405,10 +431,10 @@
     const angle = (p) => { const t = Math.atan2(p.im - c[1], p.re - c[0]); return t < 0 ? t + 2 * Math.PI : t; };
     return angle(a) - angle(b) || a.im - b.im || a.re - b.re;
   }
-  function svLandKeep(F, key, E, poles, c, near, seams, box) {
+  function svLandKeep(F, key, E, poles, c, near, seams, box, pick) {
     const M = svLandPoleMemo;
     if (E.took === undefined) return Object.assign(M, { key, poles: near, seams, glide: svGliding() });
-    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box } : null;
+    const job = E.rest ? { step: E.rest, more: E.more, seen: E.more.length, c, F, E, box, pick } : null;
     Object.assign(M, { key, whole: E.whole !== false, turn: E.next || 0, poles: near, seams, job, pool: poles.slice() });
     Object.assign(M, { took: E.took, first: E.starts || 0, searches: M.searches + 1, glide: svGliding() });
     if (job) svPolesWatch();
@@ -426,7 +452,7 @@
     if (J.more.length > J.seen) {
       M.pool.push(...J.more.slice(J.seen));
       J.seen = J.more.length;
-      M.poles = svLandNearest(J.F, M.pool, J.c, J.E, J.box);
+      M.poles = J.pick(M.pool);
       requestRender('L');
     }
     return true;
