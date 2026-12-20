@@ -94,9 +94,11 @@ const sv0 = { cx: -0.5, cy: 0, s: 90 };
 // R2 and R3 for one motion: the moving frames peel 1 once the press's fade is over, those at rest after them all the
 // layers at rest's; the pane at rest, the view put back, the frame at rest before
 async function layersAndRest(name, kind) {
-  // (the layers at rest the same after another settle: a frame drawn while the scene's work still came in can peel others)
-  let n = await ev('__cmwSteps().layerN');
-  for (let i = 0; i < 3; i++) { await settle(); const m = await ev('__cmwSteps().layerN'); if (m === n) break; n = m; }
+  // (the frame at rest before the motion drawn as R3's after it is, the view put back: the scene's last frame may have
+  // been drawn before its last work came in)
+  need(await ev(`(__cmwSet('srcView', ${JSON.stringify(sv0)}), 1)`), 'the view');
+  await settle();
+  const n = await ev('__cmwSteps().layerN');
   await ev(SNAP);
   await motion(kind, false);
   const ended = await atRest(n), F = await frames();
