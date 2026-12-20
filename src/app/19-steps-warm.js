@@ -630,7 +630,7 @@
   // whether a warm draw svPrestart asks for is still to be made for the chain, place and pane shown (each one's own early return)
   const svWarmDrawsWait = () => {
     const sig = chainSig[nSteps()];
-    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && (svWarmSig !== sig || !svWarmLinesDone()))
+    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
       || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
       || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
   };
@@ -735,16 +735,16 @@
   // outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's point pass: the template points
   // as POINTS into an RG32F texture), a pipeline of its own that the frame would build (#3779). The warm speck's
   // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
-  // svWarmCarryMade kicks it, so a read of the GL state then waits for no build, and its own build runs while the
-  // gauge's other parts finish) once the lines' programs have linked (it links nothing of its own, so with no
-  // KHR_parallel_shader_compile too it holds the main thread for its draw alone, unlike svWarmLazy's links); else in an
-  // idle moment, as the other warm draws. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig), and
-  // counted in svReady's warm part with the carried colour's (svWarmLinesDone), which it never outlasts by more than
-  // its own draw: past SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its
-  // warmLines: false) leaves it out
+  // svWarmCarryMade kicks it, so a read of the GL state then waits for no build) once the lines' programs have linked
+  // (it links nothing of its own, so with no KHR_parallel_shader_compile too it holds the main thread for its draw
+  // alone, unlike svWarmLazy's links); else in an idle moment, as the other warm draws. Made once GLR.gpuDone's fence
+  // has passed, once a chain (svWarmLinesSig, at svWarmLinesAt). svReady does not count it: ready waits for no build of
+  // its own, so a press in the first moments after ready may still find the outline's build running (#3932). Past
+  // SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its warmLines: false) leaves it
+  // out
   // (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no second time; svWarmLinesKick: the step
   // svWarmCarry's fence starts)
-  let svWarmLinesSig = null, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
+  let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
   // (svWarmCarry's draw made for the chain shown: the outline's step at once)
   const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) k(); };
@@ -752,7 +752,7 @@
     const sig = chainSig[nSteps()];
     if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
     if (!GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
-    if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; return; }
+    if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); return; }
     // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
     if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
     const step = () => {
@@ -766,7 +766,7 @@
         GLR.begin(pane.pw, pane.ph);
         GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
       } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
-      const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) svWarmLinesSig = sig; };
+      const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); } };
       svWarmLinesFlushing = sig;
       if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
