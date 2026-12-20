@@ -77,7 +77,7 @@ for (const sc of SCENES) {
     ok(`${name}: the copies show where the principal sheet does not cover (the pane with the cover is not the pane without the copies)`, !!shown && shown.apart > 0, info[name]);
   }
   // cost: alternating pairs at u 0.5
-  const load0 = await BUSY.quietWait(QUIET_MS, LOAD_MAX), pairs = [];
+  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [];
   for (let i = 0; i < COST_PAIRS; i++) {
     const t = {};
     for (const m of i % 2 ? [true, false] : [false, true]) {
