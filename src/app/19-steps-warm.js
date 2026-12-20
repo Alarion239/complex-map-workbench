@@ -540,6 +540,10 @@
       // landing's frame, which would draw a stand-in until it was)
       if (job.mask) {
         const kind = globe ? 'globe' : 'flat';
+        // (the program's key names the formula bundle of the shapes packed last, so plane 0's visible shapes are packed
+        // first, as the frame that draws the mask packs them (packRecs): before any frame has, the job would link the
+        // program of an empty bundle, which no frame draws, and svReady would count the frame's as never started)
+        packRecs();
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
