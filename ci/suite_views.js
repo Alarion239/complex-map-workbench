@@ -591,6 +591,7 @@ const VIEWS = {
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
   'steps_hue_fade_cmd.js': steps(),
+  'steps_land_plateau_cmd.js': steps(),
   'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
   'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
   'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)
