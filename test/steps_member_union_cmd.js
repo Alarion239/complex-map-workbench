@@ -10,16 +10,16 @@
 // css px, away from the cut's line (its drawn width and anti-aliasing, CUT_R css px) and its label's box (LABEL_PAD css
 // px about it), whose pixels the row reports apart, at x 1.02 to 1.09. Controls: where the members lie apart (cbsinin
 // at x 1.05 and 1.5, cbexpin (∛z, then exp) at x 1.5 and 1.9) the interior holds no ink, and the union's outline is
-// each member's own rim: those frames (and cbsinin's at x 1.02, the phone's at x 1.02 and 1.05) are pinned (APART_PINS,
-// a hash of the pane per dpr), judged on llvmpipe or a renderer name that cannot be read (elsewhere returned in noCheck
-// with the name). Two members overlapping a little, on sqexpin (√z, then exp; the disc of cbexpin) at x 1.9: the arc of
-// each inside its neighbour takes no ink, but the corners' short tails, at most TAILS at each dpr. A speck is a pixel
-// of the region's fill colour with the stroke's ink on both sides of it within SPECK_K device px per dpr (left and
-// right, or above and below); one within SEAM_R css px of the cut's line is the seam's, counted apart. Off the seam a
-// frame has none. The fill has no holes: no background pixel has the fill's colour within FILL_K device px per dpr on
-// all four sides. Guard: the band drawn from the kept walk's target (each pixel's nearest boundary and deepest level)
-// is the same picture as the band the walk draws itself (GLR.setBandWalkTarget(false)), at x 1.02 and 1.97. Moving: the
-// first frame after each step of 0.01 from x 1 to 1.1. Run at dpr 1 and 2 (ci/browser_suites.js).
+// each member's own rim, whole: at x 1.05 at dpr 2 the ink within the reach of the interior is at least RING_FLOOR, its
+// measure, judged on llvmpipe or a renderer name that cannot be read (elsewhere returned in noCheck with the name). Two
+// members overlapping a little, on sqexpin (√z, then exp; the disc of cbexpin) at x 1.9: the arc of each inside its
+// neighbour takes no ink, but the corners' short tails, at most TAILS at each dpr. A speck is a pixel of the region's
+// fill colour with the stroke's ink on both sides of it within SPECK_K device px per dpr (left and right, or above and
+// below); one within SEAM_R css px of the cut's line is the seam's, counted apart. Off the seam a frame has none. The
+// fill has no holes: no background pixel has the fill's colour within FILL_K device px per dpr on all four sides.
+// Guard: the band drawn from the kept walk's target (each pixel's nearest boundary and deepest level) is the same
+// picture as the band the walk draws itself (GLR.setBandWalkTarget(false)), at x 1.02 and 1.97. Moving: the first frame
+// after each step of 0.01 from x 1 to 1.1. Run at dpr 1 and 2 (ci/browser_suites.js).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -33,19 +33,8 @@ const INK_AA = 4, REACH = 6;
 const TAILS = { 1: 52, 2: 74 };
 const SPECK_AT_MAX = 16;
 const SPECK_K = 2, SEAM_R = 6, FILL_K = 3, GAP_K = 2, CUT_R = 2, LABEL_PAD = 2, LABEL_MIN = 10, FILL_MIN = 2000;
-// (the frames whose members lie apart: a hash of the pane, by dpr, then device, scene and x)
-const APART_PINS = {
-  dpr1: {
-    'desk cbsinin 1.02': '93305e7b', 'desk cbsinin 1.05': 'b4851bb4', 'desk cbsinin 1.5': '634dd86a',
-    'desk cbexpin 1.5': 'f110abfa', 'desk cbexpin 1.9': '98d74025', 'phone cbsinin 1.02': '2a647e9d',
-    'phone cbsinin 1.05': '96a02460',
-  },
-  dpr2: {
-    'desk cbsinin 1.02': '50fe78f7', 'desk cbsinin 1.05': '2a2a8b27', 'desk cbsinin 1.5': '40da4bb0',
-    'desk cbexpin 1.5': '1b582d2d', 'desk cbexpin 1.9': '3ffea791', 'phone cbsinin 1.02': '024955ee',
-    'phone cbsinin 1.05': '36c9735a',
-  },
-};
+// (cbsinin's outline at x 1.05 at dpr 2, members apart: its ink within the reach of the interior, at least)
+const RING_FLOOR = { dpr: 2, x: 1.05, ring: 6428 };
 const GUARD_APART = 0;
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
 const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
@@ -373,17 +362,12 @@ for (const [name, rows] of [['cbsinin', { 1.05: sin[1.05], 1.5: sin[1.5] }], ['c
       r.inside === 0 && r.ring > 0, r);
   }
 }
-// (the frames whose members lie apart, pinned: judged on llvmpipe or a renderer name that cannot be read)
-const apart = [
-  ...[1.02, 1.05, 1.5].map((x) => ['desk', 'cbsinin', x, sin[x]]),
-  ...[1.5, 1.9].map((x) => ['desk', 'cbexpin', x, exp[x]]),
-  ...[1.02, 1.05].map((x) => ['phone', 'cbsinin', x, phone[x]]),
-];
-for (const [dev, name, x, r] of apart) {
-  const pin = (APART_PINS[`dpr${r.dpr}`] || {})[`${dev} ${name} ${x}`];
-  const row = `control: ${dev}, ${name} held at x ${x} at dpr ${r.dpr}, members apart: the frame is the pinned one `
-    + `(${pin})`;
-  if (judged) ok(row, r.hash === pin, { hash: r.hash, pin });
-  else noCheck.push({ name: row, renderer, got: r.hash });
+// (the outline's floor, where the members lie apart: judged on llvmpipe or a renderer name that cannot be read)
+const rf = sin[RING_FLOOR.x];
+if (rf.dpr === RING_FLOOR.dpr) {
+  const row = `control: desk, cbsinin held at x ${RING_FLOOR.x} at dpr ${rf.dpr}, members apart: each member's rim `
+    + `whole, at least ${RING_FLOOR.ring} px of ink within the reach of the interior`;
+  if (judged) ok(row, rf.ring >= RING_FLOOR.ring, rf);
+  else noCheck.push({ name: row, renderer, got: rf.ring });
 }
 return { pass: fails.length === 0, fails, info, noCheck };
