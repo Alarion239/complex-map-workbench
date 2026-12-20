@@ -1050,6 +1050,10 @@
       const ps = globalThis.__svPathStats;
       if (ps && done) { ps.keyRefine = (ps.keyRefine || 0) + 1; ps.keyRefinePts = (ps.keyRefinePts || 0) + done; ps.keyRefineMax = Math.max(ps.keyRefineMax || 0, performance.now() - t0); }
     }
+    // TEST-HOOK (dropped from the published page by build.py) (__cmwSteps({ keyPoles: false }): the frame keyed without
+    // its fading poles of F_{b-1}, the no-fade frame the start share's rows compare with)
+    if (SV.keyPoles === false) return (at || svTracksAt(P.tr, t)).filter((p) => p && !(p.kw <= 0) && !(fw * (p.kw ?? 1) < 1 && svKeyPole(P, p)));
+    // TEST-HOOK
     // (a track's fade, svTracksAt's kw, scales the glide's weight; a point at weight 0 is left out)
     return (at || svTracksAt(P.tr, t)).filter((p) => p && !(p.kw <= 0)).map((p) => {
       const w = fw * (p.kw ?? 1);
