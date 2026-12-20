@@ -30,6 +30,9 @@ const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const P2 = { type: 'poly', params: { co: '1, 0, 0' }, on: true };
 const ZOOM_OUT = 1.5, LINK_GROW = 0.25, LINK_MS = 500;
+// (#3867: the pixels a held glide frame drawn again may change, at most; DRAWS: each form's draws there, so that both
+// forms land on one of its two frames throughout, its flip read as a difference, at about 2^-8)
+const FLIP_PX = 4, DRAWS = 4;
 // (the renderer the pane draws with, read once a page is up; D3D: ANGLE's Direct3D 11 back end)
 let D3D = false;
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
@@ -69,21 +72,36 @@ const CMP = (a, b) => `(() => { const A = window.__fe['${a}'], B = window.__fe['
     if (n > 0 && n < 4) { border += 4; borderApart += q.filter(off).length; }
   }
   return { apart, grey: g, border, borderApart, px: W * H, at }; })()`;
-// (the form with the early return, the form without it, and the first again; twice: each form drawn twice in a row, and
-// its frames taken as a set: a held glide frame of [z^5 + z, then Cayley] drawn again is one of two frames, one green
-// level apart at a pixel or two, on base as with the early return (#3867), so the first form's set is its three draws'
-// frames, at most two, and each of the second form's must be in it)
+// (frames A and B, lists of tags: the pixels that differ among A's frames or among B's (varying), and those where B's first
+// frame differs from A's first and which vary in neither (unexplained), with the first of them, as CMP's at)
+const FLIP = (A, B) => `(() => { const F = window.__fe, a = ${JSON.stringify(A)}.map((t) => F[t].x), b = ${JSON.stringify(B)}.map((t) => F[t].x), W = F['${A[0]}'].W;
+  const px = (d, i) => d[i] + ',' + d[i + 1] + ',' + d[i + 2] + ',' + d[i + 3];
+  let varying = 0, unexplained = 0; const at = [];
+  for (let i = 0; i < a[0].length; i += 4) {
+    const va = a.some((d) => px(d, i) !== px(a[0], i)), vb = b.some((d) => px(d, i) !== px(b[0], i));
+    if (va || vb) { varying++; continue; }
+    if (px(a[0], i) !== px(b[0], i)) { unexplained++; if (at.length < 4) at.push([(i / 4) % W, Math.floor(i / 4 / W), px(b[0], i), px(a[0], i)]); }
+  }
+  return { varying, unexplained, at }; })()`;
+// (the form with the early return, the form without it, and the first again; twice: each form drawn DRAWS times in a
+// row: a held glide frame of [z^5 + z, then Cayley] drawn again is one of two frames, one green level apart at a pixel
+// or two, on base as with the early return (#3867), so a pixel that differs between two draws of one form is that
+// frame's own, and the forms are the same where every other pixel is, FLIP's unexplained)
 // (link: the links GLR.profile() timed in each form, by program: the form left at each switch is the one before it)
 async function pair(at, far = true, want = null, twice = false) {
   const p0 = (await ev('GLR.profile().length'));
-  const head = await ev(CAP('head', false)), head2 = twice ? await ev(CAP('head2', false)) : head;
-  const p1 = await ev('GLR.profile().length'), old = await ev(CAP('old', true)), old2 = twice ? await ev(CAP('old2', true)) : old;
+  const n = twice ? DRAWS : 1, hd = [], od = [];
+  for (let k = 0; k < n; k++) hd.push(await ev(CAP(k ? 'head' + k : 'head', false)));
+  const p1 = await ev('GLR.profile().length');
+  for (let k = 0; k < n; k++) od.push(await ev(CAP(k ? 'old' + k : 'old', true)));
+  const head = hd[0], old = od[0];
   const p2 = await ev('GLR.profile().length');
   const again = await ev(CAP('again', false));
-  const tags = twice ? { head, head2, again } : { head }, hs = Object.values(tags).map((f) => f.h), os = [old.h, old2.h];
-  const match = os.every((h) => hs.includes(h)) && (twice || hs.every((h) => os.includes(h)));
-  const near = Object.keys(tags).find((t) => tags[t].h === old.h) || 'head';
-  const c = await ev(CMP('old', near)), s = await ev(CMP('head', 'again'));
+  const c = await ev(CMP('old', 'head')), s = await ev(CMP('head', 'again'));
+  // (twice: the pixels that differ between draws of one form, either form's, and each pixel apart between the forms
+  // that is not one of them)
+  const flip = twice ? await ev(FLIP([...hd.map((f, k) => (k ? 'head' + k : 'head')), 'again'], od.map((f, k) => (k ? 'old' + k : 'old')))) : null;
+  const match = twice ? !!flip && flip.unexplained === 0 : !!c && c.apart === 0;
   const prof = await ev(`GLR.profile().map((r) => ({ name: r.name, ms: r.ms }))`);
   // (each program's longest link in a form, ms)
   const far5 = (rs) => { const m = {}; for (const r of rs) if (/^region(P|PK|PKid|PW|PKZ)$/.test(r.name) && r.ms != null) m[r.name] = Math.max(m[r.name] || 0, Math.round(r.ms)); return m; };
@@ -92,13 +110,14 @@ async function pair(at, far = true, want = null, twice = false) {
   // (on Direct3D 11, where ANGLE links with FXC: no program's link in the form with the early return longer than in the
   // form without it by more than LINK_GROW or LINK_MS, #3791's bar; elsewhere the links are info)
   if (D3D) for (const n of Object.keys(link.old)) ok(`${at}: ${n} links within ${100 * LINK_GROW} % and ${LINK_MS} ms of its form without the early return (Direct3D 11)`, link.head[n] != null && link.head[n] <= link.old[n] * (1 + LINK_GROW) && link.head[n] <= link.old[n] + LINK_MS, link);
-  if (twice) Object.assign(I, { head2, old2 });
-  ok(`${at}: control: each form's frame held (two reads in a row the same)`, [head, head2, old, old2, again].every((f) => f.tries > 0), I);
-  if (twice) ok(`${at}: control: the form with the early return drew at most two frames (#3867)`, new Set(hs).size <= 2, I);
+  if (twice) Object.assign(I, { draws: { head: hd.map((f) => f.h), old: od.map((f) => f.h) } });
+  ok(`${at}: control: each form's frame held (two reads in a row the same)`, [...hd, ...od, again].every((f) => f.tries > 0), I);
+  if (twice) Object.assign(I, { flip });
+  if (twice) ok(`${at}: control: at most ${FLIP_PX} pixels differ between draws of one form (#3867)`, !!flip && flip.varying <= FLIP_PX, I);
   else ok(`${at}: control: the form with the early return drawn again is the same frame`, !!s && s.apart === 0, I);
   if (far) ok(`${at}: control: the frame has pixels of the far leaves' grey`, !!c && c.grey > 0, I);
   if (want) ok(`${at}: control: the frame drew through ${want}`, head[want] > 0 && old[want] > 0, I);
-  ok(`${at}: the frame with the early return is byte-identical to the one without it (border pixels ${c ? c.border : '?'}, ${c ? c.borderApart : '?'} apart)`, match && !!c && c.apart === 0 && c.borderApart === 0, I);
+  ok(`${at}: the frame with the early return is ${twice ? 'the one without it but for the pixels each form flips between its own draws (#3867)' : 'byte-identical to the one without it'} (border pixels ${c ? c.border : '?'}, ${c ? c.borderApart : '?'} apart)`, match && !!c && c.borderApart === 0, I);
 }
 // (the case's scene: its steps and opacity, its last plane at rest with the links held and the finer stand-in up)
 async function scene(name, steps, alpha) {
