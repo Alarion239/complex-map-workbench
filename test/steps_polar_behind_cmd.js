@@ -33,7 +33,8 @@ const TODAY = { 1: [173, 87, 205, 78], 2: [730, 346, 834, 310] };
 // px; at 2^-16, 10 and 8 isolated pixels))
 const BAR = { 1: { far: 70, res: 0.63, iso: 0 }, 2: { far: 273, res: 1.43, iso: 0 } };
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
-const RDY = "!__cmwSteps().moving && __cmwSteps().ready.ready && GLR.pendingLinks === 0";
+// (at rest: no motion, the programs linked, and the tiling's fix-up of the carried colour made, whose frame is drawn after it)
+const RDY = "!__cmwSteps().moving && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && __cmwSvFixed()";
 // (complex float64 helpers, and the chain's map H)
 const cm = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]], ca = (a, b) => [a[0] + b[0], a[1] + b[1]], cs = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const cd = (a, b) => { const q = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / q, (a[1] * b[0] - a[0] * b[1]) / q]; };
@@ -51,7 +52,8 @@ for (const dpr of [1, 2]) {
   const up = await settled({ max: 180000, until: RDY });
   if (!ok(`${tag}: the frame comes to rest`, up.ok, up)) continue;
   if (renderer === null) { renderer = String(await ev(RENDERER)); info.renderer = renderer; }
-  // (the readback, once two copies 600 ms apart agree: a frame drawn meanwhile clears its target and draws it again)
+  // (the readback, once two copies agree, one before and one after the page settles at rest again and draws two more
+  // animation frames: a frame drawn meanwhile clears its target and draws it again)
   await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; __cmwSteps({ bare: true }); 1');
   for (let k = 0; k < 6; k++) {
     await settled({ max: 60000, until: RDY });
@@ -61,7 +63,10 @@ for (const dpr of [1, 2]) {
   const SIG = '(() => { const s = GLR._srcRead; if (!s.f) return null; let h = 0; for (let i = 0; i < s.f.length; i += 97) h = (h * 31 + (s.f[i] * 1e6 | 0)) | 0; return h + ":" + s.draws.length; })()';
   let s = null;
   for (let k = 0; k < 20 && !s; k++) {
-    const a = await ev(SIG); await sleep(600); const b = await ev(SIG);
+    const a = await ev(SIG);
+    await settled({ max: 20000, until: RDY });
+    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+    const b = await ev(SIG);
     if (a && a === b) s = await ev(`(() => { const s = GLR._srcRead, m = __cmwSvPolarShare(true), c = document.getElementById('canvasL'); return { W: s.W, H: s.H, miss: s.miss, cw: c.clientWidth, view: __cmwCards().main.view, polar: s.draws.map((d) => m.indexOf(d.res)), f: Array.from(s.f) }; })()`);
   }
   await ev('GLR._srcRead.on = false; 1');
@@ -69,7 +74,7 @@ for (const dpr of [1, 2]) {
   const share = await ev('__cmwSvPolarShare()'), K = await ev('__cmwSvKey(2)');
   const W = s.W, Ht = s.H, dp = W / s.cw, sc = s.view.s * dp, f = s.f, rings = share.rings, b = share.box, h = share.h;
   const drawn = [...new Set(s.polar.filter((j) => j >= 0))];
-  if (!ok(`${tag}: the frame draws a polar ring`, drawn.length > 0, s.polar)) continue;
+  if (!ok(`${tag}: the frame draws a polar ring, its ring known`, drawn.length > 0 && drawn.every((j) => !!rings[j]), { polar: s.polar, rings })) continue;
   // (which mesh drew pixel p: 1 a polar ring, 0 the whole plane's, -1 none)
   const meshOf = (p) => (f[4 * p + 3] > 0 ? (s.polar[f[4 * p + 3] - 1] >= 0 ? 1 : 0) : -1);
   // (whether a drawn polar ring keeps the cell of source point (x, y): svPolarOwnSkip's rule, its cells within the box
