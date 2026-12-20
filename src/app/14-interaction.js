@@ -137,6 +137,7 @@
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
+      wheelT = performance.now();
       const [x, y] = evXY(pane, e);
       const k = e.ctrlKey ? 0.012 : 0.0016;
       zoomPane(pane, side, x, y, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : k)));
@@ -324,13 +325,19 @@
   // a drag) it waits for pointer-up (onUp calls sourceViewChanged.flush); a wheel or a key zoom applies it after 200 ms
   // without view changes. The meshes rebuilt for the new window keep their old (mesh, fix-up) pair on screen until
   // their own fix-ups land (shapeGPU's hold), so no unfixed intermediate is ever drawn.
+  // (viewMovedT: the view's last change, the steps view's view motion (svViewMoving), and viewEndMs the window after it in
+  // which the view counts as still moving: VIEW_END_MS after a drag's or a pinch's, WHEEL_END_MS after a wheel's, whose
+  // notches come further apart; wheelT: the last wheel event on a pane)
   function sourceViewChanged() {
+    viewMovedT = performance.now(); viewEndMs = viewMovedT - wheelT < 50 ? WHEEL_END_MS : VIEW_END_MS;
     if (leftStage() !== 0 && !clipDefault) return;
     clearTimeout(sourceViewChanged.t);
     sourceViewChanged.pending = true;
     sourceViewChanged.t = setTimeout(sourceViewChanged.apply, 200);
   }
   sourceViewChanged.t = undefined; sourceViewChanged.pending = false;
+  const VIEW_END_MS = 150, WHEEL_END_MS = 350;
+  let viewMovedT = 0, viewEndMs = VIEW_END_MS, wheelT = 0;
   sourceViewChanged.flush = () => {
     if (!sourceViewChanged.pending) return;
     clearTimeout(sourceViewChanged.t);
