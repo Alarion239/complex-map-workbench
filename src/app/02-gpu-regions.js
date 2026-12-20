@@ -467,7 +467,8 @@
   // the midpoint test would split is kept whole when its seven samples' images (P: its corners and edges' midpoints
   // around it, z their sources, flat; wm its centroid's) either
   // (i) all lie outside the view's box widened by their own extent (nearView's rule): the piece draws no pixel of any
-  //     view the fix-up serves, and a view past the box makes a new fix-up (svFixTol); or
+  //     view the fix-up serves, and a view past the box makes a new fix-up (svFixTol). The widening is what keeps a piece
+  //     beside a pole split, whose image bends between its samples by up to its own extent; or
   // (ii) all fit within one device pixel, and the map has no critical point in or beside the piece, where a pixel's
   //     source swings across the piece and an unsplit one draws a speck: kind 'holo' (every step analytic), the
   //     difference quotients along its six edges' halves, f' there, turn by at most pi/2 a step and wind 0 times,
@@ -475,6 +476,10 @@
   //     of f' just outside); kind 'smooth' (a step real-linear in z and its conjugate, svFixKind), the Jacobian's
   //     determinant has one sign over the six triangles fanned from the centroid and the four the midpoints cut, and
   //     the middle one's at least a quarter of the smallest corner one's (a fold, where it changes sign).
+  //     One device pixel (svFixTol's px, the pixel rounded down to a power of 2) is the bound by construction: a piece
+  //     split inside one pixel moves where that pixel samples the map by less than the pixel, and with no critical
+  //     point or fold beside it the colour does not swing across it. A wider threshold can read the same where a map
+  //     is nearly linear over the piece; it is not the bound.
   // A piece split further still meets the same test; one that fails it is split as before. -> 1 kept by (i), 2 by (ii), 3
   // split by the kind's test though its image fits in a pixel, 0 split. (fixCapSlot: a test hook's {off}, the uncapped
   // fix-up; null on the published page)
