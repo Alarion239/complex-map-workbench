@@ -62,6 +62,9 @@ const SUITES = {
   // (steps_member_union's guard, the kept walk's band against the walk's own, is red at dpr 2 only)
   'steps_member_union_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (a mode-1 range's exact margins at the device pixel ratio 1 and 2, the kit's CMW_DPR: the footprint, and so dl, is
+  // per ratio)
+  'steps_exact_margins_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
