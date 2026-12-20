@@ -305,6 +305,9 @@
   // page, where svCarryAlpha's look(k) takes 1 up to T (svLookSliderTest: the slider there too) and the Landscape's glide frames
   // take svLandOpacity (svLandOpaqueTest: opaque instead)
   let svLookSliderTest = false, svLandOpaqueTest = false;
+  // (tests) set only by the test hooks (21-test-hooks.js, __cmwCutsHidden); false in the published page, where the steps
+  // view's frames draw the cuts' curves (drawCutCurvesAt; svCutsHiddenTest: none, so that a test grades the band beneath)
+  let svCutsHiddenTest = false;
   // the zoom (a window's size against its previous one, either way) past which a view's window is taken again: the clip window of the
   // planes (recentreClip, stageWins) and the steps view's key and mesh window (svSrcWin) change together; WIN_RETAKE_SHIFT: the share of the
   // smaller window its centre may move before the clip window is taken again

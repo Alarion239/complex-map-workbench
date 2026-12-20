@@ -6,6 +6,8 @@
 // band there too, none a notch (endGap). Every row is a bar at 0 on every renderer, the truth and its allowances the
 // inputs' and not the renderer's, and the must-fails fail on every renderer.
 // The scenes: z^(1/n) (branch copy, cut degrees) then sin or exp, a disc on plane 2, Inside, the shapes' lines, paths off,
+// the cuts' curves not drawn (__cmwCutsHidden: the cut's stroke lies over the band along a side, where both frames would
+// read the cut's colour),
 // srcView s 240, the thread held at each x (t = x - 1), dpr 1, graded with band_truth.js's o (WIN, TOL, D_ON, STEP, K_MAX):
 // - ∛z then sin at FAR_X (1 / t a whole number, as the glide leaves rest; its far members some 10^5 from 0) and at ODD_X
 //   (generic far t, round(1 / t) odd: 1667, 1429, 1111, 909 and 769): (i) and (ii);
@@ -47,7 +49,7 @@ const hold = async (x) => {
 };
 const open = async (sc) => {
   await openSteps(PORT, [S('root', { n: sc[1], cut: sc[5], k: sc[6] }), S(sc[2])], { shapes: [{ id: 's2', kind: 'disc', c: sc[3].c, r: sc[3].r, stage: 2 }], srcView: { cx: 0, cy: 0, s: 240 } });
-  await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'in', bare: false }); 1");
+  await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'in', bare: false }), __cmwCutsHidden(true); 1");
 };
 const ink = (sc, color) => ev(`__cmwSet('shapes', ${JSON.stringify([{ id: 's2', kind: 'disc', c: sc[3].c, r: sc[3].r, stage: 2, color }])}), 1`);
 // (the frame at x with the disc's colour white and black, graded)

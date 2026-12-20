@@ -215,6 +215,8 @@
   // (the test hooks go on: a block of their own, as t_publish caps a block's length)
   // the arrival rows' mutants (svLookSliderTest, svLandOpaqueTest): o.look, a plane at or before T takes the slider in a glide
   // frame; o.land, the Landscape's glide frames draw opaque; none, both off -> the switches as set
+  // the cuts' curves in the steps view's frames left out (svCutsHiddenTest) where on, as drawn where off
+  window.__cmwCutsHidden = (on) => { svCutsHiddenTest = !!on; requestRender('L', 'R'); return svCutsHiddenTest; };
   window.__cmwSvAlphaTest = (o) => { svLookSliderTest = !!(o && o.look); svLandOpaqueTest = !!(o && o.land); requestRender('L'); return { look: svLookSliderTest, land: svLandOpaqueTest }; };
   // (-> whether example i is now the current one: false past the last example)
   window.__cmwExample = (i) => { loadExample(i); return currentExample === i; };
