@@ -1492,6 +1492,8 @@
   /** @type {any} */ (window).__cmwRenderQueued = () => ({ raf: rafId, dirtyL: dirty.L, asks: renderAsks });
   // the parts of the gauge the Play gate waits on (svReady for the gate's motion M and glides G, peeked), null when no gate waits
   /** @type {any} */ (window).__cmwGateParts = () => (SV.gate ? svReady(SV.gate.M, true, SV.gate.G).parts : null);
+  // (#3937) the program ids the warm-up's mask jobs of the scope shown asked for, oldest first
+  /** @type {any} */ (window).__cmwMaskAsked = () => svMaskAsked.slice();
   // the Play gate's message while it is up (svGateMessageUp: SV.gate's toast in the page), else null; and how long the gate
   // waits before it shows it, SV_GATE_HANG_MS
   /** @type {any} */ (window).__cmwGateToast = () => (svGateMessageUp() ? SV.gate.toast : null);

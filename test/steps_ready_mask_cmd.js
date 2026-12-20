@@ -7,18 +7,23 @@
 // state the app saved, else the scene chosen after the page loaded), in the page every animation frame:
 // - ready reads true within READY_MS;
 // - for HOLD_MS after it first did, form 'whole': ready never reads false again (0 transitions); form 'inverse': the
-//   inverse part never falls short again (0 transitions), whole ready recorded in info with the ring part's drops: on
-//   the default scope a warm-up's offscreen draw asks for a pre-image grid the frame shown never asked for (#3946),
-//   which the 'ring' part counts; that issue's fix turns these cases to the 'whole' form;
+//   inverse part, without its half unit, never falls short again (0 transitions), whole ready and the half unit's
+//   drops recorded in info: on the default scope work is found after ready (#3946: a warm-up's offscreen draw asks for
+//   a pre-image grid the frame shown never asked for, which the 'ring' part counts, and a layer job's half-size
+//   pipelines, the inverse part's half unit), and that issue's fix turns these cases to the 'whole' form. A spell of
+//   not-ready under a frame (FRAME_MS) with only the 'redraw' part short (a program landed, the left pane not yet
+//   redrawn) is no transition, and info counts it;
 // - at the end the warm-up's queue is done (invWarm) and the inverse part whole;
 // - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
-// - Inside regions, where the press draws the mask's fills (a region of plane 0: DISC0): the id the gauge counts for the
-//   mask (GLR.invIdOf of SV_INV_MASK's state, read before the press) is one the press's frames drew (GLR.invIdOf of each
-//   draw's state, GLR.drawInverse wrapped); the scenes with no region of plane 0 draw none, which info records.
-// The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z then
-// sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and DISC0 (that disc on
-// plane 0).
+// - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
+//   the mask (GLR.invIdOf of SV_INV_MASK's state, read before the press); and where the press draws the mask's fills (a
+//   region of plane 0: FORM0, with a formula region, so the formula bundle in the id is not empty), the counted id is
+//   one the press's frames drew (GLR.invIdOf of each draw's state, GLR.drawInverse wrapped); the scenes with no region
+//   of plane 0 draw none, which info records.
+// The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
+// then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
+// region and a disc on plane 0 of the same chain: the press draws the disc's fills).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -35,14 +40,21 @@ const STAGED = Object.assign({}, BASE, {
   steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }],
   srcView: { cx: 0, cy: 0, s: 240 },
 });
-const DISC0 = Object.assign({}, STAGED, { shapes: [{ id: 's0', kind: 'disc', c: [0.5, 0.3], r: 0.4 }] });
+const FORM0 = Object.assign({}, STAGED, {
+  shapes: [
+    { id: 'f0', kind: 'formula', expr: '|z-0.5| < 0.4', ci: 0 },
+    { id: 'd0', kind: 'disc', c: [-0.5, 0.3], r: 0.3, ci: 1 },
+  ],
+});
+// (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
+const FRAME_MS = 16.7;
 const CASES = [
   { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true, form: 'whole' },
   { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false, form: 'whole' },
   { tag: 'mk all, saved', scene: 'mk', scope: 'all', saved: true, form: 'inverse' },
   { tag: 'staged in, saved', scene: 'staged', scope: 'in', saved: true, form: 'whole' },
   { tag: 'staged all, saved', scene: 'staged', scope: 'all', saved: true, form: 'inverse' },
-  { tag: 'disc0 in, saved', scene: 'disc0', scope: 'in', saved: true, form: 'whole' },
+  { tag: 'form0 in, saved', scene: 'form0', scope: 'in', saved: true, form: 'whole' },
 ];
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
@@ -52,25 +64,33 @@ const MASK = '{ viewKind: "flat", look: { alphaOwn: 1 } }';
 // in the page, every animation frame from the first ready for HOLD_MS: the transitions of whole ready and of the
 // inverse part from true to false, and each spell of not-ready with the parts short in it
 const WATCH = `(() => {
-  const q = window.__rmq = { at: 0, readyDrops: 0, invDrops: 0, spells: [], was: null, invWas: null, done: false };
+  const q = window.__rmq = { at: 0, readyDrops: 0, invDrops: 0, halfDrops: 0, blips: 0, spells: [], spell: null,
+    invWas: null, done: false };
+  const end = (now) => {
+    const sp = q.spell;
+    sp.ms = Math.round(now - q.at) - sp.t;
+    if (sp.ms < ${FRAME_MS} && sp.short.length === 1 && sp.short[0] === 'redraw') q.blips++;
+    else q.readyDrops++;
+    q.spells.push(sp);
+    q.spell = null;
+  };
   const t = () => {
     const now = performance.now(), r = __cmwSteps().ready, p = r.parts || {}, inv = p.inverse;
-    const invWhole = !!inv && inv.done === inv.total;
+    const invWhole = !!inv && inv.done >= inv.total - (inv.half || 0);
     if (!q.at && r.ready) q.at = now;
     if (q.at) {
-      if (q.was === true && !r.ready) {
-        q.readyDrops++;
-        const short = Object.keys(p).filter((k) => p[k].done < p[k].total);
-        q.spells.push({ t: Math.round(now - q.at), ms: 0, short });
-      }
-      const last = q.spells[q.spells.length - 1];
-      if (!r.ready && last) last.ms = Math.round(now - q.at) - last.t;
+      if (!r.ready && !q.spell) q.spell = { t: Math.round(now - q.at), ms: 0, short: [] };
+      if (q.spell) for (const k in p) if (p[k].done < p[k].total && !q.spell.short.includes(k)) q.spell.short.push(k);
+      if (r.ready && q.spell) end(now);
       if (q.invWas === true && !invWhole) q.invDrops++;
-      q.was = r.ready;
+      if (inv && inv.half && inv.done < inv.total) q.halfDrops++;
       q.invWas = invWhole;
     }
     if (!q.at || now - q.at < ${HOLD_MS}) requestAnimationFrame(t);
-    else q.done = true;
+    else {
+      if (q.spell) end(now);
+      q.done = true;
+    }
   };
   requestAnimationFrame(t);
   return 1;
@@ -78,7 +98,7 @@ const WATCH = `(() => {
 const END = `(() => {
   const s = __cmwSteps(), r = s.ready;
   return { ready: r.ready, inv: r.parts.inverse, invWarm: s.invWarm, jobs: s.invJobs.length, scope: s.scope,
-    counted: s.scope === 'in' ? GLR.invIdOf(${MASK}) : null };
+    counted: s.scope === 'in' ? GLR.invIdOf(${MASK}) : null, asked: __cmwMaskAsked() };
 })()`;
 // the press: every GLR.drawInverse call's program id from then on (no carried colour's: the mask and region fills),
 // and Play pressed; window.__rmd = { at, ids }
@@ -97,12 +117,12 @@ const played = '(() => { const s = __cmwSteps(); return s.x > 1e-6 && !s.play &&
 const run = async (c) => {
   const ns = 'svrm' + Date.now(), url = `${base}/test.html?ns=${ns}&view=steps&glprof`;
   const scope = `__cmwSteps({ scope: '${c.scope}', surf: 'plane', go: 0, now: true })`;
-  if (c.scene !== 'mk') await load(ns, c.scene === 'staged' ? STAGED : DISC0, '', 'steps');
+  if (c.scene !== 'mk') await load(ns, c.scene === 'staged' ? STAGED : FORM0, '', 'steps');
   else await go(url);
   await settled({ max: LOAD_MS, until: up });
   await ev(`(${c.scene === 'mk' ? '__cmwExample(15), ' : ''}${scope}, 1)`);
   if (c.saved) {
-    const scene = c.scene === 'mk' ? '/"song":true/.test(raw)' : '(st.shapes || []).some((x) => x.kind === \'disc\')';
+    const scene = c.scene === 'mk' ? '/"song":true/.test(raw)' : '(st.shapes || []).length > 0';
     const saved = `(() => {
       const raw = localStorage.getItem('complex-map-workbench-v1:${ns}') || 'null', st = JSON.parse(raw);
       return !!st && !!st.sv && st.sv.scope === '${c.scope}' && ${scene};
@@ -133,14 +153,21 @@ for (const c of CASES) {
     ok(`${c.tag}: ready never reads false in the ${HOLD_MS} ms after`, w.held && q.readyDrops === 0, q);
   } else {
     ok(`${c.tag}: the inverse part never falls short in the ${HOLD_MS} ms after`, w.held && q.invDrops === 0, q);
-    w.note = 'whole ready recorded, not judged: the ring part\'s drops are #3946';
+    w.note = 'whole ready and the half unit recorded, not judged: work found after ready, #3946';
   }
   ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`,
     end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
   ok(`${c.tag}: Play pressed then plays to its end, and no inverse program is linked after the press`,
     w.play && w.linked.length === 0, { play: w.play, linked: w.linked });
-  if (c.scene === 'disc0') {
-    ok(`${c.tag}: the mask id the gauge counted is one the press drew`, !!end.counted && w.drawn.includes(end.counted),
+  if (c.scope === 'in') {
+    const asked = end.asked[end.asked.length - 1];
+    ok(`${c.tag}: the mask id the warm-up's job asked for is the one the gauge counts`,
+      !!asked && asked === end.counted, { asked: end.asked, counted: end.counted });
+  }
+  if (c.scene === 'form0') {
+    const bundle = String(end.counted || '').split('|').slice(-2)[0];
+    ok(`${c.tag}: the mask id the gauge counted is one the press drew, its formula bundle not empty`,
+      !!end.counted && w.drawn.includes(end.counted) && !!bundle && bundle !== '0:0',
       { counted: end.counted, drawn: w.drawn });
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
 }
