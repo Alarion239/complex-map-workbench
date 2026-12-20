@@ -36,6 +36,33 @@ const state = (done, extra) => Object.assign({ i: 1, moving: false, done, total:
   k = make([{ ok: false }], [{ total: 12, left: '' }, state(12), state(12)]);
   await k.kit.prepared('document.hidden === false');
   ok('a prepared chain whose extra condition did not hold names the condition', /extra condition/.test(k.fails[0].name) && k.fails[0].got.also === 'document.hidden === false', k.fails);
+  // stripFixed: the wait's own condition on a fake page, both ways
+  const until = (opts, w) => {
+    const k2 = make([{ ok: true }], []);
+    return k2.kit.prepared(w.also || 'true', 1000, opts).then(() => k2.log[0][1]);
+  };
+  const holds = (expr, w) => new Function('__cmwSteps', '__cmwSvFixed', '__cmwStripFrame', 'return ' + expr)(
+    () => ({ ready: { ready: w.ready !== false } }), () => w.svFixed !== false, () => Object.assign({ grids: true, fixedAtDraw: true, want: 0 }, w.strip));
+  let u = await until({ stripFixed: true }, {});
+  ok('stripFixed: the jobs done and the last strip draw not fixed (fixedAtDraw false) is not the wait coming', holds(u, { strip: { fixedAtDraw: false } }) === false, u);
+  ok('stripFixed: the strip draw fixed and the jobs not done (ready.ready false) is not the wait coming either', holds(u, { ready: false }) === false);
+  ok('stripFixed: the jobs not fixed (__cmwSvFixed false) is not the wait coming', holds(u, { svFixed: false }) === false);
+  ok('stripFixed: both true is the wait coming', holds(u, {}) === true);
+  ok('stripFixed: a scene with no strip draw (grids false) or grids still asked (want > 0) does not come', holds(u, { strip: { grids: false } }) === false && holds(u, { strip: { want: 2 } }) === false);
+  u = await until({}, {});
+  ok('without stripFixed the wait is the jobs\' alone (a not fixed strip draw does not hold it)', holds(u, { strip: { fixedAtDraw: false } }) === true && !/__cmwStripFrame/.test(u), u);
+  u = await until({ stripFixed: true, also: 'x' }, { also: 'x' });
+  ok('stripFixed keeps the extra condition in the wait', /\(x\)/.test(u), u);
+  const frame = { fine: false, copies: 0, copyLips: 0, grids: true, fixedAtDraw: false, want: 0, fixed: true };
+  k = make([{ ok: false }], [{ total: 12, left: '' }, state(12), state(12), JSON.stringify(frame), true]);
+  await k.kit.prepared('true', 60000, { what: 'the mesh frame', stripFixed: true });
+  ok('stripFixed, the chain prepared and the extra condition held, the strip draw not fixed: the failure names the strip frame and carries it', /the strip frame was not drawn with the fix-up in/.test(k.fails[0].name) && k.fails[0].name.startsWith('the mesh frame: ') && k.fails[0].got.strip.fixedAtDraw === false && k.fails[0].got.strip.fixed === true, k.fails);
+  k = make([{ ok: false }], [{ total: 12, left: '' }, state(12), state(12), JSON.stringify(frame), false]);
+  await k.kit.prepared('window.__never === 1', 60000, { stripFixed: true });
+  ok('stripFixed, the extra condition not held: the failure names the condition (and carries the strip frame)', /extra condition/.test(k.fails[0].name) && k.fails[0].got.also === 'window.__never === 1' && k.fails[0].got.strip.fixedAtDraw === false, k.fails);
+  k = make([{ ok: false }], [{ total: 12, left: 'poles 0/1' }, state(10), state(10), JSON.stringify(frame)]);
+  await k.kit.prepared('true', 60000, { stripFixed: true });
+  ok('stripFixed, a part of the chain not done: the failure names the part, as without the option', /not prepared in time/.test(k.fails[0].name) && k.fails[0].got.left === 'poles 0/1', k.fails);
   ok('the suites use the kit', ['steps_glide_tile_cmd.js', 'steps_stack_chain_cmd.js'].every((n) => /lib', 'wait_kit\.js'/.test(fs.readFileSync(path.join(__dirname, n), 'utf8'))));
   console.log(`t_wait_kit_prepared: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

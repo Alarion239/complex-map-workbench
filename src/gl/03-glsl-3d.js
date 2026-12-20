@@ -1221,10 +1221,12 @@ ${lite ? `  vec2 w0 = ${carry === true || sheet ? 'landWq()' : 'landW(vZ)'}, w =
   float q = TAU / max(uSectors, 1.0);
   // (the lines' widths: the smaller of w's and F's as it is. On a silhouette the helper fragments of a quad sit off the
   // triangle, where the facet's height runs past the surface's, and w's alone made dots of the sea-level line there;
-  // on a coarse wall F's alone runs across the whole wall within a facet and smeared its lines, r3)
+  // on a coarse wall F's alone runs across the whole wall within a facet and smeared its lines, r3; the arg lines' footprint is also
+  // widened by the argument's quantization error near float32's floor, argFoot, as dcolorAt's, so that a flushed w draws no lines of a
+  // quantized argument)
   float lr = log(clamp(r, 1e-37, 3e38)), flr = min(fwidth(lr), fwidth(log(clamp(wabs(w0), 1e-37, 3e38))));
   float xm = lr / q, fm = flr / q;
-  float xp = wang(w) / q, fp = min(argWidth(w), argWidth(w0)) / q;
+  float xp = wang(w) / q, fp = argFoot(min(argWidth(w), argWidth(w0)), r, 1.0) / q;
   vec3 fb = fwidth(vBary);
   bool plaster = uMaterial == 2;
   vec3 a = toLin(albedo(w));
