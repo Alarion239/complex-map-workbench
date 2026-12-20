@@ -293,8 +293,9 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   // the exclusion's test switches (GLR.stSkipTest), read in drawInverse's test hook: off (with the members reduced, uStT.w + 2
   // walks every branch; exp's draws, which reduce none, as no exclusion), noReduce (the members unreduced, uStT.w even), wide (an
   // edge draw's own pass at stSpec's T, through uStT.y), and the reach's terms left out for the must-fail rows: noGrow
-  // (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked), and noParity (the reduced point's
-  // base constant k pi taken without round(q)'s parity, uStPre.w 0)
+  // (uStageGrow), noReach (the bands' widths), noEdge (no sector: its edge rays not walked), noParity (the reduced point's
+  // base constant k pi taken without round(q)'s parity, uStPre.w 0), and noFlat (a pass that reads the coarse mask takes a
+  // block the mask leaves band-free from its fill alone, flat or not: uCoarseNoFlat, 06-inverse-coarse.js)
   let stTest = {};
   const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
   // (GLR.stSkipProbe(true): from then on, for each draw of GLR.drawInverse that reaches its program, the program (a number),
