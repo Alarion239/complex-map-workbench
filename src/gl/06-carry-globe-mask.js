@@ -21,11 +21,12 @@
   // Its programs link and their pipelines are built at a quiet moment, never in a frame: a frame that finds them cold
   // draws the copies whole, as without a cover, and asks for them (copyCoverWant); GLR.warmInverse, which the app calls
   // once nothing moves, starts their links (offView: nothing waits for them) and makes their first draws (warmCopyCover).
-  // copyMaskOn(n, dpr): whether the cover pays for n copies at dpr (#3585's pairs); api.copyMask true or false overrides
-  // it (tests)
+  // copyMaskOn(n, dpr): whether the cover pays for n copies at dpr: at every cell #3585's pairs read, 1 and 2 copies at
+  // dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in; a GPU's own row owed), and a copy more or a pixel
+  // more is only more of the work it leaves out; api.copyMask true or false overrides it (tests)
   DEFS.carryGCover = { chain: true, vs: () => CARRY_GLOBE_VS, fs: () => COVER_MARK_FS };
   DEFS.coverMin = { chain: false, vs: () => QUAD_VS, fs: () => COVER_MIN_FS };
-  const copyMaskOn = () => false;
+  const copyMaskOn = (n, dpr) => n >= 1 && dpr > 0;
   // (COVER_LEVELS: the pyramid's top level, a box of 2 x 2 texels of 64 px; a copy's triangle with a larger box draws)
   const COVER_LEVELS = 6;
   let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null;
