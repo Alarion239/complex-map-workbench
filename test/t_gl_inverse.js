@@ -432,8 +432,8 @@ for (const t of TYPES) {
   // (the count sees a second call site: ixCarryCol calling dcolorD twice)
   const one = prog(5, false, CARRY), two = one.replace('  return dcolorD(w, wx, wy);', '  if (uGt == 99) return dcolorD(w, wx, wy);\n  return dcolorD(w, wx, wy);');
   check('a second dcolorD call site counts as a second copy', two !== one && copies(two).get('dcolorD') === 2, copies(two).get('dcolorD'));
-  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
-  // second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
+  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheelF, which takes the hue to its
+  // neutral near float32's floor: the first, the second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
   // by Contours and Grid, Grid's two at g / 5), with the arguments chosen by the style; Modulus's isolines at 1 px keep
   // their own call, and the zero lines theirs: iso0 for Grid's axes, the real one's site shared with Contours' |w| = 1
   // (iso0lr's terms), and iso0lr for the Tiles' |w| = 1
@@ -442,14 +442,14 @@ for (const t of TYPES) {
     for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
     return calls;
   };
-  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
+  const SITES = [['dcolorAt', { pwheelF: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
   for (const [fn, want] of SITES) {
     const got = sites(one, fn);
     for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
   }
   // (the count sees a second call site)
-  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ? pb : pwheel(', '  vec3 p0 = uPal == 9 ? pwheel(th, 0.5, ref, pb) : classic && uPal != 2 ? pb : pwheel(');
-  check('a fourth pwheel call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheel === 4, sites(twoP, 'dcolorAt').pwheel);
+  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ?', '  vec3 p0 = uPal == 9 ? pwheelF(th, 0.5, ref, pb, tf, pm) : classic && uPal != 2 ?');
+  check('a fourth pwheelF call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheelF === 4, sites(twoP, 'dcolorAt').pwheelF);
   // code that every draw of a program leaves unused is not compiled in: the formula shapes' path where the program's
   // formula bundle is empty (programs are built per bundle); in the staged program, the tail rule (its shapes, of later
   // planes, never have the tail flag: uIxTail 0) and the Lambda rule at the shape's own plane
