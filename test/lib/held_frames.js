@@ -20,7 +20,8 @@
 // - snap(tag): canvasL's pixels kept now, as grab keeps them, without waiting for a still frame (a frame read while it
 //   changes, a mesher's job running);
 // - compare(a, b, win, skip, o): two kept frames' difference (test/lib/pixel_diff.js's pixelDiff, as sameAway's and compareKept's), each pixel's largest channel difference (RGB, 0..255): the share of the
-//   pixels more than o.tol apart (frac; o.tol DIFF_TOL by default), the pixels apart at all (apart) and their share
+//   pixels more than o.tol apart (frac; o.tol DIFF_TOL by default) and their count (over), the pixels apart at all
+//   (apart) and their share
 //   (apartShare), the largest difference (max) and the mean (mean); and each frame's mean luminance (lum, Rec. 601
 //   weights) and mean alpha (alpha); win { x: [x0, x1], y: [y0, y1] } (fractions of the pane): only the pixels in that
 //   window; skip: [x0, y0, x1, y1] rectangles in canvasL's device px whose pixels are not compared (out of every count
@@ -260,7 +261,8 @@
     const skip = ${JSON.stringify(skip || [])}, keep = skip.length ? (x, y) => !skip.some((r) => x >= r[0] && x < r[2] && y >= r[1] && y < r[3]) : null;
     const cv = document.getElementById('canvasL'), q = __pxDiff(A, B, { W: cv.width, H: cv.height, tol: ${o.tol != null ? +o.tol : DIFF_TOL}, win: ${JSON.stringify(win)}, keep });
     const r = (v) => +v.toFixed(4);
-    return { frac: r(q.frac), apart: q.apart, apartShare: r(q.apart / Math.max(1, q.n)), max: q.max, mean: r(q.mean), lum: q.lum.map(r), alpha: q.alpha.map(r), px: q.n };
+    return { frac: r(q.frac), over: q.over, apart: q.apart, apartShare: r(q.apart / Math.max(1, q.n)), max: q.max,
+      mean: r(q.mean), lum: q.lum.map(r), alpha: q.alpha.map(r), px: q.n };
   })()`);
   // the straight hard edges of a kept frame: the pixels more than DIFF_TOL apart (their largest channel difference) from
   // the next row's (h, a horizontal edge) or the next column's (v, a vertical one), in runs of at least `run` pixels

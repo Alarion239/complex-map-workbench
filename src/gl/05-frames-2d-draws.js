@@ -851,7 +851,7 @@
   // all of its meshes before it draws any; or after clear is set), each of their CARRY_FS programs in its $src variant (srcVariant:
   // CARRY_SRC_DECL and CARRY_SRC_OUT, the fragment's source point, its depth and the draw's index in place of the
   // colour), in the frame's own order, depth and offsets. After each draw the target is read back into api._srcRead.f (RGBA
-  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs}); miss counts
+  // floats, row 0 the bottom) and the draw's record pushed to api._srcRead.draws ({i, L, behind, n, key, progs, res: the mesh drawn}); miss counts
   // the draws whose variant had not linked yet (program() with exact: the test redraws until a frame has none)
   const srcVars = new Map(), SRC_FRAME_GAP = 30;
   function srcVariant(Q, map) {
@@ -877,7 +877,7 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     if (s.clear) { gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); s.clear = false; s.draws = []; }
   }
-  function srcPrep(prep, st) {
+  function srcPrep(prep, st, res) {
     const s = api._srcRead;
     srcOn = s && s.on ? 1 : 0;
     if (!srcOn || !prep || typeof prep !== 'object') return prep;
@@ -897,7 +897,7 @@
       }
       out[key] = srcVars.get(Q); names.push(out[key].name);
     }
-    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null });
+    s.draws.push({ i, L: st.L || 4, behind: st.behind || 0, n: 0, key: !!(st.key && st.key.win), progs: names, keyP: st.key || null, res });
     return out;
   }
   function srcDone(res) {
@@ -915,7 +915,7 @@
     if (typeof prep === 'boolean') return prep;
     // TEST-HOOK (dropped from the published page by build.py)
     // (the source readback: srcPrep)
-    prep = srcPrep(prep, st);
+    prep = srcPrep(prep, st, res);
     // TEST-HOOK
     const { L, e, P, fill, fp, full, clip, mask } = prep;
     // (the sheet key, st.key {win, R, rs, sing}: the default framebuffer has a depth buffer)
