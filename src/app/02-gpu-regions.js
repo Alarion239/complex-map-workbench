@@ -1126,6 +1126,9 @@
     if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
+    // (a pane pass cancelled: its mesh's last publication stays as drawn, its far leaves outside its view, smFarClip)
+    const pe = job.pane && sm.entries.get(job.key);
+    if (pe) pe.passing = false;
     if (job.mesh) job.mesh.dispose();
     job.mesh = null; job.cancelled = true;
     sm.jobs.delete(job.key);
