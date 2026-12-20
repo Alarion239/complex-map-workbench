@@ -15,3 +15,4 @@ Integration 2f0585d67, llvmpipe (ANGLE, Mesa Vulkan 1.4.318), the glide parked (
   integration's mode-1 block) drawn in turns in one page, base first, after the load guard (ci/perf_busy.js's quietWait).
 - `mut.sh`, `mut2.sh` (`mut.log`, `mut2.log`): test/steps_exact_margins_cmd.js on the head and on its mutants (tight,
   keeps ±1, δ/4, no sector skip).
+- `mut3.sh` (`mut3.log`), `pairs2.sh` (`pairs2.log`, `pairs2_d*.json`): the same on the PR's final head (8ec6b7c45).
