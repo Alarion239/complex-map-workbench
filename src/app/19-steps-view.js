@@ -1315,12 +1315,16 @@
   // or a root about c: no cell straddles it. Relative to c (meshInstances' origin), so float32 keeps its points near c.
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
-  // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-10 of the depth, about 0.004 of
-  // the sheet key's ln(1 + D), a range of it whatever its steps:
+  // ring's ratio, r0, ring}; svPolarBuilds counts the builds
+  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-12 of the depth, about 0.001 of
+  // the sheet key's ln(1 + D) (about 133 of its steps), a range of it whatever its steps:
   // where the ring and the whole plane's mesh overlap along their shares' edge, the whole plane's finer cells are in
-  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge)
-  const SV_POLAR_BEHIND = 16384;
+  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge and move its points by
+  // the ring's coarser placement (the two meshes key one point of a sheet about 100 steps apart there, s360's band). The
+  // offset holds over the whole ring, so any sheet within it behind the ring's front sheet is drawn in front of it
+  // where the whole plane's mesh draws that sheet: the smallest offset that keeps the band's points in place and
+  // unspeckled (test/steps_polar_behind_cmd.js, #3885)
+  const SV_POLAR_BEHIND = 4096;
   const SV_POLAR_NT = 48, SV_POLAR_EPS = 1e-6, SV_POLAR_KOUT = 40, SV_POLAR_KQ = 4, SV_POLAR_KEEP = 12;
   const svPolarRes = new Map();
   let svPolarBuilds = 0;
@@ -1380,7 +1384,7 @@
     const NT = SV_POLAR_NT, d = 2 * Math.PI / NT, rg = ring.rg || ring.r1, NG = Math.max(1, Math.ceil(Math.log(ring.r2 / rg) / d));
     const dl = Math.log(ring.r2 / rg) / NG, NR = NG + Math.max(0, Math.ceil(Math.log(rg / ring.r1) / dl - 1e-9)), r0 = rg * Math.exp((NG - NR) * dl);
     const out = svPolarMesh(ring.c, r0, dl, NR, -Math.PI + SV_POLAR_EPS, (2 * Math.PI - 2 * SV_POLAR_EPS) / NT, NT);
-    r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0 };
+    r = { meshRes: GLR.createMesh(out), NR, NT, dl, r0, ring };
     svPolarBuilds++;
     const need = svPolarRes.size >= SV_POLAR_KEEP ? svPolarNeed() : null;
     while (svPolarRes.size >= SV_POLAR_KEEP) {
