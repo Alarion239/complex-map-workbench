@@ -1,7 +1,9 @@
 // A zoom glide's band against the float64 members (#3745): where the staged pass reduces the members modulo f's period
 // (02-glsl-inverse-staged.js's ixStRy and ixStRed), the shape's line drawn at the members' boundary, as band_truth.js grades
 // it: (i) its centre within a footprint (TOL device px) plus the float32 floor at the member of the float64 boundary, none
-// missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side. A curve
+// missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side; (iii) the
+// region is the union of its members (#3733), so a member's curve deeper than the band's reach inside another is drawn
+// without a band: band_truth.js's classes, (i) and (ii) at the expected curves, no band at an interior one. A curve
 // pixel where one member's band ends (a member on the curve within 1 px of its side) is not a gap of (ii): there a member
 // of the same curve deep in the sector (at t = 1 / N every k's curve is one) is not drawn either, at base as here, a notch
 // of 1 or 2 px (#3853), its places (endGap) a ratchet. At a generic far t, thin spots of the band near Im y = 0 (#3854)
@@ -113,6 +115,8 @@ const rows = (name, g) => {
   const oi = judge(name, ['off', 'miss'], g, '(i)'), og = judge(name, ['gap'], g, '(ii)'), oe = judge(name, ['endGap'], g, 'the notch');
   ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
   ok(`${name}: (i) at least ${CURVES_MIN} curves graded (${g.curves})`, g.curves >= CURVES_MIN, g.curves);
+  ok(`${name}: (iii) the band's reach read (${g.reach} device px), no band on a curve deeper than it inside another member `
+    + `(${g.inBand} of ${g.onIn} px)`, g.reach > 0 && g.inBand === 0, { at: g.at.inBand, onIn: g.onIn, dontCare: g.dontCare });
   if (oi) ok(`${name}: (i) the band's centre at every curve within its allowance, but at the ratchet's places (#3854: ${n('off')} off, ${n('miss')} missed) (${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, oi.length === 0, { oi, g });
   ok(`${name}: (ii) none past a side (${g.past} past), on a curve somewhere (${g.on} on)`, g.on > 0 && g.past === 0, g);
   if (og) ok(`${name}: (ii) no gap on a curve in the sector, but at the ratchet's places (#3854: ${n('gap')}; ${g.gap} gaps)`, og.length === 0, { og, g });

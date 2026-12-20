@@ -10,8 +10,12 @@
 // |cos t q| for sin, |e^(t q)| for exp) and its side distance s (|q| sin(pi / n - |arg q - the sector's middle|), clamped to
 // a quarter turn, times |dw/dq|, positive in the sector). The band is D, the sum over the channels of the difference between
 // the frame with the disc's colour white and with it black (the line takes the disc's colour, the casing and the colour
-// beneath do not), on where D > o.D_ON. Along rows and columns every o.STEP device px:
-// - (i) the band's centre: where a member's l changes sign between two pixels (|l| changing by under 1.5 px a pixel, so
+// beneath do not), on where D > o.D_ON. The truth is the union's boundary (#3733): a member's curve where another member
+// in its sector (s > 1) holds the pixel deeper than the band's reach R (the shader's ixReach: half the wider of the line
+// and its casing, __cmwStroke's, plus 0.5, in device px) plus o.TOL is interior, drawn without a band; where every member
+// within its sector by more than -1 px is less than R - o.TOL deep it is expected; between them, don't-care. Along rows
+// and columns every o.STEP device px:
+// - (i) the band's centre, at the expected curves: where a member's l changes sign between two pixels (|l| changing by under 1.5 px a pixel, so
 //   one member's continuous curve; |dl| at least 0.7, the line more across the scan than along it) the crossing x*,
 //   members whose crossings lie within 0.1 px of each other one curve (a glide at t = 1/N puts every k's on one). A curve
 //   in the sector by more than o.WIN + 1 px, with no other curve within 2 o.WIN px on the scan: the run of band pixels
@@ -21,16 +25,17 @@
 //   within o.WIN px the curve is missed;
 // - (ii) the band's end at a side, at each pixel of the scans and at every pixel within o.STEP px of a grid point (every
 //   o.STEP px) with a member within 2 o.STEP px of its curve and of a side: a pixel on a member's curve (|l| <= 0.5 px) in
-//   the sector by more than 1 px is band (D > o.D_ON), else a gap, unless a member on a curve there lies within 1 px of a
+//   the sector by more than 1 px, expected, is band (D > o.D_ON), else a gap, unless a member on a curve there lies within 1 px of a
 //   side (a band's end: onEnd, and endGap those not band, recorded); a band pixel whose every member within o.WIN px (|l|
 //   <= o.WIN) is past the side by more than 1 px, with at least one such, is past it; ends, the pixels on a curve within
-//   1 px of a side.
+//   1 px of a side. An interior pixel on a curve in the sector is no band: one that is, inBand.
 // grade(tagW, tagK, sc, o): the kept frames tagW (white) and tagK (black) of scene sc ([name, n, f ('sin' or 'exp'), the
 // disc on plane 2 { c, r }]) at the glide's record's place, o.cut and o.copy the root's -> { path, u, curves, err (the
-// largest err over its allowance), off, miss, ex (up to 4 of them), on (the pixels on a curve in the sector), gap, onPast
+// largest err over its allowance), off, miss, ex (up to 4 of them), reach (R), curvesIn (the interior curves of (i)), on
+// (the expected pixels on a curve in the sector), onIn (the interior ones), inBand, dontCare, gap, onPast
 // (the pixels near members past the side only), past, exG (up to 8 gaps and pasts, a gap with the least |s| of its curve's
 // members), ends, onEnd, endGap, exE (up to 4 end gaps), at (the places, [x, y] device px, up to 400 of each: off and miss at
-// the scan's pixel by the crossing, gap, past and endGap) }
+// the scan's pixel by the crossing, gap, past, endGap and inBand) }
 (() => {
   const grade = (tagW, tagK, sc, o) => ev(`(() => {
   const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), ab = (z) => Math.hypot(z.re, z.im);
@@ -55,6 +60,18 @@
   const WIN = ${o.WIN}, TOL = ${o.TOL}, DON = ${o.D_ON}, STEP = ${o.STEP}, EDGE = WIN + 2;
   const Dat = (x, y) => { const j = 4 * (y * W + x); return Math.abs(A[j] - B[j]) + Math.abs(A[j + 1] - B[j + 1]) + Math.abs(A[j + 2] - B[j + 2]); };
   const fl0 = 4 * 2 * ulp(P2);
+  const sk = window.__cmwStroke && __cmwStroke('s2', { plane: 2 }), R = sk ? 0.5 * Math.max(sk.width, sk.casing || 0) * dpr + 0.5 : NaN;
+  // (the class of the members ms of one or more pixels: 0 expected, 2 interior (a member in its sector deeper than R + TOL),
+  // 1 don't-care)
+  const cls = (...mss) => {
+    let deep = -1e300, loose = -1e300;
+    for (const ms of mss) for (const m of ms) {
+      if (!Number.isFinite(m.l) || !Number.isFinite(m.s)) continue;
+      if (m.s > 1) deep = Math.max(deep, m.l);
+      if (m.s > -1) loose = Math.max(loose, m.l);
+    }
+    return loose < R - TOL ? 0 : deep > R + TOL ? 2 : 1;
+  };
   // (each member's l, s and floor at the device pixel (x, y)'s centre, in device px)
   const members = (x, y) => {
     const w = C(v.cx + ((x + 0.5) / dpr - rec.w / 2) / v.s, v.cy - ((y + 0.5) / dpr - rec.h / 2) / v.s), out = [];
@@ -76,10 +93,11 @@
     }
     return out;
   };
-  const g = { path: rec.path, u: t, curves: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [], at: { off: [], miss: [], gap: [], past: [], endGap: [] } };
+  const g = { path: rec.path, u: t, reach: R, curves: 0, curvesIn: 0, err: 0, off: 0, miss: 0, ex: [], on: 0, onIn: 0, inBand: 0, dontCare: 0, gap: 0, onPast: 0, past: 0, ends: 0, onEnd: 0, endGap: 0, exG: [], exE: [], at: { off: [], miss: [], gap: [], past: [], endGap: [], inBand: [] } };
   const place = (k, x, y) => { if (g.at[k].length < 400) g.at[k].push([x, y]); };
-  // (ii) at a pixel, once: on a curve in the sector by more than 1 px and not band (a gap); band with every member near it past
-  // the side by more than 1 px (past); ends, the pixels on a curve within 1 px of a side
+  // (ii) at a pixel, once: on a curve in the sector by more than 1 px, expected and not band (a gap), interior and band
+  // (inBand); band with every member near it past the side by more than 1 px (past); ends, the pixels on a curve within 1 px
+  // of a side
   const seen = new Uint8Array(W * H);
   const pixII = (x, y, ms, d) => {
     if (seen[y * W + x]) return;
@@ -92,8 +110,11 @@
       if (Math.abs(m.l) <= 0.5) sMin = Math.min(sMin, Math.abs(m.s));
       if (Math.abs(m.l) <= WIN) { if (m.s >= -1) nearIn = true; else nearPast = true; }
     }
-    if (onIn && !end) { g.on++; if (d <= DON) { g.gap++; place('gap', x, y); if (g.exG.length < 4) g.exG.push(['gap', x, y, d, +sMin.toFixed(2)]); } }
-    if (onIn && end) { g.onEnd++; if (d <= DON) { g.endGap++; place('endGap', x, y); if (g.exE.length < 4) g.exE.push([x, y, d]); } }
+    const c = onIn ? cls(ms) : 0;
+    if (onIn && c === 1) g.dontCare++;
+    if (onIn && c === 2) { g.onIn++; if (d > DON) { g.inBand++; place('inBand', x, y); } }
+    if (onIn && !end && c === 0) { g.on++; if (d <= DON) { g.gap++; place('gap', x, y); if (g.exG.length < 4) g.exG.push(['gap', x, y, d, +sMin.toFixed(2)]); } }
+    if (onIn && end && c === 0) { g.onEnd++; if (d <= DON) { g.endGap++; place('endGap', x, y); if (g.exE.length < 4) g.exE.push([x, y, d]); } }
     if (nearPast && !nearIn) { g.onPast++; if (d > DON) { g.past++; place('past', x, y); if (g.exG.length < 8) g.exG.push(['past', x, y, d]); } }
     if (end) g.ends++;
   };
@@ -124,9 +145,12 @@
       const c = cu[j], x = c.xs.reduce((p, q) => p + q, 0) / c.xs.length;
       if (c.dl < 0.7 || c.s <= WIN + 1 || x < EDGE || x > len - EDGE) continue;
       if ((j > 0 && x - cu[j - 1].x1 < 2 * WIN) || (j + 1 < cu.length && cu[j + 1].x0 - x < 2 * WIN)) continue;
+      // (an interior or a don't-care curve is not graded here; the run of band pixels nearest x within WIN px, its
+      // D-weighted centre)
+      const p0 = Math.floor(x), k = cls(M[p0], M[Math.min(len - 1, p0 + 1)]);
+      if (k === 2) g.curvesIn++;
+      if (k !== 0) continue;
       g.curves++;
-      // (the run of band pixels nearest x within WIN px, its D-weighted centre)
-      const p0 = Math.floor(x);
       let at = -1;
       for (let r = 0; r <= WIN && at < 0; r++) { if (D[p0 + r] > DON) at = p0 + r; else if (D[p0 - r] > DON) at = p0 - r; }
       const px = x0 + p0 * dx, py = y0 + p0 * dy;
