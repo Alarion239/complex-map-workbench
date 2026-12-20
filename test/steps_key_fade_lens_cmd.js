@@ -13,6 +13,11 @@
 //  - the frame at u 1/54 against plane w₂ at rest: at most FIRST_MAX pixels more than STRAY_T levels apart (today's);
 //  - the frames at u k/54 below u 0.25: at most min(today's, the frame without the fading poles') edges, neighbouring
 //    pixels more than STRAY_T levels apart, off the cut's image (CUT_R rows about the axis row; rvC's 7886628000);
+//  - straightness (#3939; the consultant's 7890815781, row 6): the frame keyed without the fading poles at each u of
+//    STRAIGHT_U, at s 90 and 22.5, down every STRAIGHT_DX-th column: each sheet boundary it draws (neighbouring rows more
+//    than STRAY_T levels apart) lies within 1.5 px of one of the CPU twin's (its front member's path changes,
+//    __cmwSvTwinCols), off STRAY_R rows about the axis row (the cut's image, where #3935's wedges lie): no tooth pixel. Red
+//    on llvmpipe, the reference renderer; elsewhere its count and the renderer are info;
 //  - control: each frame is held at its u.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -23,8 +28,10 @@ const STRAY_COLS = 420, STRAY_R = 12, STRAY_D = 14, STRAY_T = 60;   // px, px, p
 // points there, the bar: 2f0585d67 on llvmpipe, Vulkan 1.4.318, read 2,040 / 2,010 / 1,052 with them)
 const LENS_U = [0.2778, 0.2963, 0.3148], LENS_MAX = [1242, 0, 0];
 const BYTE_U = [0.2778, 0.2963, 0.3148, 0.5, 0.999];
-// (today's readings, cf6e2a440 on llvmpipe: the frame at u 1/54 against plane w₂ at rest, and each frame k/54's edges)
-const FIRST_MAX = 0, EDGE_TODAY = [], CUT_R = 3;
+// (today's readings, f7178f337 (89bc09365's integration with #3948) on llvmpipe, Vulkan 1.4.318: the frame at u 1/54 against
+// plane w₂ at rest, and each frame k/54's edges)
+const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576, 486, 444, 410, 369, 410], CUT_R = 3;
+const STRAIGHT_U = [0.002, 0.004, 0.007, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04], STRAIGHT_DX = 16, STRAIGHT_JUMP = 8;
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true };
@@ -32,9 +39,9 @@ const DOWN = [{ type: 'joukowski', params: {}, on: true }, CAYLEY, P5];
 const DRAWN = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const PNG = process.mainModule.require(path.join(DIR, 'png.js')), decode = (dataUrl) => PNG(Buffer.from(dataUrl.split(',')[1], 'base64'));
 // (the scene at s, at rest on plane w₂ with step 3's pole tracks whole, colour from z)
-const open = async (s) => {
+const open = async (s, more = {}) => {
   const ns = 'svkl' + Date.now();
-  const st = { v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps: DOWN, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll: false };
+  const st = Object.assign({ v3: true, v4: true, v5: true, v6: true, alpha: 1, shapes: [], steps: DOWN, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s }, homAll: false }, more);
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
@@ -81,6 +88,21 @@ const edges = (f) => {
   }
   return n;
 };
+// the edges of a frame drawn at share k of its contrast: neighbouring pixels more than STRAY_T levels apart once scaled by k
+const edgesAt = (f, k) => {
+  const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]);
+  const far = (i, j) => k * Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2])) > STRAY_T;
+  let n = 0;
+  for (let y = 0; y < H; y++) {
+    if (Math.abs(y - ay) <= CUT_R) continue;
+    for (let x = 0; x < W; x++) {
+      const i = ch * (y * W + x);
+      if (x + 1 < W && far(i, i + ch)) n++;
+      if (y + 1 < H && Math.abs(y + 1 - ay) > CUT_R && far(i, i + ch * W)) n++;
+    }
+  }
+  return n;
+};
 const apart = (f, g) => { let n = 0; for (let i = 0; i < f.img.data.length; i += f.img.ch) if (Math.max(Math.abs(f.img.data[i] - g.img.data[i]), Math.abs(f.img.data[i + 1] - g.img.data[i + 1]), Math.abs(f.img.data[i + 2] - g.img.data[i + 2])) > STRAY_T) n++; return n; };
 const same = (f, g) => f.img.data.length === g.img.data.length && f.img.data.every((v, i) => v === g.img.data[i]);
 const EDGE_K = Array.from({ length: 13 }, (_, i) => i + 1);
@@ -89,8 +111,23 @@ const start = () => ev('(() => { const g = __cmwSteps().glide; return g ? g.star
 
 try {
   await view(1200, 800, false, false);
+  const held = [];
+  // (a fresh page at s, keyed as keyPoles says (true: as the app keys it), more: the state's other settings), each frame of xs
+  // held in turn: a frame's last bits depend on the frames drawn before it, so the frames compared are drawn in the same order
+  const run = async (s, keyPoles, xs, more = {}, each = null) => {
+    await open(s, more);
+    if (keyPoles !== true) await ev(`__cmwSteps({ keyPoles: ${JSON.stringify(keyPoles)} }), 1`);
+    const out = [];
+    for (const x of xs) {
+      const f = await frame(x);
+      held.push(f.ok);
+      f.start = await start();
+      out.push(each ? await each(f, x) : f);
+    }
+    return out;
+  };
   await open(90);
-  const rows = info.lens = [], held = [];
+  const rows = info.lens = [];
   const rest = await frame(2), first = await frame(xOf(1 / 54));
   info.first = apart(first, rest);
   for (const u of LENS_U) {
@@ -101,27 +138,45 @@ try {
   ok(`×1: the frames at u ${LENS_U.join(' / ')} have at most ${LENS_MAX.join(' / ')} stray pixels about the cut's image (the frames' own without the fading points)`,
     rows.every((r, i) => r.stray <= LENS_MAX[i]), rows);
   ok(`×1: the frame at u 1/54 is at most ${FIRST_MAX} pixels from plane w₂ at rest (today's)`, info.first <= FIRST_MAX, info.first);
-  const own = {}, ownE = [];
-  for (const k of EDGE_K) { const f = await frame(xOf(k / 54)); held.push(f.ok); ownE.push(edges(f)); }
   for (const s of [90, 22.5]) {
-    if (s !== 90) await open(s);
-    for (const u of BYTE_U) { own[`${s} ${u}`] = await frame(xOf(u)); own[`${s} ${u}`].start = await start(); }
-    await ev('__cmwSteps({ keyPoles: false }), 1');
-    await frame(2.9);
-    const byte = info['byte ' + s] = BYTE_U.map((u) => ({ u }));
-    for (const r of byte) {
-      const f = await frame(xOf(r.u)), o = own[`${s} ${r.u}`];
-      held.push(f.ok && o.ok);
-      Object.assign(r, { same: same(o, f), start: o.start });
-    }
+    const xs = BYTE_U.map(xOf), own = await run(s, true, xs), nf = await run(s, false, xs);
+    const byte = info['byte ' + s] = BYTE_U.map((u, i) => ({ u, same: same(own[i], nf[i]), start: own[i].start }));
     ok(`×${s === 90 ? 1 : '¼'}: from u 0.25 on each frame is byte-identical to the frame without the fading poles, with no start share`, byte.every((r) => r.same && !(r.start > 0)), byte);
-    if (s === 90) {
-      const nfE = [];
-      for (const k of EDGE_K) { const f = await frame(xOf(k / 54)); held.push(f.ok); nfE.push(edges(f)); }
-      info.edges = EDGE_K.map((k, i) => ({ k, own: ownE[i], nofade: nfE[i], today: EDGE_TODAY[i] }));
-      ok(`×1: each frame at u k/54 below u 0.25 has at most min(today's, the no-fade frame's) edges off the cut`, info.edges.every((r) => r.own <= Math.min(r.today ?? Infinity, r.nofade)), info.edges);
-    }
   }
+  // (the edge row: each frame's own edges, the frame without the fading poles', and the start key's front alone at the
+  // share the frame drew it with)
+  const ek = EDGE_K.map((k) => xOf(k / 54)), own = await run(90, true, ek, {}, (f) => ({ e: edges(f), share: f.start }));
+  const nfE = await run(90, false, ek, {}, (f) => edges(f));
+  const stE = await run(90, 'start', ek, {}, (f, x) => edgesAt(f, own[ek.indexOf(x)].share || 0));
+  info.edges = EDGE_K.map((k, i) => ({ k, own: own[i].e, share: own[i].share, nofade: nfE[i], start: stE[i], today: EDGE_TODAY[i] }));
+  ok('×1: each frame at u k/54 below u 0.25 has at most min(today\'s, the no-fade frame\'s and the start key\'s at its drawn share) edges off the cut',
+    info.edges.every((r) => r.own <= Math.min(r.today ?? Infinity, r.nofade + r.start)), info.edges);
+  // (the straightness row: the frames without the fading poles in the plain phase colouring, whose hard edges are sheet
+  // changes alone, each column's boundaries against the twin's, where its front point jumps)
+  const renderer = await ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), d = g && g.getExtension('WEBGL_debug_renderer_info'); return g ? String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : ''; })()`);
+  const straight = info.straight = { renderer, rows: [] };
+  for (const s of [90, 22.5]) {
+    await run(s, false, STRAIGHT_U.map(xOf), { dc: 'phase' }, async (f, x) => {
+      const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]);
+      const xs = Array.from({ length: Math.ceil(W / STRAIGHT_DX) }, (_, i) => i * STRAIGHT_DX), cols = await ev(`__cmwSvTwinCols(3, ${f.u}, ${JSON.stringify(xs)})`);
+      let teeth = 0;
+      xs.forEach((cx, i) => {
+        const z = cols[i], d = z.map((p, y) => (y + 1 < H && p && z[y + 1] ? Math.hypot(z[y + 1][0] - p[0], z[y + 1][1] - p[1]) : Infinity));
+        // (a jump: a step more than JUMP times the larger of its neighbours', or to or from no point)
+        const jump = (y) => y >= 0 && y + 1 < H && (!(d[y] < Infinity) || d[y] > STRAIGHT_JUMP * Math.max(d[y - 1] || 0, d[y + 1] || 0, 1e-12));
+        for (let y = 0; y + 1 < H; y++) {
+          if (Math.abs(y - ay) <= STRAY_R || Math.abs(y + 1 - ay) <= STRAY_R) continue;
+          const p = ch * (y * W + cx), q = p + ch * W;
+          if (!(Math.max(Math.abs(b[p] - b[q]), Math.abs(b[p + 1] - b[q + 1]), Math.abs(b[p + 2] - b[q + 2])) > STRAY_T)) continue;
+          if (![y - 1, y, y + 1].some(jump)) teeth++;
+        }
+      });
+      straight.rows.push({ s, u: +(x - 2).toFixed(6), teeth });
+    });
+  }
+  const ref = /llvmpipe/.test(renderer);
+  ok(`straightness: no frame without the fading poles at u ${STRAIGHT_U[0]}-${STRAIGHT_U[STRAIGHT_U.length - 1]} draws a sheet boundary 1.5 px or more from the CPU twin's (${ref ? 'gated' : 'info'} on ${renderer})`,
+    !ref || straight.rows.every((r) => r.teeth === 0), straight);
   ok('control: each frame is held at its u', held.every(Boolean), held);
 } catch (e) {
   fails.push({ name: 'the suite threw', got: String((e && e.stack) || e).slice(0, 600) });

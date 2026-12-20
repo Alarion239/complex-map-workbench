@@ -1019,6 +1019,9 @@
   // 1 - tau for one that ends there, 0 for any other. A frame that is not moving keeps the share the frame drawn last at
   // the same place used (svGlideRec's start): a pause does not pop. Elsewhere it reads u alone; 1 at a plane
   function svKeyShare(b, u) {
+    // TEST-HOOK (dropped from the published page by build.py) (__cmwSteps({ keyPoles: 'start' }): the start key's front alone)
+    if (SV.keyPoles === 'start') return 1;
+    // TEST-HOOK
     const ss = (x) => { const y = Math.min(1, Math.max(0, x / SV_KEY_START_T)); return 1 - y * y * (3 - 2 * y); };
     const A = SV.anim;
     if (SV.play) return ss(u);

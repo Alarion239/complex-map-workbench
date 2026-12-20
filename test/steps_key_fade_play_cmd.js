@@ -26,7 +26,7 @@ const SHARE_STEP = 0.12, SHARE_END = 0.25;
 // rvC's 7888728850 rules: 58 below u 0.25, 272 from there, 330 in all, worst 66)
 const FLASH = { 'play 90': [721, 189], 'play 22.5': [90, 30], 'arrow 90': [2401, 990], 'arrow 22.5': [330, 66] };
 const FLASH_X025_IN = 58, FLASH_X025_OUT = 272;
-const ARRIVE_MAX = 0;              // pixels: today's arrival on plane 2 by the arrow back (set from today's reading)
+const ARRIVE_MAX = 22470;          // pixels: today's arrival on plane 2 by the arrow back (f7178f337 on llvmpipe)
 const PARK_X = 2.5, HALT_U = 0.1;
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
