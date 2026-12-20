@@ -25,10 +25,14 @@
 //   interpolate is not its pixels' own: drawn in that colour, it shows sharp shards of the wrong hue (desk 3.48 % and
 //   21.7 %, phone 2.28 % at dpr 2); drawn in the grey it has (the Rec. 709 luma of the theme's well), it shows none.
 //   Control: there the coarse frame has pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows
-//   (its coarse mesh covers the pane), so its share is info, as is scale 360's: its tip fan, held on #3498, is wrong
-//   sheet, not the fill, under the classifier's ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars
+//   (its coarse mesh covers the pane), so its share is info, as is the phone's at scale 360. (ci/browser_suites.js runs
+//   the suite at dpr 1 and 2.) The bars
 //   are llvmpipe's: on a renderer whose name says otherwise the hue rows are info, not judged here (a renderer that
 //   measures more gets a bar of its own, not a wider one for all); one whose name cannot be read is judged
+// - #3498's tip fan, on the desk at scale 360: the coarse stand-in's wrong sheet about w = 1 (not the fill), a known
+//   defect of the stand-in alone (#3498's decision), held by a ratchet per device pixel ratio, HUE_RATCHET: its share of
+//   the pane at most today's, which only goes down (target 0.5 %). It is llvmpipe's: on another renderer it makes no
+//   check (noCheck, with the renderer's name); one whose name cannot be read is judged.
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
@@ -69,6 +73,10 @@ const HUE_MAX = {
   phone: { 1: null,     // no far leaf shows: info
     2: 0.0073 },        // 9 runs: largest 0.362 %, SD 0
 };
+// (#3498's ratchet on the desk at scale 360: the share on 6 runs of llvmpipe (Vulkan 1.4.318), SD 0, rounded up to
+// 0.01 %; it only goes down, its target 0.5 %)
+const HUE_RATCHET = { 1: 0.0119,    // 1.182 %
+  2: 0.0259 };                      // 2.589 %
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 // (a cheap fingerprint of a frame: every 7th byte)
@@ -282,6 +290,12 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
     if (HUE_JUDGED) ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(2)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
     else if (B.hue) B.hue.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
     ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
+  }
+  if (size === 'desk' && s === 360) {
+    const cap = HUE_RATCHET[dpr < 2 ? 1 : 2];
+    const row = `${name}: #3498's tip fan, the coarse stand-in's confident wrong colour, held by its ratchet: at most ${+(100 * cap).toFixed(2)} % of the pane (target 0.5 %; dpr ${dpr})`;
+    if (HUE_JUDGED) ok(row, !!B.hue && B.hue.n > 0 && B.hue.off <= cap * B.hue.n, B.hue);
+    else noCheck.push(`${row}: ${B.hue && B.hue.n ? +(100 * B.hue.off / B.hue.n).toFixed(3) : null} % (the ratchet is llvmpipe's, the pane draws with ${DRAWN_BY})`);
   }
 }
 return { pass: fails.length === 0, fails, noCheck, info };
