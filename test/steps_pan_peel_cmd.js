@@ -36,7 +36,7 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const PAN_STEPS = 6, PAIRS = 5, END_MS = 5000, WHEEL_NOTCHES = 6, NOTCH_MS = 250, R7_W = 480, R7_H = 360;
 // (R1's bar: a pan frame's mean ms as now, the largest of 6 runs + 75 ms, rounded down to 5 ms; llvmpipe, Vulkan 1.4.318)
 const PAN_MS = { 1: 0, 2: 0 };
-const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && !__cmwSteps().layerFading && __cmwStripFrame().fine';
+const FINE = '__cmwSteps().ready.ready && !__cmwClipWin().pending && __cmwSvFixed() && !__cmwSteps().layerMoved && !__cmwSteps().layerFading && __cmwStripFrame().fine';
 const settle = async () => { for (let i = 0; i < 2; i++) { await settled({ max: 180000, until: FINE }); await settled({ max: 30000 }); } };
 // (in the page: each frame the pane draws, its time from the start, its layers, whether it moved and faded, and the view's
 // motion; pics: the frames' pixels where asked (keep: 'moving', the last moving frame's; 'rest', the first at rest's))
@@ -94,8 +94,10 @@ const sv0 = { cx: -0.5, cy: 0, s: 90 };
 // R2 and R3 for one motion: the moving frames peel 1 once the press's fade is over, those at rest after them all the
 // layers at rest's; the pane at rest, the view put back, the frame at rest before
 async function layersAndRest(name, kind) {
+  // (the layers at rest the same after another settle: a frame drawn while the scene's work still came in can peel others)
+  let n = await ev('__cmwSteps().layerN');
+  for (let i = 0; i < 3; i++) { await settle(); const m = await ev('__cmwSteps().layerN'); if (m === n) break; n = m; }
   await ev(SNAP);
-  const n = await ev('__cmwSteps().layerN');
   await motion(kind, false);
   const ended = await atRest(n), F = await frames();
   const inMotion = F.filter((f) => f.moved), faded = inMotion.filter((f) => !f.fading), after = F.filter((f) => !f.moved);
