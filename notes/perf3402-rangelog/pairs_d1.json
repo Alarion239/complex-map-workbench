@@ -1,0 +1,68 @@
+{
+ "meta": {
+  "dpr": 1,
+  "frames": 5,
+  "park": 0.5,
+  "pairs": 7,
+  "renderer": "ANGLE (Mesa, Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits) (0x00000000)), llvmpipe)"
+ },
+ "pull": {
+  "pairs": [
+   {
+    "base": 37.9,
+    "head": 33.9,
+    "d": -4,
+    "load": 0.76,
+    "quiet": true
+   },
+   {
+    "base": 38.1,
+    "head": 34.6,
+    "d": -3.5,
+    "load": 0.7,
+    "quiet": true
+   },
+   {
+    "base": 37.7,
+    "head": 34.6,
+    "d": -3.1,
+    "load": 0.65,
+    "quiet": true
+   },
+   {
+    "base": 38.7,
+    "head": 34.5,
+    "d": -4.2,
+    "load": 1.08,
+    "quiet": true
+   },
+   {
+    "base": 37.9,
+    "head": 34.4,
+    "d": -3.5,
+    "load": 0.91,
+    "quiet": true
+   },
+   {
+    "base": 37.3,
+    "head": 34.3,
+    "d": -3,
+    "load": 1.16,
+    "quiet": true
+   },
+   {
+    "base": 37.9,
+    "head": 35.4,
+    "d": -2.5,
+    "load": 1.06,
+    "quiet": true
+   }
+  ],
+  "baseSrc": "(the base program source, omitted: integration 2f0585d67's plus the IX_SEC_IS line and the comment)",
+  "median": -3.5,
+  "pxdiff": {
+   "bytes": 2442240,
+   "apart": 0
+  }
+ }
+}

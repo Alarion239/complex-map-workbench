@@ -10,3 +10,8 @@ Integration 2f0585d67, llvmpipe (ANGLE, Mesa Vulkan 1.4.318), the glide parked (
 - `run4a` (`rl4_*`): poly, rat, def, defin and pull at 0.5. Its `exact` read `uIxSecOp` without `#ifdef IX_SEC`, so it
   did not compile outside pull; only its `c6` counts and pull's rows stand.
 - `run5` (`rl5_*`): poly, rat, land, cbexpin, sqexpin and cbsinin at 0.5, with the `#ifdef IX_SEC` patch.
+- `ab5.js`, `pairs.sh` (`pairs_d1`, `pairs_d2`): the pair rule on the PR's head (claude/glideperf-3402-exact-margins):
+  pull's exact pass, the head's program and its base (the same source with the member past each end of the window, the
+  integration's mode-1 block) drawn in turns in one page, base first, after the load guard (ci/perf_busy.js's quietWait).
+- `mut.sh`, `mut2.sh` (`mut.log`, `mut2.log`): test/steps_exact_margins_cmd.js on the head and on its mutants (tight,
+  keeps ±1, δ/4, no sector skip).
