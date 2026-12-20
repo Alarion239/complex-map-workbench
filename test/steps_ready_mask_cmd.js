@@ -7,7 +7,11 @@
 // - saved: the page opened again from its saved state. Ready reads true within READY_MS; in the page, every animation
 //   frame for HOLD_MS after it first did, the longest time it read false is at most BACK_MS, and at the end it reads
 //   true with the inverse part whole;
-// - switch: the same with __cmwExample(15) chosen after the page has loaded.
+// - switch: the same with __cmwExample(15) chosen after the page has loaded;
+// - press: on such a page reopened from its saved state (?glprof), Play pressed AFTER_MS after ready first read true:
+//   the thread moves within MOVE_MS, and no inverse program is linked after the press (GLR.profile()): the mask program
+//   the warm-up linked is the one the glide's landing draws, with nothing to link again behind the gate (the time from
+//   the press to the first move is in info: the glide's first frames on a software renderer take most of it).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -17,6 +21,8 @@ const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 
 // (the watch after the first ready: HOLD_MS long, and the longest not-ready stretch it allows, BACK_MS: a part that
 // reopens and comes back within it, as the ring's pre-image grid may, passes; one that never comes back does not)
 const HOLD_MS = 10000, BACK_MS = 3000;
+// (how long after ready Play is pressed, and the longest from the press to the thread's first move)
+const AFTER_MS = 2000, MOVE_MS = 30000;
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function"'
@@ -84,6 +90,36 @@ await settled({ max: LOAD_MS, until: up });
 await ev(`(${SETUP}, 1)`);
 info.switch = await watch();
 rows('switch', info.switch);
+// press: when ready first read true (readyAt), Play pressed AFTER_MS later, then the frame the thread first moved in
+const PRESS = `(() => {
+  const q = window.__rmp = { readyAt: 0, pressAt: 0, movedAt: 0 };
+  const t = () => {
+    const now = performance.now(), s = __cmwSteps();
+    if (!q.readyAt && s.ready.ready) q.readyAt = now;
+    if (q.readyAt && !q.pressAt && now - q.readyAt >= ${AFTER_MS}) {
+      q.pressAt = now;
+      __cmwSteps({ play: true });
+    } else if (q.pressAt && __cmwSteps().x > 1e-6) q.movedAt = now;
+    if (!q.movedAt && (!q.pressAt || now - q.pressAt < ${MOVE_MS})) requestAnimationFrame(t);
+  };
+  requestAnimationFrame(t);
+  return 1;
+})()`;
+const ns3 = 'svrp' + Date.now();
+await go(`${base}/test.html?ns=${ns3}&view=steps`);
+await settled({ max: LOAD_MS, until: up });
+await ev(`(${SETUP}, 1)`);
+await sleep(SAVE_MS);
+await go(`${base}/test.html?ns=${ns3}&view=steps&glprof`);
+await settled({ max: LOAD_MS, until: up });
+await ev(PRESS);
+const pressed = await settled({ max: READY_MS + AFTER_MS + MOVE_MS, only: true, until: 'window.__rmp.movedAt > 0' });
+const p = await ev('({ ...window.__rmp })');
+const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${p.pressAt || 0}).map((x) => x.key)`);
+info.press = { ok: pressed.ok, p, ms: p.movedAt ? Math.round(p.movedAt - p.pressAt) : null, linked };
+ok(`press: Play pressed ${AFTER_MS} ms after ready moves the thread within ${MOVE_MS} ms`,
+  pressed.ok && p.pressAt > 0 && p.movedAt > 0, info.press);
+ok('press: no inverse program is linked after the press', p.pressAt > 0 && linked.length === 0, info.press);
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
 const exc = (await logs()).filter(errs);
