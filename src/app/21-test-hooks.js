@@ -1348,9 +1348,9 @@
   /** @type {any} */ (window).__cmwSvKeyReads = (b, t, n, src = 0) => { svKeyOpen(); const ps = globalThis.__svPathStats = globalThis.__svPathStats || {}, rows = []; for (let i = 0; i < n; i++) { const before = ps.poleSyncMs || 0, k = svSheetKeyAt(b, t, src); rows.push({ syncMs: (ps.poleSyncMs || 0) - before, key: JSON.stringify([k.sing, k.per]), pts: k.sing.map((p) => [p.re, p.im]) }); } return rows; };   // (n reads of plane b's key at t in one frame's scope (svKeyOpen: the memo lives to the end of this call's task): the pole search's time each read ran, and its key's points and period)
   /** @type {any} */ (window).__cmwSvKeyIds = (ids, rounds) => { svKeyOpen(); const ps = globalThis.__svPathStats = globalThis.__svPathStats || {}, rows = []; for (let r = 0; r < rounds; r++) for (const [b, t, src] of ids) { const before = ps.poleSyncMs || 0, k = svSheetKeyAt(b, t, src || 0); rows.push({ r, id: [b, t, src || 0].join('|'), syncMs: (ps.poleSyncMs || 0) - before, pts: k.sing.length }); } return rows; };   // (rounds of reads of the keys of ids [b, t, src] in one frame's scope, interleaved: the pole search's time each read ran, and its key's number of points)
   /** @type {any} */ (window).__cmwSvSeed = (b, j, src = 0) => { const P = svPoleTracks(b, src ? svSrcWin(b).win : svSheetKey(b).win, src), at = (p) => [p.re, p.im]; const seed = svDrain(svPolesNear(P.Ft(j / SV_POLE_K), P)); svPoleMake(P, Infinity, null); return { j, rho: P.E.rhoMax, seed: seed.map(at), tracks: svTracksAt(P.tr, j / SV_POLE_K).filter(Boolean).map(at), win: P.win, box: P.box, cz: at(P.cz), n: SV_POLE_GRID, rs: svSheetKeyAt(b, j / SV_POLE_K, src).rs, k: P.k }; };   // (plane b's seed step j's search (svPolesNear, run to its end) and the finished tracks' poles at that step: [re, im] each, with the merge distance of its points (rho: svPoleOne's E.rhoMax) and its boxes (win: the fine grid's, box: the coarse one's), the grid's n and the key's rs)
-  // (the CPU twin's front member of step b's frame at u, Inverse.enumerate on the frame's own plan and key, down each column x
-  // of xs: its point z at each row of the pane, [re, im], null where none covers; the straightness row of #3939 compares the
-  // frame's sheet boundaries with the twin's, where its front point jumps)
+  // (the CPU twin's front member of step b's frame at u, Inverse.enumerate on the frame's own plan and key, down each
+  // column x of xs: its point z at each row of the pane, [re, im], null where none covers; the straightness row of
+  // #3939 compares the frame's sheet boundaries with the twin's, where its front point jumps)
   /** @type {any} */ (window).__cmwSvTwinCols = (b, u, xs) => {
     const kp = invHomPath(SV_ALL, 0, b, u, () => svSheetKeyAt(b, u).sing);
     if (!kp || !kp.prep || !kp.plan) return null;
@@ -1463,8 +1463,8 @@
   // the fade over u); wallE: the walls' cell's half-width in a frame with copies (svLandWallE; null: LAND_WALL_E_COPIES); farCover: false sizes the carry's far rings by the box alone and draws them together (svLandFarCover); restPaint: 0 leaves out the arrival plane's picture under a glide's carried colour (SV.restPaint); restPre: true pre-maps a frame at rest with no inverse plan, as the other planes', and draws the plain ring, 2 the plain ring alone (SV.restPre); ringIn: the cells inside the inscribed circle the ring a tessellated whole plane's mesh meets starts at, in place of SV_RING_IN (null: SV_RING_IN; svRingIn);
   // plotsKeep: 0 draws a glide frame's plots under its carried colour every frame, never from the kept layer
   // (SV.plotsKeep); noValueFade: 0 keeps plane a's no-value colour at full opacity to the glide's end (SV.noValueFade, svNoValueA);
-  // keyPoles: false keys a glide's frames without their fading poles of F_{b-1}, the no-fade frame (SV.keyPoles, svPolesOn, #3267),
-  // 'start' draws the start key's front alone (svKeyShare's share 1);
+  // keyPoles: false keys a glide's frames without their fading poles of F_{b-1}, the no-fade frame (SV.keyPoles,
+  // svPolesOn, #3267), 'start' draws the start key's front alone (svKeyShare's share 1);
   // halt: the arrow's glide stops where it is, as a press on the thread stops it (SV.anim);
   // plots (read): the frames that drew them and that drew them back, and whether a layer is kept
   // half: true or false draws a moving glide frame's colour layer at half or full resolution in place of the governor's choice,

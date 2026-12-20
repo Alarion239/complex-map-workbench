@@ -500,8 +500,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const cf = prep.rept && prep.rept.cf;
     d.repCf = cf ? [cf.lR, cf.M, cf.cn, cf.dI] : [0, 1, 0, 0]; d.repCg = cf ? [cf.dPdn, cf.dPup, cf.dMdn, cf.dMup] : [0, 0, 0, 0]; d.repCc = cf ? [cf.c.re, cf.c.im, 1] : [0, 0, 0];
     const sing = (prep.sing || []).slice(0, 4);
-    // (each point's re, im and weight w, 1 when it has none, as Inverse.keyW reads it: uSing's vec3; a glide's fading pole,
-    // Inverse.sheetKey's start, its bit in uSingF and its weight in the start key, ks)
+    // (each point's re, im and weight w, 1 when it has none, as Inverse.keyW reads it: uSing's vec3; a glide's fading
+    // pole, Inverse.sheetKey's start, its bit in uSingF and its weight in the start key, ks)
     d.singF = 0;
     sing.forEach((p, i) => { d.sing[3 * i] = p.re; d.sing[3 * i + 1] = p.im; d.sing[3 * i + 2] = p.fade ? p.ks : p.w === undefined ? 1 : p.w; if (p.fade) d.singF |= 1 << i; });
     d.singN = sing.length;

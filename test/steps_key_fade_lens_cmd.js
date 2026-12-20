@@ -2,22 +2,25 @@
 // keys its frames by the glide's own poles, their weight fading out by t = 1 (svKeyFade). Where the fading points' term
 // splits two preimages that an earlier step's cut separates, the boundary between the start key's sheet and the end
 // key's runs along the cut's image, and the start sheet stays in front in a band there (#3267's lens). Each frame is
-// read on #canvasL, held at its u, and its stray pixels counted about the image of the real axis (the cuts' image here):
-// in each column x < STRAY_COLS, the pixels within STRAY_R rows of the axis row more than STRAY_T levels (any channel)
-// from both the pixel STRAY_D rows above and the one STRAY_D rows below (rvA's measure on #3267).
+// read on #canvasL, held at its u, and its stray pixels counted about the image of the real axis (the cuts' image
+// here): in each column x < STRAY_COLS, the pixels within STRAY_R rows of the axis row more than STRAY_T levels (any
+// channel) from both the pixel STRAY_D rows above and the one STRAY_D rows below (rvA's measure on #3267).
 //  - [Joukowski, Cayley, z⁵ − 2z + 1], colour from z, step 3's glide (w₂ -> w₃) at s 90 (×1), held at each of LENS_U:
 //    at most LENS_MAX stray pixels each, the frame keyed without its fading points' readings (rvC's ruling 7886195696);
 //  - from u 0.25 on, where the start share is 0 (the consultant's decision 7886802119), each frame of BYTE_U, x 2.999's
 //    among them, at s 90 and 22.5 is byte-identical to the frame keyed without the fading poles (__cmwSteps({ keyPoles:
 //    false })), and takes no start share (__cmwSteps().glide.start);
-//  - the frame at u 1/54 against plane w₂ at rest: at most FIRST_MAX pixels more than STRAY_T levels apart (today's);
+//  - the frame at u 1/54: the start key's front alone (__cmwSteps({ keyPoles: 'start' })) against plane w₂ at rest is
+//    at most FIRST_MAX pixels more than STRAY_T levels apart (today's), and the frame is that front within the end
+//    layer's part of 255 levels, 255 (1 - share), + 1 for the rounding: the mix moves no pixel further (a count at a
+//    threshold would read the pixels the 1.6 % mix moves across it, 59 or 60 levels from rest, as a change);
 //  - the frames at u k/54 below u 0.25: at most min(today's, the frame without the fading poles') edges, neighbouring
 //    pixels more than STRAY_T levels apart, off the cut's image (CUT_R rows about the axis row; rvC's 7886628000);
 //  - straightness (#3939; the consultant's 7890815781, row 6): the frame keyed without the fading poles at each u of
-//    STRAIGHT_U, at s 90 and 22.5, down every STRAIGHT_DX-th column: each sheet boundary it draws (neighbouring rows more
-//    than STRAY_T levels apart) lies within 1.5 px of one of the CPU twin's (its front member's path changes,
-//    __cmwSvTwinCols), off STRAY_R rows about the axis row (the cut's image, where #3935's wedges lie): no tooth pixel. Red
-//    on llvmpipe, the reference renderer; elsewhere its count and the renderer are info;
+//    STRAIGHT_U, at s 90 and 22.5, down every STRAIGHT_DX-th column: each sheet boundary it draws (neighbouring rows
+//    more than STRAY_T levels apart) lies within 1.5 px of one of the CPU twin's (its front member's path changes,
+//    __cmwSvTwinCols), off STRAY_R rows about the axis row (the cut's image, where #3935's wedges lie): no tooth pixel.
+//    Red on llvmpipe, the reference renderer; elsewhere its count and the renderer are info;
 //  - control: each frame is held at its u.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -28,8 +31,8 @@ const STRAY_COLS = 420, STRAY_R = 12, STRAY_D = 14, STRAY_T = 60;   // px, px, p
 // points there, the bar: 2f0585d67 on llvmpipe, Vulkan 1.4.318, read 2,040 / 2,010 / 1,052 with them)
 const LENS_U = [0.2778, 0.2963, 0.3148], LENS_MAX = [1242, 0, 0];
 const BYTE_U = [0.2778, 0.2963, 0.3148, 0.5, 0.999];
-// (today's readings, f7178f337 (89bc09365's integration with #3948) on llvmpipe, Vulkan 1.4.318: the frame at u 1/54 against
-// plane w₂ at rest, and each frame k/54's edges)
+// (today's readings, f7178f337 (89bc09365's integration with #3948) on llvmpipe, Vulkan 1.4.318: the frame at u 1/54
+// against plane w₂ at rest, and each frame k/54's edges)
 const FIRST_MAX = 20202, EDGE_TODAY = [645, 651, 623, 722, 1626, 1262, 822, 576, 486, 444, 410, 369, 410], CUT_R = 3;
 const STRAIGHT_U = [0.002, 0.004, 0.007, 0.01, 0.012, 0.016, 0.02, 0.025, 0.03, 0.04], STRAIGHT_DX = 16, STRAIGHT_JUMP = 8;
 const WAIT = 120000;               // ms
@@ -73,7 +76,7 @@ const stray = (f) => {
   return n;
 };
 
-// a frame's edges: neighbouring pixels (across and down) more than STRAY_T levels apart, off CUT_R rows about the axis row
+// a frame's edges: neighbouring pixels (across, down) more than STRAY_T levels apart, off CUT_R rows about the axis row
 const edges = (f) => {
   const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]);
   const far = (i, j) => Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2])) > STRAY_T;
@@ -88,7 +91,7 @@ const edges = (f) => {
   }
   return n;
 };
-// the edges of a frame drawn at share k of its contrast: neighbouring pixels more than STRAY_T levels apart once scaled by k
+// the edges of a frame at share k of its contrast: neighbouring pixels more than STRAY_T levels apart, scaled by k
 const edgesAt = (f, k) => {
   const { w: W, h: H, data: b, ch } = f.img, ay = Math.round(H / 2 + f.win[1] * f.win[2]);
   const far = (i, j) => k * Math.max(Math.abs(b[i] - b[j]), Math.abs(b[i + 1] - b[j + 1]), Math.abs(b[i + 2] - b[j + 2])) > STRAY_T;
@@ -112,8 +115,9 @@ const start = () => ev('(() => { const g = __cmwSteps().glide; return g ? g.star
 try {
   await view(1200, 800, false, false);
   const held = [];
-  // (a fresh page at s, keyed as keyPoles says (true: as the app keys it), more: the state's other settings), each frame of xs
-  // held in turn: a frame's last bits depend on the frames drawn before it, so the frames compared are drawn in the same order
+  // (a fresh page at s, keyed as keyPoles says (true: as the app keys it), more: the state's other settings), each
+  // frame of xs held in turn: a frame's last bits depend on the frames drawn before it, so the frames compared are
+  // drawn in the same order
   const run = async (s, keyPoles, xs, more = {}, each = null) => {
     await open(s, more);
     if (keyPoles !== true) await ev(`__cmwSteps({ keyPoles: ${JSON.stringify(keyPoles)} }), 1`);
@@ -129,7 +133,7 @@ try {
   await open(90);
   const rows = info.lens = [];
   const rest = await frame(2), first = await frame(xOf(1 / 54));
-  info.first = apart(first, rest);
+  first.start = await start();
   for (const u of LENS_U) {
     const f = await frame(xOf(u));
     held.push(f.ok && Math.abs(f.u - u) < 1e-9);
@@ -137,7 +141,16 @@ try {
   }
   ok(`×1: the frames at u ${LENS_U.join(' / ')} have at most ${LENS_MAX.join(' / ')} stray pixels about the cut's image (the frames' own without the fading points)`,
     rows.every((r, i) => r.stray <= LENS_MAX[i]), rows);
-  ok(`×1: the frame at u 1/54 is at most ${FIRST_MAX} pixels from plane w₂ at rest (today's)`, info.first <= FIRST_MAX, info.first);
+  // (the start key's front alone, on a fresh page drawn in the same order)
+  const [restS, firstS] = await run(90, 'start', [2, xOf(1 / 54)]);
+  const near = Math.ceil(255 * (1 - first.start)) + 1;
+  let most = 0;
+  for (let i = 0; i < first.img.data.length; i += first.img.ch) {
+    for (let c = 0; c < 3; c++) most = Math.max(most, Math.abs(first.img.data[i + c] - firstS.img.data[i + c]));
+  }
+  info.first = { front: apart(firstS, restS), frame: apart(first, rest), share: first.start, most, near, restSame: same(rest, restS) };
+  ok(`×1: the start key's front at u 1/54 is at most ${FIRST_MAX} pixels from plane w₂ at rest (today's)`, info.first.front <= FIRST_MAX && info.first.restSame, info.first);
+  ok('×1: the frame at u 1/54 is the start key\'s front within 255 (1 - share) + 1 levels', first.start > 0 && most <= near, info.first);
   for (const s of [90, 22.5]) {
     const xs = BYTE_U.map(xOf), own = await run(s, true, xs), nf = await run(s, false, xs);
     const byte = info['byte ' + s] = BYTE_U.map((u, i) => ({ u, same: same(own[i], nf[i]), start: own[i].start }));

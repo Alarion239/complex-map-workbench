@@ -355,6 +355,14 @@ const InvPatterns = (() => {
   // is max(0, t) outside the annulus rs 2^-h < |z - p| < rs 2^h and above it inside, so every lower bound the walk
   // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-sheet-key.js)
   const KEY_RAMP_H = 0.125;
+  // frontTake(st, c, tie, before): candidate c = {D, z, lam} into st, the front of a stream of candidates by
+  // Inverse.order's rule (a glide frame's start key, #3267, Inverse.enumerate's): st.m, the smallest key so far, and
+  // st.c, the one in front of the others within the tie band of it (tie and before: Inverse's dTie and tieBefore,
+  // larger Im z, then Re z)
+  function frontTake(st, c, tie, before) {
+    if (c.D < st.m ? !(st.c && tie(c.D, st.c.D) && before(st.c, c)) : tie(st.m, c.D) && before(c, st.c)) st.c = c;
+    st.m = Math.min(st.m, c.D);
+  }
   const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
   // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
   // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
@@ -657,7 +665,7 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
-    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
+    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, frontTake, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
     SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';

@@ -3,8 +3,8 @@
 // picture (no-fade), mixed with the start key's front by the start share 1 - smoothstep(0, 0.25, max(u, t)), t the
 // motion's own time from the step's u = 0 end (u under Play, the ease's argument tau on an arrow leaving the plane,
 // 1 - tau on one arriving), 0 from u 0.25 on (the consultant's decision 7886802119, rvC 7886900524 / 7886908501).
-// Step 3 of [Joukowski, Cayley, z⁵ − 2z + 1], colour from z, played on the fixed clock (1000/60 ms a frame), every frame
-// of #canvasL recorded with its u and its start share (__cmwSteps().glide.start), at s 90 (×1) and 22.5 (×¼):
+// Step 3 of [Joukowski, Cayley, z⁵ − 2z + 1], colour from z, played on the fixed clock (1000/60 ms a frame), every
+// frame of #canvasL recorded with its u and its start share (__cmwSteps().glide.start), at s 90 (×1) and 22.5 (×¼):
 //  - the share moves by at most SHARE_STEP a frame, under Play, the arrow to plane 3 and the arrow back to plane 2;
 //  - flashes (a frame more than 24 levels from both neighbours where they agree within 6, over the pane): at most each
 //    case's ratchet (rvC 7886089869, 7888728850), the arrow at ×¼ in two parts: u < 0.25 (the dissolve's, #3267) and
@@ -13,8 +13,8 @@
 //    (__cmwSteps({ keyPoles: false })), and none takes a start share;
 //  - an arrow glide started from u 0.5 parked: no frame takes a start share, each byte-identical to the same glide
 //    without the fading poles;
-//  - an arrow glide stopped at u 0.1 (__cmwSteps({ halt })): the frame at rest there is the last moving frame, its share
-//    kept;
+//  - an arrow glide stopped at its first frame past u HALT_U, where its share is still above 0 (__cmwSteps({ halt })):
+//    the frame parked there is the last moving frame, its share kept;
 //  - the arrow back from plane 3: its arrival on plane 2 (the last moving frame against the frame at rest, pixels more
 //    than 24 levels apart) changes no more of the pane than today's (ARRIVE_MAX).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
@@ -27,7 +27,8 @@ const SHARE_STEP = 0.12, SHARE_END = 0.25;
 const FLASH = { 'play 90': [721, 189], 'play 22.5': [90, 30], 'arrow 90': [2401, 990], 'arrow 22.5': [330, 66] };
 const FLASH_X025_IN = 58, FLASH_X025_OUT = 272;
 const ARRIVE_MAX = 22470;          // pixels: today's arrival on plane 2 by the arrow back (f7178f337 on llvmpipe)
-const PARK_X = 2.5, HALT_U = 0.1;
+const PARK_X = 2.5;
+const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)
 const WAIT = 120000;               // ms
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, -2, 1' }, on: true };
@@ -52,9 +53,9 @@ const open = async (s, keyPoles) => {
 };
 // the recorder: each frame of step 3's glide whose u changed, its u, start share, pixels and a hash of them; halt: the
 // glide stopped at its first frame past u HALT_U
-const record = (halt) => `(() => { window.__rec = []; window.__recOn = true; const cv = document.getElementById('canvasL'), c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g2 = c2.getContext('2d', { willReadFrequently: true }); let lastU = null;
+const record = (halt) => `(() => { window.__rec = []; window.__halted = false; window.__recOn = true; const cv = document.getElementById('canvasL'), c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const g2 = c2.getContext('2d', { willReadFrequently: true }); let lastU = null;
   const hash = (d) => { let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return h >>> 0; };
-  const tick = () => { if (!window.__recOn) return; const g = __cmwSteps().glide, u = g && g.b === 3 ? g.u : null; if (u != null && u !== lastU) { g2.drawImage(cv, 0, 0); const d = new Uint8Array(g2.getImageData(0, 0, c2.width, c2.height).data); window.__rec.push({ u, s: g.start, h: hash(d), d }); lastU = u; ${halt ? `if (u > ${HALT_U}) __cmwSteps({ halt: true });` : ''} } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`;
+  const tick = () => { if (!window.__recOn) return; const g = __cmwSteps().glide, u = g && g.b === 3 ? g.u : null; if (u != null && u !== lastU) { g2.drawImage(cv, 0, 0); const d = new Uint8Array(g2.getImageData(0, 0, c2.width, c2.height).data); window.__rec.push({ u, s: g.start, h: hash(d), d }); lastU = u; ${halt ? `if (u > ${HALT_U} && !window.__halted) { __cmwSteps({ halt: true }); window.__halted = true; }` : ''} } requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`;
 // the recorded frames' u, shares, hashes and flashes (each frame k's pixels more than 24 levels from both k - 1 and
 // k + 1, where those two agree within 6); then the pixels are let go
 const READ = `(() => { window.__recOn = false; const R = window.__rec, mx = (a, b, i) => Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])), flick = [0];
@@ -72,7 +73,9 @@ const glide = async (s, mode, keyPoles = true) => {
   await ev(record(mode === 'halt'));
   if (mode === 'play') await ev(`__cmwSteps({ range: [2, 3] }), __cmwSteps({ clock: 1000 / 60 }), __cmwSteps({ play: true }), 1`);
   else await ev(`__cmwSteps({ clock: 1000 / 60 }), __cmwSteps({ go: ${mode === 'back' ? 2 : 3} }), 1`);
-  await settle();
+  // (a halted arrow stays parked off the plane, moving by __cmwSteps(): it is settled once halted and drawn)
+  if (mode === 'halt') await settled({ max: WAIT, until: `window.__halted && !__cmwSteps().anim && __cmwSvFixed() && ${DRAWN}` });
+  else await settle();
   const r = await ev(READ);
   // (the frame at rest where the glide ended: its pixels against the last recorded frame's, more than 24 levels apart,
   // and its share)
@@ -109,7 +112,7 @@ try {
   runs.park = { frames: p.us.length, shares: p.s.filter((x) => x > 0).length };
   ok(`the arrow from x ${PARK_X}: no frame takes a start share`, p.s.every((x) => !(x > 0)), runs.park);
   ok(`the arrow from x ${PARK_X}: each frame byte-identical to the same glide without the fading poles`, p.h.length === pn.h.length && p.h.every((h, k) => h === pn.h[k] && p.us[k] === pn.us[k]), { frames: [p.h.length, pn.h.length] });
-  // (an arrow stopped past u 0.1: the frame at rest keeps the last moving frame's share and picture)
+  // (an arrow stopped past u HALT_U: the frame parked there keeps the last moving frame's share and picture)
   const h = await glide(90, 'halt');
   runs.halt = { u: h.us[h.us.length - 1], s: h.s[h.s.length - 1], rest: h.rest };
   ok(`the arrow stopped past u ${HALT_U}: it stopped there with a start share`, h.rest.u > HALT_U && h.rest.u < SHARE_END && h.s[h.s.length - 1] > 0, runs.halt);

@@ -1016,10 +1016,10 @@
   // The start share of step b's frame at u (rvC 7886900524, 7886908501): 1 - smoothstep(0, SV_KEY_START_T, max(u, t)),
   // t the motion's own time from the step's u = 0 end: u itself under Play; under an arrow's glide that leaves plane
   // b - 1 the ease's argument tau at the frame's place (ease3's inverse of its share of the glide, after a Split's e0),
-  // 1 - tau for one that ends there, 0 for any other. A frame that is not moving keeps the share the frame drawn last at
-  // the same place used (svGlideRec's start): a pause does not pop. Elsewhere it reads u alone; 1 at a plane
+  // 1 - tau for one that ends there, 0 for any other. A frame that is not moving keeps the share the frame drawn last
+  // at the same place used (svGlideRec's start): a pause does not pop. Elsewhere it reads u alone; 1 at a plane
   function svKeyShare(b, u) {
-    // TEST-HOOK (dropped from the published page by build.py) (__cmwSteps({ keyPoles: 'start' }): the start key's front alone)
+    // TEST-HOOK (dropped from the published page by build.py) (__cmwSteps({ keyPoles: 'start' }): its front alone)
     if (SV.keyPoles === 'start') return 1;
     // TEST-HOOK
     const ss = (x) => { const y = Math.min(1, Math.max(0, x / SV_KEY_START_T)); return 1 - y * y * (3 - 2 * y); };
