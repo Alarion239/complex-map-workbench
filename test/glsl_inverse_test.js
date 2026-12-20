@@ -14,6 +14,8 @@
 //         member's range level lies within 0.02 px of the -1 px ramp.
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
+//  key    ixSheetKey's distance term log2(1 + x) against Inverse.sheetKey (float64) for x from 1e-6 to 50, within 4e-7 of D
+//         (#3939: float32's rounding of 1 + x drew near-tied sheets' boundary as a sawtooth)
 //  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
 //         z^(1/n) branch k into exp's or sin's glide family, the members' range (the whole line) and start member for the
 //         bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart where
@@ -272,7 +274,14 @@ void main() {
   o = vec4(lo, hi, ms, 0.0);
 }
 `;
-  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP }, EXTRA_SECTOR = { pre: PRE, main: MAIN_SECTOR };
+  // the sheet key D of each pixel's point (ixSheetKey, the walk's: a leaf at the start, finite)
+  const MAIN_KEY = `
+void main() {
+  vec2 z = texelFetch(uW, ivec2(int(gl_FragCoord.x), 0), 0).xy;
+  o = vec4(ixSheetKey(z, true, ixStart(z)), 0.0, 0.0, 0.0);
+}
+`;
+  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP }, EXTRA_SECTOR = { pre: PRE, main: MAIN_SECTOR }, EXTRA_KEY = { pre: PRE, main: MAIN_KEY };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // f() (a draw) until its program leaves 'pending', for up to WAIT_MS by the clock: Windows' software renderer
   // (WARP) can take longer for one program than 4000 tries 3 ms apart (12-16 s), which ended random cases 'gpu pending';
@@ -931,6 +940,37 @@ void main() {
     // them are a fail of their own)
     if (CL.illCond > ILL_MAX * CL.lines) { CL.failCount++; CL.fails.push({ illCond: CL.illCond, lines: CL.lines, bad: [`${CL.illCond} of ${CL.lines} lines left out as float32 cannot place them, more than ${ILL_MAX} of them`] }); }
     CL.kinds = kinds;
+  }
+  // ---- the sheet key's distance term (#3939) ----
+  // ixSheetKey's D with no singular points, log2(1 + x) of x = |z - c| / R, at KEY_N points whose x runs from 1e-6 to 50
+  // (log-spaced, z at a random angle about the window's centre c), against Inverse.sheetKey in float64 at the same
+  // float32 z: within KEY_REL of D (and 1e-9). A key near a tie compares two such D: float32's rounding of 1 + x moved each
+  // by up to 1.7e-7 whatever D, which at D of 0.025 is 7e-6, the tie band, and drew near-tied sheets' boundary as a sawtooth
+  {
+    const KEY_N = 1024, KEY_REL = 4e-7;
+    const steps = [St('mul', { c: '1' })], built = steps.map(Funcs.build);
+    GLR.setChain(GLChain.build(steps, built));
+    const plan = Inverse.planChain(steps, built), win = { x0: -4, x1: 4, y0: -4, y1: 4 }, shape = shapeOfKind(1, 'disc', [0, 0]);
+    const prep = Inverse.prepare(plan, { win, shape, sing: [] });
+    const K = R.key = { n: 0, failCount: 0, fails: [], maxRel: 0 };
+    GLR.packShapes([shape], { debounce: false });
+    const data = new Float32Array(1024 * 2 * 4), zs = [];
+    for (let i = 0; i < KEY_N; i++) {
+      const x = 1e-6 * Math.pow(5e7, i / (KEY_N - 1)), a = rf(0, 2 * Math.PI);
+      const z = C(Math.fround(x * prep.R * Math.cos(a)), Math.fround(x * prep.R * Math.sin(a)));
+      zs.push(z);
+      data.set([z.re, z.im, 0, 0], 4 * i);
+    }
+    const g = await gpuRun({ map: { mode: 0, a: 0, b: 1 }, plan, prep, shape, look: { alpha: 1 }, extra: EXTRA_KEY }, data, KEY_N, 1);
+    if (g.error) gpuFailed('key', g, ' gpu ');
+    else {
+      for (let i = 0; i < KEY_N; i++) {
+        const D = Inverse.sheetKey(prep, zs[i]), q = g.out[4 * i], rel = Math.abs(q - D) / D;
+        K.n++;
+        if (rel > K.maxRel) K.maxRel = rel;
+        if (!(Math.abs(q - D) <= KEY_REL * D + 1e-9)) { K.failCount++; if (K.fails.length < 8) K.fails.push({ z: [zs[i].re, zs[i].im], gpu: q, cpu: D }); }
+      }
+    }
   }
   // ---- a root's sector (range kind 4) against InvPatterns.sectorRange ----
   if (opts.sector !== false) R.sector = await sectorTest();
