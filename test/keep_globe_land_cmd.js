@@ -19,9 +19,14 @@
 // - and it is not infinity's grey: at most BAR's grey of the pixels within 3 levels of #F5F5F5 (the top end without the kept argument);
 // - the frame is the program's under test: the draws since the tap was set took it (GLR.tapUse), sphereP; carryG; land, floor and
 //   landCarry.
-// Not judged: the Landscape's sheet programs (landSheet, landSheetC, with All sheets over a multivalued F). At the bottom the sheets'
-// values all underflow alike, so the sheets are one (sheetUniq) and the Landscape draws `land`; at the top the sheets' surfaces leave
-// the box and draw no colour, with the kept argument or without it. The row is returned in noCheck (#3882).
+// The Landscape's sheet programs (landSheet; landSheetC, its variant clipped at the box for linear heights) at the bottom end (#3882):
+// F = z^60 / √z, whose two sheets (±) stay apart at sheetUniq's probe points (|F| over 1e-6 there; sheets within 1e-9 of each other
+// are one), with All sheets, plane z coloured from F, the view s 3000 so that the whole pane lies within |z| under 0.14 (|F| under 1e-38
+// for |z| under 0.235; the kept stand-in, 1e-35 over √z, stays finite), at heights log and re: the frame's draws took landSheet (and
+// landSheetC at re), its relief is drawn and its colour is F's (the rows above, by the sheets' own bars, SHEET_BAR).
+// Not judged: the sheet programs at the top end. With the pane all over |F| = 3e38 (centre z = 6, s 400) the sheets' relief leaves
+// every box (13, 15 and 0 px of relief at heights log, abs and re, the same with the kept argument and without it): no colour of
+// theirs there is drawn. It is returned in noCheck, with that measured reason.
 // The colour rows are judged on llvmpipe or a renderer name that cannot be read; elsewhere they are returned in noCheck with the name.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
@@ -29,6 +34,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 // (the share rule's bars over six head runs on llvmpipe, by frame `surface end kind`: cap and relief the more the better, top (the
 // commonest hue bin) and grey the less)
+// (the sheets' rows, the same rule over six head runs, by height; each reading the same in all six: log cap 0.9914, top 0.0544,
+// relief 54432; re cap 0.991, top 0.0559, relief 52853)
+const SHEET_BAR = { log: { cap: 0.4957, top: 0.1088, relief: 27216 }, re: { cap: 0.4955, top: 0.1118, relief: 26427 } };
 const BAR = {
   'sphere bottom own': { cap: 0.191, top: 0.1212, grey: 0.00014 }, 'sphere bottom carried': { cap: 0.1919, top: 0.1224, grey: 0.00014 },
   'sphere top own': { cap: 0.191, top: 0.1212, grey: 0.00014 }, 'sphere top carried': { cap: 0.1919, top: 0.1224, grey: 0.00014 },
@@ -97,9 +105,30 @@ for (const surf of ['sphere', 'land']) for (const end of ['bottom', 'top']) for 
   if (renderer === null) { renderer = String(await ev(RENDERER)); info.renderer = renderer; judged = !renderer || /llvmpipe/.test(renderer); }
   const stats = await frameStats(surf === 'land', !carried);
   const r = info[`${surf} ${end} ${kind}`] = { up: up.ok, stats, progs: await ev('GLR.tapUse(false)'), x: await ev('__cmwSvX()') };
+  if (!ok(`${tag}: the page comes up ready`, up.ok, r)) continue;
   if (carried) ok(`${tag}: the glide is held mid-way, on its moving path`, Math.abs(r.x - 0.5) < 0.01 && !!(await ev('!!__cmwSteps().anim')), r);
   judge(tag, `${surf} ${end} ${kind}`, surf, kind, r);
   if (carried) await ev('__cmwSteps({ clock: null }), 1');
 }
-noCheck.push('the Landscape\'s sheet programs (landSheet, landSheetC) at the two ends: not reachable with a coloured frame (the bottom\'s sheets are one, the top\'s leave the box), not judged (#3882)');
+// the sheet programs at the bottom end, z^60 / √z on All sheets
+for (const height of ['log', 're']) {
+  const ns = 'keepsh' + Date.now(), want = height === 're' ? ['landSheet', 'landSheetC'] : ['landSheet'];
+  await seed(ns, { v3: true, v4: true, v5: true, v6: true, sheets: true, height, steps: [{ type: 'custom', params: { expr: '\\frac{z^{60}}{\\sqrt{z}}', cut: 180 }, on: true }], shapes: [], nextId: 50, srcView: { cx: 0, cy: 0, s: 3000 }, sv: { at: 0, T: 1, scope: 'all', surf: 'land' } });
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  const up = await settled({ max: 60000, until: RDY });
+  await ev('GLR.tapUse(true), __cmwSteps({ bare: false }), 1');
+  await settled({ max: 30000, until: RDY });
+  const stats = await frameStats(true, true);
+  const r = info[`sheets bottom ${height}`] = { up: up.ok, stats, progs: await ev('GLR.tapUse(false)') };
+  const tag = `Landscape, All sheets, bottom (z^60 / √z), heights ${height}`;
+  if (!ok(`${tag}: the page comes up ready`, up.ok, r)) continue;
+  if (!ok(`${tag}: the frame's draws took ${want.join(', ')}`, !!r.progs && want.every((p) => r.progs.includes(p)), r)) continue;
+  if (!stats) { ok(`${tag}: the frame comes to rest`, false, r); continue; }
+  const b = SHEET_BAR[height];
+  if (!judged) { noCheck.push(`${tag}: relief ${stats.all}, cap ${stats.cap}, top hue ${stats.topHue}, not judged (${renderer})`); continue; }
+  ok(`${tag}: the relief is drawn, at least ${b.relief} of its pixels`, stats.all >= b.relief, r);
+  ok(`${tag}: the relief is drawn in colour, at least ${b.cap} of its pixels with a chroma over 30`, stats.cap >= b.cap, r);
+  ok(`${tag}: its hue is F's, the commonest 10-degree hue bin at most ${b.top} of the coloured pixels`, stats.topHue <= b.top, r);
+}
+noCheck.push('the Landscape\'s sheet programs at the top end: their relief leaves every box at |F| over 3e38 (13, 15 and 0 px at heights log, abs and re, with the kept argument and without it), so no colour of theirs is drawn, not judged');
 return { pass: fails.length === 0, fails, noCheck, info };

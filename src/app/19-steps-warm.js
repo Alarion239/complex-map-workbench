@@ -686,8 +686,29 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand) and the colour plots' glide states (svWarmPlots)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); };
+  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand), the colour plots' glide states (svWarmPlots)
+  // and the carried colour's lazy variants (svWarmLazy)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
+  // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
+  // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
+  // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
+  // the inverse pass's (the plane and the sphere). Each lazy variant is a second link of a carried program after every
+  // edit, so none where links are slow (GLR.slowLinks: Direct3D's FXC links on the CPU, as the other scope's jobs are
+  // left out, svOtherScopeJobs) or synchronous (no KHR_parallel_shader_compile, GLR.parallelCompile false: the link
+  // holds the main thread for the whole of it, hundreds of ms at rest on lavapipe, as the prestart starts nothing
+  // there); there the eager variants draw. Asked again while a link is in flight, and while the page is not ready yet
+  // (those waits not counted as tries)
+  function svWarmLazy(n, t0) {
+    const surf = () => SV.surf === 'plane' || SV.surf === 'sphere';
+    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.warmLazy || !surf() || !GLR.parallelCompile) return;
+    if (GLR.slowLinks && GLR.slowLinks()) return;
+    svWarmWhenIdle(svWarmLazy, n, t0, () => {
+      if (!surf()) return true;
+      if (svMoving() || svGateWaiting()) return false;
+      if (!svReady(null, true).ready) { setTimeout(() => svWarmLazy(n, t0), SV_WARM_RETRY_MS); return true; }
+      return GLR.warmLazy() === 0;
+    });
+  }
   let svWarmLandSig = null;
   const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
   function svWarmLand(n, t0) {
