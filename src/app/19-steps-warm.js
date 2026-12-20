@@ -541,7 +541,13 @@
       if (job.mask) {
         const kind = globe ? 'globe' : 'flat';
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-        if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
+        if (!job.scope && GLR.inverseRequest(1, kind) === 'ready') {
+          // (the landing's mask in its own states, svWarmMaskDraw, which leaves the program warm, and the next job once the
+          // GPU has run it, so the jobs after it do not build their pipelines meanwhile)
+          const mk = svWarmMaskKey(), fence = mk && !svWarmMaskDone() && svWarmMaskFlushing !== mk ? svWarmMaskDraw(mk) : null;
+          if (fence) { done(); svInvFlushing = true; fence.then(() => { svInvFlushing = false; again(); }); return; }
+          if (GLR.inverseColdWaiting) scheduleWarm(0);
+        }
         done();
         again();
         return;
@@ -623,14 +629,14 @@
   // or a hand-over fade runs (svHandFading), input is coming or a formula is typed. The rest of what stands ahead holds them back
   // at most SV_FULL_WARM_WAIT_MS, so one that never ends
   // cannot starve them: a program the gauge does not count still linking (GLR.pendingLinks), a first-press warm draw not yet made (svWarmCarry,
-  // svWarmLand, svWarmPlots: svWarmDrawsWait). A probe's frames (svAheadProbing) hold them back as long as they run. A linked twin is handed
+  // svWarmMask, svWarmLand, svWarmPlots: svWarmDrawsWait). A probe's frames (svAheadProbing) hold them back as long as they run. A linked twin is handed
   // to the cold-program warm-up, which draws it once. It counts in no part of svReady: nothing a pane shows waits for it
   const SV_FULL_WARM_WAIT_MS = 30000;
   let svFullWarmOn = false;
   // whether a warm draw svPrestart asks for is still to be made for the chain, place and pane shown (each one's own early return)
   const svWarmDrawsWait = () => {
     const sig = chainSig[nSteps()];
-    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && svWarmSig !== sig)
+    return !!((GLR.drawRegion && nSteps() >= 1 && !derivIn(0, 1) && (svWarmSig !== sig || !svWarmMaskDone()))
       || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
       || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
   };
@@ -686,9 +692,9 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand), the colour plots' glide states (svWarmPlots)
-  // and the carried colour's lazy variants (svWarmLazy)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
+  // carried colour (svWarmCarry), the landing's regions' mask (svWarmMask), the Landscape's glide frame (svWarmLand), the
+  // colour plots' glide states (svWarmPlots) and the carried colour's lazy variants (svWarmLazy)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmMaskAsk(t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
   // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
   // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
   // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
@@ -754,6 +760,103 @@
       }
       const made = () => { if (svWarmPlotsKey() === key) svWarmPlotsSig = key; };
       if (ks.length && GLR.gpuDone) GLR.gpuDone().then(made); else made();
+      return true;
+    });
+  }
+  // The regions' mask of the plane Play lands on, Inside regions (svInvMaskLand), drawn once before ready in the states the
+  // landing's frame at rest draws it in (#3603): svMask's fills write the frame's alpha alone, by the chain's inverse
+  // program at opacity 1 (SV_INV_MASK's, which svReady counts until it has linked) and the landing map's regions through
+  // the map cache, whose point pass is a program of that map's. Without this the landing's frame builds both pipelines,
+  // a 1.4-2.7 s task on lavapipe at the end of the first glide. The program's variant at that write mask
+  // (GLR.warmVariant: the frame's drawing buffer, the frames' blend, alpha alone), then the landing plane's fills as svMask
+  // draws them, into a frame of SV_WARM_NR_PX a side (svWarmPane: a pipeline does not depend on the target's size) that
+  // drawScene leaves in the GL canvas (keep): by the warm-up's mask job once the program has linked, in the queue's turn
+  // (svWarmMaskDraw), else in an idle moment as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
+  // once SV_WARM_TRIES tries have not drawn it, as the gauge must not wait for good. Once a key (svWarmMaskKey: svInvKey's
+  // and the landing plane; '' where Play lands on no mask), asked for by svWarmDraws and, at rest, by svReady's arrive
+  // part (svWarmArrivePart), as a switch of scope or place makes another key with no edit
+  let svWarmMaskSig = null, svWarmMaskFlushing = null, svWarmMaskAsked = null;
+  // (test switches, __cmwSteps' warmMask: false leaves the warm out, warmMaskAll draws it with every channel written)
+  let svWarmMaskOff = false, svWarmMaskAll = false;
+  const svWarmMaskKey = () => (svInvMaskLand() ? `${svInvKey()}|${svPlanes().length}` : '');
+  const svWarmMaskDone = () => { const key = svWarmMaskKey(); return svWarmMaskOff || !key || svWarmMaskSig === key; };
+  const svWarmMaskAsk = (t0) => {
+    const key = svWarmMaskKey();
+    if (svWarmMaskDone() || svWarmMaskAsked === key || svMoving()) return;
+    svWarmMaskAsked = key;
+    svWarmMask(0, t0, key);
+  };
+  // svReady's arrive part, at rest: the landing's mask and the glide's upsample (svWarmUp), each asked for -> {done, total}.
+  // No part of the gauge's rest, which the warm-up's queue waits for: its mask job links the mask's program
+  const svWarmArrivePart = () => {
+    const t0 = svChainChangedAt();
+    svWarmMaskAsk(t0);
+    svWarmUpAsk(t0);
+    return { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2 };
+  };
+  const SV_WARM_MASK_FENCE_MS = 60000;
+  // the landing's mask drawn now, its program linked as the warm-up's mask job asks for it (an ask of this warm's own
+  // would link it ahead of the glides' jobs, and the gauge, which counts that link, would read ready before those jobs
+  // drew the glides' programs): its key names the formula bundle of the shapes packed last, so the scene's are packed
+  // first, as the mask's frame does -> GLR.gpuDone's promise, settled once the GPU has run the draws (made then), or
+  // null where nothing was drawn
+  function svWarmMaskDraw(key) {
+    if (svWarmMaskKey() !== key || svMoving() || !paneL || !paneL.view) return null;
+    packRecs();
+    const e = GLR.inverseProg(1, 'flat');
+    if (!e) return null;
+    const P = svPlanes(), k = P[P.length - 1], all = svWarmMaskAll;
+    GLR.warmVariant(e, { mask: all ? null : [false, false, false, true], fence: false });
+    try {
+      withSolidRegions(() => drawScene(svWarmPane(), stageMap(k), 'L', { noGrid: true, fills: true, domain: k === 0, plane: k,
+        sm: 'SV', keep: true, under: () => GLR.writeMask(all, true), over: () => GLR.writeMask(true, true) }));
+    } catch (err) { return null; } finally { GLR.writeMask(true, true); }
+    const made = () => { svWarmMaskFlushing = null; if (svWarmMaskKey() === key) svWarmMaskSig = key; else svWarmMaskAsked = null; };
+    svWarmMaskFlushing = key;
+    const done = GLR.gpuDone ? GLR.gpuDone(SV_WARM_MASK_FENCE_MS) : Promise.resolve(true);
+    done.then(made, made);
+    return done;
+  }
+  // (the mask drawn in an idle moment where no mask job draws it: a key of another place, whose program has linked; tries
+  // are not counted while the queue holds the scope shown's mask job, or waits on a fence, as that job draws it)
+  function svWarmMask(n, t0, key) {
+    if (svWarmMaskKey() !== key || svWarmMaskDone() || !GLR.ok || !GLR.warmVariant) return;
+    if (n > SV_WARM_TRIES) { svWarmMaskSig = key; return; }
+    const queued = () => svInvFlushing || svInvJobs.some((j) => j.mask && !j.scope);
+    svWarmWhenIdle((m, t) => svWarmMask(queued() ? n : m, t, key), n, t0, () => {
+      // (a key no longer shown, or the thread moving: these tries end, and svReady asks again at rest)
+      if (svWarmMaskKey() !== key || svMoving()) { if (svWarmMaskAsked === key) svWarmMaskAsked = null; return true; }
+      return svWarmMaskFlushing === key || svWarmMaskDone() || !!svWarmMaskDraw(key);
+    });
+  }
+  // The glide's half-resolution colour layer drawn into its frame (GLR.layerDraw: invUp, no blending; Inside regions, the
+  // colour alone written too), a state no frame at rest draws: the program linked and each variant drawn once before
+  // ready (GLR.warmProg, GLR.warmVariant), as the first glide frame linked it otherwise, where links are not run in the
+  // background a link of the main thread's (#3603). On the plane with a step; once a context (svWarmUpMade, which a
+  // restored context clears) and counted in svReady's arrive part. In an idle moment as svWarmCarry's, once at a time for
+  // a chain (svWarmUpAsked: its chainSig; svWarmWhenIdle drops the tries of a chain no longer shown, so another asks again)
+  let svWarmUpMade = false, svWarmUpAsked = null;
+  // (a test switch, __cmwSteps' invUpWarm: false leaves it out)
+  let svWarmUpOff = false;
+  const svWarmUpDone = () => svWarmUpOff || svWarmUpMade || SV.surf !== 'plane' || nSteps() < 1 || !GLR.warmProg;
+  const svWarmUpAsk = (t0) => {
+    const sig = chainSig[nSteps()];
+    if (svWarmUpDone() || svWarmUpAsked === sig || svMoving()) return;
+    svWarmUpAsked = sig;
+    svWarmUp(0, t0);
+  };
+  function svWarmUp(n, t0) {
+    if (svWarmUpDone()) return;
+    if (n > SV_WARM_TRIES) { svWarmUpMade = true; return; }
+    svWarmWhenIdle(svWarmUp, n, t0, () => {
+      if (svWarmUpDone()) return true;
+      if (svMoving()) { svWarmUpAsked = null; return true; }
+      const up = GLR.warmProg({ name: 'invUp' });
+      if (!up) return false;
+      GLR.warmVariant(up, { blend: false, fence: false });
+      GLR.warmVariant(up, { blend: false, mask: [true, true, true, false], fence: false });
+      const made = () => { svWarmUpAsked = null; svWarmUpMade = true; };
+      if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
     });
   }

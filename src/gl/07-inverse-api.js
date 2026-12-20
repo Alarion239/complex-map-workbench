@@ -1818,6 +1818,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null) { return ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv).state : 'none'; },
     // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
     // as invProgram's
+    // the inverse program inverseRequest asks for, once it has linked (asking starts nothing), else null: an entry for
+    // warmVariant
+    inverseProg(alphaOwn = 1, viewKind = 'flat') { if (!ok) return null; const r = /** @type {any} */ (invProgram(invB(alphaOwn), viewKind === 'globe', false)); return r.state === 'ready' ? r.P : null; },
+    // one pipeline variant of a linked program warmed ahead of the frame that draws it, and a static program for it
+    // (06-warm-variants.js)
+    warmVariant, warmProg,
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha), inverseStopK: invStopK,
