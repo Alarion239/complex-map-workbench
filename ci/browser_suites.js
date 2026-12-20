@@ -67,6 +67,9 @@ const SUITES = {
   // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
   // straddles the far leaves' border at each)
   'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the Sphere's carried copies under the principal sheet's cover at the device pixel ratio 1 and at the Mac screen's 2, the
+  // kit's CMW_DPR: the cover's erosion is judged against the canvas's samples at each, and its cost per ratio)
+  'steps_sphere_copies_mask_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a

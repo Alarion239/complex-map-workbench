@@ -78,12 +78,14 @@ void main() {
 `;
   // its fragment stage: CARRY_FS on the globe (needs SHADE_GLOBE, TIERS and SPHERE_LINES): the side away from the camera left out, so the sheet
   // key (PRE_KEY's depth) orders only the sheets that land on the visible side, and the colour under the globe's graticule
-  // (at the lifted point) and light, as the globe's phase portrait draws it; uGraticule 0 leaves the graticule out
+  // (at the lifted point) and light, as the globe's phase portrait draws it; uGraticule 0 leaves the graticule out.
+  // A sheet copy's fragment under the principal sheet's cover (copyCover, 06-carry-globe-mask.js) is left out first,
+  // before any of its work: COVER_TEST_FS
   const CARRY_GLOBE_FS = (id) => {
     let t = CARRY_FS(id);
     for (const [a, b] of [
-      ['in vec2 vP;\n', 'in vec2 vP; in vec3 vNor; in vec3 vPos;\nuniform vec3 uEye; uniform float uGraticule;\n'],
-      ['void main() {\n', 'void main() {\n  vec3 vv = normalize(uEye - vPos);\n  if (dot(vNor, vv) < 0.0) discard;\n'],
+      ['in vec2 vP;\n', 'in vec2 vP; in vec3 vNor; in vec3 vPos;\nuniform vec3 uEye; uniform float uGraticule;\n' + COVER_TEST_FS],
+      ['void main() {\n', 'void main() {\n  if (coverAll()) discard;\n  vec3 vv = normalize(uEye - vPos);\n  if (dot(vNor, vv) < 0.0) discard;\n'],
       [`  o = vec4(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`, `  vec3 nn = normalize(vNor);
   float net, re, eq;
   sphereLines(nn, net, re, eq);
@@ -95,6 +97,31 @@ void main() {
     }
     return t;
   };
+  // (coverAll: whether the principal sheet's cover uCover marks every texel within uCoverAt.z px of the fragment's pixel,
+  // the cover's texel 0 being the pane's pixel uCoverAt.xy in the framebuffer; uCoverAt.z < 0: no cover, false)
+  const COVER_TEST_FS = `uniform highp sampler2D uCover; uniform vec4 uCoverAt;
+bool coverAll() {
+  if (uCoverAt.z < 0.0) return false;
+  ivec2 p = ivec2(gl_FragCoord.xy - uCoverAt.xy), n = textureSize(uCover, 0) - 1;
+  int e = int(uCoverAt.z);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (max(abs(i), abs(j)) > e) continue;
+    if (texelFetch(uCover, clamp(p + ivec2(i, j), ivec2(0), n), 0).r < 0.5) return false;
+  }
+  return true;
+}
+`;
+  // the principal sheet's cover (copyCover's pass): CARRY_GLOBE_VS's triangles, a fragment where the principal sheet's
+  // own fragment stage keeps one (the side away from the camera left out, as CARRY_GLOBE_FS leaves it out), 1 in red
+  const COVER_MARK_FS = `in vec3 vNor; in vec3 vPos;
+uniform vec3 uEye;
+out vec4 o;
+void main() {
+  vec3 vv = normalize(uEye - vPos);
+  if (dot(vNor, vv) < 0.0) discard;
+  o = vec4(1.0);
+}
+`;
   // the cut fill's mask: REGION_VS's own option's fragments, drawn into the depth alone (no colour) before the fill's
   // colour program draws the same triangles with the depth test EQUAL. A fragment of a torn triangle (vTorn) is kept
   // only where the map sends its own source point vP, or one of the four diagonal points (+-1/4, +-1/4) of a pixel off

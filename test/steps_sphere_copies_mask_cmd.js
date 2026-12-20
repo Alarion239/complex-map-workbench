@@ -1,0 +1,117 @@
+// The Sphere's carried sheet copies under the principal sheet's cover (#3585, src/gl/06-carry-globe-mask.js): a copy's
+// fragment stage leaves out the pixels the principal sheet, drawn over the copies, covers, and the frame is no other.
+// Scenes, the carried mesh's path (z⁵ − 5z, which has no inverse plan, then a root onto the root's plane w2): √ (1 copy)
+// and ∛ (2), Everywhere, lines, paths and strokes hidden, on the desk (1440 x 900) at the kit's dpr (ci/browser_suites.js
+// runs the suite at 1 and 2). Rows:
+// - identity: held at u in PLACES of the glide from w1 to w2, the left pane with the cover (GLR.copyMask true, a frame
+//   that drew one: GLR._copyMask.why null) is byte for byte the pane without it (false); THIN, places near the glide's
+//   ends, where the principal sheet's image on the globe is a thin crescent (its edge against the copies the longest);
+// - the copies show: the pane with the cover is not the pane with the copies left out (GLR._carriedCopies.off), so the
+//   cover leaves them where the principal sheet does not cover. No copy can lie in front of the principal sheet: each
+//   carried draw clears the depth before it (drawCarriedGlobe), so the principal sheet's fragments are tested against
+//   its own alone (06-carry-globe-mask.js);
+// - cold: on a fresh page with the cover's program held linking (GLR.holdLinks(true, ['carryGCover'])), the steps view
+//   is ready (ready.ready: nothing waits for the cover), a frame asks for the cover and draws without it (why 'cold'),
+//   byte for byte the pane without it, and the press of a glide (a scrub from the rest plane) draws its frames so;
+// - cost: COST_PAIRS alternating pairs of the left pane's frame ms (__cmwTime(1)) held at u 0.5, with the cover and
+//   without: the median of the pairs' differences, reported per scene (info.cost), the cells #3585's flag rule reads
+//   (copyMaskOn). Read on llvmpipe (or a renderer whose name cannot be read) with the 1-min load average under
+//   LOAD_MAX at the pairs' start and end; else noCheck.
+// A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
+const fails = [], info = {}, noCheck = [];
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const { hold, grab, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], COST_PAIRS = 6, WARM_TRIES = 30;
+const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
+const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
+const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
+const SCENES = [{ id: '√', n: 2 }, { id: '∛', n: 3 }];
+const DRAWN_BY_EV = "(() => { const c = document.createElement('canvas').getContext('webgl2'); const x = c && c.getExtension('WEBGL_debug_renderer_info'); return x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; })()";
+// the scene sc parked on plane w1 (hold: GLR.holdLinks' names, set before the steps view's programs start)
+async function open(sc, held) {
+  await loadView('steps', `cmask${Date.now()}`, STATE(sc.n), { lang: 'en' });
+  await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
+  if (held) need(await ev(`(GLR.holdLinks(true, ${JSON.stringify(held)}), 1)`), 'the hold');
+  need(await ev("(__cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }), __cmwSteps({ park: 1 }), 1)"), 'the scene');
+  await quiet();
+}
+// the frame held at u with the cover on or off (mask) and the copies left out or not (off), kept as tag -> the cover's why
+async function frameAt(u, mask, tag, off = false) {
+  need(await ev(`(GLR.copyMask = ${mask}, GLR._copyMask = { why: 'none', drawn: 0 }, GLR._carriedCopies = ${off ? '{ off: true, scissor: false, drawn: 0 }' : 'null'}, 1)`), 'the mode');
+  await hold(1 + u);
+  need(await ev(`(__cmwSteps({ x: ${1 + u} }), 1)`), 'the frame');
+  await settled({ max: 30000 });
+  ok(`${tag}: the frame is still`, await grab(tag), tag);
+  return ev('GLR._copyMask.why');
+}
+// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): frames held at u 0.5
+// until one draws a cover
+async function warm() {
+  for (let i = 0; i < WARM_TRIES; i++) {
+    if (await frameAt(0.5, true, 'warm') === null) return i;
+    await sleep(500);
+  }
+  return null;
+}
+await view(1440, 900, false, false);
+const DPR = await ev('devicePixelRatio');
+info.dpr = DPR;
+for (const sc of SCENES) {
+  await open(sc);
+  info.drawnBy = info.drawnBy || await ev(DRAWN_BY_EV);
+  const g = await ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets }; })()');
+  info[`${sc.id}: glide`] = g;
+  const tries = info[`${sc.id}: warm tries`] = await warm();
+  if (!ok(`${sc.id}: the cover's program links and draws at a quiet moment`, tries !== null, tries)) continue;
+  for (const u of [...PLACES, ...THIN]) {
+    const name = `${sc.id}, u ${u}${THIN.includes(u) ? ' (thin)' : ''}`;
+    const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
+    await frameAt(u, true, 'none', true);
+    const d = await compare('off', 'on'), shown = await compare('on', 'none');
+    info[name] = { whyOff, whyOn, apart: d && d.apart, max: d && d.max, copiesApart: shown && shown.apart };
+    ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
+    ok(`${name}: the copies show where the principal sheet does not cover (the pane with the cover is not the pane without the copies)`, !!shown && shown.apart > 0, info[name]);
+  }
+  // cost: alternating pairs at u 0.5
+  const load0 = await BUSY.quietWait(QUIET_MS, LOAD_MAX), pairs = [];
+  for (let i = 0; i < COST_PAIRS; i++) {
+    const t = {};
+    for (const m of i % 2 ? [true, false] : [false, true]) {
+      await frameAt(0.5, m, 'cost');
+      await ev('__cmwTime(1)');
+      t[m ? 'on' : 'off'] = (await ev('__cmwTime(1)')).left;
+    }
+    pairs.push({ on: +t.on.toFixed(1), off: +t.off.toFixed(1), d: +(t.on - t.off).toFixed(1) });
+  }
+  const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).sort((a, b) => a - b), med = ds[Math.floor(ds.length / 2)];
+  const timed = !info.drawnBy || /llvmpipe/.test(info.drawnBy);
+  info[`${sc.id}: cost`] = { pairs, med, copies: (g.sheets || 1) - 1, loads: [+load0.toFixed(2), +load1.toFixed(2)], timed };
+  if (!timed || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${sc.id}, dpr ${DPR}: the cover's cost ${med} ms a frame (${timed ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
+  need(await ev('(GLR.copyMask = null, GLR._copyMask = null, GLR._carriedCopies = null, 1)'), 'the reset');
+}
+// cold: the cover's program held linking on a fresh page
+{
+  await open(SCENES[0], ['carryGCover']);
+  const ready = await ev('__cmwSteps().ready.ready');
+  const whyOff = await frameAt(0.5, false, 'coldOff'), whyOn = await frameAt(0.5, true, 'coldOn');
+  const d = await compare('coldOff', 'coldOn');
+  // the press: a scrub from the rest plane, its frames read as they come
+  need(await ev('(window.__cmwColdWhy = [], GLR._copyMask = { why: \'none\', drawn: 0 }, 1)'), 'the log');
+  need(await ev('(__cmwSteps({ park: 1 }), 1)'), 'the rest plane');
+  await quiet();
+  need(await ev(`(() => { const W = window.__cmwColdWhy, t0 = performance.now(); let last = null;
+    const tick = () => { const g = __cmwPaneStatus('L'); if (g && g.t !== last) { last = g.t; W.push(GLR._copyMask.why); } if (performance.now() - t0 < 4000) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return 1; })()`), 'the press log');
+  await hold(1.3);
+  await sleep(1500);
+  const press = await ev('window.__cmwColdWhy.filter((w) => w !== \'none\')');
+  info.cold = { ready, whyOff, whyOn, apart: d && d.apart, press, drawn: await ev('GLR._copyMask.drawn'), pending: await ev('GLR.pendingLinks') };
+  ok('cold: the steps view is ready while the cover\'s program links (nothing waits for it)', ready === true, info.cold);
+  ok('cold: a frame before the cover\'s program has linked draws without the cover, byte for byte the pane without it', whyOff === 'off' && whyOn === 'cold' && !!d && d.apart === 0, info.cold);
+  ok('cold: the press draws its frames without the cover', press.length > 0 && press.every((w) => w === 'cold') && info.cold.drawn === 0, info.cold);
+  need(await ev('(GLR.holdLinks(false), GLR.copyMask = null, GLR._copyMask = null, 1)'), 'the hold let go');
+}
+return { pass: fails.length === 0, fails, noCheck, info };
