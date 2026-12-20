@@ -14,7 +14,7 @@
 //   keeps the recheck the first frame left), then a slider held HELD_MS more (the input events of a range of the test's
 //   own, which the app counts as motion, motionInT, and draws nothing for): the recheck asks no frame while interacting()
 //   holds (before the last of those inputs' 150 ms are over), exactly one after, and the fine frame comes;
-// - one step, and on its coarse frame, in the same animation frame, the thread to plane 1 (a frame at rest there draws
+// - one step, and as soon as its coarse frame has armed the recheck the thread to plane 1 (a frame at rest there draws
 //   no strips) while the recheck waits: the recheck ends without asking a frame.
 // info: per scene the input's time, the fine frame's, the recheck's arms and asks, and the frames asked (the asker ring).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
@@ -82,16 +82,21 @@ await settle();
 // one step, and a slider held from its coarse frame on
 {
   const r0 = await ev(RECHECK);
+  // (the held inputs start with the first step, not at its coarse frame: that frame is seen a long task (its draw, 1 s under load) after
+  // the recheck armed, and the recheck's tick, overdue by then, runs before the sampler's callback and asks a frame while nothing is
+  // held yet; with the inputs from the start a timer that waited behind the task runs in the order of its due time, the held input's first,
+  // and the tick finds interacting(). The held range's inputs go on to HELD_MS after the coarse frame, CAP_MS at most)
   const HOLD = `(() => { const W = window.__rk = { t0: performance.now(), coarse: null, fine: null, held: [] };
     const range = document.body.appendChild(Object.assign(document.createElement('input'), { type: 'range' }));
     range.style.position = 'fixed'; range.style.left = '-200px';
-    const hold = () => { const now = performance.now() - W.t0; if (now - W.coarse > ${HELD_MS}) { range.remove(); return; }
+    const hold = () => { const now = performance.now() - W.t0;
+      if ((W.coarse !== null && now - W.coarse > ${HELD_MS}) || now > ${CAP_MS}) { range.remove(); return; }
       range.dispatchEvent(new Event('input', { bubbles: true })); W.held.push(Math.round(performance.now() - W.t0)); setTimeout(hold, 50); };
     const tick = () => { const now = performance.now() - W.t0, f = __cmwStripFrame().fine;
-      if (W.coarse === null && !f) { W.coarse = now; ${slide(0.83)}; hold(); }
+      if (W.coarse === null && !f) { W.coarse = now; ${slide(0.83)}; }
       else if (W.coarse !== null && W.fine === null && f) W.fine = now;
       if (W.fine === null && now < ${CAP_MS}) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick); return 1; })()`;
+    hold(); requestAnimationFrame(tick); return 1; })()`;
   need(await ev(`(__cmwAskRing(true), ${HOLD}, ${slide(0.84)})`), 'the held slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
   const W = await ev('window.__rk'), ring = await ev(RING), r1 = await ev(RECHECK);
@@ -105,12 +110,14 @@ await settle();
 // one step, and on its coarse frame the thread to plane 1
 {
   const r0 = await ev(RECHECK);
+  // (a timer, not an animation frame, sees the recheck armed: the coarse frame is seen a long task after it was drawn, and the recheck's
+  // tick, overdue by then, would run first; this poll was due before the recheck's tick, so it leaves first)
   const LEAVE = `(() => { const W = window.__rk = { t0: performance.now(), armed: null };
-    const tick = () => { if (!__cmwStripFrame().fine) { W.armed = ${RECHECK}.armed; __cmwSteps({ go: 1, now: true }); return; }
-      if (performance.now() - W.t0 < ${CAP_MS}) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick); return 1; })()`;
+    const poll = () => { if (${RECHECK}.armed) { W.armed = true; __cmwSteps({ go: 1, now: true }); return; }
+      if (performance.now() - W.t0 < ${CAP_MS}) setTimeout(poll, 0); else W.armed = false; };
+    setTimeout(poll, 0); return 1; })()`;
   need(await ev(`(__cmwAskRing(true), ${LEAVE}, ${slide(0.81)})`), 'the step and the go');
-  await settled({ max: 30000, until: '!__cmwSteps().moving' });
+  await settled({ max: 30000, until: 'window.__rk.armed !== null && !__cmwSteps().moving' });
   ok(`one Opacity step, then the thread to plane 1: the recheck has ended within ${END_MS} ms`, await ended(), await ev(RECHECK));
   const r1 = await ev(RECHECK), ring = await ev(RING);
   const armed = await ev('window.__rk.armed');
