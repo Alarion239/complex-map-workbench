@@ -134,11 +134,13 @@ const MID_WORK = { desk: { 1: { 1: 55668, 2: 61058 }, 1.5: { 1: 58603, 2: 65120 
 const T21_WORK = { desk: { 1: { 1: 7782, 2: 7582 }, 1.5: { 1: 9865, 2: 9797 }, 2: { 1: 9994, 2: 9858 }, pan: { 1: 7782, 2: 7582 } },
   phone: { 1: { 1: 3481, 2: 3238 }, 1.5: { 1: 5120, 2: 5205 }, 2: { 1: 6343, 2: 6398 } } };
 const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
-// (T12_GROSS: one run's bar on the job's ms from t2 to t1, by size, zoom and device pixel ratio: the largest over 14 runs
-// of #3861's head, + 75, rounded down to 5 ms; judged on llvmpipe with the load at the run's start under LOAD_MAX. It
-// sees a pass whose slices wait longer than they did, which its evaluations (T21_WORK) do not)
-const T12_GROSS = { desk: { 1: { 1: 425, 2: 740 }, 1.5: { 1: 600, 2: 2670 }, 2: { 1: 605, 2: 1855 }, pan: { 1: 435, 2: 980 } },
-  phone: { 1: { 1: 305, 2: 445 }, 1.5: { 1: 380, 2: 585 }, 2: { 1: 340, 2: 685 } } };
+// (T12_GROSS: one run's bar on the job's ms from t2 to t1, by size, zoom and device pixel ratio: the largest over 6
+// quiet runs of #3861's head on integration cf6e2a440, + 75, rounded down to 5 ms (rvC's ruling on #3861: re-derived
+// on the host the runs moved to, paired against the head before that merge within 75 ms); judged on llvmpipe with the
+// load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its evaluations
+// (T21_WORK) do not)
+const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 835 } },
+  phone: { 1: { 1: 355, 2: 450 }, 1.5: { 1: 395, 2: 730 }, 2: { 1: 560, 2: 650 } } };
 // (CHORD_MAX: the chord bound's row, device px, by device pixel ratio (below 2 takes 1's): the largest deviation over
 // the cases' leaves, rounded up to 0.01. The pass bounds them by its own measure (vertices, edge midpoints, centroid) at
 // 0.5 CSS px where a boundary crosses, 1 where none does; the 28 points find a little more. From 18 runs of #3861's
