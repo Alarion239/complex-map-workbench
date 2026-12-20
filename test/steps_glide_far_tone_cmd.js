@@ -17,8 +17,9 @@
 // under half of it). llvmpipe (Vulkan 1.4.318, LLVM 20.1.2, 256 bits): the counts are the same every run; other renderers return
 // noCheck with their name.
 // - control: at least PAIRS_MIN pairs of far copies are counted (1,316 to 549,068 by place);
-// - outside every member (by more than MARGIN px) the frame is paper at every sample (steps_glide_far_rounding_cmd.js's extra 0), judged
-//   on every renderer.
+// - outside every member (by more than MARGIN px) every sample is the pane's background byte for byte (the frame's corner pixel, as
+//   steps_glide_far_rounding_cmd.js's extra 0 holds it paper), judged on every renderer: the colour function runs only inside a copy, so
+//   the pixels outside every copy are the background in any build, and this is that identity with the frame before the fix.
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps). A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -27,7 +28,7 @@ const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }
 const { DRAWN, openSteps } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
 const { grab } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const FAR_X = [1.0005, 1.0006, 1.0007, 1.002], DPRS = [1, 3];
-const JUMP_PX = 2, MARGIN = 3, COARSE = 4, K_MAX = 40, STEP_LEVELS = 2, PAIRS_MIN = 1000, PAPER = 245, WAIT = 120000;
+const JUMP_PX = 2, MARGIN = 3, COARSE = 4, K_MAX = 40, STEP_LEVELS = 2, PAIRS_MIN = 1000, WAIT = 120000;
 const FAR_STEPS = { 1: { 1.0005: 0, 1.0006: 108, 1.0007: 66, 1.002: 0 }, 3: { 1.0005: 0, 1.0006: 195, 1.0007: 132, 1.002: 0 } };
 const S = (type, params = {}) => ({ type, params, on: true });
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: d, mobile: false });
@@ -75,7 +76,7 @@ const measure = (tag) => ev(`(() => {
   const yJ = (rec.h / 2 + v.cy * v.s) * dpr; let pairs = 0, steps = 0, notPaper = 0, outN = 0, jump = 0;
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W - 1; X++) {
     const s = cls(X, Y);
-    if (s === 'out') { outN++; const k = 4 * (Y * W + X); if (!(d[k] > ${PAPER} && d[k + 1] > ${PAPER} && d[k + 2] > ${PAPER})) notPaper++; }
+    if (s === 'out') { outN++; const k = 4 * (Y * W + X); if (d[k] !== d[0] || d[k + 1] !== d[1] || d[k + 2] !== d[2]) notPaper++; }
     const far = s !== 'out' && s !== 'other' && cls(X + 1, Y) === s;
     if (far && Math.abs(Y + 0.5 - yJ) <= ${JUMP_PX}) jump++;
     else if (far) { pairs++; if (Math.abs(lum(X, Y) - lum(X + 1, Y)) > ${STEP_LEVELS}) steps++; }
@@ -98,7 +99,7 @@ try {
       await hold(x); await grab('far');
       const name = `∛z then sin, Inside, dpr ${dpr}, x ${x}`, m = info[name] = await measure('far');
       ok(`${name}: the inverse pass`, m.path === 'inverse', m.path);
-      ok(`${name}: no pixel outside every member is not paper`, m.outN > 1000 && m.notPaper === 0, m);
+      ok(`${name}: every pixel outside every member is the background`, m.outN > 1000 && m.notPaper === 0, m);
       if (!judged) { noCheck.push(`${name}: not judged (${info.renderer})`); continue; }
       ok(`${name}: the far copies are in the frame (at least ${PAIRS_MIN} pairs)`, m.pairs >= PAIRS_MIN, m);
       ok(`${name}: at most ${FAR_STEPS[dpr][x]} of the ${m.pairs} pairs of far-copy pixels more than ${STEP_LEVELS} levels of luma apart`, m.steps <= FAR_STEPS[dpr][x], m);
