@@ -238,8 +238,12 @@ float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
 // drawn without the target leaves it out alike, so that both draw the same band. The coarse draw (uCoarse 1) applies no
 // rule: its mask marks the blocks a band may reach, and a block it marks band-free is drawn at full size from its fill
 // alone, so a rule there, at the coarse samples, would drop bands the full-size walk keeps, the union's own boundary
-// among them)
-const float IX_DEEP = 0.5;
+// among them. A candidate inside whose chain bends over its footprint with no boundary across it, its level the bend
+// test's sign alone (invLeaf), adds IX_BEND_IN to ixDMax: deep, its depth unknown, so a rim inside it takes no band.
+// Where it lies just inside, as two near-coincident copies of a rim, the union's rim keeps only its outer part, the
+// cost of the union's outline (#3733). A level at +-1e38 from any other source, a gradient that is not finite or a
+// critical value at the pixel, is no depth and suppresses nothing (a band through such a pixel is unjudged))
+const float IX_DEEP = 0.5, IX_BEND_IN = 1e30;
 float ixReach() { return max(uEdgeW, uEdgeCW) + IX_DEEP; }
 bool ixDeep(float dmax) { return dmax < 1e37 && dmax > ixReach(); }
 const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)
@@ -1310,7 +1314,8 @@ float invLeaf(Lf L, out bool cov) {
   if (!done && ixNonLin && s > -1e37 && s < 1e37) s = s > 0.0 ? 1e38 : -1e38;
   bool cutIn = sh > 0.5 || (sh == 0.5 && shHi), bandIn = uCoarse == 1 ? sh > 0.0 : cutIn;
   if (uEdgeOnly >= 1 && s == s && bandIn) {
-    if (cutIn) ixDMax = max(ixDMax, !done && ixBendX ? min(s, ixReach()) : s);
+    float sD = done ? s : ixBendX ? min(s, ixReach()) : ixNonLin && sLin > 0.0 && sLin < 1e37 ? IX_BEND_IN : s;
+    if (cutIn) ixDMax = max(ixDMax, sD);
     float on = 1.0;
     if (uEdgeDash.x > 0.0) {
       float dP = uEdgeDash.x + uEdgeDash.y, du = mod(ixArcQ * uEdgeDash.z, dP);
