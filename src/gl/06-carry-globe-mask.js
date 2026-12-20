@@ -18,10 +18,11 @@
   // Its program links and its pipeline is built at a quiet moment, never in a frame: a frame that finds it cold draws
   // the copies whole, as without a cover, and asks for it (copyCoverWant); GLR.warmInverse, which the app calls once
   // nothing moves, starts its link (offView: nothing waits for it) and makes its first draw (warmCopyCover).
-  // copyMaskOn: where the cover pays (#3585's pairs: a copy's saved fragments against the cover's pass, which runs the
-  // principal sheet's vertex stage once more); api.copyMask true or false overrides it (tests)
+  // copyMaskOn: the copy counts and ratios where the cover pays, none: llvmpipe's pairs (#3585) find no saving at 1 or 2
+  // copies, at dpr 1 or 2, as a discarded fragment there still runs its fragment stage (ANGLE's discard demotes), and a
+  // GPU's own row is owed; api.copyMask true or false overrides it (tests)
   DEFS.carryGCover = { chain: true, vs: () => CARRY_GLOBE_VS, fs: () => COVER_MARK_FS };
-  const copyMaskOn = (n, dpr) => n >= 1 && dpr >= 1;
+  const copyMaskOn = () => false;
   let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null;
   // the cover's program for the current chain and the principal sheet's map m, without starting its link
   const coverProg = (m) => getProg('carryGCover', cur, false, m);
@@ -30,7 +31,7 @@
   // (its own program not linked: the frame draws a stand-in, or none), 'cold' (the cover's program not linked or never
   // drawn: asked for), 'target'). stc: drawSphere's st.carried; sph: its camera
   function copyCover(stc, sph, n, dpr) {
-    const on = api.copyMask == null ? copyMaskOn(n, dpr) : !!api.copyMask;
+    const on = api.copyMask == null ? copyMaskOn() : !!api.copyMask;
     copyCoverWhy = !on ? 'off' : cmNow.some((c) => !c) ? 'mask' : peelOn || resOn ? 'key'
       : !getProg(stc.s === stc.T ? 'carryGId' : 'carryG', cur, false, stc.map) ? 'principal' : null;
     let cover = null;
