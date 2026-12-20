@@ -1,6 +1,6 @@
 // A far leaf's fragment returns before the sheet key and the colour (#3836): the frames the far leaves draw are the
 // frames they drew when every far fragment computed both in full and then wrote the depth 1 and the grey over them
-// (GLR._farOld, the programs with PRE_FAR in that form, relinked at each switch). [z^5 + z, then Cayley] and [z^2, then
+// (GLR._farLate, the programs with PRE_FAR in that form, relinked at each switch). [z^5 + z, then Cayley] and [z^2, then
 // z^5 + z, then Cayley] (its sheets tie: the resolve of ties draws it), All at once, Phase, bare, desk 1200 x 800 at
 // scale 90, with the chain's programs held linking (GLR.holdLinks) and the finer linking stand-in up: the far leaves
 // draw only outside the box its view covered, so each frame is read with the pane panned W/8 x H/10 and then zoomed out
@@ -19,7 +19,7 @@
 // Cases: z^5 + z at full opacity (the early return at main's top), below full opacity (the layers: past the first,
 // uPeelOn 1, the return after PRE_KEY), z^2 first (its sheets tie, z and -z: the resolve, whose first pass discards a
 // far fragment), and a glide frame of the first held at x 0.5 (the moving path: the same programs, no far leaf). Each
-// case's info names the programs with PRE_FAR it drew (GLR._farOld's dropped programs), their info logs (Direct3D 11's
+// case's info names the programs with PRE_FAR it drew (GLR._farLate's dropped programs), their info logs (Direct3D 11's
 // compiler warnings, where ANGLE runs on it) and, the page opened with ?glprof, each form's link times (GLR.profile()).
 // (ci/browser_suites.js runs the suite at dpr 1 and 2.)
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -41,9 +41,9 @@ const FINE = `(() => { const q = __cmwSteps(), es = __cmwSphere().entries.filter
   return !q.moving && es.filter((e) => e.key.includes('|link+|')).length >= 2 && !es.some((e) => e.key.includes('|link|')); })()`;
 // (a cheap fingerprint of a frame: every 7th byte)
 const HASH = '((d) => { let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + d[i]) >>> 0; return h; })';
-// (the frame in form old (GLR._farOld): the pane asked to draw again, then read each animation frame until two reads
+// (the frame in form old (GLR._farLate): the pane asked to draw again, then read each animation frame until two reads
 // in a row are the same, kept as window.__fe[tag]; tries: the frames read, negative when none held)
-const CAP = (tag, old) => `new Promise((done) => { const dropped = GLR._farOld(${old}); __cmwHideStrokes(false);
+const CAP = (tag, old) => `new Promise((done) => { const dropped = GLR._farLate(${old}); __cmwHideStrokes(false);
   const r0 = GLR.carryResolveFrames(), l0 = GLR.carryLayerFrames();
   const hash = ${HASH}; let last = null, tries = 0;
   const tick = () => { const c = document.getElementById('canvasL'), x = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, h = hash(x); tries++;
@@ -156,7 +156,7 @@ async function panZoom(name) {
   info[`${name}, zoom`] = +(s0 / (await ev("__cmwPlaneMenu().view('L')")).s).toFixed(3);
   await pair(`${name}, panned and zoomed out`, true, WANT[name]);
   await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x1, y: y1, button: 'left', clickCount: 1 });
-  await ev('(GLR._farOld(false), GLR.holdLinks(false), 1)');
+  await ev('(GLR._farLate(false), GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: drawn });
 }
 
@@ -179,6 +179,6 @@ for (const [name, steps, alpha] of CASES) {
   if (!g.ok) info.glideWait = await ev('JSON.parse(JSON.stringify({ ready: __cmwSteps().ready, x: __cmwSteps().x, moving: __cmwSteps().moving, pend: GLR.pendingLinks, pane: __cmwPaneStatus("L") }))');
   ok(`${name}: control: the glide frame held at x 0.5 is ready`, g.ok, info.glideWait || g);
   await pair(`${name}, a glide held at x 0.5`, false, null, true);
-  await ev('(GLR._farOld(false), 1)');
+  await ev('(GLR._farLate(false), 1)');
 }
 return { pass: fails.length === 0, fails, info };

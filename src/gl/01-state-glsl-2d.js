@@ -1037,46 +1037,10 @@ float preKeyRes(vec2 sa) {
   // (PRE_FAR_EARLY: no peel read, uPeelOn not 1, and no share of the plane, uKBandOwn.y not below 0), else right after
   // PRE_KEY (PRE_FAR), whose discards read the key there. vFar is flat, one value per triangle, and a 2x2 quad shades
   // one triangle, so the return never splits a quad: the derivatives its other fragments take stay defined
-  const PRE_FAR_DECL = 'flat in float vFar; flat in vec3 vFarRGB;';
-  const PRE_FAR_OUT = (o) => `{ if (uKRes.x == 1) discard; gl_FragDepth = 1.0; ${o}; return; }`;
-  const PRE_FAR_EARLY = (o) => `  if (vFar > 0.5 && uPeelOn != 1 && uKBandOwn.y >= 0.0) ${PRE_FAR_OUT(o)}\n`;
-  const PRE_FAR = (o) => `  if (vFar > 0.5) ${PRE_FAR_OUT(o)}\n`;
   // (the colour writes: CARRY_FS's, and REGION_PRE_FS's o = vec4(col * a, a) with col the grey and a = uAlpha)
-  const FAR_CARRY_O = 'o = vec4(vFarRGB, 1.0)', FAR_REGION_O = 'o = vec4(vFarRGB * uAlpha, uAlpha)';
-  // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_far_early_cmd.js, #3836) farOldTest(on): while on, the programs with PRE_FAR (FAR_PROGS) link in the
-  // form they had before the far leaf returned early (farOldText: the key and the colour computed for it in full, then
-  // the depth 1 and the grey written over them), their linked programs dropped at each switch and the static ones among
-  // them linked again in the new form (the view's readiness counts those it prestarted, staticWanted) -> the dropped
-  // programs' name and info log (getProgramInfoLog: ANGLE's Direct3D 11 back end gives its compiler's warnings there)
-  const FAR_PROGS = ['regionPK', 'regionPKid', 'regionPW', 'regionPKZ', 'regionP'], farDefs = new Map();
-  const FAR_OLD = '  if (vFar > 0.5) { if (uKRes.x == 1) discard; gl_FragDepth = 1.0; }\n';
-  function farOldText(t) {
-    const region = t.includes(PRE_FAR(FAR_REGION_O)), o = region ? FAR_REGION_O : FAR_CARRY_O;
-    t = t.split(PRE_FAR_EARLY(o)).join('').split(PRE_FAR(o)).join(FAR_OLD + (region ? '  if (vFar > 0.5) col = vFarRGB;\n' : ''));
-    if (region) return t;
-    const i = t.lastIndexOf('}');
-    return t.slice(0, i) + `  if (vFar > 0.5) ${FAR_CARRY_O};\n` + t.slice(i);
-  }
-  function farOldTest(on) {
-    const logs = [], again = new Set();
-    for (const n of FAR_PROGS) {
-      if (!farDefs.has(n)) farDefs.set(n, DEFS[n]);
-      const d = farDefs.get(n);
-      DEFS[n] = on ? Object.assign({}, d, { fs: () => farOldText(d.fs()) }) : d;
-      for (const [id, e] of [...progs]) {
-        if (e.name !== n) continue;
-        if (e.p) { logs.push({ name: n, log: gl.getProgramInfoLog(e.p) || '' }); gl.deleteProgram(e.p); }
-        if (!e.chain) again.add(n);
-        if (e.vs) gl.deleteShader(e.vs);
-        if (e.fs) gl.deleteShader(e.fs);
-        progs.delete(id);
-      }
-    }
-    for (const n of again) program(n);
-    return logs;
-  }
-  // TEST-HOOK
+  const PRE_FAR_DECL = 'flat in float vFar; flat in vec3 vFarRGB;', FAR_CARRY_O = 'o = vec4(vFarRGB, 1.0)', FAR_REGION_O = 'o = vec4(vFarRGB * uAlpha, uAlpha)';
+  const PRE_FAR_OUT = (o) => `{ if (uKRes.x == 1) discard; gl_FragDepth = 1.0; ${o}; return; }`, PRE_FAR = (o) => `  if (vFar > 0.5) ${PRE_FAR_OUT(o)}\n`;
+  const PRE_FAR_EARLY = (o) => `  if (vFar > 0.5 && uPeelOn != 1 && uKBandOwn.y >= 0.0) ${PRE_FAR_OUT(o)}\n`;
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
