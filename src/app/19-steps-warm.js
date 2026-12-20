@@ -734,27 +734,29 @@
   // The carried colour's outline, warmed (under svWarmMap, svWarmCarry's map): a glide's first frame draws each shape's
   // outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's point pass: the template points
   // as POINTS into an RG32F texture), a pipeline of its own that the frame would build (#3779). The warm speck's
-  // outline under the warm draw's map, in an idle moment once that draw has run on the GPU (svWarmSig: a read of the GL
-  // state then waits for no build) and the lines' programs have linked (it links nothing of its own, so with no
-  // KHR_parallel_shader_compile too it holds the main thread for its draw alone, unlike svWarmLazy's links); made once
-  // GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig), and counted in svReady's warm part with the carried
-  // colour's (svWarmLinesDone). Past SV_WARM_TRIES tries, or SV_WARM_LINES_WAITS waits (w) for the carried colour's
-  // draw, it is left out and counted made, so the gauge never waits on it; svWarmLinesOff (a test hook's, its
+  // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
+  // svWarmCarryMade kicks it, so a read of the GL state then waits for no build, and its own build runs while the
+  // gauge's other parts finish) once the lines' programs have linked (it links nothing of its own, so with no
+  // KHR_parallel_shader_compile too it holds the main thread for its draw alone, unlike svWarmLazy's links); else in an
+  // idle moment, as the other warm draws. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig), and
+  // counted in svReady's warm part with the carried colour's (svWarmLinesDone), which it never outlasts by more than
+  // its own draw: past SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its
   // warmLines: false) leaves it out
-  // (2 min of SV_WARM_RETRY_MS waits; svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no
-  // second time)
-  const SV_WARM_LINES_WAITS = Math.ceil(120000 / SV_WARM_RETRY_MS);
-  let svWarmLinesSig = null, svWarmLinesOff = false, svWarmLinesFlushing = null;
+  // (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no second time; svWarmLinesKick: the step
+  // svWarmCarry's fence starts)
+  let svWarmLinesSig = null, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
-  function svWarmLines(n, t0, w = 0) {
+  // (svWarmCarry's draw made for the chain shown: the outline's step at once)
+  const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) k(); };
+  function svWarmLines(n, t0, kicked = false) {
     const sig = chainSig[nSteps()];
     if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
     if (!GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
-    if (n > SV_WARM_TRIES || w > SV_WARM_LINES_WAITS) { svWarmLinesSig = sig; return; }
-    svWarmWhenIdle(svWarmLines, n, t0, () => {
+    if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; return; }
+    // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
+    if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
+    const step = () => {
       const map = svWarmMap(), pane = paneL;
-      // (the carried colour's warm draw first: a wait for it costs no try)
-      if (svWarmSig !== sig) { setTimeout(() => svWarmLines(n, t0, w + 1), SV_WARM_RETRY_MS); return true; }
       if (!pane || !pane.view || svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;
       const r = shapeGPU(SV_WARM, { base: 2 });
       // (a throw counts as a try, as svWarmCarry's: the step returns false, svWarmWhenIdle retries, and past
@@ -768,7 +770,9 @@
       svWarmLinesFlushing = sig;
       if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
-    });
+    };
+    if (kicked && step() === true) return;
+    svWarmWhenIdle(svWarmLines, n, t0, step);
   }
   // the colour plot of map m in pane as the steps view draws it (GLR.drawColorPlot's st), with more's fields
   const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
