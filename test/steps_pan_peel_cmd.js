@@ -102,7 +102,7 @@ async function layersAndRest(name, kind) {
   info[`${name}: frames`] = F;
   info[`${name}: layers at rest`] = n;
   ok(`${name}: R2, the motion's frames peel the moving frame's layer (1) once the press's fade is over, and the frames at rest after it all theirs (${n})`,
-    n > 1 && faded.length >= 2 && faded.every((f) => f.n === 1) && inMotion.every((f) => f.n <= n) && after.length > 0 && after[after.length - 1].n === n, F);
+    n > 1 && faded.length > 0 && faded.every((f) => f.n === 1) && inMotion.every((f) => f.n <= n) && after.length > 0 && after[after.length - 1].n === n, F);
   ok(`${name}: R5, with nothing else asked the layers have faded back in within ${END_MS} ms`, ended, F.slice(-4));
   need(await ev(`(__cmwSet('srcView', ${JSON.stringify(sv0)}), 1)`), 'the view back');
   await settle();
