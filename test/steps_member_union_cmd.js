@@ -3,37 +3,49 @@
 // (#3733's decision, option C). On cbsinin (∛z, then sin; a disc of plane 2) the disc's members overlap round an
 // ellipse near the glide's end (x 1.9, 1.97, 1.995) and form a lattice of many copies at x 1.06 to 1.09: no member's
 // rim inside the union is stroked, so the pane's ink in the union's interior (its pixels with no background within
-// REACH css px) is none, but at x 1.9 a few anti-aliasing pixels (INK_19), and an interior rim is never partly drawn (a
-// partly drawn rim is interior ink: the interior rows at x 1.06 to 1.09 judge it), held and moving, on the desk and the
-// phone, while the union's own boundary is stroked (ink within that reach). The union's outline has no gaps: no
-// background pixel next to the region's fill lacks the stroke's ink within GAP_K css px, away from the cut's line (its
-// drawn width and anti-aliasing, CUT_R css px) and its label's box (LABEL_PAD css px about it), whose pixels the row
-// reports apart, at x 1.02 to 1.09. Controls: where the members lie apart (cbsinin at x 1.05 and 1.5, cbexpin (∛z, then
-// exp) at x 1.5 and 1.9) the interior holds no ink, and the frames of the few-member scenes are pinned (FEW_PINS, a
-// hash of the pane per dpr), judged on llvmpipe or a renderer name that cannot be read (elsewhere returned in noCheck
+// REACH css px) is none, but at x 1.9, 1.97 and 1.995 a few anti-aliasing pixels where the rims cross (INK_AA), and an
+// interior rim is never partly drawn (a partly drawn rim is interior ink: the interior rows at x 1.06 to 1.09 judge
+// it), held and moving, on the desk and the phone, while the union's own boundary is stroked (ink within that reach).
+// The union's outline has no gaps: no background pixel next to the region's fill lacks the stroke's ink within GAP_K
+// css px, away from the cut's line (its drawn width and anti-aliasing, CUT_R css px) and its label's box (LABEL_PAD css
+// px about it), whose pixels the row reports apart, at x 1.02 to 1.09. Controls: where the members lie apart (cbsinin
+// at x 1.05 and 1.5, cbexpin (∛z, then exp) at x 1.5 and 1.9) the interior holds no ink, and the union's outline is
+// each member's own rim: those frames (and cbsinin's at x 1.02, the phone's at x 1.02 and 1.05) are pinned (APART_PINS,
+// a hash of the pane per dpr), judged on llvmpipe or a renderer name that cannot be read (elsewhere returned in noCheck
 // with the name). Two members overlapping a little, on sqexpin (√z, then exp; the disc of cbexpin) at x 1.9: the arc of
-// each inside its neighbour takes no ink, but the corners' short tails, at most TAIL_MAX. The stroke has no specks: a
-// pixel of the region's fill colour with the stroke's ink on both sides of it within SPECK_K device px per dpr (left
-// and right, or above and below) is a speck; one within SEAM_R css px of the cut's line is the seam's, counted apart.
-// Off the seam they are only at the places SPECK_PLACES lists, frame by frame. The fill has no holes: no background
-// pixel has the fill's colour within FILL_K device px per dpr on all four sides. Guard: the band drawn from the kept
-// walk's target (each pixel's nearest boundary and deepest level) is the same picture as the band the walk draws itself
-// (GLR.setBandWalkTarget(false)), at x 1.02 and 1.97. Moving: the first frame after each step of 0.01 from x 1 to 1.1.
-// Run at dpr 1 and 2 (ci/browser_suites.js).
+// each inside its neighbour takes no ink, but the corners' short tails, at most TAILS at each dpr. A speck is a pixel
+// of the region's fill colour with the stroke's ink on both sides of it within SPECK_K device px per dpr (left and
+// right, or above and below); one within SEAM_R css px of the cut's line is the seam's, counted apart. Off the seam a
+// frame has none. The fill has no holes: no background pixel has the fill's colour within FILL_K device px per dpr on
+// all four sides. Guard: the band drawn from the kept walk's target (each pixel's nearest boundary and deepest level)
+// is the same picture as the band the walk draws itself (GLR.setBandWalkTarget(false)), at x 1.02 and 1.97. Moving: the
+// first frame after each step of 0.01 from x 1 to 1.1. Run at dpr 1 and 2 (ci/browser_suites.js).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const DRAWN = '__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameStatus().pending';
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
-// (device px per dpr² in the union's interior: none, but at cbsinin x 1.9 at most INK_19, the share rule's
-// max(L + 2 SD, 2 L) on its 2 anti-aliasing px measured; on sqexpin at x 1.9 at most TAIL_MAX, the corners' tails,
-// where a rim keeps its band until it lies deeper than the band reaches inside its neighbour, 52 measured and the
-// same in every run)
-const INK_19 = 4, TAIL_MAX = 52, REACH = 6;
-const SPECK_PLACES = {};
-const SPECK_TARGET = 'no places (#3776, #3784)', SPECK_AT_MAX = 400;
+// (device px per dpr² in the union's interior: none, but at cbsinin x 1.9, 1.97 and 1.995 at most INK_AA, the share
+// rule's max(L + 2 SD, 2 L) on its 2 anti-aliasing px measured; on sqexpin at x 1.9 at most TAILS[dpr] device px, the
+// corners' tails, where a rim keeps its band until it lies deeper than the band reaches inside its neighbour, the
+// measures themselves, the same in every run)
+const INK_AA = 4, REACH = 6;
+const TAILS = { 1: 52, 2: 74 };
+const SPECK_AT_MAX = 16;
 const SPECK_K = 2, SEAM_R = 6, FILL_K = 3, GAP_K = 2, CUT_R = 2, LABEL_PAD = 2, LABEL_MIN = 10, FILL_MIN = 2000;
-const FEW_PINS = {};
+// (the frames whose members lie apart: a hash of the pane, by dpr, then device, scene and x)
+const APART_PINS = {
+  dpr1: {
+    'desk cbsinin 1.02': '93305e7b', 'desk cbsinin 1.05': 'b4851bb4', 'desk cbsinin 1.5': '634dd86a',
+    'desk cbexpin 1.5': 'f110abfa', 'desk cbexpin 1.9': '98d74025', 'phone cbsinin 1.02': '2a647e9d',
+    'phone cbsinin 1.05': '96a02460',
+  },
+  dpr2: {
+    'desk cbsinin 1.02': '50fe78f7', 'desk cbsinin 1.05': '2a2a8b27', 'desk cbsinin 1.5': '40da4bb0',
+    'desk cbexpin 1.5': '1b582d2d', 'desk cbexpin 1.9': '3ffea791', 'phone cbsinin 1.02': '024955ee',
+    'phone cbsinin 1.05': '36c9735a',
+  },
+};
 const GUARD_APART = 0;
 const DEVICES = [{ name: 'desk', w: 1200, h: 800, mobile: false }, { name: 'phone', w: 390, h: 844, mobile: true }];
 const PANE = `(() => { const r = document.getElementById('plotL').getBoundingClientRect();
@@ -307,14 +319,14 @@ info.cbexp = exp;
 info.sqexp = sq;
 info.phone = phone;
 const per = (r, n) => n * r.dpr * r.dpr;
-// (the tails' bound: TAIL_MAX device px per dpr², the measurement itself, deterministic)
+const tails = TAILS[sq[1.9].dpr];
 ok(`sqexpin held at x 1.9, neighbouring members just overlapping: the arcs inside a neighbour take no ink but the `
-  + `corners' tails, at most ${TAIL_MAX} px per dpr², and the corners where the rims cross do`,
-sq[1.9].inside <= per(sq[1.9], TAIL_MAX) && sq[1.9].ring > 0, sq[1.9]);
+  + `corners' tails, at most ${tails} px at dpr ${sq[1.9].dpr}, and the corners where the rims cross do`,
+!!tails && sq[1.9].inside <= tails && sq[1.9].ring > 0, sq[1.9]);
 // (the union's interior: none but x 1.9's anti-aliasing; at x 1.06 to 1.09, held and moving, the row that judges a
 // partly drawn interior rim)
 const interior = [
-  ...[1.9, 1.97, 1.995].map((x) => ['desk', `held ${x}`, sin[x], x === 1.9 ? INK_19 : 0]),
+  ...[1.9, 1.97, 1.995].map((x) => ['desk', `held ${x}`, sin[x], INK_AA]),
   ...LATTICE.map((x) => ['desk', `held ${x}`, sin[x], 0]),
   ...LATTICE.map((x) => ['desk', `moving ${x}`, sin[`moving ${x}`], 0]),
   ...[1.07, 1.09].map((x) => ['phone', `held ${x}`, phone[x], 0]),
@@ -341,14 +353,8 @@ const frames = [
 ];
 for (const [dev, name, rows] of frames) {
   for (const [x, r] of Object.entries(rows)) {
-    const list = name === 'cbsinin' ? SPECK_PLACES[`dpr${r.dpr} ${dev} ${x}`] || {} : {};
-    const all = Object.values(list).flat();
-    const off = r.specks.at.filter(([u, v]) => !all.some(([lu, lv]) => lu === u && lv === v));
-    const tag = all.length ? `ratchet: ${dev}, ${name} ${x} at dpr ${r.dpr}: specks only at the ${all.length} places `
-      + `listed (${Object.entries(list).map(([c, l]) => `${c} ${l.length}`).join(', ')})`
-      : `${dev}, ${name} ${x}: no specks`;
-    ok(`${tag} in the stroke off the cut's seam (target: ${SPECK_TARGET}; the seam's counted apart)`,
-      r.specks.at.length === r.specks.rim && off.length === 0, Object.assign({ off }, r));
+    ok(`${dev}, ${name} ${x}: no specks in the stroke off the cut's seam (the seam's counted apart)`,
+      r.specks.rim === 0, r);
     ok(`${dev}, ${name} ${x}: no holes in the fill`, r.fillHoles === 0, r);
   }
 }
@@ -367,10 +373,16 @@ for (const [name, rows] of [['cbsinin', { 1.05: sin[1.05], 1.5: sin[1.5] }], ['c
       r.inside === 0 && r.ring > 0, r);
   }
 }
-// (the few-member scenes' frames, pinned: judged on llvmpipe or a renderer name that cannot be read)
-for (const [name, x, r] of [['cbexpin', 1.5, exp[1.5]], ['cbexpin', 1.9, exp[1.9]], ['cbsinin', 1.5, sin[1.5]]]) {
-  const pin = (FEW_PINS[`dpr${r.dpr}`] || {})[`${name} ${x}`];
-  const row = `control: ${name} held at x ${x} at dpr ${r.dpr}, few members: the frame is the pinned one (${pin})`;
+// (the frames whose members lie apart, pinned: judged on llvmpipe or a renderer name that cannot be read)
+const apart = [
+  ...[1.02, 1.05, 1.5].map((x) => ['desk', 'cbsinin', x, sin[x]]),
+  ...[1.5, 1.9].map((x) => ['desk', 'cbexpin', x, exp[x]]),
+  ...[1.02, 1.05].map((x) => ['phone', 'cbsinin', x, phone[x]]),
+];
+for (const [dev, name, x, r] of apart) {
+  const pin = (APART_PINS[`dpr${r.dpr}`] || {})[`${dev} ${name} ${x}`];
+  const row = `control: ${dev}, ${name} held at x ${x} at dpr ${r.dpr}, members apart: the frame is the pinned one `
+    + `(${pin})`;
   if (judged) ok(row, r.hash === pin, { hash: r.hash, pin });
   else noCheck.push({ name: row, renderer, got: r.hash });
 }
