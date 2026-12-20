@@ -823,9 +823,10 @@
   // the finer mesh when the links land (smDropFine))
   // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
-  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses: its chord's error moves the colour,
-  // not an edge, and within 2 px no straight edge of a leaf shows, as one of the expiry's within 32 px did (#3837))
-  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses: its chord's error moves the colour
+  // and the lines drawn across it, not an edge. Within 1 px no straight edge of a leaf shows, as one of the expiry's
+  // within 32 px did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837))
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_WORK = 85000;
   // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
   let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)

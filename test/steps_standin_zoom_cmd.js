@@ -39,7 +39,7 @@
 //   pass ends (smFarClip's e.passing); and no more than WEDGE_MAX px within EDGE_BAND px of the pane's edges are off: a
 //   leaf drawn far from its chord there is a straight-edged wedge of another sheet;
 // - each finer mesh's pane pass (#3841's, SphereMesh's paneStart), in the frame read: it ends with no leaf left to see
-//   (pane.left 0), so every leaf in the pane lies within its bound, 0.5 CSS px where a boundary crosses it and 2 where
+//   (pane.left 0), so every leaf in the pane lies within its bound, 0.5 CSS px where a boundary crosses it and 1 where
 //   none does (02-gpu-regions.js's SM_LINK_PANE_DEV and SM_LINK_PANE_LATE_DEV); and it takes a leaf no boundary crosses only once no other
 //   leaf waits to be seen (pane.cut 0);
 // - at rest (zoom 1), the linked frame is the one a page that never held its links draws: the same bytes (FULL's hash),
@@ -388,7 +388,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   const finals = (R.meshes || (R.settles && R.settles.length ? R.settles[R.settles.length - 1].meshes : R.rest) || []).filter((m) => m.fine && m.pane);
   R.pass = finals.map((m) => ({ slot: m.slot, work: m.pane.work, late: m.pane.late, cut: m.pane.cut, left: m.pane.left }));
   ok(`${name}: each finer mesh's pane pass ends with no leaf left to see: every leaf in the pane within its bound, 0.5 CSS px where a `
-    + `boundary crosses it, 2 where none does (dpr ${dpr})`, finals.length > 0 && finals.every((m) => m.pane.left === 0), R.pass);
+    + `boundary crosses it, 1 where none does (dpr ${dpr})`, finals.length > 0 && finals.every((m) => m.pane.left === 0), R.pass);
   ok(`${name}: each pane pass takes a leaf no boundary crosses only once no other leaf waits to be seen (dpr ${dpr})`,
     finals.length > 0 && finals.every((m) => m.pane.cut === 0), R.pass);
   R.shard = await ev(SHARD('stand'));

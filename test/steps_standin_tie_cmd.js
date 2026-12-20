@@ -53,7 +53,7 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 // by the hash of the settled linked frame: far, far16 and, at scale 360, pop. From 8 runs at dpr 1 and 10 at dpr 2 of
 // #3841's head after train 32t (llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the
 // counts beside a case with several are its outcomes' runs. Desk at scale 90, and phone at scale 90 at dpr 1, from 6
-// runs of #3861's head, whose pass also refines the leaves no boundary crosses to 2 CSS px. Phone at scale 90, dpr 2:
+// runs of #3861's head, whose pass also refines the leaves no boundary crosses to 1 CSS px. Phone at scale 90, dpr 2:
 // 587 far here, at most 215 in an earlier container's runs)
 const OUTCOMES = {
   desk: { 90: { 1: { 1862574510: { far: 8, far16: 0 } },
