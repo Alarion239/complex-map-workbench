@@ -49,10 +49,39 @@ ${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = 
   // (the globe's light, and which side faces the camera).
   // the radius the carried globe is drawn at, a hair over the unit sphere so it lies over the globe's own line work
   const GLOBE_SHELL = '1.002';
+  // A sheet copy's triangle that lies wholly under the principal sheet's cover (copyCover, 06-carry-globe-mask.js) is
+  // left out before it is rasterised, as a triangle over uLim is (coverCull). Its three vertices compute its three corners
+  // alike and so decide alike, and a left-out triangle is the degenerate one, all three vertices at the one clip point
+  // (2, 2, 2, 1) outside the view volume, which the clipper drops whole. Only a whole triangle is left out: the box of
+  // the pixels it can touch (its corners' pixels, one more for the rasteriser's rounding and the cover's erosion
+  // uCoverAt.z more on every side) must be covered at every texel of the cover, which the cover's min-pyramid uCover
+  // answers with four texels at the level where the box spans at most two (textureLod: a vertex stage has no
+  // derivatives). uCoverAt: the viewport's size (px), the erosion, the pyramid's top level (0: no cover, nothing left out)
+  const COVER_CULL_VS = `uniform highp sampler2D uCover; uniform vec4 uCoverAt;
+bool coverCull(vec3 a, vec3 b, vec3 c) {
+  if (uCoverAt.w < 0.5) return false;
+  vec4 p0 = uMVP * vec4(a * ${GLOBE_SHELL}, 1.0), p1 = uMVP * vec4(b * ${GLOBE_SHELL}, 1.0), p2 = uMVP * vec4(c * ${GLOBE_SHELL}, 1.0);
+  if (p0.w <= 0.0 || p1.w <= 0.0 || p2.w <= 0.0) return false;
+  vec2 s0 = (p0.xy / p0.w * 0.5 + 0.5) * uCoverAt.xy, s1 = (p1.xy / p1.w * 0.5 + 0.5) * uCoverAt.xy, s2 = (p2.xy / p2.w * 0.5 + 0.5) * uCoverAt.xy;
+  vec2 lo = floor(min(s0, min(s1, s2))) - (uCoverAt.z + 1.0), hi = floor(max(s0, max(s1, s2))) + (uCoverAt.z + 1.0);
+  if (lo.x < 0.0 || lo.y < 0.0 || hi.x >= uCoverAt.x || hi.y >= uCoverAt.y) return false;
+  ivec2 l = ivec2(lo), h = ivec2(hi);
+  int lv = -1;
+  for (int k = 0; k <= 8; k++) if (lv < 0 && (h.x >> k) - (l.x >> k) <= 1 && (h.y >> k) - (l.y >> k) <= 1) lv = k;
+  if (lv < 0 || float(lv) > uCoverAt.w) return false;
+  vec2 sz = vec2(textureSize(uCover, lv));
+  ivec2 a0 = l >> lv, a1 = h >> lv;
+  for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+    vec2 t = vec2(i == 0 ? a0.x : a1.x, j == 0 ? a0.y : a1.y);
+    if (textureLod(uCover, (t + 0.5) / sz, float(lv)).r < 0.5) return false;
+  }
+  return true;
+}
+`;
   const CARRY_GLOBE_VS = LIFT + `
 uniform mat4 uMVP; uniform ivec2 uN; uniform float uLim; uniform float uPole;
 out vec2 vP; out vec3 vNor; out vec3 vPos; flat out float vKErr; flat out float vKDz;
-void main() {
+${COVER_CULL_VS}void main() {
   vKErr = 0.0; vKDz = 0.0;
   int tri = gl_VertexID / 3, cn = gl_VertexID - 3 * tri, cell = tri / 2, hf = tri - 2 * cell;
   ivec2 c = ivec2(cell % uN.x, cell / uN.x);
@@ -70,7 +99,7 @@ void main() {
     if (k == 0) q0 = qk; else if (k == 1) q1 = qk; else q2 = qk;
     if (k == cn) p = pk;
   }
-  ok = ok && length(q0 - q1) <= uLim && length(q1 - q2) <= uLim && length(q2 - q0) <= uLim;
+  ok = ok && length(q0 - q1) <= uLim && length(q1 - q2) <= uLim && length(q2 - q0) <= uLim && !coverCull(q0, q1, q2);
   vec3 q = cn == 0 ? q0 : cn == 1 ? q1 : q2;
   vP = p; vNor = q; vPos = q * ${GLOBE_SHELL};
   gl_Position = ok ? uMVP * vec4(q * ${GLOBE_SHELL}, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
@@ -78,14 +107,12 @@ void main() {
 `;
   // its fragment stage: CARRY_FS on the globe (needs SHADE_GLOBE, TIERS and SPHERE_LINES): the side away from the camera left out, so the sheet
   // key (PRE_KEY's depth) orders only the sheets that land on the visible side, and the colour under the globe's graticule
-  // (at the lifted point) and light, as the globe's phase portrait draws it; uGraticule 0 leaves the graticule out.
-  // A sheet copy's fragment under the principal sheet's cover (copyCover, 06-carry-globe-mask.js) is left out first,
-  // before any of its work: COVER_TEST_FS
+  // (at the lifted point) and light, as the globe's phase portrait draws it; uGraticule 0 leaves the graticule out
   const CARRY_GLOBE_FS = (id) => {
     let t = CARRY_FS(id);
     for (const [a, b] of [
-      ['in vec2 vP;\n', 'in vec2 vP; in vec3 vNor; in vec3 vPos;\nuniform vec3 uEye; uniform float uGraticule;\n' + COVER_TEST_FS],
-      ['void main() {\n', 'void main() {\n  if (coverAll()) discard;\n  vec3 vv = normalize(uEye - vPos);\n  if (dot(vNor, vv) < 0.0) discard;\n'],
+      ['in vec2 vP;\n', 'in vec2 vP; in vec3 vNor; in vec3 vPos;\nuniform vec3 uEye; uniform float uGraticule;\n'],
+      ['void main() {\n', 'void main() {\n  vec3 vv = normalize(uEye - vPos);\n  if (dot(vNor, vv) < 0.0) discard;\n'],
       [`  o = vec4(dcolor(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}), 1.0);`, `  vec3 nn = normalize(vNor);
   float net, re, eq;
   sphereLines(nn, net, re, eq);
@@ -97,20 +124,6 @@ void main() {
     }
     return t;
   };
-  // (coverAll: whether the principal sheet's cover uCover marks every texel within uCoverAt.z px of the fragment's pixel,
-  // the cover's texel 0 being the pane's pixel uCoverAt.xy in the framebuffer; uCoverAt.z < 0: no cover, false)
-  const COVER_TEST_FS = `uniform highp sampler2D uCover; uniform vec4 uCoverAt;
-bool coverAll() {
-  if (uCoverAt.z < 0.0) return false;
-  ivec2 p = ivec2(gl_FragCoord.xy - uCoverAt.xy), n = textureSize(uCover, 0) - 1;
-  int e = int(uCoverAt.z);
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    if (max(abs(i), abs(j)) > e) continue;
-    if (texelFetch(uCover, clamp(p + ivec2(i, j), ivec2(0), n), 0).r < 0.5) return false;
-  }
-  return true;
-}
-`;
   // the principal sheet's cover (copyCover's pass): CARRY_GLOBE_VS's triangles, a fragment where the principal sheet's
   // own fragment stage keeps one (the side away from the camera left out, as CARRY_GLOBE_FS leaves it out), 1 in red
   const COVER_MARK_FS = `in vec3 vNor; in vec3 vPos;
@@ -120,6 +133,15 @@ void main() {
   vec3 vv = normalize(uEye - vPos);
   if (dot(vNor, vv) < 0.0) discard;
   o = vec4(1.0);
+}
+`;
+  // a level of the cover's min-pyramid (copyCover's): each texel the least of the 2 x 2 texels of the level below, the
+  // texture's base level (uPyr's TEXTURE_BASE_LEVEL, set to the level below while this one is drawn)
+  const COVER_MIN_FS = `uniform highp sampler2D uPyr;
+out vec4 o;
+void main() {
+  ivec2 p = 2 * ivec2(gl_FragCoord.xy);
+  o = vec4(min(min(texelFetch(uPyr, p, 0).r, texelFetch(uPyr, p + ivec2(1, 0), 0).r), min(texelFetch(uPyr, p + ivec2(0, 1), 0).r, texelFetch(uPyr, p + ivec2(1, 1), 0).r)));
 }
 `;
   // the cut fill's mask: REGION_VS's own option's fragments, drawn into the depth alone (no colour) before the fill's
