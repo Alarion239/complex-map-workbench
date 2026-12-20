@@ -18,8 +18,9 @@
 // - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
 //   first draw the lines' point pass;
 // - with svWarmLines' draw throwing (__cmwSteps({ warmLinesThrow: true }), a test hook's; the warm-up's other draws as
-//   they are), Play's gauge reads ready and the outline is counted made within READY_MS: a throw counts as one of
-//   svWarmLines' tries.
+//   they are): the outline is counted made within READY_MS (a throw counts as one of svWarmLines' tries, and past
+//   SV_WARM_TRIES it gives up), and no try follows in the GIVEN_UP_MS after; Play's gauge is recorded, as it does not
+//   wait for the outline (#3937: example 15's pages can leave its inverse part open).
 // Recorded: the first ready frame to the outline made (ms), and a press in the first frame that reads ready (early).
 // The cost, on the same pages with no draw keyed (the recorder's reads of the GL state wait on the GPU process, so a
 // timed call would include the compile it waits for): the warm-up drew the speck's outline before the press (a
@@ -36,6 +37,7 @@ const READY_MS = 120000;   // the longest the page takes to be ready (a cold sha
 // drawn in, 176-180 ms after the press with the outline left out, so the window holds it with room)
 const REST_MS = 1500;
 const WARM_MS = 50;        // the longest main-thread task the warm's outline draw may take (a long task's threshold)
+const GIVEN_UP_MS = 2000;  // how long the throwing warm is watched for another try once it is counted made
 // (the recorder: window.__pp = { all: key -> first draw's time (pp=1 alone), inRaf, press, lines: [ms, at] of each
 // GLR.drawLines call outside an animation frame, ticks: [time, thread's place] of each animation frame from the press,
 // long: [start, ms] of each long task })
@@ -151,7 +153,9 @@ info['early: pressed in the first frame at ready'] = await pressAtReady(null, fa
 ok(`the warm-up drew the speck's outline before the press, each call ${WARM_MS} ms or less of the main thread`, c.pressed && c.warmLines.length > 0 && c.warmLines.every(([ms]) => ms <= WARM_MS), c.warmLines);
 // (the warm's outline draw throwing: the Mountain King on z, Inside regions, no press; when Play's gauge reads ready)
 await openMk(2, { warmLinesThrow: true });
-const tr = await settled({ max: READY_MS, panes: false, until: '__cmwSteps().ready.ready && !__cmwSteps().moving && __cmwSvWarm().lines' });
+const tr = await settled({ max: READY_MS, panes: false, until: '__cmwSvWarm().lines' });
 const th = info['the warm outline draw throwing'] = Object.assign({ made: tr.ok }, await ev('({ thrown: __cmwSvWarm().thrown, ms: Math.round(performance.now() - window.__ppT0) })'));
-ok(`with the warm's outline draw throwing, Play's gauge reads ready and the outline is counted made within ${READY_MS} ms (it threw)`, th.made && th.thrown > 0, th);
+await ev(`new Promise((r) => setTimeout(r, ${GIVEN_UP_MS}))`);
+Object.assign(th, await ev('({ thrownAfter: __cmwSvWarm().thrown, ready: __cmwSteps().ready.ready })'));
+ok(`with the warm's outline draw throwing, the outline is counted made within ${READY_MS} ms (it threw), and no try follows in ${GIVEN_UP_MS} ms`, th.made && th.thrown > 0 && th.thrownAfter === th.thrown, th);
 return { pass: fails.length === 0, fails, info };
