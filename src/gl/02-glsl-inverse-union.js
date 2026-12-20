@@ -1,6 +1,7 @@
   // ---- the union's outline: a region of a later plane is the union of its members (#3733) ----
   // The staged program's rule for which candidate's band a pixel draws (02-glsl-inverse.js's invLeaf and its composite,
-  // uEdgeOnly 1): IX_UNION_GLSL, in the program's text before ixShapePx.
+  // uEdgeOnly 1), and IX_D0, the level a kept walk stores at a pixel it marks: IX_UNION_GLSL, in the program's text
+  // before ixShapePx.
   const IX_UNION_GLSL = glsl`float ixEdge, ixEdgeC, ixFill, ixDMin, ixDMax, ixDMinR;
 // (the region's boundary is its union's, of its candidates (members): a candidate's band is drawn where no candidate
 // holds the pixel deeper than the band reaches, ixDeep (the deepest finite level over the candidates, ixDMax, past the
@@ -22,4 +23,4 @@
 const float IX_DEEP = 0.5;
 float ixReach() { return max(uEdgeW, uEdgeCW) + IX_DEEP; }
 bool ixDeep(float dmax) { return dmax < 1e37 && dmax > ixReach(); }
-`;
+const float IX_D0 = -3e38;   // (a marked pixel's d of 0: no d reaches it, |s| <= 1e38)`;
