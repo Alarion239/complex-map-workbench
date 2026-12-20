@@ -31,9 +31,10 @@ const UNIFORM_VECS = 1024;
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 // the carried colour's program (the steps view's exact frames) of a glide into plane k at time t: step k standing for
 // its homotopy at t (GLChain.buildInverse), drawn opaque, on the plane or on the globe; under Inside regions (the shapes'
-// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) -> the fragment
-// stage's source
-const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src;
+// tests in), or with whole under Everywhere (IX_WHOLE: the whole plane, the steps view's default scope) in its lazy
+// variant (IX_LAZY, the larger: a glide draws it there once GLR.warmLazy has made it; Inside regions draws eagerly) ->
+// the fragment stage's source
+const { INV_CARRY: CARRY, INV_CARRY_WHOLE: CARRY_WHOLE } = GLR._src, lazy = (extra) => Object.assign({ lazy: true }, extra);
 // the carried program's lean twin (IX_LEAN: the box range kind and ixKindLevel's other kinds out), as the draw of a formula shape with clip range
 // kinds is asked for it (GLR.leanExtra, from the plan's range kinds and the shape's record)
 const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
@@ -43,7 +44,7 @@ function glideProgram(steps, k, t, globe, whole) {
   bh[k - 1] = Inverse.homBuilt(built[k - 1], hom);
   const inverse = GLChain.buildInverse(steps, bh);
   const full = Object.assign({}, info, { inverse }), src = (extra) => GLR._src.invSources(GLR.inverseB(1), globe, [], extra, full)[1];
-  const carried = whole ? CARRY_WHOLE : CARRY;
+  const carried = whole ? lazy(CARRY_WHOLE) : CARRY;
   return { ops: inverse.ops.map((o) => o.kind).join(','), fs: src(carried), lean: src(leanOf(carried)), plain: src(undefined) };
 }
 // the programs, with the ops they invert and their recorded sizes in KB (1 KB = 1024 characters inlined), each held
@@ -80,9 +81,11 @@ const SUM10 = 'sin(z)+cos(2z)+exp(z/3)+log(z+2)+z^5+1/(z-1)+sqrt(z)+tan(z/2)+sin
 // leaf total (#3187), with the stop's uniforms in the walk's library: the rows with an AFF op
 // rose about 0.16 KB, under 0.3 %, and their lean twins about 0.1 KB, and the others' sizes held; the Everywhere
 // row's lean twin links 0.5 KB under its full program, as IX_LEAN's ixKindLevel cut does in the others)
+// (and the Everywhere rows in their lazy variant, which a glide draws once GLR.warmLazy has made it (#3629): +1.38 KB,
+// 2.6 %, under the 5 % line; Inside regions draws eagerly, its rows held)
 const PROGRAMS = [
   { name: 'exp(sin z), glide 1 at t = 0.25', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 59.15, globe: 62.27 }, lean: { plane: 55.28, globe: 58.40 } },
-  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 54.11, globe: 57.23 }, lean: { plane: 53.61, globe: 56.73 } },
+  { name: 'exp(sin z), glide 1 at t = 0.25, Everywhere', steps: [St('custom', { expr: 'exp(sin(z))' })], t: 0.25, whole: true, ops: 'AFF,SIN,AFF', nc: { plane: '17d948e75d53', globe: 'ba0d0dcb9727' }, kb: { plane: 55.49, globe: 58.61 }, lean: { plane: 54.99, globe: 58.11 } },
   { name: 'the default example, glide 1', steps: [St('exp'), St('mobius', { a: '1', b: '-1', c: '1', d: '1' })], t: 0.5, ops: 'AFF,EXPM1,AFF,MOB', nc: { plane: '80018198b7c1', globe: 'd5ac45b5c79a' }, kb: { plane: 63.26, globe: 66.94 }, lean: { plane: 59.39, globe: 63.08 } },
   { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: '2d719fbcc1c2', globe: '915b9a05476f' }, kb: { plane: 129.54, globe: 131.53 }, lean: { plane: 126.17, globe: 128.16 } },
   { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: '0d2291d4372c', globe: 'b0861062b878' }, kb: { plane: 70.56, globe: 72.55 }, lean: { plane: 67.19, globe: 69.19 } },
