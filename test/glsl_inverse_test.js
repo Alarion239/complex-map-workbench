@@ -15,7 +15,7 @@
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
 //  key    ixSheetKey's distance term log2(1 + x) against Inverse.sheetKey (float64) for x from 1e-6 to 50, within 4e-7 of D
-//         (#3939: float32's rounding of 1 + x drew near-tied sheets' boundary as a sawtooth)
+//         (#3939: float32's rounding of 1 + x steps the boundary between two near-tied sheets)
 //  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
 //         z^(1/n) branch k into exp's or sin's glide family, the members' range (the whole line) and start member for the
 //         bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart where
@@ -944,8 +944,8 @@ void main() {
   // ---- the sheet key's distance term (#3939) ----
   // ixSheetKey's D with no singular points, log2(1 + x) of x = |z - c| / R, at KEY_N points whose x runs from 1e-6 to 50
   // (log-spaced, z at a random angle about the window's centre c), against Inverse.sheetKey in float64 at the same
-  // float32 z: within KEY_REL of D (and 1e-9). A key near a tie compares two such D: float32's rounding of 1 + x moved each
-  // by up to 1.7e-7 whatever D, which at D of 0.025 is 7e-6, the tie band, and drew near-tied sheets' boundary as a sawtooth
+  // float32 z: within KEY_REL of D (and 1e-9). A key near a tie compares two such D: float32's rounding of 1 + x moves each by
+  // up to 1.7e-7 whatever D, near the tie band at small D, and steps the boundary between two near-tied sheets (#3939)
   {
     const KEY_N = 1024, KEY_REL = 4e-7;
     const steps = [St('mul', { c: '1' })], built = steps.map(Funcs.build);
