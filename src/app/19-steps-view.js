@@ -1099,7 +1099,7 @@
     if (base < 1) return { alpha: base, alphaOwn: base };
     const slider = svOpacity();
     if (shape !== SV_ALL || S.sheets || !glide) return { alpha: slider, alphaOwn: slider };
-    const look = (k) => (k <= T ? 1 : slider), la = look(glide.a), lb = look(glide.b);
+    const look = (k) => (k <= T && !svLookSliderTest ? 1 : slider), la = look(glide.a), lb = look(glide.b);
     return { alpha: la + (lb - la) * glide.u, alphaOwn: la === 1 && lb === 1 ? 1 : slider };
   };
   const svCarryLook = (base, shape, glide, T) => Object.assign(svCarryAlpha(base, shape, glide, T), { lastOpaque: base >= 1, pattern: 'carry', cell: 1, lines: false });

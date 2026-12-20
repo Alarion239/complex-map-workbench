@@ -107,7 +107,33 @@ const Palette = (function <T>(factory: () => T): T {
     }
     return d;
   }
-  // the baked texels at (arg, ln|w|), bilinear and wrapping in arg as the GPU's arbc(): sRGB floats
+  // The baked texels prefiltered along the argument: LEVELS levels, level l the circular triangle mean of half-width 2^l columns (weight
+  // (w - |d|) / w^2 for the columns d = -w + 1 .. w - 1 about each, w = 2^l, wrapping at the ends), level 0 the texels themselves and
+  // the top level the row's mean; the levels are W x H texel planes one after another (a W x H x LEVELS 3-D texture, where the GPU's
+  // arbc reads the mean over a footprint of the argument with one trilinear fetch). A triangle has no edge for a step of the argument
+  // to show through, as a box's has. Two circular prefix sums, so each level is O(W H)
+  const LEVELS = 10;
+  function bakeLevels(id: string): Uint8Array {
+    const base = bake(id), d = new Uint8Array(LEVELS * W * H * 4), ps = new Int32Array(3 * W + 1), row = new Float64Array(W), tri = new Float64Array(3 * W + 1);
+    for (let j = 0; j < H; j++) for (let k = 0; k < 4; k++) {
+      for (let i = 0; i < 3 * W; i++) ps[i + 1] = ps[i] + base[4 * (j * W + (i % W)) + k];
+      for (let l = 0; l < LEVELS; l++) {
+        const w = 1 << l, o = 4 * (l * H + j) * W;
+        if (l === 0 || l === LEVELS - 1) {
+          // the texels, and the row's mean
+          for (let i = 0; i < W; i++) d[o + 4 * i + k] = l === 0 ? base[4 * (j * W + i) + k] : Math.round(ps[W] / W);
+          continue;
+        }
+        // the triangle of half-width w: two boxes of q = w columns, the second shifted by a column so that the pair is centred
+        const q = w, h = q >> 1;
+        for (let i = 0; i < W; i++) { const a = i - h + W; row[i] = (ps[a + q] - ps[a]) / q; }
+        for (let i = 0; i < 3 * W; i++) tri[i + 1] = tri[i] + row[i % W];
+        for (let i = 0; i < W; i++) { const a = i - h + W + (q > 1 ? 1 : 0); d[o + 4 * i + k] = Math.round((tri[a + q] - tri[a]) / q); }
+      }
+    }
+    return d;
+  }
+  // the baked texels' colour at (arg, ln|w|), bilinear and wrapping in arg (arbc's fetch at footprint 0, from bake()'s plane): sRGB floats
   function sample(d: Uint8Array, arg: number, lr: number): RGB {
     const u = arg / (2 * Math.PI) * W, v = CL(mOf(lr)) * (H - 1);
     const i0 = Math.floor(u), fu = u - i0, j0 = Math.min(H - 2, Math.floor(v)), fv = v - j0;
@@ -122,6 +148,6 @@ const Palette = (function <T>(factory: () => T): T {
   // the shaders' pwheel() for an Arb color pb: a style that asks for lightness L where its neutral lightness is ref
   // gets pb darkened below ref and lightened above it
   const shade = (pb: RGB, L: number, ref: number): RGB => (L <= ref ? pb.map((x) => x * (L / ref)) : pb.map((x) => x + (1 - x) * (L - ref) / (1 - ref)));
-  return { LIST, W, H, arb, bake, sample, shade, mOf, modeOf, indexOf };
+  return { LIST, W, H, LEVELS, arb, bake, bakeLevels, sample, shade, mOf, modeOf, indexOf };
 });
 export { Palette, Palette as 'module.exports' };

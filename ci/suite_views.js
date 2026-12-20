@@ -146,6 +146,7 @@ const VIEWS = {
   'steps_half_warm_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
+  'steps_glide_arrive_alpha_cmd.js': steps({ pin: true }),
   'steps_park_plane_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_handover_cmd.js': steps(),
   'steps_land_arrive_cmd.js': steps(),
@@ -350,6 +351,8 @@ const VIEWS = {
   'steps_glide_root_stop_cmd.js': steps(),
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
+  'steps_glide_far_rounding_cmd.js': steps(),
+  'steps_glide_band_truth_cmd.js': steps(),
   'steps_member_range_cmd.js': steps(),
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
@@ -587,6 +590,9 @@ const VIEWS = {
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
   'steps_hue_fade_cmd.js': steps(),
+  'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
+  'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
+  'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)
   'export_wait_room_cmd.js': steps(),   // (its URLs ask for the steps view)
   'figure_font_fallback_cmd.js': steps(),
   'morphfig_cmd.js': steps({ pin: true }),
