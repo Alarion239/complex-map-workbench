@@ -4,12 +4,17 @@
   // plane is motion too: its frames peel as a glide's do, and the frame at rest after it fades the layers back in.
   // svViewMoving: the left pane's view in motion, a pan's drag (drag.mode 'panL'), a view tween, or a pan or zoom of the
   // view (sourceViewChanged) less than its end window ago (viewEndMs: a wheel's is longer, its notches coming further
-  // apart, so that its gaps start no fade back between them). A slider or a key is no view motion: an Opacity drag keeps
-  // the look at rest, its layers.
-  const svViewMoving = () => !!(drag && drag.mode === 'panL') || tweens.length > 0 || performance.now() - viewMovedT < viewEndMs;
-  // the moving flag a frame of the carried colour peels by (svCarryRegions), noted for the recheck below
+  // apart, so that its gaps start no fade back between them). The window runs from the later of the change and the end
+  // of the frame that drew it (svViewDrawnT): a frame slower than the window (a software renderer's) does not end the
+  // motion before the next change can come. A slider or a key is no view motion: an Opacity drag keeps the look at rest,
+  // its layers.
+  let svViewSeenT = 0, svViewDrawnT = 0;
+  const svViewMoving = () => !!(drag && drag.mode === 'panL') || tweens.length > 0 || performance.now() - Math.max(viewMovedT, svViewDrawnT) < viewEndMs;
+  // the moving flag a frame of the carried colour peels by (svCarryRegions): a frame that draws a change of the view not
+  // drawn before stamps its end (a task after the frame's), and the flag is noted for the recheck below
   function svPeelMoving() {
     const moving = svGliding() || svViewMoving();
+    if (viewMovedT > svViewSeenT) { svViewSeenT = viewMovedT; setTimeout(() => { svViewDrawnT = performance.now(); }, 0); }
     svViewRecheckNote(moving);
     return moving;
   }
