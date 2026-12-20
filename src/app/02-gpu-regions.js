@@ -1284,15 +1284,18 @@
     // (passing: this is the first publication, and its pane pass follows, or the pass's interim one, job.midMs)
     let passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
     if (passing) job.pane = true;
-    else if (job.pane && job.mesh.paneResume()) { passing = true; job.midMs = +(performance.now() - job.t0).toFixed(0); }
-    else {
+    else if (job.pane && job.mesh.paneResume()) {
+      passing = true;
+      // TEST-HOOK (dropped from the published page by build.py)
+      job.midMs = +(performance.now() - job.t0).toFixed(0);
+      // TEST-HOOK
+    } else {
       end();
-      let kept = false;
       // TEST-HOOK (dropped from the published page by build.py)
       // (smKeep: a finer mesh whose pane pass ended stays undisposed, one a slot, for its chords, __cmwSmChords)
-      if (smKeep && job.pane) { const o = smKeep.get(job.slot); if (o) o.mesh.dispose(); smKeep.set(job.slot, { key: job.key, mesh: job.mesh }); kept = true; }
+      if (smKeep && job.pane) { const o = smKeep.get(job.slot); if (o) o.mesh.dispose(); smKeep.set(job.slot, { key: job.key, mesh: job.mesh }); job.mesh = null; }
       // TEST-HOOK
-      if (!kept) job.mesh.dispose();
+      if (job.mesh) job.mesh.dispose();
     }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
@@ -1300,9 +1303,10 @@
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
     const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN, passing,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), midMs: job.midMs, budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
     // TEST-HOOK (dropped from the published page by build.py)
     if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
+    e.info.midMs = job.midMs;
     // TEST-HOOK
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);

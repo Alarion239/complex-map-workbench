@@ -1367,6 +1367,9 @@ const SphereMesh = (() => {
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
       while (hn > 0) {
+        // (the interim publication: the band's head within PANE_MID_DEV, so every leaf left is, pane.mid 1; read before the
+        // pop, so the heap goes on in the order it had)
+        if (pane && PANE_MID_DEV && !pane.mid && hk[0] > LATE_HALF && LATE - hk[0] <= PANE_MID_DEV) { pane.mid = 1; break; }
         const k0 = hk[0], t = heapPop();
         const late = !!pane && k0 > LATE_HALF;
         // TEST-HOOK (dropped from the published page by build.py)
@@ -1379,8 +1382,6 @@ const SphereMesh = (() => {
         // are evaluated first: a split for the region's resolution (srcRes) makes children whose new corners have none
         // yet)
         if (pane) {
-          // (the interim publication: the band's head within PANE_MID_DEV, so every leaf left is, pane.mid 1)
-          if (late && PANE_MID_DEV && !pane.mid && LATE - k0 <= PANE_MID_DEV) { heapPush(t, k0); pane.mid = 1; break; }
           // (the budget read before each leaf, PANE_LEAF to spare, so the pass's work stays within PANE_WORK)
           if (workDone() - pane.work0 + PANE_LEAF > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break; }
           if (late) {

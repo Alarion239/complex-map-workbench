@@ -11,6 +11,8 @@
 // - the switch between the pass's interim publication (t2, 2 CSS px) and its last (t1): every line pixel of the t1
 //   frame (luminance under LINE_Y) lies within SWITCH_MAX px of a line pixel of the t2 frame (searched to SEARCH px;
 //   a ratchet, only lowered, at most 2 CSS px), so the second publication moves the lines no farther.
+// - the interim publication leaves the last frame as a pass with none draws it: the t1 frame's hash is T1_HASH (on
+//   llvmpipe, whose hashes they are; elsewhere listed in noCheck).
 // info: each case's counts, the window's place, the frames' times from the first wheel, t1inT2: the t1 frame's count
 // in the window where the t2 frame's is the most, and the t1 and linked frames' hashes.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
@@ -20,13 +22,18 @@ const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on
 const P5 = { type: 'poly', params: { co: '1, 0, 0, 0, 1, 0' }, on: true };
 const OFF = 48, WIN = 200, BORDER = 150, LINE_Y = 200, SEARCH = 12;
 // (the cases: line style, zoom; LINES_MAX and SWITCH_MAX by case, device px, from 6 runs of #3861's head, the same in
-// each and as 610ef55d1's, its pass to 1 CSS px with one publication; null: info, Grid 2x as base draws it. LINES_MAX
-// is the t1 frame's own worst window (rvC's ruling on #3861). In the window where the t2 frame is farthest off (t1inT2,
+// each; LINES_MAX also as 610ef55d1's, its pass to 1 CSS px with one publication (no t2 to switch from). Grid 2x's are
+// null, info: base draws its lines as the head does (178 px against 181, the switch 1 px), so no bar there could be red
+// on base first. LINES_MAX is the t1 frame's own worst window (rvC's ruling on #3861). In the window where the t2 frame is farthest off (t1inT2,
 // info) the head's t1 frame reads 113, 154, 272 and 181. Base 9192c548a, whose pass had no bound for a leaf no boundary
 // crosses: 793, 421, 333 and 178 in its own worst window; 787, 367, 333 and 177 in the head's t2 one)
 const CASES = [['modulus', 1.5], ['modulus', 2], ['grid', 1.5], ['grid', 2]];
 const LINES_MAX = { modulus: { 1.5: 278, 2: 270 }, grid: { 1.5: 272, 2: null } };
 const SWITCH_MAX = { modulus: { 1.5: 2, 2: 1.42 }, grid: { 1.5: 1.42, 2: null } };
+// (T1_HASH: the t1 frame's hash (HASH) on llvmpipe, as 610ef55d1 and ff137c098 draw it, the pass to 1 CSS px with one
+// publication: the interim publication leaves the last one's frame byte for byte as it was)
+const T1_HASH = { modulus: { 1.5: 3061376786, 2: 541865588 }, grid: { 1.5: 1462144234, 2: 1935555918 } };
+let DRAWN_BY;
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const MESHES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.why === 'linking')`;
 const FINE_UP = `!__cmwSteps().moving && ${MESHES}.filter((e) => e.key.includes('|link+|')).length >= 2 && !__cmwSphere().running && !__cmwSphere().jobs.length`;
@@ -125,6 +132,14 @@ for (const [dc, zf] of CASES) {
   // (the t1 frame in the window where t2's, the 2 CSS px bound's frame, is farthest off: #3861's review's reading)
   R.t1inT2 = await ev(IN('t1', R.t2 && R.t2.at));
   R.hash = await ev(HASH);
+  if (DRAWN_BY === undefined) {
+    DRAWN_BY = await ev(`(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info');
+      return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()`);
+    info.drawnBy = DRAWN_BY;
+  }
+  const hashRow = `${name}: the pass's last frame is the one a pass with no interim publication draws, byte for byte (dpr ${dpr})`;
+  if (!DRAWN_BY || /llvmpipe/i.test(DRAWN_BY)) ok(hashRow, !!R.hash && R.hash.t1 === T1_HASH[dc][zf], R.hash);
+  else noCheck.push(`${hashRow}: the hashes are llvmpipe's, the pane draws with ${DRAWN_BY}`);
   const lb = LINES_MAX[dc][zf], sb = SWITCH_MAX[dc][zf];
   ok(`${name}: the stand-in is up, zoomed and meshed for the view, with a frame for t2 and t1 (dpr ${dpr})`,
     R.up && R.meshed && !!R.t1 && !!R.t2 && !!R.switch, R);
