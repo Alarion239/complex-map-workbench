@@ -125,9 +125,10 @@ const OFF_MAX = {
 // off its chord falls inside it)
 // (MID_WORK: the pass's work at its interim publication (t2), and T21_WORK, from it to the pass's end (t1), by size,
 // zoom and device pixel ratio, from #3861's head, the same in each run: ratchets naming #3908, as is phone 2x dpr 2's
-// MID_WORK. T12_MAX: the job's ms from t2 to t1, at most T12_CAP but where it is over that on 9 runs of #3861's head,
-// there their largest: desk 1.5x and 2x at dpr 2, ratchets naming #3908 (their largest elsewhere: 649 ms). It is the
-// largest over 9 runs, judged on them outside the suite (info.t12 gives each run's))
+// MID_WORK. T12_CAP and T12_MAX are no row here: the consultant's bar on the job's ms from t2 to t1, judged outside the
+// suite on the largest over 9 alternating pairs (#3861), and only reported here, in info.t12 beside each run's ms: at
+// most T12_CAP, but where 9 runs of #3861's head were over that, their largest, desk 1.5x and 2x at dpr 2, ratchets
+// naming #3908 (their largest elsewhere: 649 ms). Each run's gate is T12_GROSS)
 const MID_WORK = { desk: { 1: { 1: 55668, 2: 61058 }, 1.5: { 1: 58603, 2: 65120 }, 2: { 1: 60814, 2: 68015 }, pan: { 1: 55668, 2: 61058 } },
   phone: { 1: { 1: 27507, 2: 31977 }, 1.5: { 1: 30683, 2: 35882 }, 2: { 1: 31358, 2: 37305 } } };
 const T21_WORK = { desk: { 1: { 1: 7782, 2: 7582 }, 1.5: { 1: 9865, 2: 9797 }, 2: { 1: 9994, 2: 9858 }, pan: { 1: 7782, 2: 7582 } },

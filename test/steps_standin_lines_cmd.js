@@ -24,9 +24,10 @@ const OFF = 48, WIN = 200, BORDER = 150, LINE_Y = 200, SEARCH = 12;
 // (the cases: line style, zoom; LINES_MAX and SWITCH_MAX by case, device px, from 6 runs of #3861's head, the same in
 // each; LINES_MAX also as 610ef55d1's, its pass to 1 CSS px with one publication (no t2 to switch from). Grid 2x's are
 // null, info: base draws its lines as the head does (178 px against 181, the switch 1 px), so no bar there could be red
-// on base first. LINES_MAX is the t1 frame's own worst window (rvC's ruling on #3861). In the window where the t2 frame is farthest off (t1inT2,
-// info) the head's t1 frame reads 113, 154, 272 and 181. Base 9192c548a, whose pass had no bound for a leaf no boundary
-// crosses: 793, 421, 333 and 178 in its own worst window; 787, 367, 333 and 177 in the head's t2 one)
+// on base first. LINES_MAX is the t1 frame's own worst window (rvC's ruling on #3861). In the window where the t2 frame
+// is farthest off (t1inT2, info) the head's t1 frame reads 113, 154, 272 and 181. Base 9192c548a, whose pass had no
+// bound for a leaf no boundary crosses: 793, 421, 333 and 178 in its own worst window; 787, 367, 333 and 177 in the
+// head's t2 one)
 const CASES = [['modulus', 1.5], ['modulus', 2], ['grid', 1.5], ['grid', 2]];
 const LINES_MAX = { modulus: { 1.5: 278, 2: 270 }, grid: { 1.5: 272, 2: null } };
 const SWITCH_MAX = { modulus: { 1.5: 2, 2: 1.42 }, grid: { 1.5: 1.42, 2: null } };
@@ -36,9 +37,12 @@ const T1_HASH = { modulus: { 1.5: 3061376786, 2: 541865588 }, grid: { 1.5: 14621
 let DRAWN_BY;
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const MESHES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.why === 'linking')`;
-const FINE_UP = `!__cmwSteps().moving && ${MESHES}.filter((e) => e.key.includes('|link+|')).length >= 2 && !__cmwSphere().running && !__cmwSphere().jobs.length`;
-const MESHED = `(() => { const c = document.getElementById('canvasL'), v0 = __cmwPlaneMenu().view('L'), k = c.width / c.clientWidth, m = ${MESHES};
-  return !__cmwSphere().running && !__cmwSphere().jobs.length && m.length >= 2 && m.every((x) => Math.abs(x.view.s - v0.s * k) < 1e-9 * v0.s * k); })()`;
+const FINE_UP = `!__cmwSteps().moving && ${MESHES}.filter((e) => e.key.includes('|link+|')).length >= 2
+  && !__cmwSphere().running && !__cmwSphere().jobs.length`;
+const MESHED = `(() => { const c = document.getElementById('canvasL'), v0 = __cmwPlaneMenu().view('L'), k = c.width / c.clientWidth;
+  const m = ${MESHES};
+  return !__cmwSphere().running && !__cmwSphere().jobs.length && m.length >= 2
+    && m.every((x) => Math.abs(x.view.s - v0.s * k) < 1e-9 * v0.s * k); })()`;
 // (each frame from the first wheel: t2, the first to draw the zoomed view's finer mesh (its interim publication, or its
 // last where it has none), t1 its last's, once no job of its slot is left; kept two frames after, window.__lines)
 const WATCH = `(window.__lines = { on: true, w0: performance.now(), seen: {} }, (() => {
@@ -54,10 +58,12 @@ const WATCH = `(window.__lines = { on: true, w0: performance.now(), seen: {} }, 
         if (q.k === 3) P[n] = g.getImageData(0, 0, c.width, c.height).data; } }
     requestAnimationFrame(tick); };
   requestAnimationFrame(tick); })(), 1)`;
-const KEEP_LINKED = `(() => { const c = document.getElementById('canvasL'); window.__lines.linked = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+const KEEP_LINKED = `(() => { const c = document.getElementById('canvasL');
+  window.__lines.linked = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
   return [c.width, c.height]; })()`;
 // (the most pixels off the linked frame in a WIN x WIN window outside BORDER, by a summed-area table, and where)
-const WORST = (name) => `(() => { const a = window.__lines[${JSON.stringify(name)}], b = window.__lines.linked, c = document.getElementById('canvasL');
+const WORST = (name) => `(() => { const a = window.__lines[${JSON.stringify(name)}], b = window.__lines.linked;
+  const c = document.getElementById('canvasL');
   const W = c.width, H = c.height; if (!a || !b) return null;
   const S = new Int32Array((W + 1) * (H + 1));
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = 4 * (y * W + x);
@@ -70,16 +76,20 @@ const WORST = (name) => `(() => { const a = window.__lines[${JSON.stringify(name
     if (n > best) { best = n; at = [x - ${WIN}, y - ${WIN}]; } }
   return { worst: best, at, all }; })()`;
 // (the pixels of frame name off the linked frame by over OFF in the WIN x WIN window at at)
-const IN = (name, at) => `(() => { const a = window.__lines[${JSON.stringify(name)}], b = window.__lines.linked, W = document.getElementById('canvasL').width;
+const IN = (name, at) => `(() => { const a = window.__lines[${JSON.stringify(name)}], b = window.__lines.linked;
+  const W = document.getElementById('canvasL').width;
   let n = 0; if (!a || !b || !${JSON.stringify(!!at)}) return null; const [x0, y0] = ${JSON.stringify(at || [0, 0])};
   for (let y = y0; y < y0 + ${WIN}; y++) for (let x = x0; x < x0 + ${WIN}; x++) { const i = 4 * (y * W + x);
     if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > ${OFF}) n++; }
   return n; })()`;
 // (the t1 and linked frames' bytes, hashed: a build whose pass ends on the same mesh draws the same t1)
-const HASH = `(() => { const h = (d) => { let x = 0; if (!d) return null; for (let i = 0; i < d.length; i++) x = (x * 31 + d[i]) >>> 0; return x; };
+const HASH = `(() => { const h = (d) => { let x = 0; if (!d) return null;
+    for (let i = 0; i < d.length; i++) x = (x * 31 + d[i]) >>> 0;
+    return x; };
   return { t1: h(window.__lines.t1), linked: h(window.__lines.linked) }; })()`;
 // (the switch: each line pixel of t1 (luminance under LINE_Y, outside BORDER) to the nearest one of t2, the largest)
-const SWITCH = `(() => { const a = window.__lines.t2, b = window.__lines.t1, c = document.getElementById('canvasL'), W = c.width, H = c.height;
+const SWITCH = `(() => { const a = window.__lines.t2, b = window.__lines.t1, c = document.getElementById('canvasL');
+  const W = c.width, H = c.height;
   if (!a || !b) return null;
   const line = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < ${LINE_Y};
   const m = new Uint8Array(W * H); for (let p = 0; p < W * H; p++) m[p] = line(a, 4 * p) ? 1 : 0;
@@ -100,17 +110,20 @@ if (dpr < 2) {
 for (const [dc, zf] of CASES) {
   const name = `${dc === 'modulus' ? 'Contours' : 'Grid'}, zoomed out ${zf}x`, R = (info[name] = {});
   await view(1200, 800, false, false);
-  await loadView('steps', 'standinlines' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });
+  await loadView('steps', 'standinlines' + Date.now(),
+    { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s: 90 }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
   await adopted();
-  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', '${dc}'), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
+  await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSet('dc', '${dc}'),
+    __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true, bare: true }), 1`);
   await settled({});
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
   await ev('(GLR.holdLinks(true), 1)');
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   R.up = (await settled({ max: 180000, until: FINE_UP, only: true })).ok;
-  const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+  const r = await ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect();
+    return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
   const s0 = (await ev("__cmwPlaneMenu().view('L')")).s;
   await ev(WATCH);
   // (the wheel's zoom for a delta depends on the device pixel ratio: wheel again for what is left, up to 8 times)
@@ -144,8 +157,8 @@ for (const [dc, zf] of CASES) {
   ok(`${name}: the stand-in is up, zoomed and meshed for the view, with a frame for t2 and t1 (dpr ${dpr})`,
     R.up && R.meshed && !!R.t1 && !!R.t2 && !!R.switch, R);
   if (lb != null) {
-    ok(`${name}: at most ${lb} px in a ${WIN} px window of the stand-in at the pass's end are more than ${OFF} levels off the linked frame: `
-      + `its lines' corners, a ratchet (#3908) (dpr ${dpr})`, !!R.t1 && R.t1.worst <= lb, R.t1);
+    ok(`${name}: at most ${lb} px in a ${WIN} px window of the stand-in at the pass's end are more than ${OFF} levels off `
+      + `the linked frame: its lines' corners, a ratchet (#3908) (dpr ${dpr})`, !!R.t1 && R.t1.worst <= lb, R.t1);
   }
   if (sb != null) {
     ok(`${name}: every line pixel of the pass's last frame lies within ${sb} px of one of its interim frame's (t2), a ratchet (dpr ${dpr})`,
