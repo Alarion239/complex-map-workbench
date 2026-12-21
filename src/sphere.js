@@ -35,13 +35,19 @@
 //          every other leaf (their cart's FAR_BIT), so they show only where the view is still bare
 //   diag (tests): at each publication, counts.devPane (paneDev) and, after a pane pass, counts.tie (tieStats)
 //   paneDev, paneWork (flat views): after a budget's expiry and its publication, mesh.paneStart() takes the mesh up
-//          again (the pane pass): the pending leaves a boundary crosses (tieLeaf: a region's level changes sign across
-//          the leaf, or a leaf of another sheet overlaps its image with sheet keys in the same range, so the boundary
-//          between the two, where their keys tie, may run through it), whose image box meets the view (not its guard
-//          band) and whose chord deviation passes paneDev (device px), are refined, in the same order, on paneWork more
-//          evaluations, and the mesh is published again (every other leaf stays as the expiry drew it)
+//          again (the pane pass): the pending leaves whose image box meets the view (not its guard band) are refined
+//          on paneWork more evaluations, the refinement's own (the budget read before each leaf), and the mesh is
+//          published again (every other leaf stays as the expiry drew it). First those a boundary crosses (tieLeaf: a
+//          region's level changes sign across the leaf, or a leaf of another sheet overlaps its image with sheet keys
+//          in the same range, so the boundary between the two, where their keys tie, may run through it) and whose
+//          chord deviation passes paneDev (device px), in the same order; then, once no other leaf is left to see, the
+//          others whose deviation passes paneLateDev (device px, at least paneDev), the largest first: an expiry's
+//          leaf far from its chord, a straight-edged wedge of its sheet where another shows
+//   paneMidDev (device px, over paneLateDev): once the leaves the pass has left are all within it, the pass stops and
+//          the mesh is published (stats.pane.mid 1); mesh.paneResume() takes it on to paneLateDev and its own publication
 // mesh.step(ms) -> {done, partial}; mesh.publish() -> data (8.7); mesh.paneStart() -> whether a pane pass follows (then
-// step again until done, and publish); mesh.stats(), mesh.bytes(), mesh.dispose()
+// step again until done, and publish); mesh.paneResume() -> whether the pass goes on after an interim publication (the
+// same); mesh.stats(), mesh.bytes(), mesh.dispose()
 const SphereMesh = (() => {
   const { C } = CX;
   const TAU = 2 * Math.PI;
@@ -213,6 +219,15 @@ const SphereMesh = (() => {
     const BUDGET_MS = cfg.budgetMs || 1500;
     const DEV_EXPIRY = cfg.devExpiry || 2;           // px: at budget expiry, pending leaves this accurate are drawn
     const PANE_DEV = cfg.paneDev || 0, PANE_WORK = cfg.paneWork || 0;   // the pane pass's (paneStart) bound and budget
+    const PANE_LATE_DEV = Math.max(PANE_DEV, cfg.paneLateDev || 0);       // its bound for a leaf no boundary crosses
+    // (paneMidDev: once every leaf the pass has left is within it, the mesh is published, and the pass goes on from
+    // paneResume to its bound and its own publication; none at or below PANE_LATE_DEV)
+    const PANE_MID_DEV = cfg.paneMidDev > PANE_LATE_DEV ? cfg.paneMidDev : 0;
+    // (a leaf no boundary crosses goes back on the heap with the key LATE less its deviation, past every depth: it waits
+    // for every other leaf, the largest deviation first)
+    const LATE = 1e9, LATE_HALF = LATE / 2;
+    // (the most one leaf of the pass takes, evaluations: its 3 corners and 1 for its refinement, pane.leafMax)
+    const PANE_LEAF = 4;
     const pat = cfg.pattern || { id: 0, cell: 1 };
     const patId = pat.id | 0, cell = pat.cell || 1;
     const usesPolar = PAT_POLAR.has(patId), usesCart = PAT_CART.has(patId) || !!pat.lines;
@@ -671,6 +686,9 @@ const SphereMesh = (() => {
       if (hn >= hk.length) { const k2 = new Float64Array(hk.length * 2); k2.set(hk); hk = k2; const v2 = new Int32Array(hv.length * 2); v2.set(hv); hv = v2; }
       let i = hn++;
       const key = k0 !== undefined ? k0 : TD[t] + (hseq++) * 1e-12;
+      // TEST-HOOK (dropped from the published page by build.py)
+      if (pane && key < LATE_HALF) pane.waiting++;
+      // TEST-HOOK
       while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= key) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; }
       hk[i] = key; hv[i] = t;
     }
@@ -1200,7 +1218,9 @@ const SphereMesh = (() => {
     // ---------- the driver: resumable, budgeted ----------
     let started = false, finished = false, msUsed = 0, budgetHit = false, budgetWhy = '';
     // the pane pass (paneStart): the leaves an expiry drew pending (expired), the pass's state (pane: {work0, held, n,
-    // grid: tieGrid's})
+    // late: the leaves no boundary crosses that it refined, waiting: the leaves on the heap still to be seen, cut: the
+    // late ones taken while one waited, left: the leaves on the heap when it ended, leafMax: the most work one leaf's
+    // refinement took, workEnd: the work when it ended, before its publication, grid: tieGrid's})
     const expired = [];
     let pane = null;
     // the drawn leaves by the TIE_CELL px cells of the view their image box meets, with each one's sheet key range and
@@ -1306,8 +1326,17 @@ const SphereMesh = (() => {
       if (!tieKey && depth) tieKey = keyFn(depth);
       for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) { TST[t] = PENDING; heapPush(t); }
       expired.length = 0;
-      pane = { work0: workDone(), held: [], n: 0, noImage: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
+      pane = { work0: workDone(), held: [], late: 0, waiting: hn, cut: 0, left: 0, leafMax: 0, n: 0, noImage: 0, grid: { t: 0, n: nt, cells: new Map(), info: new Map(), big: [] } };
       finished = false; pubCache = null; pub = null;
+      return true;
+    }
+    // the pass's second stretch after its interim publication (pane.mid 1 -> 2): the leaves that publication drew
+    // pending go back, as for paneStart; false when there is none
+    function paneResume() {
+      if (!pane || pane.mid !== 1 || !ZX) return false;
+      for (const t of expired) if (TCH[t] < 0 && TST[t] === FINAL) TST[t] = PENDING;
+      expired.length = 0;
+      pane.mid = 2; pane.midWork = workDone() - pane.work0; finished = false; pubCache = null; pub = null;
       return true;
     }
     const workDone = () => nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev;
@@ -1338,21 +1367,42 @@ const SphereMesh = (() => {
       const deadline = t0 + ms;
       if (pane && !tieGrid(pane.grid, deadline)) { msUsed += now() - t0; return false; }
       while (hn > 0) {
+        // (the interim publication: the band's head within PANE_MID_DEV, so every leaf left is, pane.mid 1; read before the
+        // pop, so the heap goes on in the order it had)
+        if (pane && PANE_MID_DEV && !pane.mid && hk[0] > LATE_HALF && LATE - hk[0] <= PANE_MID_DEV) { pane.mid = 1; break; }
         const k0 = hk[0], t = heapPop();
+        const late = !!pane && k0 > LATE_HALF;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (pane && !late) pane.waiting--;
+        // TEST-HOOK
         if (TCH[t] >= 0 || TST[t] !== PENDING) continue;
-        // (the pane pass: a leaf outside the view, no boundary crosses, or within PANE_DEV of its chord, is held as
-        // it is; the slice's deadline is read as for a refined leaf. Its corners' images are evaluated first: a split
-        // for the region's resolution (srcRes) makes children whose new corners have none yet)
+        // (the pane pass: a leaf outside the view, or within PANE_DEV of its chord, is held as it is, and one no boundary
+        // crosses within PANE_LATE_DEV; another of those waits for every leaf still to be seen (the LATE band), and is
+        // taken the largest deviation first. The slice's deadline is read as for a refined leaf. Its corners' images
+        // are evaluated first: a split for the region's resolution (srcRes) makes children whose new corners have none
+        // yet)
         if (pane) {
-          evalF(TA[t]); evalF(TB[t]); evalF(TC[t]);
-          const b = imgBox(t, TB4);
-          if (!b || b[2] < 0 || b[3] < 0 || b[0] > VW || b[1] > VH || tieLeaf(t, b) === TIE_NONE || leafDev(t) <= PANE_DEV) {
-            // (noImage: those held with no box for a corner whose image was never evaluated)
-            if (!b && (WS[TA[t]] < 0 || WS[TB[t]] < 0 || WS[TC[t]] < 0)) pane.noImage++;
-            pane.held.push(t);
-            const el = now() - t0;
-            if (el > ms) { msUsed += el; return false; }
-            continue;
+          // (the budget read before each leaf, PANE_LEAF to spare, so the pass's work stays within PANE_WORK)
+          if (workDone() - pane.work0 + PANE_LEAF > PANE_WORK) { heapPush(t, k0); budgetHit = true; budgetWhy = 'pane'; break; }
+          if (late) {
+            pane.late++;
+            // TEST-HOOK (dropped from the published page by build.py)
+            // (cut: one taken while a leaf still to be seen waited, which the band rules out)
+            if (pane.waiting > 0) pane.cut++;
+            // TEST-HOOK
+          } else {
+            evalF(TA[t]); evalF(TB[t]); evalF(TC[t]);
+            const b = imgBox(t, TB4), inView = !!b && b[2] >= 0 && b[3] >= 0 && b[0] <= VW && b[1] <= VH;
+            const dev = inView ? leafDev(t) : 0, crossed = inView && dev > PANE_DEV && tieLeaf(t, b) !== TIE_NONE;
+            if (!crossed) {
+              // (noImage: those held with no box for a corner whose image was never evaluated)
+              if (!b && (WS[TA[t]] < 0 || WS[TB[t]] < 0 || WS[TC[t]] < 0)) pane.noImage++;
+              if (!inView || dev <= PANE_LATE_DEV) pane.held.push(t);
+              else heapPush(t, LATE - dev);
+              const el = now() - t0;
+              if (el > ms) { msUsed += el; return false; }
+              continue;
+            }
           }
         }
         // (out of time inside the commits: t goes back with its own key, so a sliced run equals an unsliced one)
@@ -1363,8 +1413,9 @@ const SphereMesh = (() => {
           while (hn > 0) { const u = heapPop(); if (TCH[u] < 0 && TST[u] === PENDING) { TST[u] = SAT; counts.globalSat++; } }
           break;
         }
+        const w0 = pane ? workDone() : 0;
         processT(t);
-        if (pane) pane.n++;
+        if (pane) { pane.n++; pane.leafMax = Math.max(pane.leafMax, workDone() - w0); }
         if (nt > MAXNODES) { budgetHit = true; budgetWhy = 'nodes'; break; }
         if (pane ? workDone() - pane.work0 > PANE_WORK : workDone() > MAXWORK) { budgetHit = true; budgetWhy = pane ? 'pane' : 'work'; break; }
         {
@@ -1375,6 +1426,7 @@ const SphereMesh = (() => {
       }
       msUsed += now() - t0;
       finished = true;
+      if (pane && pane.mid !== 1 && pane.workEnd == null) { pane.workEnd = workDone(); pane.left = hn; }
       return true;
     }
 
@@ -1398,10 +1450,11 @@ const SphereMesh = (() => {
     function pubStep(deadline) {
       if (pubCache) return true;
       if (!pub) pub = { phase: 0, t: 0, leaves: [], over: [], k: 0, tris: [] };
+      // (the deadline read every 4 leaves, a pending one's chord evaluated at a budget's expiry, and every 64 triangles)
       const late = (i, mask) => (i & mask) === 0 && now() > deadline;
       if (pub.phase === 0) {   // the drawn leaves (FINAL; at a budget expiry also the pending ones within DEV_EXPIRY px)
         for (let i = 0; pub.t < nt; pub.t++, i++) {
-          if (late(i, 15)) return false;
+          if (late(i, 3)) return false;
           const t = pub.t;
           if (TCH[t] >= 0) continue;
           if (TST[t] === FINAL) pub.leaves.push(t);
@@ -1420,7 +1473,7 @@ const SphereMesh = (() => {
       if (pub.phase === 1) {   // their triangles, clipped by the region and cut at catalog cuts, then the far leaves'
         const nl = pub.leaves.length;
         for (let i = 0; pub.k < nl + pub.over.length; pub.k++, i++) {
-          if (late(i, 15)) return false;
+          if (late(i, 3)) return false;
           const far = pub.k >= nl, t = far ? pub.over[pub.k - nl] : pub.leaves[pub.k];
           let m = 0;
           for (const tri of leafTris(t)) {
@@ -1472,7 +1525,7 @@ const SphereMesh = (() => {
       if (pub.phase === 3) {
         const per = 10, g0 = [0, 0], p0 = [0, 0], q3 = [0, 0, 0], origin = pub.origin, pos = pub.pos, pos3 = pub.pos3, attr = pub.attr, bx = pub.box;
         for (let i = 0; pub.k < pub.n; pub.k++, i++) {
-          if (late(i, 255)) return false;
+          if (late(i, 63)) return false;
           const k = pub.k, v = pub.tris[k].v;
           // Q_t: the vertex of smallest |z| snapped to 10 cells
           let qi = v[0];
@@ -1521,6 +1574,9 @@ const SphereMesh = (() => {
         const sc = flat ? view.s : 1;
         const guardBox = flat ? { x0: view.cx - guard * VW / 2 / sc, x1: view.cx + guard * VW / 2 / sc, y0: view.cy - guard * VH / 2 / sc, y1: view.cy + guard * VH / 2 / sc } : null;
         pubCache = { pos: pub.pos, pos3: pub.pos3, attr: pub.attr, tri: pub.triA, cart: pub.cart, n: pub.n, order: 'far-to-near', origin: pub.origin, guardBox, imageBox: flat && pub.n ? { x0: bx[0], x1: bx[1], y0: bx[2], y1: bx[3] } : null, partial: budgetHit };
+        // TEST-HOOK (dropped from the published page by build.py)
+        pubLeaf = Int32Array.from(pub.tris, (x) => x.leaf);
+        // TEST-HOOK
         pub = null;
       }
       return true;
@@ -1538,7 +1594,7 @@ const SphereMesh = (() => {
       return s;
     }
     // (the publication's test diagnostics, cfg.diag: set in the hook block below, absent from the published page)
-    let paneDev = null, tieStats = null;
+    let paneDev = null, tieStats = null, chordStats = null, pubLeaf = null;
     // TEST-HOOK (dropped from the published page by build.py)
     // counts.devPane: the drawn leaves whose image centroid lies in the view (not its guard band), by their chord deviation
     // (leafDev, device px) into DEV_BINS' bins (the last one past 32), with the largest (max); the evaluations it takes
@@ -1582,10 +1638,56 @@ const SphereMesh = (() => {
       nEval = n0;
       counts.tie = out;
     };
+    // chords(): after a pane pass, the published triangles of the drawn leaves in the view (the pass's: their image box
+    // meets it), the far leaves' apart, by their chord deviation sampled densely, apart from the refinement's own leafDev:
+    // at the CH_N-th barycentric grid's points (28), each point's source from the triangle's published attributes as the
+    // draw interpolates them (polar, z or 1/z by pub.cart; z itself for patId 4), its image by F against the triangle's
+    // own (device px). crossed: the leaves a boundary crosses (tieLeaf); other: the rest. n and the largest (max) of
+    // each; its evaluations count in no budget. Read on a mesh kept from dispose (the app's __cmwSmKeep)
+    const CH_N = 6;
+    chordStats = () => {
+      const D = pubCache;
+      if (!D || !flat || !D.pos || !pane || !pubLeaf || !TA) return null;
+      const n0 = nEval, out = { crossed: { n: 0, max: 0 }, other: { n: 0, max: 0 } }, kind = new Map(), B = [0, 0, 0, 0];
+      const ox = D.origin[0], oy = D.origin[1], sc = view.s, sg = TAU / 16;
+      for (let k = 0; k < D.n; k++) {
+        const t = pubLeaf[k];
+        if (D.cart[k] & FAR_BIT) continue;
+        if (!kind.has(t)) {
+          const b = imgBox(t, B), inView = !!b && b[2] >= 0 && b[3] >= 0 && b[0] <= VW && b[1] <= VH;
+          kind.set(t, !inView ? null : tieLeaf(t, b) !== TIE_NONE ? out.crossed : out.other);
+        }
+        const o = kind.get(t);
+        if (!o) continue;
+        const c = D.cart[k] & 3, a = D.attr, p = D.pos;
+        let dev = 0;
+        for (let i = 0; i <= CH_N; i++) {
+          for (let j = 0; i + j <= CH_N; j++) {
+            const l = [i / CH_N, j / CH_N, (CH_N - i - j) / CH_N];
+            let x = 0, y = 0, wx = 0, wy = 0;
+            for (let q = 0; q < 3; q++) {
+              x += l[q] * a[k * 12 + 4 * q + 2]; y += l[q] * a[k * 12 + 4 * q + 3];
+              wx += l[q] * (p[k * 6 + 2 * q] + ox); wy += l[q] * (p[k * 6 + 2 * q + 1] + oy);
+            }
+            let z;
+            if (patId === 4 || c === 1) z = C(x, y);
+            else if (c === 2) { const r2 = x * x + y * y; if (r2 < 1e-24) continue; z = C(x / r2, -y / r2); }
+            else { const r = Math.exp(x * sg); z = C(r * Math.cos(y * sg), r * Math.sin(y * sg)); }
+            const w = Fz(z);
+            if (isFiniteW(w)) dev = Math.max(dev, Math.hypot(w.re - wx, w.im - wy) * sc);
+          }
+        }
+        o.n++;
+        if (dev > o.max) o.max = dev;
+      }
+      nEval = n0;
+      return out;
+    };
     // TEST-HOOK
     function stats() {
       return { nodes: nt, verts: nv, evals: nEval, probes: nProbe, stepProbes: SW ? SW.stepProbes : 0, work: nEval + 12 * (SW ? SW.stepProbes : 0) + LEVW * nLev, levels: nLev, K, ms: msUsed, budgetHit, budgetWhy, done: finished, counts, leaves: leafStates(),
-        pane: pane && { n: pane.n, noImage: pane.noImage, work: workDone() - pane.work0, held: pane.held.length, tie: counts.tie || null } };
+        pane: pane && { n: pane.n, mid: pane.mid || 0, midWork: pane.midWork, late: pane.late, cut: pane.cut, left: pane.left, leafMax: pane.leafMax, noImage: pane.noImage, work: (pane.workEnd ?? workDone()) - pane.work0,
+          pubWork: pane.workEnd == null ? 0 : workDone() - pane.workEnd, held: pane.held.length, tie: counts.tie || null } };
     }
     // CPU bytes held: the refinement structures until disposed, then the published arrays
     function bytes() {
@@ -1603,12 +1705,13 @@ const SphereMesh = (() => {
       finished = true;
     }
     return {
-      step, publish, paneStart, stats, bytes, dispose, K,
+      step, publish, paneStart, paneResume, stats, bytes, dispose, K,
       get phase() { return pubCache ? 5 : pub ? 1 + pub.phase : finished ? 1 : 0; },
       get nodes() { return nt; },
       // accessors for the tests (12.3)
       V: () => ({ ZX, ZY, UX, UY, PX, PY, PZ, WX, WY, WS, PRI, LV }), T: () => ({ TA, TB, TC, TCH, TST, TD, nt }),
       Fz, zOf3, cartOf, polarOf, leafTris, view, left,
+      chords: () => (chordStats ? chordStats() : null),
     };
   }
   // the app's budgets (8.4, deterministic): map evaluations and nodes per screen mesh, and the guard (app.js reads

@@ -912,7 +912,10 @@
   // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
   // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
   // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
-  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does. A steps view's linking mesh
+  // stands in while the pane's view lies inside its own view (smValid), not its guard box: its guard band's leaves are
+  // the last its budget reaches, and past its view they would be drawn as long straight-edged spikes with the back
+  // sheets between them (#3837), so a zoom out or a pan past it asks for the new view's once the view settles)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
   // (the finer linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the
   // pane that a boundary crosses (between two sheets, or a region's edge) and that lie farther than SM_LINK_PANE_DEV CSS
@@ -923,9 +926,17 @@
   // the finer mesh when the links land (smDropFine))
   // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
-  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 85000;
-  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
-  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
+  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses, by its own measure (vertices, edge
+  // midpoints, centroid; sampled densely, its leaves reach 1.14 at dpr 2): its chord's error moves the colour and the
+  // lines drawn across it, not an edge. Near 1 px no straight edge of a leaf shows, as one of the expiry's within 32 px
+  // did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837, #3908))
+  // (SM_LINK_PANE_MID_DEV: once every leaf the pass has left is within it, CSS px, the mesh is published and the pass
+  // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
+  // its chords at the pass's bound after it (#3837))
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
+  // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
+  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false, smKeep = null;
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
   const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
@@ -1041,20 +1052,26 @@
     return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD, dpr: pane.dpr };
   }
   const smViewKey = (v) => (v.kind === 'sphere' ? `R${v.R.toFixed(2)}` : `${v.cx},${v.cy},${v.s},${v.W}x${v.H}`);
+  // whether published mesh e may draw the view v: a scale within twice its own, and the view inside its guard box; a
+  // steps view's linking mesh, inside its own view (its guard band's leaves are the last it refines)
   function smValid(e, v) {
     if (e.view.kind !== v.kind) return false;
     if (v.kind === 'sphere') return v.R <= 2 * e.view.R && e.view.R <= 2 * v.R;
     if (!(v.s <= 2 * e.view.s && e.view.s <= 2 * v.s)) return false;
-    const g = e.guardBox, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
+    const m = e.view, own = e.why === 'linking' && e.role === 'SV';
+    const g = own ? { x0: m.cx - m.W / 2 / m.s, x1: m.cx + m.W / 2 / m.s, y0: m.cy - m.H / 2 / m.s, y1: m.cy + m.H / 2 / m.s } : e.guardBox;
+    const hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return !!g && v.cx - hw >= g.x0 && v.cx + hw <= g.x1 && v.cy - hh >= g.y0 && v.cy + hh <= g.y1;
   }
   // the far leaves of a steps view's finer linking mesh (e.farN of its first triangles, cfg.fillPending) are drawn only
   // where its own view did not reach: the frame's view at rest is that view, and they are drawn nowhere; a pan or a
   // zoom with the links held brings the guard band's far side into the pane, where its far leaves fill what its other
   // leaves leave bare (drawPreMapped's st.farClip: the box its view covered, in the plane; posed: a glide's frame,
-  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole
+  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole, as its first publication
+  // (e.passing): its own view has leaves the budget left far from their chords there, which its pane pass refines,
+  // and until then its far leaves' grey fills them, behind every other leaf, not the paper
   function smFarClip(e, posed) {
-    if (!e || !e.farN || !e.view || e.view.kind !== 'flat') return null;
+    if (!e || !e.farN || !e.view || e.view.kind !== 'flat' || (e.passing && !posed)) return null;
     const v = e.view, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return { n: e.farN, box: posed ? null : [v.cx - hw, v.cx + hw, v.cy - hh, v.cy + hh] };
   }
@@ -1126,6 +1143,13 @@
   // or its centre snapped to the map's centre of symmetry; its R and rs, the accumulation set P of the chain's plan) and its
   // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
   // mesh's own far-to-near leaf order, 8.6)
+  // the saturation K of a mesh (SphereMesh's Kmax): keyed (the steps view's carried colour, opaque, orders its fragments
+  // by the sheet key, and the mesher keeps the two layers that key puts in front), 2; a steps view's linking mesh with no
+  // key, KCAP, none saturated: the draw orders the sheets by the window's key (svSheetKey's), which the mesher's own depth
+  // is not, so a leaf behind in its order can be the one that key puts in front (#3837); any other, kOf of the alpha
+  function smKMax(keyed, role, why, alpha) {
+    return keyed ? 2 : role === 'SV' && why === 'linking' ? SphereMesh.KCAP : SphereMesh.kOf(alpha);
+  }
   function smKeyOf(map) {
     const m = normalizeMap(map), plan = smPlan(m);
     if (!plan) return null;
@@ -1193,8 +1217,10 @@
       if (!fine && fk && !offRender && !inPane) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
-    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
-    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
+    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links;
+    // where the old one is a finer mesh, a view past it, its finer one for the new view, one job and no coarser picture)
+    const refine = !!fk && !!old && old.ck === fk;
+    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, refine ? fk : ck, s, role, kind, m, v, why, refine);
     return old ? { old, why } : { why };
   }
   // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled
@@ -1203,6 +1229,9 @@
     if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
+    // (a pane pass cancelled: its mesh's last publication stays as drawn, its far leaves outside its view, smFarClip)
+    const pe = job.pane && sm.entries.get(job.key);
+    if (pe) pe.passing = false;
     if (job.mesh) job.mesh.dispose();
     job.mesh = null; job.cancelled = true;
     sm.jobs.delete(job.key);
@@ -1220,21 +1249,22 @@
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
-      // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
-      // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      const kMax = smKMax(!!kp, role, why, lk.alpha);
       // (the finer linking mesh of a still map with no inverse plan is meshed without a key, as its coarse one is; its pane
       // pass reads the key its carried draws order the sheets by, smKeyBare)
       const paneKey = role === 'SV' && fine && why === 'linking' && !kp ? smKeyBare(m) : null;
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
-        view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
+        view: v, Kmax: kMax, depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
+        paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
+        paneMidDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_MID_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
@@ -1242,6 +1272,12 @@
       sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, paneKey, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
       if (late === 'deep') sm.stats.deep++;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (stats.asked: the jobs asked for since the page opened, each counted as it is made; kcap: those among them that
+      // saturate no pixel, smKMax's KCAP)
+      sm.stats.asked = (sm.stats.asked || 0) + 1;
+      if (kMax === SphereMesh.KCAP) sm.stats.kcap = (sm.stats.kcap || 0) + 1;
+      // TEST-HOOK
     }
     smPumpLater();
   }
@@ -1294,14 +1330,28 @@
         if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
+        // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work,
+        // and its job: its shape's slot, + a linking stand-in's finer mesh, ~ its coarse one)
+        const pm = /** @type {any} */ (performance).memory;
+        sm.stats.heap0 = pm ? pm.usedJSHeapSize : null;
+        // TEST-HOOK
         const t0 = performance.now();
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the job's schedule: its slices by the mesher's phase at the slice's start (-1 the set-up, 0 the refinement, 1 on
+        // the publication), and its yields, each the wait from its last slice's end to this one's start, ms: info.sched)
+        const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
+        sc.phase[ph] = (sc.phase[ph] || 0) + 1;
+        if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // TEST-HOOK
         let st;
         try {
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
           // long leaf at its end stays within the 6 ms of a slice)
           if (!job.mesh) { job.mesh = SphereMesh.create(job.cfg); st = { done: false }; }
-          // (a pane pass aims a ms lower: its leaves' tests and refinements run past their deadline check by up to 3 ms)
-          else st = job.mesh.step(SM_SLICE - (job.pane ? 3 : 2));
+          // (a pane pass's leaves' tests and refinements run past the deadline check by up to 3 ms, within twice SM_SLICE)
+          else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
         job.ms += dt;
@@ -1312,6 +1362,14 @@
         job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
+        // TEST-HOOK (dropped from the published page by build.py)
+        job.sched.end = performance.now();
+        if (dt > 6 && sm.stats.heap0 != null) {
+          const pm = /** @type {any} */ (performance).memory;
+          sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),
+            job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''));
+        }
+        // TEST-HOOK
         if (st.done) smFinish(job, st);
         const turn = performance.now() - idleAt >= SM_IDLE_EVERY;
         if (turn) idleAt = performance.now();
@@ -1321,22 +1379,41 @@
       }
     } finally { sm.running = false; updateLeds(); }
   }
-  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second)
+  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second, with
+  // an interim one between where the pass has leaves left past SM_LINK_PANE_MID_DEV)
   function smFinish(job, st) {
     const stale = smDeepStale(job);
     const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
     if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
     const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
-    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth)) job.pane = true;
-    else { end(); job.mesh.dispose(); }
+    // (passing: this is the first publication, and its pane pass follows, or the pass's interim one, job.midMs)
+    let passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
+    if (passing) job.pane = true;
+    else if (job.pane && job.mesh.paneResume()) {
+      passing = true;
+      // TEST-HOOK (dropped from the published page by build.py)
+      job.midMs = +(performance.now() - job.t0).toFixed(0);
+      // TEST-HOOK
+    } else {
+      end();
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (smKeep: a finer mesh whose pane pass ended stays undisposed, one a slot, for its chords, __cmwSmChords)
+      if (smKeep && job.pane) { const o = smKeep.get(job.slot); if (o) o.mesh.dispose(); smKeep.set(job.slot, { key: job.key, mesh: job.mesh }); job.mesh = null; }
+      // TEST-HOOK
+      if (job.mesh) job.mesh.dispose();
+    }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN, passing,
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
+    e.info.midMs = job.midMs;
+    // TEST-HOOK
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
