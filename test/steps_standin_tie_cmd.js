@@ -80,26 +80,29 @@ const OUTCOMES = {
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
       2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
 };
-// (the sheets against the exact key, by size, scale and dpr (below 2 takes 1's), from 6 runs at dpr 1 and 2 (llvmpipe, 4
-// cores), every frame read once the pane drew it:
+// (the sheets against the exact key, by size, scale and dpr (below 2 takes 1's), every frame read once the pane drew it
+// (llvmpipe, 4 cores):
 // - SHEETS: #3842's ratchets (target 0, only lowered), the stand-in's pixels the raster shows on another sheet than the
-//   exact key's front, ring by ring (RINGS): the same in every run (SD 0), so each bar is its value;
+//   exact key's front, ring by ring (RINGS): the same in every run (SD 0), so each bar is its value; from 3 runs at the
+//   pass that refines the leaves no boundary crosses to 1 CSS px (#3861), at or under the 6 runs' before it in every ring;
 // - AGREE: the raster's pixels apart from the sheet the drawn frame's colour shows, max(L + 2 SD, 2 L) over the runs with
-//   a usable readback (L their mean: 1 to 6 runs, the same value in each);
+//   a usable readback (L their mean: 1 to 3 runs, the same value in each; phone at scale 360, dpr 2, had none in those 3
+//   runs and keeps its bar from the 6 before #3861);
 // - LINKED: the linked frame's pixels apart from the exact front, ring by ring, by the linked frame's outcome hash
-//   (#3843, #3885), max(L + 2 SD, 2 L) over the runs whose ring classified (1 to 6); its readback classifies the
-//   linked frame's colour only as well as the stand-in's (a run differs from another by up to 156 at desk s90 dpr 1, in
-//   two modes); a hash not among them is judged by their envelope)
+//   (#3843, #3885), max(L + 2 SD, 2 L) over the runs whose ring classified. Its readback classifies the linked frame's
+//   colour in two modes from run to run on one hash (at desk s90 dpr 1, 100-160 px: 176 or 20), which 1 to 3 runs need
+//   not both show, so each case's bars are at least those of its 6 runs before #3861 (on that base's hashes); a hash not
+//   among them is judged by their envelope)
 const SHEETS = {
-  desk: { 90: { 1: [152, 12, 98, 32, 13], 2: [118, 14, 20, 452, 142] }, 360: { 1: [350, 12, 36, 42, 7], 2: [1178, 148, 84, 82, 37] } },
-  phone: { 90: { 1: [74, 14, 22, 112, 6], 2: [83, 12, 20, 60, 41] }, 360: { 1: [0, 0, 0, 0, 3], 2: [0, 0, 0, 0, 14] } },
+  desk: { 90: { 1: [78, 12, 22, 32, 13], 2: [100, 14, 20, 58, 42] }, 360: { 1: [350, 12, 36, 42, 7], 2: [1178, 148, 84, 82, 37] } },
+  phone: { 90: { 1: [74, 14, 22, 32, 6], 2: [83, 12, 20, 60, 41] }, 360: { 1: [0, 0, 0, 0, 3], 2: [0, 0, 0, 0, 14] } },
 };
-const AGREE = { desk: { 90: { 1: 94, 2: 82 }, 360: { 1: 62, 2: 222 } }, phone: { 90: { 1: 62, 2: 24 }, 360: { 1: 18, 2: 74 } } };
+const AGREE = { desk: { 90: { 1: 82, 2: 80 }, 360: { 1: 62, 2: 222 } }, phone: { 90: { 1: 62, 2: 24 }, 360: { 1: 18, 2: 74 } } };
 const LINKED = {
-  desk: { 90: { 1: { 1862574510: [64, 40, 126, 286, 63] }, 2: { 1424524418: [186, 52, 64, 116, 24], 2058878696: [186, 52, 64, 116, 24] } },
-    360: { 1: { 2062230114: [346, 174, 410, 156, 473] }, 2: { 4188257361: [728, 330, 826, 1206, 2154] } } },
-  phone: { 90: { 1: { 2889146374: [164, 32, 76, 160, 27] }, 2: { 3033308573: [372, 54, 66, 102, 30] } },
-    360: { 1: { 3650704107: [0, 0, 0, 0, 8] }, 2: { 3165480999: [0, 0, 0, 0, 18], 3909875945: [0, 0, 0, 0, 18] } } },
+  desk: { 90: { 1: { 1197028941: [66, 40, 126, 286, 63], 1209849487: [66, 40, 126, 286, 63] }, 2: { 2142939052: [186, 52, 64, 116, 24] } },
+    360: { 1: { 3126803920: [346, 174, 410, 156, 473] }, 2: { 271415666: [728, 330, 826, 1206, 2154] } } },
+  phone: { 90: { 1: { 2890777883: [164, 32, 76, 160, 27] }, 2: { 3943590806: [372, 54, 66, 102, 30], 3406624137: [372, 54, 66, 102, 30] } },
+    360: { 1: { 3650704107: [0, 0, 0, 0, 8] }, 2: { 1239099687: [0, 0, 0, 0, 18] } } },
 };
 // (#3890's shard: the box at desk, scale 90, dpr 2 where the finer stand-in showed a sheet the exact key puts behind,
 // device px, inclusive; its pixels the raster shows on another sheet than the exact front, at most bar)
