@@ -48,3 +48,13 @@
       if (e.warmHalf && !pr.P.warmHalf && warmUpsample()) { warmDraw(pr.P, true); pr.P.warmHalf = true; }
     }
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (tests, #3937) the program id inverse state st names under the shapes packed last, as inverseWarmup reads it:
+  // the id Play's gauge counts, for a row that compares it with the ids a frame draws
+  function invIdOf(st) {
+    const { B, globe, extra } = invArgs(st, null);
+    const info = st.inv && cur.info ? Object.assign({}, cur.info, { inverse: st.inv }) : cur.info;
+    const inv = info && info.inverse;
+    return inv && inv.ok ? invProgKey(inv, B, globe, extraKey(extra) + (pack ? pack.formsKey : '')) : null;
+  }
+  // TEST-HOOK
