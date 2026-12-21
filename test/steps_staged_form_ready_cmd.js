@@ -3,7 +3,9 @@
 // bundle made of the shapes each pack holds alternated between the two, frame by frame, and the warm-up's queue was made
 // again without end: ready never read true. The bundle is every visible formula shape's of every plane (packShapes'
 // opts.forms, 06-inverse-forms.js's formsSeed), whatever a pack holds. STAGEDF (steps_forms_watch's: a formula region
-// on plane 2 and a disc on plane 0, the cube root then sin), plane surface, at plane 0, Inside regions and Everywhere:
+// on plane 2 and a disc on plane 0, the cube root then sin), plane surface, at plane 0, Inside regions and Everywhere, and
+// FIVE (three formula regions on plane 0 and two on plane 2: more than MAX_INV_FORMS, the bundle plane 0's three and the
+// first of plane 2's for every pack), Inside regions:
 // - ready (__cmwSteps().ready.ready and invWarm) within READY_MS of the scope chosen;
 // - then for HOLD_MS: ready, read every animation frame, never drops, the warm-up's queue is not made again
 //   (__cmwSteps().invGens.gen); and every pack from the scope chosen to the hold's end (each GLR.packShapes call) names
@@ -22,6 +24,18 @@ const STAGEDF = Object.assign({}, BASE, {
   ],
   steps: CHAIN, srcView: { cx: 0, cy: 0, s: 240 },
 });
+// (FIVE: three formula regions on plane 0 and two on plane 2, more than the bundle's MAX_INV_FORMS (4): every pack takes
+// plane 0's three and the first of plane 2's)
+const FIVE = Object.assign({}, STAGEDF, {
+  shapes: [
+    { id: 'f0a', kind: 'formula', expr: '|z+0.6| < 0.2', ci: 0 },
+    { id: 'f0b', kind: 'formula', expr: '|z-0.6i| < 0.2', ci: 1 },
+    { id: 'f0c', kind: 'formula', expr: 'Re(z) > 1.2', ci: 2 },
+    { id: 'f2a', kind: 'formula', expr: '|z-0.5| < 0.4', ci: 3, stage: 2 },
+    { id: 'f2b', kind: 'formula', expr: '|z+0.5| < 0.3', ci: 4, stage: 2 },
+  ],
+});
+const RUNS = [['STAGEDF, Inside regions', STAGEDF, 'in'], ['STAGEDF, Everywhere', STAGEDF, 'all'], ['FIVE, Inside regions', FIVE, 'in']];
 await view(VIEW_W, VIEW_H, false);
 const up = 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.ok';
 const rested = '__cmwSteps().ready.ready && __cmwSteps().invWarm';
@@ -38,9 +52,8 @@ const HOLD = `(() => {
   requestAnimationFrame(t);
   return 1;
 })()`;
-for (const scope of ['in', 'all']) {
-  const tag = scope === 'in' ? 'Inside regions' : 'Everywhere';
-  await load('sfr' + Date.now(), STAGEDF, '', 'steps');
+for (const [tag, st, scope] of RUNS) {
+  await load('sfr' + Date.now(), st, '', 'steps');
   await settled({ max: LOAD_MS, until: up });
   // (each pack's bundle key from here on: every GLR.packShapes call, GLR.formsKeyNow after it, until the hold ends)
   await ev(`(() => { const f = GLR.packShapes; window.__sfrKeys = {}; GLR.packShapes = function () { const r = f.apply(this, arguments); if (!(window.__sfr && __sfr.done)) { const k = String(GLR.formsKeyNow()); __sfrKeys[k] = (__sfrKeys[k] || 0) + 1; } return r; }; return 1; })()`);
