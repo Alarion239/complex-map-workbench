@@ -30,7 +30,7 @@
   const copyMaskOn = true;
   // (COVER_LEVELS: the pyramid's top level, a box of 2 x 2 texels of 64 px; a copy's triangle with a larger box draws)
   const COVER_LEVELS = 6;
-  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null, copyCoverMs = null;
+  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null;
   // the cover's programs for the current chain and the principal sheet's map m, without starting their links
   const coverProg = (m) => getProg('carryGCover', cur, false, m);
   const coverEntry = (m) => progs.get(progId('carryGCover', cur, m));
@@ -46,13 +46,21 @@
     if (!copyCoverWhy) {
       const M = coverProg(stc.map), e = coverEntry(stc.map), Q = getProg('coverMin', null, false), q = minEntry();
       if (!M || !e || !e.coverWarm || !Q || !q || !q.coverWarm) { copyCoverWhy = 'cold'; copyCoverWant = { m: stc.map, key: cur.key }; }
-      else { const t0 = performance.now(); cover = coverPass(M, Q, stc, sph); copyCoverMs = performance.now() - t0; }
+      else {
+        // TEST-HOOK (dropped from the published page by build.py)
+        const t0 = performance.now();
+        // TEST-HOOK
+        cover = coverPass(M, Q, stc, sph);
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (api._copyMask) api._copyMask.ms = performance.now() - t0;
+        // TEST-HOOK
+      }
     }
     // TEST-HOOK (dropped from the published page by build.py)
     // (test/steps_sphere_copies_mask_cmd.js) api._copyMask = {why, drawn: 0, ms}: why the last frame's copies drew without
     // a cover (null: with one); drawn counts the frames that drew one; ms, the CPU time of the last cover's pass and
     // pyramid (null: no cover; the GPU's is in the frame's)
-    if (api._copyMask) { api._copyMask.why = copyCoverWhy; api._copyMask.ms = cover ? copyCoverMs : null; if (cover) api._copyMask.drawn++; }
+    if (api._copyMask) { api._copyMask.why = copyCoverWhy; if (cover) api._copyMask.drawn++; else api._copyMask.ms = null; }
     // TEST-HOOK
     return cover;
   }

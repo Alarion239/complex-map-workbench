@@ -1770,8 +1770,6 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.viewport(0, 0, fw, fh); gl.disable(gl.SCISSOR_TEST);
     vpX = 0; vpY = 0;
     gl.clearColor(1, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    // (the clear colour back to the frame's 0, so that a later clear that does not set it, the cover's, clears to 0, not red)
-    gl.clearColor(0, 0, 0, 0);
     colorMask(false, false, false, false);
     use(D); uM4(D, 'uMVP', MVP);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
