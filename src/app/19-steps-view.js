@@ -1695,6 +1695,7 @@
     // (a frame whose sheets can tie draws its meshes through the resolve of ties, with the layers' programs: at full
     // opacity the front layer, below it every layer in the order it resolves)
     let ties = GLR.carryResolve && !src ? svCarryTies(map, b, key) : 0;
+    globalThis.__zzTies = { ties: JSON.parse(JSON.stringify(ties)), b, mode: map.mode, t: map.t ?? null, src: !!src, resolve: !!GLR.carryResolve };   // SCRATCH #3677
     const tiesAtStart = ties, standIn = () => carryStandIn(lay, sts, T, carry, map, tiesAtStart) || carryGlideStandIn(shapes, map, still, T, carry, key, pane, !F, tiesAtStart);
     const a = svOpacity();
     let layers = a < 0.999 && !!GLR.carryLayers;
