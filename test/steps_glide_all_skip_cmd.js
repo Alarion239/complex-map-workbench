@@ -21,6 +21,9 @@
 //   against today's, PAIRS alternating pairs: the median of with minus without below 0; judged while the 1-min load average
 //   is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck. The kept walk's ms
 //   by u, with the exclusion and today's, in info (by_u).
+// The page as shipped, #3952's far candidates (IX_FAR_ROUGH, IX_FAR_BEND) and this exclusion together, is judged here
+// alone: every frame keeps #3952's lever on (steps_glide_far_marks draws its frames with the exclusion off, to judge the
+// lever by itself), so the identity rows, the truth rows and the pair are that combination's.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
