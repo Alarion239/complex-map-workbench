@@ -1,11 +1,11 @@
 // A formula region on a later plane, Inside regions (#3978): every inverse program's id names the formula bundle of the
-// last pack (GLR.packShapes' formsKey). The mask job packs plane 0's shapes and the rest frame's layer every plane's, so a
-// bundle made of the shapes each pack holds would alternate between the two, frame by frame, the warm-up's queue would be
-// made again without end, and ready would never read true. The bundle is every visible formula shape's of every plane
-// (packShapes' opts.forms, 06-inverse-forms.js's formsSeed), whatever a pack holds. STAGEDF (steps_forms_watch's: a formula region
-// on plane 2 and a disc on plane 0, the cube root then sin), plane surface, at plane 0, Inside regions and Everywhere, and
-// FIVE (three formula regions on plane 0 and two on plane 2: more than MAX_INV_FORMS, the bundle plane 0's three and the
-// first of plane 2's for every pack), Inside regions:
+// last pack (GLR.packShapes' formsKey). The mask job packs plane 0's shapes and the rest frame's layer every plane's,
+// so a bundle made of the shapes each pack holds would alternate between the two, frame by frame, the warm-up's queue
+// would be made again without end, and ready would never read true. The bundle is every visible formula shape's of
+// every plane (packShapes' opts.forms, 06-inverse-forms.js's formsSeed), whatever a pack holds. STAGEDF
+// (steps_forms_watch's: a formula region on plane 2 and a disc on plane 0, the cube root then sin), plane surface, at
+// plane 0, Inside regions and Everywhere, and FIVE (three formula regions on plane 0 and two on plane 2: more than
+// MAX_INV_FORMS, the bundle plane 0's three and the first of plane 2's for every pack), Inside regions:
 // - ready (__cmwSteps().ready.ready and invWarm) within READY_MS of the scope chosen;
 // - then for HOLD_MS: ready, read every animation frame, never drops, the warm-up's queue is not made again
 //   (__cmwSteps().invGens.gen); and every pack from the scope chosen to the hold's end (each GLR.packShapes call) names
