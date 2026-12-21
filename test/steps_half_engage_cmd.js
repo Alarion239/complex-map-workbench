@@ -15,11 +15,12 @@
 // - R1: the level is 1 after that arrival, and every later glide draws every moving frame at half size; judged where
 //   that arrival read over SV_HALF_GROSS or was not read (on lavapipe at dpr 2), else in noCheck naming the reading;
 // - R1′, the arrival reading alone (halfGross: false), over 6 glides: counted from the first glide that drew a moving
-//   frame, the level is 1 after the third arrival and the fourth glide is drawn at half size; judged as R1 is;
+//   frame, the level is 1 after the third arrival and the fourth glide is drawn at half size; must-fail (F2, the gross
+//   rule): there the level is 0 after the first arrival (R1 red); both judged as R1 is;
 // - must-fail: with the arrival's reading left out (halfArrival: false), the level is 0 after 4 glides, which drew
 //   frames at full size after the first (R1 and R1′ red);
-// - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold); its settle frame adds
-//   no reading and leaves the guard's count of readings over budget and its level as they were. Must-fail: with the
+// - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold), waited for until a
+//   frame past its settle line is drawn (control: one is, the hook's settleAt); that frame adds no reading and leaves the guard's count of readings over budget and its level as they were. Must-fail: with the
 //   settle frame read as an arrival (halfArriveScrub, a test hook's), the count or the level rises;
 // - R4, a hidden document: Plane z², a glide with the document hidden for HIDDEN_MS after its first moving frame
 //   (document.hidden and visibilitychange emulated, the main thread held meanwhile, as a background tab draws no
@@ -61,7 +62,7 @@ async function open(st, o) {
   await ev(`(__cmwSteps(${JSON.stringify(Object.assign({ halfLog: true }, o))}), 1)`);
   return settled({ max: READY_MS, panes: false, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
 }
-const half = () => ev('(() => { const h = __cmwSteps().half, g = h.guard || {}; return { frames: Object.assign({}, h.frames), level: g.level, over: g.over, log: h.log || [] }; })()');
+const half = () => ev('(() => { const h = __cmwSteps().half, g = h.guard || {}; return { frames: Object.assign({}, h.frames), level: g.level, over: g.over, log: h.log || [], xt: h.xt, settleAt: h.settleAt }; })()');
 const frames2 = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
 // a glide to plane `to`, waited for until the thread rests there and two frames more are drawn -> { full, half (its
 // moving frames at each size), level after it, reads (the readings it added), arrival (its arrival's reading or null) }
@@ -95,8 +96,10 @@ const h = info.r1b = [];
 for (let i = 0; i < 6; i++) h.push(await glide(i % 2 ? 0 : 1));
 const k1 = h.findIndex((x) => x.full + x.half > 0);
 j = await judged();
-if (j.ok && k1 >= 0 && k1 + 3 < h.length && !notGross(h[k1])) ok('R1′: with the gross rule off, counted from the first glide that drew a moving frame, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[k1 + 2].level === 1 && h[k1 + 3].full === 0 && h[k1 + 3].half > 0, h);
-else noCheck.push(`R1′ (in info.r1b): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, first glide with a moving frame ${k1} of ${h.length}, or an arrival read at or under ${GROSS} ms, not judged`);
+if (j.ok && k1 >= 0 && k1 + 3 < h.length && !notGross(h[k1])) {
+  ok('must-fail: with the gross rule off, the level is 0 after the first arrival (R1 red)', h[k1].level === 0, h);
+  ok('R1′: with the gross rule off, counted from the first glide that drew a moving frame, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[k1 + 2].level === 1 && h[k1 + 3].full === 0 && h[k1 + 3].half > 0, h);
+} else noCheck.push(`R1′ and its must-fail (in info.r1b): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, first glide with a moving frame ${k1} of ${h.length}, or an arrival read at or under ${GROSS} ms, not judged`);
 // must-fail: no arrival reading
 await open(RAT12, { ahead: { probe: false }, halfArrival: false });
 const m = info.mustFailArrival = [await glide(1), await glide(0), await glide(1), await glide(0)];
@@ -106,15 +109,17 @@ ok('must-fail: with the arrival\'s reading left out, the level is 0 after 4 glid
 const scrub = async (o) => {
   await open(PLANE, o);
   const a = await half();
-  // (a scrub on the rail to x = 0.45, held still there: held_frames.js's hold; its settle frame is drawn SV_HALF_SETTLE ms
-  // after the last move, so two frames after the hold the frame drawn is it)
+  // (a scrub on the rail to x = 0.45, held still there: held_frames.js's hold; then until a frame is drawn past the
+  // settle line, SV_HALF_SETTLE ms after the last move: the hook's settleAt, set in the svHalfOn call that reads it)
+  const t0 = await ev('performance.now()');
   await hold(0.45);
-  await frames2(); await frames2();
+  const w = await settled({ max: 10000, panes: false, until: `(h => h.settleAt > ${t0} && h.settleAt - h.xt >= h.settleMs)(__cmwSteps().half)` });
   const b = await half();
   await ev('(window.__svScrubUp && __svScrubUp(), 1)');
-  return { overBefore: a.over, overAfter: b.over, readsBefore: a.log.length, readsAfter: b.log.length, levelBefore: a.level, level: b.level, frames: b.frames, x: await ev('__cmwSvX()') };
+  return { settleDrawn: w.ok, settleAt: Math.round(b.settleAt - b.xt), overBefore: a.over, overAfter: b.over, readsBefore: a.log.length, readsAfter: b.log.length, levelBefore: a.level, level: b.level, frames: b.frames, x: await ev('__cmwSvX()') };
 };
 const s3 = info.r3 = await scrub(null);
+ok('R3: control: a frame of the held scrub was drawn past the settle line (SV_HALF_SETTLE ms after its last move)', s3.settleDrawn, s3);
 ok('R3: a scrub\'s settle frame adds no reading, and the count of readings over budget and the level are unchanged', s3.readsAfter === s3.readsBefore && s3.overAfter === s3.overBefore && s3.level === s3.levelBefore, s3);
 const s3m = info.mustFailScrub = await scrub({ halfArriveScrub: true });
 ok('must-fail: with the settle frame read as an arrival, the count of readings over budget or the level rises (R3 red)', s3m.overAfter > s3m.overBefore || s3m.level > s3m.levelBefore, s3m);

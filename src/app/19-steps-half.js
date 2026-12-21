@@ -49,8 +49,9 @@
   // measured frame cost (svAheadCost, a fenced frame's) is over the render-ahead line AHEAD_MS starts its motions at half resolution
   // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a test hook's: ms
   // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
-  // motion the readings are of), n (its frames drawn), t (the last one's time), x and xt (the thread's place and when it last
-  // changed), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
+  // motion the readings are of), n (its frames drawn), t (the last one's time), lv (the level it was drawn at), x and xt (the
+  // thread's place and when it last changed), settleAt (when a frame past a scrub's settle line, SV_HALF_SETTLE ms of
+  // stillness, was last drawn), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
   // device px), frames: { half, full } (the moving frames drawn at each, for the tests), log (a test hook's: null, or the guard's
   // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
   // drawn at, after the reading and the floor },
@@ -72,7 +73,7 @@
   // glide may be a few frames long)
   const SV_HALF_PROBE_MS = 16000, SV_HALF_PROBE_MAX = 128000;
   const svHalfGuard = GLR.CostGuard ? GLR.CostGuard({ budget: AHEAD_MS, exit: 8, maxLevel: 1, probeMs: SV_HALF_PROBE_MS, probeMax: SV_HALF_PROBE_MAX }) : null;
-  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, lv: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
+  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, lv: 0, x: null, xt: 0, settleAt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
   // (a hidden document draws no frame: the interval after it is no frame's cost, so the next frame takes no reading)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
     // TEST-HOOK (dropped from the published page by build.py)
@@ -95,7 +96,7 @@
     const A = svMotion(), now = performance.now();
     if (SV.g.x !== st.x) { st.x = SV.g.x; st.xt = now; }
     if (!A) svHalfArrive(pane, now);
-    if (!A && now - st.xt >= SV_HALF_SETTLE) return false;
+    if (!A && now - st.xt >= SV_HALF_SETTLE) { st.settleAt = now; return false; }
     if (st.force !== null) return st.force;
     if (!svHalfGuard || (SV.clock && st.pin === null)) return false;
     const key = svHalfKey(pane);
@@ -122,8 +123,8 @@
   // so, and a glide that does is one a user waits through, where STREAK of them take a glide of their own each
   const svHalfReading = (key, t, int, level) => Object.assign({ key, motion: true, inverse: true, t, level, gross: svHalfGrossOff ? null : SV_HALF_GROSS },
     svHalf.pin !== null ? { gpuMs: svHalf.pin } : { gpuMs: null, intervalMs: int });
-  // the left pane's frame at rest on the flat plane, whichever path draws it (svDrawPlane's at rest): a glide's or a Play's
-  // arrival is read there (svHalfArrive), as svHalfOn reads it in the frames svRenderMoving draws at rest
+  // the left pane's frame at rest on the flat plane, whichever path draws it (renderLeft calls this before its draw): a
+  // glide's or a Play's arrival is read there (svHalfArrive), as svHalfOn reads it in the frames svRenderMoving draws at rest
   const svHalfRest = (pane) => { if (pane === paneL && !SV.offscreen && SV.surf === 'plane' && lFlat() && !svMotion()) svHalfArrive(pane, performance.now()); };
   // The arrival of a glide or a Play (a motion svMotion() has ended; a scrub has none, so its settle frame, SV_HALF_SETTLE ms
   // of stillness after its last move, reads nothing): the interval from the motion's last moving frame to this frame is that
@@ -202,4 +203,4 @@
     if (o.half === null && svHalfGuard) svHalfGuard.reset(SV_HALF);
     requestRender('L');
   }
-  const svHalfHook = () => ({ force: svHalf.force, pin: svHalf.pin, frames: Object.assign({}, svHalf.frames), kept: svHalf.kept, size: svHalf.size, guard: svHalfGuard ? svHalfGuard.state(SV_HALF) : null, log: svHalf.log && svHalf.log.slice() });
+  const svHalfHook = () => ({ force: svHalf.force, pin: svHalf.pin, frames: Object.assign({}, svHalf.frames), xt: svHalf.xt, settleAt: svHalf.settleAt, settleMs: SV_HALF_SETTLE, kept: svHalf.kept, size: svHalf.size, guard: svHalfGuard ? svHalfGuard.state(SV_HALF) : null, log: svHalf.log && svHalf.log.slice() });
