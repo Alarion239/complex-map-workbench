@@ -2,14 +2,15 @@
 // that parks a glide over a real map uses. An expression for eval in a suite, which supplies ev:
 // `const { count, f64 } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'tie_axis_kit.js'), 'utf8'))`.
 // - count(): each column left of the pane's centre whose colours 7 rows above and below the axis row (the canvas's
-//   middle row, the view centred on the axis) stand apart (by AXIS_SEP), with a jump between two neighbouring rows of
-//   the 13 about the axis (by JUMP: a column whose colour only shades from one side's to the other's, a grid line on a
-//   side's row, holds no sheet change), read over the 11 rows about it as a string of A (the colour above) and B
-//   (below): a row on the wrong side's colour (before the column's first crossing, or after it), and every crossing
-//   past the first, counts (wrong). A column with any is swapped, k its rows swapped each side for a block mirrored
-//   about the axis (rows y0 - 1 - j and y0 + j are mirror images; k counted to 6, the window's edge; 0, odd, for any
-//   other shape). Answers { y0, cols, skipped, wrong, swapped, odd, oddCols, wide (columns with k > 2), maxK, ex }, ex
-//   EX_COLS of the swapped columns spread over them, with the widest and every odd one;
+//   middle row, the view centred on the axis, the pane's colour layer alone, __cmwSteps({ bare: true }), so the grid's
+//   axis line does not cover the rows next to it) stand apart (by AXIS_SEP), with a jump between two neighbouring rows
+//   of the 13 about the axis (by JUMP: a column whose colour only shades from one side's to the other's holds no sheet
+//   change), read over the 11 rows about it as a string of A (the colour above) and B (below): a row on the wrong
+//   side's colour (before the column's first crossing, or after it), and every crossing past the first, counts (wrong).
+//   A column with any is swapped, k its rows swapped each side for a block mirrored about the axis (rows y0 - 1 - j and
+//   y0 + j are mirror images; k counted to 6, the window's edge; 0, odd, for any other shape). Answers { y0, cols,
+//   skipped, wrong, swapped, odd, oddCols, wide (columns with k > 2), maxK, ex }, ex EX_COLS of the swapped columns
+//   spread over them, with the widest and every odd one;
 // - f64(ex, y0, band0): the float64 front in each column of ex over the same 11 rows, as A or B (the side whose front
 //   root, at the rows 7 above and 7 below, is nearer): the glide's H solved by Newton from a 24 x 24 grid of seeds over
 //   [-0.6, 0.6]^2, steps capped at a fifth of |z| + 0.05, roots kept where H gives w back within 1e-10, ordered by

@@ -4,8 +4,9 @@
 // case's px a unit. The picture is symmetric about the real axis, and the symmetry takes a root z to -conj(z), which
 // keeps Im z: where two sheets' keys differ by less than the band, the tie rule (the larger Im z, then the larger Re z)
 // puts the same partner in front on both sides of the axis, so the rows next to it swap in a block mirrored about it
-// (test/lib/tie_axis_kit.js's count()). (With an exact conjugate pair, as z^5 - 2z + 1 alone, the rule shifts the
-// boundary a row instead: #3999.) At each case:
+// (test/lib/tie_axis_kit.js's count()). (With an exact conjugate pair, as z^5 - 2z + 1 alone, the rule moves the
+// boundary a row instead, which the count does not read as a swap.) The pane draws its colour layer alone
+// (__cmwSteps({ bare: true })): the grid's real axis would cover the rows next to the axis. At each case:
 // - the frame is the inverse pass's, of step 2's glide;
 // - at least MIN_COLS columns about the axis are read, and at least one swaps (the control: the float64 rows' sample is
 //   not empty);
@@ -33,7 +34,7 @@ await view(1200, 800, false, false);
 await loadView('steps', 'tiecross' + Date.now(), { alpha: 1, shapes: [], steps: [QUARTER, P5], srcView: { cx: 0, cy: 0, s: CASES[0][1] } }, { lang: 'en' });
 await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
 await adopted();
-await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), 1`);
+await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSteps({ bare: true }), 1`);
 await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
 await ev('__cmwSteps({ T: 0 })'); await settled({});
 for (const [u, s, cap] of CASES) {
