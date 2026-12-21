@@ -629,8 +629,8 @@
     const all = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8);
     let torn = (p) => svLandTorn(F, p, src, N, lim);   // (the nearest SV_LAND_KEPT poles, and past them those the mesh tears at, with the branch points GLR.CARRY_POLES patches at most)
     // TEST-HOOK (dropped from the published page by build.py)
-    // (a test's reference frame: a patch about every pole found, up to the cap: __cmwLandCells' all)
-    if (window.__cmwLandAll) torn = () => true;
+    // (a test's reference frame, __cmwLandCells' all: true, a patch about every pole found, up to the cap; 'none', the nearest SV_LAND_KEPT alone)
+    if (window.__cmwLandAll) torn = () => window.__cmwLandAll !== 'none';
     // TEST-HOOK
     const pick = (pool) => svLandNearest(F, pool, [cx, cy], E, box, torn, Math.max(SV_LAND_KEPT, GLR.CARRY_POLES - all.length)), near = pick(poles);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
