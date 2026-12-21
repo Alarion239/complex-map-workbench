@@ -39,17 +39,29 @@
 //   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
 //   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide.
 //   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
-//   Play's hold begins its later glides' links while the first glide moves.
+//   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
+//   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
+//   the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the case's start and at the
+//   release, else the row made no check (noCheck, ci/browser_no_check.js) with its time and why; and the wait never
+//   reaches the gate's hang message (SV.gate.hung, read from ▶'s data-wait "hung" on every frame of the wait), on
+//   every renderer.
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
-const fails = [], info = {};
+const os = process.mainModule.require('os');
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const quietLoad = async () => {
+  const q = await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} });
+  return +q.after.toFixed(2);
+};
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
 // pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest, and
@@ -89,12 +101,17 @@ const CASES = [
 // (moveMs: the largest press-to-move of six quiet runs of the fix on llvmpipe, 360 and 275 ms, plus 75 ms; the head
 // 2d2b6164a, whose press met the builds, took 655-736 ms on the Mountain King and 1893-2001 ms on STAGED)
 const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
+// (gateMs: from the press before ready to the gate's release, the largest of the runs on llvmpipe plus twice their
+// standard deviation, rounded down to 5 ms: the Mountain King 5215-7312 ms over 9 runs, SD 638; STAGED 3443-5774 ms
+// over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
+const MK_GATE_MS = 8585, STAGED_GATE_MS = 6890;
 const PRESS_CASES = [
   { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
-  { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true },
+  { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true, gateMs: MK_GATE_MS },
   { tag: 'staged all, press before ready', scene: 'staged', scope: 'all', saved: true, early: true,
+    gateMs: STAGED_GATE_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
 ];
 await view(VIEW_W, VIEW_H, false);
@@ -158,7 +175,7 @@ const played = '(() => { const s = __cmwSteps(); return s.x > 1e-6 && !s.play &&
 // early: Play pressed at once, before ready, so the press waits behind the gate (gated), and at is the frame the gate
 // let it go in, from which the rest is read
 const pressScript = (early) => `(() => {
-  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false, gated: false, pressed: 0 };
+  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false, gated: false, pressed: 0, hung: false };
   const K = window.__firstKeys;
   if (K) Object.defineProperty(K, 'phase', { get: () => (!q.at ? 'rest' : __cmwSvX() < 1 - 1e-6 ? 'press' : 'after') });
   try {
@@ -179,6 +196,7 @@ const pressScript = (early) => `(() => {
   const t = () => {
     const now = performance.now(), s = __cmwSteps();
     if (${early} && !q.at && s.gating) q.gated = true;
+    if (${early} && !q.at && (document.querySelector('.sv-play') || {}).dataset?.wait === 'hung') q.hung = true;
     if (!q.at && (${early} ? !s.gating : s.ready.ready)) {
       q.at = now;
       q.warmAt = s.invWarm;
@@ -263,11 +281,26 @@ for (const c of CASES) {
       { counted: end.counted, drawn: w.drawn });
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
 }
+// (the renderer the pane draws with, read once; TIMED: the gate's bars hold for it, llvmpipe's or one not named)
+let DRAWN_BY, TIMED = true;
+const RENDERER = `(() => {
+  try {
+    const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info');
+    return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null;
+  } catch (e) { return null; }
+})()`;
+const drawnBy = async () => {
+  if (DRAWN_BY !== undefined) return;
+  DRAWN_BY = await ev(RENDERER);
+  TIMED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
+  info.drawnBy = DRAWN_BY;
+};
 for (const c of PRESS_CASES) {
   if (c.early && DPR !== PRESS_DPR) {
     info[c.tag] = `not run: dpr ${DPR}, the gated press is judged at dpr ${PRESS_DPR}`;
     continue;
   }
+  const load = c.early ? await quietLoad() : null;
   const { saveMs } = await openCase(c);
   await ev(pressScript(!!c.early));
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
@@ -292,6 +325,18 @@ for (const c of PRESS_CASES) {
   if (c.early) Object.assign(w, { gated: p.gated, waited: p.at && p.pressed ? Math.round(p.at - p.pressed) : null });
   if (c.early) w.invWarmAtRelease = p.warmAt;
   if (c.early) ok(`${c.tag}: the press waits behind the gate (control)`, done.ok && p.gated, w);
+  if (c.early) {
+    w.hung = p.hung;
+    ok(`${c.tag}: the gate's wait never shows its hang message (SV.gate.hung)`, done.ok && !p.hung, w);
+    await drawnBy();
+    const load1 = +os.loadavg()[0].toFixed(2), row = `${c.tag}: the gate lets the press go within ${c.gateMs} ms`
+      + ' of the press, the page kept quiet (a ratchet; #3630)';
+    const why = !TIMED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`
+      : load < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${load} / ${load1}, under ${LOAD_MAX}`;
+    Object.assign(w, { load, load1 });
+    if (!why) ok(row, done.ok && w.waited !== null && w.waited <= c.gateMs, w);
+    else noCheck.push(`${row}: ${w.waited} ms (${why})`);
+  }
   const at = c.early ? 'the gate lets it go' : 'Play pressed at the first ready frame';
   w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);
   if (c.note && w.glideEnd.length) w.note = c.note;
@@ -314,4 +359,4 @@ const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
 const exc = (await logs()).filter(errs);
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
