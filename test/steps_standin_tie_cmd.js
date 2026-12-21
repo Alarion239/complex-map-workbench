@@ -197,17 +197,18 @@ const RINGS = [40, 60, 100, 160, Infinity], RING_NAMES = ['within 40 px', '40-60
 // that need it go to noCheck where too few of its pixels classify), and the analysis of the settled frame after the pass)
 // (a redraw's readback taken: the steps view at rest with a readback (f, emptied before the redraw) of at least one draw,
 // then at rest itself: its signature (a sample of f and the number of draws) the same across two animation frames, as
-// steps_polar_behind takes its own; at most READ_FRAMES tries)
+// steps_polar_behind takes its own; at most READ_FRAMES tries): 'still', 'moving' (never held still) or 'none' (no carried
+// draw reached it in 20 s)
 const READ_SIG = '(() => { const s = GLR._srcRead; if (!s.f) return null; let h = 0; for (let i = 0; i < s.f.length; i += 97) h = (h * 31 + (s.f[i] * 1e6 | 0)) | 0; return h + ":" + s.draws.length; })()';
 const READ_FRAMES = 30;
 const readback = async () => {
-  await settled({ max: 20000, until: '!!GLR._srcRead.f && (GLR._srcRead.draws || []).length > 0 && !__cmwSteps().moving' });
+  if (!(await settled({ max: 20000, until: '!!GLR._srcRead.f && (GLR._srcRead.draws || []).length > 0 && !__cmwSteps().moving' })).ok) return 'none';
   for (let i = 0; i < READ_FRAMES; i++) {
     const a = await ev(READ_SIG);
     await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
-    if (a && a === (await ev(READ_SIG))) return true;
+    if (a && a === (await ev(READ_SIG))) return 'still';
   }
-  return false;
+  return 'moving';
 };
 async function sheets() {
   await ev("window.__tie.pxL = (() => { const c = document.getElementById('canvasL'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; })(), 1");
@@ -217,7 +218,7 @@ async function sheets() {
     await ev('GLR._srcRead.miss = 0; GLR._srcRead.clear = true; GLR._srcRead.f = null; __cmwSteps({ fixPx: null }); 1');
     const still = await readback();
     sr = await ev("(() => { const s = GLR._srcRead, c = document.getElementById('canvasL'); return { miss: s.miss, has: !!s.f, draws: (s.draws || []).length, ids: (s.draws || []).map((d) => [d.L, d.behind, d.n, d.key ? 1 : 0, (d.progs || []).join('+')].join(':')), W: s.W, H: s.H, cw: c.width, ch: c.height, ok: !!s.f && s.W >= c.width && s.H >= c.height }; })()");
-    sr.still = still; sr.ok = sr.ok && still;
+    sr.still = still; sr.ok = sr.ok && still === 'still';
     if (sr.ok && !sr.miss && sr.draws) break;
   }
   await ev(XKR.SCRIPT); await ev(SSH.SCRIPT);
@@ -271,7 +272,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
     // or hash the case has none for, the envelope of all its bars, listed)
     const mode = SH.readback && SH.readback.ids && SH.readback.ids.some((x) => x.startsWith('1:')) ? 'low' : 'high';
     const LC = LINKED[size] && LINKED[size][s] && LINKED[size][s][d], LM = LC && hashed && LC[mode] && LC[mode][on.M.hashL];
-    const LR = LC ? LM || envelope(Object.assign({}, ...Object.values(LC).map((h) => Object.fromEntries(Object.entries(h).map(([k, v]) => [mode + k, v]))))) : null;
+    const LR = LC ? LM || envelope(Object.assign({}, ...Object.entries(LC).map(([m, h]) => Object.fromEntries(Object.entries(h).map(([k, v]) => [m + k, v]))))) : null;
     if (SH.linkedWrong) { I.sheets.mode = mode; if (LC && !LM) info.linkedModes.push({ case: name, dpr, mode, linked: on.M.hashL, linkedWrong: SH.linkedWrong }); }
     if (SH.disagree) {
       const judged = SH.n.reduce((a, x, i) => a + x - SH.amb[i], 0), uncl = SH.uncl.reduce((a, x) => a + x, 0), dis = SH.disagree.reduce((a, x) => a + x, 0);
@@ -280,6 +281,8 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
       else if (uncl > 0.05 * judged) noCheck.push(`${row} (#3901: ${uncl} of ${judged} pixels unclassified, over 5 %)`);
       else ok(row, dis <= AG, { disagree: SH.disagree, uncl: SH.uncl });
     } else if (AG !== undefined) noCheck.push(`${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows (dpr ${dpr}) (#3901: no usable source readback)`);
+    // (no carried draw reached the readback within 20 s of a redraw: the redraw drew nothing carried, no #3901 read)
+    ok(`${name}: a carried draw reaches the source readback within 20 s of a redraw (dpr ${dpr})`, SH.readback.still !== 'none', SH.readback);
     const offPane = SH.n[0] === 0 ? ' (w = 1 lies off the pane: its nearer rings hold no pixel)' : '';
     if (ST) ok(`${name}: the stand-in shows the exact key's front sheet but at most ${per(ST)} pixels (#3842's ratchet; dpr ${dpr})${offPane}`, SH.standWrong.every((x, i) => x <= ST[i]), { standWrong: SH.standWrong, ratchet: ST, amb: SH.amb });
     if (size === BOX.size && s === BOX.s && d === BOX.d) ok(`${name}: #3890's shard box (x ${BOX.px[0]}-${BOX.px[1]}, y ${BOX.px[2]}-${BOX.px[3]}) shows the exact key's front sheet but at most ${BOX.bar} of its pixels`, SH.box.standWrong <= BOX.bar, SH.box);
