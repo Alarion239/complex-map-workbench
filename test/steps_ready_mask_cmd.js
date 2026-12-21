@@ -85,7 +85,8 @@ const FORM0 = Object.assign({}, STAGED, {
 // (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
 const FRAME_MS = 16.7;
 // (#3977: the Everywhere glide's half-size layer states, which no warm-up draws before ready, so a press before ready
-// draws them first in its release frame: the drawing function, the draw framebuffer, the blend and the write mask)
+// draws them first in its release frame: the drawing function, the draw framebuffer, the blend and the write mask;
+// 36064=32856 is a framebuffer whose COLOR_ATTACHMENT0 (36064) is RGBA8 (32856), the half-size target)
 const KNOWN_FIRST = [
   'colorPass 36064=32856 noblend cm1111', 'upDraw 36064=32856 noblend cm1111',
   'colorPass 36064=32856 bl1,771/32774 cm1111', 'drawInverse default bl776,1,1,1/32774 cm1111',
