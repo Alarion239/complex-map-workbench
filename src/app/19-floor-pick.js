@@ -122,6 +122,7 @@
     if (!d.moved) return;
     if (d.mode === 'pickOut' && d.disc) {
       setShapes(S.shapes.filter((s) => s !== d.disc));
+      if (SV.sig != null) SV.sig = svSigNow();   // (the disc drawn leaves as it came, an edit of the chain shown)
       if (!(d.disc.r > 0)) { shapesChanged(true); return; }
       shapeVia = 'draw';
       addShape(d.disc);
@@ -135,6 +136,7 @@
   function pickCancel(d) {
     if (!d.disc) return;
     setShapes(S.shapes.filter((s) => s !== d.disc));
+    if (SV.sig != null) SV.sig = svSigNow();
     shapesChanged(true);
   }
   // Enter with the Pick tool on the focused plane: the twins of the selected point of the floor, or of the view's centre,
