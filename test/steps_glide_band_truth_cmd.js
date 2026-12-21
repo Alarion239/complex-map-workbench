@@ -1,7 +1,9 @@
 // A zoom glide's band against the float64 members (#3745): where the staged pass reduces the members modulo f's period
 // (02-glsl-inverse-staged.js's ixStRy and ixStRed), the shape's line drawn at the members' boundary, as band_truth.js grades
 // it: (i) its centre within a footprint (TOL device px) plus the float32 floor at the member of the float64 boundary, none
-// missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side. A curve
+// missed; (ii) its end at a sector side within 1 px of the float64 side: no gap in the sector, none past the side; (iii) the
+// region is the union of its members (#3733), so a member's curve deeper than the band's reach inside another is drawn
+// without a band: band_truth.js's classes, (i) and (ii) at the expected curves, no band at an interior one. A curve
 // pixel where one member's band ends (a member on the curve within 1 px of its side) is graded apart, as a band's end:
 // band there too, none a notch (endGap). Every row is a bar at 0 on every renderer, the truth and its allowances the
 // inputs' and not the renderer's, and the must-fails fail on every renderer.
@@ -13,6 +15,8 @@
 //   (generic far t, round(1 / t) odd: 1667, 1429, 1111, 909 and 769): (i) and (ii);
 // - the same at NEAR_X, with the reduction and without it (GLR.stSkipTest's noReduce): each frame (i) and (ii), at the
 //   same tolerance;
+// - BENT, the disc over sin's critical value 1 at x 1.9, where the members bend: (iii) with a member
+//   bending more than 2 R deep under a crossing rim (band_truth.js's bendDeep);
 // - SIDES, the roots, cuts and copies whose sides cut the members' boundary, at their x: (i) and (ii), and the pixels on
 //   it within 1 px of a side, ends, at least ENDS_MIN over the scene's frames (the side met);
 // - √z (cut 180) then exp at FAR_X, dpr 1 and SQEXP_DPR: (i) and (ii), its square root's own branch walked with no
@@ -40,6 +44,9 @@ const NEAR_X = [1.03, 1.05, 1.5], CURVES_MIN = 20, ENDS_MIN = 1, WAIT = 120000;
 const S = (type, params = {}) => ({ type, params, on: true });
 // [name, n, f, the disc on plane 2, the places, cut, copy]
 const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }, FAR_X, 180, 0];
+// (the disc over sin's critical value 1, its radius |cos(2 pi / t) - 1.2| at x 1.9: the next member's rim, sin(pi / 2 +
+// 2 pi / t), crosses the pixels where a member bends about its critical point)
+const BENT = ['∛z then sin, the disc at the critical value', 3, 'sin', { c: [1.2, 0], r: 0.43 }, [1.9], 180, 0];
 // (√z then exp: the square root's own branch walked with no sector copy, as Inside regions draws the principal sheet,
 // #3816; at dpr 1 and SQEXP_DPR)
 const SQEXP = ['√z then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, FAR_X, 180, 0], SQEXP_DPR = 2;
@@ -72,6 +79,8 @@ const under = async (o, all, f) => {
 const rows = (name, g) => {
   ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
   ok(`${name}: (i) at least ${CURVES_MIN} curves graded (${g.curves})`, g.curves >= CURVES_MIN, g.curves);
+  ok(`${name}: (iii) the band's reach read (${g.reach} device px), no band on a curve deeper than it inside another member `
+    + `(${g.inBand} of ${g.onIn} px)`, g.reach > 0 && g.inBand === 0, { at: g.at.inBand, onIn: g.onIn, dontCare: g.dontCare });
   ok(`${name}: (i) the band's centre at every curve within its allowance (${g.off} off, ${g.miss} missed; largest ${g.err} of the allowance)`, g.off + g.miss === 0, { at: { off: g.at.off, miss: g.at.miss }, g });
   ok(`${name}: (ii) none past a side (${g.past} past), on a curve somewhere (${g.on} on)`, g.on > 0 && g.past === 0, g);
   ok(`${name}: (ii) no gap on a curve in the sector (${g.gap} gaps)`, g.gap === 0, { at: g.at.gap, g });
@@ -106,6 +115,16 @@ for (const sc of SIDES) {
     ends += g.ends;
   }
   ok(`${sc[0]}: the band meets a side (${ends} px on a curve within 1 px of one)`, ends >= ENDS_MIN, ends);
+}
+// ((iii) at a real bend: the disc over sin's critical value 1, where each member's two branches meet and its chain
+// bends over a pixel's footprint; a member bending there, more than 2 R deep under another member's crossing rim, takes
+// no band. A truth row: a rule that counted the bending member deep, depth unknown, would draw none there either)
+await open(BENT);
+for (const x of BENT[4]) {
+  const name = `${BENT[0]}, x ${x}`, g = info[name] = await band(BENT, x);
+  ok(`${name}: (iii) a member bending past IX_BEND (its second difference over the footprint) more than 2 R deep under `
+    + `a crossing rim at ${g.bendDeep} px (largest ${g.bendMax}), no band on an interior curve (${g.inBand} of ${g.onIn} px)`,
+  g.reach > 0 && g.bendDeep > 0 && g.inBand === 0, { at: g.at.inBand, bendDeep: g.bendDeep, bendMax: g.bendMax, onIn: g.onIn });
 }
 for (const d of [1, SQEXP_DPR]) {
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: d, mobile: false });
