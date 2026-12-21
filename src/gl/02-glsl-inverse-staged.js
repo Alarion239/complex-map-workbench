@@ -54,9 +54,12 @@
   //    of at most uIxN members walked whole; holes, kRange (uIxKOp) and anything else walk.
   // The GLSL (no comments of its own: the published script's template strings hold few), under IX_STSKIP (stCompiled) inside
   // IX_STAGED; ixRangeAdd (02-glsl-inverse.js) calls ixStSkip last, under IX_STSKIP, and empties the range of a branch it
-  // excludes, so the walker's own test of an empty range skips that branch. Its uniforms: uStJ, the plan's additive
+  // excludes, so the walker's own test of an empty range skips that branch; with every copy at once ixStSkip narrows the
+  // branch's range in place instead (its lo, hi, hole and ms are inout: ixStAll, below). Its uniforms: uStJ, the plan's additive
   // family op whose walk ixStSkip may skip (-1: none); uStK, f: 1 sin, 3 cos (the ellipse), 2 exp (the circle); uStY, (1 / a1,
-  // b1); uStPre, (n, |B| or |B1|, 1 for a sector copy alone, round(q)'s parity); uStSec, the copy's edge rays (cos, sin of s lo;
+  // b1); uStPre, (n, |B| or |B1|, the root's draw: 0 none, 1 a sector copy alone (or its own branch walked alone), 2 a
+  // copy whose members past a side are kept (a test switch's), 3 every copy at once (ixStAll), round(q)'s parity); uStSec, the
+  // copy's edge rays, with every copy at once the principal sector's (cos, sin of s lo;
   // cos, sin of s hi); uStBox, the shape's box at plane b (x0, y0, x1, y1); uStT, T's terms beside uEdgeW and uEdgeCW (stTUni): x,
   // half the kept walk's reach px, set by a draw that keeps its walk and read in that walk alone, so the draws of other
   // bands keep it as it was; y, 0, or a test switch's change of T; z, q's fraction (ST_AT_GLSL's); w, 1 with the members
@@ -68,6 +71,27 @@
   // draw's bend, the grown box against the curve, else the walked members' points one by one (those of the copy's own sector).
   // Its magnitudes are length()'s, not cx_abs's (a copy each, inlined): one that overflows to infinity or underflows to 0 fails a
   // guard, and the branch walks.
+  //
+  // Every copy at once (#3954; uStPre.z 3: Everywhere draws a later plane's region's band and tint once for all of a root's
+  // sector copies, stSpec's all, for sin and cos; exp walks). Each member is a candidate, tested at F = f(rho y), rho turning y
+  // into the root's principal sector (chainRange's root at rest): ixStRed reduces the members of that sector alone and drops
+  // none (ixStPast stays false). ixStSkip computes the window, the line and its footprint as above, then ixStAll(y0, dy, m0,
+  // m1, ymax, ymin, n, ey, ep, lo, hi, hl, hh, ms), in order:
+  //  - the edge guard at each of the n rays (the principal sector's two turned by 2 pi / n each): a window member within 3 e'
+  //    of any of them, its differences across a cut, keeps the window whole (false);
+  //  - the principal members' test (okP): the line's ellipse over the window and the grown box, with the rounding and bend
+  //    bounds as above; where they fail, every principal member walks;
+  //  - the other sectors' test (okR): rho y_m lies on the line turned by a multiple of 2 pi / n, and |sin y|, |cos y| >=
+  //    sinh |Im y| while |f'| <= 1 + |F|, so a member whose level reaches T has |F| <= (R + A + K) / (1 - K): R the box's
+  //    farthest corner, A the float margin, K = T (sqrt 2 e' e^e' + 4.8e-7) + 4e-6 e^e' (ymax + 1) the reach per unit of
+  //    |f'| over its tube; while K < 1/2 none past |Im rho y| = Q = asinh of that (plus a float margin) can reach. An excluded
+  //    one's rounding and bend bounds take |F| / |f'| and |f''| / |f'| <= coth(Q - e'); where they or K fail, every such
+  //    member walks;
+  //  - each window member, by its sector (its angle from the principal sector's first ray): a principal one is kept where
+  //    its reduced point lies in the grown box (or okP fails), another where |Im rho y_m| <= Q (or okR fails);
+  //  - the kept members' hull and its widest gap as the one hole, inside the walk's own window (never past it), ms clamped
+  //    into it and out of the hole; any member cut sets ixSmooth (in a band pass: every member is a candidate); none kept,
+  //    true (the branch skipped). stAllTwin is its float64 twin (test/t_st_skip.js).
   const ST_SKIP_GLSL = `#ifdef IX_STAGED
 #ifdef IX_STSKIP
 void ixStIv(float a, float b, float lo, float hi, inout float mlo, inout float mhi) {

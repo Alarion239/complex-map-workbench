@@ -6,8 +6,9 @@
 // thread parked at x = 1 + u, each frame drawn with the lever (head) and without it (GLR.stSkipTest({ farOff: true }), the old
 // marking: base), every frame with the staged exclusion off and the members unreduced (stSkipTest's off and noReduce: the
 // walk the lever was made for; with every copy at once the exclusion leaves the far members out before they are walked,
-// #3954, and the lever has little left to mark), on llvmpipe or a renderer whose name cannot be read (elsewhere the
-// readings go in noCheck):
+// #3954, and the lever has little left to mark): these rows judge the lever alone, and steps_glide_all_skip judges the
+// lever and the exclusion together, as the page ships them; on llvmpipe or a renderer whose name cannot be read (elsewhere
+// the readings go in noCheck):
 // - counts at U_COUNT, dpr 1 and 2: the kept walk's marked pixels (GLR.bandWalkMarked, the most over the frame's keeps) and
 //   the coarse draw's texels its band reaches (GLR.coarseReached) at most their measured values (BAR: deterministic), and
 //   without the lever more than twice those (the must-fail: the old marking);
