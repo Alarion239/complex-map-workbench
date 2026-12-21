@@ -53,18 +53,20 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (OUTCOMES: #3843's ratchets (target 0, only lowered), by size, scale and device pixel ratio (below 2 takes 1's), then
 // by the hash of the settled linked frame: far, far16, at scale 360 pop, and away16 (the pixels the pass sends past
-// 16 px, #3888's; 0 where it is not given). From 7 runs at dpr 1 and 2 with every frame read once the pane drew it
-// (#3886; llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the counts beside a case
-// with several are its outcomes' runs. An outcome these runs did not settle on is judged by the envelope of those they
-// did. Desk at scale 90, and phone at scale 90 at dpr 1, from 7 runs of #3861's head, whose pass also refines the
-// leaves no boundary crosses to 1 CSS px. Phone at scale 90, dpr 2: 185 far here, at most 215 in an earlier container's
-// runs)
+// 16 px, #3888's; 0 where it is not given). From 6 runs at dpr 1 and 2 of the integration head 060dbb1ef, with #3861's
+// pass, and 14 of its suites' runs with #3912's rows beside them, every frame read once the pane drew it (#3886;
+// llvmpipe, 4 cores): each outcome's values the same in every run it settled (SD 0); the counts beside a case with
+// several are its outcomes' runs of the 6. An outcome these runs did not settle on is judged by the envelope of those
+// they did. No value rose against the outcomes before 060dbb1ef; desk at scale 360 fell (dpr 1: far 1937 to 43, pop
+// 4116 to 1643; dpr 2: far 10569 to 1206 and 1500, far16 3284 to 0, pop 16362 to 6522 and 6865) and phone at scale
+// 360, dpr 2, pop 760 to 604)
 const OUTCOMES = {
-  desk: { 90: { 1: { 1862574510: { far: 3, far16: 0 } }, 2: { 1424524418: { far: 362, far16: 0 } } },
-    360: { 1: { 2062230114: { far: 1937, far16: 0, pop: 4116 } }, 2: { 4188257361: { far: 10569, far16: 3284, pop: 16362 } } } },
-  phone: { 90: { 1: { 2889146374: { far: 25, far16: 3 } }, 2: { 3033308573: { far: 185, far16: 1, away16: 1 } } },   // far16 1: 0 read a frame early (#3886), not a raise; #3888
-    360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
-      2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
+  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0 }, 1209849487: { far: 0, far16: 0 } },   // 6 runs, 0 (1 of the 14)
+    2: { 2142939052: { far: 5, far16: 0 }, 334025908: { far: 362, far16: 0 } } },   // 3 runs, 3
+    360: { 1: { 3126803920: { far: 43, far16: 0, pop: 1643 } }, 2: { 4036127408: { far: 1206, far16: 0, pop: 6522 }, 271415666: { far: 1500, far16: 0, pop: 6865 } } } },   // 4 runs, 2
+  phone: { 90: { 1: { 2890777883: { far: 25, far16: 3 }, 2793629328: { far: 1, far16: 0 } },   // 5 runs, 1
+    2: { 3943590806: { far: 185, far16: 1, away16: 1 }, 3406624137: { far: 7, far16: 0 } } },   // 5 runs, 1; far16 1: 0 read a frame early (#3886), not a raise; #3888
+    360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } }, 2: { 1239099687: { far: 0, far16: 0, pop: 604 } } } },
 };
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
