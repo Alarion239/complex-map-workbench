@@ -13,7 +13,7 @@
 // - R2 (every renderer): the arrival of the first of 4 glides that drew a moving frame (a page's first glide may draw
 //   none through the governor) is read: a reading marked arrival in the guard's record;
 // - R1: the level is 1 after that arrival, and every later glide draws every moving frame at half size; judged where
-//   that arrival read over SV_HALF_GROSS (on lavapipe at dpr 2), else in noCheck naming it;
+//   that arrival read over SV_HALF_GROSS or was not read (on lavapipe at dpr 2), else in noCheck naming the reading;
 // - R1′, the arrival reading alone (halfGross: false): the level is 1 after the third arrival and the fourth glide is
 //   drawn at half size; judged as R1 is;
 // - must-fail: with the arrival's reading left out (halfArrival: false), the level is 0 after 4 glides, which drew
@@ -84,15 +84,17 @@ const g = info.r1 = [await glide(1), await glide(0), await glide(1), await glide
 const k = g.findIndex((x) => x.full + x.half > 0), first = g[k];
 ok('R2: the arrival of the first glide that drew a moving frame is read', k >= 0 && !!first.arrival, g);
 let j = await judged();
-const gross = k >= 0 && !!first.arrival && (first.arrival.int ?? first.arrival.gpu) > GROSS;
+// (an arrival read at or under the gross line sends R1 to noCheck, naming it; none read is the failure R1 judges)
+const notGross = (x) => !!x && !!x.arrival && (x.arrival.int ?? x.arrival.gpu) <= GROSS;
+const gross = k >= 0 && !notGross(first);
 if (j.ok && gross && k < g.length - 1) ok('R1: the level is 1 after that glide\'s arrival, and every later glide draws every moving frame at half size', first.level === 1 && g.slice(k + 1).every((x) => x.full === 0) && g.slice(k + 1).some((x) => x.half > 0), g);
-else noCheck.push({ name: 'R1', why: gross ? `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}` : `no arrival reading over ${GROSS} ms`, got: g });
+else noCheck.push(`R1 (in info.r1): ${gross ? `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}` : k < 0 ? 'no glide drew a moving frame' : `the arrival read ${Math.round(first.arrival.int ?? first.arrival.gpu)} ms, not over ${GROSS}`}, not judged`);
 // R1′: the arrival reading alone
 await open(RAT12, { ahead: { probe: false }, halfGross: false });
 const h = info.r1b = [await glide(1), await glide(0), await glide(1), await glide(0)];
 j = await judged();
-if (j.ok && h[0].arrival && (h[0].arrival.int ?? h[0].arrival.gpu) > GROSS) ok('R1′: with the gross rule off, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[2].level === 1 && h[3].full === 0 && h[3].half > 0, h);
-else noCheck.push({ name: 'R1′', why: `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}`, got: h[0] });
+if (j.ok && !notGross(h.find((x) => x.full + x.half > 0))) ok('R1′: with the gross rule off, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[2].level === 1 && h[3].full === 0 && h[3].half > 0, h);
+else noCheck.push(`R1′ (in info.r1b): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, or an arrival read at or under ${GROSS} ms, not judged`);
 // must-fail: no arrival reading
 await open(RAT12, { ahead: { probe: false }, halfArrival: false });
 const m = info.mustFailArrival = [await glide(1), await glide(0), await glide(1), await glide(0)];
@@ -117,12 +119,13 @@ ok('must-fail: with the settle frame read as an arrival, the count of readings o
 
 // R4: a hidden document in the middle of a glide
 const hide = () => ev(`(() => { const n = () => (f => f.full + f.half)(__cmwSteps().half.frames), f0 = n();
-  // (in the page, before the glide starts: the document hidden once the glide's first moving frame is drawn, so that the
-  // hidden time falls between two of its frames, not in its grace)
-  const tick = () => { if (n() === f0) { requestAnimationFrame(tick); return; } setTimeout(() => {
+  // (in the page, before the glide starts: the document hidden in the animation-frame callback that first sees the
+  // glide's first moving frame drawn, so that the hidden time falls before the glide's next frame or its arrival, not in
+  // its grace)
+  const tick = () => { if (n() === f0) { requestAnimationFrame(tick); return; }
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
     const end = performance.now() + ${HIDDEN_MS}; while (performance.now() < end) { /* a background tab draws no frame */ }
-    delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.__svHidden = true; }, 0); };
+    delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.__svHidden = true; };
   window.__svHidden = false; requestAnimationFrame(tick); return 1; })()`);
 await open(PLANE, null);
 const h4 = info.r4 = await glide(1, hide);
