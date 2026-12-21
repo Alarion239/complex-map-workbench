@@ -7,7 +7,8 @@
   // (plane 0's first, each plane's in the list's order: a later plane's formula never takes a slot from plane 0's), each
   // at its slot (its level's function ilevN) while there is room (MAX_INV_FORMS: the first so many, the same for every
   // pack) and its GLSL compiles -> {want, wantExpr, wantIds, slotOf (id -> slot), why (id -> the reason of one left out:
-  // 'fifth formula shape' or 'formula GLSL')}
+  // 'fifth formula shape' or 'formula GLSL')}. A shape's plane is read as packShapes reads it (its stage, a whole number
+  // above 0, else 0), which is the app's shapeStage, so the order is the planes #3984's watch (svFormsWatch) signs
   const formsOf = (l) => (l || []).filter((s) => s && s.kind === 'formula' && s.visible !== false)
     .map((s, i) => [s, Number.isInteger(s.stage) && s.stage > 0 ? s.stage : 0, i]).sort((p, q) => p[1] - q[1] || p[2] - q[2]).map((x) => x[0]);
   function formsSeed(forms, list) {
