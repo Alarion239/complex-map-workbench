@@ -2896,18 +2896,18 @@ bool ${P}_one_b(inout Lf L, int b) {
       // in any other program)
       case 'ROOTPOW': return `int ${P}_nb(Lf L) { return ixFin(L.u) && (L.u.x != 0.0 || L.u.y != 0.0) ? 1 : 0; }
 bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
-  vec4 P = ${U(0)};
-  u0 = cmul(P.xy, clog(L.u, CX_PI, 0.0)); st = ${U(1)}.zw; d0 = cdiv(P.xy, L.u);
+  u0 = cmul(${U(0)}.xy, clog(L.u, CX_PI, 0.0)); st = ${U(1)}.zw; d0 = cdiv(${U(0)}.xy, L.u);
   return ixFin(u0);
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
   vec4 P = ${U(0)};
-  vec2 Lm = u0 + m * st, u = cexp(Lm), g = ixUnit(vec2(d0.y, d0.x));
-  float a = Lm.y - P.z, b = P.w - Lm.y, lo = min(a, b) * ${U(1)}.x * cx_abs(L.u);
+  bool id = P.xy == vec2(1.0, 0.0) && m == 0.0;   // (s = 1, a part's start form, Inverse.homOps: w itself, with no side)
+  vec2 Lm = u0 + m * st, u = id ? L.u : cexp(Lm), g = ixUnit(vec2(d0.y, d0.x));
+  float a = Lm.y - P.z, b = P.w - Lm.y, lo = id ? 1e38 : min(a, b) * ${U(1)}.x * cx_abs(L.u);
   IX_SEC_AT(${j}, L, u0, a, P.w - P.z, ${U(1)}.x, g, lo, u);
   ${j === 0 ? '' : 'if (!ixFin(u)) return false;'}
   R = L;
-  return ixApply(R, u, cmul(d0, u), false, lo, a < b ? g : -g, ${lam0}, Lm, d0);
+  return ixApply(R, u, id ? vec2(1.0, 0.0) : cmul(d0, u), false, lo, a < b ? g : -g, ${lam0}, Lm, d0);
 }
 `;
     }

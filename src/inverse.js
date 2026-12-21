@@ -2017,6 +2017,8 @@ const Inverse = (() => {
     const id = b.def.id, nat = b.nat || null, nd = b.natData || null;
     const T = C(t, 0), aff = (a, c) => opAff(a, c);
     const mobOf = (M) => (isZero(M[2]) ? opAff(div(M[0], M[3]), div(M[1], M[3])) : opMob(M));
+    // (ops pre, then Möbius map M's path (CX.mobPath) at s)
+    const arc = (M, s, pre = []) => { const path = CX.mobPath(M); return path ? { ok: true, ops: [...pre, mobOf(path(s))] } : { ok: false, reason: 'no Möbius path' }; };
     if (nat && nat.kind === 'chain' && b.rec) {
       // (the sub-steps the glide has passed stand for themselves as at t = 1: their exact ops, or a polynomial's roots.
       // A NEWT op names its sub-step (sub) as the GLSL names its functions (GLChain's recPlan and repPlan, cxs<k>r<sub>):
@@ -2034,7 +2036,10 @@ const Inverse = (() => {
       for (let i = 0; i < j; i++) { const r = homOps(sub[i], 1, { ...opts, end: false }); if (!r.ok) return r; ops.push(...mark(r, i)); }
       const r = homOps(sub[j], x - j, { ...opts, end: true });
       if (!r.ok) return r;
-      const all = ops.concat(mark(r, j));
+      // (after a part's ops, sub-step j + 1's start form where that is one power at s = 1, the identity: the part's
+      // frames draw with the next part's program, its ROOTPOW drawing w itself at s = 1, glsl.js's ROOTPOW member, #3993)
+      const nx = j < n - 1 ? homOps(sub[j + 1], 1e-300, { ...opts, end: false }) : null, p0 = nx && nx.ok && nx.ops.length === 1 ? nx.ops[0] : null;
+      const all = ops.concat(mark(r, j), p0 && p0.kind === 'ROOTPOW' && p0.p.s.re === 1 && p0.p.s.im === 0 ? [p0] : []);
       // (a Repeat that its plane plans as one REPT op, opts.rept or the step's own ops (Inverse.homBuilt's, a glide's
       // skeleton: the chain's options, Inverse.chainOpts): the copies passed and the copy gliding as one REPT op of their
       // levels, the gliding copy its head (reptHead), once it has passed a copy; the ops above where the gliding copy's
@@ -2055,10 +2060,7 @@ const Inverse = (() => {
     const one = own.ops.length === 1 ? own.ops[0] : null;
     // the Möbius one-parameter group (CX.mobPath), the affine and Möbius steps' path
     if (one && (one.kind === 'MOB' || one.kind === 'AFF') && (!nat || nat.kind === 'mob')) {
-      const m = one.kind === 'MOB' ? one.p.m : [one.p.a, one.p.b, ZERO, ONE];
-      const path = CX.mobPath(m);
-      if (!path) return { ok: false, reason: 'no Möbius path' };
-      return { ok: true, ops: [mobOf(path(t))] };
+      return arc(one.kind === 'MOB' ? one.p.m : [one.p.a, one.p.b, ZERO, ONE], t);
     }
     // z^n, n >= 0 (powHom about 0, principal): z^{1+(n-1)t}
     if (one && one.kind === 'IPOW' && !nat && one.p.n > 0) {
@@ -2070,9 +2072,7 @@ const Inverse = (() => {
     if (one && one.kind === 'ROOTPOW' && !nat && id === 'powa' && b.twoPhase && b.twoPhase()) {
       const { s, theta, k } = one.p, e = CX.neg(s), pw = (z) => CX.pow(z, e, theta, k);
       if (t <= 0.5) { const sv = CX.add(C(1, 0), CX.scale(CX.sub(e, C(1, 0)), 2 * t)); return { ok: true, ops: [opRootPow(sv, theta, k, (z) => CX.pow(z, sv, theta, k))] }; }
-      const path = CX.mobPath([ZERO, ONE, ONE, ZERO]);
-      if (!path) return { ok: false, reason: 'no Möbius path' };
-      return { ok: true, ops: [opRootPow(e, theta, k, pw), mobOf(path(2 * t - 1))] };
+      return arc([ZERO, ONE, ONE, ZERO], 2 * t - 1, [opRootPow(e, theta, k, pw)]);
     }
     // z^n, n < 0 (pown's hom): z^{1+2(|n|-1)t} for t <= 1/2 (powHom about 0, principal), then the elliptic Möbius
     // path from the identity to 1/w at 2t - 1, after z^|n|: closed forms, each preimage by its own branch, exact and
@@ -2083,9 +2083,7 @@ const Inverse = (() => {
         const sv = C(1 + 2 * (an - 1) * t, 0);
         return { ok: true, ops: [opRootPow(sv, PI, 0, (z) => CX.pow(z, sv, PI, 0))] };
       }
-      const path = CX.mobPath([ZERO, ONE, ONE, ZERO]);
-      if (!path) return { ok: false, reason: 'no Möbius path' };
-      return { ok: true, ops: [...(an > 1 ? [opIpow(an)] : []), mobOf(path(2 * t - 1))] };
+      return arc([ZERO, ONE, ONE, ZERO], 2 * t - 1, an > 1 ? [opIpow(an)] : []);
     }
     // z^s for s on the cut theta, sheet k (root, powa: powHom on the step's own branch): z^{1+(s-1)t} on that branch
     if (one && one.kind === 'ROOTPOW' && !nat && (id === 'root' || id === 'powa')) {
