@@ -105,6 +105,7 @@ const MAP = [
   ['src/app/19-steps-warm.js', ui('views', 'desktop', 'phone', 'layout')],                         // the warm-up at rest, a part of the steps view
   ['src/app/19-steps-polar.js', ui('views', 'desktop', 'phone', 'layout')],                        // the whole plane's share under the steps view's polar ring
   ['src/app/19-steps-strip.js', ui('views')],                                                   // the steps view's strips along a cut's lips (#1108)
+  ['src/app/19-steps-motion.js', ui('views')],                                                  // the steps view's look in a pan or zoom: a moving frame's layers (#3868)
   ['src/app/19-steps-classic.js', ui('views')],                                                 // the classic core's glide frames, a test hook's (the glide scoreboard's classic column, #3441)
   ['src/app/19-thread-edit.js', ui('views', 'desktop', 'phone', 'layout')],                        // chain editing on the thread, a part of the steps view
   ['src/app/19-steps-arrive.js', { core: true, areas: ['views'] }],                             // the steps view's glide frames near arrival: the departure plane's no-value colour fades out
@@ -150,7 +151,7 @@ const MAP = [
   // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
   // here because ci/suite_reach.json gives this file as broad)
   ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
-  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
