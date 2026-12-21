@@ -62,7 +62,7 @@ await settle();
   const r0 = await ev(RECHECK);
   need(await ev(`(__cmwAskRing(true), ${SAMPLER}, ${slide(0.84)})`), 'the slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
-  const W = await ev('window.__rk'), load1 = os.loadavg()[0], r1 = await ev(RECHECK);
+  const W = await ev('window.__rk'), load1 = BUSY.sectionLoad(), r1 = await ev(RECHECK);
   ok(`one Opacity step: the recheck has ended within ${END_MS} ms of the fine frame`, await ended(), await ev(RECHECK));
   await ev('(__cmwAskRing(true), 1)');
   await sleep(REST_MS);

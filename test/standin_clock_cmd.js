@@ -64,7 +64,7 @@ const judge = async (key, name, load) => {
     TIMED = !DRAWN_BY || /llvmpipe/i.test(DRAWN_BY);
     info.drawnBy = DRAWN_BY;
   }
-  const load1 = +os.loadavg()[0].toFixed(2);
+  const load1 = +BUSY.sectionLoad().toFixed(2);
   const W = info[key] = Object.assign(await ev('window.__clk'), { load, load1, asks: ((await ev('__cmwAskRing(false)')) || []).slice(0, 12).map((e) => e.tag) });
   const ms = W.ask !== null && W.start !== null ? +(W.ask - W.start).toFixed(1) : null;
   W.ms = ms;

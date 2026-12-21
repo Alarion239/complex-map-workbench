@@ -168,7 +168,7 @@ if (DPR > 2.2) {
       pairs.push({ now: got.now && +got.now.toFixed(1), rest: got.rest && +got.rest.toFixed(1), d: got.now != null && got.rest != null ? +(got.now - got.rest).toFixed(1) : null });
     }
     need(await ev('(__cmwSteps({ peelMoving: null }), 1)'), 'the peel back');
-    const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
+    const load1 = BUSY.sectionLoad(), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
     const nows = pairs.map((p) => p.now).filter((m) => m != null).sort((a, b) => a - b), nowMed = nows.length ? nows[Math.floor(nows.length / 2)] : null;
     info.R1 = { pairs, med, nowMed, loads: [+load0.toFixed(2), +load1.toFixed(2)], bar: PAN_MS[DPR < 2 ? 1 : 2] };
     const why = !TIMED ? `llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${info.R1.loads.join(' / ')}, under ${LOAD_MAX}`;

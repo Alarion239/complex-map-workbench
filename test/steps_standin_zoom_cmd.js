@@ -481,7 +481,7 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 }
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart, and a job's first COLD
 // slices apart)
-const load1 = os.loadavg()[0];
+const load1 = BUSY.sectionLoad();
 const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, finer = (x) => /\+$/.test(x[5] || ''), cold = (x) => x[1] <= COLD;
 const warm = longs.filter((x) => !gc(x) && finer(x) && !cold(x));
 info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...warm.map((x) => x[0])),

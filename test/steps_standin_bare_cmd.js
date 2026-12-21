@@ -241,7 +241,7 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   if (name === 'desk, scale 90') {
     const fdpr = await ev('devicePixelRatio'), all = B.fine ? B.fine.slot.indexOf('__svAll') : -1, want = FINE_WORK[fdpr < 2 ? 1 : 2];
     ok(`${name}: control: the finer stand-in's whole-plane mesh fills far leaves (drawn past its own view alone)`, all >= 0 && B.fine.filled[all] > 0, B.fine);
-    const load1 = os.loadavg()[0], askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
+    const load1 = BUSY.sectionLoad(), askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
     B.loads = [+load0.toFixed(2), +load1.toFixed(2)];
     const coarseT = B.coarse ? B.coarse.t : null, coarseRow = `${name}: the coarse stand-in is drawn within ${COARSE_MS} ms of the go (dpr ${fdpr})`;
     const why = !HUE_JUDGED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${B.loads.join(' / ')}, under ${LOAD_MAX}`;
