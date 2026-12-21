@@ -59,11 +59,12 @@
   // forward meanwhile). opts.trace(s): the polylines (arrays of [x, y]) a traced curve of a later plane is stroked by;
   // with none, a freehand curve's own vertices. opts.dash(s): for an open region of a later plane, the polylines (arrays
   // of [x, y, arc]) its dashed outline is stroked by, packed after its own texels as rec.edge {nPts, ptsOff} (drawInverse
-  // strokes its boundary by them when the stroke has a dash); none, or more than INV_CURVE_MAX vertices: no rec.edge
+  // strokes its boundary by them when the stroke has a dash); none, or more than INV_CURVE_MAX vertices: no rec.edge.
+  // opts.forms: the shapes the formula bundle is made of, whatever the list holds (formsSeed, 06-inverse-forms.js)
   function packShapes(list, opts = {}) {
     const now = opts.now ?? performance.now();
     const recs = new Map(), data = [];
-    const want = [], wantExpr = [], wantIds = [];
+    const { want, wantExpr, wantIds, slotOf, why } = formsSeed(opts.forms, list);
     for (const s of list || []) {
       // stage: the plane the shape lies on; a shape of plane k > 0 holds the points z of plane 0 whose F_{0->k}(z) it
       // holds, so its clip primitive and box (in its own plane) say nothing of z. A curve (kinds 11-18, a constructed
@@ -91,12 +92,9 @@
       if (s.kind === 'polygon' && pk.pts.length > INV_POLY_MAX) { rec.ok = false; rec.reason = `${s.kind} with more than ${INV_POLY_MAX} vertices`; }
       if (tr && tr.n > INV_CURVE_MAX) { rec.ok = false; rec.reason = `${s.kind} with more than ${INV_CURVE_MAX} vertices`; }
       if (s.kind === 'formula') {
-        if (want.length >= MAX_INV_FORMS) { rec.ok = false; rec.reason = 'fifth formula shape'; }
-        else {
-          const src = GLChain.levelGLSL ? GLChain.levelGLSL(s.expr, 'ilev' + want.length) : null;
-          if (!src || !src.ok) { rec.ok = false; rec.reason = 'formula GLSL'; }
-          else { rec.formSlot = want.length; want.push(src.source); wantExpr.push(String(s.expr)); wantIds.push(s.id); }
-        }
+        // (its slot in the bundle, formsSeed's, or why it has none)
+        if (slotOf.has(s.id)) rec.formSlot = slotOf.get(s.id);
+        else { rec.ok = false; rec.reason = why.get(s.id) || 'formula GLSL'; }
       }
       // Lambda rule data (4.3): inside at z = 0; boundary through 0 (a half-plane line within 1e-12 |a| of 0, a sector
       // apex at 0)
@@ -1914,7 +1912,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf,
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, formsKeyNow,
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
