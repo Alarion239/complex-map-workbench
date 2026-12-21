@@ -4,7 +4,8 @@
 // warm-up's mask job packs plane 0's visible shapes before it asks for the program, as the frame that draws the mask
 // does (packRecs), so the program it links is the one that frame draws and the gauge counts.
 // Per case of CASES (a scene, a scope, the plane surface, the thread on plane 0; saved: the page opened again from the
-// state the app saved, else the scene chosen after the page loaded), in the page every animation frame:
+// state the app saved, else the scene chosen after the page loaded): a page opened again reads the case's scope and
+// scene; then, in the page every animation frame:
 // - ready reads true within READY_MS;
 // - for HOLD_MS after it first did, ready never reads false again (0 transitions): no work is found after ready (#3946:
 //   the queued layer jobs are counted, so their bands' programs, first draws and half-size pipelines come before
@@ -187,12 +188,18 @@ const openCase = async (c) => {
       const raw = localStorage.getItem('complex-map-workbench-v1:${ns}') || 'null', st = JSON.parse(raw);
       return !!st && !!st.sv && st.sv.scope === '${c.scope}' && ${scene};
     })()`;
-    // (a choice of scope asks for no save itself: the app writes it with its next save, or when the page is hidden, as
-    // the navigation that opens it again hides it; the wait for that next save, up to SAVE_MS, is info, its time or
-    // null, and the page opened again reads the case's scope, which a row checks)
+    // (a choice of scope asks for no save itself (#3959): the state reaches the page opened again through the app's
+    // next save, or through pagehide's writeState, as the navigation hides the page; the wait for that next save, up
+    // to SAVE_MS, is info, its time or null, and the row reads the page opened again)
     const w = await settled({ max: SAVE_MS, only: true, until: saved });
     await go(url);
     await settled({ max: LOAD_MS, until: up });
+    const got = await ev(`({ scope: __cmwSteps().scope,
+      shapes: __cmwShapes().shapes.map((x) => [x.id, x.stage || 0, !!x.song]) })`);
+    const has = (id, stage) => got.shapes.some((x) => x[0] === id && x[1] === stage);
+    const sceneOk = c.scene === 'mk' ? got.shapes.some((x) => x[2])
+      : c.scene === 'staged' ? has('s2', 2) : has('f0', 0) && has('d0', 0);
+    ok(`${c.tag}: the page opened again reads the case's scope and scene`, got.scope === c.scope && sceneOk, got);
     return { saveMs: w.ok ? w.ms : null };
   }
   return {};
@@ -241,8 +248,6 @@ for (const c of CASES) {
 }
 for (const c of PRESS_CASES) {
   const { saveMs } = await openCase(c);
-  const scope = await ev('__cmwSteps().scope');
-  ok(`${c.tag}: the page opened again with the case's scope`, scope === c.scope, scope);
   await ev(PRESS_FIRST);
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
   const p = await ev('({ ...window.__rmp })');
