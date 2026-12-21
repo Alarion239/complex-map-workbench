@@ -113,12 +113,12 @@
       rec.clipH = [data[n0], data[n0 + 1]];
       rec.clipU = new Float32Array(64);
       rec.clipU.set(data.slice(n0 + 4, n0 + 4 + 64));
-      // the early-out box (polygons, bounded formulas); x0 > x1: none
-      rec.box = [1, 1, 0, 0];
-      if (!stage && !s.complement && (s.kind === 'polygon' || s.kind === 'formula')) {
+      // the early-out box (polygons, bounded formulas); boxS, a later plane's bounded shape's (IX_FAR_BEND); x0 > x1: none
+      rec.box = [1, 1, 0, 0]; rec.boxS = rec.box;
+      if (!s.complement && (stage || s.kind === 'polygon' || s.kind === 'formula')) {
         let bb = null;
-        try { bb = s.kind === 'polygon' ? Region.bboxOf(s) : Region.formulaBox(s); } catch (e) { bb = null; }
-        if (bb && [bb.x0, bb.x1, bb.y0, bb.y1].every(Number.isFinite) && bb.x0 <= bb.x1 && bb.y0 <= bb.y1) rec.box = [bb.x0, bb.y0, bb.x1, bb.y1];
+        try { bb = s.kind === 'formula' ? Region.formulaBox(s) : Region.bboxOf(s); } catch (e) { bb = null; }
+        if (bb && [bb.x0, bb.x1, bb.y0, bb.y1].every(Number.isFinite) && bb.x0 <= bb.x1 && bb.y0 <= bb.y1) rec[stage ? 'boxS' : 'box'] = [bb.x0, bb.y0, bb.x1, bb.y1];
       }
       rec.ptsOff = n;
       rec.nPts = 0;
@@ -1101,7 +1101,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u4f(P, 'uShA', ...rec.A); u4f(P, 'uShB', ...rec.B); u4f(P, 'uShC', ...rec.C);
     u1i(P, 'uFormSlot', rec.formSlot); u1i(P, 'uIxOne', 1);
     if (P.loc.uClipP) { u4f(P, 'uClipH', rec.clipH[0], rec.clipH[1], 0, 0); gl.uniform4fv(P.loc.uClipP, rec.clipU); }
-    u4f(P, 'uShBox', ...rec.box);
+    u4f(P, 'uShBox', ...rec.box); u4f(P, 'uShBoxS', ...rec.boxS);
     // look (regionUniforms with the pattern origin Q = 0: the walk's z is absolute)
     regionUniforms(P, Object.assign({ pattern: 'solid' }, look, { dpr: st.dpr || 1 }), [0, 0]);
     if (extra && extra.carry) {
@@ -1914,7 +1914,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally),
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), coarseReached: (on) => coarseReachLog(on),
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {

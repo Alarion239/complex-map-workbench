@@ -14,8 +14,12 @@
   const coarseHalfWanted = (e) => !!e.warmHalfWanted && !e.warmHalf && !!e.p && e.state === 'ready';
   // (a test hook's) every program without its half-size pipeline, as before the first glide asked for it: the next coarse draw is refused
   function coarseCold() { for (const e of progs.values()) { e.warmHalf = false; e.warmHalfWanted = false; } }
-  // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one
+  // (a test switch's: GLR.stSkipTest({ farOff: true }) sets it, and every far candidate counts as a near one, IX_FAR_BEND)
+  let stFarSlot = null;
+  // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one.
+  // uIxKeepT: half the reach of the stroke that reads the walk a pass keeps (st.dist keep), 0 for any other pass, -1 off
   function coarseUniforms(P, st, staged, cmake) {
+    u1f(P, 'uIxKeepT', stFarSlot && stFarSlot.off ? -1 : staged && st.dist && st.dist.keep ? (st.edge.reach || 0) / 2 : 0);
     const reads = st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
     u1i(P, 'uCoarse', cmake ? 1 : reads ? 2 : 0);
     u1i(P, 'uCoarseM', reads ? 5 : 0);
@@ -42,9 +46,25 @@
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(vpX, vpY, w, h);
     if (scOn) { gl.enable(gl.SCISSOR_TEST); setScissor(...prevSc); }
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (coarseReach) coarseReachAdd(hw, hh);
+    // TEST-HOOK
     coarseOf = { fw: w, fh: h, hw, hh };
     invCoarse++;
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (GLR.coarseReached(true): from then on, each coarse draw's texels and those its band reaches (red > 0, a non-linear
+  // candidate's ixNearAll among them), read back as it ends; GLR.coarseReached() -> the list; false: off)
+  let coarseReach = null;
+  const coarseReachLog = (on) => { if (on === undefined) return coarseReach; coarseReach = on ? [] : null; return coarseReach; };
+  function coarseReachAdd(hw, hh) {
+    const px = new Uint8Array(hw * hh * 4), fb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, halfFbo); gl.readPixels(0, 0, hw, hh, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] > 0) n++;
+    coarseReach.push({ texels: hw * hh, reached: n });
+  }
+  // TEST-HOOK
   // ---- one walk for two looks of a shape's band (drawInverse's st.dist) ----
   // st.dist {keep}: the pass walks once into the float target distTex (uEdgeOnly 2: each pixel's nearest boundary and deepest fill),
   // draws its own band from it (uCoarse 3) and keeps it with the walk it came from (distOf, until the frame's end); st.dist {use}: a

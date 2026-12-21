@@ -185,7 +185,24 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // member as it is made (m, its line's u0 and step, d0 and the walk state's J), so a leaf's level reads the member it
   // descends from (none recorded, ixStHave false: a pass that reads a kept walk, its member points as they are); IX_ST_RED,
   // ixShapePx's call of ixStRed. Without IX_STSKIP, IX_ADD_AT is the point alone and IX_ST_RED nothing
-  const ST_AT_GLSL = `#if defined(IX_STAGED) && defined(IX_STSKIP)
+  // A far candidate of a band pass (every staged program; #3952). A glide's first frames walk members whose points lie far
+  // out (sin's about 1 / t): each is rough or bends over its footprint, though none reaches the band or the fill.
+  //  - IX_FAR_ROUGH(sLin): a rough candidate whose level, less its rounding (ixErrPx), is beyond the band's reach T (the
+  //    pass's line and casing, and in a kept walk the reach of the stroke that reads it, uIxKeepT; + 1/2) marks no pixel of
+  //    the kept walk (ixRoughAny): it adds nothing to any look of it, so the look reads that pixel from the walk.
+  //  - IX_FAR_BEND(g0, r): a non-linear candidate (ixNonLin) whose image g0 on the shape's plane lies out of the shape's box
+  //    uShBoxS (x0, y0, x1, y1; x0 > x1: none, an unbounded or complemented shape) by more than its five images' reach r
+  //    (the largest of |gx|, |gbx|, |gy|, |gby|, the bend test's), g0's rounding (ixErrPx r) and the band's in z, sqrt 2 r
+  //    (T + uStageGrow) (a pixel's level is L / g, g <= sqrt 2 r): no boundary is near, and its coarse draw leaves the
+  //    pixel to the band (ixNearAll).
+  // uIxKeepT < 0 (GLR.stSkipTest({ farOff: true })): neither, every far candidate as a near one.
+  const ST_AT_GLSL = `#ifdef IX_STAGED
+uniform vec4 uShBoxS; uniform float uIxKeepT;
+#define IX_FAR_T (max(max(uEdgeW, uEdgeCW), uIxKeepT) + 0.5)
+#define IX_FAR_ROUGH(sl) (uIxKeepT >= 0.0 && (sl) < -(ixErrPx + IX_FAR_T))
+#define IX_FAR_BEND(p, r) (uIxKeepT >= 0.0 && uShBoxS.x <= uShBoxS.z && ixBoxDistTo(p, uShBoxS) > (r) * (1.0 + ixErrPx + 1.4143 * (IX_FAR_T + max(uStageGrow, 0.0))))
+#endif
+#if defined(IX_STAGED) && defined(IX_STSKIP)
 uniform int uStJ; uniform int uStK; uniform vec4 uStY; uniform vec4 uStPre; uniform vec4 uStSec; uniform vec4 uStBox; uniform vec4 uStT;
 uniform vec2 uStC;
 float ixStM = 0.0;
@@ -309,7 +326,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   // past the root's side kept, unreduced: uStPre.z 2) and copyOnly (a root admitted only as a sector copy drawn alone:
   // no exclusion for its own branch's walk)
   let stTest = {};
-  const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); };
+  const stSkipTest = (o) => { stTest = Object.assign({}, o || {}); stFarSlot = { off: !!stTest.farOff }; };
   // (GLR.stSkipProbe(true): from then on, for each draw of GLR.drawInverse that reaches its program, the program (a number),
   // whether the exclusion is engaged, uStT.x as the program holds it once the draw's uniforms are set (gl.getUniform; null: a
   // program without it) and as uHeld keeps it, and the band's walk (keep, use) and reach: GLR.stSkipProbe() -> the list; false: off)
