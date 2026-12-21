@@ -36,7 +36,9 @@
 //   (halfBudget, a test hook's: on lavapipe no chain's frames are under AHEAD_MS), 6 glides: level 0 and no frame at
 //   half size after each, with the fix and with the head's governor (halfArrival and halfGross off); each arrival's
 //   interval beside its glide's median moving interval in info; judged on llvmpipe under the load guard. Must-fail:
-//   with each arrival read from its motion's first frame (halfArriveStart, a test hook's), the level reaches 1.
+//   with each arrival read from its motion's first frame (halfArriveStart, a test hook's), the level reaches 1. R6 is
+//   also the guard of the gross line's exemption for a motion's first moving-frame reading (svHalfReading): without it
+//   the first glide's first-use pipeline builds (331-355 ms read on lavapipe) cross SV_HALF_GROSS and R6 is red.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it at dpr 2 (ci/browser_suites.js) in the shard
 // ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];

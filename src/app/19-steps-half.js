@@ -144,7 +144,9 @@
   // reading (its first frame's interval is the grace's), so without this one its readings never add up to STREAK and only
   // the render-ahead probe's floor engages the guard (#3966). Read at the level that frame was drawn at, and passed over
   // when it was drawn while a link was pending (GLR.frameStatus of the frame before), after a hidden document, or under a
-  // fixed glide clock with no pin
+  // fixed glide clock with no pin. It keeps the gross line, which the motion's first moving-frame reading does not
+  // (svHalfReading): so a glide of one or two moving frames can still read its first frame's pipeline builds here as
+  // gross, a mild case: one probe interval at half resolution, after which the probe returns the level to 0
   function svHalfArrive(pane, now) {
     const st = svHalf, A0 = st.A, n = st.n;
     // TEST-HOOK (dropped from the published page by build.py)
