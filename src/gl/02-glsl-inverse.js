@@ -183,7 +183,8 @@ float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #define IX_HASLAM(L) false
 #endif
 uniform vec4 uVp; uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uInvScale;
-${INV_FADE}uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec3 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
+${INV_FADE}
+uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec3 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
 // uKsat: the front count K of the drawn alpha (uncapped); uKall = 1: every covering candidate counts (the shape's own
 // alpha: when K > IX_B the early stop is off, and the candidates the buffer does not keep enter the composite through
 // their transmittance ixTr); uKall = 0 (hover-dimmed draws): K capped at IX_B, the stop at the IX_B-th key
@@ -682,14 +683,16 @@ vec2 ixSingD(vec2 z, vec2 p) {
   return tt > 0.0 ? d - uSingT * floor(dot(d, uSingT) / tt + 0.5) : d;
 }
 float ixSheetKey(vec2 z, bool zf, Lf L) {
-  IX_FADE_KEY0 if (IX_HASLAM(L) && L.lam.x > 60.0) return (L.lam.x - log(uWinR)) / IX_LN2;
+  IX_FADE_KEY0
+  if (IX_HASLAM(L) && L.lam.x > 60.0) return (L.lam.x - log(uWinR)) / IX_LN2;
   if (!zf) return 1e38;
   // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold; each pole's
   // term through keyRamp, which is at least max(0, t), so the bounds' max(0, t) stays below it)
   float D = keyLog2p1(cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
-    vec2 p = uSing[i].xy; IX_FADE_TERM(i, z, L, p)
+    vec2 p = uSing[i].xy;
+    IX_FADE_TERM(i, z, L, p)
     if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * keyRamp(log2(uWinRs) - L.lam.x / IX_LN2);
     else D += uSing[i].z * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, p))));
   }
@@ -713,7 +716,8 @@ vec2 ixMobT(vec2 u) {
 float ixKeyExp(vec2 z) {
   float K = 1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR;
   for (int i = 0; i < 4; i++) {
-    if (i >= uSingN) break; IX_FADE_SKIP(i)
+    if (i >= uSingN) break;
+    IX_FADE_SKIP(i)
     K *= exp2(min(uSing[i].z, 1.0) * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, uSing[i].xy)))));
   }
   return K;
@@ -990,7 +994,8 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   vec2 u = v / vl, ac = zm + v - 0.5 * (uWin.xy + uWin.zw);
   float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
   for (int i = 0; i < 4; i++) {
-    if (i >= uSingN || uIxStopPer.x < 0.0) break; IX_FADE_SKIP(i)
+    if (i >= uSingN || uIxStopPer.x < 0.0) break;
+    IX_FADE_SKIP(i)
     lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e)));
   }
   return lb;
@@ -1070,7 +1075,8 @@ bool ixStopLog(int j, vec2 S, bool goUp, float dk) {
     else {
       lb = log2(1.0 + ixRayBoxDist(z, za - z, 1.0) / uWinR);
       for (int i = 0; i < 4; i++) {
-        if (i >= uSingN) break; IX_FADE_SKIP(i)
+        if (i >= uSingN) break;
+        IX_FADE_SKIP(i)
         float far = max(cx_abs(z - uSing[i].xy), cx_abs(za - uSing[i].xy));
         if (far < uWinRs) lb += uSing[i].z * log2(uWinRs / far);
       }
@@ -1386,7 +1392,8 @@ float invLeaf(Lf L, out bool cov) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
-    IX_FADE_LEAF(D + ixDSx, tz, z, zf, dX, dY) ixAdmit(D, tz, cv, ga, cx_abs(dX) + cx_abs(dY), z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, pdLX, pdLY);
+    IX_FADE_LEAF(D + ixDSx, tz, z, zf, dX, dY)
+    ixAdmit(D, tz, cv, ga, cx_abs(dX) + cx_abs(dY), z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, pdLX, pdLY);
   }
   IX_RECORD(L, D, cov)
   return D;
@@ -1414,7 +1421,8 @@ ${globe ? glsl`  vec3 P = normalize(vP);
 #endif
   ixDwX = vec2(uInvScale.x, 0.0); ixDwY = vec2(0.0, uInvScale.y);
   ixPix = uInvScale.x;`}
-  nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixRestC = 1.0; ixRestG = 99.0; ixRestN = 0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0); IX_FADE_INIT
+  nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixRestC = 1.0; ixRestG = 99.0; ixRestN = 0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
+  IX_FADE_INIT
 #ifdef IX_STAGED
   ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
   ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false;
@@ -1509,42 +1517,13 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
 #else
   float cover = 1.0 - T;
 #endif
-${globe ? `  IX_FADE_MIX float a = U * cover;
+${globe ? `  IX_FADE_MIX
+  float a = U * cover;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
-  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  IX_FADE_MIX float a = U * cover;
+  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  IX_FADE_MIX
+  float a = U * cover;
   o = uStraight == 1 ? (a > 0.0 ? vec4(C / cover, a) : vec4(0.0)) : vec4(U * C, a);`}
-}
-`;
-  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
-  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
-  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
-  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
-  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
-  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
-  const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
-out vec4 o;
-vec4 comp(ivec2 p, int n) {
-  vec3 C = vec3(0.0);
-  float T = 1.0;
-  vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
-  for (int j = 0; j < 8; j++) {
-    if (j >= n || !(cur.a > 0.0)) break;
-    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
-    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
-    C += T * a * cur.rgb;
-    T *= 1.0 - a;
-    cur = nxt;
-  }
-  return vec4(C, 1.0 - T);
-}
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  vec4 r = comp(p, uN);
-  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
-  vec4 b = comp(p, uM);
-  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a
