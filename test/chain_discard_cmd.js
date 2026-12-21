@@ -52,7 +52,7 @@ ok('an edit after Undo: the undone chain is freed', !c.s.keys.includes(kB), { c,
 // its own row, so a warm-up that never ends cannot pass for a count that does not grow. The chain programs, the
 // inverse programs and the cached evaluations are each held to the base
 const waits = [];
-const rested = async () => { await calm(); waits.push((await settled({ max: 90000, only: true, until: '__cmwSteps().invWarm && (() => { const k = __cmwGlideRev(); return !k.busy && !k.warm && !k.awaiting; })()' })).ok); };
+const rested = async () => { await calm(); waits.push((await kit.warmed('(() => { const k = __cmwGlideRev(); return !k.busy && !k.warm && !k.awaiting; })()', 90000, { only: true, what: 'Undo / Redo: at rest' })).ok); };
 const cycle = async () => { await press('undoBtn'); await rested(); await press('redoBtn'); await rested(); };
 await cycle();
 const base = await ev(STATS);
