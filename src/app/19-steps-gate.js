@@ -19,10 +19,15 @@
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
   // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
-  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all. The layer jobs still queued
+  // are no part of it (svGateAsking): a press puts them off while it waits (svInvPutOff), so the gate it opens would
+  // find itself ready at once and start the glide that opened it again
+  let svGateAsking = false;
   function svGateNeeded(M, G = null) {
     if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
-    const r = svReady(M, false, G);
+    svGateAsking = true;
+    let r;
+    try { r = svReady(M, false, G); } finally { svGateAsking = false; }
     return !r.ready && !r.failed;
   }
   // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
