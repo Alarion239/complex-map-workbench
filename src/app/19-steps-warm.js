@@ -796,7 +796,8 @@
       if (!paneL || !paneL.view) return false;
       const map = svWarmMap(), pane = svWarmPane();
       if (svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;
-      const r = shapeGPU(SV_WARM, { base: 2 });
+      // (no fix-up pass for the speck, never shown: one would run after ready, and its end set the LEDs back to rest)
+      const r = shapeGPU(SV_WARM, { base: 2, warm: true });
       // (a throw counts as a try, as svWarmCarry's: the step returns false, svWarmWhenIdle retries, and past
       // SV_WARM_TRIES the outline is counted made)
       try {
