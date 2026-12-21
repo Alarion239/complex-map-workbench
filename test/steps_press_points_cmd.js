@@ -16,19 +16,28 @@
 // so). A page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES
 // pages; if none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
 // - control: the press is made at ready, and the thread moves within REST_MS;
-// - the outline is made within LINES_AFTER_READY_MS of the first ready frame: from the first animation frame that reads
-//   ready and at rest with the fix-up in (the press's own condition, before the outline is made) to svWarmLinesAt, when
-//   the outline's GPU fence passed, on the same page with no press between (a press at ready, as the ready pairs make
-//   one, holds the outline back until its glide ends). The window #3932 owns. Its bar per scene and dpr ('mk@1') is the
-//   largest of six quiet runs and twice their SD, rounded down to 5 ms (a time of ~0.3 s spread, as #3946's and #3603's
-//   ready bars); judged on llvmpipe or a renderer name that cannot be read, with the 1-minute load under LOAD_MAX both
-//   before the page opens and after its window, at a dpr it has a bar for, else in noCheck;
-// - must-fail: with the outline's draw held back past the bar (__cmwSteps({ warmLinesDelay }), a test hook's), the
-//   row is red;
+// - timing (in ci/browser_suites.js' TIMING: reported, not gated; #3932 owns the window): the outline is made within
+//   LINES_AFTER_READY_MS of the first ready frame: from the first animation frame that reads ready and at rest with the
+//   fix-up in (the press's own condition, before the outline is made) to svWarmLinesAt, when the outline's GPU fence
+//   passed, on the same page with no press between. It measures the idle queue's schedule (how many idle moments and
+//   jobs run before svWarmLines' next step), so it moves with any idle work. Its bar per scene and dpr ('mk@1') is the
+//   largest of six quiet runs and twice their SD, rounded down to 5 ms; read on llvmpipe or a renderer name that cannot be
+//   read, with the 1-minute load under LOAD_MAX both before the page opens and after its window, else in noCheck;
+// - the order (every renderer, on the main row's last page, pressed or not): svWarmLines' first step that reads ready,
+//   with the lines' programs linked and the view at rest, draws the outline (its log, __cmwSvWarm().log, a test hook's:
+//   [ms, ready, linked, moving, 'drew' | 'again' | 'unfinished', the ms it ended at] per step). The step polls ready every SV_WARM_RETRY_MS
+//   until then, and draws in the step that sees it (19-steps-warm.js's svWarmLines); no other warm job is ordered
+//   before or after it;
+// - must-fail: with the outline's draw held back HELD_MS past ready (__cmwSteps({ warmLinesDelay }), a test hook's),
+//   that first step does not draw it;
+// - the lines' point pass (each map-cache point pass first drawn in a GLR.drawLines call) is first drawn outside any
+//   animation frame, by a warm-up: svWarmLines, or the outlines over svInvWarmNext's or svRestWarmDraw's warm frame,
+//   which race it (info.who names it: svWarmLines when the draw falls in one of its steps that drew, with the callers);
 // - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
-//   it, by either form (which one judged, info.main);
-// - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
-//   first draw the lines' point pass;
+//   the press, by either form (which one judged, info.main);
+// - must-fail: with the outlines left out of every warm-up (__cmwSteps({ warmLines: false, warmOutlines: false }), the
+//   latter a test slot's), an animation frame first draws the lines' point pass (which, in info; the glide's point
+//   passes after the press, too);
 // - with svWarmLines' draw throwing (__cmwSteps({ warmLinesThrow: true }), a test hook's; the warm-up's other draws as
 //   they are): the outline is counted made within READY_MS (a throw counts as one of svWarmLines' tries, and past
 //   SV_WARM_TRIES it gives up), and no try follows in the GIVEN_UP_MS after (four retry intervals); Play's gauge is
@@ -57,16 +66,20 @@ const MAIN_PAGES = 3, NO_READY_MS = 10000;
 // (the first ready frame to the outline made, per scene and dpr; over six quiet runs at dpr 1: 1453-1730 ms, SD 131;
 // see the header)
 const LINES_AFTER_READY_MS = { 'mk@1': 1990 };
+// (the must-fail's hold on the outline's draw past ready: two of svWarmWhenIdle's retry intervals)
+const HELD_MS = 1000;
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
-// (the recorder: window.__pp = { all: key -> first draw's time (pp=1 alone), inRaf, press, lines: [ms, at] of each
-// GLR.drawLines call outside an animation frame, ticks: [time, thread's place] of each animation frame from the press,
-// long: [start, ms] of each long task })
+// (the recorder: window.__pp = { all: key -> first draw's time (pp=1 alone), lk: key -> [whether an animation frame made
+// its first draw, its time, its callers (by)], for a key first drawn in a GLR.drawLines call, inRaf, inLines, press, lines: [ms, at] of each
+// GLR.drawLines call outside an animation frame, links: [at, the program's fragment shader] of each linkProgram call
+// (pp=1 alone), ticks: [time, thread's place] of each animation frame from the press, long: [start, ms] of each long
+// task })
 const RECORDER = `(() => {
   const pp = (/[?&]pp=(\\d)/.exec(location.search) || [])[1];
   if (!pp) return;
-  const R = window.__pp = { all: new Map(), inRaf: 0, press: null, lines: [], ticks: [], long: [] };
+  const R = window.__pp = { all: new Map(), lk: new Map(), inRaf: 0, inLines: 0, press: null, lines: [], ticks: [], long: [], links: [] };
   try { new PerformanceObserver((l) => { for (const e of l.getEntries()) R.long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { R.long = null; }
   const raf = window.requestAnimationFrame;
   window.requestAnimationFrame = function (cb) { return raf.call(window, function (t) { R.inRaf++; try { return cb(t); } finally { R.inRaf--; } }); };
@@ -100,22 +113,27 @@ const RECORDER = `(() => {
       b ? [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA, gl.BLEND_EQUATION_RGB, gl.BLEND_EQUATION_ALPHA].map((q) => gl.getParameter(q)).join('/') : 'noblend',
       'm' + mode, inst ? 'inst' : 'flat'].join(' ');
   };
+  // (the named functions of the caller's stack under GLR.drawLines, a few, to name the code that drew)
+  const by = () => { const l = Error.stackTraceLimit; Error.stackTraceLimit = 40; const st = String(new Error().stack); Error.stackTraceLimit = l;
+    return st.split('\\n').map((x) => (/^\\s*at ([\\w$.<>]+) /.exec(x) || [])[1]).filter((x) => x && !/^(Object|api|GLR)\\./.test(x)).slice(4, 12).join(' < '); };
+  const link = P.linkProgram;
+  if (pp === '1') P.linkProgram = function (p) { R.links.push([Math.round(performance.now()), label(this, p)]); return link.apply(this, arguments); };
   for (const k of pp === '1' ? ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'] : []) {
     const f = P[k];
     P[k] = function (mode) {
       const key = keyOf(this, mode, /Instanced/.test(k));
-      if (!R.all.has(key)) R.all.set(key, performance.now());
+      if (!R.all.has(key)) { R.all.set(key, performance.now()); if (R.inLines > 0) R.lk.set(key, [R.inRaf > 0, performance.now(), by()]); }
       return f.apply(this, arguments);
     };
   }
-  // (once GLR is up: GLR.drawLines timed in each call outside an animation frame)
+  // (once GLR is up: GLR.drawLines counted in each call (inLines), and timed in each call outside an animation frame)
   R.hook = () => {
     if (R.hooked || !window.GLR || !GLR.drawLines) return !!R.hooked;
     const dl = GLR.drawLines;
     GLR.drawLines = function () {
-      if (R.inRaf > 0) return dl.apply(this, arguments);
       const a = performance.now();
-      try { return dl.apply(this, arguments); } finally { R.lines.push([+(performance.now() - a).toFixed(1), Math.round(a)]); }
+      R.inLines++;
+      try { return dl.apply(this, arguments); } finally { R.inLines--; if (R.inRaf === 0) R.lines.push([+(performance.now() - a).toFixed(1), Math.round(a)]); }
     };
     return (R.hooked = true);
   };
@@ -146,6 +164,10 @@ const openMk = async (pp, o) => {
 // pressed in the first animation frame at ready and at rest with the outline made (early: at ready alone), then REST_MS
 // of its glide -> the record, with readyAt, the first frame at ready, and linesAt, the outline made)
 // (keyed: every draw keyed, pp=1; else pp=2, the cost's page)
+// (svWarmLines' steps, __cmwSvWarm().log; the programs linked from the first ready frame to the outline made (#3932's
+// cost, for #3942's carried variants); and the lines' point pass: each map-cache point pass (a POINTS draw into a
+// float target) first drawn in a GLR.drawLines call, [key, whether an animation frame drew it, when, by whom])
+const LINES_WHO = `({ steps: __cmwSvWarm().log, links: __pp.links.filter(([at]) => __pp.readyAt != null && at >= __pp.readyAt && at <= (__cmwSvWarm().linesAt || Infinity)), linesFirst: [...__pp.lk].filter(([k]) => / 32\\.\\d+\\.5126 /.test(k) && / m0 /.test(k)).map(([k, v]) => [k, ...v]) })`;
 const pressAtReady = async (o, keyed = true, early = false) => {
   await openMk(keyed ? 1 : 2, o);
   // (__pp.tr: each change of ready-at-rest (R) and the outline made (L), [ms, R, L], for a page that never presses)
@@ -157,7 +179,7 @@ const pressAtReady = async (o, keyed = true, early = false) => {
     if (at && (${early} || lines)) { __pp.press = now; __pp.x0 = __cmwSvX(); __pp.ready = s.ready.ready; __pp.form = __pp.readyAt < now && __pp.linesSeen < now && __pp.readyAt < __pp.linesSeen ? 1 : 2; document.querySelector('.sv-play').click(); return; }
     requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
   const w = await settled({ max: READY_MS, panes: false, until: `__pp.press != null || (__pp.linesSeen != null && performance.now() - __pp.linesSeen > ${NO_READY_MS})` });
-  if (await ev('__pp.press == null')) return { pressed: false, trace: await ev('__pp.tr'), warmLines: await ev('__pp.lines.slice()') };
+  if (await ev('__pp.press == null')) return Object.assign({ pressed: false, trace: await ev('__pp.tr'), warmLines: await ev('__pp.lines.slice()') }, await ev(LINES_WHO));
   await ev('window.__ppT = performance.now(), 1');
   await settled({ max: 20000, panes: false, until: `performance.now() - window.__ppT > ${REST_MS}` });
   return ev(`(() => { const R = __pp, t0 = R.press, moved = R.ticks.find(([, x]) => x !== R.x0);
@@ -166,7 +188,7 @@ const pressAtReady = async (o, keyed = true, early = false) => {
       readyToLines: L.linesAt && R.readyAt != null ? Math.round(L.linesAt - R.readyAt) : null, pressAfterReady: Math.round(t0 - R.readyAt), form: R.form,
       points: [...R.all].filter(([k, t]) => t >= t0 && t < t0 + ${REST_MS} && / 32\\.\\d+\\.5126 /.test(k) && / m0 /.test(k)).map(([k, t]) => [k, Math.round(t - t0)]),
       fresh: [...R.all].filter(([, t]) => t >= t0 && t < t0 + ${REST_MS}).map(([k, t]) => [k, Math.round(t - t0)]),
-      warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0) }; })()`);
+      warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0), ...(${LINES_WHO}) }; })()`);
 };
 // (the main row, on up to MAIN_PAGES pages until one is judged: (1) a ready frame after the outline is made, or (2) the
 // first ready frame with the outline made at or before it; a page with neither, ready never back once the outline is
@@ -187,16 +209,25 @@ else {
   const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
   const load = [load0, +os.loadavg()[0].toFixed(2)], dpr = await ev('devicePixelRatio'), bar = LINES_AFTER_READY_MS[`mk@${dpr}`];
   info.linesRow = { readyToLines: r.readyToLines, bar, dpr, load, renderer };
-  if ((!renderer || /llvmpipe/.test(renderer)) && Math.max(...load) < LOAD_MAX && bar) ok(`the outline is made within ${bar} ms of the first ready frame, no press between (#3932 owns a press before it)`, r.readyToLines != null && r.readyToLines <= bar, info.linesRow);
-  else noCheck.push({ name: 'the outline made after ready', why: bar ? `renderer ${renderer || '(not read)'}, 1-minute load ${load.join(' then ')}` : `no bar at dpr ${dpr}`, got: info.linesRow });
-  // (must-fail: the outline's draw held back past the bar)
-  if (bar) {
-    const d = info['must-fail: the outline held back'] = await pressAtReady({ warmLinesDelay: bar + 1000 }, false);
-    ok(`must-fail: with the outline's draw held back ${bar + 1000} ms past ready, it is made later than ${bar} ms after the first ready frame`, d.pressed && d.readyToLines != null && d.readyToLines > bar, { readyToLines: d.readyToLines });
-  }
+  if ((!renderer || /llvmpipe/.test(renderer)) && Math.max(...load) < LOAD_MAX && bar) ok(`timing: the outline is made within ${bar} ms of the first ready frame, no press between (#3932 owns the window)`, r.readyToLines != null && r.readyToLines <= bar, info.linesRow);
+  else noCheck.push(`timing: the outline made after ready (#3932): ${bar ? `renderer ${renderer || '(not read)'}, 1-minute load ${load.join(' then ')}` : `no bar at dpr ${dpr}`}, not judged (info.linesRow)`);
 }
-const m = info['must-fail: the outline left out of the warm draw'] = await pressAtReady({ warmLines: false });
-ok('must-fail: with the outline left out of the warm draw, the glide first draws the lines\' point pass after the press', m.pressed && m.points.length > 0, m.points);
+// (the order: svWarmLines' first step that reads ready, with the lines' programs linked and the view at rest, draws the
+// outline; first: that step, [ms, ready, linked, moving, outcome])
+const firstReady = (x) => x.steps.find(([, ready, linked, moving]) => ready && linked && !moving);
+const o1 = info.order = { first: firstReady(r), steps: r.steps };
+ok('the outline is drawn at svWarmLines\' first step that reads ready with the lines\' programs linked and the view at rest', !!o1.first && o1.first[4] === 'drew', o1);
+const od = info['must-fail: the outline held back'] = await pressAtReady({ warmLinesDelay: HELD_MS }, false);
+od.first = firstReady(od);
+ok(`must-fail: with the outline's draw held back ${HELD_MS} ms past ready, svWarmLines' first step at ready with its programs linked does not draw it`, !!od.first && od.first[4] !== 'drew', { first: od.first, steps: od.steps });
+// (who drew the lines' point pass first, each key: 'frame' (an animation frame), 'svWarmLines' (its first draw falls in one
+// of svWarmLines' steps that drew) or 'another warm-up', with the callers' names)
+const who = (x) => x.linesFirst.map(([k, raf, at, by]) => [k, raf ? 'frame' : x.steps.some((st) => st[4] === 'drew' && at >= st[0] && at <= st[5]) ? 'svWarmLines' : 'another warm-up', by]);
+info.who = who(r);
+ok('the lines\' point pass is first drawn outside any animation frame, by a warm-up (which one, info.who)', r.linesFirst.length > 0 && r.linesFirst.every(([, raf]) => !raf), info.who);
+const m = info['must-fail: the outlines left out of the warm-ups'] = await pressAtReady({ warmLines: false, warmOutlines: false });
+m.who = who(m);
+ok('must-fail: with the outlines left out of every warm-up (warmLines and warmOutlines off), an animation frame first draws the lines\' point pass', m.linesFirst.some(([, raf]) => raf), { who: m.who, points: m.points });
 // (the cost: no draw keyed)
 const c = info['cost: with the outline'] = await pressAtReady(null, false);
 info['cost: without the outline'] = await pressAtReady({ warmLines: false }, false);

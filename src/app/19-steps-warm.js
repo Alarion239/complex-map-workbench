@@ -316,6 +316,9 @@
   // 16 px of targets of its own does not make; it leaves the roots the landing seeds from, those of the same frame.
   // inverseOnly: the inverse pass alone (the scope not shown: its meshes and outlines are the scope shown's) -> whether
   // the colour was drawn
+  // (a test slot: svWarmOutlinesOff leaves the outlines out of the warm-ups' frames, svRestWarmDraw's and
+  // svInvWarmNext's; set by a test hook alone, __cmwSteps({ warmOutlines: false }), and false in the app)
+  let svWarmOutlinesOff = false;
   function svRestWarmDraw(b, f, into, inverseOnly) {
     const T = svT(), map = svBetween(svPlanes().indexOf(b)).map, pre = svCarryPre;
     let drawn = false;
@@ -323,7 +326,7 @@
       drawn = !!f.h && svDrawInverse(paneL, f.h.list, f.h.paths, T, into, f.nt ? 1 : null, null, null, b) === 'drawn';
       if (inverseOnly) return drawn;
       if (!drawn && !(GLR.carryOver && GLR.carryOver())) drawn = svCarryRegions(paneL, map, T, b, into, null);
-      if (drawn && !SV.bare) svOutlines(paneL, map, into, false);
+      if (drawn && !SV.bare && !svWarmOutlinesOff) svOutlines(paneL, map, into, false);
     } catch (e) {
       // (the landing's own frame draws it, and makes what this one did not)
       drawn = false;
@@ -622,7 +625,7 @@
             if (drawn && !job.scope) svLayerJob(job);
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
-            if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            if (drawn && !SV.bare && !job.scope && !svWarmOutlinesOff) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
             if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
@@ -764,8 +767,11 @@
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made;
-  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms }))
+  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms })); each
+  // step's record, svWarmLinesLog: [ms, ready, the lines' programs linked, the view moving, 'drew' | 'again' | 'unfinished',
+  // the ms it ended at]
   let svWarmLinesThrow = false, svWarmLinesThrown = 0, svWarmLinesDelay = 0, svWarmLinesReadyAt = null;
+  const svWarmLinesLog = [];
   // TEST-HOOK
   // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
   // its fence settles in, where a pane's frame draws)
@@ -777,7 +783,7 @@
     if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); return; }
     // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
     if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
-    const step = () => {
+    let step = () => {
       // (once the gauge reads ready: its build on the GPU just before ready held ready back by 0.1-1.2 s on lavapipe;
       // looked at again every SV_WARM_RETRY_MS meanwhile, not counted as tries, as svWarmLazy's wait. Into a frame of
       // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size)
@@ -805,6 +811,14 @@
       if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
       return true;
     };
+    // TEST-HOOK (dropped from the published page by build.py)
+    const step0 = step;
+    step = () => {
+      const e = [Math.floor(performance.now()), svReady(null, true).ready, !!GLR.linked(['tfLine', 'lineC'], svWarmMap()), svMoving()], r = step0();
+      svWarmLinesLog.push([...e, r !== true ? 'unfinished' : svWarmLinesFlushing === sig || svWarmLinesSig === sig ? 'drew' : 'again', Math.ceil(performance.now())]);
+      return r;
+    };
+    // TEST-HOOK
     if (kicked && step() === true) return;
     svWarmWhenIdle(svWarmLines, n, t0, step);
   }
