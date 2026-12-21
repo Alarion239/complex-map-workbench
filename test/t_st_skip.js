@@ -242,6 +242,107 @@ ok(`must-fail: with |f'| on the line, not over its tube, some skipped case has a
 const mfC = run({ mf: 'circM1' });
 ok(`must-fail: with exp's circle about -1 (the family op's EXPM1, not the step's exp) some skipped case has a member in reach (${mfC.bad})`, mfC.bad > 0, mfC);
 ok(`must-fail: with the sector's edges not walked some skipped case has a member by an edge ray (${mfE.bad})`, mfE.bad > 0, mfE);
+// every copy at once (secAll; ixStAll, #3954): the root's sector copies drawn with one walk, each member at f of the root's
+// own point of its z, F = f(rho y) (rho turns y into the root's principal sector). In N seeded cases (sin or cos; a root of
+// degree 2 to 5 on a random branch; the window across 0; 25 % a member within a footprint of a random one of the n rays, 20
+// % far members at t 1/500, 15 % a footprint putting K near 1/2, 30 % a shape grazing a member's reach), the twin's
+// narrowing is walked as the walker walks it (from ms, alternately up and down, within [lo, hi] less the hole, at most nmax)
+// and that walked set holds every window member whose level in px is -T or more, and every member within a footprint of a
+// ray; it lies within the window. Must-fails, each with some case that misses a member in reach or by a ray: the run of the
+// sector after the principal one cut whole, Q without the reach (K 0), every member tested as a principal one at f of its
+// reduced point, and the edge guard at the principal sector's two rays alone (each over the first fifth of the cases)
+const walked = (r, w0, w1, a) => {
+  if (r.skip) return new Set();
+  const g = r.range || { lo: a.lo <= -1e30 ? -Infinity : a.lo, hi: a.hi >= 1e30 ? Infinity : a.hi, hl: a.hl, hh: a.hh, ms: a.ms };
+  const lo = Math.max(g.lo, -Infinity), hi = g.hi, hl = g.hl, hh = g.hh, out = new Set();
+  let up = g.ms, dn = g.ms - 1;
+  if (dn >= hl && dn <= hh) dn = hl - 1;
+  let aU = up >= lo && up <= hi, aD = dn >= lo && dn <= hi, turn = 0;
+  for (let t = 0; t < Math.min(a.nmax, 64); t++) {
+    if (!(aU || aD)) break;
+    let goUp;
+    if (aU && aD) { goUp = (turn & 1) === 0; turn++; } else goUp = aU;
+    const m = goUp ? up : dn;
+    if (goUp) { up += 1; if (up >= hl && up <= hh) up = hh + 1; if (up > hi) aU = false; } else { dn -= 1; if (dn >= hl && dn <= hh) dn = hl - 1; if (dn < lo) aD = false; }
+    out.add(m);
+  }
+  return out;
+};
+let seedA = 20261221;
+const rA = () => { seedA = (Math.imul(seedA, 1664525) + 1013904223) | 0; return (seedA >>> 0) / 4294967296; };
+const UA = (a, b) => a + (b - a) * rA();
+function caseAll() {
+  const mode = rA(), near = mode < 0.25, far = mode >= 0.25 && mode < 0.45, khalf = mode >= 0.45 && mode < 0.6;
+  const k = rA() < 0.6 ? 1 : 3, n = [2, 3, 3, 4, 5][Math.floor(rA() * 5)], s = 1 / n;
+  const t = far ? 1 / 500 : Math.exp(UA(Math.log(0.03), 0));
+  const a1 = C(t * (rA() < 0.2 ? -1 : 1), 0), b1 = C(UA(-0.5, 0.5), UA(-0.5, 0.5)), ia = div(C(1, 0), a1), p = C(2 * Math.PI, 0);
+  const cut = UA(-Math.PI, Math.PI), lo = cut - 2 * Math.PI * Math.floor(rA() * n) - 2 * Math.PI;
+  const lam = UA(0.2, 3), th = UA(0, 2 * Math.PI), J = [lam * Math.cos(th), -lam * Math.sin(th), lam * Math.sin(th), lam * Math.cos(th)];
+  let yy = C(UA(-3, 3) * (far ? 1 / t : 1), UA(-2, 2));
+  if (near) { const kr = Math.floor(rA() * n), ang = s * lo + kr * 2 * Math.PI * s, e = C(Math.cos(ang), Math.sin(ang)); yy = CX.scale(e, UA(0.3, 40)); }
+  let u0 = add(mul(a1, yy), b1);
+  const d0 = div(C(1, 0), CX.cos(u0));
+  const dd = abs(mul(d0, ia)) * lam;
+  const half = rA() < 0.4 ? 0 : UA(0.5, 4), grow = rA() < 0.5 ? 0 : UA(0, 2), T = half + 0.5 + grow;
+  const pix = khalf ? UA(0.15, 0.4) / (1.4143 * T) / dd : near ? Math.exp(UA(Math.log(5e-3), Math.log(8e-2))) / dd * UA(0.5, 2) : Math.exp(UA(Math.log(2e-4), Math.log(5e-3)));
+  if (near) { const ang = Math.atan2(yy.im, yy.re), nrm = C(-Math.sin(ang), Math.cos(ang)); u0 = add(mul(a1, add(yy, CX.scale(nrm, dd * pix * UA(-4, 4)))), b1); }
+  const y0 = mul(sub(u0, b1), ia), dy = mul(p, ia), ms = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dy.re * dy.re + dy.im * dy.im)) + Math.floor(UA(-20, 20));
+  const f = F_OF[k], yg = add(y0, CX.scale(dy, ms + Math.floor(UA(-8, 8))));
+  const graze = rA() < 0.3, zg = n > 1 ? powN(yg, n) : yg, Fg = f(rootOn(zg, n, lo)), rr = UA(0.02, 1), ga = UA(0, 2 * Math.PI), gd = rr + UA(0, 3) * Math.max(1e-3, Math.min(5, dd * pix * abs(CX.cos(Fg))));
+  const cx = graze && abs(Fg) < 50 ? Fg.re + gd * Math.cos(ga) : UA(-3, 3), cy = graze && abs(Fg) < 50 ? Fg.im + gd * Math.sin(ga) : UA(-2, 2);
+  const sh = { kind: 'disc', c: C(cx, cy), r: rr };
+  const spec = { j: 2, k, y: [ia.re, ia.im, b1.re, b1.im], pre: [n, abs(b1), 3, 0], q: ia.re - Math.round(ia.re),
+    sec: [Math.cos(s * lo), Math.sin(s * lo), Math.cos(s * (lo + 2 * Math.PI)), Math.sin(s * (lo + 2 * Math.PI))], box: [cx - rr, cy - rr, cx + rr, cy + rr], T };
+  const a = { u0: [u0.re, u0.im], p: [p.re, p.im], d0: [d0.re, d0.im], J, dwX: [pix, 0], dwY: [0, pix], lo: -1e30, hi: 1e30, hl: 1e30, hh: -1e30, ms, nmax: 64, IX_BEND: 0.25, bk: rA() < 0.6, coarse: rA() < 0.3 };
+  return { spec, a, sh, n, lo, s, k, y0, dy, ia, d0, J, pix, T };
+}
+// (each window member's level in px through the root's own branch, and whether it lies within a footprint of any of the n rays)
+function allMembers(cs, raysOnly) {
+  const { a, n, lo, s, k, y0, dy, ia, d0, J, pix, sh } = cs, m0 = a.ms - 32, m1 = a.ms + 31, jc = C(J[0], J[2]), f = F_OF[k];
+  const X = (u, v) => u.re * v.im - u.im * v.re, dot = (u, v) => u.re * v.re + u.im * v.im, out = [];
+  for (let m = m0; m <= m1; m++) {
+    const y = add(y0, CX.scale(dy, m)), z = powN(y, n), dz = mul(mul(mul(mul(C(n, 0), powN(y, n - 1)), ia), d0), jc), ey = abs(mul(mul(d0, ia), jc)) * pix;
+    let ray = false;
+    for (let kr = 0; kr < n; kr++) { const ang = s * lo + kr * 2 * Math.PI * s, e = C(Math.cos(ang), Math.sin(ang)); if ((dot(e, y) >= 0 ? Math.abs(X(e, y)) : abs(y)) < ey) ray = true; }
+    if (raysOnly) { out.push({ m, ray }); continue; }
+    const Fz = (q) => f(rootOn(q, n, lo)), dX = mul(dz, C(pix, 0)), dY = mul(dz, C(0, pix));
+    const F0 = Fz(z), gx = sub(Fz(add(z, dX)), F0), gy = sub(Fz(add(z, dY)), F0);
+    const { L, g } = level(sh, F0), gg = Math.hypot(g.re * gx.re + g.im * gx.im, g.re * gy.re + g.im * gy.im);
+    // (a member whose point or footprints overflow has no value, as on the GPU, where float32 overflows first: no reach)
+    const fin = CX.isFin(F0) && CX.isFin(gx) && CX.isFin(gy), sPx = !fin ? -Infinity : gg > 0 ? L / gg : (L > 0 ? Infinity : -Infinity);
+    out.push({ m, reach: sPx >= -cs.T, ray });
+  }
+  return out;
+}
+const NA = Math.max(1e5, N);
+const runAll = (mf, count = NA) => {
+  seedA = 20261221;
+  let narrowed = 0, skipped = 0, bad = 0, out = 0, cut = 0, first = null, nearRay = 0, far = 0;
+  for (let i = 0; i < count; i++) {
+    const cs = caseAll(), r = GLR.stSkipTwin(cs.spec, mf ? Object.assign({}, cs.a, { mf }) : cs.a);
+    if (!mf && allMembers(cs, true).some((x) => x.ray)) nearRay++;
+    if (!r.skip && !r.range) continue;
+    if (r.skip) skipped++; else narrowed++;
+    const W = walked(r, cs.a.ms - 32, cs.a.ms + 31, cs.a), mm = allMembers(cs);
+    for (const x of mm) {
+      if (!W.has(x.m)) cut++;
+      if ((x.reach || x.ray) && !W.has(x.m)) { bad++; if (!first) first = { i, m: x.m, reach: x.reach, ray: x.ray, n: cs.n, k: cs.k }; }
+    }
+    for (const m of W) if (m < cs.a.ms - 32 || m > cs.a.ms + 31) out++;
+    if (Math.abs(cs.ia.re) >= 400) far++;
+  }
+  return { narrowed, skipped, bad, out, cut, first, nearRay, far };
+};
+const all = runAll(null);
+ok(`every copy at once: the twin narrows or skips in a share of the ${NA} cases (${all.narrowed} narrowed, ${all.skipped} skipped; ${all.cut} members cut)`, all.narrowed + all.skipped > NA / 20 && all.narrowed > 0, all);
+ok(`every copy at once: every member in reach or within a footprint of a ray is walked, and nothing outside the window (${all.bad} missed, ${all.out} outside; ${all.nearRay} cases by a ray, ${all.far} far)`, all.bad === 0 && all.out === 0 && all.nearRay > 0 && all.far > 0, all.first);
+const mfAll = [];
+for (const [mf, what] of [['dropRun', 'the run after the principal sector cut whole'], ['K0', 'Q without the reach (K 0)'], ['redOther', 'every member tested as a principal one'], ['guardPrin', 'the edge guard at the principal rays alone']]) {
+  const r = runAll(mf, Math.ceil(NA / 5));
+  mfAll.push(`${r.bad} (${mf})`);
+  ok(`must-fail (every copy at once): with ${what} some case misses a member in reach or by a ray (${r.bad})`, r.bad > 0, r);
+}
+console.log(`every copy at once: ${NA} cases (${all.nearRay} with a member by a ray, ${all.far} far), ${all.narrowed} narrowed, ${all.skipped} skipped, ${all.cut} members cut, ${all.bad} missed; must-fails ${mfAll.join(', ')}`);
 console.log(`${N} cases: ${base.skips} skipped, ${base.bad} bad; must-fails ${mfT.bad} (T 0.5), ${mfG.bad} (no grow), ${mfR.bad} (no band), ${mfS.bad} (no kept reach), ${mfE.bad} (no edges), ${mfL.bad} (line |f'|), ${mfC.bad} (circle about -1)`);
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log('the staged exclusion holds on every skipped case');
