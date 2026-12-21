@@ -68,8 +68,8 @@ for (const x of XS) {
     return { glide: g ? { b: g.b, u: g.u, path: g.path } : null, view, mode, t, mob: mob && mob.map((q) => [q.re, q.im]), chk, rotN, ties: ti && ti.ties };
   })()`);
   const P = POLES.P, zz = { rotN: row.setup.rotN, view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
-  // F0: C1-r alone (row 7's must-fail), F: with the pole pass
-  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['FB', 1, 1, { tie: 2 }], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
+  // B (ZZ_BASE): the base, every spike path off; F0: C1-r alone (row 7's must-fail), F: with the pole pass
+  for (const [tag, pass, on, ex] of (process.env.ZZ_BASE ? [['B', 0, 0]] : []).concat([['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['FB', 1, 1, { tie: 2 }], ['F', 1, 1]]).concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
     await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass, on }, ex || {}))}, globalThis.__zzPoleN = 0, globalThis.__zzPoleErr = null, 1`);
     await hold(+(x + 0.002).toFixed(4)); await hold(x); await sleep(400); await grab(tag);
     await ev(`window.__zz${tag} = __zzGrab(), 1`);
