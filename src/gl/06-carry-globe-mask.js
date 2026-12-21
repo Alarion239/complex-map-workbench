@@ -18,9 +18,11 @@
   // principal sheet does not write (cmNow); and the lip yield (LIP_YIELD_AT) acts only with uLipYield, which the globe's
   // carried programs are never given (lipUniforms draws the plane's). A cover makes the frame no other: it is byte for
   // byte the frame without it (test/steps_sphere_copies_mask_cmd.js).
-  // Its programs link and their pipelines are built at a quiet moment, never in a frame: a frame that finds them cold
-  // draws the copies whole, as without a cover, and asks for them (copyCoverWant); GLR.warmInverse, which the app calls
-  // once nothing moves, starts their links (offView: nothing waits for them) and makes their first draws (warmCopyCover).
+  // Its programs link and their pipelines are built at a quiet moment after the page is ready, never in a frame and
+  // never before ready: a frame that finds them cold draws the copies whole, as without a cover, and notes them
+  // (copyCoverWant); once the app lets the cover in for the chain (copyCoverAllow, after its ready: svWarmCover),
+  // GLR.warmInverse, which the app calls once nothing moves, starts their links (offView: neither ready nor a redraw
+  // waits for them; a frame reads their state without asking, so they stay so) and makes their first draws.
   // copyMaskOn: whether the copies draw under a cover, true for any number of copies at any dpr: the cover pays at every
   // cell #3585's pairs read, 1 and 2 copies at dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in), and a
   // copy more or a pixel more is only more of the work it leaves out. Row BF' on mac-gpu (#2787) is owed for Metal; a
@@ -30,7 +32,9 @@
   const copyMaskOn = true;
   // (COVER_LEVELS: the pyramid's top level, a box of 2 x 2 texels of 64 px; a copy's triangle with a larger box draws)
   const COVER_LEVELS = 6;
-  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null;
+  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null, copyCoverKey = null;
+  // the cover let in for the current chain (the app, once the page is ready)
+  const copyCoverAllow = () => { copyCoverKey = cur.key; };
   // the cover's programs for the current chain and the principal sheet's map m, without starting their links
   const coverProg = (m) => getProg('carryGCover', cur, false, m);
   const coverEntry = (m) => progs.get(progId('carryGCover', cur, m));
@@ -44,13 +48,13 @@
       : !getProg(stc.s === stc.T ? 'carryGId' : 'carryG', cur, false, stc.map) ? 'principal' : null;
     let cover = null;
     if (!copyCoverWhy) {
-      const M = coverProg(stc.map), e = coverEntry(stc.map), Q = getProg('coverMin', null, false), q = minEntry();
-      if (!M || !e || !e.coverWarm || !Q || !q || !q.coverWarm) { copyCoverWhy = 'cold'; copyCoverWant = { m: stc.map, key: cur.key }; }
+      const e = coverEntry(stc.map), q = minEntry(), warm = (x) => !!x && x.state === 'ready' && !!x.coverWarm;
+      if (!warm(e) || !warm(q)) { copyCoverWhy = 'cold'; copyCoverWant = { m: stc.map, key: cur.key }; }
       else {
         // TEST-HOOK (dropped from the published page by build.py)
         const t0 = performance.now();
         // TEST-HOOK
-        cover = coverPass(M, Q, stc, sph);
+        cover = coverPass(coverProg(stc.map), getProg('coverMin', null, false), stc, sph);
         // TEST-HOOK (dropped from the published page by build.py)
         if (api._copyMask) api._copyMask.ms = performance.now() - t0;
         // TEST-HOOK
@@ -142,9 +146,10 @@
     copyCoverT = { tex, fbo, w, h };
     return copyCoverT;
   }
-  // whether a frame asked for a cover whose programs are not linked or never drawn, for the chain it asked on
+  // whether a frame asked for a cover whose programs are not linked or never drawn, for the chain it asked on, once
+  // the cover is let in for that chain
   const copyCoverCold = () => {
-    if (!ok || lost || !copyCoverWant || copyCoverWant.key !== cur.key) return false;
+    if (!ok || lost || !copyCoverWant || copyCoverWant.key !== cur.key || copyCoverKey !== cur.key) return false;
     const e = coverEntry(copyCoverWant.m), q = minEntry(), cold = (x) => !x || (x.state !== 'error' && !x.coverWarm);
     return cold(e) || cold(q);
   };
@@ -157,8 +162,11 @@
     if (api._copyMask) api._copyMask.asked = (api._copyMask.asked || 0) + 1;
     // TEST-HOOK
     const m = copyCoverWant.m;
-    getProg('carryGCover', cur, true, m, true); getProg('coverMin', null, true, null, true);
-    const e = coverEntry(m), M = coverProg(m), q = minEntry(), Q = getProg('coverMin', null, false);
+    // (a program asked for only while it is not there: a second ask would take it into the panes' view, offView false)
+    if (!coverEntry(m)) getProg('carryGCover', cur, true, m, true);
+    if (!minEntry()) getProg('coverMin', null, true, null, true);
+    const e = coverEntry(m), q = minEntry();
+    const M = e && e.state === 'ready' ? coverProg(m) : null, Q = q && q.state === 'ready' ? getProg('coverMin', null, false) : null;
     const prior = holeState(), T = coverTarget(Math.max(1, fw), Math.max(1, fh), prior.fb), cm = cmNow.slice(), depth = gl.isEnabled(gl.DEPTH_TEST);
     if (T) {
       // (uMVP 0: every vertex at w = 0, so nothing is rasterised; uN 1 x 1, one cell)

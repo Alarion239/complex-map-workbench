@@ -701,7 +701,7 @@
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
   // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand), the colour plots' glide states (svWarmPlots)
   // and the carried colour's lazy variants (svWarmLazy)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); svWarmCover(0, t0); };
   // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
   // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
   // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
@@ -720,6 +720,20 @@
       if (svMoving() || svGateWaiting()) return false;
       if (!svReady(null, true).ready) { setTimeout(() => svWarmLazy(n, t0), SV_WARM_RETRY_MS); return true; }
       return GLR.warmLazy() === 0;
+    });
+  }
+  // The Sphere's carried copies' cover (GLR.copyCoverAllow, #3585), let in once the page is ready, as svWarmLazy's
+  // variants: until then a frame draws the copies whole and starts nothing of the cover, so nothing of it comes before
+  // ready (#3065); then its links and first draws wait for a quiet moment (scheduleWarm, GLR.warmInverse)
+  function svWarmCover(n, t0) {
+    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.copyCoverAllow || SV.surf !== 'sphere') return;
+    svWarmWhenIdle(svWarmCover, n, t0, () => {
+      if (SV.surf !== 'sphere') return true;
+      if (svMoving() || svGateWaiting()) return false;
+      if (!svReady(null, true).ready) { setTimeout(() => svWarmCover(n, t0), SV_WARM_RETRY_MS); return true; }
+      GLR.copyCoverAllow();
+      if (GLR.inverseColdWaiting) scheduleWarm(0);
+      return true;
     });
   }
   let svWarmLandSig = null;

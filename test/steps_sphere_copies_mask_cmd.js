@@ -19,12 +19,18 @@
 // - cold: on a fresh page with the cover's program held linking (GLR.holdLinks(true, ['carryGCover'])), the steps view
 //   is ready (ready.ready: nothing waits for the cover), a frame asks for the cover and draws without it (why 'cold'),
 //   byte for byte the pane without it, and the press of a glide (a scrub from the rest plane) draws its frames so;
+// - the cover arrives: after ready and a quiet moment, its links have been asked for (GLR._copyMask.asked) and a frame
+//   draws it (why null): the optimisation is not dropped. Its must-fail is a page that never lets it in (svWarmCover's
+//   GLR.copyCoverAllow left out);
+// - first glide: the first glide after ready, a press and its release, has no main-thread long task of BUILD_MS or more
+//   (the class threshold of a pipeline's build, #3962): the cover's warm-up waits for a quiet moment. Judged on
+//   llvmpipe at dpr 1; at dpr 2 a frame's own work is near it, and elsewhere, noCheck;
 // - first ready: on every fresh page with the cover not turned off, up to the first frame that reads ready
 //   (ready.ready) once a frame has drawn the copies, those copies were drawn whole for a cover not yet linked (why
 //   'cold'), no link of the cover's programs has been asked for (GLR._copyMask.asked, warmCopyCover's) or is linking
 //   (GLR.pending()) and no cover drawn: nothing of the cover runs before the steps view is ready, so it takes no
-//   time from a first visit. Judged on any renderer. Its must-fail is a frame that asks for the links itself
-//   (warmCopyCover called where copyCover finds them cold);
+//   time from a first visit. Judged on any renderer. Its must-fail is the cover let in from the page's start (copyCoverCold
+//   without its copyCoverAllow check);
 // - first visit: READY_PAIRS alternating pairs of fresh pages of √, the cover on and off from before the globe's
 //   first frame: the ms from the switch to the Sphere until the steps view is ready, the median of the pairs'
 //   differences, reported, not judged (info.firstVisit; a TIMING row of ci/browser_suites.js at FIRST_REPORT_MS, the
@@ -43,7 +49,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, READY_PAIRS = 5, FIRST_REPORT_MS = 350;
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, READY_PAIRS = 5, FIRST_REPORT_MS = 350, BUILD_MS = 500;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
@@ -82,12 +88,23 @@ async function frameAt(u, mask, tag, off = false) {
   ok(`${tag}: the frame is still`, await grab(tag), tag);
   return ev('GLR._copyMask.why');
 }
-// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): a frame parked at u 0.5
-// asks for the cover, the wait until nothing is cold or linking -> whether the next frame draws one
+// the cover arriving by itself after ready (svWarmCover lets it in, GLR.warmInverse starts its links and makes its first
+// draws at a quiet moment): the wait until its links were asked for (GLR._copyMask.asked, kept from open) and nothing is
+// cold or linking -> {settled, asked, why}: why the next frame, parked at u 0.5, drew no cover (null: it drew one)
 async function warm() {
-  const asked = await frameAt(0.5, true, 'warm');
-  const r = await settled({ max: 30000, until: '!GLR.inverseColdWaiting && !GLR.pendingLinks' });
-  return { asked, settled: r.ok, why: await frameAt(0.5, true, 'warm') };
+  const r = await settled({ max: 30000, until: 'GLR._copyMask.asked > 0 && !GLR.inverseColdWaiting && !GLR.pendingLinks' });
+  const asked = await ev('GLR._copyMask.asked');
+  return { settled: r.ok, asked, why: await frameAt(0.5, true, 'warm') };
+}
+// the first glide after ready, a press from the page's place to x 1.3 and its release, with the main thread's long
+// tasks observed -> {tasks, max} (ms; tasks null where the page cannot observe them)
+async function firstGlide() {
+  need(await ev(`(() => { window.__longT = []; try { window.__longObs = new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__longT.push(Math.round(e.duration)); }); window.__longObs.observe({ entryTypes: ['longtask'] }); } catch (e) { window.__longT = null; } return 1; })()`), 'the long-task log');
+  await hold(1.3, false);
+  need(await ev('(window.__svScrubUp(), 1)'), 'the release');
+  await quiet();
+  const tasks = await ev('(window.__longObs && window.__longObs.disconnect(), window.__longT)');
+  return { tasks, max: tasks && tasks.length ? Math.max(...tasks) : 0 };
 }
 // on llvmpipe (or a renderer whose name cannot be read), where the frame times are judged
 const timed = () => !info.drawnBy || /llvmpipe/.test(info.drawnBy);
@@ -97,11 +114,15 @@ info.dpr = DPR;
 for (const sc of SCENES) {
   await open(sc);
   info.drawnBy = info.drawnBy || await ev(DRAWN_BY_EV);
+  const fg = info[`${sc.id}: first glide`] = await firstGlide();
+  const fgName = `${sc.id}, dpr ${DPR}: the first glide after ready has no long task of BUILD_MS (${BUILD_MS} ms) or more (the cover's warm-up waits for a quiet moment)`;
+  if (!timed() || DPR >= 2 || fg.tasks === null) noCheck.push(`${fgName}: the longest ${fg.max} ms (${fg.tasks === null ? 'no long-task timing' : timed() ? `dpr ${DPR}: a frame's own work is near it` : `drawn by ${info.drawnBy}`})`);
+  else ok(fgName, fg.max < BUILD_MS, fg);
   const w = info[`${sc.id}: warm`] = await warm();
   const g = await ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets }; })()');
   info[`${sc.id}: glide`] = g;
   ok(`${sc.id}: the frame is the carried mesh's, with its copies`, g.path === 'mesh' && g.sheets === sc.n, g);
-  if (!ok(`${sc.id}: the cover's program links and draws at a quiet moment`, w.settled && w.why === null, w)) continue;
+  if (!ok(`${sc.id}: the cover arrives after ready: its links asked for at a quiet moment, and a frame draws it`, w.settled && w.asked >= 1 && w.why === null, w)) continue;
   for (const u of [...PLACES, ...THIN]) {
     const name = `${sc.id}, u ${u}${THIN.includes(u) ? ' (thin)' : ''}`;
     const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
