@@ -179,7 +179,7 @@ void zf(vec2 z, out vec2 f, out vec2 df) {
 }
 bool zzPole(out vec2 best) {
   vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0;
-  float bd = 2.0, bt = 2.0, bs = 1e30; best = vec2(0.0);
+  float bd = 2.0, bt = 2.0, bs = 1e30, beps = 0.0, bk = 0.0; best = vec2(0.0);
   if (uZZMode == 1) L0 = zlog(uZZT * (w - vec2(uZZT, 0.0)) + vec2(1.0, 0.0));
   else if (uZZMode == 2) L0 = zlog(zd(zm(uZZMb.zw, w) - uZZMa.zw, uZZMa.xy - zm(uZZMb.xy, w)));
   for (int kk = -16; kk <= 16; kk++) {
@@ -192,16 +192,24 @@ bool zzPole(out vec2 best) {
       zf(z, f, df);
       if (!(length(f - v) <= 1e-3 * (1.0 + length(v)))) continue;
       if (length(z - uZZP[i]) >= uZZR || abs(z.y) >= 1.5707963 || z.x < uZZW.x || z.y < uZZW.y || z.x > uZZW.z || z.y > uZZW.w) continue;
-      // (the front: the least key s, and within the key's error bound ZZ_EPS_S the tie order, the base's own: larger Im z, then
-      // larger Re z; uZZTie 1, the must-fail: the stepped depth alone, as a depth test would order them)
-      // (the carried mesh's own order: its depth (s + tie) / (KEY_SMAX + 1), s unstepped, REGION_VS's carry option; uZZTie 1,
-      // the must-fail: the stepped depth, PRE_KEY's)
-      // (the key s, and within its float error ZZ_EPS_S the tie order, each compared as its own float: near a pole D reaches its
-      // cap and s is one constant, where (s + tie) in one float32 keeps the tie only to 1 / 16; uZZTie 1, the must-fail: the
-      // stepped depth alone)
-      float tie = 0.0, s = uKeyOn > 0 ? preKeyS(z, tie) : 0.0;
-      if (uZZTie == 1) { float d = uKeyOn > 0 ? preKeyDepth(z, true) : 0.5; if (d < bd) { bd = d; best = z; } }
-      else if (s < bs - ZZ_EPS_S || (abs(s - bs) <= ZZ_EPS_S && tie < bt)) { bs = s; bt = tie; bd = 0.5; best = z; }
+      // (the front, rvC 7906567664: the key s unless two members' s lie within the band eps, the key's rounding (4 ulps of s)
+      // plus |grad s| times the root's float32 error (|f - v| / |f'| and 4 ulps of z); within it the smaller |k|, k the
+      // branch number read from the root, then the base's tie order (larger Im z, then Re z); uZZTie 1, the must-fail:
+      // the stepped depth alone)
+      if (uZZTie == 1) { float d = uKeyOn > 0 ? preKeyDepth(z, true) : 0.5; if (d < bd) { bd = d; best = z; } continue; }
+      float tie = 0.0, s = 0.0, eps = 0.0;
+      if (uKeyOn > 0) {
+        float t1, t2, h = max(1e-4, 1e-2 * length(z - uZZP[i]));
+        s = preKeyS(z, tie);
+        vec2 gs = vec2(preKeyS(z + vec2(h, 0.0), t1) - s, preKeyS(z + vec2(0.0, h), t2) - s) / h;
+        float dz = length(f - v) / max(length(df), 1e-30) + 4.0 * 1.19e-7 * length(z);
+        eps = 4.0 * 1.19e-7 * abs(s) + length(gs) * dz;
+      }
+      vec2 fz; vec2 dfz; zf(z, fz, dfz);
+      float kz = uZZMode == 0 ? 0.0 : abs(floor(((uZZMode == 1 ? uZZT * fz.y : fz.y) - L0.y) / 6.283185307 + 0.5));
+      bool take = bd >= 2.0;
+      if (!take) { float e = max(eps, beps); take = s < bs - e || (abs(s - bs) <= e && (kz < bk - 0.5 || (abs(kz - bk) < 0.5 && tie < bt))); }
+      if (take) { bs = s; bt = tie; beps = eps; bk = kz; bd = 0.5; best = z; }
     }
   }
   return bd < 2.0;

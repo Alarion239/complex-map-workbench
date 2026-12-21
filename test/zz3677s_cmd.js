@@ -180,25 +180,38 @@ for (const x of XS) {
     const EPS = 0.22, kc = kk && [(kk.win.x0 + kk.win.x1) / 2, (kk.win.y0 + kk.win.y1) / 2], kR = kk && kk.R;
     const sOf = (z) => 131072 * Math.log(1 + Math.min(key(z), 63));
     const tieOf = (z) => { const tx = Math.atan((z.re - kc[0]) / kR) / Math.PI + 0.5, ty = Math.atan((z.im - kc[1]) / kR) / Math.PI + 0.5; return 0.999 * (1 - (ty + 1e-3 * tx) / 1.001); };
-    const front = (R) => {
-      if (!R.length) return null;
-      const q = R.map((z) => ({ z, s: sOf(z), t: tieOf(z) })).sort((a, b) => a.s - b.s);
-      let b = q[0];
-      for (const e of q.slice(1)) if (e.s < b.s - EPS || (Math.abs(e.s - b.s) <= EPS && e.t < b.t)) b = e;
-      const others = q.filter((e) => e !== b), edge = others.some((e) => Math.abs(e.s - b.s) >= EPS / 2 && Math.abs(e.s - b.s) <= 2 * EPS), tied = others.some((e) => Math.abs(e.s - b.s) < EPS / 2);
-      return { z: b.z, edge, tied, inDisc: R.filter((z) => inDisc(z)).length };
+    // (rvC 7906567664's rule, as the pole pass computes it: eps = 4 ulps32 of s + |grad s| dz, dz the float32 root's error (4 ulps of
+    // z and of v over |f'|); within max(eps) the smaller |k| (read from the root), then the tie order)
+    const U32 = 1.19e-7;
+    const memb = (z, w) => {
+      const s = sOf(z), t = tieOf(z), pi = poles.reduce((m, p, i) => (Math.hypot(z.re - p[0], z.im - p[1]) < Math.hypot(z.re - poles[m][0], z.im - poles[m][1]) ? i : m), 0);
+      const h = Math.max(1e-4, 1e-2 * Math.hypot(z.re - poles[pi][0], z.im - poles[pi][1])), gs = Math.hypot(sOf(L.C(z.re + h, z.im)) - s, sOf(L.C(z.re, z.im + h)) - s) / h;
+      const fz = L.F(z), hh = 1e-7 * (1 + Math.hypot(z.re, z.im)), d = L.div(L.sub(L.F(L.C(z.re + hh, z.im)), fz), L.C(hh, 0));
+      const dz = 4 * U32 * (Math.hypot(z.re, z.im) + Math.hypot(fz.re, fz.im) / Math.max(Math.hypot(d.re, d.im), 1e-30));
+      return { z, s, t, eps: 4 * U32 * Math.abs(s) + gs * dz, k: Math.abs(kOf(z, w)) };
     };
-    const col = { n: 0, tied: 0, tiedPast: 0, edge: 0, mem: [], kh16: {}, ex: [], chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
+    const before = (e, b) => { const E = Math.max(e.eps, b.eps); return e.s < b.s - E || (Math.abs(e.s - b.s) <= E && (e.k < b.k || (e.k === b.k && e.t < b.t))); };
+    const front = (R, w) => {
+      if (!R.length) return null;
+      const q = R.map((z) => memb(z, w));
+      let b = q[0];
+      for (const e of q.slice(1)) if (before(e, b)) b = e;
+      const others = q.filter((e) => e !== b);
+      const edge = others.some((e) => { const E = Math.max(e.eps, b.eps), d = Math.abs(e.s - b.s); return d >= E / 2 && d <= 2 * E; });
+      const tied = others.some((e) => Math.abs(e.s - b.s) < Math.max(e.eps, b.eps) / 2);
+      return { z: b.z, eps: b.eps, edge, tied, inDisc: R.filter((z) => inDisc(z)).length };
+    };
+    const col = { n: 0, tied: 0, tiedPast: 0, edge: 0, mem: [], epsIn: [], epsOut: [], kh16: {}, ex: [], chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
     for (let j = 0; j < NY; j += 2) for (let i = 0; i < NX; i += 2) {
       if (!(HM[j * NX + i] === 0 && nb(A.cov, 2 + i * ST, 2 + j * ST) === 1)) continue;
       const X = 2 + i * ST, Y = 2 + j * ST, w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S);
       const rs = roots(w, G1, ${K});
-      const fr = front(rs);
-      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const f2 = front(roots(w, G2, 2 * ${K})); if (f2 && !f2.edge) { const kz = kOf(f2.z, w); col.kh16[kz] = (col.kh16[kz] || 0) + 1; } if (!fr || !f2 || Math.hypot(fr.z.re - f2.z.re, fr.z.im - f2.z.im) > 1e-5 * (1 + Math.hypot(fr.z.re, fr.z.im))) { col.chkDiff++; continue; } }
+      const fr = front(rs, w);
+      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const f2 = front(roots(w, G2, 2 * ${K}), w); if (f2 && !f2.edge) { const kz = kOf(f2.z, w); col.kh16[kz] = (col.kh16[kz] || 0) + 1; } if (!fr || !f2 || Math.hypot(fr.z.re - f2.z.re, fr.z.im - f2.z.im) > 1e-5 * (1 + Math.hypot(fr.z.re, fr.z.im))) { col.chkDiff++; continue; } }
       if (!fr) { col.none++; continue; }
       if (fr.edge) { col.edge++; continue; }
       if (fr.tied) col.tied++;
-      col.mem.push(fr.inDisc);
+      col.mem.push(fr.inDisc); (inDisc(fr.z) ? col.epsIn : col.epsOut).push(fr.eps);
       const fz = fr.z, pc = pixP(fz);
       if (inDisc(fz)) { col.pole++; const k = kOf(fz, w); col.kh[k] = (col.kh[k] || 0) + 1; if (Math.abs(k) === ${K}) col.kK++; if (Math.abs(k) > ${K}) col.kOver++; } else col.mesh++;
       if (!pc) continue;
@@ -209,6 +222,10 @@ for (const x of XS) {
       if (dd > ${DPR === 1 ? 43 : 58} && col.ex.length < 8) col.ex.push([X, Y, dd, +fz.re.toFixed(3), +fz.im.toFixed(3)]);
     }
     const TOL = ${DPR === 1 ? 43 : 58};
+    for (const nm of ['epsIn', 'epsOut']) { const e = col[nm].sort((a, b) => a - b); col[nm] = e.length ? { n: e.length, med: +e[e.length >> 1].toPrecision(3), p95: +e[Math.floor(0.95 * e.length)].toPrecision(3) } : null; }
+    // (specks: a pixel whose colour is more than 40 from each of its 8 neighbours, the neighbours within 40 of each other; F and FT)
+    const specks = (D) => { let n = 0; const c = (X, Y) => { const i = 4 * (Y * Wd + X); return [D[i], D[i + 1], D[i + 2]]; }, df = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])); for (let Y = 1; Y < Hd - 1; Y++) for (let X = 1; X < Wd - 1; X++) { const p = c(X, Y), q = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) q.push(c(X + dx, Y + dy)); if (!q.every((r) => df(p, r) > 40)) continue; let ok = true; for (let a = 0; a < 8 && ok; a++) for (let b2 = a + 1; b2 < 8; b2++) if (df(q[a], q[b2]) > 40) { ok = false; break; } if (ok) n++; } return n; };
+    out.specks = { F: specks(F.d), FT: window.__zzFT ? specks(window.__zzFT.d) : null };
     { const m = col.mem.sort((a, b) => a - b); col.memMed = m[m.length >> 1]; col.memP95 = m[Math.floor(0.95 * m.length)]; col.memMax = m[m.length - 1]; delete col.mem; }
     // (the disc edge: every grid sample within 2 px of a seam pixel, the truth's front colour against F and against FT, the noise
     // tie-break's frame)
@@ -217,7 +234,7 @@ for (const x of XS) {
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
       const X = 2 + i * ST, Y = 2 + j * ST;
       if (HM[j * NX + i] || nb(A.cov, X, Y) !== 1 || !nearSeam(X, Y)) continue;
-      const w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S), fr = front(roots(w, G1, ${K}));
+      const w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S), fr = front(roots(w, G1, ${K}), w);
       if (!fr) continue; if (fr.edge) { ed.edge++; continue; }
       const pc = pixP(fr.z); if (!pc) continue;
       const dOf = (D) => { const i4 = 4 * (Y * Wd + X); return Math.min(...pc.map((q) => Math.max(Math.abs(D[i4] - q[0]), Math.abs(D[i4 + 1] - q[1]), Math.abs(D[i4 + 2] - q[2])))); };
