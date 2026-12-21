@@ -26,8 +26,10 @@
 //   frame at most 320 ms on llvmpipe; judged as R1 is);
 // - R4: no pipeline state is first drawn in the window (the keys above: what R3 measures, read whatever the cache holds);
 // - must-fails, each on a page of its own: with the landing's mask left out of the warm-up (__cmwSteps' warmMask: false),
-//   R4 is red, and R3 with a cold driver cache (judged as R1 is, and only where MESA_SHADER_CACHE_DIR is set: a warm
-//   one holds what the arrival builds, 0.2-0.4 s then); with it drawn writing every channel (warmMaskAll: the state the
+//   R4 is red, and R3 with a cold driver cache (judged as R1 is, and only with a cold cache, COLD: a warm one holds
+//   what the arrival builds, 0.2-0.4 s then. The fix's page before it, in the same cache, drew the mask's alpha-only
+//   state; the arrival still builds the variant the cold-program warm-up draws, writing every channel, which no warm
+//   draw of the fix makes); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
 // - ready, cold: the page's time from its start to the press is at most READY_COLD_MS for its scene and dpr (the largest
@@ -36,7 +38,8 @@
 //   ratchet on what the warm-up costs before ready, which with the small target is the compile alone, and #3961 makes
 //   cheaper); judged as R1 is, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for;
 // - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS, built as the cold
-//   bar from six warm runs: what the gate's runs see.
+//   bar from six warm runs. With a warm cache the cold rows are each in noCheck, named.
+// ci/browser_suites.js runs it twice: cold, with MESA_SHADER_CACHE_DIR a fresh directory of its own, and warm.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -46,16 +49,23 @@ const READY_MS = 120000;     // the longest the page takes to be ready (a cold s
 const BUILD_MS = 500;
 const REST_AFTER_MS = 1000;
 const ARRIVE_MS = 20000;     // the longest from the press to the rest on the landing plane (a cold glide: about 3 s)
-// (per scene: R1's bar, over six quiet runs on the fix, cold and warm caches: 67-85 ms and 101-195, dpr 1)
-const PRESS_MOVE_MS = { op: 160, mk: 270 };
+// (per scene: R1's bar, over twelve quiet runs on the fix, six with a cold cache and six warm: 69-83 ms and 104-126,
+// dpr 1)
+const PRESS_MOVE_MS = { op: 155, mk: 200 };
 // (per scene and dpr, 'op@1': the ready bars, the largest of six runs on the fix and twice their SD, rounded down to
 // 5 ms; see the header. Cold: 10746-11610 ms (SD 389) and 9589-10573 (SD 437); warm: 4263-5228 (SD 356) and
 // 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the default cache))
 const READY_COLD_MS = { 'op@1': 12385, 'mk@1': 11445 };
 const READY_WARM_MS = { 'op@1': 5940, 'mk@1': 12245 };
-// (a cold driver cache, which R3's must-fail and the cold ready bar need: a run with MESA_SHADER_CACHE_DIR set, of an
-// empty directory)
-const COLD = !!process.env.MESA_SHADER_CACHE_DIR;
+// (a cold driver cache, which R3's must-fail and the cold ready bar need: MESA_SHADER_CACHE_DIR set, to a directory that
+// holds no more than COLD_START_BYTES as the suite starts: what Chrome's own start-up writes there, 1.31 MB, and none of
+// a page's programs (one run of this suite leaves 2.44 MB); ci/browser_suites.js's cold run gives each run a fresh one.
+// info.cache: its size at the start and the end)
+const COLD_START_BYTES = 1.5e6;
+const duOf = (p) => { let b = 0; for (const e of fs.readdirSync(p, { withFileTypes: true })) { const q = path.join(p, e.name); b += e.isDirectory() ? duOf(q) : fs.statSync(q).size; } return b; };
+const COLD_DIR = process.env.MESA_SHADER_CACHE_DIR || '';
+info.cache = { dir: COLD_DIR, start: COLD_DIR && fs.existsSync(COLD_DIR) ? duOf(COLD_DIR) : null };
+const COLD = info.cache.start != null && info.cache.start <= COLD_START_BYTES;
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
@@ -166,15 +176,19 @@ for (const sc of SCENES) {
     if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no ${COLD ? 'cold' : 'warm'} bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
     else if (COLD) ok(`${sc.name}: ready, cold: the page reads ready within ${bar} ms of its start (#3961 makes it cheaper)`, r.readyMs <= bar, { readyMs: r.readyMs });
     else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
+    if (!COLD) noCheck.push({ name: `${sc.name}: ready, cold (#3961)`, why: `no cold driver cache (MESA_SHADER_CACHE_DIR ${COLD_DIR ? `holds ${info.cache.start} bytes` : 'unset'}): the suite's cold run judges it`, got: { readyMs: r.readyMs } });
   } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready ratchet`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
   // (the must-fails)
   const off = I.warmMaskOff = await pressCold(sc, { warmMask: false });
   ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a pipeline state is first drawn in the press's window (R4 red)`, off.pressed && off.fresh.length > 0, off);
   if (off.pressed && judged(off) && COLD) ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a task over ${BUILD_MS} ms starts in the press's window (R3 red)`, worst(off) > BUILD_MS, off.long);
-  else if (off.pressed) noCheck.push({ name: `${sc.name}: must-fail R3`, why: `${COLD ? '' : 'no cold driver cache (MESA_SHADER_CACHE_DIR unset); '}renderer ${off.renderer || '(not read)'}, 1-minute load ${off.load}`, got: worst(off) });
+  else if (off.pressed) noCheck.push({ name: `${sc.name}: must-fail R3`, why: `${COLD ? '' : 'no cold driver cache: the suite\'s cold run judges it; '}renderer ${off.renderer || '(not read)'}, 1-minute load ${off.load}`, got: worst(off) });
   const all = I.warmMaskAll = await pressCold(sc, { warmMaskAll: true });
   ok(`${sc.name}: must-fail: with the landing's mask drawn writing every channel, its alpha-only state is first drawn in the press's window (R4 red)`, all.pressed && all.fresh.some(([, k]) => / 0001 /.test(k)), all);
   const up = I.invUpOff = await pressCold(sc, { invUpWarm: false });
   ok(`${sc.name}: must-fail: with the upsample left out of the warm-up, a program is linked in the press's window (R2 red)`, up.pressed && up.links.length > 0, up);
 }
+if (COLD_DIR && fs.existsSync(COLD_DIR)) info.cache.end = duOf(COLD_DIR);
+// (the cold run's directory, ci/browser_suites.js's, made for this run alone, is removed)
+if (/[\\/]cmw-mesa-[^\\/]+$/.test(COLD_DIR)) fs.rmSync(COLD_DIR, { recursive: true, force: true });
 return { pass: fails.length === 0, fails, noCheck, info };

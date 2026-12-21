@@ -3390,7 +3390,7 @@
     svRingSizes.clear();
     svRingMemo = null;
     svMeshDone = null;
-    svWarmSig = svWarmMaskSig = svWarmMaskAsked = null; svWarmUpMade = false; svWarmUpAsked = null;
+    svWarmReset();
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
@@ -3456,11 +3456,9 @@
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
       if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
-      done += inv.done;
-      total += inv.total;
-      // (the landing's states, warmed once the jobs that link their programs are done: no part of rest, which those wait for)
-      const arr = svWarmArrivePart();
-      if (arr) { parts.arrive = arr; done += arr.done; total += arr.total; }
+      // (and the landing's states, warmed once the jobs that link their programs are done: no part of rest, which those
+      // wait for, svWarmArriveInto)
+      ({ done, total } = svWarmArriveInto(parts, done + inv.done, total + inv.total));
     }
     return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
   }

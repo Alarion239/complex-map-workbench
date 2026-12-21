@@ -787,7 +787,7 @@
   // (svWarmMaskDraw), else in an idle moment as svWarmCarry's (svWarmMask). Made once GLR.gpuDone's fence has passed, or
   // once SV_WARM_TRIES tries have not drawn it, as the gauge must not wait for good. Once a key (svWarmMaskKey: svInvKey's
   // and the landing plane; '' where Play lands on no mask), asked for by svWarmDraws and, at rest, by svReady's arrive
-  // part (svWarmArrivePart), as a switch of scope or place makes another key with no edit
+  // part (svWarmArriveInto), as a switch of scope or place makes another key with no edit
   let svWarmMaskSig = null, svWarmMaskFlushing = null, svWarmMaskAsked = null;
   // (test switches, __cmwSteps' warmMask: false leaves the warm out, warmMaskAll draws it with every channel written)
   let svWarmMaskOff = false, svWarmMaskAll = false;
@@ -799,15 +799,22 @@
     svWarmMaskAsked = key;
     svWarmMask(0, t0, key);
   };
-  // svReady's arrive part, at rest: the landing's mask and the glide's upsample (svWarmUp), each asked for -> {done, total,
-  // whole: nothing counted inside it, as the warm part}. No part of the gauge's rest, which the warm-up's queue waits for:
-  // its mask job links the mask's program
-  const svWarmArrivePart = () => {
+  // svReady's arrive part, at rest: the landing's mask and the glide's upsample (svWarmUp), each asked for, put in parts
+  // as parts.arrive {done, total, whole: nothing counted inside it, as the warm part} -> the gauge's done and total with it
+  // added. No part of the gauge's rest, which the warm-up's queue waits for: its mask job links the mask's program
+  function svWarmArriveInto(parts, done, total) {
     const t0 = svChainChangedAt();
     svWarmMaskAsk(t0);
     svWarmUpAsk(t0);
-    return { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2, whole: true };
-  };
+    const a = parts.arrive = { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2, whole: true };
+    return { done: done + a.done, total: total + a.total };
+  }
+  // the warm draws made again, a restored context's (svContextRestored): svWarmCarry's, the landing's mask and the
+  // glide's upsample
+  function svWarmReset() {
+    svWarmSig = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
+    svWarmUpMade = false;
+  }
   const SV_WARM_MASK_FENCE_MS = 60000;
   // the landing's mask drawn now, its program linked as the warm-up's mask job asks for it (an ask of this warm's own
   // would link it ahead of the glides' jobs, and the gauge, which counts that link, would read ready before those jobs
