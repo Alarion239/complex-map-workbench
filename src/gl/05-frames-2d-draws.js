@@ -300,6 +300,7 @@
     const qy = Number.isFinite(Math.round(oy / per) * per) ? Math.round(oy / per) * per : 0;
     u2f(P, 'uSrcOff', ox - qx, oy - qy);
     u2f(P, 'uQ', qx, qy);
+    { const z = globalThis.__zzClip; u4f(P, 'uZZClip', z ? z.x0 : 0, z ? z.y0 : 0, z ? z.x1 : 0, z ? z.y1 : 0); }   // SCRATCH #3677 C1
     const o = st.origin || [0, 0];
     u2f(P, 'uOrigin', (o[0] ?? o.re ?? 0) - qx, (o[1] ?? o.im ?? 0) - qy);
     fadeUniforms(P, st.fade);
