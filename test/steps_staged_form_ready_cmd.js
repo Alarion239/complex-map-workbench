@@ -54,12 +54,10 @@ for (const scope of ['in', 'all']) {
   const keys = Object.keys(r.keys);
   ok(`${tag}: for ${HOLD_MS} ms after it, ready never drops and the queue is not made again`, r.ready && r.drops === 0 && r.gen === 0, r);
   ok(`${tag}: every pack names one formula bundle, the formula's`, keys.length === 1 && keys[0] !== '0:0' && keys[0] !== 'null', r);
-  // (the press, then the thread read every 100 ms: the first read past plane 0)
-  const t0 = Date.now();
+  // (the press, then the thread past plane 0, at most PLAY_MS; the panes' quiet is not waited for)
   await ev('(__cmwSteps({ play: true }), 1)');
-  let x = 0;
-  while (Date.now() - t0 < PLAY_MS && !((x = await ev('__cmwSvX()')) > 0.05)) await sleep(100);
-  r.play = { through: x > 0.05, ms: Date.now() - t0, x };
+  const moved = await settled({ max: PLAY_MS, panes: false, until: '__cmwSvX() > 0.05' });
+  r.play = { through: moved.ok !== false, ms: moved.ms, x: await ev('__cmwSvX()') };
   ok(`${tag}: Play gets through the gate (the thread past plane 0 within ${PLAY_MS} ms)`, r.play.through, r);
   await ev('(__cmwSteps({ play: false }), 1)');
 }
