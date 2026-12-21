@@ -9,6 +9,8 @@
 // - off: the copies left out (GLR._carriedCopies.off);
 // - scissor: the copies drawn in a 1 px scissor (GLR._carriedCopies.scissor), so their vertex stage runs and almost
 //   no fragment does.
+// The copies are drawn whole in every mode (GLR.copyMask false: the principal sheet's cover, #3585, left out), so the
+// split is the copies' own.
 // Per row the median and the 95th percentile of each mode; cost, on's median less off's; vertex, scissor's less off's;
 // and vertexShare, vertex over cost. drawn checks that each mode drew the copies it says.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, info}: info.rows, info.drawnBy.
@@ -30,7 +32,7 @@ const open = async (sc) => {
   await quiet();
 };
 const at = async (u, mode) => {
-  await ev(`GLR._carriedCopies = { off: ${mode === 'off'}, scissor: ${mode === 'scissor'}, drawn: 0 }; 1`);
+  await ev(`GLR._carriedCopies = { off: ${mode === 'off'}, scissor: ${mode === 'scissor'}, drawn: 0 }; GLR.copyMask = false; 1`);
   await hold(1 + u); await ev(`__cmwSteps({ x: ${1 + u} }); 1`); await settled({ max: 30000 });
 };
 for (const dpr of [1, 2]) {
