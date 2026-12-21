@@ -24,10 +24,13 @@
   // GLR.warmInverse, which the app calls once nothing moves, starts their links (offView: neither ready nor a redraw
   // waits for them; a frame reads their state without asking, so they stay so) and makes their first draws.
   // copyMaskOn: whether the copies draw under a cover, true for any number of copies at any dpr: the cover pays at every
-  // cell #3585's pairs read, 1 and 2 copies at dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in), and a
-  // copy more or a pixel more is only more of the work it leaves out; where links are slow or synchronous the app never
-  // lets it in (svWarmCover), so the copies draw whole there. Row BF' on mac-gpu (#2787) is owed for Metal; a
-  // cell there that does not pay makes it a rule of the copies and the dpr. api.copyMask true or false overrides it (tests)
+  // cell #3585's pairs read, 1 and 2 copies at dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in, the cover
+  // forced on), and a copy more or a pixel more is only more of the work it leaves out. It is on only where svWarmCover
+  // may link it lazily (parallel links, not slow ones): llvmpipe's links are synchronous and Direct3D 11's slow, so
+  // there the app never lets it in and the copies draw whole (a D3D11 run records "off"); a link that blocked at a
+  // quiet moment would land on a first press (#3630), and turning it on there wants a ruling on its link and first
+  // draw ms. Row BF' on mac-gpu (#2787) is the measured case (Metal): a cell there that does not pay makes it a rule of
+  // the copies and the dpr. api.copyMask true or false overrides it (tests)
   DEFS.carryGCover = { chain: true, vs: () => CARRY_GLOBE_VS, fs: () => COVER_MARK_FS };
   DEFS.coverMin = { chain: false, vs: () => QUAD_VS, fs: () => COVER_MIN_FS };
   const copyMaskOn = true;

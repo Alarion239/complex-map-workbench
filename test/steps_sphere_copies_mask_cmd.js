@@ -27,8 +27,8 @@
 //   #3629). Its must-fail is svWarmCover without that gating;
 // - first glide: while the first glide after ready is pressed, no link of the cover is asked for or linking: its
 //   warm-up, a pipeline's build, waits for a quiet moment (scheduleWarm). Its longest main-thread task is reported
-//   against BUILD_MS, the class threshold of a pipeline's build (#3962), not judged: on llvmpipe a ∛ glide's own frames
-//   reached 519 ms at dpr 1 (and 901 at dpr 2) with nothing of the cover in them;
+//   in info (each run's own) beside BUILD_MS, the class threshold of a pipeline's build (#3962), not judged: on llvmpipe
+//   a ∛ glide's own frames reached 519 ms at dpr 1 (and 901 at dpr 2) with nothing of the cover in them (#3982);
 // - first ready: on every fresh page with the cover not turned off, up to the first frame that reads ready
 //   (ready.ready) once a frame has drawn the copies, those copies were drawn whole for a cover not yet linked (why
 //   'cold'), no link of the cover's programs has been asked for (GLR._copyMask.asked, warmCopyCover's) or is linking
@@ -129,9 +129,9 @@ info.dpr = DPR;
 for (const sc of SCENES) {
   await open(sc);
   info.drawnBy = info.drawnBy || await ev(DRAWN_BY_EV);
-  const fg = info[`${sc.id}: first glide`] = await firstGlide();
+  // (its longest task beside BUILD_MS, reported: #3982)
+  const fg = info[`${sc.id}: first glide`] = Object.assign(await firstGlide(), { buildMs: BUILD_MS, issue: 3982 });
   ok(`${sc.id}: the first glide after ready runs nothing of the cover's warm-up (no link asked, none linking, while it is pressed)`, fg.asked[0] === fg.asked[1] && fg.linking.length === 0, fg);
-  noCheck.push(`${sc.id}, dpr ${DPR}: the first glide's longest main-thread task ${fg.max} ms (BUILD_MS ${BUILD_MS}; reported: the glide's own frames reach it with nothing of the cover in them)`);
   const w = info[`${sc.id}: warm`] = await warm();
   const g = await ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets }; })()');
   info[`${sc.id}: glide`] = g;
