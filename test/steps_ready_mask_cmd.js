@@ -181,6 +181,7 @@ const pressScript = (early) => `(() => {
     if (${early} && !q.at && s.gating) q.gated = true;
     if (!q.at && (${early} ? !s.gating : s.ready.ready)) {
       q.at = now;
+      q.warmAt = s.invWarm;
       if (!${early}) __cmwSteps({ play: true });
     } else if (q.at && !q.moved && s.x > 1e-6) q.moved = now;
     if (q.at) q.f.push([Math.round(now - q.at), s.x]);
@@ -289,6 +290,7 @@ for (const c of PRESS_CASES) {
   const newProgs = (keys || []).filter(isNew).map(([, by, k]) => `${by} ${k}`);
   const w = info[c.tag] = { saveMs, done: done.ok, moved, long, linked, builds, fresh, newProgs };
   if (c.early) Object.assign(w, { gated: p.gated, waited: p.at && p.pressed ? Math.round(p.at - p.pressed) : null });
+  if (c.early) w.invWarmAtRelease = p.warmAt;
   if (c.early) ok(`${c.tag}: the press waits behind the gate (control)`, done.ok && p.gated, w);
   const at = c.early ? 'the gate lets it go' : 'Play pressed at the first ready frame';
   w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);

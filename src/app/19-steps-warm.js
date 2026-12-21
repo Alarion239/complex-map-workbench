@@ -422,10 +422,12 @@
     // draws, and one more while a queue asked for has not started (svPrestartTimer: on arriving at a plane, its glides'
     // jobs come then); their bands' programs and first draws, and the half-size pipelines they find cold, are work a
     // press from here meets in its first glide, so the gauge and the Play gate's question (svGateNeeded, G its glides'
-    // steps) both count them, and the gate does not put them off, svInvPutOff)
+    // steps) both count them, and the gate does not put them off, svInvPutOff; and, while a press waits behind the
+    // gate, one more while the last job's draws are still on the GPU, svInvFlushing, which the first glide frame's copy
+    // would wait for)
     const layerOf = (j) => (j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half)) && (!G || G.includes(j.b));
     const due = svPrestartTimer && svInvSteps.length > 0 ? 1 : 0;
-    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due;
+    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due + (SV.gate && svInvFlushing ? 1 : 0);
     return late || seed || mask || half || layer
       ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
   }
