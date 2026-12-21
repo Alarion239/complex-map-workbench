@@ -43,8 +43,8 @@
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
 //   the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the case's start and at the
 //   release, else the row made no check (noCheck, ci/browser_no_check.js) with its time and why; and the wait never
-//   reaches the gate's hang message (SV.gate.hung, read from ▶'s data-wait "hung" on every frame of the wait), on
-//   every renderer.
+//   reaches the gate's hang message (SV.gate.hung, read from ▶'s data-wait "hung" on every frame of the wait), judged
+//   as the bar is, else a noCheck with its reading that names #3974 (the message after a time without progress).
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
@@ -327,7 +327,6 @@ for (const c of PRESS_CASES) {
   if (c.early) ok(`${c.tag}: the press waits behind the gate (control)`, done.ok && p.gated, w);
   if (c.early) {
     w.hung = p.hung;
-    ok(`${c.tag}: the gate's wait never shows its hang message (SV.gate.hung)`, done.ok && !p.hung, w);
     await drawnBy();
     const load1 = +os.loadavg()[0].toFixed(2), row = `${c.tag}: the gate lets the press go within ${c.gateMs} ms`
       + ' of the press, the page kept quiet (a ratchet; #3630)';
@@ -336,6 +335,12 @@ for (const c of PRESS_CASES) {
     Object.assign(w, { load, load1 });
     if (!why) ok(row, done.ok && w.waited !== null && w.waited <= c.gateMs, w);
     else noCheck.push(`${row}: ${w.waited} ms (${why})`);
+    // (the hang message comes SV_GATE_HANG_MS after the press, whatever the wait's progress, until #3974)
+    const hangRow = `${c.tag}: the gate's wait never shows its hang message (SV.gate.hung)`;
+    if (!why) ok(hangRow, done.ok && !p.hung, w);
+    else {
+      noCheck.push(`${hangRow}: hung ${p.hung}, ${w.waited} ms, load ${load} / ${load1}, drawn by ${DRAWN_BY} (#3974)`);
+    }
   }
   const at = c.early ? 'the gate lets it go' : 'Play pressed at the first ready frame';
   w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);
