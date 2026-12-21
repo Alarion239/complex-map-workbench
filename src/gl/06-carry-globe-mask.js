@@ -25,7 +25,8 @@
   // waits for them; a frame reads their state without asking, so they stay so) and makes their first draws.
   // copyMaskOn: whether the copies draw under a cover, true for any number of copies at any dpr: the cover pays at every
   // cell #3585's pairs read, 1 and 2 copies at dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in), and a
-  // copy more or a pixel more is only more of the work it leaves out. Row BF' on mac-gpu (#2787) is owed for Metal; a
+  // copy more or a pixel more is only more of the work it leaves out; where links are slow or synchronous the app never
+  // lets it in (svWarmCover), so the copies draw whole there. Row BF' on mac-gpu (#2787) is owed for Metal; a
   // cell there that does not pay makes it a rule of the copies and the dpr. api.copyMask true or false overrides it (tests)
   DEFS.carryGCover = { chain: true, vs: () => CARRY_GLOBE_VS, fs: () => COVER_MARK_FS };
   DEFS.coverMin = { chain: false, vs: () => QUAD_VS, fs: () => COVER_MIN_FS };

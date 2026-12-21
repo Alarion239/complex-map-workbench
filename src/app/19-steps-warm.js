@@ -724,12 +724,16 @@
   }
   // The Sphere's carried copies' cover (GLR.copyCoverAllow, #3585), let in once the page is ready, as svWarmLazy's
   // variants: until then a frame draws the copies whole and starts nothing of the cover, so nothing of it comes before
-  // ready (#3065); then its links and first draws wait for a quiet moment (scheduleWarm, GLR.warmInverse)
+  // ready (#3065); then its links and first draws wait for a quiet moment (scheduleWarm, GLR.warmInverse). Never let in
+  // where links are slow or synchronous (svWarmLazy's hosts, #3629: a link there holds the main thread at whatever quiet
+  // moment it lands on), so there the copies always draw whole
   function svWarmCover(n, t0) {
-    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.copyCoverAllow || SV.surf !== 'sphere') return;
+    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.copyCoverAllow || SV.surf !== 'sphere' || !GLR.parallelCompile) return;
+    if (GLR.slowLinks && GLR.slowLinks()) return;
     svWarmWhenIdle(svWarmCover, n, t0, () => {
       if (SV.surf !== 'sphere') return true;
-      if (svMoving() || svGateWaiting()) return false;
+      // (a frame held between planes is let in too: scheduleWarm keeps the links and first draws out of a glide or a press)
+      if (svGateWaiting()) return false;
       if (!svReady(null, true).ready) { setTimeout(() => svWarmCover(n, t0), SV_WARM_RETRY_MS); return true; }
       GLR.copyCoverAllow();
       if (GLR.inverseColdWaiting) scheduleWarm(0);
