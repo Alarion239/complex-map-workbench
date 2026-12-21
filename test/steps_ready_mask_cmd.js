@@ -122,13 +122,19 @@ const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
 // standard deviation, rounded down to 5 ms: the Mountain King 5215-7312 ms over 9 runs, SD 638; STAGED 3443-5774 ms
 // over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
 const MK_GATE_MS = 8585, STAGED_GATE_MS = 6890;
+// (stillMs: the longest time without progress (Σ done of the gate's parts reaching a new high) from the press before
+// ready to the release, the largest of the warm runs on llvmpipe plus twice their standard deviation, rounded down to
+// 5 ms, 6 runs each with the driver's cache warm: the Mountain King 2,423-3,010 ms, SD 224; STAGED 2,102-3,762 ms, SD 580.
+// A cold first run, 13,616 ms for one unit on the Mountain King, is #3558's and #3503's and no part of the bar.
+// STILL_ASK_MS: SV_GATE_HANG_MS / 2, past which a gap is a question for #3974)
+const MK_STILL_MS = 3455, STAGED_STILL_MS = 4920, STILL_ASK_MS = 5000;
 const PRESS_CASES = [
   { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
-  { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true, gateMs: MK_GATE_MS },
+  { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true, gateMs: MK_GATE_MS, stillMs: MK_STILL_MS },
   { tag: 'staged all, press before ready', scene: 'staged', scope: 'all', saved: true, early: true,
-    gateMs: STAGED_GATE_MS,
+    gateMs: STAGED_GATE_MS, stillMs: STAGED_STILL_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
 ];
 await view(VIEW_W, VIEW_H, false);
@@ -192,7 +198,7 @@ const played = '(() => { const s = __cmwSteps(); return s.x > 1e-6 && !s.play &&
 // early: Play pressed at once, before ready, so the press waits behind the gate (gated), and at is the frame the gate
 // let it go in, from which the rest is read
 const pressScript = (early) => `(() => {
-  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false, gated: false, pressed: 0, hung: false };
+  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false, gated: false, pressed: 0, hung: false, high: -1, highAt: 0, still: 0 };
   const K = window.__firstKeys;
   if (K) Object.defineProperty(K, 'phase', { get: () => (!q.at ? 'rest' : __cmwSvX() < 1 - 1e-6 ? 'press' : 'after') });
   try {
@@ -213,9 +219,18 @@ const pressScript = (early) => `(() => {
   const t = () => {
     const now = performance.now(), s = __cmwSteps();
     if (${early} && !q.at && s.gating) q.gated = true;
+    // (progress as the gate's hang guard reads it: Σ done of the gate's parts reaching a new high; still, the longest
+    // time from the press without it, until the release)
+    const P = ${early} && !q.at && q.pressed ? __cmwGateParts() : null;
+    if (P) {
+      let dn = 0;
+      for (const k in P) dn += P[k].done;
+      if (dn > q.high) { q.still = Math.max(q.still, now - (q.highAt || q.pressed)); q.high = dn; q.highAt = now; }
+    }
     if (${early} && !q.at && (document.querySelector('.sv-play') || {}).dataset?.wait === 'hung') q.hung = true;
     if (!q.at && (${early} ? !s.gating : s.ready.ready)) {
       q.at = now;
+      if (${early}) q.still = Math.max(q.still, now - (q.highAt || q.pressed));
       q.warmAt = s.invWarm;
       if (!${early}) __cmwSteps({ play: true });
     } else if (q.at && !q.moved && s.x > 1e-6) q.moved = now;
@@ -364,12 +379,18 @@ for (const c of PRESS_CASES) {
     Object.assign(w, { load, load1 });
     if (!why) ok(row, done.ok && w.waited !== null && w.waited <= c.gateMs, w);
     else noCheck.push(`${row}: ${w.waited} ms (${why})`);
-    // (the hang message comes SV_GATE_HANG_MS after the press, whatever the wait's progress, until #3974)
     const hangRow = `${c.tag}: the gate's wait never shows its hang message (SV.gate.hung)`;
     if (!why) ok(hangRow, done.ok && !p.hung, w);
     else {
       noCheck.push(`${hangRow}: hung ${p.hung}, ${w.waited} ms, load ${load} / ${load1}, drawn by ${DRAWN_BY} (#3974)`);
     }
+    // (#3974's row 7: the longest time without progress in the wait, info on every renderer; on llvmpipe at most
+    // c.stillMs; over SV_GATE_HANG_MS / 2 on any renderer, a question for #3974)
+    w.stillMs = Math.round(p.still);
+    const stillRow = `${c.tag}: the gate's wait goes at most ${c.stillMs} ms without progress (Σ done's new high; #3974)`;
+    if (!why) ok(stillRow, done.ok && w.stillMs <= c.stillMs, w);
+    else noCheck.push(`${stillRow}: ${w.stillMs} ms (${why})`);
+    if (w.stillMs > STILL_ASK_MS) noCheck.push(`${c.tag}: ${w.stillMs} ms without progress, over ${STILL_ASK_MS} ms (SV_GATE_HANG_MS / 2): a question for #3974 (a cold build: #3558, #3503)`);
   }
   const at = c.early ? 'the gate lets it go' : 'Play pressed at the first ready frame';
   w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);
