@@ -57,9 +57,9 @@ const SUITES = {
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
-  // (the first press's arrival with a cold driver cache, a fresh Mesa cache directory for each run, made as its run starts,
-  // and with the cache as the machine has it: the cold run judges R3's must-fail and the cold ready bar, #3603)
-  'steps_arrive_cold_cmd.js': { runs: [{ label: 'cold', get env() { return { MESA_SHADER_CACHE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-mesa-')) }; } }, { label: 'warm' }] },
+  // (the first press's arrival with a cold driver cache, a fresh Mesa cache directory for each run, made once as its run
+  // starts, and with the cache as the machine has it: the cold run judges R3's must-fail and the cold ready bar, #3603)
+  'steps_arrive_cold_cmd.js': { runs: [{ label: 'cold', get env() { return this.dir || (this.dir = { MESA_SHADER_CACHE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-mesa-')) }); } }, { label: 'warm' }] },
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
   // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
   'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },

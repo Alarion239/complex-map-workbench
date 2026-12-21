@@ -39,7 +39,8 @@
 //   cheaper); judged as R1 is, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for;
 // - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS, built as the cold
 //   bar from six warm runs. With a warm cache the cold rows are each in noCheck, named.
-// ci/browser_suites.js runs it twice: cold, with MESA_SHADER_CACHE_DIR a fresh directory of its own, and warm.
+// ci/browser_suites.js runs it twice: cold, with MESA_SHADER_CACHE_DIR a fresh directory of its own (the suite fails if
+// that directory is not cold as it starts, and removes it as it ends), and warm.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -48,6 +49,8 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const READY_MS = 120000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
 const BUILD_MS = 500;
 const REST_AFTER_MS = 1000;
+// (the states first drawn in the NEAR_MS before the press, recorded: a build still running at the press holds its frame)
+const NEAR_MS = 3000;
 const ARRIVE_MS = 20000;     // the longest from the press to the rest on the landing plane (a cold glide: about 3 s)
 // (per scene: R1's bar, over twelve quiet runs on the fix, six with a cold cache and six warm: 69-83 ms and 104-126,
 // dpr 1)
@@ -66,6 +69,10 @@ const duOf = (p) => { let b = 0; for (const e of fs.readdirSync(p, { withFileTyp
 const COLD_DIR = process.env.MESA_SHADER_CACHE_DIR || '';
 info.cache = { dir: COLD_DIR, start: COLD_DIR && fs.existsSync(COLD_DIR) ? duOf(COLD_DIR) : null };
 const COLD = info.cache.start != null && info.cache.start <= COLD_START_BYTES;
+// (the cold run's own directory, ci/browser_suites.js's cmw-mesa-*, made for this run alone: over COLD_START_BYTES there
+// the suite fails, as its cold rows would be judged nowhere; removed as the suite ends, a throw or a timeout too)
+const OWN_DIR = /[\\/]cmw-mesa-[^\\/]+$/.test(COLD_DIR);
+ok(`the cold run's fresh cache directory holds at most ${COLD_START_BYTES} bytes as the suite starts`, !OWN_DIR || COLD, info.cache);
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
@@ -152,7 +159,8 @@ async function pressCold(sc, o) {
     return { pressed: true, readyMs: Math.round(t0), frame0: moved ? Math.round(moved[0]) : null, rested: Math.round(R.rest), x: __cmwSvX(),
       links: R.links.filter(([t]) => t <= end).map(([t, h]) => [Math.round(t), h]),
       long: R.long && R.long.filter(([a]) => a >= t0 - 5 && a - t0 <= end).map(([a, d]) => [Math.round(a - t0), Math.round(d)]),
-      fresh: [...R.all].filter(([, t]) => t >= t0 && t - t0 <= end).map(([k, t]) => [Math.round(t - t0), k]) }; })()`);
+      fresh: [...R.all].filter(([, t]) => t >= t0 && t - t0 <= end).map(([k, t]) => [Math.round(t - t0), k]),
+      near: [...R.all].filter(([, t]) => t >= t0 - ${NEAR_MS} && t < t0).map(([k, t]) => [Math.round(t - t0), k]) }; })()`);
   r.renderer = await renderer();
   r.dpr = await ev('devicePixelRatio');
   r.load = +os.loadavg()[0].toFixed(2);
@@ -161,34 +169,36 @@ async function pressCold(sc, o) {
 const judged = (r) => (!r.renderer || /llvmpipe/.test(r.renderer)) && r.load < LOAD_MAX;
 const worst = (r) => (r.long || []).reduce((m, [, d]) => Math.max(m, d), 0);
 info.scenes = {};
-for (const sc of SCENES) {
-  const I = info.scenes[sc.id] = {};
-  // (the fix: the rows)
-  const r = I.fix = await pressCold(sc, null);
-  ok(`${sc.name}: control: the press is made at ready, and the thread moves and rests on plane ${sc.land}`, r.pressed && r.frame0 != null && Math.abs(r.x - sc.land) < 1e-6, r);
-  if (!r.pressed) continue;
-  ok(`${sc.name}: R2: no program is linked from the press to ${REST_AFTER_MS} ms after the rest`, r.links.length === 0, r.links);
-  ok(`${sc.name}: R4: no pipeline state is first drawn from the press to ${REST_AFTER_MS} ms after the rest`, r.fresh.length === 0, r.fresh);
-  if (judged(r)) {
-    ok(`${sc.name}: R1: the press moves the thread within ${PRESS_MOVE_MS[sc.id]} ms`, r.frame0 <= PRESS_MOVE_MS[sc.id], { frame0: r.frame0 });
-    ok(`${sc.name}: R3: no task over ${BUILD_MS} ms starts from the press to ${REST_AFTER_MS} ms after the rest`, worst(r) <= BUILD_MS, r.long);
-    const at = `${sc.id}@${r.dpr}`, bar = (COLD ? READY_COLD_MS : READY_WARM_MS)[at];
-    if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no ${COLD ? 'cold' : 'warm'} bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
-    else if (COLD) ok(`${sc.name}: ready, cold: the page reads ready within ${bar} ms of its start (#3961 makes it cheaper)`, r.readyMs <= bar, { readyMs: r.readyMs });
-    else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
-    if (!COLD) noCheck.push({ name: `${sc.name}: ready, cold (#3961)`, why: `no cold driver cache (MESA_SHADER_CACHE_DIR ${COLD_DIR ? `holds ${info.cache.start} bytes` : 'unset'}): the suite's cold run judges it`, got: { readyMs: r.readyMs } });
-  } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready ratchet`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
-  // (the must-fails)
-  const off = I.warmMaskOff = await pressCold(sc, { warmMask: false });
-  ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a pipeline state is first drawn in the press's window (R4 red)`, off.pressed && off.fresh.length > 0, off);
-  if (off.pressed && judged(off) && COLD) ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a task over ${BUILD_MS} ms starts in the press's window (R3 red)`, worst(off) > BUILD_MS, off.long);
-  else if (off.pressed) noCheck.push({ name: `${sc.name}: must-fail R3`, why: `${COLD ? '' : 'no cold driver cache: the suite\'s cold run judges it; '}renderer ${off.renderer || '(not read)'}, 1-minute load ${off.load}`, got: worst(off) });
-  const all = I.warmMaskAll = await pressCold(sc, { warmMaskAll: true });
-  ok(`${sc.name}: must-fail: with the landing's mask drawn writing every channel, its alpha-only state is first drawn in the press's window (R4 red)`, all.pressed && all.fresh.some(([, k]) => / 0001 /.test(k)), all);
-  const up = I.invUpOff = await pressCold(sc, { invUpWarm: false });
-  ok(`${sc.name}: must-fail: with the upsample left out of the warm-up, a program is linked in the press's window (R2 red)`, up.pressed && up.links.length > 0, up);
+try {
+  for (const sc of SCENES) {
+    const I = info.scenes[sc.id] = {};
+    // (the fix: the rows)
+    const r = I.fix = await pressCold(sc, null);
+    ok(`${sc.name}: control: the press is made at ready, and the thread moves and rests on plane ${sc.land}`, r.pressed && r.frame0 != null && Math.abs(r.x - sc.land) < 1e-6, r);
+    if (!r.pressed) continue;
+    ok(`${sc.name}: R2: no program is linked from the press to ${REST_AFTER_MS} ms after the rest`, r.links.length === 0, r.links);
+    ok(`${sc.name}: R4: no pipeline state is first drawn from the press to ${REST_AFTER_MS} ms after the rest`, r.fresh.length === 0, r.fresh);
+    if (judged(r)) {
+      ok(`${sc.name}: R1: the press moves the thread within ${PRESS_MOVE_MS[sc.id]} ms`, r.frame0 <= PRESS_MOVE_MS[sc.id], { frame0: r.frame0 });
+      ok(`${sc.name}: R3: no task over ${BUILD_MS} ms starts from the press to ${REST_AFTER_MS} ms after the rest`, worst(r) <= BUILD_MS, r.long);
+      const at = `${sc.id}@${r.dpr}`, bar = (COLD ? READY_COLD_MS : READY_WARM_MS)[at];
+      if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no ${COLD ? 'cold' : 'warm'} bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
+      else if (COLD) ok(`${sc.name}: ready, cold: the page reads ready within ${bar} ms of its start (#3961 makes it cheaper)`, r.readyMs <= bar, { readyMs: r.readyMs });
+      else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
+      if (!COLD) noCheck.push({ name: `${sc.name}: ready, cold (#3961)`, why: `no cold driver cache (MESA_SHADER_CACHE_DIR ${COLD_DIR ? `holds ${info.cache.start} bytes` : 'unset'}): the suite's cold run judges it`, got: { readyMs: r.readyMs } });
+    } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready ratchet`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
+    // (the must-fails)
+    const off = I.warmMaskOff = await pressCold(sc, { warmMask: false });
+    ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a pipeline state is first drawn in the press's window (R4 red)`, off.pressed && off.fresh.length > 0, off);
+    if (off.pressed && judged(off) && COLD) ok(`${sc.name}: must-fail: with the landing's mask left out of the warm-up, a task over ${BUILD_MS} ms starts in the press's window (R3 red)`, worst(off) > BUILD_MS, off.long);
+    else if (off.pressed) noCheck.push({ name: `${sc.name}: must-fail R3`, why: `${COLD ? '' : 'no cold driver cache: the suite\'s cold run judges it; '}renderer ${off.renderer || '(not read)'}, 1-minute load ${off.load}`, got: worst(off) });
+    const all = I.warmMaskAll = await pressCold(sc, { warmMaskAll: true });
+    ok(`${sc.name}: must-fail: with the landing's mask drawn writing every channel, its alpha-only state is first drawn in the press's window (R4 red)`, all.pressed && all.fresh.some(([, k]) => / 0001 /.test(k)), all);
+    const up = I.invUpOff = await pressCold(sc, { invUpWarm: false });
+    ok(`${sc.name}: must-fail: with the upsample left out of the warm-up, a program is linked in the press's window (R2 red)`, up.pressed && up.links.length > 0, up);
+  }
+} finally {
+  if (COLD_DIR && fs.existsSync(COLD_DIR)) info.cache.end = duOf(COLD_DIR);
+  if (OWN_DIR) fs.rmSync(COLD_DIR, { recursive: true, force: true });
 }
-if (COLD_DIR && fs.existsSync(COLD_DIR)) info.cache.end = duOf(COLD_DIR);
-// (the cold run's directory, ci/browser_suites.js's, made for this run alone, is removed)
-if (/[\\/]cmw-mesa-[^\\/]+$/.test(COLD_DIR)) fs.rmSync(COLD_DIR, { recursive: true, force: true });
 return { pass: fails.length === 0, fails, noCheck, info };
