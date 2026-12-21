@@ -50,8 +50,8 @@
   // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a test hook's: ms
   // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
   // motion the readings are of), n (its frames drawn), t (the last one's time), lv (the level it was drawn at), x and xt (the
-  // thread's place and when it last changed), settleAt (when a frame past a scrub's settle line, SV_HALF_SETTLE ms of
-  // stillness, was last drawn), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
+  // thread's place and when it last changed), settleAt (a test hook's: when a frame past a scrub's settle line,
+  // SV_HALF_SETTLE ms of stillness, was last drawn; 0 in the app), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
   // device px), frames: { half, full } (the moving frames drawn at each, for the tests), log (a test hook's: null, or the guard's
   // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
   // drawn at, after the reading and the floor },
@@ -98,7 +98,12 @@
     const A = svMotion(), now = performance.now();
     if (SV.g.x !== st.x) { st.x = SV.g.x; st.xt = now; }
     if (!A) svHalfArrive(pane, now);
-    if (!A && now - st.xt >= SV_HALF_SETTLE) { st.settleAt = now; return false; }
+    if (!A && now - st.xt >= SV_HALF_SETTLE) {
+      // TEST-HOOK (dropped from the published page by build.py)
+      st.settleAt = now;
+      // TEST-HOOK
+      return false;
+    }
     if (st.force !== null) return st.force;
     if (!svHalfGuard || (SV.clock && st.pin === null)) return false;
     const key = svHalfKey(pane);
