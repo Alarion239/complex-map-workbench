@@ -40,6 +40,8 @@
   // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
   const SV_WARM_NR_PX = 16;
   const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
+  // (the glide frame's map the warm draws are made under: svWarmCarry's and svWarmLines'; a fresh one for each draw)
+  const svWarmMap = () => ({ mode: 1, hi: 1, t: 0.5 });
   // (the jobs left [{b, u, asked, scope, mask, land}], u null for a plane's frame at rest (svRestWarmPlanes), scope set for
   // the scope not shown, mask for a regions' mask's program (svMaskJobs', and svOtherScopeJobs' for the scope not shown)
   // and land for what Play lands on (svReady's: not put off behind the gate), for what svInvWarmKey names: the chain, the
@@ -761,8 +763,9 @@
   let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
   const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
   // TEST-HOOK (dropped from the published page by build.py)
-  // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made
-  let svWarmLinesThrow = false, svWarmLinesThrown = 0;
+  // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made;
+  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms }))
+  let svWarmLinesThrow = false, svWarmLinesThrown = 0, svWarmLinesDelay = 0, svWarmLinesReadyAt = null;
   // TEST-HOOK
   // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
   // its fence settles in, where a pane's frame draws)
@@ -779,6 +782,10 @@
       // looked at again every SV_WARM_RETRY_MS meanwhile, not counted as tries, as svWarmLazy's wait. Into a frame of
       // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size)
       if (!svReady(null, true).ready) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // TEST-HOOK (dropped from the published page by build.py)
+      if (svWarmLinesReadyAt == null) svWarmLinesReadyAt = performance.now();
+      if (performance.now() - svWarmLinesReadyAt < svWarmLinesDelay) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // TEST-HOOK
       if (!paneL || !paneL.view) return false;
       const map = svWarmMap(), pane = svWarmPane();
       if (svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;

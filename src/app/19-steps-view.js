@@ -3470,8 +3470,6 @@
   // (prestartCarry), for as long as they take (svWarmWhenIdle); the programs themselves link without waiting
   // (prestartCarry, the parallel compile)
   const SV_WARM = { id: '__svWarm', kind: 'disc', c: [0, 0], r: 0.01, visible: true }, SV_WARM_IDLE_MS = 2000;
-  // (the glide frame's map the warm draws are made under: svWarmCarry's and svWarmLines'; a fresh one for each draw)
-  const svWarmMap = () => ({ mode: 1, hi: 1, t: 0.5 });
   // f in an idle moment of the idle warm-ups (svWarmCarry, svInvWarmNext): run after SV_IDLE_CB_MS at the latest, or, with
   // no requestIdleCallback, SV_IDLE_FALLBACK_MS from now
   const SV_IDLE_CB_MS = 1000, SV_IDLE_FALLBACK_MS = 250;

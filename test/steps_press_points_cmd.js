@@ -3,8 +3,8 @@
 // (GLR.drawLines, tmpEntry's point pass: the template points as POINTS into an RG32F texture), a pipeline state of its
 // own; a renderer that makes a draw's machine code at its first use in a state (llvmpipe) holds the first frame that
 // draws it. The warm-up's speck draws its outline in it once svWarmCarry's draw has run and the gauge reads ready
-// (19-steps-warm.js's svWarmLines: its build just before ready held ready back); Play's gauge does not wait for it, so a
-// press in the first moment after ready may still build it (#3932).
+// (19-steps-warm.js's svWarmLines: its build just before ready held ready back); Play's gauge does not wait for it, so
+// a press in the first moment after ready may still build it (#3932).
 // A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
 // framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
 // format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
@@ -16,17 +16,23 @@
 // so). A page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES
 // pages; if none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
 // - control: the press is made at ready, and the thread moves within REST_MS;
-// - the outline is made within LINES_AFTER_READY_MS of the first ready frame (the largest of six quiet runs and 75, the
-//   window #3932 owns; judged on llvmpipe or a renderer name that cannot be read, with the 1-minute load under
-//   LOAD_MAX, else in noCheck);
+// - the outline is made within LINES_AFTER_READY_MS of the first ready frame: from the first animation frame that reads
+//   ready and at rest with the fix-up in (the press's own condition, before the outline is made) to svWarmLinesAt, when
+//   the outline's GPU fence passed, on the same page with no press between (a press at ready, as the ready pairs make
+//   one, holds the outline back until its glide ends). The window #3932 owns. Its bar per scene and dpr ('mk@1') is the
+//   largest of six quiet runs and twice their SD, rounded down to 5 ms (a time of ~0.3 s spread, as #3946's and #3603's
+//   ready bars); judged on llvmpipe or a renderer name that cannot be read, with the 1-minute load under LOAD_MAX both
+//   before the page opens and after its window, at a dpr it has a bar for, else in noCheck;
+// - must-fail: with the outline's draw held back past the bar (__cmwSteps({ warmLinesDelay }), a test hook's), the
+//   row is red;
 // - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
 //   it, by either form (which one judged, info.main);
 // - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
 //   first draw the lines' point pass;
 // - with svWarmLines' draw throwing (__cmwSteps({ warmLinesThrow: true }), a test hook's; the warm-up's other draws as
 //   they are): the outline is counted made within READY_MS (a throw counts as one of svWarmLines' tries, and past
-//   SV_WARM_TRIES it gives up), and no try follows in the GIVEN_UP_MS after; Play's gauge is recorded, as it does not
-//   wait for the outline (#3937: example 15's pages can leave its inverse part open).
+//   SV_WARM_TRIES it gives up), and no try follows in the GIVEN_UP_MS after (four retry intervals); Play's gauge is
+//   recorded, as it does not wait for the outline (#3937: example 15's pages can leave its inverse part open).
 // Recorded: the first ready frame to the outline made (ms), and a press in the first frame that reads ready (early).
 // The cost, on the same pages with no draw keyed (the recorder's reads of the GL state wait on the GPU process, so a
 // timed call would include the compile it waits for): the warm-up drew the speck's outline before the press (a
@@ -43,11 +49,14 @@ const READY_MS = 120000;   // the longest the page takes to be ready (a cold sha
 // drawn in, 176-180 ms after the press with the outline left out, so the window holds it with room)
 const REST_MS = 1500;
 const WARM_MS = 50;        // the longest main-thread task the warm's outline draw may take (a long task's threshold)
-const GIVEN_UP_MS = 2000;  // how long the throwing warm is watched for another try once it is counted made
+// (how long the throwing warm is watched for another try once it is counted made: four of svWarmWhenIdle's retry
+// intervals, SV_WARM_RETRY_MS, read from the page)
+const GIVEN_UP_RETRIES = 4;
 // (the main row's pages, and how long a page waits for a ready frame once its outline is made before it is a noCheck)
 const MAIN_PAGES = 3, NO_READY_MS = 10000;
-// (the first ready frame to the outline made, over six quiet runs: 1453-1730 ms; see the header)
-const LINES_AFTER_READY_MS = 1805;
+// (the first ready frame to the outline made, per scene and dpr; over six quiet runs at dpr 1: 1453-1730 ms, SD 131;
+// see the header)
+const LINES_AFTER_READY_MS = { 'mk@1': 1990 };
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 // (the 1-minute load above which a timed row is not judged)
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
@@ -115,8 +124,8 @@ const RECORDER = `(() => {
 })()`;
 await send('Page.addScriptToEvaluateOnNewDocument', { source: RECORDER });
 await view(1200, 800, false, false);
-// (the Mountain King's saved state: example 15, Inside regions, on z, read back once the app has saved it; each page below
-// opens a fresh namespace holding it, so the app loads the scene as a first visit would)
+// (the Mountain King's saved state: example 15, Inside regions, on z, read back once the app has saved it; each page
+// below opens a fresh namespace holding it, so the app loads the scene as a first visit would)
 const KEY = 'complex-map-workbench-v1:', prepNs = 'svppk' + Date.now();
 await go(`http://localhost:${PORT}/test.html?ns=${prepNs}&lang=en&view=steps`);
 await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && typeof __cmwExample === 'function'` });
@@ -160,11 +169,13 @@ const pressAtReady = async (o, keyed = true, early = false) => {
       warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0) }; })()`);
 };
 // (the main row, on up to MAIN_PAGES pages until one is judged: (1) a ready frame after the outline is made, or (2) the
-// first ready frame with the outline made at or before it; a page with neither, ready never back once the outline is made
-// (#3937), is a noCheck with its trace)
+// first ready frame with the outline made at or before it; a page with neither, ready never back once the outline is
+// made (#3937), is a noCheck with its trace)
 let r = null;
 info.main = [];
+let load0 = 0;
 for (let k = 0; k < MAIN_PAGES && !(r && r.pressed); k++) {
+  load0 = +os.loadavg()[0].toFixed(2);
   r = await pressAtReady(null);
   info.main.push(r.pressed ? { form: r.form, frame0: r.frame0, points: r.points.length, readyToLines: r.readyToLines } : { noCheck: true, trace: r.trace });
 }
@@ -174,9 +185,15 @@ else {
   ok('control: Play is pressed at ready with the outline made (the Mountain King, Inside regions), and the thread moves after it', r.ready && r.scope === 'in' && r.frame0 != null, r);
   ok(`no map-cache point pass is first drawn in the ${REST_MS} ms after a press at ready with the outline made (form ${r.form})`, r.points.length === 0, r.points);
   const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
-  const load = +os.loadavg()[0].toFixed(2);
-  if ((!renderer || /llvmpipe/.test(renderer)) && load < LOAD_MAX) ok(`the outline is made within ${LINES_AFTER_READY_MS} ms of the first ready frame (#3932 owns the press before it)`, r.readyToLines != null && r.readyToLines <= LINES_AFTER_READY_MS, { readyToLines: r.readyToLines });
-  else noCheck.push({ name: 'the outline made after ready', why: `renderer ${renderer || '(not read)'}, 1-minute load ${load}`, got: r.readyToLines });
+  const load = [load0, +os.loadavg()[0].toFixed(2)], dpr = await ev('devicePixelRatio'), bar = LINES_AFTER_READY_MS[`mk@${dpr}`];
+  info.linesRow = { readyToLines: r.readyToLines, bar, dpr, load, renderer };
+  if ((!renderer || /llvmpipe/.test(renderer)) && Math.max(...load) < LOAD_MAX && bar) ok(`the outline is made within ${bar} ms of the first ready frame, no press between (#3932 owns a press before it)`, r.readyToLines != null && r.readyToLines <= bar, info.linesRow);
+  else noCheck.push({ name: 'the outline made after ready', why: bar ? `renderer ${renderer || '(not read)'}, 1-minute load ${load.join(' then ')}` : `no bar at dpr ${dpr}`, got: info.linesRow });
+  // (must-fail: the outline's draw held back past the bar)
+  if (bar) {
+    const d = info['must-fail: the outline held back'] = await pressAtReady({ warmLinesDelay: bar + 1000 }, false);
+    ok(`must-fail: with the outline's draw held back ${bar + 1000} ms past ready, it is made later than ${bar} ms after the first ready frame`, d.pressed && d.readyToLines != null && d.readyToLines > bar, { readyToLines: d.readyToLines });
+  }
 }
 const m = info['must-fail: the outline left out of the warm draw'] = await pressAtReady({ warmLines: false });
 ok('must-fail: with the outline left out of the warm draw, the glide first draws the lines\' point pass after the press', m.pressed && m.points.length > 0, m.points);
@@ -189,6 +206,7 @@ ok(`the warm-up drew the speck's outline (before the press, if one is made), eac
 await openMk(2, { warmLinesThrow: true });
 const tr = await settled({ max: READY_MS, panes: false, until: '__cmwSvWarm().lines' });
 const th = info['the warm outline draw throwing'] = Object.assign({ made: tr.ok }, await ev('({ thrown: __cmwSvWarm().thrown, ms: Math.round(performance.now() - window.__ppT0) })'));
+const GIVEN_UP_MS = GIVEN_UP_RETRIES * (await ev('__cmwSvWarm().retryMs'));
 await ev(`new Promise((r) => setTimeout(r, ${GIVEN_UP_MS}))`);
 Object.assign(th, await ev('({ thrownAfter: __cmwSvWarm().thrown, ready: __cmwSteps().ready.ready })'));
 ok(`with the warm's outline draw throwing, the outline is counted made within ${READY_MS} ms (it threw), and no try follows in ${GIVEN_UP_MS} ms`, th.made && th.thrown > 0 && th.thrownAfter === th.thrown, th);
