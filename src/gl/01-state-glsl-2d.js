@@ -189,8 +189,12 @@ float iso0lr(float lr, float flr, float px, float rim) { return min(1.0 + rim, 1
 float moire(vec2 w) { return smoothstep(0.18, 0.45, max(w.x, w.y)); }
 // isolines fade out where they would be denser than 3 px
 float dfade(float w) { return 1.0 - smoothstep(0.15, 0.35, w); }
+// the modulus lines' and saw's weight at ln |w| = lr: 0 at |w| = 1e-35 (CX_KEEP's floor, where a colour program holds |w|) up to 1 at 1e-31,
+// and 1 down to 0 from 1e34 to just under 3e38 (dcolor's clamp: past it ln |w| is constant, and the saw would stand at one phase, off its
+// mean; the weight is 0 in the clamp); each end fades over about four decades instead of stopping on an edge
+float modWeight(float lr) { return smoothstep(${GLSLRoots.KEEP_LN.FLOOR}, ${GLSLRoots.KEEP_LN.FADE}, lr) * (1.0 - smoothstep(78.287893, 88.5968, lr)); }
 float Gsaw(float x) { float f = fract(x); return 0.5 * floor(x) + 0.5 * f * f; }
-float sawAA(float x, float w) { w = max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; }
+float sawAA(float x, float w) { w = max(w, 1e-5); float f = fract(x); return (Gsaw(f + 0.5 * w) - Gsaw(f - 0.5 * w)) / w; }
 float argWidth(vec2 z) { return min(fwidth(atan(z.y, z.x)), fwidth(atan(-z.y, -z.x))); }
 float wabs(vec2 w) {
   float m = max(abs(w.x), abs(w.y));
@@ -203,22 +207,69 @@ float wabs(vec2 w) {
 // real axis must not depend on which zero the arithmetic left there
 float wang(vec2 w) { return w.y == 0.0 ? (w.x < 0.0 ? PI : 0.0) : atan(w.y, w.x); }
 `;
+  // The colour near float32's floor. A component of w under the least normal, 1.1755e-38, is flushed, so within a decade above it
+  // the argument is off by at most asin(HUE_ERR / |w|): each component of a product is a difference of two products, each flushed
+  // under 1.1755e-38, so a component is off by 2.35e-38 and w by HUE_ERR = 3.3e-38 (the frames measured reach 2.7e-38). Where w is 0
+  // the colour is arg 0's. Two parts keep a wrong argument from being drawn:
+  // - dcolorAt gives arg w's footprint that error (at most 6.3 radians, the whole circle), so the phase saw and the phase lines
+  //   filter away where the argument is not known and come in as |w| grows;
+  // - pwheelF takes the style's wheel colours (dcolorAt's p0, p1 and Grid's last, and the 3D albedo's) to the colour the palette has
+  //   with no argument at the style's lightness: the grey of that lightness for the wheel, pm (the Arb palette's colour over the
+  //   whole circle) shaded as pwheel shades pb for the others. Where the argument is unknown the colour is one tone, not the luma of
+  //   a wrong hue; the style's lines and modulus shading, which do not read the argument, stay. Modulus's wheel colour has weight 0
+  //   where |w| is that small, so it is not faded.
+  // - arbc gives an Arb palette's colour as a triangle mean about the argument, of half-width twice the error (argFoot at 2): the
+  //   quantized argument lies within one error of the true one, and the triangle's support is wider than that interval, as the steps
+  //   of a palette that draws the argument as luma, arbPhase, are then ramps (no pair of pixels over 16 levels apart where the fade
+  //   has not yet taken the colour; with a half-width of one error, 51 pairs are left).
+  // The weight of the hue (hueW) is a smoothstep over ln |w| from HUE_FADE.LO to HUE_FADE.HI, squared, a width of ln 4. It is under
+  // a half where the argument can be off by more than the bar HUE_BAR_DEG: the half point of the square is at 0.642 of the width, so
+  // at |w| = HUE_ERR / sin(bar), and the band follows from the bar alone (10 degrees: 7.8e-38 to 3.1e-37). A w that is NaN or
+  // infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey), which is not a function of the argument. Kept
+  // arguments (CX_KEEP's stand-ins, from 1e-35) are above the band, so their colours stay.
+  const HUE_BAR_DEG = 10, HUE_ERR_ABS = 3.3e-38;
+  const HUE_FADE = (() => {
+    const lo = HUE_ERR_ABS / Math.sin(HUE_BAR_DEG * Math.PI / 180) / 4 ** 0.642;
+    return { ERR: HUE_ERR_ABS.toExponential(2), LO: Math.log(lo).toFixed(4), HI: Math.log(4 * lo).toFixed(4) };
+  })();
+  // The antialiased saw (DCOLOR's sawAA, the Tiles' lightness and the patterns' modulus saw) is the difference of Gsaw, the saw's
+  // antiderivative, over a width w of at least 1e-5, and takes fract(x) first: Gsaw(x + n) = Gsaw(x) + n / 2 for a whole n, so the
+  // difference is the same in reals, and in float32 it is not the difference of two numbers near x / 2 (ulp 2e-6 at x = 56, 8e-6 at 170,
+  // against a difference of fract(x) w = 3e-6): far members' ln |w| / q is large and its footprint tiny, so the unreduced difference steps by 0.19 of the saw.
   // domain coloring styles (spec 6.8); needs UTIL. Phase colors (issue 8, src/palette.ts): uPal is the chosen
-  // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bake): column i is
+  // palette's index in Palette.LIST, 0 the wheel; an Arb palette is baked in uPalT (Palette.bakeLevels, level 0): column i is
   // arg 2pi i / W, row j is 1 - 1/(1 + |w|^0.2) = j / (H - 1)
   const DCOLOR = glsl`
 uniform int uStyle; uniform float uSectors; uniform float uGrid; uniform vec3 uPlane; uniform vec3 uInk; uniform float uDark; uniform float uDpr; uniform float uRim;
-uniform int uPal; uniform sampler2D uPalT;
-// the Arb palette's color of w with arg th and ln|w| = lr
-vec3 arbc(float th, float lr) {
+uniform int uPal; uniform highp sampler3D uPalT;
+// the Arb palette's color of w (arg th, ln|w| = lr) averaged over the argument's footprint fa (radians, a triangle's half-width): one trilinear fetch of
+// Palette.bakeLevels' 3-D texture at the level whose triangle half-width is fa (fa = 0 is the texel itself)
+vec3 arbc(float th, float lr, float fa) {
   float m = 1.0 / (1.0 + exp(-0.2 * lr));
-  return textureLod(uPalT, vec2(th * (1.0 / TAU) + ${0.5 / Palette.W}, (0.5 + ${Palette.H - 1}.0 * m) / ${Palette.H}.0), 0.0).rgb;
+  float lv = clamp(log2(max(fa, 1e-9) * ${Palette.W / (2 * Math.PI)}), 0.0, ${Palette.LEVELS - 1}.0);
+  return textureLod(uPalT, vec3(th * (1.0 / TAU) + ${0.5 / Palette.W}, (0.5 + ${Palette.H - 1}.0 * m) / ${Palette.H}.0, (lv + 0.5) / ${Palette.LEVELS}.0), 0.0).rgb;
 }
 // a style's wheel(th, L) in the chosen palette, ref the style's neutral lightness: the wheel itself, or the Arb color
 // pb darkened below ref and lightened above it (Palette.shade)
 vec3 pwheel(float th, float L, float ref, vec3 pb) {
   if (uPal == 0) return wheel(th, L);
   return L <= ref ? pb * (L / ref) : mix(pb, vec3(1.0), (L - ref) / (1.0 - ref));
+}
+// the weight of the hue of w's colour: a smoothstep over ln |w| squared, 1 above HUE_FADE's top and 0 under its bottom; 1 for a w that is NaN or infinite
+float hueW(vec2 w, float r) {
+  if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) return 1.0;
+  float t = smoothstep(${HUE_FADE.LO}, ${HUE_FADE.HI}, log(max(r, 1.2e-38)));
+  return t * t;
+}
+// the footprint of arg w (radians): faw, the screen's, or k times the argument's quantization error near float32's floor, at most the whole circle; faw alone for a w that is not finite
+float argFoot(float faw, float r, float k) { return r < 3e38 ? max(faw, min(k * ${HUE_FADE.ERR} / max(r, 1.9e-39), 6.3)) : faw; }
+// pwheel, taken to its colour with no argument where the weight t of the hue is under 1: the grey of the lightness L for the wheel, pm
+// (the Arb palette's colour at |w| 0 over the whole circle, arbc at the footprint 2 pi) shaded as pwheel shades pb for an Arb palette; the same
+// for every pixel of a lightness, whatever its argument
+vec3 pwheelF(float th, float L, float ref, vec3 pb, float t, vec3 pm) {
+  vec3 c = pwheel(th, L, ref, pb);
+  if (t >= 1.0) return c;
+  return mix(uPal == 0 ? gray(L) : L <= ref ? pm * (L / ref) : mix(pm, vec3(1.0), (L - ref) / (1.0 - ref)), c, t);
 }
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0);
 vec3 dcolor(vec2 w) {
@@ -256,41 +307,44 @@ vec3 dcolorD(vec2 w, vec2 wx, vec2 wy) {
 vec3 dcolorAt(vec2 w, float r, float th, float lr, float flr, float faw, vec2 g, vec2 gw, vec2 fw0) {
   float q = TAU / max(uSectors, 1.0);
   float xm = lr / q, fm = flr / q;
-  float xp = th / q, fp = faw / q;
-  vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr);
+  float xp = th / q, fp = argFoot(faw, r, 1.0) / q;
+  float kf = modWeight(lr);
+  vec3 pb = uPal == 0 ? vec3(0.0) : arbc(th, lr, argFoot(faw, r, 2.0));
   if (!(abs(w.x) < 3e38 && abs(w.y) < 3e38)) {
     if (abs(w.x) > 3e38 || abs(w.y) > 3e38) return vec3(0.96078);  // +-infinity: #F5F5F5
     return nanHatch(gl_FragCoord.xy, uDpr);  // NaN: the no-value hatch
   }
+  float tf = hueW(w, r);
+  vec3 pm = tf < 1.0 && uPal != 0 ? arbc(0.0, -86.0, 6.3) : vec3(0.0);
   bool phase = uStyle == 2, classic = uStyle == 1, contours = uStyle == 4, grid = uStyle == 3, tiles = !(phase || classic || contours || grid);
   // L: the lightness of Modulus's (classic) and the Tiles' wheel colour; ref: the neutral lightness of the style's (pwheel)
   float L = 0.75, ref = 0.75, u = 0.0;
   if (classic) { u = (2.0 / PI) * atan(r); L = 0.08 + 0.88 * u; ref = 0.52; }
   if (tiles) {
     float sm = sawAA(xm, fm), sp = sawAA(xp, fp);
-    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * (sm - 0.5) + 0.07 * (sp - 0.5));
+    L = 0.62 + (1.0 - smoothstep(0.25, 0.6, max(fm, fp))) * (0.20 * kf * (sm - 0.5) + 0.07 * (sp - 0.5));
     ref = 0.62;
   }
   // the first wheel colour, every style's (Modulus's with the phase-only Arb palette alone, uPal 2: the wheel's Modulus
   // mixes its own, the other Arb palettes carry |F| themselves)
-  vec3 p0 = classic && uPal != 2 ? pb : pwheel(th, grid ? 0.90 : L, ref, pb);
+  vec3 p0 = classic && uPal != 2 ? (tf < 1.0 ? mix(pm, pb, tf) : pb) : pwheelF(th, grid ? 0.90 : L, ref, pb, tf, pm);
   if (phase) return p0;   // Phase
   if (classic) {        // Modulus (classic): zeros black, poles white
     vec3 c = uPal == 0 ? mix(gray(L), wheel(th, L), min(1.0, 5.2 * u * (1.0 - u))) : p0;
     float l2 = lr * 1.4426950408889634, f2 = flr * 1.4426950408889634;
-    return mix(c, vec3(0.0), 0.15 * iso(l2, f2, 1.0) * dfade(f2));
+    return mix(c, vec3(0.0), 0.15 * kf * iso(l2, f2, 1.0) * dfade(f2));
   }
   if (tiles) return mix(p0, vec3(1.0), 0.6 * iso0lr(lr, flr, 1.25, uRim));   // Tiles (enhanced): conformal squares, modulus x e^(2pi/n) and phase 2pi/n per tile
   // Contours and Grid share the call sites of their isolines (widths in uDpr) and of their second wheel colour p1. Contours:
   // the modulus and phase isolines a0, a1 and the line |w| = 1, e0 (iso0lr's terms, with rim uRim, on Grid's iso0 site); Grid:
   // the coordinate net at g (a0, a1) and the real axis e0, then (below) the net at g / 5 and the imaginary axis
-  float a0 = (contours ? 0.5 : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
+  float a0 = (contours ? 0.5 * kf : 1.0) * iso(grid ? g.x : xm, grid ? gw.x : fm, uDpr) * dfade(grid ? gw.x : fm);
   float a1 = iso(grid ? g.y : xp, grid ? gw.y : fp, (grid ? 1.0 : 1.25) * uDpr) * dfade(grid ? gw.y : fp);
   float e0 = (grid ? 1.0 : min(1.0 + uRim, 1.0)) * iso0(grid ? w.x : lr - max(uRim, 0.0) * (0.5 * (1.75 * uDpr) + 0.05) * flr, grid ? fw0.x : flr, 1.75 * uDpr) * (grid ? 1.0 : smoothstep(1e-6, 4e-6, flr));
-  vec3 p1 = pwheel(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb);
+  vec3 p1 = pwheelF(th, grid ? 0.45 : uDark > 0.5 ? 0.80 : 0.55, 0.75, pb, tf, pm);
   if (contours) return mix(mix(mix(mix(uPlane, p0, 0.12), uInk, a0), p1, a1), uInk, e0);   // Contours; below, Grid: the pullback of the image's coordinate net
   float l5 = max(iso(g.x / 5.0, gw.x / 5.0, 1.75 * uDpr) * dfade(gw.x / 5.0), iso(g.y / 5.0, gw.y / 5.0, 1.75 * uDpr) * dfade(gw.y / 5.0));
-  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheel(th, 0.30, 0.75, pb), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
+  return mix(mix(mix(p0, uPlane, 0.35), p1, 0.85 * max(a0, a1)), pwheelF(th, 0.30, 0.75, pb, tf, pm), max(l5, max(e0, iso0(w.y, fw0.y, 1.75 * uDpr))));
 }
 `;
   // fixed-in-world light rig (spec 6.9), all in linear light
@@ -454,7 +508,7 @@ layout(location = 3) in vec2 aC;
 layout(location = 4) in float aSkip;
 out vec2 vSrc;
 flat out float vJac;
-${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
+${o.carry ? `${o.centre ? '' : 'centroid '}out vec2 vP;\n${o.centre ? '' : 'out vec2 vPk; out vec3 vB;\n'}flat out float vKErr; flat out float vKDz;\nflat out float vLipS; uniform vec4 uLipYield;\nuniform float uKPx; uniform float uKLim;\n${PRE_KEY_DECL}${IN_KWIN}` : ''}${o.sheet && o.clip ? 'out float vSide;\nflat out float vSideTol;\nuniform int uKPass;\n' : ''}${o.sheet && o.own ? 'invariant gl_Position;\nout vec2 vW;\nflat out float vWTol;\nflat out float vTorn;\nuniform int uKPass;\n' : ''}${sphere ? 'out vec3 vNor; out vec3 vPos;' : ''}
 uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uScale; uniform vec2 uRel; uniform vec2 uSrcOff;
 uniform mat4 uMVP;
 ${SRC}
@@ -513,6 +567,10 @@ ${o.points ? `  vec2 w0 = FT(0, d0), w1 = FT(1, d1), w2 = FT(2, d2);
   // pattern coordinates: the source point relative to a pattern-aligned origin near O (uSrcOff = O - Q)
   vSrc = (c == 0 ? s0 : (c == 1 ? s1 : s2)) + uSrcOff;
 ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' : ' vPk = vP;' + CARRY_CENTRE_VS}
+  // (the side of the cut's ray the triangle is on, by its corners' mean source point, srcOf's, the map that gives vP and so the
+  // fragment's sa and the ray's own coordinates: a fragment past the triangle's chord reads its own source point on the far side
+  // of the ray, so the meshes' yield to the strips (LIP_YIELD_AT) takes the lip from this)
+  { vec2 zt = srcOf((s0 + s1 + s2) / 3.0); vLipS = uLipYield.x * zt.y - uLipYield.y * zt.x; }
   // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 2, PRE_KEY_RES): the fragment stage
   // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
   // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
@@ -534,7 +592,10 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
     vec2 m2 = (vec2(d0.x * d0.x - d0.y * d0.y, 2.0 * d0.x * d0.y) + vec2(d1.x * d1.x - d1.y * d1.y, 2.0 * d1.x * d1.y) + vec2(d2.x * d2.x - d2.y * d2.y, 2.0 * d2.x * d2.y)) / 3.0;
     float h = longest(z0, z1, z2);
     float f2 = 2.0 * len2(wm - (w0 + w1 + w2) / 3.0) / max(len2(m2), 0.05 * h * h + 1e-30);
-    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30);
+    // (the triangle's interpolation error, and the pixel by which pass 2's read of the key lies off the pass 1's, the view's
+    // pixel, uKPx / 4, over |f'|: the mesh is not wrong by it, but a partner's key and source point are read at two places and
+    // differ by that much)
+    float dz = 0.125 * f2 * h * h / max(len2(fp), 1e-30) + 0.25 * uKPx / max(length(fp), 1e-15);
     // (a glide's frame, uMode past 0, marked by a negative vKDz: PRE_KEY_RES gives its partners the relative test too)
     vKDz = uMode != 0 ? -dz : dz;
     float t0, t1, t2, sb = preKeyS(zb, t0);
@@ -792,31 +853,35 @@ ${sphere ? glsl`
   // aPos = w - w0 (flat; uRel = view centre - w0, a float64 difference) or the conjugate lift of w (globe); aAttr the
   // pattern coordinates (PAT_PRE.pre); aTri the triangle's area scale (vJac, the Area scale pattern); aCart 1 where the
   // triangle's vP is its source point itself, not its polar coordinates (SphereMesh's cart: about z = 0), 2 where it is
-  // u = 1/z (about z = infinity); w: aW the colour plane's point G of the vertex's source point, in the form aW.z gives, the
-  // same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's
-  // w option)
+  // u = 1/z (about z = infinity), each plus 4 for a far leaf's triangle (SphereMesh's FAR_BIT, cfg.fillPending: vFar 1,
+  // drawn behind every sheet key, PRE_FAR; uFarRGB its colour, flat: vFarRGB); w: aW the colour plane's point G of the
+  // vertex's source point, in the form aW.z gives, the same at a triangle's three corners: 0, (ln |G|, arg G) * 16 / tau
+  // as vP's; 1, G itself; 2, 1/G (vW and vWm, CARRY_FS's w option)
   const PRE_VS = (sphere, w = false) => `
 layout(location = 0) in ${sphere ? 'vec3' : 'vec2'} aPos;
 layout(location = 1) in vec4 aAttr;
 layout(location = 2) in float aTri;
 layout(location = 4) in float aCart;
 ${w ? 'layout(location = 3) in vec3 aW;\nout vec2 vW; flat out float vWm;\n' : ''}out vec2 vG; out vec2 vP;
-flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart;
-${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale;'}
+flat out float vJac; flat out float vKErr; flat out float vKDz; flat out float vCart; flat out float vFar;
+${sphere ? 'out vec3 vNor; out vec3 vPos;\nuniform mat4 uMVP;' : 'uniform vec2 uRel; uniform vec2 uScale; uniform vec3 uFarRGB; flat out vec3 vFarRGB;'}
 void main() {
-  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = aCart;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
-${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0);'}
+  vG = aAttr.xy; vP = aAttr.zw; vJac = aTri; vKErr = -1.0; vKDz = 0.0; vCart = mod(aCart, 4.0); vFar = aCart > 3.5 ? 1.0 : 0.0;${w ? ' vW = aW.xy; vWm = aW.z;' : ''}
+${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPos * 1.002, 1.0);' : '  gl_Position = vec4((aPos - uRel) * uScale, 0.0, 1.0); vFarRGB = uFarRGB;'}
 }
 `;
   // the sheet key of the inverse path (SPEC 5.1, 5.2) per fragment, as its depth (flat pre-mapped meshes, uKeyOn 1):
   // the front sheet of every sample is the one the inverse path shows (one D per leaf would draw jagged seams where
   // sheets meet). D is Inverse.sheetKey's: the distance to the window's centre, the poles penalised.
   // preKeyDepth(sa, stepped), sa the source point: depth = (s + 0.999 (tie order)) / (KEY_SMAX + 1), s = KEY_STEPS ln(1 + D).
-  // - KEY_STEPS = 2^14: the key's steps per unit of ln(1 + D). Inverse.front ties two sheets within a relative band of
-  //   2^-14 (1 + D), a constant step of ln(1 + D), so the key is uniform in that variable: keys a tie step apart are one
-  //   unit of s apart, and the tie order, in [0, 1) and scaled by 0.999 to stay below a unit, decides only between keys
-  //   within a step. A map symmetric about the centre gives its sheets equal D, which the mesh's placement (1e-3 of |z|)
-  //   would otherwise order fragment by fragment.
+  // - KEY_STEPS = 2^17: the key's steps per unit of ln(1 + D). Inverse.front ties two sheets within a relative band of
+  //   ORDER_D (1 + D) = 2^-17 (1 + D), a constant step of ln(1 + D), so the key is uniform in that variable: keys a tie
+  //   step apart are one unit of s apart, and the tie order, in [0, 1) and scaled by 0.999 to stay below a unit, decides
+  //   only between keys within a step. A constant that stands for a range of ln(1 + D) is that range times KEY_STEPS
+  //   (KEY_BAND_WIDE, the resolve's behind order KEY_BEHIND); one that is a quantum of the key stays in steps (the
+  //   resolve's floor of one step, the steps view's SV_TIE_BAND); a depth fraction is a range of ln(1 + D) by itself
+  //   (OWN_DUP; the steps view's SV_POLAR_BEHIND). A map symmetric about the centre gives its sheets equal D, which the
+  //   mesh's placement (1e-3 of |z|) would otherwise order fragment by fragment.
   // - stepped (a fragment stage: PRE_KEY, after PAT_PRE.pre or CARRY_FS): s rounded to its step, so two sheets in one
   //   step are ordered by the tie order alone (a depth is one number per fragment, so the mesh's tie is a rounding step;
   //   the inverse pass's tie is a band under the smallest key, Inverse.order). Not stepped (a vertex stage: REGION_VS's carry option): s itself, since a
@@ -825,8 +890,10 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // - The tie order: larger Im z in front, then larger Re z, by the atan of the offset from the centre (the whole
   //   plane into a bounded range; Re z weighted 1e-3, normalised by 1.001).
   // - D is capped at KEY_DMAX = 63 (a point that far behind is behind every point that matters), so s <= KEY_SMAX
-  //   = 2^14 ln 64 (about 2^16.1) and the depth is linear in [0, 1): a step spans about 2^7.9 of the 24-bit depth buffer's levels,
-  //   which keep the tie order apart.
+  //   = 2^17 ln 64 (about 2^19.1) and the depth is linear in [0, 1): a step spans about 31 of the 24-bit depth buffer's
+  //   levels, which keep the tie order apart to about 1/31 (two keys in one step whose tie orders are nearer are ordered
+  //   by neither: within about 0.1 R of the horizontal through the key's centre, inside a step's strip; where sheets tie
+  //   by a rotation the resolve orders them by the tie order alone, at the depth's full resolution).
   // uPeelOn (the carried colour's layers, GLR.carryLayers): 2, the first layer; 1, a later one, only the fragments behind
   // the previous layer's depth, which uPeelD holds (a 32-bit float). In the layers a fragment's depth is half its key's,
   // or 0.5 more for a copy sent behind (below); the step past the previous layer, 5e-8 below 0.5 and 1e-7 above (an ulp
@@ -839,7 +906,7 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // where the two meshes' interpolated source points disagree, and the whole plane's mesh all of the ring's share past
   // that band, where the ring's cells, coarser than the whole plane's beside the window's axes, leave the front sheet out
   // along a cut's image over about one of them (#2917). A copy is dropped where its key is within OWN_DUP of the layer
-  // before (the same point: 2e-3 of the depth is about 136 of the key's steps, which near the window's scale is about
+  // before (the same point: 2e-3 of the depth is about 1090 of the key's steps, which near the window's scale is about
   // 0.006 R of source point, more than the two meshes' placements of one point differ by; a sheet the copy's mesh alone
   // draws there is dropped too when its key is that near the layer before's). The ring's copy in the band is sent behind
   // every sheet the whole plane's mesh draws, so a sheet alone at a pixel loses its copy and over k sheets a copy left
@@ -869,19 +936,20 @@ ${sphere ? '  vNor = aPos; vPos = aPos * 1.002;\n  gl_Position = uMVP * vec4(aPo
   // |uKBandOwn.y| from its centre, less the disc; the other draw's is the rest. A polar ring's (svPolarOwn): the whole
   // plane's the box its mesh keeps less the disc about the ring's centre, the ring's past that box and in the disc)
   const PEEL_DECL = 'uniform int uPeelOn; uniform highp sampler2D uPeelD;\n';
+  // (KEY_RAMP: the sheet key's GLSL functions, keyRamp and keyLog2p1, 01-sheet-key.js)
   const PRE_KEY_DECL = glsl`${PEEL_DECL}uniform int uKeyOn; uniform vec4 uKWin; uniform vec4 uKR; uniform vec3 uKSing[4]; uniform int uKSingN; uniform vec4 uKSingT;
 uniform ivec2 uKRes; uniform vec4 uKBandOwn; const float OWN_BAND = 0.02, OWN_DUP = 2e-3;
-const float KEY_STEPS = 16384.0, KEY_DMAX = 63.0, KEY_SMAX = 68141.0;
-// the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
+const float KEY_STEPS = 131072.0, KEY_DMAX = 63.0, KEY_SMAX = 545128.0;
+${KEY_RAMP}// the key s = KEY_STEPS ln(1 + D) of source point sa, and its tie order in [0, 0.999) (smaller in front)
 float preKeyS(vec2 sa, out float tie) {
-  float D = log2(1.0 + length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
+  float D = keyLog2p1(length(sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x);
   // (a point's term times its weight uKSing[i].z; its class modulo the period uKSingT.xy, 0: none; Inverse.sheetKey's)
   float tt = dot(uKSingT.xy, uKSingT.xy);
   for (int i = 0; i < 4; i++) {
     if (i >= uKSingN) break;
     vec2 dd = sa - uKSing[i].xy;
     if (tt > 0.0) dd -= uKSingT.xy * floor(dot(dd, uKSingT.xy) / tt + 0.5);
-    D += uKSing[i].z * max(0.0, log2(uKR.y / max(length(dd), 1e-30)));
+    D += uKSing[i].z * keyRamp(log2(uKR.y / max(length(dd), 1e-30)));
   }
   // (the tie order: larger Im z in front, then larger Re z, over the whole plane, in [0, 1))
   vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;
@@ -927,16 +995,16 @@ float ownIn(vec2 sa) {
   //   not).
   // Within one unit of s, the inverse pass's own tie step, a fragment ties whatever the symmetry, as there (exp, Möbius,
   // square, sin also has F(-z + 2 pi i) = F(z), a rotation about i pi). Past it, two sheets the rotation does not carry
-  // into each other are kept in the key's order. The others go behind them, by s rounded to its step and then the tie
-  // order, as preKeyDepth's stepped key orders them, so that sheets behind the front which tie with each other (z^2 then
-  // Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer for them all. A
-  // step is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7, so two of them peel apart when
-  // their tie orders differ by more than about 0.027: z and -z do except within about 0.042 R of the horizontal through
-  // the key's centre, where their Im differs too little and Re z enters at only 1e-3: there they peel as one layer, as
-  // with preKeyDepth.
+  // into each other are kept in the key's order. The others go behind them, by s rounded to a step of KEY_BEHIND (2^-14 of
+  // ln(1 + D), eight of the key's steps) and then the tie order, so that sheets behind the front which tie with each
+  // other (z^2 then Joukowski: z and -z outside the unit circle, whose keys are equal) are a layer each, not one layer
+  // for them all. A step of KEY_BEHIND is 3.7e-6 of the layers' depth and the peel's step past the layer before 1e-7,
+  // so two of them peel apart when their tie orders differ by more than about 0.027: z and -z do except within about
+  // 0.042 R of the horizontal through the key's centre, where their Im differs too little and Re z enters at only 1e-3:
+  // there they peel as one layer, as with preKeyDepth.
   const PRE_KEY_RES = glsl`flat in float vKErr; flat in float vKDz;
 uniform highp sampler2D uKMin; uniform highp sampler2D uKPos;
-const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 1024.0, KEY_ORBIT_TOL = 0.01;
+const float KEY_ERR_K = 4.0, KEY_BAND_WIDE = 0.0625 * KEY_STEPS, KEY_ORBIT_TOL = 0.01, KEY_BEHIND = 16384.0 / KEY_STEPS;
 float preKeyRes(vec2 sa) {
   float tie, s = preKeyS(sa, tie);
   if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
@@ -953,15 +1021,30 @@ float preKeyRes(vec2 sa) {
     if (est) tied = (d <= be && (k > 0.5 ? abs(sin(0.5 * ph)) <= 0.5 * n * KEY_ERR_K * kdz / max(length(u), 1e-30) + 1e-3 : length(u - v) <= KEY_ERR_K * kdz)) || (gl && rel);
     else tied = rel;
   }
-  return tied ? 0.5 * tie : 0.5 + 0.5 * (floor(s + 0.5) + tie) / (KEY_SMAX + 1.0);
+  return tied ? 0.5 * tie : 0.5 + 0.5 * (floor(s * KEY_BEHIND + 0.5) + tie) / (KEY_SMAX * KEY_BEHIND + 1.0);
 }
 `;
   const PRE_KEY = '  float own = uKBandOwn.y == 0.0 ? 1.0 : ownIn(sa), kd = uKeyOn > 0 ? (uKRes.x > 0 ? preKeyRes(sa) : preKeyDepth(sa, true)) : gl_FragCoord.z, pd = uPeelOn == 1 ? texelFetch(uPeelD, ivec2(gl_FragCoord.xy), 0).r : -1.0;\n  bool behind = uKBandOwn.y < 0.0 && own < OWN_BAND, copy = uKBandOwn.y > 0.0 && own < -OWN_BAND;\n  if ((uKBandOwn.y < 0.0 && own < -OWN_BAND) || (behind && uKRes.x == 1) || ((behind || copy) && pd >= 0.0 && abs(kd - (pd < 0.5 ? 2.0 * pd : 2.0 * pd - 1.0)) < OWN_DUP)) discard;\n  if (uPeelOn > 0) kd = behind && !(uKRes.x == 2 && kd < 0.5) ? 0.5 + 0.5 * kd : 0.5 * (copy || behind ? min(kd + OWN_DUP, 0.9999) : kd);\n  if (uPeelOn == 1 && kd <= pd + (kd < 0.5 ? 5e-8 : 1e-7)) discard;\n  gl_FragDepth = kd;\n';
+  // a pre-mapped mesh's far leaf (PRE_VS's vFar): the depth 1, behind every key's (the key's back half reaches to within
+  // 1e-5 of 1, so no band of keys fits behind it), so it shows only where no other sheet draws; left out of the
+  // resolve's first pass (uKRes 1), whose least key per pixel it would set. Its colour is vFarRGB, a grey, PRE_VS's
+  // uFarRGB passed on (a uniform of the vertex stage, so it takes none of the fragment stage's uniform vectors, the
+  // chain's budget, GLChain.OTHER_UNIFORM_VECS): a far leaf lies so far from its chord that the colour its corners
+  // interpolate is not the colour of the pixels it covers, so it shows that the pane is not drawn there yet, not a
+  // colour of the wrong points. Its fragment writes them and returns (PRE_FAR_OUT, o the program's colour write) before
+  // the colour and, where PRE_KEY can neither discard it nor leave an effect, the key: at the top of main
+  // (PRE_FAR_EARLY: no peel read, uPeelOn not 1, and no share of the plane, uKBandOwn.y not below 0), else right after
+  // PRE_KEY (PRE_FAR), whose discards read the key there. vFar is flat, one value per triangle, and a 2x2 quad shades
+  // one triangle, so the return never splits a quad: the derivatives its other fragments take stay defined
+  // (the colour writes: CARRY_FS's, and REGION_PRE_FS's o = vec4(col * a, a) with col the grey and a = uAlpha)
+  const PRE_FAR_DECL = 'flat in float vFar; flat in vec3 vFarRGB;', FAR_CARRY_O = 'o = vec4(vFarRGB, 1.0)', FAR_REGION_O = 'o = vec4(vFarRGB * uAlpha, uAlpha)';
+  const PRE_FAR_OUT = (o) => `{ if (uKRes.x == 1) discard; gl_FragDepth = 1.0; ${o}; return; }`, PRE_FAR = (o) => `  if (vFar > 0.5) ${PRE_FAR_OUT(o)}\n`;
+  const PRE_FAR_EARLY = (o) => `  if (vFar > 0.5 && uPeelOn != 1 && uKBandOwn.y >= 0.0) ${PRE_FAR_OUT(o)}\n`;
   // REGION_FS with the source point replaced by the interpolated pattern coordinates (and no stretched-mesh feather)
   const REGION_PRE_FS = (sphere) => {
     let t = REGION_FS(sphere);
-    const key = sphere ? [] : [['out vec4 o;\n', 'out vec4 o;\n' + PRE_KEY_DECL + PRE_KEY_RES], ['  o = vec4(col * a, a);\n}', PRE_KEY + '  o = vec4(col * a, a);\n}']];
-    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP; flat in float vCart;\n' + PRE_SRC], [PATTERN_SRC('fwidth'), PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
+    const key = sphere ? [] : [['out vec4 o;\n', 'out vec4 o;\n' + PRE_KEY_DECL + PRE_KEY_RES], ['  o = vec4(col * a, a);\n}', PRE_KEY + PRE_FAR(FAR_REGION_O) + '  o = vec4(col * a, a);\n}']];
+    for (const [a, b] of [['in vec2 vSrc;\n', 'in vec2 vG; in vec2 vP; flat in float vCart;' + (sphere ? '' : ' ' + PRE_FAR_DECL) + '\n' + PRE_SRC], [PATTERN_SRC('fwidth'), (sphere ? '' : PRE_FAR_EARLY(FAR_REGION_O)) + PAT_PRE.pre + PAT_CHAIN], ['float a = uAlpha * fadeOf(sa);', 'float a = uAlpha;'], ...key]) {
       if (!t.includes(a)) throw new Error('REGION_PRE_FS: ' + a.slice(0, 40));
       t = t.split(a).join(b);
     }

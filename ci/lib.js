@@ -50,6 +50,22 @@ function runAsync(cmd, args, opts = {}) {
   });
 }
 
+// runs a command and keeps its output -> { ok, out } (its stdout, then its stderr); env adds to this process's environment
+function capture(cmd, args, cwd = ROOT, env = {}) {
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, env), maxBuffer: 1 << 28 });
+  return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+// an A/B run's base: a detached worktree of ref at dir, this checkout's node_modules linked in and the files kit (paths from
+// ROOT, the run's own copies of files the base may predate) copied over its own -> dir; git worktree remove --force undoes it
+function worktreeAt(dir, ref, kit = []) {
+  const w = capture('git', ['worktree', 'add', '--detach', dir, ref]);
+  if (!w.ok) throw new Error('worktree ' + ref + ': ' + w.out);
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(dir, 'node_modules'));
+  for (const f of kit) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+  return dir;
+}
+
 // a Markdown table cell: backslashes first (a \| already in the text stays a backslash and a pipe), then the pipes that
 // would end the cell, and newlines that would end the row
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -86,4 +102,30 @@ function clearMetal(tag) {
   }
 }
 
-module.exports = { ROOT, PY, serve, summary, run, runAsync, esc, reEscape, metalCaches, clearMetal };
+// an --only pattern as a RegExp, null for none: a regular expression, where a comma at its top level (outside (), [] and {}, and not
+// escaped) separates alternatives, so 'a_cmd.js,b_cmd.js' names two files and 'a{1,3}' keeps its quantifier
+function onlyRe(s) {
+  if (s == null) return null;
+  const alts = [];
+  let cur = '', depth = 0, cls = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\') { cur += c + (i + 1 < s.length ? s[i + 1] : ''); i++; continue; }
+    if (cls) { if (c === ']') cls = false; cur += c; continue; }
+    if (c === '[') cls = true;
+    else if (c === '(' || c === '{') depth++;
+    else if ((c === ')' || c === '}') && depth > 0) depth--;
+    else if (c === ',' && depth === 0) { alts.push(cur); cur = ''; continue; }
+    cur += c;
+  }
+  alts.push(cur);
+  return new RegExp(alts.length > 1 ? alts.map((a) => `(?:${a})`).join('|') : alts[0]);
+}
+// an --only that selects nothing: the line that says so, naming the pattern and how many there were to choose from, and the exit
+// code 1 its script returns (a run that ran nothing does not pass)
+function noneSelected(tool, s, n, what) {
+  console.error(`${tool}: --only "${s}" selects none of the ${n} ${what}`);
+  return 1;
+}
+
+module.exports = { ROOT, PY, serve, summary, run, runAsync, capture, worktreeAt, esc, reEscape, metalCaches, clearMetal, onlyRe, noneSelected };

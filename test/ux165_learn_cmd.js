@@ -40,17 +40,42 @@ grab();
 // and the next step have a finite view (it went NaN / div)
 await laptop(1440, 900);
 await fresh('ux165t'); await settle(1500);
-await ev(`Tour.auto(true); Tour.start({ chapter: 'sound', step: 0 })`); await settle(2500);
-const ro0 = await ev(`__qa.txt('#leftReadout')`);
-await ev('Tour.next()'); await settle(2500);
-const ro1 = await ev(`__qa.txt('#leftReadout')`);
-check('UX20: with X\'s options in the head, an example\'s fit stays finite (the Sound chapter: "1 / div", not "NaN / div")', /^\d/.test(ro0) && /^\d/.test(ro1) && !/NaN/.test(ro0 + ro1), [ro0, ro1]);
+// (a tour call started and not awaited: Tour.start and Tour.next return the promise of the step's showing, whose every wait is a frame or the example's
+// load and fit, which a loaded page takes as long as it takes: the kit's 20 s watch on a promise is not what the row is about. The step is shown when the
+// tour is on it and its strip is no longer busy, which is what the wait is for, up to SHOWN_MS, and a step that did not get there is named by the page's state.
+// The promise is kept on the page and has SETTLED_MS after the step shows to settle, so a call that never settles is a failed row, not a pass)
+const SHOWN_MS = 120000, SETTLED_MS = 90000, QUIET_MS = 2500;
+const tourState = `(() => { const t = window.Tour, strip = document.querySelector('.tour-strip'), s = typeof __cmwSteps === 'function' ? __cmwSteps() : null; return { active: !!t && t.isActive(), current: t && t.current(), busy: strip ? strip.getAttribute('aria-busy') : 'no strip', scene: t && t.lit() ? t.lit().scene : null, visible: document.visibilityState, hidden: document.hidden, links: window.GLR ? GLR.pendingLinks : null, ready: s && s.ready ? s.ready.ready : null, call: window.__ux20 || null }; })()`;
+const shown = async (body, what, was = null) => {
+  await ev(`(() => { const o = window.__ux20 = { settled: false, error: null }; Promise.resolve().then(() => { ${body} }).then(() => { o.settled = true; }, (e) => { o.settled = true; o.error = String(e); }); return 1; })()`);
+  const w = await settled({ only: true, max: SHOWN_MS, until: `Tour.isActive() && !!Tour.current() && ${JSON.stringify(was)} !== Tour.current().id && !document.querySelector('.tour-strip[aria-busy="true"]')` });
+  const state = w.ok ? null : await ev(tourState);
+  check(`UX20: ${what} was shown`, w.ok, { ms: w.ms, state });
+  if (!w.ok) return false;
+  const p = await settled({ only: true, max: SETTLED_MS, until: 'window.__ux20.settled' });
+  check(`UX20: ${what}'s call settled without an error`, p.ok && !(await ev('window.__ux20.error')), { ms: p.ms, state: p.ok ? await ev('window.__ux20') : await ev(tourState) });
+  return true;
+};
+// the readout is read when it is not the previous step's any more and has stopped changing for QUIET_MS: the example's fit lands after the strip's busy flag
+// clears, and a value read before it is the previous step's
+const readout = async (what, prev = null) => {
+  const q = await settled({ only: true, max: SHOWN_MS, until: `(() => { const t = __qa.txt('#leftReadout'), now = performance.now(), r = window.__ux20ro = window.__ux20ro && window.__ux20ro.t === t ? window.__ux20ro : { t, at: now }; return t.length > 0 && t !== ${JSON.stringify(prev)} && now - r.at >= ${QUIET_MS}; })()` });
+  const text = await ev(`__qa.txt('#leftReadout')`);
+  check(`UX20: ${what}'s readout was set and still`, q.ok, { ms: q.ms, text, previous: prev });
+  return q.ok ? text : null;
+};
+const first = await shown(`Tour.auto(true); return Tour.start({ chapter: 'sound', step: 0 });`, 'the Sound chapter\'s first step');
+const ro0 = first ? await readout('the first step') : null;
+const was = first ? await ev('Tour.current().id') : null;
+const next = first && await shown('return Tour.next();', 'the next step', was);
+const ro1 = next ? await readout('the next step', ro0) : null;
+if (ro0 !== null && ro1 !== null) check('UX20: with X\'s options in the head, an example\'s fit stays finite (the Sound chapter: "1 / div", not "NaN / div")', /^\d/.test(ro0) && /^\d/.test(ro1) && !/NaN/.test(ro0 + ro1), [ro0, ro1]);
 await ev('Tour.stop()'); await settle(400);
 // ---------------------------------------------------------------- UX89: a tap that closes a layer does nothing else
 await phone(412, 860);
 await fresh('ux165g'); await settle(2000);
 await ev(`Tour.auto(true); Tour.start({ chapter: 'basics', step: 1 })`); await settle(1800);
-await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, metaKey: true, bubbles: true }))`); await settle(600);
+await key('k', 6); await settle(600);   // (Ctrl and Meta: the modifiers 2 + 4)
 const palOpen = await ev(`!!document.querySelector('#popHost .pop')`);
 const tt = await box('.tour-strip .ts-text');
 await tap(tt.l + 30, tt.t + 10); await settle(500);

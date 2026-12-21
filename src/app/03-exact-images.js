@@ -138,6 +138,93 @@
   // mid-glide is drawn in the frame it does. OUTLINE_M where rec has no polylines, the map no CPU twin, or a point no
   // finite image
   const OUTLINE_PIECE_PX = 2, OUTLINE_SEG_K = 1.25, OUTLINE_BENT = 1.1, OUTLINE_REACH_CSS = 4;
+  // The scale of Lines.refine's stretch-adaptive splits for a line spec's planes ks of a shape of plane a (its
+  // caps.bend): the map to the plane X's pane shows (leftStage; the page's one pane, paneL) is judged in that pane's
+  // device px per unit and window grown by BEND_MARGIN_CSS (the widest stroke's half and anti-aliasing); ks's other
+  // plane (rightStage's, F's, which no pane shows) is not judged. The rest frame's OUTLINE_M pieces per segment, its
+  // reach grown as outlineM grows it; each map evaluation costed by its steps (bendCostOf), a curve's budget bendBudget
+  // (BEND_BUDGET; a test hook's, __cmwRept) or, near a singular point, twice its first pass, at most BEND_CAP, and a
+  // shape's BEND_TOTAL budgets, and a pool of BEND_CAP apart for its curves near a singular point (a hook's budget: its
+  // own cap, both pools BEND_TOTAL of it), in evaluations; bendGuard: the staged judge's check of a parabola's quarter
+  // points (a test hook turns it off). lineBendKey: what it depends on, the left pane's plane, scale in half octaves
+  // and centre in quarter panes, the budget and the guard, for the spec's key. Within one key the scale moves by at
+  // most half an octave from the one the splits were judged at, so a segment split to BEND_PX strays at most sqrt(2) x
+  // as much
+  const BEND_MARGIN_CSS = 8, BEND_BUDGET = 1 << 16, BEND_CAP = 1 << 23, BEND_TOTAL = 8;
+  let bendBudget = BEND_BUDGET, bendGuard = true;
+  // (an evaluation's cost by step kind, in units of about 0.025 us: llvmpipe's CPU (Chromium) takes 0.017 to 0.048 us a
+  // counted unit on the gallery's special functions, series and recurrences and example 15's 227 operations;
+  // arithmetic, elementary steps and finite loops' passes take 0.002 to 0.018, an over-count that only ends a budget
+  // sooner. A formula's is counted as it runs)
+  const BEND_COST = { gamma: 8, zeta: 64, series: 512, recurrence: 32, bottcher: 16, dh: 16 };
+  // A formula's cost, {cost, per}: an operation outside its loops costs 1 (an elementary step's: the gallery's formulas
+  // take 0.3 to 0.6 of one per operation, examples 4, 10 to 13 and 24), a special function by its kind (BEND_FN), a
+  // constant part nothing; per, the most a pass of one of its loops costs (its body's operations and 2, the sum's own),
+  // counted per pass as it runs (Expr.SUM_STAT.work), so a series pays for the terms it takes at each z
+  const BEND_FN = { gamma: 8, digamma: 8, fact: 8, zeta: 64, zetad: 64 };
+  const formulaCosts = new Map();
+  function formulaCost(src) {
+    if (formulaCosts.has(src)) return formulaCosts.get(src);
+    let per = 0;
+    const ops = (n) => {
+      if (!n || typeof n !== 'object' || !n.t || !Expr.depends(n)) return 0;
+      if (n.t === 'num' || n.t === 'var' || n.t === 'idx') return 0;
+      if (n.t === 'sum' || n.t === 'iter') { per = Math.max(per, ops(n.a) + 2); return ops(n.lo) + ops(n.hi); }
+      return (n.t === 'call' ? BEND_FN[n.f] || 1 : 1) + ['a', 'b', 'n'].reduce((t, k) => t + ops(n[k]), 0);
+    };
+    // (a formula that does not parse draws no outline: any cost)
+    let c = { cost: 1, per: 0 };
+    try { const cost = ops(Expr.parse(src)); c = { cost, per }; } catch (e) { /* (kept) */ }
+    formulaCosts.set(src, c);
+    return c;
+  }
+  // (the cost of an evaluation of the steps from plane a to plane b: {cost, per}, a step of a Repeat's block once per
+  // copy)
+  const bendCostOf = (a, b) => {
+    let c = 0, per = 0;
+    const times = S.steps.map(() => 1);
+    S.steps.forEach((st, i) => {
+      if (st.repeat && st.repeat.n > 1) for (let j = Math.max(0, i + 1 - st.repeat.len); j <= i; j++) times[j] = st.repeat.n;
+    });
+    for (let i = a; i < b; i++) {
+      const st = S.steps[i];
+      if (!st || st.on === false) continue;
+      const f = st.type === 'custom' ? formulaCost(String(st.params.expr)) : { cost: BEND_COST[st.type] || 1, per: 0 };
+      c += f.cost * times[i]; per = Math.max(per, f.per);
+    }
+    return { cost: Math.max(1, c), per };
+  };
+  function lineBendKey() {
+    const v = paneL.view;
+    if (!(paneL.w > 0)) return '-';
+    const q = paneL.w / 4 / v.s;
+    return [lineStage(), Math.round(2 * Math.log2(v.s * paneL.dpr)), Math.round(v.cx / q), Math.round(v.cy / q), bendBudget, +bendGuard]
+      .join(',');
+  }
+  // (o, a glide's: its camera v, the stage k its views are made for, and one flat budget with its pool for every curve)
+  function lineBend(a, ks, o = {}) {
+    const v = o.v || paneL.view, k = o.k ?? leftStage(), budget = o.budget ?? bendBudget;
+    const views = ks.map((b) => {
+      if (b !== k || !(paneL.w > 0)) return null;
+      const hw = (paneL.w / 2 + BEND_MARGIN_CSS) / v.s, hh = (paneL.h / 2 + BEND_MARGIN_CSS) / v.s;
+      return Object.assign({ px: v.s * paneL.dpr, dpr: paneL.dpr, x0: v.cx - hw, x1: v.cx + hw, y0: v.cy - hh, y1: v.cy + hh }, bendCostOf(a, b));
+    });
+    const own = o.budget == null && bendBudget === BEND_BUDGET, maxCap = own ? BEND_CAP : budget;
+    const maxTotal = o.pool ?? BEND_TOTAL * budget, maxSing = own ? BEND_CAP : maxTotal;
+    return { M: OUTLINE_M, maxCost: budget, maxCap, maxTotal, maxSing, guard: bendGuard, bent: OUTLINE_BENT,
+      segK: OUTLINE_SEG_K, views, work: () => Expr.SUM_STAT.work };
+  }
+  // (a shape's tally of the splits, which its curves' refinements add to (Lines.refine's caps.tally): skipped the
+  // curves left as sampled, sing those near a singular point and singCost their cost, curve the most one spent)
+  const bendTally = () => ({ capped: 0, skipped: 0, sing: 0, cost: 0, singCost: 0, added: 0, curve: 0, spread: 0 });
+  // (lineBendKey, and when it is new, the outlines refined again for it: lineBendSeen, the one they were last judged
+  // at)
+  let lineBendSeen = '';
+  function lineBendNow() {
+    const bk = lineBendKey();
+    if (bk !== lineBendSeen) { lineBendSeen = bk; scheduleLines(); }
+    return bk;
+  }
   // (for the test hook: outlineM's calls since it last read them, at most 16: the CPU twin F, rec, pane and the M given)
   let outlineCalls = [];
   function outlineM(map, rec, pane) {
@@ -258,14 +345,41 @@
     }
     return v;
   }
+  // the box Inverse.prepare's grant of two periodic families certifies (its o.pane, kept as prep.certPane): the steps
+  // view's screen pane (departPane: the camera every plane shares) grown on each side by CERT_GROW of its width and
+  // height, the most a zoom under WIN_RETAKE_ZOOM and a shift under WIN_RETAKE_SHIFT move it. A preparation whose box no
+  // longer holds the pane (a pan or zoom past it; on a later plane clipWin, the caches' key, stays where it was) is made
+  // again (invCertHolds), at the gesture's end: while the view moves (interacting) it is kept, so the grant does not turn
+  // exact or mesh under the finger and no frame of the gesture pays the certificate, and a render once the motion ends
+  // (certKick) makes it again; invCertRedone counts those (__cmwCertRedone)
+  const CERT_GROW = (WIN_RETAKE_ZOOM - 1) / 2 + WIN_RETAKE_SHIFT;
+  const invCertPane = () => { const b = departPane(), w = b.x1 - b.x0, h = b.y1 - b.y0; return { x0: b.x0 - CERT_GROW * w, x1: b.x1 + CERT_GROW * w, y0: b.y0 - CERT_GROW * h, y1: b.y1 + CERT_GROW * h }; };
+  const certKickH = { kickT: 0 };
+  let invCertRedone = 0;
+  const certKick = () => quietKick(certKickH);
+  const invCertHolds = (p) => {
+    const c = p && p.certPane, b = departPane();
+    if (!c || (b.x0 >= c.x0 && b.x1 <= c.x1 && b.y0 >= c.y0 && b.y1 <= c.y1)) return true;
+    if (interacting()) { certKick(); return true; }
+    invCertRedone++;
+    return false;
+  };
+  // the front count Inverse.prepare grants two periodic families against: GLR.inverseStopK of the shapes' own alpha, the
+  // larger of the classic views' (S.alpha) and the steps view's (regionLook's; its slider's least only raises it), as a
+  // walk at the larger K stops no sooner. The caches below key on it, so an alpha within one class keeps its preparations
+  const invStopK = () => (GLR.inverseStopK ? Math.max(GLR.inverseStopK(S.alpha), GLR.inverseStopK(regionLook().alpha)) : 1);
+  // a glide's grant of two periodic families (Inverse.prepare's o.grant): plane b at rest's, from a by its own plan
+  // (invPlan, prepared by invPrep at the same window and K), so the whole glide draws one way; a plane at rest whose plan is
+  // not of two periodic families grants none
+  const invRestGrant = (s, a, b) => { const p = invPlan(a, b), e = p.ok ? invPrep(p, s, false, a, b) : null; return !!(e && e.prep.stopPre && e.prep.ok); };
   function invPrep(plan, s, budget, a, b) {
-    const key = `${plan._ck}|${winKey()}|${shapeKey(s)}`;
+    const K = invStopK(), key = `${plan._ck}|${winKey()}|${shapeKey(s)}|${K}`;
     let e = invPreps.get(key);
-    if (e) { invPreps.delete(key); invPreps.set(key, e); return e; }
+    if (e && invCertHolds(e.prep)) { invPreps.delete(key); invPreps.set(key, e); return e; }
     if (budget && prepMs > 4 && shapeBounded(s)) { prepDeferred = true; return null; }
     const t0 = performance.now();
     let prep;
-    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan) }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
+    try { prep = Inverse.prepare(plan, { win: keyWinFor(a, b), shape: s, sing: invSing(plan), K, pane: invCertPane() }); } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
     prepMs += performance.now() - t0;
     e = { key, prep, box: undefined };
     invPreps.set(key, e);
@@ -430,16 +544,22 @@
   // An inverse program that landed is warmed (GLR.warmInverse: a one-pixel draw with a real pass's state builds its
   // Metal pipeline, the 75-205 ms first-draw stall of the GPU process) as soon as nothing moves: at once when its compile
   // lands (GLR.onReady) or a live frame finds it cold, else polled every 100 ms until the motion ends; then the panes
-  // redraw with it. Live frames never draw a cold program (drawInverse coldOk false: the forward stand-in or another
-  // warm B class shows meanwhile), so the stall never lands inside a pan, a zoom, a transition or a frame.
-  // Half-resolution pipelines (a refused half draw asked for one; full resolution draws meanwhile) are not urgent: they
-  // are warmed only after WARM_HALF_IDLE ms without motion (drags, wheels, sliders, scrubs; a hover does not count, or
-  // a pointer resting on a pane would hold it off for good), so their stall does not meet the next gesture (a
-  // 117 ms wheel latency when one landed between two wheel gestures).
+  // redraw with it. Motion here is a pan, a zoom, a drag, a slider held, a scrub or a steps glide under way (svGliding:
+  // its press waits behind the Play gate until svReady, and once it moves its frames are drawn at their own clock), so
+  // a warm-up never lands inside one. The panes' live frames never draw a cold program (drawInverse coldOk false: the
+  // forward stand-in or another warm B class shows meanwhile); the steps view's frames do (coldOk), after its jobs drew
+  // each program first at rest (svInvWarmNext).
+  // Half-resolution pipelines (a refused half draw asked for one, or a steps job's draws, GLR.wantHalfSince; full
+  // resolution draws meanwhile) are not urgent: they are warmed only after WARM_HALF_IDLE ms without motion (drags,
+  // wheels, sliders, scrubs, a steps glide's last frame, warmGlideT; a hover does not count, or a pointer resting on a
+  // pane would hold it off for good), so their stall does not meet the next gesture (a 117 ms wheel latency when one
+  // landed between two wheel gestures), and never while a program the steps view's svReady counts still links
+  // (svInvLinking: one compile at a time). svReady waits for them (svInvCount's half), and the steps view's idle queue
+  // builds them in its turn too (svHalfJob).
   // (A pane predicted to need half resolution, predictLevel, gets its half pipelines with its first warm-up, or at the
   // next quiet moment: its motion frames are half resolution from the first gesture on.)
   const WARM_HALF_IDLE = 1000;
-  let warmT = 0, warmDue = 0;
+  let warmT = 0, warmDue = 0, warmGlideT = 0;
   const halfPred = { L: 0, R: 0 };
   function scheduleWarm(delay = 100) {
     const due = performance.now() + delay;
@@ -449,11 +569,13 @@
       warmT = 0;
       const need = GLR.ok && GLR.inverseColdState ? GLR.inverseColdState() : 0;
       if (!need) return;
-      if (interacting()) { scheduleWarm(); return; }
-      const idle = performance.now() - Math.max(motionInT, scrubT);
+      if (svGliding()) warmGlideT = performance.now();
+      if (interacting() || svGliding()) { scheduleWarm(); return; }
+      const idle = performance.now() - Math.max(motionInT, scrubT, warmGlideT);
       const pred = halfPred.L > 0 || halfPred.R > 0;
       if (pred && GLR.wantHalf) GLR.wantHalf();
       if (need === 1 && !pred && idle < WARM_HALF_IDLE) { scheduleWarm(Math.max(50, WARM_HALF_IDLE - idle)); return; }
+      if ((need === 1 || pred) && svInvLinking()) { if (need === 2 && GLR.warmInverse(false)) requestRender('L', 'R'); scheduleWarm(); return; }
       if (GLR.warmInverse(need === 1 || pred)) requestRender('L', 'R');
     }, delay);
   }
@@ -632,8 +754,169 @@
   const departKey = (b) => { if (!(b && b.nat && b.nat.kind === 'ratzoom' && b.nat.dq === 0)) return ''; const zp = departPane(); return `|${zp.x0},${zp.x1},${zp.y0},${zp.y1}`; };
   // whether inverse path q's plan has a Newton op that neither walks back from its step's own exact ops (back) nor finds
   // every root (deg): such an op misses points over w, the front one Everywhere (it finds two) and points of a region alike
-  const invUnseeded = (q) => q.plan.ops.some((o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg)));
-  function invHomPath(s, a, k, t, singAt, end) {
+  const invUnseeded = (q) => q.plan.ops.some(Inverse.newtUnseeded);
+  // whether a glide's frame keeps the carried mesh, its reason put in why.r, when its inverse paths (paths,
+  // svInvPaths') hold an op invUnseeded takes. Such an op finds two of H_t's points over w: not the front one of all
+  // that Everywhere asks for (all), and, through an All-at-once glide's composed steps (span), not every one of a
+  // region's. Step b's own glide Inside regions keeps its path where its seeds find the regions' points, and where its
+  // op's step is none of SEED_STEPS (glideSeedState: 'ok')
+  function glideMeshWhy(paths, all, span, why, b) {
+    if (!paths.some(invUnseeded)) return false;
+    if (all || span) {
+      why.r = `${all ? 'Everywhere' : 'a region'} under a Newton inverse with neither seeds nor every root`;
+      return true;
+    }
+    const st = b == null ? 'ok' : glideSeedState(b);
+    if (st === 'ok') return false;
+    why.r = st === 'miss' ? SEED_MISS_WHY : SEED_WAIT_WHY;
+    return true;
+  }
+  // The seed check of step b's own glide Inside regions (#3478): whether its Newton op, seeded about each region's
+  // anchor alone (invUnseeded's), finds the regions' points; for the steps of SEED_STEPS (below). For each region of
+  // plane z, at each t of SEED_TS: the points of a SEED_GRID x SEED_GRID grid on its box within the window (the window
+  // where it has none, as Inverse.shapeAnchor's) that lie inside it, each carried to w by the glide's plan at t
+  // (Inverse.fwdOps) and walked back through the plan's ops by each op's own pre (seedPre; Inverse.enumerate hands a
+  // NEWT op's pre other arguments, so the walk calls the ops itself): a point whose walk ends in no member inside the
+  // region misses. More than SEED_MISS_MAX of a region's points missing at any t, and the carried meshes draw the whole
+  // glide (glideMeshWhy), as they draw the plane at rest. #3478's table, of 69 points inside: [Cayley, Γ] with the disc
+  // 0.3 + 0.2i, r 0.6, 5 to 16 from t 0.5 (a w over the pane has preimages in the disc near several of Γ's poles, and
+  // the seeds find the one in their basin); Γ(z) + 1 with the disc of radius 0.9, 5 to 13 at t 0.3 to 0.5; z + 3 then Γ
+  // and ζ's example, none. A plan whose ops are not all one-to-one-or-finite (a family of members, a REPT) is not
+  // walked: its glide keeps its path.
+  // One t a call (glideSeedStep: a job of the warm-up at rest, an idle slot each, 5 to 19 ms on llvmpipe at 1200 x
+  // 800); svReady counts a check not done in its inverse part (glideSeedLeft). A frame of a glide under way while its
+  // check is not done is the carried meshes', and so is every later frame of that glide (lock), until the thread rests
+  const SEED_GRID = 9, SEED_TS = [0.25, 0.5, 0.75, 0.9, 0.999999], SEED_MISS_MAX = 1, SEED_CHECKS_MAX = 64;
+  const SEED_MISS_WHY = "a region whose points the Newton op's seeds miss";
+  const SEED_WAIT_WHY = "a region whose points the Newton op's seeds are not yet checked to find";
+  // (the checks by key: the step, the chain, the window, the series-reversion tables (a glide a table draws has no
+  // Newton op: with none, or REV off, its own) and the regions; seedGen: how many have ended, in svInvList's key)
+  const seedChecks = new Map();
+  let seedGen = 0;
+  // TEST-HOOK (dropped from the published page by build.py) (seedCheck's: no check made while set)
+  let seedOff = false;
+  // TEST-HOOK
+  const glideSeedGen = () => seedGen;
+  // (op o's members over u, the walk's point, from the pixel's w, as points: none where its pre throws)
+  const SEED_J = [1, 0, 0, 1];
+  function seedPre(o, u, w) {
+    try {
+      return (o.kind === 'NEWT' ? o.pre(u) : o.pre(u, w, SEED_J)).map((m) => m.u).filter((q) => q && CX.isFin(q));
+    } catch (e) {
+      return [];
+    }
+  }
+  // how many of region s's grid points inside it the walk back through plan's ops misses, or null where it is not
+  // walked
+  function seedMisses(plan, s) {
+    const ops = plan.ops;
+    if (ops.some((o) => o.kind === 'REPT' || (o.kind !== 'NEWT' && o.fam && o.fam.type !== 'fin'))) return null;
+    let L, bb;
+    try {
+      L = Region.levelOf(s);
+      bb = Region.bboxOf(s);
+    } catch (e) {
+      return null;
+    }
+    const W = clipWin, x0 = bb ? Math.max(bb.x0, W.x0) : W.x0, x1 = bb ? Math.min(bb.x1, W.x1) : W.x1;
+    const y0 = bb ? Math.max(bb.y0, W.y0) : W.y0, y1 = bb ? Math.min(bb.y1, W.y1) : W.y1;
+    let miss = 0;
+    for (let i = 0; i < SEED_GRID; i++) for (let j = 0; j < SEED_GRID; j++) {
+      const z = C(x0 + (x1 - x0) * (i + 0.5) / SEED_GRID, y0 + (y1 - y0) * (j + 0.5) / SEED_GRID);
+      if (!(L(z) > 0)) continue;
+      const w = Inverse.fwdOps(plan, z);
+      if (!CX.isFin(w)) continue;
+      let us = [w];
+      for (let k = ops.length - 1; k >= 0 && us.length; k--) us = us.flatMap((u) => seedPre(ops[k], u, w));
+      if (!us.some((u) => L(u) > 0)) miss++;
+    }
+    return miss;
+  }
+  // The steps whose glides the check looks at: those whose every Newton op with neither seeds nor every root walks one
+  // of SEED_STEPS, Γ (its own step, a recognised formula's sub-step included: Inverse.newtStepOf). Their carried meshes
+  // draw the glide whole (#3478's crops: Γ alone, the gallery's poles of Γ, [Cayley, Γ]). The other steps with such an
+  // op keep it: the meshes of the typed formulas whose seeds miss (tan(z)/z, sin(z)/(z + 1), exp(z)/z, z cos z) shard
+  // and flicker in glides (18 to 47 % of the pane over 0.01 of x), and no measure of the map's grid tells those from
+  // the clean ones (#3478's table) until the meshes are mended (#3677)
+  const SEED_STEPS = new Set(['gamma']);
+  function seedStepId(b, o) {
+    const own = Inverse.newtStepOf((invHomSkeleton(0, b) || built)[b - 1], o);
+    return own && own.def ? own.def.id : null;
+  }
+  const seedNewt = (b, p) => Inverse.newtFamily(p.plan.ops, (o) => seedStepId(b, o), SEED_STEPS);
+  // the regions of plane z that step b's glide at t tests through such an op, each with its path
+  const seedPaths = (list, b, t) => list
+    .map((s) => ({ s, p: invHomPath(s, 0, b, t, () => svSheetKeyAt(b, t).sing) }))
+    .filter((q) => q.p.path === 'inverse' && seedNewt(b, q.p));
+  // the check of step b's glide for the regions shown (null where there is none to make: Everywhere, no region of plane
+  // z, or no region tested through such an op at the first t, which is then planned)
+  function seedCheck(b) {
+    // TEST-HOOK (dropped from the published page by build.py) no check while seedOff is set (__cmwSteps({ seedOff })):
+    // the glides' paths as with no seed check, steps_press_route's forced-inverse arm
+    if (seedOff) return null;
+    // TEST-HOOK
+    if (!svMaskOn(SV.scope)) return null;
+    const list = (svCarryShapes(true) || []).filter((x) => x !== SV_ALL && !shapeStage(x));
+    if (!list.length) return null;
+    const rev = `${glideRevWarmKey()}:${glideRevKey()}`;
+    const key = `${b}|${chainSig[nSteps()]}|${winKey()}|${rev}|${list.map(shapeKey).join(';')}`;
+    let c = seedChecks.get(key);
+    if (c === undefined) {
+      if (seedChecks.size >= SEED_CHECKS_MAX) seedChecks.clear();
+      const fresh = { b, list, i: 0, miss: false, most: 0, done: false, lock: false };
+      c = seedPaths(list, b, SEED_TS[0]).length ? fresh : null;
+      seedChecks.set(key, c);
+    }
+    return c;
+  }
+  // check c's answer: 'ok', 'miss', or 'pending' while it is not done, and through the glide under way when it was not
+  // (lock, let go once the thread rests)
+  function seedState(c) {
+    const moving = svMoving();
+    if (!moving) c.lock = false;
+    if (c.done && !c.lock) return c.miss ? 'miss' : 'ok';
+    if (moving) c.lock = true;
+    return 'pending';
+  }
+  const glideSeedState = (b) => { const c = seedCheck(b); return c ? seedState(c) : 'ok'; };
+  // the next t of step b's check, unless it is done: whether it still has a t to look at (its answer is
+  // glideSeedState's)
+  function glideSeedStep(b) {
+    const c = seedCheck(b);
+    if (!c || c.done) return false;
+    // TEST-HOOK (dropped from the published page by build.py) (the check's own time and the WebGL calls made during it,
+    // a test's count in __cmwGlCalls, summed over its t's: seedOf(b).ms and .gl)
+    const tHook = performance.now(), glHook = window.__cmwGlCalls || 0;
+    // TEST-HOOK
+    const t = SEED_TS[c.i++];
+    for (const q of seedPaths(c.list, b, t)) {
+      const m = seedMisses(q.p.plan, q.s);
+      if (m != null) c.most = Math.max(c.most, m);
+      if (m != null && m > SEED_MISS_MAX) { c.miss = true; break; }
+    }
+    if (c.miss || c.i >= SEED_TS.length) { c.done = true; seedGen++; }
+    // TEST-HOOK (dropped from the published page by build.py)
+    c.ms = (c.ms || 0) + performance.now() - tHook;
+    c.gl = (c.gl || 0) + (window.__cmwGlCalls || 0) - glHook;
+    // TEST-HOOK
+    return !c.done;
+  }
+  // TEST-HOOK (dropped from the published page by build.py) step b's check: {done, miss, most: a region's most misses
+  // at a t looked at, n: the t's looked at, ms: the time its t's took, gl: the WebGL calls made during them, as a test
+  // counts them in __cmwGlCalls}, or null where there is none to make (__cmwSteps().seedOf)
+  function glideSeedHook(b) {
+    const c = seedCheck(b);
+    return c && { done: c.done, miss: c.miss, most: c.most, n: c.i, ms: +(c.ms || 0).toFixed(2), gl: c.gl || 0 };
+  }
+  // TEST-HOOK
+  // how many of the steps bs have a check not done
+  const glideSeedLeft = (bs) => [...new Set(bs)].filter((b) => {
+    const c = seedCheck(b);
+    return !!c && !c.done;
+  }).length;
+  // (scope: the scope the glide is drawn in, the one shown by default; a warm job for the scope not shown passes its own,
+  // which glideRevServes reads, so its plans are that scope's glide's)
+  function invHomPath(s, a, k, t, singAt, end, scope) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!GLR.ok || !GLR.drawInverse || !GLChain.buildInverse) return F('no inverse renderer');
     // (a NEWT op's seeds sit about the shape's anchor: its plan is the shape's, the other plans are shared; whether the
@@ -643,7 +926,7 @@
     // (a glide Inside regions, not Everywhere, of the chain's first step, whose input plane holds the regions, by a series-
     // reversion table where one covers the view, 03-glide-rev.js: asked for here, before the plans' caches, so a view that
     // left the table's guard asks for one of its own though its plans by Newton's method are kept)
-    const rev = SV.scope === 'in' && a === 0 && k === 1, revOf = rev ? glideRevOf : null;
+    const rev = glideRevServes(a, k, skel, scope), revOf = rev ? glideRevOf : null;
     if (rev) glideRevOf(skel[k - 1]);
     const zp = departPane(), bk = `${a}|${k}|${t}${end ? '|end' : ''}|${chainSig[nSteps()]}${rev ? `|${glideRevKey()}` : ''}${departKey(skel[k - 1])}`;
     let hk = null, byShape = invHomNewt.get(bk);
@@ -669,7 +952,7 @@
       invHoms.set(ck, h);
     }
     const own = singAt && h.plan.ok && h.plan.ops.some((o) => o.kind === 'NEWT' || o.glideKey) ? singAt() : null;
-    return invOwnPath(h, s, a, k, own);
+    return invOwnPath(h, s, a, k, own, true);
   }
   // A glide frame's bands, Everywhere (#2889): whole's shape s (the whole plane) through step k's homotopy alone, from
   // plane k - 1, whose points v a shape of plane j >= k - 1 tests as whole's points z (F_{0->j}(z) = F_{k-1->j}(v), v =
@@ -708,16 +991,18 @@
   }
   // the inverse path of area shape s from plane a to plane b through h (invOwnPlan's), prepared once for each window and
   // shape: the sheet key's singular points own (a glide's NEWT op, the caller's), else the plan's own (Inverse.keySing,
-  // weighted by h.wOf when the plan has one), and its period h.per
-  function invOwnPath(h, s, a, b, own) {
+  // weighted by h.wOf when the plan has one), and its period h.per. glide: a glide's frame, whose plan of two periodic
+  // families takes its grant from plane b at rest (invRestGrant), one for the whole glide
+  function invOwnPath(h, s, a, b, own, glide = false) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!h.plan.ok) return F(h.plan.reason);
-    const wk = winKey() + '|' + shapeKey(s) + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
+    const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
     let prep = h.preps.get(wk);
+    if (prep && !invCertHolds(prep)) prep = null;
     if (!prep) {
       try {
         if (!own && (!h.sing || h.sing.k !== winKey())) h.sing = { k: winKey(), v: Inverse.keySing(h.plan, clipWin, h.per, h.wOf || null) };
-        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per });
+        prep = Inverse.prepare(h.plan, { win: keyWinFor(a, b), shape: s, sing: own || h.sing.v, per: h.per, K, pane: invCertPane(), grant: glide ? invRestGrant(s, a, b) : undefined });
       } catch (err) { prep = { ok: false, reason: 'prepare: ' + (err && err.message) }; }
       h.preps.set(wk, prep);
     }
@@ -953,11 +1238,11 @@
     // (reptT: when the pane's REPT cue started; cue and cueBox: the cue's words and their box in the pane's CSS px, when
     // they were drawn as the pane's corner note)
     const reptT = rept ? (was && was.rept ? was.reptT : now) : null;
-    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, exact: invPendN, t: now };
+    paneGl[role] = { pending: !!(st && st.pending) || rept, rept, reptProg, reptT, cue: null, cueBox: null, refining: !!(st && st.refining), compiling: !!(st && st.compiling), error: (st && st.error) || '', note, poles: !!svHoldB, exact: invPendN, t: now };
     invPendN = 0;
-    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, and a REPT draw's cue: updateLeds,
-    // when it starts, moves on a tile or ends)
-    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg)) updateLeds();
+    // (the LEDs, the plots' aria-busy and the hairline follow a note that comes or goes, a REPT draw's cue, when it starts,
+    // moves on a tile or ends, and the steps view's wait for a glide's pole tracks (svHoldB), when it starts or ends: updateLeds)
+    if (((was && was.note) || '') !== note || rept !== !!(was && was.rept) || reptTip(reptProg) !== reptTip(was && was.reptProg) || !!svHoldB !== !!(was && was.poles)) updateLeds();
     if (quiet) return;
     // (where the pane's LED is not laid out, a phone's head: the cue's words as the pane's corner note, CUE_DELAY_MS after
     // it starts, so a sighted user sees the picture is still drawing; a frame is asked for then)
@@ -1085,7 +1370,8 @@
   }
   // Draw graph paper, fills and curves of every visible shape under the GPU map 'map'.
   // opt: {thin (thumbnail), L, cache, domain, noGrid, under (draws before the fills), arcF/arcKey (CPU map for dashes),
-  // fills (the fills alone, no strokes: a mask of the regions), skip (a predicate: the shapes left out)}
+  // fills (the fills alone, no strokes: a mask of the regions), skip (a predicate: the shapes left out), svFix (the steps
+  // view's mask between planes: a shape's mesh is drawn with the steps view's fix-up under map, carryFix, where it has one)}
   function drawScene(pane, map, role, opt = {}) {
     const list = S.shapes.filter((s) => s.visible !== false && !(opt.skip && opt.skip(s)));
     // exact images (SPEC 10.2): when this map may draw inverse, the frame's shape records are packed once, and each
@@ -1270,7 +1556,7 @@
         if (so === 'whole') { GLR.drawPreMapped(smd.old.res, smLook(s, pane, alpha, map)); continue; }
         if (so) { smOld = so.sc; smOut = so.around; }
       }
-      const pf = pairFor(s, r, role), pm = pf.p, fx = pf.fx;
+      const cf = opt.svFix ? carryFix(s, map) : null, pf = cf ? { p: r, fx: cf } : pairFor(s, r, role), pm = pf.p, fx = pf.fx;
       if (!pm.meshRes) { if (smOld) GLR.drawPreMapped(smd.old.res, Object.assign(smLook(s, pane, alpha, map), { scissor: smOld })); continue; }
       // feather only the sides where a stretched mesh is truncated far away, never a real boundary
       let fade = null;

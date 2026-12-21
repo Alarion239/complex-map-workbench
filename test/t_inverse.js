@@ -591,7 +591,7 @@ section('(d) early stop');
       InvPatterns.addStopSet(prep, 0, n);
       if (prep.stopPer.d >= 0) flagged++;
       for (const zm of near) for (const v of [q, CX.scale(q, -1)]) for (const round of [(z) => z, f32]) {
-        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyW, Inverse.perReduce);
+        const lb = InvPatterns.addStopLB(prep, zm, v, Inverse.keyW);
         let lo = Infinity;
         for (let j = 1; j <= n; j++) lo = Math.min(lo, Inverse.sheetKey(prep, round(CX.add(zm, CX.scale(v, j)))));
         cases++; worst = Math.min(worst, lo - lb);

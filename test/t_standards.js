@@ -1,5 +1,6 @@
 // Unit checks of ci/standards.js, the standards check on a change's added lines (ci/README.md, Standards
-// check): history words, plan labels, dropped assertions, the opt-out marker, scope, a clean change, the command line's
+// check): history words, plan labels, dropped assertions, a keydown without cancelable, the opt-out marker, scope, a clean
+// change, the command line's
 // exit with and without --block, and the Gate's step passing --block.
 //   node test/t_standards.js
 const { commentOf, assertionsOf, parseDiff, check } = require('../ci/standards.js');
@@ -128,6 +129,15 @@ ok('asserts: a deleted test file', (() => {
   ok('retired: a catch-all suite dropped from the views, with a ledger line: no finding', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE).length === 0, whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], SHARDS_BASE));
   ok('retired: a suite a base shard line names must leave it', whyB([...del('x_cmd.js'), ...ledger([REASON]), ...views], "const SHARDS = [{ id: 'a', suites: ['x_cmd.js'] }];").length === 1);
   ok('retired: with no base to read, a catch-all suite still needs a shard line dropped', why([...del('x_cmd.js'), ...ledger([REASON]), ...views]).length === 1);
+  // (a suite born and retired inside the diff's range, as in a wave's diff: absent at its base and at its head, so its ledger
+  // line is no finding and retires nothing)
+  const at = (texts) => (f) => (f in texts ? texts[f] : null);
+  const whyAt = (lines, texts) => check(parseDiff(lines.join('\n')), at(texts)).map((x) => x.rule + ':' + x.why);
+  ok('retired: a ledger line for a suite absent at the base and not added by the diff: no finding', whyAt([...ledger([REASON])], {}).length === 0, whyAt([...ledger([REASON])], {}));
+  ok('… and for a unit test', whyAt([...ledger([UNIT])], {}).length === 0, whyAt([...ledger([UNIT])], {}));
+  const add = (f) => [`diff --git a/test/${f} b/test/${f}`, 'new file mode 100644', '--- /dev/null', `+++ b/test/${f}`, '@@ -0,0 +1,1 @@', '+ok(0);'];
+  ok('retired: a ledger line for a suite the diff adds (kept at the head) is a finding', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...add('x_cmd.js'), ...ledger([REASON])], {}));
+  ok('retired: a ledger line for a suite at the base that the diff does not delete is a finding', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }).join() === 'retired:names test/x_cmd.js, which this change does not delete', whyAt([...ledger([REASON])], { 'test/x_cmd.js': 'ok(0);' }));
   ok('retired: another deleted suite is still counted', why([...del('x_cmd.js'), ...del('w_cmd.js', 1), ...ledger([REASON]), ...views, ...shards]).join() === 'asserts:1 assertions removed, 0 added (file deleted)');
   // (a suite name's "+" and "(" are literal in the patterns that look for its lines)
   {
@@ -170,6 +180,21 @@ ok('asserts: a partly moved split names the rest', (() => {
     'diff --git a/test/t_b.js b/test/t_b.js', '--- /dev/null', '+++ b/test/t_b.js', '@@ -0,0 +1 @@', '+ok(1);'].join('\n'));
   return check(f).map((x) => x.why).join() === '2 assertions removed, 0 added; 1 of them moved to a new file';
 })());
+
+// a keydown built in test/ without cancelable (the kit's key() and escIn(css) press keys as a person does)
+const KD = "await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);";   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: a keydown without cancelable in a suite is found', rules('test/a_cmd.js', [KD]).some((r) => r.startsWith('keydown:')), rules('test/a_cmd.js', [KD]));
+ok('keydown: in a helper under test/ and with double quotes too', rules('test/lib/h.js', ['const k = () => new KeyboardEvent("keydown", { key: k });']).length === 1);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: a keydown that says cancelable (true, or false on purpose) is clean', rules('test/a_cmd.js', [KD.replace('bubbles: true', 'bubbles: true, cancelable: true'), KD.replace('bubbles: true', 'bubbles: true, cancelable: false')]).length === 0);
+ok('keydown: the kit\'s presses are clean', rules('test/a_cmd.js', ["await key('Escape');", "await escIn('.pop.menu');"]).length === 0);
+ok('keydown: a line opted out with a reason is clean', rules('test/a_cmd.js', [KD + ' // standards-ok: the control row shows what a non-cancelable dispatch does']).length === 0);
+ok('keydown: a keydown named in a comment is not read', rules('test/a_cmd.js', ["await key('Escape');   // a new KeyboardEvent('keydown') would not be cancelable"]).length === 0);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: outside test/ it is not read', rules('src/app/x.js', ["el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));"]).length === 0);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: another event type is not read', rules('test/a_cmd.js', ["el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' }));"]).length === 0);
+ok('keydown: two keydowns on a line are read one by one (one cancelable, one not: found)', rules('test/a_cmd.js', ["a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));"]).length === 1);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: two keydowns on a line, both cancelable, are clean', rules('test/a_cmd.js', ["a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));"]).length === 0);
+ok('keydown: an event type held in a variable counts as a keydown (found without cancelable)', rules('test/a_cmd.js', ['const press = (t, k) => document.dispatchEvent(new KeyboardEvent(t, { key: k }));']).length === 1);   // standards-ok: the keydown rule's own test, a planted line
+ok('keydown: an event type in a variable with cancelable is clean', rules('test/a_cmd.js', ['const press = (t, k) => document.dispatchEvent(new KeyboardEvent(t, { key: k, cancelable: true }));']).length === 0);
 
 // opt-out, scope, generated files
 ok('opt-out: a marker with a reason skips its line', rules('src/x.js', ['// now it caches the table (standards-ok: the word is the subject)']).length === 0 && rules('src/x.js', ['// now it caches the table // standards-ok: a quote']).length === 0);

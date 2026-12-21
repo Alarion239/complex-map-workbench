@@ -13,9 +13,10 @@
 // ×1, ×2.3 and ×4; the same with a disc on plane 3 and a slanted half-plane on plane 2 (two reached regions: the one kept last is
 // drawn from, the other walks again); z³ then cos with a disc on plane 2; and the pull scene Inside regions. And two with
 // rough candidates (#2898's ixShapePx: their band and fill go to their own bucket), whose pixels the kept walk marks to be
-// walked again (control: GLR.bandWalkMarked counts them): the pull scene's first frames, x = 2 + 5e-6 and 2 + 5e-5 at ×1
-// and ×4 (the exp step's far members), and the same with |w| < R_DEEP on plane 3 at ×1e5 about 0 at x 2.3, where every
-// candidate over the disc's band is rough (steps_glide_far_members' deep frame).
+// walked again (control: GLR.bandWalkMarked counts them, read after each frame's colour pass, the most of the frames): the
+// pull scene's first frames, x = 2 + 5e-6 and 2 + 5e-5 at ×1 and ×4 (the exp step's far members), and the same with
+// |w| < R_DEEP on plane 3 at ×1e5 about 0 at x 2.3, where every candidate over the disc's band is rough
+// (steps_glide_far_members' deep frame).
 // And the target's life, at the end. The band passes' count and ms each way go in info, per frame drawn (the colour passes:
 // one a frame; lavapipe, a quiet machine).
 // Each page is opened in the steps view (carry_kit's openSteps: test.html?view=steps).
@@ -49,7 +50,13 @@ const WATCH = `(() => {
   const sync = () => { const g = window.__owGL; if (g) { const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); } };
   const f = GLR.drawInverse;
   window.__ow = [];
-  GLR.drawInverse = function (a) { sync(); const t0 = performance.now(), r = f.apply(this, arguments); sync(); if (a && a.edge) __ow.push(performance.now() - t0); else if (a) __owC++; return r; };
+  window.__owM = [];
+  GLR.drawInverse = function (a) {
+    sync(); const t0 = performance.now(), r = f.apply(this, arguments); sync();
+    if (a && a.edge) __ow.push(performance.now() - t0);
+    else if (a) { __owC++; if (window.__owMark) { const m = GLR.bandWalkMarked(); __owM.push(m ? m.marked : null); } }
+    return r;
+  };
   return 1;
 })()`;
 for (const [name, steps, shapes, scope, scale, zooms, frames, rough] of SCENES) for (const k of zooms) {
@@ -63,13 +70,16 @@ for (const [name, steps, shapes, scope, scale, zooms, frames, rough] of SCENES) 
       await ev(`GLR.setBandWalkTarget(${target}); __cmwSteps({ oneWalk: ${one}, x: ${x + 1e-4} }); 1`);
       ok(`${at}, ${way} walk: held at x ${x + 1e-4} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x + 1e-4}) < 1e-9 && !!__cmwSteps().glide && ${DRAWN}` })).ok, way);
       const w0 = await ev('GLR.bandWalks');
-      await ev(`__ow = []; __owC = 0; __cmwSteps({ x: ${x} }); 1`);
+      await ev(`__ow = []; __owC = 0; __owM = []; window.__owMark = ${!!(rough && way === 'one')}; __cmwSteps({ x: ${x} }); 1`);
       ok(`${at}, ${way} walk: held at x ${x} and drawn`, (await settled({ max: WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-9 && ${DRAWN}` })).ok, way);
       ok(`${at}, ${way} walk: the frame is still`, await grab(at + way), way);
       const w1 = await ev('GLR.bandWalks'), ms = await ev('__ow.slice()'), colour = await ev('__owC');
       const frames = Math.max(1, colour);
       r[way] = { path: await ev('(__cmwSteps().glide || {}).path'), kept: w1.kept - w0.kept, used: w1.used - w0.used, frames, bandPasses: ms.length / frames, bandMs: +(ms.reduce((a, m) => a + m, 0) / frames).toFixed(1) };
-      if (way === 'one') r.marked = await ev('GLR.bandWalkMarked()');
+      // (the mark: the target holds the last kept walk's, which a later frame of other candidates, with none rough, leaves
+      // empty: so each colour pass of the one way reads it, and the control asks for a frame whose kept walk marked)
+      if (way === 'one') { const frames = await ev('__owM.slice()'); r.marked = { marked: Math.max(0, ...frames), frames, last: await ev('GLR.bandWalkMarked()') }; }
+      await ev('window.__owMark = false; 1');
     }
     r.cmp = await compare(at + 'one', at + 'two');
     r.cmpFallback = await compare(at + 'one', at + 'fallback');

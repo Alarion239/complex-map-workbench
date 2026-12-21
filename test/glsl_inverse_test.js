@@ -14,6 +14,12 @@
 //         member's range level lies within 0.02 px of the -1 px ramp.
 //  clip   ixShapeClip against Region.shapeClip on random lines per shape kind (complements included; a line float32
 //         cannot place, one whose crossings its inputs' float32 rounding moves past the tolerance, left out)
+//  key    ixSheetKey's distance term log2(1 + x) against Inverse.sheetKey (float64) for x from 1e-6 to 50, within 4e-7 of D
+//         (#3939: float32's rounding of 1 + x steps the boundary between two near-tied sheets)
+//  sector ixRangeAdd's range kind 4 (a root's sector, #3192) against InvPatterns.sectorRange: the whole plane through
+//         z^(1/n) branch k into exp's or sin's glide family, the members' range (the whole line) and start member for the
+//         bases of random pixels of the pane and of pixels by the family's log pole; equal, or one member apart where
+//         float32 cannot place the apex member's half on its side of a whole number
 //  fs     REGION_FS(false / true) byte-identical to the fixtures (SPEC 6.1; patterns 0-8 since P3)
 //  rev    Γ's glide frame by its series-reversion table (#1937: Inverse.homOps with revOf, a REV op between two AFFs after a
 //         BLEND; a plan of other ops fails) at u = 0.5, 0.75 and 0.999, and at u = 5e-4, below Γ's zoom's t0, where the
@@ -152,6 +158,9 @@ window.__invTestRun = async (opts = {}) => {
   chains.push({ name: 'rat5 zp zeros 1, 2, i, -i, 0.5 poles 0, 3', steps: [St('zp', { a: '1', zeros: '1, 2, i, -i, 0.5', poles: '0, 3' })] });
   chains.push({ name: 'rat6 rational (z^6+z)/(z^6-z^2+2)', steps: [St('custom', { expr: '\\frac{z^6+z}{z^6-z^2+2}', cut: 180 })] });
   chains.push({ name: 'rat12 rational (z^12+z)/(z^2-3)', steps: [St('custom', { expr: '\\frac{z^{12}+z}{z^2-3}', cut: 180 })] });
+  // two periodic families on the whole plane (the steps view's Everywhere; Inverse.prepare's outer prefix stop and leaf
+  // total, granted at K 3): every case's shape is the whole plane, and no exact-form disc follows
+  for (const [a, b] of [['sin', 'exp'], ['exp', 'exp'], ['sin', 'sin'], ['cos', 'exp'], ['exp', 'sin']]) chains.push({ name: `whole ${a} > ${b}`, steps: [St(a), St(b)], whole: true });
   // ---- shapes ----
   const SH = [];
   const GDISC = typeof Constr !== 'undefined' && opts.gdisc !== false;   // (the exact-form discs, when constr.js is loaded)
@@ -253,7 +262,26 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
 #endif`).join('\n')}
 }
 `;
-  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP };
+  // the range of the op whose range kind is 4 (a root's sector) for each point's base (xy) and member step (zw): lo, hi
+  // and the start member, as ixRangeAdd answers them (its Lf is not read for kind 4)
+  const MAIN_SECTOR = `
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec4 t = texelFetch(uW, ivec2(c.x, 0), 0);
+  float lo = 1.0, hi = 0.0, hlo, hhi, ms = 0.0;
+  Lf L;
+  for (int j = 0; j < uIxRK.length(); j++) if (uIxRK[j] == 4) { ixRangeAdd(j, L, t.xy, t.zw, vec2(0.0), lo, hi, hlo, hhi, ms); break; }
+  o = vec4(lo, hi, ms, 0.0);
+}
+`;
+  // the sheet key D of each pixel's point (ixSheetKey, the walk's: a leaf at the start, finite)
+  const MAIN_KEY = `
+void main() {
+  vec2 z = texelFetch(uW, ivec2(int(gl_FragCoord.x), 0), 0).xy;
+  o = vec4(ixSheetKey(z, true, ixStart(z)), 0.0, 0.0, 0.0);
+}
+`;
+  const EXTRA_WALK = { pre: PRE, main: MAIN_WALK }, EXTRA_CLIP = { pre: PRE, main: MAIN_CLIP }, EXTRA_SECTOR = { pre: PRE, main: MAIN_SECTOR }, EXTRA_KEY = { pre: PRE, main: MAIN_KEY };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // f() (a draw) until its program leaves 'pending', for up to WAIT_MS by the clock: Windows' software renderer
   // (WARP) can take longer for one program than 4000 tries 3 ms apart (12-16 s), which ended random cases 'gpu pending';
@@ -378,7 +406,7 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     const B = GLR.inverseB(o.alpha), K = Math.min(B, GLR.inverseK(o.alpha));
     return o.pts.map((w, i) => ({
       gpu: Array.from({ length: ROWS }, (_, r) => Array.from(g.out.subarray(4 * (r * NP + i), 4 * (r * NP + i) + 4))),
-      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
+      cpu: Inverse.enumerate(plan, prep, C(w[0], w[1]), Math.fround(o.pix), { K, B, alpha: o.alpha, paths: true }).leaves.slice(0, 8).map((x) => ({ z: [x.z.re, x.z.im], lvl: x.lvl, s: x.s, cv: x.cv, D: x.D, path: x.path })),
       rec: GLR.packShapes([o.shape], { debounce: false }).recs.get(o.shape.id),
     }));
   }
@@ -388,6 +416,8 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
   // random stream of its own (the other cases stay the same cases); the GPU packs it at the window's centre, as the app does
   let gSaved = null, gLeft = GDISC ? (opts.gChains ?? 60) : 0;
   R.gWalk = { cases: 0 };
+  const LEAN_CASES = opts.leanCases ?? 24;
+  R.leanParity = GLR.leanProbe ? { cases: 0, equal: 0, diff: 0, errors: 0, sameProgram: 0 } : null;   // (a build without the lean variant: none)
   // (test/glsl_tiers.js: the whole page, tier all, walks every chain on one random stream, as it always did; a tier or a
   // part walks the chains it keeps, each on a stream seeded by its name, so a chain's cases do not depend on which
   // other chains run; the clip test after the walk starts from the page's seed either way, so its sample does not depend
@@ -412,16 +442,17 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
     if (RA) { RA.chains++; const k = plan.ops.map((o) => o.kind).join('>'); RA.kinds[k] = (RA.kinds[k] || 0) + 1; }
     GLR.setChain(GLChain.build(steps, built));
     const F = (z) => plan.ops.reduce((u, o) => o.fwd(u), z);
-    const gx = !RA && gLeft > 0 ? 1 : 0;
+    const gx = !RA && !ch.whole && gLeft > 0 ? 1 : 0;
     for (let si = 0; si < SPC + gx; si++) {
       if (si === SPC) { gSaved = seed; seed = (seed ^ 0x5bd1e995) | 0; gLeft--; R.gWalk.cases++; }
       R.cases++; if (RA) RA.cases++;
-      const shape = si < SPC ? randShape(si + 1) : shapeOfKind(si + 1, pick(['gdisc', 'gdisc', 'gfar', 'gcomp']), [rf(-1, 1), rf(-1, 1)]);
+      const shape = ch.whole ? { id: si + 1, kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true }
+        : si < SPC ? randShape(si + 1) : shapeOfKind(si + 1, pick(['gdisc', 'gdisc', 'gfar', 'gcomp']), [rf(-1, 1), rf(-1, 1)]);
       const ctr = [rf(-1, 1), rf(-1, 1)], s = rf(40, 120);
       const win = { x0: ctr[0] - 205 / s, x1: ctr[0] + 205 / s, y0: ctr[1] - 258 / s, y1: ctr[1] + 258 / s };
       if (si === SPC && GLR.setFormAnchor) GLR.setFormAnchor([ctr[0], ctr[1]]);
       let prep;
-      try { prep = Inverse.prepare(plan, { win, shape }); } catch (e) { R.errors.push(`${ch.name}: prepare ${e.message}`); continue; }
+      try { prep = Inverse.prepare(plan, { win, shape, K: ch.whole ? 3 : undefined }); } catch (e) { R.errors.push(`${ch.name}: prepare ${e.message}`); continue; }
       if (!prep.ok) { R.skipped.ineligible++; continue; }
       R.eligibleCases++; if (RA) RA.eligibleCases++;
       const pk = GLR.packShapes([shape], { debounce: false });
@@ -452,8 +483,26 @@ ${Array.from({ length: Math.ceil(NB / 2) - 1 }, (_, k) => `#if IX_NR_N > ${k + 1
       const g = await gpuRun(st, data, NP, ROWS);
       if (g.error) { gpuFailed(ch.name, g); continue; }
       R.programs.add(GLR.inverseInfo && GLR.inverseInfo.key);
+      // the lean variant (IX_LEAN) of the same program on the same points, where the app would draw it (GLR.leanProbe.refusal: no
+      // plan piece but clips, a formula shape): the output is equal to the full program's, bit for bit
+      if (R.leanParity && R.leanParity.cases < LEAN_CASES && !GLR.leanProbe.refusal(st, pk.recs.get(shape.id))) {
+        const leanExtra = Object.assign({}, EXTRA_WALK, { pre: PRE + '#define IX_LEAN 1\n' });
+        const gl2 = await gpuRun(Object.assign({}, st, { extra: leanExtra }), data, NP, ROWS);
+        const LP = R.leanParity;
+        LP.cases++;
+        if (gl2.error) { gpuFailed(ch.name + ' (lean)', gl2); LP.errors++; }
+        else {
+          const a32 = new Uint32Array(g.out.buffer), b32 = new Uint32Array(gl2.out.buffer);
+          let diff = 0;
+          for (let k = 0; k < a32.length; k++) if (a32[k] !== b32[k]) diff++;
+          if (GLR.leanProbe.key(leanExtra) === GLR.leanProbe.key(EXTRA_WALK)) { LP.sameProgram++; R.errors.push(`${ch.name}: the lean twin is the full program`); }
+          if (diff) { LP.diff++; R.failCount++; R.fails.unshift({ chain: ch.name + ' (lean)', bad: [`${diff} of ${a32.length} output values differ from the full program's`] }); }
+          else LP.equal++;
+        }
+      }
       const px32 = Math.fround(pix);
-      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, paths: true });
+      // (at the walk's alpha: the early stops' front is the entries whose transmittance falls below half a level, #3496)
+      const cpuOf = (w) => Inverse.enumerate(plan, prep, w, px32, { K, B, alpha, paths: true });
       for (let i = 0; i < NP; i++) {
         R.points++;
         const w = pts[i];
@@ -892,6 +941,39 @@ void main() {
     if (CL.illCond > ILL_MAX * CL.lines) { CL.failCount++; CL.fails.push({ illCond: CL.illCond, lines: CL.lines, bad: [`${CL.illCond} of ${CL.lines} lines left out as float32 cannot place them, more than ${ILL_MAX} of them`] }); }
     CL.kinds = kinds;
   }
+  // ---- the sheet key's distance term (#3939) ----
+  // ixSheetKey's D with no singular points, log2(1 + x) of x = |z - c| / R, at KEY_N points whose x runs from 1e-6 to 50
+  // (log-spaced, z at a random angle about the window's centre c), against Inverse.sheetKey in float64 at the same
+  // float32 z: within KEY_REL of D (and 1e-9). A key near a tie compares two such D: float32's rounding of 1 + x moves each by
+  // up to 1.7e-7 whatever D, near the tie band at small D, and steps the boundary between two near-tied sheets (#3939)
+  {
+    const KEY_N = 1024, KEY_REL = 4e-7;
+    const steps = [St('mul', { c: '1' })], built = steps.map(Funcs.build);
+    GLR.setChain(GLChain.build(steps, built));
+    const plan = Inverse.planChain(steps, built), win = { x0: -4, x1: 4, y0: -4, y1: 4 }, shape = shapeOfKind(1, 'disc', [0, 0]);
+    const prep = Inverse.prepare(plan, { win, shape, sing: [] });
+    const K = R.key = { n: 0, failCount: 0, fails: [], maxRel: 0 };
+    GLR.packShapes([shape], { debounce: false });
+    const data = new Float32Array(1024 * 2 * 4), zs = [];
+    for (let i = 0; i < KEY_N; i++) {
+      const x = 1e-6 * Math.pow(5e7, i / (KEY_N - 1)), a = rf(0, 2 * Math.PI);
+      const z = C(Math.fround(x * prep.R * Math.cos(a)), Math.fround(x * prep.R * Math.sin(a)));
+      zs.push(z);
+      data.set([z.re, z.im, 0, 0], 4 * i);
+    }
+    const g = await gpuRun({ map: { mode: 0, a: 0, b: 1 }, plan, prep, shape, look: { alpha: 1 }, extra: EXTRA_KEY }, data, KEY_N, 1);
+    if (g.error) gpuFailed('key', g, ' gpu ');
+    else {
+      for (let i = 0; i < KEY_N; i++) {
+        const D = Inverse.sheetKey(prep, zs[i]), q = g.out[4 * i], rel = Math.abs(q - D) / D;
+        K.n++;
+        if (rel > K.maxRel) K.maxRel = rel;
+        if (!(Math.abs(q - D) <= KEY_REL * D + 1e-9)) { K.failCount++; if (K.fails.length < 8) K.fails.push({ z: [zs[i].re, zs[i].im], gpu: q, cpu: D }); }
+      }
+    }
+  }
+  // ---- a root's sector (range kind 4) against InvPatterns.sectorRange ----
+  if (opts.sector !== false) R.sector = await sectorTest();
   // ---- REGION_FS byte identity (SPEC 6.1) ----
   {
     const fx = window.__REGION_FS_FIXTURES || {};
@@ -957,6 +1039,61 @@ void main() {
   return R;
 
   // ---- Γ's glide frame by its series-reversion table (the rev section of the header) ----
+  // the sector section (the header's): for each case, a glide's plan (the chain's last step's homotopy at t) prepared on the
+  // whole plane, which gives its family the sector range; N bases per case
+  async function sectorTest() {
+    const WHOLE = { id: '__sv', kind: 'disc', c: [1e9, 0], r: 1e-6, complement: true, visible: true, whole: true };
+    const SR = { cases: 0, compared: 0, rounding: 0, failCount: 0, fails: [] };
+    const N = 1024, BIG = 1e29;
+    const inf = (x) => (Math.abs(x) >= BIG ? Math.sign(x) * Infinity : x);
+    const CASES = [[3, 0, 'exp', 0.5], [3, 1, 'exp', 0.5], [3, 2, 'exp', 0.5], [4, 1, 'exp', 1], [5, 2, 'exp', 0.25], [2, 0, 'sin', 0.5], [4, 3, 'exp', 1]];
+    for (const [n, k, fn, t] of CASES) {
+      const steps = [St('root', { n, cut: 180, k }), St(fn)], built = steps.map(Funcs.build), bh = built.slice();
+      bh[1] = Inverse.homBuilt(built[1], Inverse.homOps(built[1], t));
+      const plan = Inverse.planChain(steps, bh, 0, 2), win = { x0: -10, x1: 10, y0: -20 / 3, y1: 20 / 3 };
+      const prep = plan.ok ? Inverse.prepare(plan, { win, shape: WHOLE }) : null, j = prep ? prep.inner : -1, sp = prep && prep.rspec[j];
+      if (!sp || sp.kind !== 'sector') {
+        SR.failCount++; SR.fails.push({ chain: steps.map((x) => x.type).join('>'), n, k, t, bad: ['no sector range'] });
+        continue;
+      }
+      SR.cases++;
+      const F = plan.ops[j].fam, after = plan.ops.slice(j + 1), toV = (w) => after.reduceRight((u, o) => (u ? (o.pre(u)[0] || {}).u : null), w);
+      // (the bases of random pixels of the pane, and of pixels by the log pole: exp's family input -1 or 0)
+      const pole = [C(-1, 0), C(0, 0)].find((v) => { const b = F.bases(v); return !b.length || !b.every(isF); });
+      const wp = pole ? after.reduce((u, o) => o.fwd(u), pole) : null, bases = [];
+      for (let i = 0; bases.length < N && i < 4 * N; i++) {
+        const near = wp && i % 8 === 0, r = Math.exp(rf(-12, -2));
+        const w = near ? C(wp.re + r * Math.cos(rf(0, 6.3)), wp.im + r * Math.sin(rf(0, 6.3))) : C(rf(win.x0, win.x1), rf(win.y0, win.y1));
+        const v = toV(w);
+        if (!isF(v)) continue;
+        for (const b of F.bases(v)) if (isF(b) && bases.length < N) bases.push(C(Math.fround(b.re), Math.fround(b.im)));
+      }
+      const p = C(Math.fround(F.p.re), Math.fround(F.p.im)), data = new Float32Array(1024 * 2 * 4);
+      bases.forEach((b, i) => data.set([b.re, b.im, p.re, p.im], 4 * i));
+      // (the chain at rest, and the glide's own inverse program, as the single case builds a glide's)
+      GLR.setChain(GLChain.build(steps, built));
+      const st = { map: { mode: 0, a: 0, b: 2 }, plan, prep, shape: WHOLE, look: { alpha: 1 }, extra: EXTRA_SECTOR };
+      if (t < 1) st.inv = GLChain.buildInverse(steps, bh);
+      GLR.packShapes([WHOLE], { debounce: false });
+      const g = await gpuRun(st, data, bases.length, 1);
+      if (g.error) { gpuFailed('sector', g, ' gpu '); break; }
+      // (the CPU's apex member's m, to tell float32's placement from a fault)
+      const y0Of = (b) => CX.add(CX.mul(sp.al, b), sp.be), dy = CX.mul(sp.al, p), dya = cabs(dy);
+      const near1 = (x) => Math.abs(x - Math.round(x)) <= 1e-4 * (1 + Math.abs(x));
+      for (let i = 0; i < bases.length; i++) {
+        const b = bases[i], c = InvPatterns.sectorRange(sp, b, p, 0), o = g.out.subarray(4 * i, 4 * i + 3);
+        const y0 = y0Of(b), ma = -(y0.re * dy.re + y0.im * dy.im) / (dya * dya), round = near1(ma + 0.5);
+        const emptyC = c.lo > c.hi, emptyG = o[0] > o[1];
+        const msC = emptyC ? null : Math.min(c.hi, Math.max(c.lo, c.ms));
+        const close = (a, x) => a === inf(x) || (round && Math.abs(a - inf(x)) <= 1);
+        const ok = emptyC === emptyG ? emptyC || (close(c.lo, o[0]) && close(c.hi, o[1]) && close(msC, o[2])) : round;
+        SR.compared++;
+        if (round) SR.rounding++;
+        if (!ok) { SR.failCount++; if (SR.fails.length < 12) SR.fails.push({ n, k, fn, t, base: [b.re, b.im], cpu: [c.lo, c.hi, msC], gpu: Array.from(o) }); }
+      }
+    }
+    return SR;
+  }
   async function revTest() {
     const RV = { points: 0, compared: 0, leaves: 0, skipped: 0, failCount: 0, fails: [], ops: [] };
     const steps = [St('gamma')], built = steps.map(Funcs.build), b = built[0];

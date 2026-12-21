@@ -33,7 +33,7 @@ const run = async (at, tag, extra = {}) => {
   await settled({ max: 30000, panes: false, until: loaded });
 };
 await run(2, 'w2');
-const w = await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+const w = await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('carry') });
 const si = await ev('__cmwStandIn()'), cs = await ev('typeof __cmwCarryStandIn === "function" ? __cmwCarryStandIn(9) : null');
 info.w2 = { wait: w, standIn: si, nodes: cs ? cs.nodes.length : null, box: cs ? cs.box : null };
 ok('plane w₂ past T: a carried job runs over the box grid and ends with a level done kept (the job ended, its nodes held)', w.ok && !!si && si.carry && si.land && si.nodes >= MIN_NODES && (si.end === 'done' || si.end === 'budget'), info.w2);
@@ -60,7 +60,9 @@ ok('plane w₂ past T: the stand-in\'s normals pass runs with uGap -1 (no copies
 // carried stand-in still draws (plane w₁'s unmoved surface does not stand in for it)
 await ev(`GLR.holdLinks(true, ['landCarryTF', 'landCarry', 'landCarryPlace', 'landCarryPlaceS']), 1`);
 const linked = await settled({ only: true, max: 20000, panes: false, until: 'GLR.frameStatus().pending === false' });
+// (a wait that ran out says what was still pending: the frame's status and the programs not yet linked)
 info.w2.own = { wait: linked, carryStand: await ev('__cmwLandCarryStand()'), standIn: await ev('__cmwLandStandIn()') };
+if (!linked.ok) info.w2.own.left = { status: await evJson('JSON.stringify(GLR.frameStatus())'), pending: await evJson("JSON.stringify(GLR.landProgs().filter((x) => /pending/.test(x)))") };
 ok('plane w₂ past T: with the plane\'s own programs linked and the carried ones still pending, the carried stand-in still draws', linked.ok && info.w2.own.carryStand === true, info.w2.own);
 const rel = await K.release();
 info.w2.release = { wait: rel.wait, frames: rel.frames, worstUnlike: rel.worstUnlike === null ? null : +rel.worstUnlike.toFixed(3) };
@@ -73,7 +75,7 @@ ok(`plane w₂ past T: the stand-in is the GPU picture's: at most ${DIFF_FRAC * 
 // the heights Re F and Im F, where the carried step rule reads the chain's cuts (carryStep): the stand-in draws, with no page exception
 for (const h of ['re', 'im']) {
   await run(2, 'w2' + h, { height: h });
-  await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+  await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('carry') });
   const drew = await settled({ only: true, max: 20000, panes: false, until: '__cmwLandCarryStand()' });
   const bad = (await logs()).filter((l) => /TypeError|Uncaught|exception/i.test(JSON.stringify(l)));
   info['w2' + h] = { drew, bad: bad.slice(0, 3) };
@@ -86,7 +88,7 @@ for (const h of ['re', 'im']) {
   await seed(nsf, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+1', cut: 180 }, on: true }], shapes: [], sv: { at: 2, T: 0, scope: 'all', surf: 'land' } });
   if (!(await go(`http://localhost:${PORT}/test.html?ns=${nsf}&glhold&view=steps`))) throw new Error('no load event');
   await settled({ max: 30000, panes: false, until: loaded });
-  await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().carry && __cmwStandIn().end !== null' });
+  await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('carry') });
   await settled({ only: true, max: 20000, panes: false, until: '__cmwLandCarryStand()' });
   await settled({ panes: false });
   const pane = () => ev(`(() => { const b = document.getElementById('canvasL').getBoundingClientRect(); return { x: b.left, y: b.top, width: b.width, height: b.height }; })()`);
@@ -105,7 +107,7 @@ for (const h of ['re', 'im']) {
   ok(`folded places (z² then z + 1, w₂ carried from z): the stand-in's relief has no flecks of the far sheet (at most ${FLECK_FRAC * 100} % of the pixels both frames colour more than ${FLECK_LEVELS} levels apart)`, keyed && fin.ok && both > 5000 && flecks <= FLECK_FRAC * both, info.fold);
 }
 await run(1, 'w1');
-await settled({ only: true, max: 60000, panes: false, until: '!!__cmwStandIn() && __cmwStandIn().land && __cmwStandIn().end !== null' });
+await settled({ only: true, max: 60000, panes: false, until: K.STANDIN_ENDED('land') });
 const own = await ev('__cmwStandIn()');
 info.w1 = own;
 ok('T = w₁ (its own relief): its stand-in is not a carried job (control)', !!own && own.land && !own.carry, own);

@@ -204,6 +204,26 @@
   // svFitHead on the next frame, once however often it is asked for before then
   let svFitRaf = 0;
   const svFitSoon = () => { if (!svFitRaf) svFitRaf = requestAnimationFrame(() => { svFitRaf = 0; svFitHead(); }); };
+  // The strip's width as its ResizeObserver reports it (SV.els.footW, a change of a pixel or more): part of the head fit's key, so
+  // a strip whose controls change width after a fit (laid out again, a face loaded late) fits the head again, as the head's own
+  // width does (E.headW). #leftFoot is the page's one strip, observed once. Like the legend's observer, it asks for a fit whether
+  // or not the steps view is shown: svFitHead reads SV.els and returns when it has no head
+  let svFootRO = null;
+  // (the Height key's margin at the last fit, for a test: a slot only the test hooks set (21-test-hooks.js), null in the published
+  // page, where the fit neither writes it nor reads a width for it)
+  /** @type {{ v: number | null } | null} */
+  let svKeyMarginSlot = null;
+  function svFootWatch() {
+    const f = $('leftFoot');
+    if (!f || svFootRO || typeof ResizeObserver !== 'function') return;
+    svFootRO = new ResizeObserver((es) => {
+      const E = SV.els, w = es[es.length - 1].contentRect.width;
+      if (!E || Math.abs(w - (E.footW || 0)) < 1) return;
+      E.footW = Math.round(w);
+      svFitSoon();
+    });
+    svFootRO.observe(f);
+  }
   function svFitHead() {
     const E = SV.els;
     if (!E || !E.head) return;
@@ -211,8 +231,10 @@
     // next plane: a fit is a forced layout, so not every frame; a view parked between two planes is at rest and is fitted)
     const ph = document.documentElement.classList.contains('ph');
     const mc = $('modeChips'), lg = $('leftLegend'), lgSum = lg && lg.querySelector('.lg-sum');
+    svFootWatch();
     const key = [
-      ph ? 1 : 0, ph ? E.barW || 0 : E.headW || 0, document.fonts ? document.fonts.status : '', faceGen, E.title.innerHTML,
+      ph ? 1 : 0, ph ? E.barW || 0 : E.headW || 0, E.footW || 0, document.fonts ? document.fonts.status : '', faceGen,
+      E.title.innerHTML,
       E.cp.textContent, E.surf1.textContent, E.scopeBtn.textContent, I18N.lang, mc && !mc.hidden ? mc.dataset.sig : '', E.tnote.hidden ? '' : E.tnote.dataset.sig,
       // (the Height key's chip: where it is, whether it shows, and its words)
       lg ? `${lg.parentNode === E.head ? 1 : 0}${lg.hidden ? 0 : 1}${lgSum ? lgSum.textContent : ''}` : '',
@@ -338,8 +360,10 @@
       let l2 = lvl;
       while (!fits(l2) && l2 < SV_KEY_LEVEL) set(++l2);
       if (l2 !== lvl) { if (fits(l2)) { lvl = l2; svTitleTip(lvl >= 4); } else set(lvl); }
+      // (the key's margin: the room left beside the bar with the key's words, negative where they do not fit)
+      if (svKeyMarginSlot) svKeyMarginSlot.v = room - (E.bar.scrollWidth + keep + dw);
       if (!fits(lvl)) { legend.classList.add('glyph'); head.classList.add('sv-lg'); } else keep += dw;
-    }
+    } else if (svKeyMarginSlot) svKeyMarginSlot.v = legFoldable ? room - (E.bar.scrollWidth + keep) : null;
     // (the mode chips are the head's own items, counted above. Short of room even then, the plane never moves for a
     // chip: a chip's name shrinks, then goes, one chip after another)
     if (mc && !mc.hidden) {

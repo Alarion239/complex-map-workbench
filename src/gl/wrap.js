@@ -24,8 +24,10 @@ const GLR = (() => {
 })();
 import { CX } from './cx.js';
 import { GLChain, glsl } from './glsl.js';
+import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
 import { Region } from './region.js';
+import { InvPatterns } from './invpatterns.js';
 import { Constr } from './constr.js';
 import { Palette } from './palette.js';
 export { GLR };

@@ -27,7 +27,7 @@ await seed(ns, { steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: '
   shapes: [{ kind: 'disc', c: [0.3, 0.2], r: 0.8, id: 's1' }], sv: { at: 0, T: 0, scope: 'all', surf: 'plane' } });
 if (!(await go(`http://localhost:${PORT}/test.html?ns=${ns}&glhold&view=steps`))) throw new Error('no load event');
 await settled({ max: 30000, panes: false, until: loaded });
-const si = await settled({ only: true, max: 30000, panes: false, until: "!!__cmwStandIn() && __cmwStandIn().end !== null" });
+const si = await settled({ only: true, max: 30000, panes: false, until: K.STANDIN_ENDED() });
 // (the job ending is not the pane drawing it: the pane read until it shows the stand-in's colour, at most REST_MS)
 let rest = await K.look(), restMs = 0;
 for (const t0 = Date.now(); !(rest.hue > HUE_MIN) && Date.now() - t0 < REST_MS; restMs = Date.now() - t0) { await sleep(REST_POLL); rest = await K.look(); }

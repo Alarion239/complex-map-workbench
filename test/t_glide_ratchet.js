@@ -5,7 +5,10 @@
 // the lower of the entry and the result; a renderer with no entry, or one that could not be read, fails; update refuses
 // a rise unless each is named with --raise and a --why is given, and keeps them in the entry; --init holds a new
 // renderer to the other renderers' entries the same way, and with --why makes an entry over another clock, reps or
-// places again; a pass that makes no draw is not gated. (standards-ok: no classic-scene rows: the ratchet's
+// places again; a pass that makes no draw is not gated; the getParameter reads that go to the GPU process (gp), and
+// the getError (err) and checkFramebufferStatus (fbs) calls are, an entry without them at 0; prepLog lists the frames
+// whose carried-colour layers change, and how.
+// (standards-ok: no classic-scene rows: the ratchet's
 // scenes are the steps view's, with no draws-only gating, #999)
 // Run: node test/t_glide_ratchet.js
 const fs = require('fs');
@@ -53,6 +56,17 @@ ok('a pass that makes no draw (a CPU step) is reported, not gated', !C(res({ pul
 ok('a pass called once more in 100 frames fails, and one more draw in it', C(res({ pull: pull({ pass: { drawLines: 1.01 } }), poly })).rises.some((x) => x.key === 'pass.drawLines') && C(res({ pull: pull({ passDraws: { drawLines: 10.01 } }), poly })).rises.some((x) => x.key === 'passDraws.drawLines'));
 ok('pull\'s vertices, a rise of 0.15 %, fail too (#2846)', C(res({ pull: pull({ verts: 60 * 1.0015 }), poly })).rises.some((x) => x.key === 'verts'));
 ok('the smallest rise in uniforms fails', C(res({ pull: pull({ uni: 100.01 }), poly })).rises.some((x) => x.key === 'uni'));
+ok('summarize: the GPU-process reads per frame (gp), 0 in a frame that records none', G.summarize([fr(1, { gp: 1 }), fr(1)]).gp === 0.5);
+// (the checked-in entries have no gp: it reads as 0, so a result with none passes and one read in 100 frames fails)
+const noGp = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ gp, ...m }) => m)(pull()), poly } } } };
+ok('an entry without gp: a result with no GPU-process read passes, one read in 100 frames fails', !G.compare(noGp, res({ pull: pull(), poly })).rises.length && G.compare(noGp, res({ pull: pull({ gp: 0.01 }), poly })).rises.some((x) => x.key === 'gp' && x.was === 0));
+ok('update stores gp in an entry that had none', G.apply(noGp, res({ pull: pull(), poly })).next.renderers[R].scenes.pull.gp === 0);
+ok('summarize: getError (err) and checkFramebufferStatus (fbs) calls per frame, 0 in a frame that records none', (({ err, fbs }) => err === 0.5 && fbs === 1)(G.summarize([fr(1, { err: 1, fbs: 2 }), fr(1)])));
+// (the checked-in entries have no err or fbs either: they read as 0)
+const noSync = { renderers: { [R]: { clock: G.CLOCK, reps: G.REPS, scenes: { pull: (({ err, fbs, ...m }) => m)(pull()), poly } } } };
+ok('an entry without err and fbs: a result with neither passes, one call of either in 100 frames fails on its own key', !G.compare(noSync, res({ pull: pull(), poly })).rises.length
+  && ['err', 'fbs'].every((k) => G.compare(noSync, res({ pull: pull({ [k]: 0.01 }), poly })).rises.map((x) => x.key).join() === k));
+ok('update stores err and fbs in an entry that had none', (({ err, fbs }) => err === 0 && fbs === 0)(G.apply(noSync, res({ pull: pull(), poly })).next.renderers[R].scenes.pull));
 ok('another frame count fails (the fixed clock did not hold), up or down', C(res({ pull: pull({ frames: 3 }), poly })).rises.some((x) => x.key === 'frames') && C(res({ pull: pull({ frames: 1 }), poly })).rises.some((x) => x.key === 'frames'));
 const cl = C(res({ pull: pull({ draws: 9, pass: {} , passDraws: {} }), poly }));
 ok('less work passes and is reported to lower, a pass gone included', !cl.rises.length && cl.lowered.some((x) => x.key === 'draws') && cl.lowered.some((x) => x.key === 'pass.drawLines'), cl);
@@ -123,6 +137,90 @@ ok('update with --raise and --why before the file reads the file, not a flag\'s 
 ok('update: lowering writes the file', run('update', file(res({ pull: pull({ draws: 9 }), poly }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].scenes.pull.draws === 9);
 ok('update --init --why on another clock writes the file', run('update', '--init', '--why', 'the clock is 40', file(res({ pull: pull({ frames: 3 }), poly }, { clock: 40 }))).status === 0 && JSON.parse(fs.readFileSync(B, 'utf8')).renderers[R].clock === 40);
 fs.rmSync(dir, { recursive: true, force: true });
+
+// prepLog (--prep-log): each frame's carried-colour layers from WORK's why lists, listed where they change, and how
+const prep = (m, o = {}) => Object.assign({ k: 'prep', m, n: 100, L: 4, peel: false, skip: false, sc: 0, depth: 'only', got: 'cache', draws: 1 }, o);
+const pre = (m) => ({ k: 'pre', m, n: 100, drawn: true, draws: 1 });
+const wf = (why) => fr(2, { why });
+const pl = G.prepLog([wf([pre(1)]), wf([pre(1)]), wf([prep(1)]), wf([prep(1)]), wf([prep(1, { peel: true }), prep(2)]), wf([prep(1, { peel: true }), prep(1, { peel: true })]), wf([pre(1)]), wf([])]);
+ok('prepLog: the frames, the frames that prepared and the calls', pl.frames === 8 && pl.prepFrames === 4 && pl.prepCalls === 6, pl);
+ok('prepLog: a frame is listed only where its layers change (the first whole)', pl.changes.map((c) => c.i).join() === '0,2,4,5,6,7', pl.changes.map((c) => c.i));
+const ch = (i) => (pl.changes.find((c) => c.i === i) || {}).changed || [];
+ok('prepLog: a mesh prepared that was drawn pre-mapped the frame before', ch(2).includes('+m1 was pre'), ch(2));
+ok('prepLog: a field of the state it was asked with, and a new mesh', ch(4).includes('m1 L4 only: cache -> L4 peel only: cache') && ch(4).includes('+m2 new'), ch(4));
+ok('prepLog: a mesh no longer prepared, and one prepared twice in a frame', ch(5).includes('-m2 gone') && ch(5).includes('m1 prepared 2 times'), ch(5));
+ok('prepLog: a mesh drawn pre-mapped again, then not drawn', ch(6).includes('-m1 now pre') && ch(7).includes('-m1 pre, gone'), [ch(6), ch(7)]);
+ok('prepLog: a frame\'s prep entry names its mesh, its points, its state, what it chose and its draws', pl.changes[1].prep[0] === 'm1 n100 L4 only: cache, 1 draws', pl.changes[1].prep);
+ok('prepLog: frames without why lists (the flag off) prepare nothing', G.prepLog([fr(1), fr(2)]).prepFrames === 0);
+
+// the commit an entry is `made` at (#3613): a result measured on another build's dist records the commit of the dist, not of the checkout.
+// madeCommit: --made (7 to 40 hex digits) over the dist's stamp (dist/BUILD_COMMIT) over the checkout's HEAD, which is only the checkout's own
+// dist/ (no --dist, no --url); another dist with neither is not recorded at all (from: 'unknown', commit null)
+const HEAD = 'a'.repeat(40), X = 'b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0', Y = '1234567abcdef';
+const M = (o) => G.madeCommit(Object.assign({ made: null, stamp: null, ownDist: false, head: HEAD }, o));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+ok('madeCommit: the checkout\'s own dist/ records the checkout\'s HEAD', same(M({ ownDist: true }), { commit: HEAD, from: 'head' }), M({ ownDist: true }));
+ok('madeCommit: another dist with a stamp records the stamp (a trailing newline is no part of it)',
+  same(M({ stamp: X + '\n' }), { commit: X, from: 'stamp' }), M({ stamp: X + '\n' }));
+ok('madeCommit: --made over HEAD, the stamp over HEAD', M({ made: Y, ownDist: true }).commit === Y && M({ stamp: X, ownDist: true }).commit === X);
+ok('madeCommit: a --made that agrees with the stamp (either a prefix of the other) is the stamp\'s',
+  same(M({ made: X, stamp: X }), { commit: X, from: 'stamp' }) && same(M({ made: X.slice(0, 9), stamp: X }), { commit: X, from: 'stamp' }));
+const clash = M({ made: Y, stamp: X });
+ok('madeCommit: a --made that disagrees with a present stamp is an error, not an override', typeof clash.error === 'string', clash);
+ok('madeCommit: a dirty stamp is the stamp-dirty commit, with or without an agreeing --made',
+  same(M({ stamp: X + '-dirty\n' }), { commit: X, from: 'stamp-dirty' }) && M({ made: X, stamp: X + '-dirty' }).from === 'stamp-dirty');
+ok('madeCommit: another dist with neither is unknown, not HEAD', same(M({}), { commit: null, from: 'unknown' }), M({}));
+ok('madeCommit: a --made that is no sha, or a stamp that is none, is an error',
+  [M({ made: 'main' }), M({ stamp: 'not a sha' }), M({ made: 'abc' })].every((r) => typeof r.error === 'string'));
+ok('madeCommit: no git (own dist, HEAD unreadable) is the old null', same(M({ ownDist: true, head: null }), { commit: null, from: 'head' }));
+// (rvC's row: a result from a dist stamped at X is made at X, in made, raised[].made and setup[].made, whatever the checkout's HEAD)
+const stamped = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-ratchet-dist-'));
+fs.writeFileSync(path.join(stamped, 'BUILD_COMMIT'), X + '\n');
+const fromDist = G.commitOf({ dist: stamped, url: null, made: null, head: HEAD });
+ok('commitOf: a dist with a BUILD_COMMIT stamp is read from the file', fromDist.commit === X && fromDist.from === 'stamp', fromDist);
+ok('commitOf: a dist with no stamp, and no --made, is unknown', G.commitOf({ dist: os.tmpdir(), url: null, made: null, head: HEAD }).from === 'unknown');
+ok('commitOf: --url with no --made is unknown too', G.commitOf({ dist: null, url: 'http://x/', made: null, head: HEAD }).from === 'unknown');
+const own = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-ratchet-root-'));
+const ownOf = (o) => G.commitOf(Object.assign({ dist: null, url: null, made: null, head: HEAD, root: own }, o));
+ok('commitOf: neither --dist nor --url is the checkout\'s own dist/: with no stamp there, HEAD (from: head)',
+  same(ownOf({}), { commit: HEAD, from: 'head' }), ownOf({}));
+fs.mkdirSync(path.join(own, 'dist'));
+fs.writeFileSync(path.join(own, 'dist', 'BUILD_COMMIT'), Y + '\n');
+ok('commitOf: the checkout\'s own dist/ reads its stamp, whatever HEAD is now', same(ownOf({}), { commit: Y, from: 'stamp' }), ownOf({}));
+fs.writeFileSync(path.join(own, 'dist', 'BUILD_COMMIT'), X + '-dirty\n');
+ok('commitOf: and a dirty stamp there is stamp-dirty', same(ownOf({}), { commit: X, from: 'stamp-dirty' }), ownOf({}));
+ok('commitOf: --made against the stamp of the own dist/ that disagrees is an error', typeof ownOf({ made: Y }).error === 'string');
+const header = G.resultOf(R, { commit: X, from: 'stamp' });
+ok('the result carries the commit it is made at, and where it came from', header.commit === X && header.commitFrom === 'stamp', header);
+const ro = G.runOptions(['run', '--dist', 'd', '--made', Y, '--scenes', 'pull,poly']);
+ok('run reads --made, --dist and --scenes', ro.made === Y && ro.dist === 'd' && same(ro.scenes, ['pull', 'poly']) && ro.url === null, ro);
+ok('run without --made: null', G.runOptions(['run']).made === null);
+const bare = G.runOptions(['run', '--dist', 'd', '--made']);
+ok('run with --made and no value after it: an error before the browser, as for a bad sha',
+  bare.made === '' && typeof G.commitOf({ dist: null, url: null, made: bare.made, head: HEAD }).error === 'string', bare);
+const from = { commit: fromDist.commit, commitFrom: fromDist.from };
+const made = G.apply(base, res({ pull: pull(), poly }, from), {});
+ok('a result measured on a stamped dist is made at the stamp, not at the checkout (made)', made.next.renderers[R].made === X, made.next.renderers[R].made);
+const rise = G.apply(base, res({ pull: pull({ draws: 11 }), poly }, from), { raise: ['pull draws'], why: 'because' });
+ok('and in raised[].made', rise.next.renderers[R].raised[0].made === X, rise.next.renderers[R].raised);
+const reset = G.apply(base, res({ pull: pull(), poly }, Object.assign({ clock: G.CLOCK * 2 }, from)), { init: true, why: 'a new clock' });
+ok('and in setup[].made', reset.next.renderers[R].setup[0].made === X && reset.next.renderers[R].made === X, reset.next.renderers[R]);
+const refused = (o) => G.apply(base, res({ pull: pull(), poly }, o), {});
+const unk = refused({ commit: null, commitFrom: 'unknown' });
+ok('update refuses a result whose commit is unknown, and says to pass --made',
+  unk.refuse.some((m) => /--made/.test(m)) && unk.next.renderers[R] === base.renderers[R], unk.refuse);
+const noStamp = refused({ commit: HEAD, commitFrom: 'head' });
+ok('update refuses a commit taken from HEAD (a dist with no stamp: rebuild it)',
+  noStamp.refuse.some((m) => /BUILD_COMMIT|build\.py/.test(m)) && noStamp.next.renderers[R] === base.renderers[R], noStamp.refuse);
+const dirty = refused({ commit: X, commitFrom: 'stamp-dirty' });
+ok('update refuses a dirty stamp (a measurement of uncommitted code is made at no commit)',
+  dirty.refuse.some((m) => /dirty/.test(m)) && dirty.next.renderers[R] === base.renderers[R], dirty.refuse);
+ok('update accepts a clean stamp and a --made',
+  !refused({ commit: X, commitFrom: 'stamp' }).refuse.length && !refused({ commit: Y, commitFrom: 'flag' }).refuse.length);
+ok('update refuses a null commit whatever commitFrom says',
+  ['head', 'stamp', 'flag', undefined].every((f) => refused({ commit: null, commitFrom: f }).refuse.length > 0));
+const old = G.apply(base, res({ pull: pull(), poly }), {});
+ok('a result from before the field (no commitFrom) is made at its commit as it was', old.next.renderers[R].made === 'c');
 
 console.log(`t_glide_ratchet: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

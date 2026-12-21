@@ -8,7 +8,7 @@ const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const BUSY = '!!document.querySelector(".sv-play[aria-busy]")';
 const state = (sel) => `(() => { const b = document.querySelector("${sel}"); return { busy: b.hasAttribute("aria-busy"), label: b.getAttribute("aria-label"), fill: b.style.getPropertyValue("--wait"), play: __cmwSteps().play, anim: !!__cmwSteps().anim, ring: getComputedStyle(b, "::after").backgroundImage.includes("conic-gradient"), spin: getComputedStyle(b, "::after").animationName }; })()`;
-const esc = () => ev('(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), 1)');
+const esc = () => key('Escape');
 const ns = 'svg' + Date.now();
 // window.__played turns true when a play starts. The Play button changes in the same task that starts it, so a mutation
 // observer sees the start even when the first frames of a cold page run so long that a short play ends before a timer
@@ -161,10 +161,13 @@ await section('narrow', 360, 780);
 // measured heights are 74-76 px in portrait with a one-line message, 94 px with the part named on two lines, 58 px on one row. HANG_WAIT_MS: the hang guard's 10 s and the poll's slack; ROW_EDGE_PX: a layout rounds a
 // rect's edge to a pixel, so the buttons' top may sit that far above the words' bottom)
 const GATE_TOAST_PAD = 12, GATE_TOAST_WORDS_MAX = 2 * 18, GATE_TOAST_BUTTON_ROW = 44, GATE_HANG_WAIT_MS = 14000, ROW_EDGE_PX = 1, GATE_TOAST_BORDER = 2;
+// (the message once it has picked its rows: a phone's does so on the frame after it shows (fitToastRows, data-rows), and
+// until then lies wrapped with its first button beside the words; both layouts below are the phone's)
+const GATE_TOAST_FITTED = '(() => { const t = document.querySelector("#toastHost .toast"); return !!t && !!t.dataset.rows; })()';
 for (const lang of ['en', 'ru']) {
   await open(360, 780, lang);
   await ev('(__cmwSteps({ play: true }), 1)');
-  await settled({ max: GATE_HANG_WAIT_MS, only: true, until: '!!document.querySelector("#toastHost .toast")' });
+  await settled({ max: GATE_HANG_WAIT_MS, only: true, until: GATE_TOAST_FITTED });
   const gt = await ev(`(() => { const t = document.querySelector('#toastHost .toast'), r = t.getBoundingClientRect(), w = t.querySelector('span').getBoundingClientRect(); const tops = [...t.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), wordsBottom: Math.round(w.bottom), tops: [...new Set(tops)], vw: innerWidth, vh: innerHeight }; })()`);
   info['gateToast_' + lang] = gt;
   ok(`narrow ${lang}: the 10 s message keeps its buttons on one row`, gt.tops.length === 1, gt);
@@ -177,7 +180,7 @@ for (const lang of ['en', 'ru']) {
 {
   await open(740, 360, 'en', true);
   await ev('(__cmwSteps({ play: true }), 1)');
-  await settled({ max: GATE_HANG_WAIT_MS, only: true, until: '!!document.querySelector("#toastHost .toast")' });
+  await settled({ max: GATE_HANG_WAIT_MS, only: true, until: GATE_TOAST_FITTED });
   const gl = await ev(`(() => { const t = document.querySelector('#toastHost .toast'), r = t.getBoundingClientRect(), w = t.querySelector('span').getBoundingClientRect(); const tops = [...t.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top)); return { height: Math.round(r.height), wordsBottom: Math.round(w.bottom), tops: [...new Set(tops)], vw: innerWidth }; })()`);
   info.gateToastLand = gl;
   ok('landscape 740 x 360: the 10 s message is one row', gl.tops.length === 1 && gl.tops[0] < gl.wordsBottom - ROW_EDGE_PX && gl.height <= GATE_TOAST_PAD + GATE_TOAST_BORDER + GATE_TOAST_BUTTON_ROW, gl);
