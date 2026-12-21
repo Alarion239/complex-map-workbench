@@ -64,6 +64,8 @@ const VIEWS = {
   'steps_carry_exact_cmd.js': steps(),
   'steps_carry_src_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_track_hop_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_polar_behind_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
+  'steps_fix_cap_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_cut_entry_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_rim_inverse_cmd.js': steps(),
   'steps_fill_points_cmd.js': steps(),
@@ -352,7 +354,9 @@ const VIEWS = {
   'steps_glide_stop_seam_cmd.js': steps(),
   'steps_glide_sector_alone_cmd.js': steps(),
   'steps_glide_far_rounding_cmd.js': steps(),
+  'steps_glide_far_tone_cmd.js': steps(),
   'steps_glide_band_truth_cmd.js': steps(),
+  'steps_exact_margins_cmd.js': steps(),
   'steps_member_range_cmd.js': steps(),
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
@@ -361,6 +365,7 @@ const VIEWS = {
   'steps_glide_front_stop_cmd.js': steps(),
   'steps_glide_period_stop_cmd.js': steps(),
   'steps_glide_lazy_shade_cmd.js': steps(),
+  'steps_lazy_idle_cmd.js': steps(),
   'steps_glide_rev_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_glide_exterior_cmd.js': steps(),
   'steps_dh_stop_cmd.js': steps(),
@@ -590,6 +595,7 @@ const VIEWS = {
   'export_tex_cmd.js': steps({ pin: true }),
   'figure_wait_cmd.js': steps({ pin: true }),
   'steps_hue_fade_cmd.js': steps(),
+  'steps_land_plateau_cmd.js': steps(),
   'keep_globe_land_cmd.js': steps(),   // (its URLs ask for the steps view)
   'modweight_floor_cmd.js': steps(),   // (its URLs ask for the steps view)
   'zeta_d_far_cmd.js': steps(),   // (its URLs ask for the steps view)
@@ -622,8 +628,12 @@ const VIEWS = {
   'land_release_cmd.js': steps({ pin: true }),
   'link_standin_cmd.js': steps({ pin: true }),
   'steps_standin_bare_cmd.js': steps({ pin: true }),
+  'steps_standin_zoom_cmd.js': steps({ pin: true }),
   'steps_standin_tie_cmd.js': steps({ pin: true }),
+  'steps_standin_lines_cmd.js': steps({ pin: true }),
+  'steps_far_early_cmd.js': steps(),
   'standin_clock_cmd.js': steps({ pin: true }),
+  'steps_strip_recheck_cmd.js': steps({ pin: true }),
   'link_standin_slow_cmd.js': steps({ pin: true }),
   'globe_standin_cmd.js': steps({ pin: true }),
   'land_standin_cmd.js': steps({ pin: true }),
@@ -631,6 +641,7 @@ const VIEWS = {
   'land_sheets_standin_cmd.js': steps({ pin: true }),
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
+  'steps_ready_mask_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
   'steps_gate_failed_cmd.js': steps({ pin: true }),
   'svplay_gate_mask_cmd.js': steps({ pin: true }),

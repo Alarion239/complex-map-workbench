@@ -25,14 +25,21 @@
 //   interpolate is not its pixels' own: drawn in that colour, it shows sharp shards of the wrong hue (desk 3.48 % and
 //   21.7 %, phone 2.28 % at dpr 2); drawn in the grey it has (the Rec. 709 luma of the theme's well), it shows none.
 //   Control: there the coarse frame has pixels of that grey, the far leaves'. On the phone at dpr 1 no far leaf shows
-//   (its coarse mesh covers the pane), so its share is info, as is scale 360's: its tip fan, held on #3498, is wrong
-//   sheet, not the fill, under the classifier's ratchet. (ci/browser_suites.js runs the suite at dpr 1 and 2.) The bars
+//   (its coarse mesh covers the pane), so its share is info, as is the phone's at scale 360. (ci/browser_suites.js runs
+//   the suite at dpr 1 and 2.) The bars
 //   are llvmpipe's: on a renderer whose name says otherwise the hue rows are info, not judged here (a renderer that
 //   measures more gets a bar of its own, not a wider one for all); one whose name cannot be read is judged
+// - #3498's tip fan, on the desk at scale 360: the coarse stand-in's wrong sheet about w = 1 (not the fill), a known
+//   defect of the stand-in alone (#3498's decision), held by a ratchet per device pixel ratio, HUE_RATCHET: its share of
+//   the pane at most today's, which only goes down (target 0.5 %). It is llvmpipe's: on another renderer it makes no
+//   check (noCheck, with the renderer's name); one whose name cannot be read is judged.
 // (w = 1 is the image of z = infinity, a point no source point reaches: the mesh's leaves only approach it, as far as its
 // guard band and budget take them, so TIP_R px about it, the bound steps_ring_overlap keeps about a wedge's tip (#3504),
 // are left out; w = 1 is taken from the mesh's own view)
-// info: the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
+// info: each mesh's work, nodes and schedule from the pump's TEST-HOOK (sched: its slices by the mesher's phase, -1 the
+// set-up, 0 the refinement, 1 on the publication; its yields, and their summed wait, ms), so a change's cost before the
+// coarse frame shows as yields and their waits on top of the same work;
+// the paper inside TIP_R, the far leaves each mesh drew (filled), the share of wrong hue, the frame time of each,
 // and both frames' hashes, the coarse frames read before one held (seen), the frames read at rest before the linked one
 // held (tries), the signatures of the last frame before the coarse meshes landed and of the coarse frame (coarse.pre,
 // coarse.sig), the linked read's time, the stand-in's ask (asked), and, so a stand-in that never shows can be told from
@@ -55,9 +62,10 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const PAPER = [252, 253, 253];
 const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
   return 0.2126 * parseInt(w.slice(1, 3), 16) + 0.7152 * parseInt(w.slice(3, 5), 16) + 0.0722 * parseInt(w.slice(5, 7), 16); })()`;
-// (the finer meshes' evaluations and nodes at desk 90 on base, by device pixel ratio: the fill publishes leaves already
-// made, so it changes neither; from steps_standin_bare's runs, the mesher deterministic)
-const FINE_WORK = { 1: { __svAll: [52361, 37092], __svRing: [7638, 7864] }, 2: { __svAll: [56017, 41216], __svRing: [7638, 7864] } };
+// (the finer meshes' evaluations and nodes at desk 90, by device pixel ratio, neither saturating a pixel (this chain has
+// no sheet key, 02-gpu-regions.js's smKMax): the fill publishes leaves already made, so it changes neither; from
+// steps_standin_bare's runs, the mesher deterministic)
+const FINE_WORK = { 1: { __svAll: [52638, 37360], __svRing: [7638, 7864] }, 2: { __svAll: [56017, 41216], __svRing: [7638, 7864] } };
 // (the bars, each from its runs' share of the pane: n runs, the largest share, its SD)
 const HUE_MAX = {
   desk: { 1: 0.0013,    // 6 runs: largest 0.062 %, SD 0
@@ -65,6 +73,10 @@ const HUE_MAX = {
   phone: { 1: null,     // no far leaf shows: info
     2: 0.0073 },        // 9 runs: largest 0.362 %, SD 0
 };
+// (#3498's ratchet on the desk at scale 360: the share on 6 runs of llvmpipe (Vulkan 1.4.318), SD 0, rounded up to
+// 0.01 %; it only goes down, its target 0.5 %)
+const HUE_RATCHET = { 1: 0.0119,    // 1.182 %
+  2: 0.0259 };                      // 2.589 %
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 
 // (a cheap fingerprint of a frame: every 7th byte)
@@ -105,7 +117,7 @@ const SAMPLE = `(() => {
     }
     return { t: +(performance.now() - B.t0).toFixed(1), out, tip, grey, tipAt: [+tx.toFixed(1), +ty.toFixed(1)], hash: hash(d),
       slot: es.map((e) => e.slot.split('|')[0]), filled: es.map((e) => e.filled || 0), n: es.map((e) => e.n),
-      work: es.map((e) => e.work), nodes: es.map((e) => e.nodes) }; };
+      work: es.map((e) => e.work), nodes: es.map((e) => e.nodes), sched: es.map((e) => e.sched || null) }; };
   const tick = () => {
     const q = __cmwSteps(), sp = __cmwSphere();
     { const g = __cmwPaneStatus('L') || {};
@@ -278,6 +290,12 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
     if (HUE_JUDGED) ok(`${name}: the coarse stand-in shows no wrong colour: under ${+(100 * bar).toFixed(2)} % of the pane outside ${TIP_R} px of w = 1 has a confident hue over ${HUE_OFF}° off the linked frame's (dpr ${dpr})`, !!B.hue && B.hue.off < bar * B.hue.n, B.hue);
     else if (B.hue) B.hue.notJudged = `not judged here: the bar is llvmpipe's, the pane draws with ${DRAWN_BY}`;
     ok(`${name}: control: the coarse frame has pixels of the far leaves' grey (dpr ${dpr})`, !!B.hue && B.hue.well > 0, B.hue);
+  }
+  if (size === 'desk' && s === 360) {
+    const cap = HUE_RATCHET[dpr < 2 ? 1 : 2];
+    const row = `${name}: #3498's tip fan, the coarse stand-in's confident wrong colour, held by its ratchet: at most ${+(100 * cap).toFixed(2)} % of the pane (target 0.5 %; dpr ${dpr})`;
+    if (HUE_JUDGED) ok(row, !!B.hue && B.hue.n > 0 && B.hue.off <= cap * B.hue.n, B.hue);
+    else noCheck.push(`${row}: ${B.hue && B.hue.n ? +(100 * B.hue.off / B.hue.n).toFixed(3) : null} % (the ratchet is llvmpipe's, the pane draws with ${DRAWN_BY})`);
   }
 }
 return { pass: fails.length === 0, fails, noCheck, info };

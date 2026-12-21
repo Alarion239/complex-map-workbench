@@ -12,14 +12,20 @@
 // leaves rest) at each device pixel ratio of DPRS, and for ∛z then sin of NEAR_X (where the members lie nearer 0; at
 // x 1.03 a generic t brings far members into view, whole ellipses beside the near ones), graded by glide_points.js's
 // exact points (|k| <= K_MAX, every STEP CSS px, decided by more than MARGIN CSS px):
-// - FAR_X: no pixel more than MARGIN px outside every point is coloured (extra 0; √z then exp, none more than base's,
-//   SQEXP_BASE), and the pixels with one are (miss: at most MISS_MAX). Red before the fix: ∛z then sin at every x and both
-//   ratios;
+// - FAR_X: no pixel more than MARGIN px outside every point is coloured (extra 0), and the pixels with one are (miss:
+//   at most MISS_MAX). Red before the fix: ∛z then sin at every x and both ratios; √z then exp too (#3816: 112, 55 and
+//   7 at dpr 1, 123, 63 and 1 at dpr 3), its staged draws engaged (GLR.stSkipStats: on > 0, off 0), as the square
+//   root's own branch walk, with no sector copy (Inside regions draws the principal sheet alone), is admitted (stSpec);
+// - √z then exp's column (#3816): at dpr 2, x 1.002, none outside coloured either. Its far members on the square root's
+//   sides, a fraction of a pixel past them, which the walk keeps in float32 and ixStIn does not, are dropped
+//   (ixStPast);
 // - NEAR_X (∛z then sin, dpr 1): no more pixels outside every point coloured than with the reduction left out, none
 //   missed beyond MISS_MAX, and every sample pixel that differs from that frame lies within MARGIN px of a boundary or
 //   is right (the reduction's corrections: a pixel outside every point that frame coloured);
-// - the must-fail: with the reduction left out, ∛z then sin at x 1.002 colours more than CONTROL_EXTRA of the pixels
-//   outside, so the rows above see the fringe;
+// - the must-fails: with the reduction left out, ∛z then sin at x 1.002 colours more than CONTROL_EXTRA of the pixels
+//   outside, so the rows above see the fringe; √z then exp at x 1.0005 colours some outside with the reduction left out
+//   (noReduce), and with its root admitted only as a sector copy drawn alone (copyOnly), its staged draws then not
+//   engaged; and at dpr 2, x 1.002 with the members past a side kept, unreduced (noDrop), the column;
 // - at rest on plane 1 (x 1, no zoom: no member reduced), ∛z then sin's frame is the one with the reduction left out, to
 //   the byte (each reached the same way, from x 1.002, and read once plane 1 is at rest, sv_rest.js's restOn: the frame on
 //   arriving at x 1 from a glide's far place is not yet the one held there, with the reduction or without).
@@ -39,12 +45,11 @@ const O = { STEP: 4, MARGIN: 1, K_MAX: 40, PAPER: 245 };
 const FAR_X = [1.0005, 1.002, 1.01], NEAR_X = [1.03, 1.05, 1.5], DPRS = [1, 3];
 const MISS_MAX = 0.005, CONTROL_EXTRA = 0.01, WAIT = 120000, STROKE_D = 24, STROKE_MIN = 20;
 const S = (type, params = {}) => ({ type, params, on: true });
-// (√z then exp's extra pixels at FAR_X by dpr, as base ee13bf406 draws them: the square root's copies are not drawn alone,
-// so its draws have no exclusion and no member reduced (02-glsl-inverse-staged.js's stSpec): #3816)
-const SQEXP_BASE = { 1: { 1.0005: 112, 1.002: 55, 1.01: 7 }, 3: { 1.0005: 123, 1.002: 63, 1.01: 1 } };
-// [name, n, f, the disc on plane 2, the extra pixels allowed by dpr and x (none: 0)]
-const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }];
-const SCENES = [SIN, ['∛z then exp', 3, 'exp', { c: [1, 0.5], r: 0.4 }], ['√z then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }, SQEXP_BASE]];
+// [name, n, f, the disc on plane 2]
+const SIN = ['∛z then sin', 3, 'sin', { c: [0.5, 0.3], r: 0.4 }], SQEXP = ['√z then exp', 2, 'exp', { c: [1, 0.5], r: 0.4 }];
+const SCENES = [SIN, ['∛z then exp', 3, 'exp', { c: [1, 0.5], r: 0.4 }], SQEXP];
+// (√z then exp's column: the device pixel ratio and x where its members past a side drew it, #3816)
+const COLUMN_DPR = 2, COLUMN_X = 1.002;
 const setDpr = (d) => send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: d, mobile: false });
 const hold = async (x) => {
   await ev(`__cmwSteps({ x: ${x + 1e-4} }); 1`); await settled({ max: WAIT, until: DRAWN });
@@ -70,6 +75,18 @@ const open = async (sc) => {
   await ev("__cmwSet('paths', false), __cmwSteps({ scope: 'in', bare: true }); 1");
 };
 const noReduce = (on) => ev(`GLR.stSkipTest(${on ? '{ noReduce: true }' : 'null'}), 1`);
+// (the frame at x held and graded, with the staged draws it made, engaged or not: GLR.stSkipStats' on and off)
+const graded = async (sc, x, tag) => {
+  const s0 = await ev('GLR.stSkipStats()');
+  await hold(x); await grab(tag);
+  const s1 = await ev('GLR.stSkipStats()'), g = await G.grade(tag, sc, true, false, O);
+  return Object.assign(g, { on: s1.on - s0.on, off: s1.off - s0.off });
+};
+// (with GLR.stSkipTest's switches o)
+const under = async (o, f) => {
+  await ev(`GLR.stSkipTest(${JSON.stringify(o)}), 1`);
+  try { return await f(); } finally { await ev('GLR.stSkipTest(null), 1'); }
+};
 await view(1200, 800, false, false);
 try {
   for (const d of DPRS) {
@@ -77,16 +94,30 @@ try {
     for (const sc of SCENES) {
       await open(sc);
       for (const x of FAR_X) {
-        await hold(x); await grab('far');
-        const name = `${sc[0]}, Inside, dpr ${d}, x ${x}`, g = info[name] = await G.grade('far', sc, true, false, O);
+        const name = `${sc[0]}, Inside, dpr ${d}, x ${x}`, g = info[name] = await graded(sc, x, 'far');
         ok(`${name}: the inverse pass`, g.path === 'inverse', g.path);
-        const cap = sc[4] ? sc[4][d][x] : 0;
-        ok(cap ? `${name}: no more pixels more than ${O.MARGIN} px outside every point coloured than base's ${cap} (members not reduced: #3816)`
-          : `${name}: no pixel more than ${O.MARGIN} px outside every point coloured`, g.outN > 50 && g.extra <= cap, g);
+        ok(`${name}: no pixel more than ${O.MARGIN} px outside every point coloured`, g.outN > 50 && g.extra === 0, g);
         ok(`${name}: every pixel with a point coloured`, g.inN > 50 && g.miss <= MISS_MAX * g.inN, g);
+        if (sc === SQEXP) ok(`${name}: its staged draws engaged (${g.on} on, ${g.off} off)`, g.on > 0 && g.off === 0, { on: g.on, off: g.off });
       }
     }
   }
+  // √z then exp: the column, and its must-fails
+  await setDpr(COLUMN_DPR);
+  await open(SQEXP);
+  const cn = `${SQEXP[0]}, Inside, dpr ${COLUMN_DPR}, x ${COLUMN_X}`;
+  const col = info[`${cn}: the column`] = await graded(SQEXP, COLUMN_X, 'col');
+  ok(`${cn}: no pixel more than ${O.MARGIN} px outside every point coloured (the column on the square root's side)`, col.outN > 50 && col.extra === 0, col);
+  const nd = info[`must-fail: ${cn}, the members past a side kept`] = await under({ noDrop: true }, () => graded(SQEXP, COLUMN_X, 'nd'));
+  ok(`must-fail: ${cn}, the members past a side kept (noDrop): some outside coloured (${nd.extra})`, nd.extra > 0, nd);
+  await setDpr(1);
+  await open(SQEXP);
+  const fn = `${SQEXP[0]}, Inside, dpr 1, x ${FAR_X[0]}`;
+  const nr = info[`must-fail: ${fn}, the reduction left out`] = await under({ noReduce: true }, () => graded(SQEXP, FAR_X[0], 'nr'));
+  ok(`must-fail: ${fn}, the reduction left out: some outside coloured (${nr.extra})`, nr.extra > 0, nr);
+  const co = info[`must-fail: ${fn}, its root a sector copy only`] = await under({ copyOnly: true }, () => graded(SQEXP, FAR_X[0], 'co'));
+  ok(`must-fail: ${fn}, its root admitted only as a sector copy (copyOnly): some outside coloured (${co.extra}), its draws not engaged (${co.on} on)`,
+    co.extra > 0 && co.on === 0, co);
 } finally { await setDpr(1); }
 // ∛z then sin, dpr 1: NEAR_X with the reduction left out, the must-fail and the frame at rest; then with it, each frame against
 // the one without (a frame is graded while it is held: the truth is the glide record's place). Both runs end at x 1.002 and

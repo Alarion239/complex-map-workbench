@@ -482,11 +482,14 @@ const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
     }
     return { n, over, path: __cmwSteps().glide.path, fix: __cmwSteps().fix };
   })())`);
-// (a frame kept once the programs are linked, the fix-up in where fixed, and it is still)
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const READY_MS = 120000;
+// (a frame kept once the programs are linked and the fix-up in where fixed, and it is still: for the frame with the fix-up, the last
+// strip frame drawn with it in (prepared's stripFixed, test/lib/wait_kit.js), which job state does not say; a wait that runs out records
+// a failure that names what was missing)
 const keepReady = async (what, tag, fixed) => {
-  const until = `__cmwSteps().ready.ready${fixed ? ' && __cmwSvFixed()' : ''}`;
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');   // (the redraw the change asked for has run)
-  await settled({ max: 120000, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
+  await prepared('GLR.pendingLinks === 0 && !GLR.frameStatus().pending', READY_MS, { what, stripFixed: fixed });
   return ok(what, await grab(tag), null);
 };
 for (const scale of BRANCH_SCALES) {

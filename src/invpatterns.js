@@ -31,7 +31,7 @@ const InvPatterns = (() => {
   const iso0 = (x, w, px) => { const d = Math.abs(x) / Math.max(w, 1e-30); return 1 - smooth(0.5 * px - 0.5, 0.5 * px + 0.6, d); };
   const dfade = (w) => 1 - smooth(0.15, 0.35, w);
   const Gsaw = (x) => { const f = fract(x); return 0.5 * Math.floor(x) + 0.5 * f * f; };
-  const sawAA = (x, w) => { w = Math.max(w, 1e-5); return (Gsaw(x + 0.5 * w) - Gsaw(x - 0.5 * w)) / w; };
+  const sawAA = (x, w) => { w = Math.max(w, 1e-5); const f = fract(x); return (Gsaw(f + 0.5 * w) - Gsaw(f - 0.5 * w)) / w; };
   const net = (gx, gy, wx, wy) => Math.max(iso(gx, wx, 1), iso(gy, wy, 1)) * (1 - moire(wx, wy));
   const sdBox = (qx, qy, ax, ay, bx, by) => {
     const cx0 = 0.5 * (ax + bx), cy0 = 0.5 * (ay + by), hx = 0.5 * (bx - ax), hy = 0.5 * (by - ay);
@@ -353,7 +353,7 @@ const InvPatterns = (() => {
   // for |t| < h, t for t >= h (h, KEY_RAMP_H, in log2 units of the radius ratio). It is C¹, so the key's switch between
   // two sheets turns no corner where a point crosses a pole's circle |z - p| = rs or two circles overlap (#3423); it
   // is max(0, t) outside the annulus rs 2^-h < |z - p| < rs 2^h and above it inside, so every lower bound the walk
-  // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-state-glsl-2d.js)
+  // takes from max(0, t) stays one. The GPU's keys take the same ramp and h (KEY_RAMP, 01-sheet-key.js)
   const KEY_RAMP_H = 0.125;
   const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
   // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power

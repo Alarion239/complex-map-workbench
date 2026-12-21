@@ -38,7 +38,8 @@
 //   those draws, with the page's own work unchanged.
 // A switch of scope at rest (z^2 on plane w1, past the colour plane: Everywhere and Inside regions draw it with programs
 // of their own, and Inside regions' mask with the tiling's inverse program): at rest in one scope until its jobs are
-// done, the scope not shown's included, then switched to the other (a page each way, opened in the first scope),
+// done, the scope not shown's and the carried colour's lazy upgrade (GLR.warmLazy) included, then switched to the
+// other (a page each way, opened in the first scope),
 // - ready (svReady, read every animation frame), once true at rest, stays true while the scope not shown links: the
 //   Play gate never waits for it;
 // - the plane is drawn by its own inverse pass (control: not the glide's end standing in, svRestRec's end);
@@ -240,7 +241,9 @@ try {
     // them then is the scope not shown's, whose links are no part of it)
     const r0 = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().ready.ready` });
     await ev(`(() => { const w = window.__rdWatch = { off: [], stop: false }; const tick = () => { if (!__cmwSteps().ready.ready) w.off.push(Math.round(performance.now())); if (!w.stop) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 1; })()`);
-    const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm && __cmwSteps().ready.ready && GLR.pendingLinks === 0` });
+    // (the carried colour's lazy upgrade among its jobs: GLR.warmLazy with nothing left to make)
+    const r = await settled({ max: 120000, until: `__cmwSteps().scope === '${from}' && __cmwSteps().invWarm
+      && __cmwSteps().ready.ready && GLR.pendingLinks === 0 && GLR.warmLazy() === 0` });
     const off = await ev('(() => { const w = window.__rdWatch; w.stop = true; return w.off; })()');
     ok(`scope ${from}: plane w1 rests with its jobs done`, r0.ok && r.ok, { r0, r });
     ok(`scope ${from}: ready stays true while the scope not shown links at rest`, off.length === 0, { off: off.slice(0, 5), n: off.length });

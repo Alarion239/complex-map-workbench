@@ -462,14 +462,82 @@
       if (token !== fixJob.token) return null;
     }
   }
+  // The steps view's cap on the midpoint test's subdivision (fixGen's refine, with the view's tolerance tolV: its box, its
+  // device pixel px, its chain's kind), so its extra mesh carries no pieces the view cannot tell apart (#3924). A piece
+  // the midpoint test would split is kept whole when its seven samples' images (P: its corners and edges' midpoints
+  // around it, z their sources, flat; wm its centroid's) either
+  // (i) all lie outside the view's box widened by their own extent (nearView's rule): the piece draws no pixel of any
+  //     view the fix-up serves, and a view past the box makes a new fix-up (svFixTol). The widening is what keeps a piece
+  //     beside a pole split, whose image bends between its samples by up to its own extent; or
+  // (ii) all fit within one device pixel, and the map has no critical point in or beside the piece, where a pixel's
+  //     source swings across the piece and an unsplit one draws a speck: kind 'holo' (every step analytic), the
+  //     difference quotients along its six edges' halves, f' there, turn by at most pi/2 a step and wind 0 times,
+  //     and those from its centroid to its edges' midpoints are at least a quarter of the smallest of the six (a zero
+  //     of f' just outside); kind 'smooth' (a step real-analytic in z and its conjugate, svFixKind), the Jacobian's
+  //     determinant has one sign over the six triangles fanned from the centroid and the four the midpoints cut, and
+  //     the middle one's at least a quarter of the smallest corner one's (a fold, where it changes sign).
+  //     One device pixel (svFixTol's px, the pixel rounded down to a power of 2) is the bound by construction: a piece
+  //     split inside one pixel moves where that pixel samples the map by less than the pixel, and with no critical
+  //     point or fold beside it the colour does not swing across it. A wider threshold can read the same where a map
+  //     is nearly linear over the piece; it is not the bound.
+  // A piece split further still meets the same test; one that fails it is split as before. -> 1 kept by (i), 2 by (ii), 3
+  // split by the kind's test though its image fits in a pixel, 0 split. (fixCapSlot: a test hook's {off}, the uncapped
+  // fix-up; null on the published page)
+  let fixCapSlot = null;
+  function fixCapped(tv, z, P, wm) {
+    const X = P.map((w) => w.re).concat(wm.re), Y = P.map((w) => w.im).concat(wm.im);
+    if (!X.concat(Y).every(Number.isFinite)) return 0;
+    const x0 = Math.min(...X), x1 = Math.max(...X), y0 = Math.min(...Y), y1 = Math.max(...Y), d = Math.max(x1 - x0, y1 - y0), b = tv.box;
+    if (x1 < b.x0 - d || x0 > b.x1 + d || y1 < b.y0 - d || y0 > b.y1 + d) return 1;
+    if (!(d < tv.px)) return 0;
+    return fixNoCrit(tv.kind, z, P, wm) ? 2 : 3;
+  }
+  // (whether the map has no critical point (kind 'holo') or fold (kind 'smooth') in or beside the piece: fixCapped's (ii))
+  function fixNoCrit(kind, z, P, wm) {
+    const zc = [(z[0] + z[4] + z[8]) / 3, (z[1] + z[5] + z[9]) / 3];
+    // (the quotient (w_j - w_i) / (z_j - z_i) of samples i and j, -1 the centroid)
+    const q = (i, j) => {
+      const wi = i < 0 ? wm : P[i], wj = j < 0 ? wm : P[j], zi = i < 0 ? zc : [z[2 * i], z[2 * i + 1]], zj = j < 0 ? zc : [z[2 * j], z[2 * j + 1]];
+      const dx = zj[0] - zi[0], dy = zj[1] - zi[1], n = dx * dx + dy * dy, ur = wj.re - wi.re, ui = wj.im - wi.im;
+      return [(ur * dx + ui * dy) / n, (ui * dx - ur * dy) / n];
+    };
+    if (kind === 'holo') {
+      const E = [0, 1, 2, 3, 4, 5].map((i) => q(i, (i + 1) % 6)), mag = E.map((v) => Math.hypot(v[0], v[1])), lo = Math.min(...mag);
+      if (!(lo > 0)) return false;
+      let turn = 0;
+      for (let i = 0; i < 6; i++) {
+        const [a, c] = [E[i], E[(i + 1) % 6]], s = Math.atan2(a[0] * c[1] - a[1] * c[0], a[0] * c[0] + a[1] * c[1]);
+        if (Math.abs(s) > Math.PI / 2) return false;
+        turn += s;
+      }
+      return Math.abs(turn) < Math.PI && [1, 3, 5].every((i) => Math.hypot(...q(-1, i)) >= lo / 4);
+    }
+    // (kind 'smooth': the signed ratio of image to source area of the triangle on samples i, j, k)
+    const det = (i, j, k) => {
+      const pt = (n) => (n < 0 ? [zc, [wm.re, wm.im]] : [[z[2 * n], z[2 * n + 1]], [P[n].re, P[n].im]]), A = pt(i), B = pt(j), Cc = pt(k);
+      const area = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (w[0] - u[0]) * (v[1] - u[1]);
+      return area(A[1], B[1], Cc[1]) / area(A[0], B[0], Cc[0]);
+    };
+    const fan = [0, 1, 2, 3, 4, 5].map((i) => det(-1, i, (i + 1) % 6)), corner = [det(0, 1, 5), det(2, 3, 1), det(4, 5, 3)], mid = det(1, 3, 5), all = fan.concat(corner, [mid]);
+    if (!(all.every((v) => v > 0) || all.every((v) => v < 0))) return false;
+    return Math.abs(mid) >= Math.min(...corner.map(Math.abs)) / 4;
+  }
   // The fix-up computation as a generator: it yields (to its driver) whenever it has run for slice ms since it was
   // last resumed, and returns {flags, extra, trouble, keepFailed}. Two drivers: computeFix (the idle job above) and liveFix (the shape
   // being dragged, advanced inside its motion frames, so its fix-up keeps up with the drag). tolV (the steps view's,
   // svFixTol): {t, box}, a cell the midpoint test passes whose image meets the box is refined, without cracks, while its
   // edges' or its centroid's images stray more than t from their chords' (the view's pixels: a colour's contour bends at
   // each piece's edges by about that much; tolCell below)
-  function* fixGen(mesh, F, slice, keepFailed = false, tolV = null) {
-    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box;
+  function* fixGen(mesh, F0, slice, keepFailed = false, tolV = null) {
+    let F = F0;
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (the map's evaluations and the cap's decisions (kept whole by (i), by (ii), and those (ii) would keep that the
+    // kind's test split), counted for __cmwSvFixStats: the result's evals and capped)
+    let evals = 0;
+    const capN = [0, 0, 0];
+    F = (z) => (evals++, F0(z));
+    // TEST-HOOK
+    const tol = tolV ? tolV.t : 0, vb = tolV && tolV.box, cap = tolV && tolV.kind && !(fixCapSlot && fixCapSlot.off) ? tolV : null;
     // (an image within the box widened by its own size each way)
     const nearView = (w) => !vb || (w.re >= 2 * vb.x0 - vb.x1 && w.re <= 2 * vb.x1 - vb.x0 && w.im >= 2 * vb.y0 - vb.y1 && w.im <= 2 * vb.y1 - vb.y0);
     const inView = (xa, ya, xb, yb, xc, yc) => !vb || (Math.max(xa, xb, xc) >= vb.x0 && Math.min(xa, xb, xc) <= vb.x1 && Math.max(ya, yb, yc) >= vb.y0 && Math.min(ya, yb, yc) <= vb.y1);
@@ -500,9 +568,10 @@
       stack.push([ax0, ay0, bx0, by0, cx0, cy0, wa0, wb0, wc0, 0]);
       while (stack.length) {
         const [ax, ay, bx, by, cx, cy, wa, wb, wc, depth] = stack.pop();
+        let wm = null;
         if (ok(wa.re, wa.im) && ok(wb.re, wb.im) && ok(wc.re, wc.im)) {
           const e = Math.max(Math.hypot(wa.re - wb.re, wa.im - wb.im), Math.hypot(wb.re - wc.re, wb.im - wc.im), Math.hypot(wc.re - wa.re, wc.im - wa.im));
-          const wm = F(C((ax + bx + cx) / 3, (ay + by + cy) / 3));
+          wm = F(C((ax + bx + cx) / 3, (ay + by + cy) / 3));
           budget--;
           if (Math.hypot(wm.re - (wa.re + wb.re + wc.re) / 3, wm.im - (wa.im + wb.im + wc.im) / 3) <= 0.2 * e) {
             extra.push(ax, ay, bx, by, cx, cy);
@@ -517,6 +586,12 @@
         const abx = (ax + bx) / 2, aby = (ay + by) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, cax = (cx + ax) / 2, cay = (cy + ay) / 2;
         const wab = F(C(abx, aby)), wbc = F(C(bcx, bcy)), wca = F(C(cax, cay));
         budget -= 3;
+        // (the steps view's cap, fixCapped: a piece that draws no pixel, or whose image fits in one, is kept whole)
+        const kept = cap && wm ? fixCapped(cap, [ax, ay, abx, aby, bx, by, bcx, bcy, cx, cy, cax, cay], [wa, wab, wb, wbc, wc, wca], wm) : 0;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (kept) capN[kept === 3 ? 2 : kept - 1]++;
+        // TEST-HOOK
+        if (kept === 1 || kept === 2) { extra.push(ax, ay, bx, by, cx, cy); continue; }
         // pushed in reverse, so the pieces are visited in the same order as the recursive version
         stack.push([abx, aby, bcx, bcy, cax, cay, wab, wbc, wca, depth + 1]);
         stack.push([cax, cay, bcx, bcy, cx, cy, wca, wbc, wc, depth + 1]);
@@ -653,7 +728,11 @@
       for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const E = ekey(T[3 * t + k], T[3 * t + (k + 1) % 3]), l = cellsOf.get(E); if (l) l.push(t); else cellsOf.set(E, [t]); }
       for (const t of refined) { flags[t] = 1; yield* tolCell(pt(T[3 * t]), pt(T[3 * t + 1]), pt(T[3 * t + 2])); }
     }
-    return { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    const res = { flags, extra: new Float32Array(extra), trouble, keepFailed };
+    // TEST-HOOK (dropped from the published page by build.py)
+    Object.assign(res, { evals, capped: { off: capN[0], sub: capN[1], kind: capN[2] } });
+    // TEST-HOOK
+    return res;
   }
   // a finished fix-up res of r's current mesh under the map keyed key, installed as r.fix[role]: the role's skip flags
   // (reused for the same mesh) and its extra mesh of refined pieces -> the fix-up
@@ -677,26 +756,50 @@
   // from its own SV_FIX_BUDGET evaluations, so a colour's contours do not kink at the mesh's cells (#3124; fixGen's
   // tolCell); the pixel's size at the view's scale rounded up to a power of 2, and the box kept while the view stays in
   // it, so a small pan or a zoom in within the octave keeps the fix-up (svFixTol; svFixPx: SV_FIX_PX, a test hook's to
-  // change; 0: none)
+  // change; 0: none). The same rounded pixel, px, is the cap's device pixel (fixCapped's (ii))
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
-  // the steps view's tolerance for fixGen: {t, box} in the left pane's image units, or null. The box is the view a
-  // quarter wider each way when it is made, and kept (svFixKept) while the view stays inside it and t is the same, so a
-  // pan or zoom that keeps the view inside it keeps the fix-up
+  // the steps view's tolerance for fixGen: {t, px, box} in the left pane's image units (px: the device pixel rounded down
+  // to a power of 2, t its share svFixPx), or null. The box is the view a quarter wider each way when it is made, and
+  // kept (svFixKept) while the view stays inside it and t is the same, so a pan or zoom that keeps the view inside it
+  // keeps the fix-up
   let svFixKept = null;
   const svFixTol = () => {
     if (!(svFixPx > 0) || !paneL) return null;
     const v = paneL.view, t = svFixPx / Math.pow(2, Math.ceil(Math.log2(v.s * paneL.dpr))), hw = 0.5 * paneL.w / v.s, hh = 0.5 * paneL.h / v.s, k = svFixKept;
     if (k && k.t === t && v.cx - hw >= k.box.x0 && v.cx + hw <= k.box.x1 && v.cy - hh >= k.box.y0 && v.cy + hh <= k.box.y1) return k;
-    svFixKept = { t, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
+    svFixKept = { t, px: t / svFixPx, box: { x0: v.cx - 1.25 * hw, x1: v.cx + 1.25 * hw, y0: v.cy - 1.25 * hh, y1: v.cy + 1.25 * hh } };
     return svFixKept;
   };
   function svWantFix(F, map, shapes, keepFailed) {
     const key = mapKeyOf(map), ids = shapes.map((x) => x.id).join(','), tolV = svFixTol(), tol = tolV ? tolV.t + '|' + Object.values(tolV.box).join(',') : 0;
     if (svFixWant && svFixWant.key === key && svFixWant.ids === ids && svFixWant.keepFailed === keepFailed && svFixWant.tol === tol) return;
-    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV };
+    svFixWant = { role: 'SV', pane: 'L', F, key, ids, shapes, keepFailed, tol, tolV: tolV && Object.assign({ kind: svFixKind(map) }, tolV) };
     scheduleFix();
+  }
+  // the kind of map's chain for the fix-up's cap (fixCapped): 'holo', every step analytic; 'smooth', the others
+  // real-analytic in z and its conjugate (conjugation, or a formula of analytic functions, z̄, Re and Im: no |.|, arg or
+  // comparison); null otherwise, a homotopy's frame or a d/dz in range included (the cap is off)
+  const FIX_SMOOTH_NOT = new Set(['abs', 'arg']);
+  function svFixKind(map) {
+    if ((map.mode || 0) !== 0) return null;
+    let kind = 'holo';
+    // (an expression's tree: no call of FIX_SMOOTH_NOT, no comparison, no variable but z)
+    const smooth = (n) => {
+      if (!n || typeof n !== 'object') return true;
+      if (Array.isArray(n)) return n.every(smooth);
+      if ((n.t === 'call' && FIX_SMOOTH_NOT.has(n.f)) || ['cmp', 'and', 'or', 'not'].includes(n.t) || (n.t === 'var' && n.n !== 'z')) return false;
+      return Object.keys(n).every((k) => k === 't' || smooth(n[k]));
+    };
+    for (let k = (map.a || 0) + 1; k <= (map.b || 0); k++) {
+      if (isDeriv(k)) return null;
+      const b = stepFn(k) ? built[k - 1] : null;
+      if (!b || (b.props && b.props.analytic)) continue;
+      if ((b.def && b.def.id === 'conj') || (b.ast && smooth(b.ast))) kind = 'smooth';
+      else return null;
+    }
+    return kind;
   }
   // shape s's steps-view fix-up under map for its current mesh, or null while it has none
   function carryFix(s, map) {
@@ -809,7 +912,10 @@
   // draws those within 2 px. Once it is drawn, a finer one (SM_LINK_FINE evaluations, within SM_LINK_FINE_DEV px) is
   // meshed in the idle slices and replaces it, so the first stand-in comes as soon as the coarse mesh can: past a
   // square root's cut at rest the coarse budget leaves far cells pending, the more the wider the pane, and on a phone
-  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does)
+  // at scale 90 the finer mesh leaves a quarter of the bare pixels the coarse one does. A steps view's linking mesh
+  // stands in while the pane's view lies inside its own view (smValid), not its guard box: its guard band's leaves are
+  // the last its budget reaches, and past its view they would be drawn as long straight-edged spikes with the back
+  // sheets between them (#3837), so a zoom out or a pan past it asks for the new view's once the view settles)
   const SM_LINKING_MS = 250, SM_LINK_WORK = 20000, SM_LINK_DEV = 16, SM_LINK_FINE = 40000, SM_LINK_FINE_DEV = 32;
   // (the finer linking mesh, once drawn, is taken up again (SphereMesh's pane pass, cfg.paneDev): its leaves in the
   // pane that a boundary crosses (between two sheets, or a region's edge) and that lie farther than SM_LINK_PANE_DEV CSS
@@ -820,9 +926,17 @@
   // the finer mesh when the links land (smDropFine))
   // (SM_LINK_PANE_WORK: 1.5 times the most the pass took on steps_standin_bare's scenes, 56,576 evaluations on the
   // desk at scale 90 and dpr 2, test/steps_standin_tie_cmd.js)
-  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_WORK = 85000;
-  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag)
-  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false;
+  // (SM_LINK_PANE_LATE_DEV: the pass's bound, CSS px, for a leaf no boundary crosses, by its own measure (vertices, edge
+  // midpoints, centroid; sampled densely, its leaves reach 1.14 at dpr 2): its chord's error moves the colour and the
+  // lines drawn across it, not an edge. Near 1 px no straight edge of a leaf shows, as one of the expiry's within 32 px
+  // did, and a contour's chords bend less than at 2 px, which shows them as kinks at 1:1 (#3837, #3908))
+  // (SM_LINK_PANE_MID_DEV: once every leaf the pass has left is within it, CSS px, the mesh is published and the pass
+  // goes on (SphereMesh's paneResume): the picture without the expiry's wedges comes as soon as it would at 2 px, and
+  // its chords at the pass's bound after it (#3837))
+  const SM_LINK_PANE_DEV = 0.5, SM_LINK_PANE_LATE_DEV = 1, SM_LINK_PANE_MID_DEV = 2, SM_LINK_PANE_WORK = 85000;
+  // (test hooks: the pane pass's budget in evaluations, __cmwSmPaneWork; the meshes' diagnostics, cfg.diag, __cmwSmDiag;
+  // the finer meshes kept after their pane passes, by slot, __cmwSmKeep)
+  let smPaneWork = SM_LINK_PANE_WORK, smDiag = false, smKeep = null;
   // (SphereMesh's FAR_BIT: a far leaf's triangle in a published mesh's cart, smFarClip)
   const SM_FAR_BIT = 4;
   // (the finer mesh's key: the coarse one's and this)
@@ -938,20 +1052,26 @@
     return { kind: 'flat', cx: pane.view.cx, cy: pane.view.cy, s: pane.view.s * pane.dpr, W: pane.pw, H: pane.ph, guard: SM_GUARD, dpr: pane.dpr };
   }
   const smViewKey = (v) => (v.kind === 'sphere' ? `R${v.R.toFixed(2)}` : `${v.cx},${v.cy},${v.s},${v.W}x${v.H}`);
+  // whether published mesh e may draw the view v: a scale within twice its own, and the view inside its guard box; a
+  // steps view's linking mesh, inside its own view (its guard band's leaves are the last it refines)
   function smValid(e, v) {
     if (e.view.kind !== v.kind) return false;
     if (v.kind === 'sphere') return v.R <= 2 * e.view.R && e.view.R <= 2 * v.R;
     if (!(v.s <= 2 * e.view.s && e.view.s <= 2 * v.s)) return false;
-    const g = e.guardBox, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
+    const m = e.view, own = e.why === 'linking' && e.role === 'SV';
+    const g = own ? { x0: m.cx - m.W / 2 / m.s, x1: m.cx + m.W / 2 / m.s, y0: m.cy - m.H / 2 / m.s, y1: m.cy + m.H / 2 / m.s } : e.guardBox;
+    const hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return !!g && v.cx - hw >= g.x0 && v.cx + hw <= g.x1 && v.cy - hh >= g.y0 && v.cy + hh <= g.y1;
   }
   // the far leaves of a steps view's finer linking mesh (e.farN of its first triangles, cfg.fillPending) are drawn only
   // where its own view did not reach: the frame's view at rest is that view, and they are drawn nowhere; a pan or a
   // zoom with the links held brings the guard band's far side into the pane, where its far leaves fill what its other
   // leaves leave bare (drawPreMapped's st.farClip: the box its view covered, in the plane; posed: a glide's frame,
-  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole
+  // whose positions the frame's map moved, draws none of them). null: draw the mesh whole, as its first publication
+  // (e.passing): its own view has leaves the budget left far from their chords there, which its pane pass refines,
+  // and until then its far leaves' grey fills them, behind every other leaf, not the paper
   function smFarClip(e, posed) {
-    if (!e || !e.farN || !e.view || e.view.kind !== 'flat') return null;
+    if (!e || !e.farN || !e.view || e.view.kind !== 'flat' || (e.passing && !posed)) return null;
     const v = e.view, hw = v.W / 2 / v.s, hh = v.H / 2 / v.s;
     return { n: e.farN, box: posed ? null : [v.cx - hw, v.cx + hw, v.cy - hh, v.cy + hh] };
   }
@@ -1023,6 +1143,13 @@
   // or its centre snapped to the map's centre of symmetry; its R and rs, the accumulation set P of the chain's plan) and its
   // tie rule, per sample, so the front sheet is the one the exact image shows; null for a chain with no inverse plan (the
   // mesh's own far-to-near leaf order, 8.6)
+  // the saturation K of a mesh (SphereMesh's Kmax): keyed (the steps view's carried colour, opaque, orders its fragments
+  // by the sheet key, and the mesher keeps the two layers that key puts in front), 2; a steps view's linking mesh with no
+  // key, KCAP, none saturated: the draw orders the sheets by the window's key (svSheetKey's), which the mesher's own depth
+  // is not, so a leaf behind in its order can be the one that key puts in front (#3837); any other, kOf of the alpha
+  function smKMax(keyed, role, why, alpha) {
+    return keyed ? 2 : role === 'SV' && why === 'linking' ? SphereMesh.KCAP : SphereMesh.kOf(alpha);
+  }
   function smKeyOf(map) {
     const m = normalizeMap(map), plan = smPlan(m);
     if (!plan) return null;
@@ -1090,8 +1217,10 @@
       if (!fine && fk && !offRender && !inPane) smRequest(slot, fk, s, role, kind, m, v, why, true); else if (smDeepWanted(e, dk)) smRequest(slot, dk, s, role, kind, m, v, why, 'deep');
       return { e, why };
     }
-    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links)
-    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, ck, s, role, kind, m, v, why);
+    // (a linking chain's stand-in is asked for whatever the exact path's state: its own program waits on the same links;
+    // where the old one is a finer mesh, a view past it, its finer one for the new view, one job and no coarser picture)
+    const refine = !!fk && !!old && old.ck === fk;
+    if ((allowJob || why === 'linking') && !offRender) smRequest(slot, refine ? fk : ck, s, role, kind, m, v, why, refine);
     return old ? { old, why } : { why };
   }
   // the late mesh wanted for slot (smRequest's late: a linking stand-in's finer mesh, or the deeper one), cancelled
@@ -1100,6 +1229,9 @@
     if (j && j.late) { smCancel(j); sm.want.delete(slot); }
   }
   function smCancel(job) {
+    // (a pane pass cancelled: its mesh's last publication stays as drawn, its far leaves outside its view, smFarClip)
+    const pe = job.pane && sm.entries.get(job.key);
+    if (pe) pe.passing = false;
     if (job.mesh) job.mesh.dispose();
     job.mesh = null; job.cancelled = true;
     sm.jobs.delete(job.key);
@@ -1117,21 +1249,22 @@
     sm.want.set(slot, key);
     if (!sm.jobs.has(key)) {
       const F = cpuMap(m), steps = smSteps(m), [xw, xn] = smDeepScale(late), fine = late === true;
-      // (the steps view's carried colour is opaque and orders its fragments by the sheet key: the mesher keeps the two
-      // layers that key puts in front)
       const kp = role === 'SV' ? smKeyOf(m) : null, lk = smLookOf(role);
+      const kMax = smKMax(!!kp, role, why, lk.alpha);
       // (the finer linking mesh of a still map with no inverse plan is meshed without a key, as its coarse one is; its pane
       // pass reads the key its carried draws order the sheets by, smKeyBare)
       const paneKey = role === 'SV' && fine && why === 'linking' && !kp ? smKeyBare(m) : null;
       const cfg = {
         steps, F, injective: smInjective(m), shape: JSON.parse(JSON.stringify(s)),
         left: smLeft(),
-        view: v, Kmax: kp ? 2 : SphereMesh.kOf(lk.alpha), depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
+        view: v, Kmax: kMax, depth: kp ? (z) => Inverse.sheetKey(kp, z, null) : undefined,
         pattern: { id: (GLR.PATTERNS || {})[lk.pattern] ?? 1, cell: patternCell(), lines: !!lk.lines },
         maxWork: why === 'linking' ? Math.min(fine ? SM_LINK_FINE : SM_LINK_WORK, smWork()) : smWork() * xw,
         devExpiry: why === 'linking' ? (fine ? SM_LINK_FINE_DEV : SM_LINK_DEV) : undefined,
         fillPending: why === 'linking' && !!s.whole && (!fine || role === 'SV'),
         paneDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_DEV * (v.dpr || 1) : undefined,
+        paneLateDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_LATE_DEV * (v.dpr || 1) : undefined,
+        paneMidDev: why === 'linking' && v.kind === 'flat' ? SM_LINK_PANE_MID_DEV * (v.dpr || 1) : undefined,
         paneWork: why === 'linking' && fine ? smPaneWork : undefined, diag: smDiag,
         budgetMs: SM_MS_CAP * xw, maxNodes: SM_NODES * xn,
       };
@@ -1139,6 +1272,12 @@
       sm.jobs.set(key, { key, ck, ck0, slot, role, kind, view: v, why, fine, late: !!late, deep: late === 'deep', cfg, paneKey, mesh: null, ms: 0, slices: 0,
         t0: performance.now() });
       if (late === 'deep') sm.stats.deep++;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (stats.asked: the jobs asked for since the page opened, each counted as it is made; kcap: those among them that
+      // saturate no pixel, smKMax's KCAP)
+      sm.stats.asked = (sm.stats.asked || 0) + 1;
+      if (kMax === SphereMesh.KCAP) sm.stats.kcap = (sm.stats.kcap || 0) + 1;
+      // TEST-HOOK
     }
     smPumpLater();
   }
@@ -1191,14 +1330,28 @@
         if (liveN > SM_LIVE_NODES) for (const j of [...sm.jobs.values()]) if (j !== job && j.mesh && j.deep) smCancel(j);
         // (the pre-mapped programs link in the background while the job runs, not at the mesh's first draw)
         if (!job.mesh && GLR.prestart) GLR.prestart(job.kind === 'globe' ? ['regionSP'] : ['regionP']);
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the page's JS heap before the slice, where the browser gives it: a slice over 6 ms takes it and the heap after
+        // it into its stats.long entry, MB, so a suite tells a collection's pause inside a slice from the mesher's work,
+        // and its job: its shape's slot, + a linking stand-in's finer mesh, ~ its coarse one)
+        const pm = /** @type {any} */ (performance).memory;
+        sm.stats.heap0 = pm ? pm.usedJSHeapSize : null;
+        // TEST-HOOK
         const t0 = performance.now();
+        // TEST-HOOK (dropped from the published page by build.py)
+        // (the job's schedule: its slices by the mesher's phase at the slice's start (-1 the set-up, 0 the refinement, 1 on
+        // the publication), and its yields, each the wait from its last slice's end to this one's start, ms: info.sched)
+        const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
+        sc.phase[ph] = (sc.phase[ph] || 0) + 1;
+        if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // TEST-HOOK
         let st;
         try {
           // (the mesher's set-up, its coverage grids, takes a slice of its own; a step aims at SM_SLICE - 2 ms, so a
           // long leaf at its end stays within the 6 ms of a slice)
           if (!job.mesh) { job.mesh = SphereMesh.create(job.cfg); st = { done: false }; }
-          // (a pane pass aims a ms lower: its leaves' tests and refinements run past their deadline check by up to 3 ms)
-          else st = job.mesh.step(SM_SLICE - (job.pane ? 3 : 2));
+          // (a pane pass's leaves' tests and refinements run past the deadline check by up to 3 ms, within twice SM_SLICE)
+          else st = job.mesh.step(SM_SLICE - 2);
         } catch (err) { console.error('SphereMesh', err); st = { done: true, failed: true }; }
         const dt = performance.now() - t0;
         job.ms += dt;
@@ -1209,6 +1362,14 @@
         job.over = (job.over || 0) + +(dt > 2 * SM_SLICE);
         sm.stats.slices++; sm.stats.ms += dt; if (dt > sm.stats.maxSlice) sm.stats.maxSlice = dt;
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
+        // TEST-HOOK (dropped from the published page by build.py)
+        job.sched.end = performance.now();
+        if (dt > 6 && sm.stats.heap0 != null) {
+          const pm = /** @type {any} */ (performance).memory;
+          sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),
+            job.slot.split('|')[0] + (job.fine ? '+' : job.why === 'linking' ? '~' : ''));
+        }
+        // TEST-HOOK
         if (st.done) smFinish(job, st);
         const turn = performance.now() - idleAt >= SM_IDLE_EVERY;
         if (turn) idleAt = performance.now();
@@ -1218,22 +1379,41 @@
       }
     } finally { sm.running = false; updateLeds(); }
   }
-  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second)
+  // (a linking mesh's first publication is drawn and its job goes on with the pane pass, job.pane, to its second, with
+  // an interim one between where the pass has leaves left past SM_LINK_PANE_MID_DEV)
   function smFinish(job, st) {
     const stale = smDeepStale(job);
     const end = () => { sm.jobs.delete(job.key); if (sm.want.get(job.slot) === job.key) sm.want.delete(job.slot); };
     if (st.failed || !job.mesh || stale) { end(); if (job.mesh) job.mesh.dispose(); return; }
     const data = job.mesh.publish(), stats = job.mesh.stats(), peak = job.mesh.bytes();
     const pk = job.paneKey, depth = pk ? (z) => Inverse.sheetKey(pk, z, null) : null;
-    if (job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth)) job.pane = true;
-    else { end(); job.mesh.dispose(); }
+    // (passing: this is the first publication, and its pane pass follows, or the pass's interim one, job.midMs)
+    let passing = job.why === 'linking' && !job.pane && !offRender && job.mesh.paneStart(depth);
+    if (passing) job.pane = true;
+    else if (job.pane && job.mesh.paneResume()) {
+      passing = true;
+      // TEST-HOOK (dropped from the published page by build.py)
+      job.midMs = +(performance.now() - job.t0).toFixed(0);
+      // TEST-HOOK
+    } else {
+      end();
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (smKeep: a finer mesh whose pane pass ended stays undisposed, one a slot, for its chords, __cmwSmChords)
+      if (smKeep && job.pane) { const o = smKeep.get(job.slot); if (o) o.mesh.dispose(); smKeep.set(job.slot, { key: job.key, mesh: job.mesh }); job.mesh = null; }
+      // TEST-HOOK
+      if (job.mesh) job.mesh.dispose();
+    }
     if (job.deep && !smDeepFits(job, data, stats, peak)) return;
     const bytes = (data.pos ? data.pos.byteLength : 0) + (data.pos3 ? data.pos3.byteLength : 0) + data.attr.byteLength + data.tri.byteLength + (data.cart ? data.cart.byteLength : 0);
     // (farN: a finer linking mesh's far leaves' triangles, which come first, smFarClip)
     let farN = 0;
     if (job.fine && data.cart) while (farN < data.n && data.cart[farN] & SM_FAR_BIT) farN++;
-    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN,
-      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    const e = { key: job.key, ck: job.ck, ck0: job.ck0, slot: job.slot, role: job.role, kind: job.kind, view: job.view, guardBox: data.guardBox, data, res: null, t: performance.now(), bytes, why: job.why, exp: !!job.exp, expGen: job.expGen || 0, farN, passing,
+      info: { n: data.n, partial: !!data.partial, nodes: stats.nodes, work: stats.work, K: stats.K, filled: stats.counts.filled, devPane: stats.counts.devPane, pane: stats.pane, ms: +job.ms.toFixed(1), slices: job.slices, settleMs: +(performance.now() - job.t0).toFixed(0), budgetWhy: stats.budgetWhy, maxSlice: +(job.max || 0).toFixed(1), paneSlices: job.pane && job.paneSl ? { n: job.paneSl.n, over6: job.paneSl.over6, max: +job.paneSl.max.toFixed(1) } : undefined, over: job.over || 0, peak, bytes, deep: !!job.deep } };
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (job.sched) e.info.sched = { phase: job.sched.phase, yields: job.sched.yields, waitMs: +job.sched.waitMs.toFixed(1) };
+    e.info.midMs = job.midMs;
+    // TEST-HOOK
     // (a mesh that replaces one drawn complete for its view refines the picture, refineAsk; any other fills it)
     const refines = smRefines(sm.entries.values(), e);
     // one mesh per slot: its older meshes (another content or view) go now, but a linking stand-in's coarse mesh,
