@@ -29,7 +29,7 @@
 //   counted in, per scene (info.cost, with the median of the CPU ms of the cover's pass, GLR._copyMask.ms): the cells
 //   copyMaskOn rests on. Timed: judged on llvmpipe (or a renderer whose name cannot be read) with the 1-min load
 //   average under LOAD_MAX at the pairs' start and end; else noCheck. Its must-fail is a cover made that leaves no
-//   triangle out (uCoverAt.w 0 in coverUniforms): +25 / +18 ms a frame at dpr 1, as (F')'s pass read, so the row is red.
+//   triangle out (uCoverAt.w 0 in coverUniforms): +35 / +48 ms a frame at dpr 1 on llvmpipe, so the row is red.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
