@@ -10,12 +10,13 @@
 //   be read (DRAWN_BY); else it made no check, returned in noCheck with its time and why. Then the recheck is
 //   ended (a bounded wait, END_MS), it asked exactly one frame, and in REST_MS (over ten of its SV_STRIP_RECHECK_MS polls)
 //   no frame is asked but by a program landing (GLR.onReady: the ring's own draw tags, 'draw' and 'draw moving', left out);
-// - one step, and on its coarse frame a second (0.84 to 0.83: its frame is coarse too, drawn under interacting(), and
-//   keeps the recheck the first frame left), then a slider held HELD_MS more (the input events of a range of the test's
-//   own, which the app counts as motion, motionInT, and draws nothing for): the recheck asks no frame while interacting()
-//   holds (before the last of those inputs' 150 ms are over), exactly one after, and the fine frame comes;
-// - one step, and on its coarse frame, in the same animation frame, the thread to plane 1 (a frame at rest there draws
-//   no strips) while the recheck waits: the recheck ends without asking a frame.
+// - one step, a slider held from it on (the input events of a range of the test's own, every 50 ms, which the app counts
+//   as motion, motionInT, and draws nothing for) and, on the step's coarse frame, a second step (0.84 to 0.83: its frame is
+//   coarse too, drawn under interacting(), and keeps the recheck the first frame left); the inputs go on until HELD_MS past
+//   that coarse frame: the recheck asks no frame while interacting() holds (before the last of those inputs' 150 ms are over),
+//   exactly one after, and the fine frame comes;
+// - one step, and the thread to plane 1 (a frame at rest there draws no strips) from a poll that sees the step's coarse
+//   frame has armed the recheck, while the recheck waits: the recheck ends without asking a frame.
 // info: per scene the input's time, the fine frame's, the recheck's arms and asks, and the frames asked (the asker ring).
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
@@ -23,9 +24,9 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what + ' failed: ' + r.__exc); return r; };
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000, REST_MS = 1500, CAP_MS = 15000, HELD_MS = 500;
-// (the input to the first fine frame, ms: the largest of 6 runs + 75, rounded down to 5; 2,227-2,365 ms, llvmpipe (Vulkan
-// 1.4.318), 4 cores, the 1-min load 1.2-2.1)
-const BAR = 2440;
+// (the input to the first fine frame, ms: the largest of 16 quiet runs + 75, rounded down to 5; 2,227-2,486 ms, llvmpipe (Vulkan
+// 1.4.318), 4 cores, the 1-min load 1.2-3.8, each under LOAD_MAX)
+const BAR = 2560;
 const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
 const RECHECK = '(typeof __cmwStripRecheck === "function" ? __cmwStripRecheck() : { armed: null, arms: null, asks: null })';
 // (in the page: from the input on, each animation frame; the first coarse frame after it and the first fine one after that)
@@ -79,43 +80,50 @@ await settle();
 }
 await settle();
 
-// one step, and a slider held from its coarse frame on
+// one step, a slider held from it on until HELD_MS past its coarse frame, and a second step on that frame
 {
   const r0 = await ev(RECHECK);
+  // (the held range's inputs start with the first step and go on to HELD_MS after the coarse frame, CAP_MS at most: that frame is seen
+  // a long task (its draw, 1 s under load) after the recheck armed, and the recheck's tick, overdue by then, runs before the sampler's
+  // callback; a timer that waited behind the task runs in the order of its due time, the held input's first, so the tick finds
+  // interacting())
   const HOLD = `(() => { const W = window.__rk = { t0: performance.now(), coarse: null, fine: null, held: [] };
     const range = document.body.appendChild(Object.assign(document.createElement('input'), { type: 'range' }));
     range.style.position = 'fixed'; range.style.left = '-200px';
-    const hold = () => { const now = performance.now() - W.t0; if (now - W.coarse > ${HELD_MS}) { range.remove(); return; }
+    const hold = () => { const now = performance.now() - W.t0;
+      if ((W.coarse !== null && now - W.coarse > ${HELD_MS}) || now > ${CAP_MS}) { range.remove(); return; }
       range.dispatchEvent(new Event('input', { bubbles: true })); W.held.push(Math.round(performance.now() - W.t0)); setTimeout(hold, 50); };
     const tick = () => { const now = performance.now() - W.t0, f = __cmwStripFrame().fine;
-      if (W.coarse === null && !f) { W.coarse = now; ${slide(0.83)}; hold(); }
+      if (W.coarse === null && !f) { W.coarse = now; ${slide(0.83)}; }
       else if (W.coarse !== null && W.fine === null && f) W.fine = now;
       if (W.fine === null && now < ${CAP_MS}) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick); return 1; })()`;
+    hold(); requestAnimationFrame(tick); return 1; })()`;
   need(await ev(`(__cmwAskRing(true), ${HOLD}, ${slide(0.84)})`), 'the held slider');
   await settled({ max: CAP_MS + 5000, until: `window.__rk.fine !== null || performance.now() - window.__rk.t0 > ${CAP_MS}`, only: true });
   const W = await ev('window.__rk'), ring = await ev(RING), r1 = await ev(RECHECK);
   const last = W.held.length ? W.held[W.held.length - 1] : null, asks = ring.filter((e) => /svStripRecheckTick/.test(e.tag));
   info.held = { coarse: W.coarse, fine: W.fine, held: [W.held[0], last, W.held.length], recheck: [r0, r1], asks };
-  ok('one Opacity step, a slider held from its coarse frame on: the recheck asks no frame while the input lasts (before the last input\'s 150 ms are over), exactly one after, and the fine frame comes',
+  ok('one Opacity step, a slider held from it on (until ' + HELD_MS + ' ms past its coarse frame): the recheck asks no frame while the input lasts (before the last input\'s 150 ms are over), exactly one after, and the fine frame comes',
     W.fine !== null && last !== null && asks.length === 1 && asks[0].t >= last + 150 && r1.asks - r0.asks === 1, info.held);
 }
 await settle();
 
-// one step, and on its coarse frame the thread to plane 1
+// one step, and the thread to plane 1 once its coarse frame has armed the recheck
 {
   const r0 = await ev(RECHECK);
+  // (a timer, not an animation frame, sees the recheck armed: the coarse frame is seen a long task after it was drawn, and the recheck's
+  // tick, overdue by then, would run first; this poll was due before the recheck's tick, so it leaves first)
   const LEAVE = `(() => { const W = window.__rk = { t0: performance.now(), armed: null };
-    const tick = () => { if (!__cmwStripFrame().fine) { W.armed = ${RECHECK}.armed; __cmwSteps({ go: 1, now: true }); return; }
-      if (performance.now() - W.t0 < ${CAP_MS}) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick); return 1; })()`;
+    const poll = () => { if (${RECHECK}.armed) { W.armed = true; __cmwSteps({ go: 1, now: true }); return; }
+      if (performance.now() - W.t0 < ${CAP_MS}) setTimeout(poll, 0); else W.armed = false; };
+    setTimeout(poll, 0); return 1; })()`;
   need(await ev(`(__cmwAskRing(true), ${LEAVE}, ${slide(0.81)})`), 'the step and the go');
-  await settled({ max: 30000, until: '!__cmwSteps().moving' });
+  await settled({ max: 30000, until: 'window.__rk.armed !== null && !__cmwSteps().moving' });
   ok(`one Opacity step, then the thread to plane 1: the recheck has ended within ${END_MS} ms`, await ended(), await ev(RECHECK));
   const r1 = await ev(RECHECK), ring = await ev(RING);
   const armed = await ev('window.__rk.armed');
   info.leave = { armedAtGo: armed, recheck: [r0, r1], asks: ring.filter((e) => /svStripRecheckTick/.test(e.tag)) };
-  ok('one Opacity step, then on its coarse frame the thread to plane 1: the recheck that frame kept ends without asking a frame',
-    armed === true && r1.armed === false && r1.asks === r0.asks && info.leave.asks.length === 0, info.leave);
+  ok('one Opacity step, then the thread to plane 1 once its coarse frame has armed the recheck: the recheck that frame kept ends without asking a frame',
+    r0.armed === false && armed === true && r1.armed === false && r1.asks === r0.asks && info.leave.asks.length === 0, info.leave);
 }
 return { pass: fails.length === 0, fails, noCheck, info };
