@@ -34,7 +34,10 @@
 //   ratio, no inverse program (GLR.drawInverse's) is drawn for the first time from the press until the thread first
 //   reaches plane 1 (test/lib/first_keys.js's keys, phase 'press', whose program no key of an earlier phase has): the
 //   warm-up drew each program the first glide draws. The keys first drawn then in a state alone (a blend, a target)
-//   are info: the general first-seen warm is #3558's.
+//   are info: the general first-seen warm is #3558's. On the Mountain King (keys), no pipeline key at all (first_keys':
+//   the program and the draw's state) is first drawn from the press until the thread reaches plane 1, at every ratio:
+//   the warm-up's glide jobs draw their frames into a frame 16 px square (19-steps-warm.js's svWarmPane), and a
+//   pipeline is keyed by its state, not by its target's size (#3953).
 // - press before ready (PRESS_CASES' early ones, at PRESS_DPR): Play pressed as soon as the page opened again is up,
 //   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
 //   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide;
@@ -123,7 +126,7 @@ const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
 // over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
 const MK_GATE_MS = 8585, STAGED_GATE_MS = 6890;
 const PRESS_CASES = [
-  { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
+  { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS, keys: true },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
   { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true, gateMs: MK_GATE_MS },
@@ -379,6 +382,10 @@ for (const c of PRESS_CASES) {
   if (!c.early) ok(`${c.tag}: no inverse program is linked after ${at}`, done.ok && linked.length === 0, w);
   ok(`${c.tag}: no inverse program is drawn for the first time after ${at}, until the thread reaches plane 1`,
     done.ok && Array.isArray(keys) && newProgs.length === 0, newProgs);
+  if (c.keys) {
+    ok(`${c.tag}: no pipeline key is first drawn after ${at}, until the thread reaches plane 1 (#3953)`,
+      done.ok && Array.isArray(keys) && fresh.length === 0, fresh);
+  }
   if (DPR !== PRESS_DPR) {
     w.unjudged = `the move and the tasks: dpr ${DPR}, the numbers are dpr ${PRESS_DPR}'s`;
     continue;

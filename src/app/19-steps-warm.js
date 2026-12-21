@@ -5,9 +5,12 @@
   // 0.5-2.7 s. Each job is one part of a glide (svGlideParts) and takes an idle moment of its own: it asks for the
   // inverse programs of its frame (svInvPaths: the programs svCarryExactHom and svGlobeCarryInv draw with, and the NEWT
   // roots pass of a frame whose first op is a NEWT op; with KHR_parallel_shader_compile they link in the background,
-  // and a later moment looks again), then, on the plane, draws that frame once into the GL canvas, which no pane shows
-  // until a frame copies it (svWarmCarry's way). A NEWT frame is drawn SV_WARM_NR_PX square (svWarmPane): its roots
-  // pass writes float targets of the frame's size, and the machine code of both its programs is the same at any size. A
+  // and a later moment looks again), then, on the plane, draws that frame once into a frame SV_WARM_NR_PX square that
+  // no pane shows (svWarmPane). A pipeline is keyed by the draw's state (the program, the blend, the write masks, the
+  // targets' formats), not by the target's size, so the small frame builds each pipeline the glide's frames draw with,
+  // and the glide's first frame at the pane's size builds none, without the fill of a frame the pane's size (on llvmpipe
+  // the Mountain King's four glide jobs build in about 3.8 s and fill a frame at the pane's size in 0.8 s at a device
+  // pixel ratio of 1 and 2.1 s at 2, #3953). A NEWT frame's roots pass keeps to float targets of its own there (warm). A
   // part whose frame the inverse pass does not draw (svInvPaths refuses its paths there, as it does a region of a later
   // plane's whole-plane path far into some glides) is the carried meshes': on the plane its job starts the programs
   // that frame draws them with, when one is not linked yet, and once they have linked draws the frame as the glide does
@@ -35,7 +38,7 @@
   // shape: GLR.packShapes' whole): the plane shown at rest, then each part of the first glide, so a switch of scope at
   // rest links none of the programs its first frames draw with. Those jobs are no part of svReady either
   const SV_INV_WARM_MAX = 4;
-  // (the left pane's stand-in for a NEWT frame's warm draw, the pane itself (its prototype, so its methods) but SV_WARM_NR_PX
+  // (the left pane's stand-in for the warm draws' frames, the pane itself (its prototype, so its methods) but SV_WARM_NR_PX
   // device px square; warm: its roots pass
   // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
   const SV_WARM_NR_PX = 16;
@@ -335,7 +338,8 @@
   // svCarryRegions picks them (GLR.carryProgsState, nothing drawn; asking starts those not started): below full opacity
   // the layers' (carryLayers and the variants that write the sheet key, which a frame whose sheets can tie at its start
   // draws with too, svCarryTies: the glide's tie at u first), and the colour style's Cauchy variants. 'pending' while one
-  // links; once all have linked, the frame is drawn into a frame no pane shows, so the first draw with each, whose GPU
+  // links; once all have linked, the frame is drawn into pane's frame, which no pane shows (the warm job's: svWarmPane's
+  // small frame, whose pipelines are the left pane's), so the first draw with each, whose GPU
   // work a link alone does not do (a driver's pipeline for the draw), is made at rest: once for the frame's key
   // (svMeshDrawn, not kept when the draw waited on a program, frameStatus().pending), and again only when one of its
   // programs is another (linked again) -> 'drawn'. Else 'none', as where the meshes draw nothing (no shape to carry, a
@@ -345,7 +349,7 @@
   // (svMeshDrawn: the key of each frame svMeshWarm drew, the chain, the scope, the colour style, the colour plane, b and
   // u, -> the programs it drew with; at most SV_MESH_DRAWN_MAX, the oldest dropped)
   const svMeshDrawn = new Map(), SV_MESH_DRAWN_MAX = 64;
-  function svMeshWarm(b, u) {
+  function svMeshWarm(b, u, pane) {
     const list = svCarryShapes() || [];
     if (isDeriv(b) || !list.length || !GLR.carryProgsState || !GLR.drawRegion) return 'none';
     const map = svBetween(svPlanes().indexOf(b) - 1 + u, null).map, T = svT(), got = [];
@@ -358,8 +362,8 @@
     if (GLR.carryOver && GLR.carryOver()) return 'none';
     const pre = svCarryPre, read = svCarryRead;
     let drawn = false;
-    GLR.begin(paneL.pw, paneL.ph);
-    try { drawn = svCarryRegions(paneL, map, T, b, { open: true }, null); } catch (e) { drawn = false; } finally { svCarryPre = pre; svCarryRead = read; }
+    GLR.begin(pane.pw, pane.ph);
+    try { drawn = svCarryRegions(pane, map, T, b, { open: true }, null); } catch (e) { drawn = false; } finally { svCarryPre = pre; svCarryRead = read; }
     if (!drawn) return 'none';
     if (GLR.frameStatus().pending) return 'drawn';
     svMeshDrawn.delete(key);
@@ -614,7 +618,7 @@
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
         // pass's, svStagedLayer's: a layer job for them once the frame is done)
-        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u)) : 'none';
+        const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u, svWarmPane())) : 'none';
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
           done();
@@ -631,7 +635,9 @@
           // never waited on): left in the queue they would run in the first glide frame's copy to its pane)
           if (!globe && st.every((x) => x === 'ready')) {
             let drawn = false;
-            const warmFrame = { open: false, offView: !!job.scope }, pane = h.paths.some((q) => q.inv && q.inv.nr) ? svWarmPane() : paneL;
+            // (into the small frame, svWarmPane, which the frame object begins at its size, GLR.begin; the outlines after it into
+            // the same frame)
+            const warmFrame = { open: false, offView: !!job.scope }, pane = svWarmPane();
             try { drawn = glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, warmFrame, job.u, null, null, job.b)) === 'drawn'; } catch (e) { drawn = false; }
             // (then a layer job, which draws the pulled-back regions' bands and asks for the half-size pipelines their coarse
             // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
