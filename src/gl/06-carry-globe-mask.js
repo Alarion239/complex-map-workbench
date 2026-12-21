@@ -57,9 +57,9 @@
       }
     }
     // TEST-HOOK (dropped from the published page by build.py)
-    // (test/steps_sphere_copies_mask_cmd.js) api._copyMask = {why, drawn: 0, ms}: why the last frame's copies drew without
-    // a cover (null: with one); drawn counts the frames that drew one; ms, the CPU time of the last cover's pass and
-    // pyramid (null: no cover; the GPU's is in the frame's)
+    // (test/steps_sphere_copies_mask_cmd.js) api._copyMask = {why, drawn: 0, ms, asked: 0}: why the last frame's copies
+    // drew without a cover (null: with one); drawn counts the frames that drew one; ms, the CPU time of the last cover's
+    // pass and pyramid (null: no cover; the GPU's is in the frame's); asked counts warmCopyCover's link asks
     if (api._copyMask) { api._copyMask.why = copyCoverWhy; if (cover) api._copyMask.drawn++; else api._copyMask.ms = null; }
     // TEST-HOOK
     return cover;
@@ -153,6 +153,9 @@
   // pipelines are built now and not in a frame (a pipeline holds the target's format, the blending and the write mask)
   function warmCopyCover() {
     if (!copyCoverCold()) return;
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (api._copyMask) api._copyMask.asked = (api._copyMask.asked || 0) + 1;
+    // TEST-HOOK
     const m = copyCoverWant.m;
     getProg('carryGCover', cur, true, m, true); getProg('coverMin', null, true, null, true);
     const e = coverEntry(m), M = coverProg(m), q = minEntry(), Q = getProg('coverMin', null, false);
