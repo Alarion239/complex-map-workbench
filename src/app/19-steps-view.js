@@ -204,7 +204,7 @@
     // (and a press still waiting for its chain to be prepared: the wait ends, so nothing starts on the chain loaded instead)
     if (SV.gate && SV.sig != null && sig !== SV.sig) svGateEnd();
     if (svGliding()) return;
-    const P = svPlanes(); svFormsWatch();
+    const P = svPlanes();
     if (SV.i > P.length - 1) { SV.i = P.length - 1; SV.g.set(SV.i); }
     if (SV.T >= 0 && !P.includes(SV.T)) SV.T = -1;
     // (the Cauchy style's carried programs, its own variants, started as it is chosen)
