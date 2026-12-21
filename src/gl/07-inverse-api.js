@@ -114,7 +114,8 @@
       rec.clipU = new Float32Array(64);
       rec.clipU.set(data.slice(n0 + 4, n0 + 4 + 64));
       // the early-out box (polygons, bounded formulas); boxS, a later plane's bounded shape's (IX_FAR_BEND); x0 > x1: none
-      rec.box = [1, 1, 0, 0]; rec.boxS = rec.box;
+      rec.box = [1, 1, 0, 0];
+      rec.boxS = rec.box;
       if (!s.complement && (stage || s.kind === 'polygon' || s.kind === 'formula')) {
         let bb = null;
         try { bb = s.kind === 'formula' ? Region.formulaBox(s) : Region.bboxOf(s); } catch (e) { bb = null; }
@@ -1101,7 +1102,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u4f(P, 'uShA', ...rec.A); u4f(P, 'uShB', ...rec.B); u4f(P, 'uShC', ...rec.C);
     u1i(P, 'uFormSlot', rec.formSlot); u1i(P, 'uIxOne', 1);
     if (P.loc.uClipP) { u4f(P, 'uClipH', rec.clipH[0], rec.clipH[1], 0, 0); gl.uniform4fv(P.loc.uClipP, rec.clipU); }
-    u4f(P, 'uShBox', ...rec.box); u4f(P, 'uShBoxS', ...rec.boxS);
+    u4f(P, 'uShBox', ...rec.box);
+    u4f(P, 'uShBoxS', ...rec.boxS);
     // look (regionUniforms with the pattern origin Q = 0: the walk's z is absolute)
     regionUniforms(P, Object.assign({ pattern: 'solid' }, look, { dpr: st.dpr || 1 }), [0, 0]);
     if (extra && extra.carry) {

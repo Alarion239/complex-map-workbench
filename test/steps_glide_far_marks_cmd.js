@@ -14,8 +14,9 @@
 //   level is within the band's reach and 1 px of the disc's edge: float64 members, |k| <= K_MAX) and none over 64 anywhere
 //   (no sheet changed); the pixels apart at all in info. Control: the frame without the lever was drawn again (a coarse
 //   draw made for it);
-// - the first frame of the sin glide under Play (from plane 1; the longest frame, its walk the members' farthest), with
-//   the lever against without it in six alternating pairs after a warm Play: the median of with minus without below 0, and
+// - the first frame of the sin glide under Play (from plane 1, the page quiet first; the longest frame, its walk the
+//   members' farthest; the Play stopped after it, its x in info), with the lever against without it in six alternating
+//   pairs after a warm Play: the median of with minus without below 0, and
 //   the median with at most BAR_PLAY_MS (the largest of six runs' medians plus 75 ms, rounded down to 5 ms); judged while
 //   the 1-min load average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
@@ -26,7 +27,19 @@ const { grab, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
-const RDY = "(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready) && GLR.pendingLinks === 0; })()";
+// (at rest with the steps view's idle work done: ready, no inverse job queued and no prestart pending)
+const IDLE = "(() => { const s = __cmwSteps(); return !s.moving && (!s.ready || s.ready.ready) && GLR.pendingLinks === 0 && !s.invJobs.length && !s.prestartPending; })()";
+// (expression sig the same before and after two animation frames, at most max ms: the page drew nothing new in between)
+const steady = async (sig, max = 60000) => {
+  const t0 = Date.now();
+  let a = await ev(sig);
+  while (Date.now() - t0 < max) {
+    const b = await ev(`new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res(${sig}))))`);
+    if (b === a) return true;
+    a = b;
+  }
+  return false;
+};
 const RENDERER = "(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()";
 const DISC = { c: [0.5, 0.3], r: 0.4 };
 const STATE = { shapes: [{ id: 's2', kind: 'disc', c: DISC.c, r: DISC.r, stage: 2 }], steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }], srcView: { cx: 0, cy: 0, s: 240 } };
@@ -37,9 +50,10 @@ const BAR = {
   '0.002 1': { marked: 92858, reached: 11595 }, '0.01 1': { marked: 72341, reached: 9328 },
   '0.002 2': { marked: 369848, reached: 37028 }, '0.01 2': { marked: 288938, reached: 36943 },
 };
-// (the first frame with the lever: the largest of six runs' medians, 6753.7 ms, plus 75 ms rounded down to 5 ms; without it
-// the pairs' medians 3.0 to 4.2 s longer, about 9.5 to 10.6 s, so the bar is under halfway to the old marking)
-const BAR_PLAY_MS = 6825;
+// (the first frame with the lever, at x 1.012 to 1.026: the largest of six runs' medians, 3399.6 ms, plus 75 ms rounded down
+// to 5 ms; without it the pairs' medians 0.9 to 1.4 s longer, the frame's medians 4.1 to 7.5 s, so the bar is under halfway
+// to the old marking)
+const BAR_PLAY_MS = 3470;
 const med = (a) => { const t = a.slice().sort((p, q) => p - q); return t.length ? t[t.length >> 1] : null; };
 // (complex float64: the members of a frame's pixel, w = sin(t q) / t on plane 1, f(q) = sin q on plane 2)
 const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), mul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
@@ -66,7 +80,9 @@ function exempt(x, y, g, dpr, reach) {
 }
 // (in the page: each band pass of GLR.drawInverse logged, with the kept walk's marked pixels after a keep; the Play's frames)
 const WATCH = `(() => {
-  const f = GLR.drawInverse; window.__fmK = [];
+  const f = GLR.drawInverse; window.__fmK = []; window.__fmD = 0;
+  const P = WebGL2RenderingContext.prototype, da = P.drawArrays;
+  P.drawArrays = function () { __fmD++; return da.apply(this, arguments); };
   GLR.drawInverse = function (a) { const r = f.apply(this, arguments); if (a && a.edge && a.dist && a.dist.keep) { const m = GLR.bandWalkMarked(); __fmK.push(m ? m.marked : null); } return r; };
   GLR.stSkipProbe(true);
   return 1; })()`;
@@ -75,16 +91,21 @@ const open = async (dpr, view = null) => {
   await loadView('steps', 'fm' + Date.now(), view ? Object.assign({}, STATE, { srcView: view }) : STATE, { lang: 'en' });
   await settled({ max: 60000, until: "typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')" });
   await ev(WATCH);
-  await ev("__cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true }), 1"); await settled({ max: 180000, until: RDY }); await sleep(2000);
+  await ev("__cmwSteps({ scope: 'all', surf: 'plane', go: 1, now: true }), 1");
+  ok(`dpr ${dpr}${view ? ', BENT' : ''}: the page comes to rest on plane 1`, (await settled({ max: 180000, until: IDLE })).ok !== false, dpr);
 };
 // (the frame at x = 1 + u, the lever off or on: its counts, and its pixels kept as tag)
 const frame = async (u, off, tag) => {
   const c0 = await ev('GLR.inverseCoarseDraws');
   await ev(`(() => { GLR.stSkipTest({ farOff: ${off} }); GLR.coarseReached(true); __fmK = []; __cmwSteps({ x: 1 + ${u} }); __cmwSteps({ bare: false }); return 1; })()`);
-  await sleep(3000); await settled({ max: 180000, panes: false, until: 'GLR.pendingLinks === 0 && ' + UNHELD }); await sleep(1000);
+  // (the frame at the new place drawn: the glide's record at u, a coarse draw and a kept walk made for it; then no
+  // program pending, the frame not held, and no coarse draw or keep made over two animation frames)
+  const at = `(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9 && GLR.inverseCoarseDraws > ${c0} && __fmK.length > 0; })()`;
+  const drawn = await settled({ max: 180000, panes: false, until: `${at} && GLR.pendingLinks === 0 && ${UNHELD}` });
+  const rest = drawn.ok !== false && await steady('GLR.inverseCoarseDraws + ":" + __fmK.length');
   const still = tag ? await grab(tag) : null;
   const r = await ev(`(() => { const c = GLR.coarseReached() || []; GLR.coarseReached(false); const g = __cmwSteps().glide; return { marked: Math.max(0, ...__fmK.filter((m) => m != null)), keeps: __fmK.length, reached: Math.max(0, ...c.map((e) => e.reached)), texels: c.length ? c[0].texels : 0, coarse: GLR.inverseCoarseDraws, g: g && { u: g.u, w: g.w, h: g.h, view: g.view, path: g.path } }; })()`);
-  return Object.assign(r, { still, coarseNew: r.coarse - c0 });
+  return Object.assign(r, { still, coarseNew: r.coarse - c0, rest });
 };
 // (kept frames a and b: the pixels apart at all, over 8 and over 64 levels, and those over 8 at their place)
 const diff = (a, b) => ev(`(() => { const A = __heldPx[${JSON.stringify(a)}], B = __heldPx[${JSON.stringify(b)}], W = document.getElementById('canvasL').width; let apart = 0, over64 = 0, mx = 0; const at = [];
@@ -105,7 +126,7 @@ for (const dpr of [1, 2]) {
     const on = await frame(u, false, pic ? 'on' : null), off = await frame(u, true, pic ? 'off' : null);
     await ev('GLR.stSkipTest({}), 1');
     const r = info[tag] = { on: { marked: on.marked, reached: on.reached, keeps: on.keeps }, off: { marked: off.marked, reached: off.reached, keeps: off.keeps }, texels: on.texels, g: on.g };
-    ok(`${tag}: the frames are the inverse pass's, each with a coarse draw`, on.g && on.g.path === 'inverse' && on.coarseNew > 0 && off.coarseNew > 0, { on, off });
+    ok(`${tag}: the frames are the inverse pass's, each with a coarse draw, and came to rest`, on.g && on.g.path === 'inverse' && on.coarseNew > 0 && off.coarseNew > 0 && on.rest && off.rest, { on, off });
     if (U_COUNT.includes(uu)) {
       const b = BAR[`${u} ${dpr}`];
       if (!judged) noCheck.push(`${tag}: marked ${on.marked} (without the lever ${off.marked}), reached ${on.reached} (${off.reached}), not judged (${renderer})`);
@@ -130,13 +151,19 @@ for (const dpr of [1, 2]) {
 {
   await open(1);
   const play = async (off) => {
+    // (the page quiet first: no draw over two animation frames)
+    await steady('__fmD');
     await ev(`(() => { GLR.stSkipTest({ farOff: ${off} }); window.__fr = []; let last = performance.now(); const tick = () => { const n = performance.now(); __fr.push([n - last, __cmwSvX()]); last = n; if (window.__frOn) requestAnimationFrame(tick); }; window.__frOn = true; requestAnimationFrame(tick); __cmwSteps({ play: true }); return 1; })()`);
-    await sleep(1500);
+    // (the Play started and its first frame past plane 1 drawn, the frame after it recorded: then the Play stopped)
+    await settled({ max: 180000, panes: false, until: '__fr.findIndex((e) => e[1] > 1) >= 0 && __fr.findIndex((e) => e[1] > 1) < __fr.length - 1' });
+    await ev('__cmwSteps({ play: false }), 1');
     await settled({ max: 180000, panes: false, until: '!__cmwSteps().play && !__cmwSteps().moving' });
     const ms = await ev('(() => { window.__frOn = false; const f = __fr.find((e) => e[1] > 1); return f ? +f[0].toFixed(1) : null; })()');
-    await ev('GLR.stSkipTest({}); __cmwSteps({ go: 1, now: true }), 1'); await settled({ max: 180000, until: RDY }); await sleep(2000);
+    xs.push(await ev('(() => { const f = __fr.find((e) => e[1] > 1); return f ? +f[1].toFixed(4) : null; })()'));
+    await ev('GLR.stSkipTest({}); __cmwSteps({ go: 1, now: true }), 1'); await settled({ max: 180000, until: IDLE });
     return ms;
   };
+  const xs = [];
   await play(false);
   const pairs = [], on = [], l0 = await quietLoad();
   for (let i = 0; i < PAIRS; i++) {
@@ -144,7 +171,7 @@ for (const dpr of [1, 2]) {
     for (const off of i % 2 ? [true, false] : [false, true]) m[off] = await play(off);
     pairs.push(m.false != null && m.true != null ? +(m.false - m.true).toFixed(1) : null); on.push(m.false);
   }
-  const l1 = +os.loadavg()[0].toFixed(2), r = info.play = { pairs, on, pairMed: med(pairs.filter((p) => p != null)), ms: med(on.filter((p) => p != null)), load: [l0, l1], loadMax: LOAD_MAX };
+  const l1 = +os.loadavg()[0].toFixed(2), r = info.play = { pairs, on, pairMed: med(pairs.filter((p) => p != null)), ms: med(on.filter((p) => p != null)), load: [l0, l1], loadMax: LOAD_MAX, xs };
   ok('Play: the first frame of the sin glide read in each Play', pairs.every((p) => p != null), r);
   if (!judged) noCheck.push(`Play: the first frame's pairs ${pairs.join(', ')} ms, not judged (${renderer})`);
   else if (l0 > LOAD_MAX || l1 > LOAD_MAX) noCheck.push(`Play: the first frame's pairs ${pairs.join(', ')} ms, load ${l0} to ${l1} not under ${LOAD_MAX}, not judged`);
