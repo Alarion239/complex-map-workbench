@@ -14,8 +14,8 @@
 //   none through the governor) is read: a reading marked arrival in the guard's record;
 // - R1: the level is 1 after that arrival, and every later glide draws every moving frame at half size; judged where
 //   that arrival read over SV_HALF_GROSS or was not read (on lavapipe at dpr 2), else in noCheck naming the reading;
-// - R1′, the arrival reading alone (halfGross: false): the level is 1 after the third arrival and the fourth glide is
-//   drawn at half size; judged as R1 is;
+// - R1′, the arrival reading alone (halfGross: false), over 6 glides: counted from the first glide that drew a moving
+//   frame, the level is 1 after the third arrival and the fourth glide is drawn at half size; judged as R1 is;
 // - must-fail: with the arrival's reading left out (halfArrival: false), the level is 0 after 4 glides, which drew
 //   frames at full size after the first (R1 and R1′ red);
 // - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold); its settle frame adds
@@ -91,10 +91,12 @@ if (j.ok && gross && k < g.length - 1) ok('R1: the level is 1 after that glide\'
 else noCheck.push(`R1 (in info.r1): ${gross ? `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}` : k < 0 ? 'no glide drew a moving frame' : `the arrival read ${Math.round(first.arrival.int ?? first.arrival.gpu)} ms, not over ${GROSS}`}, not judged`);
 // R1′: the arrival reading alone
 await open(RAT12, { ahead: { probe: false }, halfGross: false });
-const h = info.r1b = [await glide(1), await glide(0), await glide(1), await glide(0)];
+const h = info.r1b = [];
+for (let i = 0; i < 6; i++) h.push(await glide(i % 2 ? 0 : 1));
+const k1 = h.findIndex((x) => x.full + x.half > 0);
 j = await judged();
-if (j.ok && !notGross(h.find((x) => x.full + x.half > 0))) ok('R1′: with the gross rule off, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[2].level === 1 && h[3].full === 0 && h[3].half > 0, h);
-else noCheck.push(`R1′ (in info.r1b): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, or an arrival read at or under ${GROSS} ms, not judged`);
+if (j.ok && k1 >= 0 && k1 + 3 < h.length && !notGross(h[k1])) ok('R1′: with the gross rule off, counted from the first glide that drew a moving frame, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[k1 + 2].level === 1 && h[k1 + 3].full === 0 && h[k1 + 3].half > 0, h);
+else noCheck.push(`R1′ (in info.r1b): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, first glide with a moving frame ${k1} of ${h.length}, or an arrival read at or under ${GROSS} ms, not judged`);
 // must-fail: no arrival reading
 await open(RAT12, { ahead: { probe: false }, halfArrival: false });
 const m = info.mustFailArrival = [await glide(1), await glide(0), await glide(1), await glide(0)];
