@@ -16,8 +16,11 @@
 // - the half-resolution frame at dpr 2 (svHalfColour: the regions' bands drawn in the half pane), at x1 and x1/4: a glide frozen
 //   past x = 0.5 with the governor forced on (__cmwSteps({ half: true }), the clock FREEZE) draws its bands by the mask (coarse
 //   draws at dpr 1, the half pane's: the outlines' over it are at dpr 2) and is the plain one (coarse: false) within DIFF_MEAN and DIFF_PX px over 8; control: with the mask's
-//   widening HALF_RED_PX px (__cmwSteps({ coarsePx }), narrower than the band) more than DIFF_PX px differ (the row sees a band the
-//   mask leaves out).
+//   widening HALF_RED_PX px (__cmwSteps({ coarsePx }), narrower than the band) and each block the mask leaves band-free taken
+//   from its fill alone, flat or not (GLR.stSkipTest's noFlat), more than DIFF_PX px differ (the row sees a band the mask leaves
+//   out). The flat-fill test alone keeps every band of the union's boundary (its blocks' fill is not flat): the only bands a
+//   narrowed mask could lose over flat fill are members' rims inside the union, which the union rule (#3733) draws none of
+//   (cf6e2a440, before it, read 8560 px there at x1).
 // - the widest band, at dpr 2: the region the glide reaches selected (shapeStroke's widest area casing there, 4.25 px a css
 //   px, the mask's widening max(4, w / 4 + 2) px), the pull scene at x4 (its boundaries the most curved in the view): at
 //   each place x the frame with the mask is the plain one within DIFF_MEAN and DIFF_PX px over 8; control: with the mask's
@@ -180,14 +183,18 @@ for (const s of SCALES) {
     r.mask = await ev('__diff()');
     try {
       await frames({ coarsePx: HALF_RED_PX });
+      r.narrowFlat = await ev('__diff()');
+      await ev('GLR.stSkipTest({ noFlat: true }), 1');
+      await frames({ coarsePx: HALF_RED_PX });
       r.narrow = await ev('__diff()');
       r.dpr = await ev('devicePixelRatio');
       r.size = await ev('__cmwSteps().half.size');
-    } finally { await ev('__cmwSteps({ coarsePx: null, half: null, clock: 0, go: 0, now: true }); 1'); }
+    } finally { await ev('GLR.stSkipTest(null), __cmwSteps({ coarsePx: null, half: null, clock: 0, go: 0, now: true }); 1'); }
     ok(`half x${s}: control: the frozen glide draws half frames at dpr 2`, r.dpr === 2 && !!r.size, r);
     ok(`half x${s}: the half frames draw the bands by the mask (coarse draws at half the ratio, dpr 1)`, r.draws >= 1, r);
     ok(`half x${s}: the half frame is the plain one (mean at most ${DIFF_MEAN}, at most ${DIFF_PX} px over 8)`, r.mask.mean <= DIFF_MEAN && r.mask.big <= DIFF_PX, r.mask);
-    ok(`half x${s}: control: with the mask's widening ${HALF_RED_PX} px, more than ${DIFF_PX} px over 8`, r.narrow.big > DIFF_PX, r.narrow);
+    ok(`half x${s}: control: with the mask's widening ${HALF_RED_PX} px and every band-free block its fill alone (noFlat), more `
+      + `than ${DIFF_PX} px over 8`, r.narrow.big > DIFF_PX, { narrow: r.narrow, flat: r.narrowFlat });
   }
   await view(700, 450, false, false);
 }

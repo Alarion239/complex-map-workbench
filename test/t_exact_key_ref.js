@@ -1,5 +1,6 @@
 // test/lib/exact_key_ref.js, the exact sheet-key reference the stand-in's and linked frame's rows judge against (#3842,
-// #3885): its constants read from the shader (and none read from a source without them), the preimages of [z^5 + z, then
+// #3885): its constants read from the shader (and none read from a source without them), its tie order preKeyS's (the
+// shader's lines and the lib's matched as text: src has it only in the shader), the preimages of [z^5 + z, then
 // Cayley] (each one maps back to w; a row of pixels seeded from its neighbour finds the same roots as a cold start), the
 // key as preKeyS steps Inverse.sheetKey's D (its window term growing with |z - c|, as log2(1 + |z - c| / R) by hand; a
 // singular point's ramp, t at its upper end and 0 at its lower; the period's fold), the float32 error each key carries,
@@ -22,6 +23,10 @@ const ok = (name, cond, got) => { if (cond) pass++; else { fail++; console.log('
   ok("the constants are the shader's", /const float KEY_STEPS = 131072\.0, KEY_DMAX = 63\.0, KEY_SMAX = 545128\.0;/.test(GLSL) && KEY_STEPS === 131072 && KEY_DMAX === 63 && KEY_SMAX === 545128, [KEY_STEPS, KEY_DMAX, KEY_SMAX]);
   ok('s at KEY_DMAX is within KEY_SMAX', KEY_STEPS * Math.log(1 + KEY_DMAX) <= KEY_SMAX);
   ok("the depth's tie level is (KEY_SMAX + 1) 2^-24, about 1/31", TIE_DEPTH === (KEY_SMAX + 1) * 2 ** -24 && Math.abs(1 / TIE_DEPTH - 30.8) < 0.1, TIE_DEPTH);
+  // (the tie order, which src has only in the shader: preKeyS's two lines, and key's the same in float64)
+  const tieGlsl = GLSL.includes('vec2 tk = atan((sa - 0.5 * (uKWin.xy + uKWin.zw)) / uKR.x) / 3.14159265 + 0.5;') && GLSL.includes('tie = 0.999 * (1.0 - (tk.y + 1e-3 * tk.x) / 1.001);');
+  const tieLib = /Math\.atan\(\(x - cx0\) \/ K\.R\) \/ Math\.PI \+ 0\.5, ty = Math\.atan\(\(y - cy0\) \/ K\.R\) \/ Math\.PI \+ 0\.5;/.test(String(key)) && String(key).includes('tie: 0.999 * (1 - (ty + 1e-3 * tx) / 1.001)');
+  ok("the tie order is preKeyS's: the shader's two lines, and key's", tieGlsl && tieLib, { tieGlsl, tieLib });
   let threw = false; try { eval(LIB)({ glsl: 'const float KEY_STEPS = 131072.0;', Inverse }); } catch (e) { threw = /KEY_DMAX/.test(e.message); }
   ok('a source without the constants throws, naming the missing one', threw);
 }
