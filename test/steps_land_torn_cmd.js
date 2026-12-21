@@ -13,11 +13,11 @@
 // The bar of each row is derived (rvC's ruling on #3957): L, the page's reading, over six runs of the scene (a fresh page each), SD 0 in all
 // of them at dpr 1 and at dpr 2 once the search is ended (the frame is drawn before the idle slices end it, and the readings in a frame
 // before that differed by up to 6,569 pixels); the bar is max(L + 2 SD, 2 L). And it is at most half of the reading of each must-fail,
-// which is the nearest SV_LAND_KEPT poles alone (the old logic's choice, and the mutant that patches no torn pole: __cmwLandCells' 'none'):
+// which is the nearest SV_LAND_KEPT poles alone (the 'none' frame, __cmwLandCells' 'none': no torn pole patched):
 //   reference all-poles, dAll: the default page L 0 (dpr 1 and 2), must-fail 8,425 | 31,756; RES 0.5: L 0, must-fail 67,415 | 271,813;
 //     RES 0.8: L 0, must-fail 48,030 | 201,059; so the bar is 0 and a must-fail reads over twice it;
-//   reference 4 times finer grid, d14: RES 0.5: L 5,317 | 19,383, bar 10,634 | 38,766, old logic 50,142 at dpr 1; RES 0.8: L 7,395 | 15,816,
-//   bar 14,790 | 31,632, old logic 51,197 at dpr 1 (BAR14 below; the rows read the nearest-4 frame's d14 as well, d14None, which must be at
+//   reference 4 times finer grid, d14: RES 0.5: L 5,317 | 19,383, bar 10,634 | 38,766, the nearest-4 frame's 50,142 at dpr 1; RES 0.8: L 7,395 | 15,816,
+//   bar 14,790 | 31,632, the nearest-4 frame's 51,197 at dpr 1 (BAR14 below; the rows read the nearest-4 frame's d14 as well, d14None, which must be at
 //   least twice the bar, 9 times at dpr 1).
 // Rows: the page draws a patch about each pole that the grid tears at (carried.patches past the nearest SV_LAND_KEPT, CARRY_POLES at most);
 // its frame is within the bar of the references; the nearest-4 frame is not. The control, a map whose poles' cells do not tear (RES 0.02):

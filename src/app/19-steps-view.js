@@ -626,13 +626,7 @@
     if (svLandPoleMemo.key === key) poles = svLandPoleMemo.poles.map((p) => svDrain(svPoleAt(F, p, box, E)) || svDrain(svSingularAt(F, p, SV_SING_BIG, E, box)) || p);
     else poles = svDrain(svLandPoles(F, src, N, E, SV.landPoleMs, SV.landPoleStarts || Infinity, svGliding() || svLandPoleMemo.glide ? svLandPoleMemo.poles : [], svGliding() ? svLandPoleMemo.turn : 0));
     const cell = Math.max(src.x1 - src.x0, src.y1 - src.y0) / (N - 1), cx = (src.x0 + src.x1) / 2, cy = (src.y0 + src.y1) / 2;
-    const all = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8);
-    let torn = (p) => svLandTorn(F, p, src, N, lim);   // (the nearest SV_LAND_KEPT poles, and past them those the mesh tears at, with the branch points GLR.CARRY_POLES patches at most)
-    // TEST-HOOK (dropped from the published page by build.py)
-    // (a test's reference frame, __cmwLandCells' all: true, a patch about every pole found, up to the cap; 'none', the nearest SV_LAND_KEPT alone)
-    if (window.__cmwLandAll) torn = () => window.__cmwLandAll !== 'none';
-    // TEST-HOOK
-    const pick = (pool) => svLandNearest(F, pool, [cx, cy], E, box, torn, Math.max(SV_LAND_KEPT, GLR.CARRY_POLES - all.length)), near = pick(poles);
+    const all = SV.landBranches === 0 ? [] : svLandBranches(map, src, cell * 8), pick = (pool) => svLandPick(F, pool, [cx, cy], E, box, src, N, lim, all.length), near = pick(poles);
     const was = svLandPoleMemo.key === key ? svLandPoleMemo.seams : null, seams = new Map();
     const R0 = 1e-4, R1 = LAND_PATCH_R1, step = Math.log(R1 / R0) / (GLR.CARRY_POLE_N - 1), patch = (p, r1 = cell * R1, r0 = cell * R0) => [p.re, p.im, r0, r1];
     const branches = all.filter((b) => near.every((p) => Math.hypot(p.re - b.re, p.im - b.im) > cell));

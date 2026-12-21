@@ -400,6 +400,16 @@
     if (torn) for (const p of sorted) if (near.length < cap && !near.includes(p) && torn(p)) take(p, cap);
     return near;
   }
+  // The poles svLandPatches draws a patch about, of the search's finds pool: svLandNearest's, the torn ones (svLandTorn over the box's grid
+  // src of N points a side, tear limit lim) past the nearest SV_LAND_KEPT, with nBranch branch points GLR.CARRY_POLES patches at most
+  function svLandPick(F, pool, c, E, box, src, N, lim, nBranch) {
+    let torn = (p) => svLandTorn(F, p, src, N, lim);
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's reference frame, __cmwLandCells' all: true, a patch about every pole found, up to the cap; 'none', the nearest SV_LAND_KEPT alone)
+    if (window.__cmwLandAll) torn = () => window.__cmwLandAll !== 'none';
+    // TEST-HOOK
+    return svLandNearest(F, pool, c, E, box, torn, Math.max(SV_LAND_KEPT, GLR.CARRY_POLES - nBranch));
+  }
   // Whether the carried mesh tears at pole p: an edge of the box's grid (src, N points a side) within the cells about p is left
   // out of the draw as LAND_CARRY_NRM and the draw leave it out: its step |F(b) - F(a)| on the plane is over lim (the carry's
   // tear limit, stretched by a pole or a fold), or over GLR.CARRY_JUMP_J times the larger of its neighbours' along the same line
