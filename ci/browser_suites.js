@@ -60,6 +60,8 @@ const SUITES = {
   // (the outlines' strays at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the outline's splits are judged
   // in device px, and its rows hold at both, example 15's transient by bounds measured at each)
   'steps_outline_stray_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (steps_member_union's guard, the kept walk's band against the walk's own, is red at dpr 2 only)
+  'steps_member_union_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   'steps_standin_tie_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (its ratchets are the desk's at the device pixel ratio 2, where the lines' corners show at 1:1)
   'steps_standin_lines_cmd.js': { runs: [{ label: 'dpr2', env: { CMW_DPR: '2' } }] },
@@ -76,6 +78,9 @@ const SUITES = {
   // (the Sphere's carried copies under the principal sheet's cover at the device pixel ratio 1 and at the Mac screen's 2, the
   // kit's CMW_DPR: the cover's erosion is judged against the canvas's samples at each, and its cost per ratio)
   'steps_sphere_copies_mask_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (a pan's peel at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR, and on the phone's 2.6: R1's
+  // bar is per ratio; at 2.6 the suite runs the phone's pan rows)
+  'steps_pan_peel_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }, { label: 'phone', env: { CMW_DPR: '2.6' } }] },
   // (the seams at the device pixel ratio 1 and at the Mac screen's 2, the kit's CMW_DPR: the teeth along a seam, a staircase in the
   // fill's edge, show at the ratio 2 on software GL when the fill reads its source point off the pixel centre.
   // keepShots: the settled seam frame and the worst frame of the 2 s window; logLine: each teeth reading with its rows, so a
