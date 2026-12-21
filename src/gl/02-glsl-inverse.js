@@ -685,7 +685,7 @@ float ixSheetKey(vec2 z, bool zf, Lf L) {
   if (!zf) return 1e38;
   // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold; each pole's
   // term through keyRamp, which is at least max(0, t), so the bounds' max(0, t) stays below it)
-  float D = log2(1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR);
+  float D = keyLog2p1(cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
     vec2 p = uSing[i].xy;
