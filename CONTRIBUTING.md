@@ -146,8 +146,8 @@ taste that no rule here covers is a "Nit:" and never blocks.
     it runs (a ReferenceError at load). What a function called at load reads is not followed: the reviewer checks that
     by eye or by loading the page;
   - a change to the RAT ops (`InvOps.opRatN`, GLSLRoots' `RAT<n>`), Aberth's sweep (`aberthFns`) or `NEWT_ABERTH_IT`
-    cites `node tools/rat_bars.js` (ci/README.md, The rational ops' cost bars): its exit, and its three medians against
-    their bars;
+    cites `node tools/rat_bars.js` (ci/README.md, The rational ops' cost bars): its exit, row 4's median of 6 rounds,
+    the cold press's ratio of medians, the anchor and the governor's misses;
   - one subject per PR, with no reformatting mixed into a behaviour change. A change to how the project is built,
     tested, run or released updates the docs (`README.md`, `ci/README.md`, this file), and deleted code takes its
     docs with it;
