@@ -7,8 +7,8 @@
 // frame of #canvasL recorded with its u and its start share (__cmwSteps().glide.start), at s 90 (×1) and 22.5 (×¼):
 //  - the share moves by at most SHARE_STEP a frame, under Play, the arrow to plane 3 and the arrow back to plane 2;
 //  - flashes (a frame more than 24 levels from both neighbours where they agree within 6, over the pane): at most each
-//    case's ratchet (rvC 7886089869, 7888728850), the arrow at ×¼ in two parts: u < 0.25 (the dissolve's, #3267) and
-//    u >= 0.25 (the no-fade frames', #3935 / #3936);
+//    case's ratchet (rvC 7886089869, 7888728850, 7899883212), the arrow at ×¼ in two parts: u < 0.25 (the
+//    dissolve's, #3267) and u >= 0.25 (the no-fade frames', #3935 / #3936);
 //  - from u 0.25 on, Play's frames are byte-identical to the same Play keyed without the fading poles
 //    (__cmwSteps({ keyPoles: false })), and none takes a start share;
 //  - an arrow glide started from u 0.5 parked: no frame takes a start share, each byte-identical to the same glide
@@ -22,10 +22,11 @@ const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) 
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const SHARE_STEP = 0.12, SHARE_END = 0.25;
-// (flashes, total and worst frame, at cf6e2a440's integration on llvmpipe, Vulkan 1.4.318, the arrow's at ×¼ split as
-// rvC's 7888728850 rules: 58 below u 0.25, 272 from there, 330 in all, worst 66)
-const FLASH = { 'play 90': [721, 189], 'play 22.5': [90, 30], 'arrow 90': [2401, 990], 'arrow 22.5': [330, 66] };
-const FLASH_X025_IN = 58, FLASH_X025_OUT = 272;
+// (flashes, total and worst frame: the readings of #3267's dissolve at 667d5d2f2 on llvmpipe, Vulkan 1.4.318, the same
+// in three runs on the fixed clock, the ratchets rvC's 7899883212 sets; the arrow's at ×¼ split as rvC's 7888728850
+// rules: 58 below u 0.25, 254 from there, 312 in all, worst 66)
+const FLASH = { 'play 90': [282, 41], 'play 22.5': [35, 3], 'arrow 90': [2063, 307], 'arrow 22.5': [312, 66] };
+const FLASH_X025_IN = 58, FLASH_X025_OUT = 254;
 const ARRIVE_MAX = 22470;          // pixels: today's arrival on plane 2 by the arrow back (f7178f337 on llvmpipe)
 const PARK_X = 2.5;
 const HALT_U = 0.02;               // (the arrow's u at tau 0.17, its share about 0.2: the ease reaches tau 0.25 at u 0.0625)
