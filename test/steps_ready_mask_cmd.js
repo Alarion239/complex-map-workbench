@@ -41,6 +41,9 @@
 //   and no pipeline state (stateOf: the drawing function, the draw framebuffer, the blend, the write mask) first drawn
 //   from the release until the thread reaches plane 1, on every renderer (the states of the glide frame drawn front
 //   to back among them, which svWarmFront warms in the glide's warm job, #3977).
+// - must-fail (PRESS_CASES' mustFail one, at PRESS_DPR): STAGED's press before ready on a page with the front-to-back
+//   warm left out (__cmwSteps({ warmFront: false })) first draws, from the release until plane 1, exactly the five
+//   states svWarmFront draws (FRONT_FIRST), and no other; nothing else is judged on that page.
 //   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
@@ -113,6 +116,13 @@ const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
 // standard deviation, rounded down to 5 ms: the Mountain King 5215-7312 ms over 9 runs, SD 638; STAGED 3443-5774 ms
 // over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
 const MK_GATE_MS = 8585, STAGED_GATE_MS = 6890;
+// (the five pipeline states of the glide frame drawn front to back that svWarmFront draws, as stateOf keys them:
+// 36064=32856 is a framebuffer whose COLOR_ATTACHMENT0 (36064) is RGBA8 (32856))
+const FRONT_FIRST = [
+  'colorPass 36064=32856 noblend cm1111', 'upDraw 36064=32856 noblend cm1111',
+  'colorPass 36064=32856 bl1,771/32774 cm1111', 'drawInverse default bl776,1,1,1/32774 cm1111',
+  'upDraw default bl773,1/32774 cm1111',
+];
 const PRESS_CASES = [
   { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
@@ -121,6 +131,8 @@ const PRESS_CASES = [
   { tag: 'staged all, press before ready', scene: 'staged', scope: 'all', saved: true, early: true,
     gateMs: STAGED_GATE_MS,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
+  { tag: 'must-fail: staged all, press before ready, the front-to-back warm left out', scene: 'staged', scope: 'all',
+    saved: true, early: true, mustFail: { warmFront: false } },
 ];
 await view(VIEW_W, VIEW_H, false);
 await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
@@ -310,6 +322,7 @@ for (const c of PRESS_CASES) {
   }
   const load = c.early ? await quietLoad() : null;
   const { saveMs } = await openCase(c);
+  if (c.mustFail) await ev(`__cmwSteps(${JSON.stringify(c.mustFail)}), 1`);
   await ev(pressScript(!!c.early));
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
   const p = await ev('({ ...window.__rmp })');
@@ -338,6 +351,12 @@ for (const c of PRESS_CASES) {
     // source hash and length in info)
     w.firsts = (keys || []).filter(([ph]) => ph === 'press')
       .map(([, by, k, t]) => ({ state: stateOf(by, k), at: Math.round(t - p.at), prog: k.split('|')[1] }));
+    if (c.mustFail) {
+      const got = [...new Set(w.firsts.map((f) => f.state))].sort();
+      ok(`${c.tag}: the press first draws exactly the five front-to-back states from the release until plane 1`,
+        done.ok && Array.isArray(keys) && JSON.stringify(got) === JSON.stringify([...FRONT_FIRST].sort()), w.firsts);
+      continue;
+    }
     ok(`${c.tag}: no pipeline state is first drawn from the release until the thread reaches plane 1`,
       done.ok && Array.isArray(keys) && w.firsts.length === 0, w.firsts);
   }
