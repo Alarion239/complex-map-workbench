@@ -112,7 +112,7 @@
       // (the disc is in the chain's shapes while it is drawn, so its patches show; it is added as one edit on release)
       d.disc = newShape('disc', { c: [d.w0.re, d.w0.im], r: CX.abs(CX.sub(w, d.w0)), stage: d.T });
       pushShape(d.disc);
-      if (SV.sig != null) SV.sig = svSigNow();
+      svSigStamp();
     } else d.disc.r = CX.abs(CX.sub(w, d.w0));
     shapesChanged(false);
     requestRender('L', 'OL');
@@ -122,7 +122,7 @@
     if (!d.moved) return;
     if (d.mode === 'pickOut' && d.disc) {
       setShapes(S.shapes.filter((s) => s !== d.disc));
-      if (SV.sig != null) SV.sig = svSigNow();   // (the disc drawn leaves as it came, an edit of the chain shown)
+      svSigStamp();   // (the disc drawn leaves as it came, an edit of the chain shown)
       if (!(d.disc.r > 0)) { shapesChanged(true); return; }
       shapeVia = 'draw';
       addShape(d.disc);
@@ -136,7 +136,7 @@
   function pickCancel(d) {
     if (!d.disc) return;
     setShapes(S.shapes.filter((s) => s !== d.disc));
-    if (SV.sig != null) SV.sig = svSigNow();
+    svSigStamp();
     shapesChanged(true);
   }
   // Enter with the Pick tool on the focused plane: the twins of the selected point of the floor, or of the view's centre,

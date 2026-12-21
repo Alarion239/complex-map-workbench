@@ -113,7 +113,7 @@
     const isT = (id) => S.targets.some((x) => x.id === id);
     const done = (ids, live, structural) => {
       // (a construction is an edit of the chain shown, not another chain: the steps view stays on its plane)
-      if (SV.sig != null) SV.sig = svSigNow();
+      svSigStamp();
       // (a live frame recomputes once, in shapesChanged / targetsChanged, as a free point's drag)
       const r = live && !structural ? null : cmSync({ all: true });
       const st = structural || !!(r && (r.kindChanged.length || r.undefChanged.length));
@@ -161,7 +161,7 @@
         const del = new Set(plan.del);
         setShapes(S.shapes.filter((s) => !del.has(s.id)));
         setTargets(S.targets.filter((s) => !del.has(s.id)));
-        if (SV.sig != null) SV.sig = svSigNow();   // (an edit of the chain shown, as done's)
+        svSigStamp();   // (an edit of the chain shown, as done's)
         for (const id of del) dropShapeGPU(id);
         if (selected && del.has(selected)) selected = null;
         shapesChanged(true); targetsChanged(true); commit();
