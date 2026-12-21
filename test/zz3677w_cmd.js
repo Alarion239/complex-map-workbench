@@ -78,7 +78,8 @@ for (const x of XS) {
     // (P's pixels within 1 px of the root's place: the colour compared is the nearest of them, a 1 px tolerance of place)
     const pixP = (z) => { const X0 = Math.round(((z.re - pv.cx) * pv.s + g.w / 2) * dpr), Y0 = Math.round((g.h / 2 - (z.im - pv.cy) * pv.s) * dpr), o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = X0 + dx, Y = Y0 + dy; if (X < 0 || Y < 0 || X >= P.W || Y >= P.H) continue; const i = 4 * (Y * P.W + X); o.push([P.d[i], P.d[i + 1], P.d[i + 2]]); } return o.length ? o : null; };
     const ST = Math.round(${STEP} * dpr), NX = Math.floor((Wd - 4) / ST), NY = Math.floor((Hd - 4) / ST);
-    const out = { samples: 0, band: 0, chk: 0, chkDiff: 0, cov: 0, holes: 0, shards: 0, col: 0, colD: [], exH: [], exS: [], exC: [], exK: [] };
+    const POLES = ${process.env.ZZ_POLES || '[]'};
+    const out = { hd: [], hz: [], cd: [], samples: 0, band: 0, chk: 0, chkDiff: 0, cov: 0, holes: 0, shards: 0, col: 0, colD: [], exH: [], exS: [], exC: [], exK: [] };
     let prev = [];
     const RS = new Array(NX * NY), OK = new Uint8Array(NX * NY).fill(1);
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
@@ -106,7 +107,14 @@ for (const x of XS) {
       const c = pixF(X, Y), pap = isPaper(c);
       if (cov) {
         out.cov++;
-        if (pap) { out.holes++; if (out.exH.length < 8) out.exH.push([X, Y]); continue; }
+        if (pap) {
+          out.holes++; if (out.exH.length < 8) out.exH.push([X, Y]);
+          // (where the hole's preimages lie: every root's distance to the nearest pole of ZZ_POLES, and the roots, for the crops)
+          const dp = Math.min(...rs.map((z) => Math.min(...POLES.map((q) => Math.hypot(z.re - q[0], z.im - q[1])))));
+          out.hd.push(dp); if (out.hz.length < 40000) out.hz.push([X, Y, ...rs.slice(0, 3).flatMap((z) => [+z.re.toFixed(4), +z.im.toFixed(4)])]);
+          continue;
+        }
+        if (POLES.length) out.cd.push(Math.min(...rs.map((z) => Math.min(...POLES.map((q) => Math.hypot(z.re - q[0], z.im - q[1]))))));
         const lay = Inverse.order(rs.map((z) => { const k = key(z); return { z, k, D: k, lam: null }; })), pc = pixP(lay[0].z);
         if (!pc) continue;
         const d = Math.min(...pc.map((q) => Math.max(Math.abs(c[0] - q[0]), Math.abs(c[1] - q[1]), Math.abs(c[2] - q[2]))));
@@ -119,6 +127,8 @@ for (const x of XS) {
     out.hist = [2, 4, 8, 16, 32, 64].map((t) => [t, D.filter((d) => d > t).length]);
     const fh = new Array(256).fill(0); for (const d of D) fh[Math.min(255, d)]++; out.fh = fh.join(',');
     delete out.colD;
+    const bins = [0.05, 0.1, 0.25, 0.5, 1, 2, 1e9], hb = (A) => bins.map((t, i) => A.filter((d) => d < t && (i === 0 || d >= bins[i - 1])).length);
+    out.holeDist = hb(out.hd); out.drawnDist = hb(out.cd); out.bins = bins; delete out.hd; delete out.cd;
     return { glide: { b: g.b, u: g.u, path: g.path, why: g.why || null }, ...out };
   })()`, 1800000);
   info[key] = row;
