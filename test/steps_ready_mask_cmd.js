@@ -37,7 +37,11 @@
 //   are info: the general first-seen warm is #3558's.
 // - press before ready (PRESS_CASES' early ones, at PRESS_DPR): Play pressed as soon as the page opened again is up,
 //   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
-//   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide.
+//   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide;
+//   and no pipeline state (stateOf: the drawing function, the draw framebuffer, the blend, the write mask) first drawn
+//   from the release until the thread reaches plane 1 but #3977's five (KNOWN_FIRST), on every renderer. Those five
+//   are in noCheck, each naming #3977, and a task over BUILD_MS that starts in the release frame and holds the first
+//   draw of one of them is in noCheck with its ms and states, not a failure, until #3977 warms them.
 //   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
@@ -80,6 +84,18 @@ const FORM0 = Object.assign({}, STAGED, {
 });
 // (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
 const FRAME_MS = 16.7;
+// (#3977: the Everywhere glide's half-size layer states, which no warm-up draws before ready, so a press before ready
+// draws them first in its release frame: the drawing function, the draw framebuffer, the blend and the write mask)
+const KNOWN_FIRST = [
+  'colorPass 36064=32856 noblend cm1111', 'upDraw 36064=32856 noblend cm1111',
+  'colorPass 36064=32856 bl1,771/32774 cm1111', 'drawInverse default bl776,1,1,1/32774 cm1111',
+  'upDraw default bl773,1/32774 cm1111',
+];
+// (a first_keys key as the state row reads it, by the function that drew it: no shader source hash)
+const stateOf = (by, k) => {
+  const p = k.split('|');
+  return [by, p[2], p.find((x) => /^bl/.test(x)) || 'noblend', p.find((x) => /^cm/.test(x))].join(' ');
+};
 // (the press at the first ready: on llvmpipe a frame of the first glide is a task of 56-350 ms, and a program or
 // pipeline build the press meets in it is one of 1.0 s or more (#3946's trace and runs), so BUILD_MS sits between the
 // two classes; info lists the tasks over LONG_MS in the PRESS_WATCH_MS after the press)
@@ -314,7 +330,7 @@ for (const c of PRESS_CASES) {
     return !!f && f[1] >= 1 - 1e-6;
   };
   const builds = long.filter((x) => x[1] > BUILD_MS && !ends(x));
-  const keys = await ev('window.__firstKeys ? window.__firstKeys.first.map((e) => [e.phase, e.by, e.k]) : null');
+  const keys = await ev('window.__firstKeys ? window.__firstKeys.first.map((e) => [e.phase, e.by, e.k, e.t]) : null');
   const fresh = (keys || []).filter(([ph]) => ph === 'press').map(([, by, k]) => `${by} ${k}`);
   // (a key's program: its second field, the program's label)
   const prog = (k) => k.split('|')[1];
@@ -325,6 +341,18 @@ for (const c of PRESS_CASES) {
   if (c.early) Object.assign(w, { gated: p.gated, waited: p.at && p.pressed ? Math.round(p.at - p.pressed) : null });
   if (c.early) w.invWarmAtRelease = p.warmAt;
   if (c.early) ok(`${c.tag}: the press waits behind the gate (control)`, done.ok && p.gated, w);
+  if (c.early) {
+    // (each state first drawn from the release until the thread reaches plane 1, ms from the release; the program's
+    // source hash and length in info)
+    w.firsts = (keys || []).filter(([ph]) => ph === 'press')
+      .map(([, by, k, t]) => ({ state: stateOf(by, k), at: Math.round(t - p.at), prog: k.split('|')[1] }));
+    const other = w.firsts.filter((f) => !KNOWN_FIRST.includes(f.state));
+    ok(`${c.tag}: no pipeline state is first drawn from the release until the thread reaches plane 1, but #3977's`,
+      done.ok && Array.isArray(keys) && other.length === 0, other);
+    for (const f of w.firsts.filter((f) => KNOWN_FIRST.includes(f.state))) {
+      noCheck.push(`${c.tag}: ${f.state} first drawn ${f.at} ms after the release (#3977)`);
+    }
+  }
   if (c.early) {
     w.hung = p.hung;
     await drawnBy();
@@ -357,8 +385,16 @@ for (const c of PRESS_CASES) {
   if (c.moveMs) {
     ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
   }
+  // (a press before ready: a task in the release frame over a state of #3977's first drawn in it is that state's
+  // build, in noCheck until #3977 warms them; any other fails)
+  const listed = c.early ? (w.firsts || []).filter((f) => KNOWN_FIRST.includes(f.state)) : [];
+  const owners = ([a, d]) => (a <= FRAME_MS ? listed.filter((f) => f.at >= a && f.at <= a + d) : []);
+  for (const x of builds.filter((x) => owners(x).length)) {
+    noCheck.push(`${c.tag}: a task of ${x[1]} ms at +${x[0]} ms in the release frame, which first drew `
+      + `${owners(x).map((f) => f.state).join('; ')} (#3977)`);
+  }
   ok(`${c.tag}: no task over ${BUILD_MS} ms in the press's first glide (the first ${PRESS_WATCH_MS} ms)`,
-    done.ok && Array.isArray(p.long) && builds.length === 0, w);
+    done.ok && Array.isArray(p.long) && builds.every((x) => owners(x).length > 0), w);
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
