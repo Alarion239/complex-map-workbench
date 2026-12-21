@@ -20,8 +20,9 @@
 //   is ready (ready.ready: nothing waits for the cover), a frame asks for the cover and draws without it (why 'cold'),
 //   byte for byte the pane without it, and the press of a glide (a scrub from the rest plane) draws its frames so;
 // - first ready: on every fresh page with the cover not turned off, up to the first frame that reads ready
-//   (ready.ready), no link of the cover's programs has been asked for (GLR._copyMask.asked, warmCopyCover's) or is
-//   linking (GLR.pending()) and no cover drawn: nothing of the cover runs before the steps view is ready, so it takes no
+//   (ready.ready) once a frame has drawn the copies, those copies were drawn whole for a cover not yet linked (why
+//   'cold'), no link of the cover's programs has been asked for (GLR._copyMask.asked, warmCopyCover's) or is linking
+//   (GLR.pending()) and no cover drawn: nothing of the cover runs before the steps view is ready, so it takes no
 //   time from a first visit. Judged on any renderer. Its must-fail is a frame that asks for the links itself
 //   (warmCopyCover called where copyCover finds them cold);
 // - first visit: READY_PAIRS alternating pairs of fresh pages of √, the cover on and off from before the globe's
@@ -52,18 +53,20 @@ const DRAWN_BY_EV = "(() => { const c = document.createElement('canvas').getCont
 const firstReady = [];
 // the scene sc parked on plane w1 (held: GLR.holdLinks' names, set before the steps view's programs start; mask:
 // GLR.copyMask from before the globe's first frame) -> the ms from the switch to the Sphere to the steps view's ready.
-// From before the switch, a tick each frame keeps, at the first that reads ready, the cover's link asks, its programs
-// linking and the covers drawn (firstReady, when the cover is not turned off)
+// From the switch, a tick each frame keeps, at the first that reads ready once a frame has drawn the copies (why no
+// longer 'none'), the cover's link asks, its programs linking and the covers drawn (firstReady, when the cover is not
+// turned off)
 async function open(sc, held, mask) {
   await loadView('steps', `cmask${Date.now()}`, STATE(sc.n), { lang: 'en' });
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   if (held) need(await ev(`(GLR.holdLinks(true, ${JSON.stringify(held)}), 1)`), 'the hold');
   if (mask != null) need(await ev(`(GLR.copyMask = ${mask}, 1)`), 'the flag');
   need(await ev(`(() => { GLR._copyMask = { why: 'none', drawn: 0, asked: 0 }; window.__cmwFirstReady = null;
-    const tick = () => { if (!__cmwSteps().ready.ready) { requestAnimationFrame(tick); return; }
-      const c = GLR._copyMask; window.__cmwFirstReady = { asked: c.asked, drawn: c.drawn, why: c.why, linking: GLR.pending().map((p) => p.id).filter((id) => /carryGCover|coverMin/.test(id)) }; };
-    requestAnimationFrame(tick); return 1; })()`), 'the first-ready log');
-  need(await ev("(__cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), window.__cmwT0 = performance.now(), __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }), __cmwSteps({ park: 1 }), 1)"), 'the scene');
+    __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); window.__cmwT0 = performance.now();
+    __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); __cmwSteps({ park: 1 });
+    const tick = () => { const c = GLR._copyMask; if (!__cmwSteps().ready.ready || c.why === 'none') { requestAnimationFrame(tick); return; }
+      window.__cmwFirstReady = { asked: c.asked, drawn: c.drawn, why: c.why, linking: GLR.pending().map((p) => p.id).filter((id) => /carryGCover|coverMin/.test(id)) }; };
+    requestAnimationFrame(tick); return 1; })()`), 'the scene');
   const r = await settled({ max: 60000, until: `${QUIET_UNTIL} && (window.__cmwReadyMs = window.__cmwReadyMs || performance.now() - window.__cmwT0) > 0` });
   const ms = await ev('window.__cmwReadyMs');
   if (mask !== false) firstReady.push(Object.assign({ scene: sc.id, held: !!held }, await ev('window.__cmwFirstReady')));
@@ -191,6 +194,6 @@ if (DPR < 2) {
 }
 // first ready, over every fresh page above with the cover not turned off
 info.firstReady = firstReady;
-ok('first ready: up to the first frame that reads ready, no link of the cover\'s programs is asked for or linking and no cover is drawn',
-  firstReady.length > 0 && firstReady.every((f) => f && f.asked === 0 && f.drawn === 0 && f.why !== null && f.linking.length === 0), firstReady);
+ok('first ready: up to the first frame that reads ready, the copies drew whole (cold), no link of the cover\'s programs is asked for or linking and no cover is drawn',
+  firstReady.length > 0 && firstReady.every((f) => f && f.asked === 0 && f.drawn === 0 && f.why === 'cold' && f.linking.length === 0), firstReady);
 return { pass: fails.length === 0, fails, noCheck, info };
