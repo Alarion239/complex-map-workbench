@@ -1316,11 +1316,15 @@
   // Kept by id in svPolarRes, at most SV_POLAR_KEEP (the bound on the steps view's polar meshes in GPU memory), the one
   // farthest from the thread dropped first (svPolarFarthest): {meshRes, NR rings, NT cells a ring, dl the log of a
   // ring's ratio}; svPolarBuilds counts the builds
-  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-10 of the depth, about 0.004 of
-  // the sheet key's ln(1 + D), a range of it whatever its steps:
+  // (SV_POLAR_BEHIND: the ring's depth offset, in polygonOffset units (2^-24 a unit): 2^-12 of the depth, about 0.001 of
+  // the sheet key's ln(1 + D) (about 133 of its steps), a range of it whatever its steps:
   // where the ring and the whole plane's mesh overlap along their shares' edge, the whole plane's finer cells are in
-  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge)
-  const SV_POLAR_BEHIND = 16384;
+  // front, not whichever mesh's placement lands nearer, which would speckle a colour band's edge and move its points by
+  // the ring's coarser placement (the two meshes key one point of a sheet about 100 steps apart there, s360's band). The
+  // offset holds over the whole ring, so any sheet within it behind the ring's front sheet is drawn in front of it
+  // where the whole plane's mesh draws that sheet: the smallest offset that keeps the band's points in place and
+  // unspeckled (test/steps_polar_behind_cmd.js, #3885)
+  const SV_POLAR_BEHIND = 4096;
   const SV_POLAR_NT = 48, SV_POLAR_EPS = 1e-6, SV_POLAR_KOUT = 40, SV_POLAR_KQ = 4, SV_POLAR_KEEP = 12;
   const svPolarRes = new Map();
   let svPolarBuilds = 0;
@@ -1647,7 +1651,7 @@
       const smd = still && !x.tess ? smFor(x, r, 'SV', 'flat', map, pane, 0, true) : null, pre = smd && smd.e ? smRes(smd.e) : null;
       if (pre) { draws.push({ res: pre, pre: true, e: smd.e, own }); continue; }
       // (while its rebuild runs, the old mesh of the same content stands in inside its guard box: stand)
-      const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes } : null;
+      const oldRes = smd && smd.old ? smRes(smd.old) : null, stand = oldRes ? { box: smd.old.guardBox, res: oldRes, e: smd.old } : null;
       fixed.push(x);
       const fx = F && !src && SV.fix ? carryFix(x, map) : null;
       const ps = !src && x === SV_ALL && ring && ring.polar ? svPolarSkip(r, ring, fx) : x.pre ? svPreSkip(r, x.box, fx, svOpacity() < 1 ? key : null) : x === SV_ALL && !(src && ring) ? svPreLpAll(r, pres, fx, svOpacity() < 1 ? key : null) : x === ring && !ring.polar ? svPreLpRing(r, pres, fx, svOpacity() < 1 ? key : null, pane, src) : null, pb = x.pre ? { behind: SV_POLAR_BEHIND / 2, own: SV_PRE_OWN } : { own };
@@ -1664,9 +1668,9 @@
       const d = draws[i], o = d.stand, end = !o || i + 1 >= draws.length || draws[i + 1].stand !== o;
       if (o && o.so === undefined) o.so = GLR.standInOf(o.box, pane.view, pane.dpr);
       if (!o || !o.so) { lay.push(d); continue; }
-      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true, own: d.own }); continue; }
+      if (o.so === 'whole') { if (end) lay.push({ res: o.res, pre: true, own: d.own, e: o.e }); continue; }
       lay.push(Object.assign({}, d, { scissors: o.so.around }));
-      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own });
+      if (end) lay.push({ res: o.res, pre: true, scissor: o.so.sc, own: d.own, e: o.e });
     }
     // (one depth over them all: the sheet key orders the points of every mesh against each other, the first draw
     // clears it, the last clears it after; lim, 0.35 of the pane's larger side: a longer mapped triangle with a

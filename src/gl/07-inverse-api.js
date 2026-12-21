@@ -210,11 +210,11 @@
   const wholeOf = (st, rec) => !!(rec ? rec.whole : st.shape && st.shape.whole);
   // (the carried variants compile the current chain in, invCarrySrc: their key names it, as a forward program's does,
   // so a chain with the same inverse ops never draws with another chain's code)
-  // the carried colour shades each candidate on admission; setLazyShade(true) (tests) shades it only where the composite
-  // reads it (IX_LAZY, 02-glsl-inverse.js), in a variant that is not staged. The key and the source carry the choice, so a
-  // switch links the other variant. lazyDraws: a plane's draws by that variant (tests)
-  let lazyShade = false, lazyDraws = 0;
-  const lazyOf = (extra) => lazyShade && !extra.staged;
+  // the carried colour shaded only where the composite reads it (IX_LAZY, 02-glsl-inverse.js), in the whole plane's
+  // variant once warmLazy has made it (06-inverse-lazy.js); setLazyShade(false) (tests) shades each candidate on
+  // admission. The key and the source carry the choice, so a switch links the other variant. lazyDraws: a plane's draws
+  // by that variant (tests)
+  // (the lazy variant's upgrade, lazyShade, lazyOn and lazyOf: 06-inverse-lazy.js)
   const carryVar = (extra) => (extra.staged ? 'carrystaged' : extra.whole ? 'carrywhole' : 'carry') + (extra.cz ? 'cz' : '');
   const carryKey = (extra) => (extra && extra.carry ? carryVar(extra) + (lazyOf(extra) ? 'L' : '') + (extra.lean ? 'lean' : '') + ':' + cur.key : '');
   // (two parts: the chain, the walk's plane uGs (read by INV_HEAD's staged test too) and the declaration before INV_HEAD,
@@ -371,6 +371,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       e = { id, name: globe ? 'invS' : 'inv', key: id, inv: true, ikey: ik, chain: false, state: 'pending', used: ++useClock, frame: invFrame, t0: performance.now(),
         rest: !!(invOv && invOv.rest), chainKey: cur.key, offView: !!offView };
       progs.set(id, e);
+      // (a carried program's variant and what warmLazy needs to link its lazy one)
+      if (extra && extra.carry && !extra.staged) e.lz = { B, globe, extra, invOv, lazy: lazyOf(extra) };
       try {
         const [vs, fs] = invSources(info, B, globe, pack ? pack.forms : [], extra);
         e.srcLen = fs.length;
@@ -1802,6 +1804,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
     setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; },
+    // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same)
+    warmLazy,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
     get inverseColdWaiting() { return inverseColdWaiting(); },
     inverseColdState, inverseHalfCold,
@@ -1910,7 +1914,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally),
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf,
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
@@ -1953,6 +1957,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (walls tests) the landscape's grid and refinement read back; the far ring's uGap per draw (gapWatch); the carried
     // normals pass's jump bits (landCarryBits, landNrmBits)
     landMesh: lwMesh, landRefine: lwRefine, landHeld: lwHeld, _gapWatch: gapWatch, landCarryBits: lwCarryBits, carryStrip: drawCarryStrip, landNrmBits: lwNrmBits,
+    // (test/steps_far_early_cmd.js) the far leaves' programs in their late form (01-state-glsl-far-test.js)
+    _farLate: farLateTest,
     // (test/steps_land_copy_cull_cmd.js) the copies' cull of the last carried frame, its flags read back and recomputed
     landCull: lwCull, landCullProbe: lwCullProbe,
     // (test/steps_land_rf_edge_cmd.js) the carried grids' refined normals along their first and last columns
@@ -1987,6 +1993,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     setLeanFull: (on) => { leanForceFull = !!on; },
     // (svready_cmd.js) the static programs' names that progStatus counts (prestart's staticWanted)
     staticWanted: () => [...staticWanted],
+    // (steps_lazy_idle) how many carried keys draw lazily; the lazy variants dropped, each carried key drawing eagerly
+    // again until the next warmLazy
+    get lazyOn() { return lazyOn.size; },
+    dropLazy: () => {
+      lazyOn.clear();
+      for (const e of [...progs.values()]) if (e.lz && e.lz.lazy) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
+    },
     // TEST-HOOK
     // no program of chain structure key is still compiling (the ones its draws asked for landed or failed)
     ready(key) { for (const e of progs.values()) if (e.key === key && e.state === 'pending') return false; return true; },

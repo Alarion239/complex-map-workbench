@@ -141,6 +141,10 @@
   // rest keeps the colour inside the regions by their exact images through the whole chain (svMask: the chain's inverse
   // program at opacity 1, GLR.inverseRequest's), which svReady counts with the glides (SV_INV_MASK, its state)
   const SV_INV_MASK = { viewKind: 'flat', look: { alphaOwn: 1 } };
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (tests, #3937) the program id each mask job of the scope shown asked for (GLR.invIdOf), oldest first
+  const svMaskAsked = [];
+  // TEST-HOOK
   function svInvMaskLand() {
     if (svInvWarmOff || SV.surf !== 'plane' || !lFlat() || !paneL || !GLR.inverseRequest || nSteps() < 1 || !svMaskOn(SV.scope)) return false;
     const P = svPlanes(), j = svPlaneShown(P), last = P[P.length - 1];
@@ -540,6 +544,15 @@
       // landing's frame, which would draw a stand-in until it was)
       if (job.mask) {
         const kind = globe ? 'globe' : 'flat';
+        // (the program's key names the formula bundle of the shapes packed last, so plane 0's visible shapes are packed
+        // first, as the frame that draws the mask's fills packs them (packRecs): before any frame has, the job would link
+        // the program of an empty bundle, which no frame draws, and svReady would count the frame's as never started.
+        // Every draw packs its own bundle first; this pack only names the program to link. It is made on each try, as
+        // a frame drawn between two tries packs its own)
+        packRecs();
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (!job.scope && GLR.invIdOf) svMaskAsked.push(GLR.invIdOf(SV_INV_MASK));
+        // TEST-HOOK
         if (GLR.inverseRequest(1, kind, true) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         if (!job.scope && GLR.inverseRequest(1, kind) === 'ready' && GLR.inverseColdWaiting) scheduleWarm(0);
         done();
@@ -686,8 +699,29 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand) and the colour plots' glide states (svWarmPlots)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); };
+  // carried colour (svWarmCarry), the Landscape's glide frame (svWarmLand), the colour plots' glide states (svWarmPlots)
+  // and the carried colour's lazy variants (svWarmLazy)
+  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
+  // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
+  // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
+  // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
+  // the inverse pass's (the plane and the sphere). Each lazy variant is a second link of a carried program after every
+  // edit, so none where links are slow (GLR.slowLinks: Direct3D's FXC links on the CPU, as the other scope's jobs are
+  // left out, svOtherScopeJobs) or synchronous (no KHR_parallel_shader_compile, GLR.parallelCompile false: the link
+  // holds the main thread for the whole of it, hundreds of ms at rest on lavapipe, as the prestart starts nothing
+  // there); there the eager variants draw. Asked again while a link is in flight, and while the page is not ready yet
+  // (those waits not counted as tries)
+  function svWarmLazy(n, t0) {
+    const surf = () => SV.surf === 'plane' || SV.surf === 'sphere';
+    if (n > SV_WARM_TRIES || !GLR.ok || !GLR.warmLazy || !surf() || !GLR.parallelCompile) return;
+    if (GLR.slowLinks && GLR.slowLinks()) return;
+    svWarmWhenIdle(svWarmLazy, n, t0, () => {
+      if (!surf()) return true;
+      if (svMoving() || svGateWaiting()) return false;
+      if (!svReady(null, true).ready) { setTimeout(() => svWarmLazy(n, t0), SV_WARM_RETRY_MS); return true; }
+      return GLR.warmLazy() === 0;
+    });
+  }
   let svWarmLandSig = null;
   const svWarmLandKey = () => JSON.stringify([chainSig[nSteps()], SV.g.x, homAll(), S.sheets, S.height, svT(), svOpacity(), paneL ? [paneL.pw, paneL.ph] : 0]);
   function svWarmLand(n, t0) {
