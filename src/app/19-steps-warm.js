@@ -47,6 +47,16 @@
   // running on the GPU; read by the test hooks; svInvQueuedAt: when the jobs were queued, 0 for the page's first queue;
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
+  // The formula bundle's input: the formula shapes shown, each with its plane and expression. Every inverse program's
+  // id names the bundle they make (GLR.packShapes' formsKey, which switches GLR.FORM_DEBOUNCE ms after the last edit of
+  // the same shapes, at once for one shown, hidden, added or removed), and svInvKey does not, so a change at rest asks
+  // for the jobs again once the bundle has switched (svCheck's watch at rest, svFormsWatch); svFormsSeen: the last read
+  let svFormsSeen = null;
+  function svFormsWatch() {
+    const sig = S.shapes.filter((x) => x.kind === 'formula' && x.visible !== false).map((x) => `${x.id}:${shapeStage(x)}:${x.expr}`).join('|');
+    if (svFormsSeen !== null && sig !== svFormsSeen) svPrestartSoon(GLR.FORM_DEBOUNCE + 20);
+    svFormsSeen = sig;
+  }
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
