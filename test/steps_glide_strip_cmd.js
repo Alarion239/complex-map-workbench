@@ -122,7 +122,7 @@ for (const s of SCALES) {
 {
   await open(SCALES[1]);
   await ev('__cmwSteps({ coarse: true }), 1');
-  const w = await kit.warmed('!GLR.inverseColdWaiting', LOAD_MAX_MS, { record: false });
+  const w = await kit.warmed('!GLR.inverseColdWaiting', LOAD_MAX_MS, { record: false, log: info.warm });
   ok('first glide: the warm jobs end and no program waits to be warmed', w.ok, w.why || w);
   await ev('window.__first = { make: 0, refused: 0 }, 1');
   const g = await spying("(st, r) => { if (st.coarse === 'make') { __first.make++; if (r !== 'drawn') __first.refused++; } }", async () => {

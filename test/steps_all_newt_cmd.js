@@ -73,6 +73,7 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];   // (each wait for the warm-up queue: its ms and the jobs queued when it began)
 const { grab, snap, keep, compareKept, compare } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
 const { CAP } = process.mainModule.require(path.join(DIR, '..', '..', 'tools', 'glide_frames.js'));
 const MUL = (c) => ({ type: 'mul', params: { c }, on: true }), POLY = (co) => ({ type: 'poly', params: { co }, on: true });
@@ -311,7 +312,7 @@ for (const [s, zoom] of STEP_GAMMA_S) {
   for (const x of STEP_GAMMA_X) {
     // (at rest on w₁ with its glides made ready, the seed check among them: svReady's inverse part)
     await rest(n - 1);
-    await kit.warmed(`__cmwSteps().ready.ready && ${drawn}`, DRAWN_WAIT, { what: `x = ${x}: at rest on w${n - 1}` });
+    await kit.warmed(`__cmwSteps().ready.ready && ${drawn}`, DRAWN_WAIT, { what: `x = ${x}: at rest on w${n - 1}`, log: info.warm });
     await ev(`__cmwSteps({ x: ${x} }), 1`);
     await settled({ max: DRAWN_WAIT, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && !!__cmwSteps().glide && __cmwSvFixed() && ${drawn}` });
     const g = await rec();

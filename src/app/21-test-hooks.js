@@ -1491,7 +1491,8 @@
   // playRec: a play's schedule ({ from, to, ms, t0, el: its time since it started from from, at t0 }), null without a play or for a
   // slide; rebased: the schedule the last new speed set (svPlayRebase), with rebaseMinSpan, the least span it is timed over;
   // invWarm: the glides of the plane shown, and the planes a press lands on from it, made ready at rest (svPrestartInv's
-  // jobs for it done), with invKeyOk (the queue's key is the page's) and invFlushing (a job's frame fence pending), its three parts; invJobs: those jobs queued, a copy of the list; invGens: { gen: the current queue's
+  // jobs for it done; its other parts: invKeyOk, the queue's key is the page's, and invFlushing, a job's frame fence is pending);
+  // invJobs: those jobs queued, a copy of the list; invGens: { gen: the current queue's
   // (svInvGen), steps: the last 200 idle steps' gens (svInvStepGens) }; prestartPending: a prestart to come; invGlides: those
   // glides ([b, u] each part, svInvGlides),
   // whose inverse programs svReady counts; fits: the head's fits so

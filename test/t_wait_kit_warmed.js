@@ -11,8 +11,8 @@ const ok = (name, c, d) => { if (c) pass++; else { fail++; console.log('FAIL', n
 const make = (state, alsoHolds = () => true) => {
   let t = 0;
   const log = [], fails = [];
-  const full = (s) => Object.assign({ jobs: 0, flushing: false, keyOk: true, prestart: false, gen: 3, moving: false, ready: true, pendingLinks: 0 }, s);
-  const done = (s) => s.jobs === 0 && !s.flushing && s.keyOk && alsoHolds(t);
+  const full = (s) => Object.assign({ up: true, jobs: 0, flushing: false, keyOk: true, prestart: false, gen: 3, moving: false, ready: true, pendingLinks: 0 }, s);
+  const done = (s) => s.up && s.jobs === 0 && !s.flushing && s.keyOk && alsoHolds(t);
   const settled = async (o) => {
     log.push(['wait', o.until, o.max, o.only]);
     const end = t + o.max;
@@ -29,7 +29,7 @@ const make = (state, alsoHolds = () => true) => {
   const rec = [];
   let r = await k.kit.warmed('true', 60000, { what: 'a', log: rec });
   ok('a queue already ended answers settled\'s answer, records nothing, and logs its ms and jobs',
-    r.ok === true && k.fails.length === 0 && rec.length === 1 && rec[0].ms === 0 && rec[0].jobs === 0 && rec[0].what === 'a' && /^__cmwSteps\(\)\.invWarm && \(true\)$/.test(k.log[1][1]), { rec, log: k.log });
+    r.ok === true && k.fails.length === 0 && rec.length === 1 && rec[0].ms === 0 && rec[0].jobs === 0 && rec[0].what === 'a' && /__cmwSteps\(\)\.invWarm && \(true\)$/.test(k.log[1][1]), { rec, log: k.log });
   k = make((t) => ({ jobs: t < 9000 ? 4 : 0 }));
   const rec2 = [];
   r = await k.kit.warmed('__cmwSteps().ready.ready', 60000, { only: true, log: rec2 });
@@ -54,15 +54,26 @@ const make = (state, alsoHolds = () => true) => {
   k = make((t) => ({ jobs: t < 200000 ? 2 : 0, flushing: Math.floor(t / 20000) % 2 === 0 || Math.floor(t / 20000) > 1 }));
   r = await k.kit.warmed('true', 60000);
   ok('a fence that resolved once and no more is no further progress: fails 60 s after the last', r.ok === false && k.fails.length === 1 && k.fails[0].got.waitedMs >= 80000 && k.fails[0].got.waitedMs < 90000, { at: k.at(), fails: k.fails });
-  k = make((t) => ({ jobs: t < 150000 ? 3 : 0, gen: 3 + Math.floor(t / 30000) }));
+  // requeue churn: a new generation each 10 s with the jobs never falling is no progress
+  k = make((t) => ({ jobs: 4, gen: 3 + Math.floor(t / 10000) }));
+  r = await k.kit.warmed('true', 60000, { what: 'churn' });
+  f = k.fails[0];
+  ok('a queue remade every 10 s with its jobs never falling fails at 60 s, naming the times it was remade and the generations seen',
+    r.ok === false && /^churn: the warm-up queue was remade \d+ times without ending \(4 job\(s\) left\)$/.test(f.name) && f.got.gens.length >= 6 && f.got.waitedMs >= 60000 && f.got.waitedMs < 70000, k.fails);
+  // a queue made again whose jobs then fall is progress by the jobs
+  k = make((t) => ({ jobs: Math.max(0, 6 - Math.floor(t / 30000)), gen: 3 + Math.floor(t / 10000) }));
   r = await k.kit.warmed('true', 60000);
-  ok('a new generation counts as progress', r.ok === true && k.fails.length === 0 && k.at() >= 150000, { at: k.at(), fails: k.fails });
+  ok('a queue remade while its jobs fall every 30 s passes (the jobs are the progress)', r.ok === true && k.fails.length === 0 && k.at() >= 150000, { at: k.at(), fails: k.fails });
   // past the backstop
   k = make((t) => ({ jobs: Math.max(1, 40 - Math.floor(t / 15000)), flushing: true }));
   r = await k.kit.warmed('true', 60000, { what: 'slow' });
   f = k.fails[0];
   ok('a queue still progressing at 300 s fails, saying so, with the load and the time waited',
     r.ok === false && k.fails.length === 1 && /^slow: the warm-up queue was still progressing but not done in 300 s/.test(f.name) && 'load' in f.got && f.got.waitedMs >= 300000 && f.got.waitedMs < 310000, k.fails);
+  // no __cmwSteps
+  k = make(() => ({ up: false }));
+  r = await k.kit.warmed();
+  ok('a page with no __cmwSteps is named so, not as a dropped key', /the steps view is not up/.test(k.fails[0].name) && !/#3525/.test(k.fails[0].name), k.fails);
   // dropped key (#3525)
   k = make(() => ({ keyOk: false }));
   r = await k.kit.warmed();
