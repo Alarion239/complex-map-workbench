@@ -417,15 +417,15 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    // (the layer jobs, one unit each, at rest on the plane: those queued, and the one each glide job of the scope shown
-    // still queued queues when it is done (svLayerJob), so ready does not read true while it draws, and one more while
-    // a queue asked for has not started (svPrestartTimer: on arriving at a plane, its glides' jobs come then); their
-    // bands' programs and first draws, and the half-size pipelines they find cold, are work a press from here meets in
-    // its first glide; none while a press waits behind the gate, which puts them off, svInvPutOff, nor in the gate's
-    // own question, svGateNeeded's)
-    const layerOf = (j) => j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half);
+    // (the layer jobs of the glides through G, one unit each, at rest on the plane: those queued, and the one each glide
+    // job of the scope shown still queued queues when it is done (svLayerJob), so ready does not read true while it
+    // draws, and one more while a queue asked for has not started (svPrestartTimer: on arriving at a plane, its glides'
+    // jobs come then); their bands' programs and first draws, and the half-size pipelines they find cold, are work a
+    // press from here meets in its first glide, so the gauge and the Play gate's question (svGateNeeded, G its glides'
+    // steps) both count them, and the gate does not put them off, svInvPutOff)
+    const layerOf = (j) => (j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half)) && (!G || G.includes(j.b));
     const due = svPrestartTimer && svInvSteps.length > 0 ? 1 : 0;
-    const layer = SV.gate || svGateAsking || SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due;
+    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due;
     return late || seed || mask || half || layer
       ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
   }
@@ -493,11 +493,11 @@
     svInvJobs.unshift(...left.map((b) => ({ seed: true, b })));
     if (idle) svInvWarmNext();
   }
-  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a layer job (svLayerJob), a
-  // plane's frame at rest that no glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
+  // whether job waits while a press waits behind the gate (SV.gate): the scope not shown's, a plane's frame at rest that no
+  // glide the jobs make ready lands on (land), and, for a wait for the glides through steps G
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
-  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
+  const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;

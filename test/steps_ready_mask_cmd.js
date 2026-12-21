@@ -35,6 +35,11 @@
 //   reaches plane 1 (test/lib/first_keys.js's keys, phase 'press', whose program no key of an earlier phase has): the
 //   warm-up drew each program the first glide draws. The keys first drawn then in a state alone (a blend, a target)
 //   are info: the general first-seen warm is #3558's.
+// - press before ready (PRESS_CASES' early ones, at PRESS_DPR): Play pressed as soon as the page opened again is up,
+//   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
+//   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide.
+//   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
+//   Play's hold begins its later glides' links while the first glide moves.
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
@@ -87,6 +92,9 @@ const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
 const PRESS_CASES = [
   { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
   { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
+    note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
+  { tag: 'mk all, press before ready', scene: 'mk', scope: 'all', saved: true, early: true },
+  { tag: 'staged all, press before ready', scene: 'staged', scope: 'all', saved: true, early: true,
     note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
 ];
 await view(VIEW_W, VIEW_H, false);
@@ -147,8 +155,10 @@ const played = '(() => { const s = __cmwSteps(); return s.x > 1e-6 && !s.play &&
 // (f: [t - at, x]) until the PRESS_WATCH_MS are over, the thread has moved and it has reached plane 1; window.__rmp.
 // The first keys' phase (window.__firstKeys) is 'rest' before the press, 'press' while the thread is short of plane 1
 // at the draw (__cmwSvX), and 'after' from then on
-const PRESS_FIRST = `(() => {
-  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false };
+// early: Play pressed at once, before ready, so the press waits behind the gate (gated), and at is the frame the gate
+// let it go in, from which the rest is read
+const pressScript = (early) => `(() => {
+  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false, gated: false, pressed: 0 };
   const K = window.__firstKeys;
   if (K) Object.defineProperty(K, 'phase', { get: () => (!q.at ? 'rest' : __cmwSvX() < 1 - 1e-6 ? 'press' : 'after') });
   try {
@@ -161,11 +171,17 @@ const PRESS_FIRST = `(() => {
       }
     }).observe({ type: 'longtask' });
   } catch (e) { q.long = null; }
+  if (${early}) {
+    __cmwSteps({ play: true });
+    q.pressed = performance.now();
+    q.gated = __cmwSteps().gating;
+  }
   const t = () => {
     const now = performance.now(), s = __cmwSteps();
-    if (!q.at && s.ready.ready) {
+    if (${early} && !q.at && s.gating) q.gated = true;
+    if (!q.at && (${early} ? !s.gating : s.ready.ready)) {
       q.at = now;
-      __cmwSteps({ play: true });
+      if (!${early}) __cmwSteps({ play: true });
     } else if (q.at && !q.moved && s.x > 1e-6) q.moved = now;
     if (q.at) q.f.push([Math.round(now - q.at), s.x]);
     if (!q.at || now - q.at < ${PRESS_WATCH_MS} || !q.moved || s.x < 1 - 1e-6) requestAnimationFrame(t);
@@ -247,8 +263,12 @@ for (const c of CASES) {
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
 }
 for (const c of PRESS_CASES) {
+  if (c.early && DPR !== PRESS_DPR) {
+    info[c.tag] = `not run: dpr ${DPR}, the gated press is judged at dpr ${PRESS_DPR}`;
+    continue;
+  }
   const { saveMs } = await openCase(c);
-  await ev(PRESS_FIRST);
+  await ev(pressScript(!!c.early));
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
   const p = await ev('({ ...window.__rmp })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${p.at || 0}).map((x) => x.key)`);
@@ -268,17 +288,23 @@ for (const c of PRESS_CASES) {
   const isNew = ([ph, by, k]) => ph === 'press' && /drawInverse/.test(by) && !before.has(prog(k));
   const newProgs = (keys || []).filter(isNew).map(([, by, k]) => `${by} ${k}`);
   const w = info[c.tag] = { saveMs, done: done.ok, moved, long, linked, builds, fresh, newProgs };
+  if (c.early) Object.assign(w, { gated: p.gated, waited: p.at && p.pressed ? Math.round(p.at - p.pressed) : null });
+  if (c.early) ok(`${c.tag}: the press waits behind the gate (control)`, done.ok && p.gated, w);
+  const at = c.early ? 'the gate lets it go' : 'Play pressed at the first ready frame';
   w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);
   if (c.note && w.glideEnd.length) w.note = c.note;
-  ok(`${c.tag}: no inverse program is linked after Play pressed at the first ready frame`,
-    done.ok && linked.length === 0, w);
-  ok(`${c.tag}: no inverse program is drawn for the first time from the press until the thread reaches plane 1`,
+  // (a press before ready: the links after the gate lets it go are info, as Play's hold begins its later glides' links
+  // while the first glide moves)
+  if (!c.early) ok(`${c.tag}: no inverse program is linked after ${at}`, done.ok && linked.length === 0, w);
+  ok(`${c.tag}: no inverse program is drawn for the first time after ${at}, until the thread reaches plane 1`,
     done.ok && Array.isArray(keys) && newProgs.length === 0, newProgs);
   if (DPR !== PRESS_DPR) {
     w.unjudged = `the move and the tasks: dpr ${DPR}, the numbers are dpr ${PRESS_DPR}'s`;
     continue;
   }
-  ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
+  if (c.moveMs) {
+    ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
+  }
   ok(`${c.tag}: no task over ${BUILD_MS} ms in the press's first glide (the first ${PRESS_WATCH_MS} ms)`,
     done.ok && Array.isArray(p.long) && builds.length === 0, w);
 }

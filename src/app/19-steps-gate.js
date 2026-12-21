@@ -19,15 +19,10 @@
   // What a glide needs before its first frame: the chain's programs linked, the carried colour's warm draw made and the idle
   // jobs of svReady (the pole tracks, the ring, the meshes) finished, so no frame is shown that a job would redraw. No GPU
   // layer, and a chain whose programs failed to compile (svReady's failed): nothing to prepare, as nothing more will come of them.
-  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all. The layer jobs still queued
-  // are no part of it (svGateAsking): a press puts them off while it waits (svInvPutOff), so the gate it opens would
-  // find itself ready at once and start the glide that opened it again
-  let svGateAsking = false;
+  // G: the steps of the glides it waits for (svReady's G; a Play's first step), null for all
   function svGateNeeded(M, G = null) {
     if (svGateOff || !GLR.ok || !GLR.progStatus) return false;
-    svGateAsking = true;
-    let r;
-    try { r = svReady(M, false, G); } finally { svGateAsking = false; }
+    const r = svReady(M, false, G);
     return !r.ready && !r.failed;
   }
   // a chain with a program that failed to compile: the gate never waits on it (svGateNeeded); where the pane shows the error too,
@@ -131,8 +126,8 @@
     for (const k in r.parts) {
       const p = r.parts[k];
       if (p.whole) { whole += p.total; wholeDone += p.done; } else if (k !== 'ahead' && k !== 'inverse') { counted += p.total; countedDone += p.done; }
-      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown)
-      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask; countedDone += p.done; }
+      // (the regions' mask's link, not done, and the layer jobs: whole parts among the inverse programs, which with the rest of them done leave the gauge unknown)
+      if (k === 'inverse' && (p.mask || p.layer)) { const u = (p.mask || 0) + (p.layer || 0); whole += u; counted += p.total - u; countedDone += p.done; }
     }
     if (wholeDone < whole && countedDone === counted) return null;
     if (!a) return r.done / r.total;
