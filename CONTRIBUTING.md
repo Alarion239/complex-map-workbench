@@ -145,6 +145,9 @@ taste that no rule here covers is a "Nit:" and never blocks.
     fails a move after which a top-level statement runs before a `const`, `let`, `class` or `var` that it reads while
     it runs (a ReferenceError at load). What a function called at load reads is not followed: the reviewer checks that
     by eye or by loading the page;
+  - a change to the RAT ops (`InvOps.opRatN`, GLSLRoots' `RAT<n>`), Aberth's sweep (`aberthFns`) or `NEWT_ABERTH_IT`
+    cites `node tools/rat_bars.js` (ci/README.md, The rational ops' cost bars): its exit, and its three medians against
+    their bars;
   - one subject per PR, with no reformatting mixed into a behaviour change. A change to how the project is built,
     tested, run or released updates the docs (`README.md`, `ci/README.md`, this file), and deleted code takes its
     docs with it;

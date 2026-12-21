@@ -339,8 +339,8 @@ const InvOps = (() => {
   // cert.Rz of cert.p, the one that continues from u = w at t = 0.
   const NEWT_POLY_RES = 1e-2;
   // (NEWT_POLY_MAX: the polynomial NEWT op's degree cap, whose Aberth sweep runs on every root at every pixel; NEWT_RAT_MAX:
-  // the rational ops RAT5 ... RAT<NEWT_RAT_MAX>', whose roots cost far less a frame, #2558: rational 16 about 1.2x
-  // rational 12 on lavapipe, a polynomial of degree 16 about 8x a polynomial of degree 12)
+  // the rational ops RAT5 ... RAT<NEWT_RAT_MAX>, whose frame grows far slower with the degree, #2558: rational 16 about
+  // 1.5x rational 12 on lavapipe (tools/rat_bars.js), a polynomial of degree 16 about 8x a polynomial of degree 12)
   const NEWT_POLY_MAX = 12, NEWT_RAT_MAX = 16, NEWT_POLY_EPS = 1e-13, NEWT_ABERTH_IT = 64, NEWT_ABERTH_ROT = 0.4, NEWT_COEF_ERR = Number.EPSILON;
   // the order of a polynomial's roots, here and in GLSL: increasing Re u + ROOT_DIR Im u. Which of Aberth's start points
   // converges to which root differs between float64 and float32 where two roots are near; the order of the roots does

@@ -533,6 +533,25 @@ lint and layout ratchets do: it may not grow beyond `ci/glide_baseline.json`, an
 - **Red first:** checked against a baseline made on beta.22 (9df8dbac0), beta.24 (ca68253c4) fails on the pull-back and
   poly glides: `drawColorPlot` 0 → 1.94 calls per frame, median draws 7 → 10, full-buffer draws 17.11 → 19.44.
 
+### The rational ops' cost bars (#2558)
+
+The rationals of degree 13 to 16 glide by Aberth's roots (`InvOps.NEWT_RAT_MAX`), whose sweep at each pixel costs about
+n². `tools/rat_bars.js` measures `tools/glide_perf.js`'s scenes `rat`, `rat12` and `rat16` on lavapipe, at dpr 1 with
+`--sync 1`: six rounds, the order alternating, each scene alone in a fresh browser profile. A round runs the three scenes
+warm, on a `MESA_SHADER_CACHE_DIR` filled first, and rat12 and rat16 cold, each on an empty one: on an empty cache the
+app still links programs during the measured glides. A run counts when the half-resolution governor drew most of its
+frames at half size; one left at full size is run again, and the same command on the same `--out` redoes only the runs
+that do not count. It exits 1 when a median is over its bar:
+- rat16's GPU p50 over rat12's, warm: at most 1.70. The largest ratio plus 2 SD is printed, and a value over 1.70 is reported on
+  #2558;
+- rat16's first wait over rat12's, the cold press: at most 1.70 (up to 2.0 lands with a report);
+- rat12's GPU p50 over `rat`'s, warm, the anchor: at most the largest of #2558's rounds plus 2 SD.
+
+Run it for a change to the RAT ops (`InvOps.opRatN`, GLSLRoots' `RAT<n>`), Aberth's sweep (`aberthFns`) or
+`NEWT_ABERTH_IT`, on an otherwise idle machine; `--judge DIR` reads rounds already made. A bar is re-pinned only with a
+measurement posted on #2558. A change that makes rat12 faster may raise the ratio when rat16 did not slow, by a paired
+check: at least 5 alternating pairs of rat16 on both builds, the median difference at most 0.
+
 ## Reading the results
 
 Open the run (*Actions*, or the checks of a pull request), then a job: its **summary** lists every metric that got

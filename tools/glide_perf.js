@@ -12,7 +12,7 @@
 // --dist DIR   a built dist/ (python3 build.py), served by this script on a free port; the default is the checkout's dist/.
 // --url URL    the base of a page server that serves dist/ instead, e.g. http://localhost:8793/ (test.html is opened under it).
 //              The page must be test.html: the published page has no test hooks (__cmwSteps), which the glides go through.
-// --scenes     the scenes below, comma-separated (default poly,rat,def,pull,land,defin)
+// --scenes     the scenes below, comma-separated (default poly,rat,def,pull,land,defin,rat12,rat16)
 // --reps N     measured glide pairs per scene, plane 0 -> last -> 0 (default 3), after one warm pair
 // --dpr N      the device pixel ratio (default 1; 2 for a Retina Mac's)
 // --sync 1     (default) each frame that drew ends with the perf suite's 1-px readPixels, so the GPU's time is the frame's gpu
@@ -88,7 +88,7 @@ const Frames = require('./glide_frames.js');
 // (the zeta and zeta4 scenes' chain)
 const ZETA_STEPS = [{ type: 'add', params: { c: '0.3' }, on: true }, { type: 'recip', params: {}, on: true }, { type: 'exp', params: {}, on: true }, { type: 'zeta', params: {}, on: true }];
 // the scenes run when --scenes is not given: the six of #2737's report (tools/glide_scoreboard.js's rows)
-const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin'];
+const DEFAULT_SCENES = ['poly', 'rat', 'def', 'pull', 'land', 'defin', 'rat12', 'rat16'];
 // the saved pages: def and pull are the perf suite's scenes (default, stages3); poly and rat are this tool's own
 const SC = {
   poly: { shapes: [{ id: 's1', kind: 'disc', c: [0.2, 0.1], r: 0.9 }], steps: [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z+0.2\\overline{z}', cut: 180 }, on: true }], srcView: { cx: 0, cy: 0, s: 110 } },
