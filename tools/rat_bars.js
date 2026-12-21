@@ -10,7 +10,8 @@
 // it left at full size (about 4x the pixels: rat12's GPU p50 900 ms against 280; #3966) or a glide_perf failure is a
 // miss, kept beside the round's files as <run>.miss<N>.json, and the run is tried again, TRIES tries in all; when they
 // run out the tool stops with exit 2 and prints the command that resumes it. A resume (the same command, the same
-// --out) keeps the runs that count and the misses, and gives each unfinished run TRIES fresh tries.
+// --out) keeps the runs that count and the misses, and gives each unfinished run TRIES fresh tries. A directory that
+// keeps its misses holds MARK; one without it predates miss-keeping, and the verdict says its misses are not recorded.
 // The verdict takes exactly ROUNDS rounds, or 2 x ROUNDS pooled from two directories (the press's one re-measure):
 // - row 4, the frame, warm: rat16's GPU p50 (gpu50) over rat12's, the median of the rounds at most ROW4. A round over
 //   ROW4_ROUND is reported on #2558 and does not fail; the largest round plus 2 SD is printed as a record;
@@ -42,7 +43,7 @@ const { execFileSync } = require('child_process');
 
 const ROW4 = 1.70, ROW4_ROUND = 1.78, PRESS = 1.70, PRESS_MAX = 2.0, PRESS_ABS = 4475, PRESS_LAST = [3032, 3601], ANCHOR = 6.80;
 const PRESS_NOTE = 'provisional: the cause of rat16\'s cold spread is not found (#2558)';
-const ROUNDS = 6, REPS = 3, TRIES = 3, MISSES = 8, FULL_NOTE = 2, SCENES = ['rat', 'rat12', 'rat16'];
+const ROUNDS = 6, REPS = 3, TRIES = 3, MISSES = 8, FULL_NOTE = 2, SCENES = ['rat', 'rat12', 'rat16'], MARK = 'misses.kept';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -97,6 +98,7 @@ function run(dir, name, scene, shared, dist, label) {
 // and rat16 cold, each on an empty cache, the order alternating. False when a run ran out of tries
 function measure(dir, n, dist) {
   fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, MARK), 'tools/rat_bars.js keeps every miss in this directory as <run>.missN.json\n');
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'rat_bars-mesa-'));
   let fill = 1;
   while (fs.readdirSync(dir).some((f) => f.startsWith(`fill${fill}_`))) fill++;
@@ -113,14 +115,15 @@ function measure(dir, n, dist) {
 }
 
 function judge(dirs) {
-  const rows = [], misses = [], partial = [];
-  let runs = 0;
+  const rows = [], misses = [], partial = [], unkept = [];
+  let runs = 0, kept = 0;
   for (const dir of dirs) {
     if (!fs.existsSync(dir)) { console.error(`rat_bars: no directory ${dir}`); return 2; }
+    const marked = fs.existsSync(path.join(dir, MARK)), rows0 = rows.length;
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
       const m = /^(fill\d+|warm\d+|cold\d+)_(\w+?)(?:\.miss(\d+))?\.json$/.exec(f);
       if (!m) continue;
-      runs++;
+      if (marked) runs++;
       if (m[3]) misses.push(`  ${path.basename(dir)} ${m[1]} ${m[2]}, miss ${m[3]}: ${reason(path.join(dir, f), m[2]) || 'counts (kept as a miss)'}`);
       else if (!reason(path.join(dir, f), m[2])) {
         const fr = read(path.join(dir, f))[m[2]].probe.half.frames;
@@ -140,6 +143,8 @@ function judge(dirs) {
       rows.push({ k: rows.length + 1, row4: r.rat16.gpu50 / r.rat12.gpu50, frame: r.rat16.wait50 / r.rat12.wait50, c12: c.rat12.firstWait,
         c16: c.rat16.firstWait, anchor: r.rat12.gpu50 / r.rat.gpu50, renderer: r.renderer });
     }
+    if (marked) kept += rows.length - rows0;
+    else unkept.push(dir);
   }
   for (const r of rows) {
     console.log(`round ${r.k}: row 4 (GPU p50) ${r2(r.row4)}x, frame median ${r2(r.frame)}x, cold first wait rat12 ${Math.round(r.c12)} ms, rat16 ${Math.round(r.c16)} ms (${r2(r.c16 / r.c12)}x), anchor ${r2(r.anchor)}x`);
@@ -159,9 +164,12 @@ function judge(dirs) {
   if (m16 > PRESS_ABS) console.log(`  rat16's cold median ${Math.round(m16)} ms is over ${PRESS_ABS} ms: report on #2558`);
   if (anchor > ANCHOR) bad = true;
   console.log(`anchor, rat12 / rat GPU p50: median ${r2(anchor)}x, bar ${ANCHOR}x: ${anchor > ANCHOR ? 'OVER' : 'within'}; record: median + 3 spreads ${bound(of('anchor'))}x`);
-  const cap = MISSES * rows.length / ROUNDS;
+  const cap = MISSES * kept / ROUNDS, none = 'not recorded (this directory predates miss-keeping)';
   if (misses.length > cap) bad = true;
-  console.log(`governor misses: ${misses.length} of ${runs} runs (#3966)${misses.length > cap ? `, over ${cap}: FAIL` : ''}`);
+  if (unkept.length === dirs.length) console.log(`governor misses: ${none}`);
+  else {
+    console.log(`governor misses: ${misses.length} of ${runs} runs (#3966)${misses.length > cap ? `, over ${cap}: FAIL` : ''}${unkept.length ? `; ${unkept.join(', ')}: ${none}` : ''}`);
+  }
   for (const m of misses) console.log(m);
   console.log(`counted runs with more than ${FULL_NOTE} full-size frames: ${partial.length}`);
   for (const p of partial) console.log(p);
