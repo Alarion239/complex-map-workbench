@@ -67,7 +67,7 @@ for (const x of XS) {
   })()`);
   const P = POLES.P, zz = { view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
   // F0: C1-r alone (row 7's must-fail), F: with the pole pass
-  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
+  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['F', 1, 1], ['FK', 1, 2, { dbg: 3 }]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
     await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass, on }, ex || {}))}, globalThis.__zzPoleN = 0, globalThis.__zzPoleErr = null, 1`);
     await hold(+(x + 0.002).toFixed(4)); await hold(x); await sleep(400); await grab(tag);
     await ev(`window.__zz${tag} = __zzGrab(), 1`);
@@ -188,7 +188,7 @@ for (const x of XS) {
       const h = Math.max(1e-4, 1e-2 * Math.hypot(z.re - poles[pi][0], z.im - poles[pi][1])), gs = Math.hypot(sOf(L.C(z.re + h, z.im)) - s, sOf(L.C(z.re, z.im + h)) - s) / h;
       const fz = L.F(z), hh = 1e-7 * (1 + Math.hypot(z.re, z.im)), d = L.div(L.sub(L.F(L.C(z.re + hh, z.im)), fz), L.C(hh, 0));
       const dz = 4 * U32 * (Math.hypot(z.re, z.im) + Math.hypot(fz.re, fz.im) / Math.max(Math.hypot(d.re, d.im), 1e-30));
-      return { z, s, t, eps: 4 * U32 * Math.abs(s) + gs * dz, k: Math.abs(kOf(z, w)) };
+      return { z, s, t, eps: 131072 * 10 * 5.96e-8 + 4 * U32 * Math.abs(s) + gs * dz, k: Math.abs(kOf(z, w)) };
     };
     const before = (e, b) => { const E = Math.max(e.eps, b.eps); return e.s < b.s - E || (Math.abs(e.s - b.s) <= E && (e.k < b.k || (e.k === b.k && e.t < b.t))); };
     const front = (R, w) => {
@@ -213,6 +213,7 @@ for (const x of XS) {
       if (fr.tied) col.tied++;
       col.mem.push(fr.inDisc); (inDisc(fr.z) ? col.epsIn : col.epsOut).push(fr.eps);
       const fz = fr.z, pc = pixP(fz);
+      if (inDisc(fz) && window.__zzFK) { const i4 = 4 * (Y * Wd + X), D = window.__zzFK.d, gk = Math.round(D[i4] / 255 * 15), gi = Math.round(D[i4 + 1] / 255 * 7), tk = Math.min(15, Math.abs(kOf(fz, w))), ti = poles.reduce((m, p, ii) => (Math.hypot(fz.re - p[0], fz.im - p[1]) < Math.hypot(fz.re - poles[m][0], fz.im - poles[m][1]) ? ii : m), 0), l = L0of(w); const nearCut = l ? Math.PI - Math.abs(l.im) : 9; col.kq = col.kq || { n: 0, kDiff: 0, iDiff: 0, kDiffNearCut: 0, ex: [] }; col.kq.n++; if (gk !== tk) { col.kq.kDiff++; if (nearCut < 0.1) col.kq.kDiffNearCut++; if (col.kq.ex.length < 6) col.kq.ex.push([X, Y, gk, tk, gi, ti, +nearCut.toFixed(3)]); } if (gi !== ti) col.kq.iDiff++; }
       if (inDisc(fz)) { col.pole++; const k = kOf(fz, w); col.kh[k] = (col.kh[k] || 0) + 1; if (Math.abs(k) === ${K}) col.kK++; if (Math.abs(k) > ${K}) col.kOver++; } else col.mesh++;
       if (!pc) continue;
       const i4 = 4 * (Y * Wd + X), c = [F.d[i4], F.d[i4 + 1], F.d[i4 + 2]];

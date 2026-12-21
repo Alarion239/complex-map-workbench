@@ -177,6 +177,7 @@ void zf(vec2 z, out vec2 f, out vec2 df) {
   else if (uZZF == 1) { vec2 e = zexp(z); f = zd(e, z); df = zd(zm(e, z - vec2(1.0, 0.0)), zm(z, z)); }
   else { vec2 s = zsin(z), c = zcos(z), z1 = z + vec2(1.0, 0.0); f = zd(s, z1); df = zd(zm(c, z1) - s, zm(z1, z1)); }
 }
+float zzBK = 0.0, zzBI = 0.0, zzL0y = 0.0;
 bool zzPole(out vec2 best) {
   vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0;
   float bd = 2.0, bt = 2.0, bs = 1e30, beps = 0.0, bk = 0.0; best = vec2(0.0);
@@ -202,14 +203,17 @@ bool zzPole(out vec2 best) {
         float t1, t2, h = max(1e-4, 1e-2 * length(z - uZZP[i]));
         s = preKeyS(z, tie);
         vec2 gs = vec2(preKeyS(z + vec2(h, 0.0), t1) - s, preKeyS(z + vec2(0.0, h), t2) - s) / h;
-        float dz = length(f - v) / max(length(df), 1e-30) + 4.0 * 1.19e-7 * length(z);
-        eps = 4.0 * 1.19e-7 * abs(s) + length(gs) * dz;
+        // (the float32 root's error as a bound, smooth in the pixel: 4 ulps of z and of v over |f'|, the truth's same model; the
+        // residual itself is noise from pixel to pixel, and a band that follows it flips the order in specks)
+        float dz = 4.0 * 1.19e-7 * (length(z) + length(v) / max(length(df), 1e-30));
+        // (the key's rounding: D from about ten float ops, 10 2^-24 of it, times KEY_STEPS / (1 + D) <= KEY_STEPS, and 4 ulps of s)
+        eps = 131072.0 * 10.0 * 5.96e-8 + 4.0 * 1.19e-7 * abs(s) + length(gs) * dz;
       }
       vec2 fz; vec2 dfz; zf(z, fz, dfz);
       float kz = uZZMode == 0 ? 0.0 : abs(floor(((uZZMode == 1 ? uZZT * fz.y : fz.y) - L0.y) / 6.283185307 + 0.5));
       bool take = bd >= 2.0;
       if (!take) { float e = max(eps, beps); take = s < bs - e || (abs(s - bs) <= e && (kz < bk - 0.5 || (abs(kz - bk) < 0.5 && tie < bt))); }
-      if (take) { bs = s; bt = tie; beps = eps; bk = kz; bd = 0.5; best = z; }
+      if (take) { bs = s; bt = tie; beps = eps; bk = kz; bd = 0.5; best = z; zzBK = kz; zzBI = float(i); zzL0y = L0.y; }
     }
   }
   return bd < 2.0;
@@ -219,7 +223,7 @@ bool zzPole(out vec2 best) {
     const t = UTIL + DCOLOR + CARRY_FS(false, false, false, false, false, false, false, false);
     const a = 'vec2 sa = vP; if (zzCut(sa)) discard;';
     if (t.indexOf(a) < 0) throw new Error('zz pole: no sa line');
-    return t.replace('void main() {', PRE_KEY_DECL + ZZ_POLE_DECL + 'void main() {').replace(a, 'vec2 sa; if (!zzPole(sa)) discard; gl_FragDepth = uKeyOn > 0 ? preKeyDepth(sa, uZZTie == 1) : gl_FragCoord.z;');
+    return t.replace('void main() {', PRE_KEY_DECL + ZZ_POLE_DECL + 'void main() {').replace(a, 'vec2 sa; if (!zzPole(sa)) discard; if (uZZDbg == 3) { o = vec4(min(zzBK, 15.0) / 15.0, zzBI / 7.0, (zzL0y + 3.14159265) / 6.2831853, 1.0); gl_FragDepth = 0.0; return; } gl_FragDepth = uKeyOn > 0 ? preKeyDepth(sa, uZZTie == 1) : gl_FragCoord.z;');
   };
   const DEFS = {
     regionPole: { chain: true, vs: () => ZZ_POLE_VS, fs: ZZ_POLE_FS },
