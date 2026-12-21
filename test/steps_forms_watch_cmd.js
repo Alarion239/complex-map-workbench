@@ -14,14 +14,16 @@
 //   (GLR.invIdOf of SV_INV_MASK's state), after every input; after the edit and the drag it names another bundle than
 //   before them.
 // STAGEDF (a formula region on plane 2 and a disc on plane 0, Everywhere): glide frames pack the later planes' shapes
-// and rest frames plane 0's, so the packed bundle differs between them; at rest after ready the queue is not made again
-// in HOLD_MS (the watch reads the shapes, not the packs).
+// and rest frames plane 0's, so the packed bundle differs between them; at rest after ready, and again after a Play
+// to the last plane and back on plane 0 once ready and the arrival's own prestart has run, the queue is not made
+// again in HOLD_MS, and the watch sees no change in either (__cmwSteps().formsAsked: it reads the shapes, not the
+// packs).
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, HOLD_MS = 6000, EDITS = 3, EDIT_GAP_MS = 100;
-const DRAG_STEPS = 30, DRAG_DT = 30;
+const DRAG_STEPS = 30, DRAG_DT = 30, PLAY_MS = 120000;
 // (the queue made again: GLR.FORM_DEBOUNCE's 300 ms, then the prestart's idle wait)
 const REQUEUE_MS = 5000;
 const CHAIN = [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }];
@@ -49,6 +51,8 @@ await view(VIEW_W, VIEW_H, false);
 const up = 'typeof __cmwSteps === "function" && typeof GLR === "object" && GLR.ok';
 const rested = '__cmwSteps().ready.ready && __cmwSteps().invWarm';
 const gen = () => ev('__cmwSteps().invGens.gen');
+// (the changes svFormsWatch has seen, each of which asks for the jobs again)
+const asked = () => ev('__cmwSteps().formsAsked');
 const mask = () => ev(`({ asked: __cmwMaskAsked().slice(-1)[0] || null, counted: GLR.invIdOf(__cmwMaskState()) })`);
 // (in the page, every animation frame for HOLD_MS: the transitions of whole ready from true to false)
 const HOLD = `(() => {
@@ -154,12 +158,29 @@ for (const scope of ['in', 'all']) {
 {
   const tag = 'STAGEDF all';
   ok(`${tag}: ready reads true after the page opens (control)`, (await open(STAGEDF, 'all')).ok, null);
-  const g0 = await gen();
+  const g0 = await gen(), a0 = await asked();
   await ev(HOLD);
   await settled({ max: HOLD_MS + 5000, only: true, until: 'window.__fwq.done' });
   const r = info[tag] = { gens: (await gen()) - g0, drops: (await ev('window.__fwq.drops')) };
   ok(`${tag}: at rest the warm-up's queue is not made again in ${HOLD_MS} ms, nor does ready drop`,
     r.gens === 0 && r.drops === 0, r);
+  r.asked = (await asked()) - a0;
+  // (Play to the last plane, its glides packing the later planes' shapes, then back to plane 0 at once)
+  await ev('(__cmwSteps({ play: true }), 1)');
+  const played = await settled({ max: PLAY_MS, only: true, until: '!__cmwSteps().play && !__cmwSteps().moving' });
+  await ev('(__cmwSteps({ go: 0, now: true }), 1)');
+  // (the arrival's own prestart, svPrestartSoon on the plane changed, run and its queue done first)
+  const back = await settled({ max: READY_MS, only: true, until: `${rested} && !__cmwSteps().prestartPending` });
+  const g1 = await gen();
+  await ev(HOLD);
+  await settled({ max: HOLD_MS + 5000, only: true, until: 'window.__fwq.done' });
+  const drops = await ev('window.__fwq.drops');
+  const b = info[tag].back = { played: played.ok, back: back.ok, gens: (await gen()) - g1, drops };
+  ok(`${tag}: after a Play and back on plane 0, the queue is not made again in ${HOLD_MS} ms, nor does ready drop`,
+    b.played && b.back && b.gens === 0 && b.drops === 0, b);
+  b.asked = (await asked()) - a0;
+  ok(`${tag}: the watch sees no change at rest, nor over the Play and back (the packs' bundles are not its input)`,
+    r.asked === 0 && b.asked === 0, { rest: r.asked, play: b.asked });
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');

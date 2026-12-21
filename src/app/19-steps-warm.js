@@ -47,14 +47,18 @@
   // running on the GPU; read by the test hooks; svInvQueuedAt: when the jobs were queued, 0 for the page's first queue;
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
-  // The formula bundle's input: the formula shapes shown, each with its plane and expression. Every inverse program's
-  // id names the bundle they make (GLR.packShapes' formsKey, which switches GLR.FORM_DEBOUNCE ms after the last edit of
-  // the same shapes, at once for one shown, hidden, added or removed), and svInvKey does not, so a change at rest asks
-  // for the jobs again once the bundle has switched (svCheck's watch at rest, svFormsWatch); svFormsSeen: the last read
-  let svFormsSeen = null;
+  // The formula bundle at rest. Every inverse program's id names it (GLR.packShapes' formsKey) and svInvKey does not.
+  // Its key hashes, for the formula shapes of the frame's list that are shown (at most four, in the list's order, each
+  // in its slot), the GLSL of each expression (GLChain.levelGLSL of s.expr; a bound number is in s.expr, applyBinds);
+  // the list is plane 0's shapes at rest and every plane's in a glide (packRecs). The signature, id:plane:expr of each
+  // formula shape shown in S.shapes' order, changes with each of those inputs: a shape shown, hidden, added or
+  // removed, its order, its plane and its expression. On a change at rest the jobs are asked for again once the bundle
+  // has switched, GLR.FORM_DEBOUNCE ms after the last edit of the same shapes, at once for the others (svCheck's watch,
+  // svFormsWatch); svFormsSeen: the last read; svFormsAsked: the changes it has seen (the test hooks read it)
+  let svFormsSeen = null, svFormsAsked = 0;
   function svFormsWatch() {
     const sig = S.shapes.filter((x) => x.kind === 'formula' && x.visible !== false).map((x) => `${x.id}:${shapeStage(x)}:${x.expr}`).join('|');
-    if (svFormsSeen !== null && sig !== svFormsSeen) svPrestartSoon(GLR.FORM_DEBOUNCE + 20);
+    if (svFormsSeen !== null && sig !== svFormsSeen) { svFormsAsked++; svPrestartSoon(GLR.FORM_DEBOUNCE + 20); }
     svFormsSeen = sig;
   }
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
