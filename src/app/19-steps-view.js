@@ -3390,7 +3390,7 @@
     svRingSizes.clear();
     svRingMemo = null;
     svMeshDone = null;
-    svWarmSig = null;
+    svWarmReset();
     svPrestartSoon(0);
   }
   // svPrestart again once the edits have stopped for `ms` (a chain or a shape edited, an example, a link, an undo), in an
@@ -3456,8 +3456,9 @@
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
       if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) + (inv.layer || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
-      done += inv.done;
-      total += inv.total;
+      // (and the landing's states, warmed once the jobs that link their programs are done: no part of rest, which those
+      // wait for, svWarmArriveInto)
+      ({ done, total } = svWarmArriveInto(parts, done + inv.done, total + inv.total));
     }
     return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
   }
@@ -3506,7 +3507,7 @@
       try {
         if (r && r.meshRes && pane && pane.view) {
           GLR.begin(pane.pw, pane.ph);
-          const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
+          const map = svWarmMap(), key = svSheetKey(1);
           done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
         }
       } catch (e) { done = false; }
@@ -3516,7 +3517,7 @@
       // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
       // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
       // first glide frame's, and that frame would wait for the carried colour's machine code after all)
-      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
+      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); svWarmCarryMade(); } };
       svWarmFlushing = sig;
       if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;
