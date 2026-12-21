@@ -152,7 +152,58 @@
   const PEEL_PROGS = ['regionK', 'regionKC', 'regionKN', 'regionKCN', 'regionKS', 'regionKSclip', 'regionKSCpt', 'regionKSCclippt'];
   const REGION_KM_FS = (key) => () => UTIL + CARRY_MASK_FS(key);
   // chain: the program includes the chain (one per chain structure); the others compile once
+  // SCRATCH (#3677 pole-seeded spike, not for merge): one triangle over the viewport; per pixel w the later steps' members
+  // v (uZZMode 0: v = w; 1: exp's zoom homotopy at uZZT inverted, log(t (w - t) + 1) + 2 pi i k over t; 2: the Mobius
+  // uZZMa/uZZMb inverted, then log + 2 pi i k), |k| <= uZZK, and for each pole p_i the start p + c / (v - c0) polished by
+  // two Newton steps on f(z) = v (uZZF: 0 tan(z)/z, 1 e^z/z, 2 sin(z)/(z+1)); kept where it converged, within uZZR of p,
+  // in W and in the strip |Im z| < pi/2; the kept one with the least sheet key is the fragment's source point
+  const ZZ_POLE_VS = `flat out float vKErr; flat out float vKDz; out vec2 vP;
+void main() { vec2 q = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); vKErr = 0.0; vKDz = 0.0; vP = vec2(0.0); gl_Position = vec4(q, 0.0, 1.0); }
+`;
+  const ZZ_POLE_DECL = `uniform vec4 uZZVp; uniform vec3 uZZView; uniform int uZZMode; uniform float uZZT; uniform vec4 uZZMa; uniform vec4 uZZMb;
+uniform int uZZK; uniform int uZZF; uniform int uZZDbg; uniform vec2 uZZC[6]; uniform vec2 uZZC0[6];
+vec2 zm(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
+vec2 zd(vec2 a, vec2 b) { float d = dot(b, b); return vec2(a.x * b.x + a.y * b.y, a.y * b.x - a.x * b.y) / d; }
+vec2 zexp(vec2 a) { return exp(a.x) * vec2(cos(a.y), sin(a.y)); }
+vec2 zlog(vec2 a) { return vec2(log(length(a)), atan(a.y, a.x)); }
+vec2 zsin(vec2 a) { return vec2(sin(a.x) * cosh(a.y), cos(a.x) * sinh(a.y)); }
+vec2 zcos(vec2 a) { return vec2(cos(a.x) * cosh(a.y), -sin(a.x) * sinh(a.y)); }
+vec2 ztan(vec2 a) { float d = cos(2.0 * a.x) + cosh(2.0 * a.y); return vec2(sin(2.0 * a.x), sinh(2.0 * a.y)) / d; }
+void zf(vec2 z, out vec2 f, out vec2 df) {
+  if (uZZF == 0) { vec2 t = ztan(z), s2 = vec2(1.0, 0.0) + zm(t, t); f = zd(t, z); df = zd(zm(s2, z) - t, zm(z, z)); }
+  else if (uZZF == 1) { vec2 e = zexp(z); f = zd(e, z); df = zd(zm(e, z - vec2(1.0, 0.0)), zm(z, z)); }
+  else { vec2 s = zsin(z), c = zcos(z), z1 = z + vec2(1.0, 0.0); f = zd(s, z1); df = zd(zm(c, z1) - s, zm(z1, z1)); }
+}
+bool zzPole(out vec2 best) {
+  vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0;
+  float bd = 2.0, bt = 2.0; best = vec2(0.0);
+  if (uZZMode == 1) L0 = zlog(uZZT * (w - vec2(uZZT, 0.0)) + vec2(1.0, 0.0));
+  else if (uZZMode == 2) L0 = zlog(zd(zm(uZZMb.zw, w) - uZZMa.zw, uZZMa.xy - zm(uZZMb.xy, w)));
+  for (int kk = -16; kk <= 16; kk++) {
+    if (abs(kk) > uZZK || (uZZMode == 0 && kk != 0)) continue;
+    vec2 v = uZZMode == 0 ? w : uZZMode == 1 ? (L0 + vec2(0.0, 6.283185307 * float(kk))) / uZZT : L0 + vec2(0.0, 6.283185307 * float(kk));
+    for (int i = 0; i < 6; i++) {
+      if (i >= uZZN) break;
+      vec2 z = uZZP[i] + zd(uZZC[i], v - uZZC0[i]), f, df;
+      for (int it = 0; it < 2; it++) { zf(z, f, df); z -= zd(f - v, df); }
+      zf(z, f, df);
+      if (!(length(f - v) <= 1e-3 * (1.0 + length(v)))) continue;
+      if (length(z - uZZP[i]) >= uZZR || abs(z.y) >= 1.5707963 || z.x < uZZW.x || z.y < uZZW.y || z.x > uZZW.z || z.y > uZZW.w) continue;
+      float tie = 0.0, d = uKeyOn > 0 ? preKeyDepth(z, true, tie) : 0.5;
+      if (d < bd - 1e-6 || (abs(d - bd) <= 1e-6 && tie < bt)) { bd = d; bt = tie; best = z; }
+    }
+  }
+  return bd < 2.0;
+}
+`;
+  const ZZ_POLE_FS = () => {
+    const t = UTIL + DCOLOR + CARRY_FS(false, true, false, false, false, false, false, false);
+    const a = 'vec2 sa = vP; if (zzCut(sa)) discard;';
+    if (t.indexOf(a) < 0) throw new Error('zz pole: no sa line');
+    return t.replace('void main() {', ZZ_POLE_DECL + 'void main() {').replace(a, 'vec2 sa; if (!zzPole(sa)) { if (uZZDbg == 2) { o = vec4(1.0, 0.0, 1.0, 1.0); gl_FragDepth = 0.0; return; } discard; } if (uZZDbg == 1) { o = vec4(1.0, 0.0, 1.0, 1.0); gl_FragDepth = 0.0; return; }');
+  };
   const DEFS = {
+    regionPole: { chain: true, vs: () => ZZ_POLE_VS, fs: ZZ_POLE_FS },
     region: { chain: true, vs: () => REGION_VS(false, 'chain'), fs: () => F_UTIL + REGION_FS(false) },
     regionC: { chain: false, vs: () => FIN + REGION_VS(false, 'tex'), fs: () => F_UTIL + REGION_FS(false) },
     region0: { chain: false, vs: () => FIN + REGION_VS(false, 'local'), fs: () => F_UTIL + REGION_FS(false) },

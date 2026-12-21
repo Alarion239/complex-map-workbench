@@ -911,6 +911,42 @@
     s.endT = performance.now();
   }
   // TEST-HOOK
+  // SCRATCH (#3677 pole-seeded spike, not for merge): C1-r's cut uniforms (zzCut) and the pole pass, from globalThis.__zz
+  // {on, W, poles: [[x, y]], r, pass, mode, t, mob: [a, b, c, d] ([re, im] each), K, f, c: [[re, im]], c0: [[re, im]]}
+  function zzUniforms(Q) {
+    const z = globalThis.__zz, on = !!(z && z.on), P = new Float32Array(12);
+    u1i(Q, 'uZZOn', on ? (z.on === 2 ? 2 : 1) : 0);
+    if (!on) return;
+    u4f(Q, 'uZZW', z.W.x0, z.W.y0, z.W.x1, z.W.y1); u1i(Q, 'uZZN', z.poles.length); u1f(Q, 'uZZR', z.r);
+    z.poles.forEach((p, i) => { P[2 * i] = p[0]; P[2 * i + 1] = p[1]; });
+    if (Q.loc.uZZP) gl.uniform2fv(Q.loc.uZZP, P);
+  }
+  let zzVao = null;
+  function zzPolePass(st, k) {
+    const z = globalThis.__zz;
+    if (!(z && z.on && z.pass) || (st.depth && st.depth !== 'last' && st.depth !== 'only')) return;
+    const Q = program('regionPole', st.map);
+    if (!Q) { globalThis.__zzPoleErr = 'no program'; return; }
+    const t0 = performance.now();
+    use(Q, st.map); keyUniforms(Q, k, null); zzUniforms(Q);
+    u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
+    const vp = gl.getParameter(gl.VIEWPORT), v = st.view, dpr = st.dpr || 1, m = z.mob || [[1, 0], [0, 0], [0, 0], [1, 0]];
+    u4f(Q, 'uZZVp', vp[0], vp[1], vp[2], vp[3]); u3(Q, 'uZZView', [v.cx, v.cy, v.s * dpr]);
+    u1i(Q, 'uZZMode', z.mode); u1f(Q, 'uZZT', z.t || 1); u4f(Q, 'uZZMa', m[0][0], m[0][1], m[1][0], m[1][1]); u4f(Q, 'uZZMb', m[2][0], m[2][1], m[3][0], m[3][1]);
+    u1i(Q, 'uZZK', z.K); u1i(Q, 'uZZF', z.f);
+    const C = new Float32Array(12), C0 = new Float32Array(12);
+    z.c.forEach((c, i) => { C[2 * i] = c[0]; C[2 * i + 1] = c[1]; }); z.c0.forEach((c, i) => { C0[2 * i] = c[0]; C0[2 * i + 1] = c[1]; });
+    if (Q.loc.uZZC) gl.uniform2fv(Q.loc.uZZC, C); if (Q.loc.uZZC0) gl.uniform2fv(Q.loc.uZZC0, C0);
+    if (!zzVao) zzVao = gl.createVertexArray();
+    if (z.peelOff) u1i(Q, 'uPeelOn', 0);
+    if (z.resOff) u2i(Q, 'uKRes', 0, 0);
+    u1i(Q, 'uZZDbg', z.dbg || 0);
+    const dt = gl.isEnabled(gl.DEPTH_TEST); if (z.noDepth) gl.disable(gl.DEPTH_TEST);
+    globalThis.__zzState = { peelOn, resOn, k: !!k, depth: st.depth || null, scissor: gl.isEnabled(gl.SCISSOR_TEST) ? Array.from(gl.getParameter(gl.SCISSOR_BOX)) : null, vp: Array.from(vp), fb: gl.getParameter(gl.FRAMEBUFFER_BINDING) === null };
+    gl.bindVertexArray(zzVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (z.noDepth && dt) gl.enable(gl.DEPTH_TEST);
+    globalThis.__zzPoleN = (globalThis.__zzPoleN || 0) + 1; globalThis.__zzPoleMs = performance.now() - t0;
+  }
   function drawRegionCarry(res, st, prep) {
     if (prep == null) prep = carryPrep(res, st);
     if (typeof prep === 'boolean') return prep;
@@ -930,7 +966,7 @@
       u1f(Q, 'uKPx', 4 / ((st.view.s || 1) * (st.dpr || 1)));   // (4 device px, in plane units)
       u1f(Q, 'uKLim', st.lim || 1e30);
       keyUniforms(Q, k, st.own); lipUniforms(Q, st.lip);
-      u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
+      u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1); zzUniforms(Q);
       if (Q !== mask) carryCauchy(Q, st.carry);
       if (Q === sheet || Q === mask) u1i(Q, 'uKPass', 0);
       if (fp && Q !== P) { gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D, fp.tex); u1i(Q, 'uFTW', fp.W); u1i(Q, 'uFTP', fp.P); }
@@ -970,6 +1006,7 @@
       if (!carryProbe.noKCDraw && P !== full) scissored(st.scissors, drawAll);
       if (sheet) { sheetPass(0); sheetPass(1); }
       if (st.behind) gl.disable(gl.POLYGON_OFFSET_FILL);
+      zzPolePass(st, k);   // SCRATCH #3677
     });
     gl.bindVertexArray(null);
     // TEST-HOOK (dropped from the published page by build.py)

@@ -23,12 +23,23 @@
   // the CPU: a stage without the chain, the stand-in while its programs link)
   // (tri: the lip of the meshes' yield to the strips from the triangle's side, vLipS, REGION_VS's carry option's, where it is
   // not from sa's side: LIP_YIELD_AT, LIP_SIDE_DECL)
+  // SCRATCH (#3677 pole-seeded spike, not for merge): C1-r's cut, a fragment whose source is outside W (uZZW) or within uZZR
+  // of one of the uZZN poles uZZP is left out (uZZOn 1)
+  const ZZ_CUT_DECL = `uniform int uZZOn; uniform vec4 uZZW; uniform vec2 uZZP[6]; uniform int uZZN; uniform float uZZR;
+bool zzCut(vec2 s) {
+  if (uZZOn == 0) return false;
+  if (uZZOn == 2) return true;
+  if (s.x < uZZW.x || s.y < uZZW.y || s.x > uZZW.z || s.y > uZZW.w) return true;
+  for (int i = 0; i < 6; i++) { if (i >= uZZN) break; if (length(s - uZZP[i]) < uZZR) return true; }
+  return false;
+}
+`;
   const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}${tri ? LIP_SIDE_DECL : ''}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;' + (key ? ' ' + PRE_FAR_DECL : '') + '\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
-void main() {
-${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${tri ? LIP_YIELD_AT(centroid ? 'vPk' : 'sa', 'vLipS') : LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
+${ZZ_CUT_DECL}void main() {
+${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'}; if (zzCut(sa)) discard;${centroid ? CARRY_CENTRE_FS : ''}${tri ? LIP_YIELD_AT(centroid ? 'vPk' : 'sa', 'vLipS') : LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
 ${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR(FAR_CARRY_O) : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
@@ -110,7 +121,7 @@ void main() {
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vPk; in vec2 vW;
 flat in float vWTol; flat in float vTorn;
 out vec4 o;
-void main() {
+${ZZ_CUT_DECL}void main() {
   vec2 px = dFdx(vPk), py = dFdy(vPk), wx = dFdx(vW), wy = dFdy(vW);
   bool on = vTorn < 0.5;
   for (int i = 0; i < 5 && !on; i++) {
@@ -118,7 +129,7 @@ void main() {
     vec2 d = mapPoint(vP + px * f.x + py * f.y) - vW - wx * f.x - wy * f.y;
     on = abs(d.x) <= vWTol && abs(d.y) <= vWTol;
   }
-  if (!on) discard;
+  if (!on || zzCut(vP)) discard;
 ${key ? '  vec2 sa = vPk;\n' + PRE_KEY : ''}  o = vec4(0.0);
 }
 `;
