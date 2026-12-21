@@ -67,7 +67,7 @@ for (const x of XS) {
   })()`);
   const P = POLES.P, zz = { view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
   // F0: C1-r alone (row 7's must-fail), F: with the pole pass
-  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
+  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
     await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass, on }, ex || {}))}, globalThis.__zzPoleN = 0, globalThis.__zzPoleErr = null, 1`);
     await hold(+(x + 0.002).toFixed(4)); await hold(x); await sleep(400); await grab(tag);
     await ev(`window.__zz${tag} = __zzGrab(), 1`);
@@ -162,7 +162,7 @@ for (const x of XS) {
     // pole starts of the members |k| <= 2K, the front by the sheet key; F against P's nearest of 3 x 3 at it. A tenth of them again
     // from a 32 x 16 grid and |k| <= 3K: a sample whose root set differs leaves the row. Also the front's pole or mesh, and its k)
     const g = __cmwSteps().glide, kk = g ? __cmwSvKey(g.b, g.u) : __cmwSvKey(1, 1);
-    const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((q) => Object.assign(L.C(q[0], q[1]), q[2] == null ? {} : { w: q[2] })), per: kk.per && L.C(kk.per[0], kk.per[1]) };
+    const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.slice(0, 4).map((q) => Object.assign(L.C(q[0], q[1]), q[2] == null ? {} : { w: q[2] })), per: kk.per && L.C(kk.per[0], kk.per[1]) };
     const key = (z) => (prep ? Inverse.sheetKey(prep, z) : 0);
     const pv = window.__zzPv ? { cx: window.__zzPv[0], cy: window.__zzPv[1], s: window.__zzPv[2] } : v;
     const PC = ${JSON.stringify(P.map((q) => [q[1], q[2]]))}, mode = ${row.setup.mode}, tt = ${row.setup.t}, mob = ${JSON.stringify(row.setup.mob)};
@@ -175,23 +175,57 @@ for (const x of XS) {
     const G1 = grid(16, 8), G2 = grid(32, 16);
     const roots = (w, G, KK) => { const seeds = G.slice(); for (let k = -KK; k <= KK; k++) { if (mode === 0 && k) continue; const v0 = vk(w, k); poles.forEach((p, i) => seeds.push(L.add(L.C(p[0], p[1]), L.div(L.C(...PC[i][0]), L.sub(v0, L.C(...PC[i][1])))))); } const out = []; for (const s0 of seeds) { const z = solve(w, s0); if (!z || !inRW(z)) continue; if (out.some((q) => Math.hypot(q.re - z.re, q.im - z.im) < 1e-6 * (1 + Math.hypot(z.re, z.im)))) continue; out.push(z); } return out; };
     const pixP = (z) => { const X0 = Math.round(((z.re - pv.cx) * pv.s + (Wd / dpr) / 2) * dpr), Y0 = Math.round(((Hd / dpr) / 2 - (z.im - pv.cy) * pv.s) * dpr), o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = X0 + dx, Y = Y0 + dy; if (X < 0 || Y < 0 || X >= P.W || Y >= P.H) continue; const i = 4 * (Y * P.W + X); o.push([P.d[i], P.d[i + 1], P.d[i + 2]]); } return o.length ? o : null; };
-    const col = { n: 0, chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
+    // (the base's front rule, preKeyS's in float64: s = KEY_STEPS ln(1 + min(D, 63)), and within EPS of the least s the tie order,
+    // larger Im z then larger Re z about the key's window centre; a member within [EPS / 2, 2 EPS] of the front's s: the band's edge)
+    const EPS = 0.22, kc = kk && [(kk.win.x0 + kk.win.x1) / 2, (kk.win.y0 + kk.win.y1) / 2], kR = kk && kk.R;
+    const sOf = (z) => 131072 * Math.log(1 + Math.min(key(z), 63));
+    const tieOf = (z) => { const tx = Math.atan((z.re - kc[0]) / kR) / Math.PI + 0.5, ty = Math.atan((z.im - kc[1]) / kR) / Math.PI + 0.5; return 0.999 * (1 - (ty + 1e-3 * tx) / 1.001); };
+    const front = (R) => {
+      if (!R.length) return null;
+      const q = R.map((z) => ({ z, s: sOf(z), t: tieOf(z) })).sort((a, b) => a.s - b.s);
+      let b = q[0];
+      for (const e of q.slice(1)) if (e.s < b.s - EPS || (Math.abs(e.s - b.s) <= EPS && e.t < b.t)) b = e;
+      const others = q.filter((e) => e !== b), edge = others.some((e) => Math.abs(e.s - b.s) >= EPS / 2 && Math.abs(e.s - b.s) <= 2 * EPS), tied = others.some((e) => Math.abs(e.s - b.s) < EPS / 2);
+      return { z: b.z, edge, tied, inDisc: R.filter((z) => inDisc(z)).length };
+    };
+    const col = { n: 0, tied: 0, tiedPast: 0, edge: 0, mem: [], kh16: {}, ex: [], chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
     for (let j = 0; j < NY; j += 2) for (let i = 0; i < NX; i += 2) {
       if (!(HM[j * NX + i] === 0 && nb(A.cov, 2 + i * ST, 2 + j * ST) === 1)) continue;
       const X = 2 + i * ST, Y = 2 + j * ST, w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S);
-      const rs = roots(w, G1, 2 * ${K});
-      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const r2 = roots(w, G2, 3 * ${K}); const same = r2.length === rs.length && r2.every((a) => rs.some((b) => Math.hypot(a.re - b.re, a.im - b.im) < 1e-5 * (1 + Math.hypot(a.re, a.im)))); if (!same) { col.chkDiff++; continue; } }
-      if (!rs.length) { col.none++; continue; }
-      const lay = Inverse.order(rs.map((z) => { const k = key(z); return { z, k, D: k, lam: null }; })), fz = lay[0].z, pc = pixP(fz);
+      const rs = roots(w, G1, ${K});
+      const fr = front(rs);
+      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const f2 = front(roots(w, G2, 2 * ${K})); if (f2 && !f2.edge) { const kz = kOf(f2.z, w); col.kh16[kz] = (col.kh16[kz] || 0) + 1; } if (!fr || !f2 || Math.hypot(fr.z.re - f2.z.re, fr.z.im - f2.z.im) > 1e-5 * (1 + Math.hypot(fr.z.re, fr.z.im))) { col.chkDiff++; continue; } }
+      if (!fr) { col.none++; continue; }
+      if (fr.edge) { col.edge++; continue; }
+      if (fr.tied) col.tied++;
+      col.mem.push(fr.inDisc);
+      const fz = fr.z, pc = pixP(fz);
       if (inDisc(fz)) { col.pole++; const k = kOf(fz, w); col.kh[k] = (col.kh[k] || 0) + 1; if (Math.abs(k) === ${K}) col.kK++; if (Math.abs(k) > ${K}) col.kOver++; } else col.mesh++;
       if (!pc) continue;
       const i4 = 4 * (Y * Wd + X), c = [F.d[i4], F.d[i4 + 1], F.d[i4 + 2]];
-      col.D.push(Math.min(...pc.map((q) => Math.max(Math.abs(c[0] - q[0]), Math.abs(c[1] - q[1]), Math.abs(c[2] - q[2])))));
-      col.n++;
+      const dd = Math.min(...pc.map((q) => Math.max(Math.abs(c[0] - q[0]), Math.abs(c[1] - q[1]), Math.abs(c[2] - q[2]))));
+      if (fr.tied && dd > ${DPR === 1 ? 43 : 58}) col.tiedPast++;
+      col.D.push(dd); col.n++;
+      if (dd > ${DPR === 1 ? 43 : 58} && col.ex.length < 8) col.ex.push([X, Y, dd, +fz.re.toFixed(3), +fz.im.toFixed(3)]);
     }
     const TOL = ${DPR === 1 ? 43 : 58};
+    { const m = col.mem.sort((a, b) => a - b); col.memMed = m[m.length >> 1]; col.memP95 = m[Math.floor(0.95 * m.length)]; col.memMax = m[m.length - 1]; delete col.mem; }
+    // (the disc edge: every grid sample within 2 px of a seam pixel, the truth's front colour against F and against FT, the noise
+    // tie-break's frame)
+    const FT = window.__zzFT, ed = { n: 0, past: 0, pastT: 0, edge: 0 };
+    const nearSeam = (X, Y) => { for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const x = X + dx, y = Y + dy; if (x >= 0 && y >= 0 && x < Wd && y < Hd && A.seam[y * Wd + x]) return true; } return false; };
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      const X = 2 + i * ST, Y = 2 + j * ST;
+      if (HM[j * NX + i] || nb(A.cov, X, Y) !== 1 || !nearSeam(X, Y)) continue;
+      const w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S), fr = front(roots(w, G1, ${K}));
+      if (!fr) continue; if (fr.edge) { ed.edge++; continue; }
+      const pc = pixP(fr.z); if (!pc) continue;
+      const dOf = (D) => { const i4 = 4 * (Y * Wd + X); return Math.min(...pc.map((q) => Math.max(Math.abs(D[i4] - q[0]), Math.abs(D[i4 + 1] - q[1]), Math.abs(D[i4 + 2] - q[2])))); };
+      ed.n++; if (dOf(F.d) > TOL) ed.past++; if (FT && dOf(FT.d) > TOL) ed.pastT++;
+    }
+    out.discEdge = ed;
     col.past = col.D.filter((d) => d > TOL).length; col.tol = TOL; const Ds = col.D.slice().sort((a, b) => a - b); col.p50 = Ds[Ds.length >> 1]; col.p99 = Ds[Math.floor(0.99 * Ds.length)]; delete col.D; col.ms = Math.round(performance.now() - col.t0);
-    out.col = col;
+    out.col = col; out.keyInfo = kk && { nSing: kk.sing.length, sing: kk.sing.slice(0, 8), win: kk.win, R: kk.R, rs: kk.rs, per: kk.per };
     return out;
   })()`, 1800000);
   info[key] = row;

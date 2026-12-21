@@ -928,7 +928,7 @@
     const vp = gl.getParameter(gl.VIEWPORT), m = z.mob || [[1, 0], [0, 0], [0, 0], [1, 0]];
     u4f(Q, 'uZZVp', vp[0], vp[1], vp[2], vp[3]); u3(Q, 'uZZView', [v.cx, v.cy, v.s * dpr]);
     u1i(Q, 'uZZMode', z.mode); u1f(Q, 'uZZT', z.t || 1); u4f(Q, 'uZZMa', m[0][0], m[0][1], m[1][0], m[1][1]); u4f(Q, 'uZZMb', m[2][0], m[2][1], m[3][0], m[3][1]);
-    u1i(Q, 'uZZK', z.K); u1i(Q, 'uZZF', z.f);
+    u1i(Q, 'uZZK', z.K); u1i(Q, 'uZZF', z.f); u1i(Q, 'uZZTie', z.tie || 0);
     const C = new Float32Array(12), C0 = new Float32Array(12);
     z.c.forEach((c, i) => { C[2 * i] = c[0]; C[2 * i + 1] = c[1]; }); z.c0.forEach((c, i) => { C0[2 * i] = c[0]; C0[2 * i + 1] = c[1]; });
     if (Q.loc.uZZC) gl.uniform2fv(Q.loc.uZZC, C); if (Q.loc.uZZC0) gl.uniform2fv(Q.loc.uZZC0, C0);
