@@ -16,8 +16,10 @@
 // STAGEDF (a formula region on plane 2 and a disc on plane 0, Everywhere): at rest after ready, and again after a Play
 // to the last plane and back on plane 0 once ready and the arrival's own prestart has run, the queue is not made
 // again in HOLD_MS, and the watch sees no change in either (__cmwSteps().formsAsked does not move). These rows rest
-// on the scene's construction: under Everywhere every pack of STAGEDF holds the same formula bundle (rest frames and
-// glide frames alike pack the later planes' shapes), so they show that a watch of the formula shapes does not ask at
+// on the scene's construction: under Everywhere, from ready on, every pack of STAGEDF is a frame's, rest and glide
+// frames alike packing the later planes' shapes, so all hold the same formula bundle. Before ready the warm-up's mask
+// job for Inside regions packs plane 0's shapes alone (bundle 0:0) until #3985 gives every pack one bundle key; the
+// rows start after ready, past that job's last pack. They show that a watch of the formula shapes does not ask at
 // rest, and a watch keyed on the packed bundle passes them too. The scene whose packs flip, STAGEDF under Inside
 // regions (the mask job packs plane 0's shapes alone), never reads ready today (#3978); the rows there, with that
 // pack-keyed watch red, are #3978's to add.
