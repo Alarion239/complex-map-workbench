@@ -13,11 +13,14 @@
 // - Inside regions: the mask id the warm-up's mask job asked for last (__cmwMaskAsked) is the one the gauge counts
 //   (GLR.invIdOf of SV_INV_MASK's state), after every input; after the edit and the drag it names another bundle than
 //   before them.
-// STAGEDF (a formula region on plane 2 and a disc on plane 0, Everywhere): glide frames pack the later planes' shapes
-// and rest frames plane 0's, so the packed bundle differs between them; at rest after ready, and again after a Play
+// STAGEDF (a formula region on plane 2 and a disc on plane 0, Everywhere): at rest after ready, and again after a Play
 // to the last plane and back on plane 0 once ready and the arrival's own prestart has run, the queue is not made
-// again in HOLD_MS, and the watch sees no change in either (__cmwSteps().formsAsked: it reads the shapes, not the
-// packs).
+// again in HOLD_MS, and the watch sees no change in either (__cmwSteps().formsAsked does not move). These rows rest
+// on the scene's construction: under Everywhere every pack of STAGEDF holds the same formula bundle (rest frames and
+// glide frames alike pack the later planes' shapes), so they show that a watch of the formula shapes does not ask at
+// rest, and a watch keyed on the packed bundle passes them too. The scene whose packs flip, STAGEDF under Inside
+// regions (the mask job packs plane 0's shapes alone), never reads ready today (#3978); the rows there, with that
+// pack-keyed watch red, are #3978's to add.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
