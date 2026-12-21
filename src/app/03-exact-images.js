@@ -1349,8 +1349,12 @@
     return box;
   }
   // the shape records of the visible shapes of plane 0 (the inverse pass's, GLR.packShapes), with extra ones after
-  // them (the steps view's whole-plane region); staged: the shapes of the later planes too
-  function packRecs(extra = [], staged = false) { return GLR.packShapes(S.shapes.filter((x) => x.visible !== false && (staged || !shapeStage(x))).concat(extra), { trace: invTrace, dash: invDashTrace }).recs; }
+  // them (the steps view's whole-plane region); staged: the shapes of the later planes too. The formula bundle is every
+  // visible shape's of every plane (forms), staged or not, so every pack of the view names one bundle (#3978)
+  function packRecs(extra = [], staged = false) {
+    const vis = S.shapes.filter((x) => x.visible !== false);
+    return GLR.packShapes(vis.filter((x) => staged || !shapeStage(x)).concat(extra), { trace: invTrace, dash: invDashTrace, forms: vis }).recs;
+  }
   // the visible area shapes, in list order
   const visibleAreas = () => S.shapes.filter((x) => x.visible !== false && kindType(x) === 'area');
   // the stroke of a shape's curve, in the shape's own colour on a plane of any colouring: its width and its halo casing by what
