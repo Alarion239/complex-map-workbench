@@ -2,9 +2,9 @@
 // not drawn before (#3779). A glide's frame draws each shape's outline through the lines' map cache with no cache key
 // (GLR.drawLines, tmpEntry's point pass: the template points as POINTS into an RG32F texture), a pipeline state of its
 // own; a renderer that makes a draw's machine code at its first use in a state (llvmpipe) holds the first frame that
-// draws it. The warm-up's speck draws its outline in it as soon as svWarmCarry's draw has run (19-steps-warm.js's
-// svWarmLines); Play's gauge does not wait for it, so a press in the first moments after ready may still build it
-// (#3932).
+// draws it. The warm-up's speck draws its outline in it once svWarmCarry's draw has run and the gauge reads ready
+// (19-steps-warm.js's svWarmLines: its build just before ready held ready back); Play's gauge does not wait for it, so a
+// press in the first moment after ready may still build it (#3932).
 // A recorder installed before the page's own scripts (Page.addScriptToEvaluateOnNewDocument) keys every draw,
 // framebuffer draws included (the program, by its fragment shader's source hashed; the draw framebuffer's colour
 // format; the write mask, blending, the mode and instancing), with the time of its first draw; GLR.drawLines is timed
@@ -16,6 +16,9 @@
 // so). A page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES
 // pages; if none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
 // - control: the press is made at ready, and the thread moves within REST_MS;
+// - the outline is made within LINES_AFTER_READY_MS of the first ready frame (the largest of six quiet runs and 75, the
+//   window #3932 owns; judged on llvmpipe or a renderer name that cannot be read, with the 1-minute load under
+//   LOAD_MAX, else in noCheck);
 // - no map-cache point pass (a POINTS draw into a float target: RG32F or RGBA32F) is first drawn in the REST_MS after
 //   it, by either form (which one judged, info.main);
 // - must-fail: with the outline left out of the warm draw (__cmwSteps({ warmLines: false })), the glide's first frames
@@ -43,6 +46,11 @@ const WARM_MS = 50;        // the longest main-thread task the warm's outline dr
 const GIVEN_UP_MS = 2000;  // how long the throwing warm is watched for another try once it is counted made
 // (the main row's pages, and how long a page waits for a ready frame once its outline is made before it is a noCheck)
 const MAIN_PAGES = 3, NO_READY_MS = 10000;
+// (the first ready frame to the outline made, over six quiet runs: 1453-1730 ms; see the header)
+const LINES_AFTER_READY_MS = 1805;
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+// (the 1-minute load above which a timed row is not judged)
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 // (the recorder: window.__pp = { all: key -> first draw's time (pp=1 alone), inRaf, press, lines: [ms, at] of each
 // GLR.drawLines call outside an animation frame, ticks: [time, thread's place] of each animation frame from the press,
 // long: [start, ms] of each long task })
@@ -158,13 +166,17 @@ let r = null;
 info.main = [];
 for (let k = 0; k < MAIN_PAGES && !(r && r.pressed); k++) {
   r = await pressAtReady(null);
-  info.main.push(r.pressed ? { form: r.form, frame0: r.frame0, points: r.points.length } : { noCheck: true, trace: r.trace });
+  info.main.push(r.pressed ? { form: r.form, frame0: r.frame0, points: r.points.length, readyToLines: r.readyToLines } : { noCheck: true, trace: r.trace });
 }
 info.warm = r;
 if (!r.pressed) noCheck.push(`no ready frame after the outline was made on any of ${MAIN_PAGES} pages: #3937 (traces in info.main)`);
 else {
   ok('control: Play is pressed at ready with the outline made (the Mountain King, Inside regions), and the thread moves after it', r.ready && r.scope === 'in' && r.frame0 != null, r);
   ok(`no map-cache point pass is first drawn in the ${REST_MS} ms after a press at ready with the outline made (form ${r.form})`, r.points.length === 0, r.points);
+  const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
+  const load = +os.loadavg()[0].toFixed(2);
+  if ((!renderer || /llvmpipe/.test(renderer)) && load < LOAD_MAX) ok(`the outline is made within ${LINES_AFTER_READY_MS} ms of the first ready frame (#3932 owns the press before it)`, r.readyToLines != null && r.readyToLines <= LINES_AFTER_READY_MS, { readyToLines: r.readyToLines });
+  else noCheck.push({ name: 'the outline made after ready', why: `renderer ${renderer || '(not read)'}, 1-minute load ${load}`, got: r.readyToLines });
 }
 const m = info['must-fail: the outline left out of the warm draw'] = await pressAtReady({ warmLines: false });
 ok('must-fail: with the outline left out of the warm draw, the glide first draws the lines\' point pass after the press', m.pressed && m.points.length > 0, m.points);
