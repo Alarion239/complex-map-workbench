@@ -30,9 +30,13 @@
 //   one holds what the arrival builds, 0.2-0.4 s then); with it drawn writing every channel (warmMaskAll: the state the
 //   app's cold-program warm-up drew it in), R4 is red (its alpha-only state first drawn in the window); with the
 //   upsample left out (invUpWarm: false), R2 is red;
-// - ready: the page's time from its start to the press is at most READY_BAR_MS (the largest of six quiet runs on the
-//   fix with a cold driver cache, and 75: a ratchet on what the warm-up costs before ready, which with the small target
-//   is the compile alone; judged as R1 is, and only with a cold cache, as R3's must-fail).
+// - ready, cold: the page's time from its start to the press is at most READY_COLD_MS for its scene and dpr (the largest
+//   of six cold runs on the fix and twice their standard deviation, rounded down to 5 ms, as #3946's press rows: cold
+//   ready spreads over 0.7-1.2 s, so a bar of the largest and 75 is beaten by a seventh run about one time in seven; a
+//   ratchet on what the warm-up costs before ready, which with the small target is the compile alone, and #3961 makes
+//   cheaper); judged as R1 is, only with a cold cache, as R3's must-fail, and only at a dpr it has a bar for;
+// - timing (reported, ci/browser_suites.js's TIMING): with a warm cache, ready within READY_WARM_MS, built as the cold
+//   bar from six warm runs: what the gate's runs see.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -42,12 +46,14 @@ const READY_MS = 120000;     // the longest the page takes to be ready (a cold s
 const BUILD_MS = 500;
 const REST_AFTER_MS = 1000;
 const ARRIVE_MS = 20000;     // the longest from the press to the rest on the landing plane (a cold glide: about 3 s)
-// (per scene: R1's bar and the ready ratchet's, over six quiet runs on the fix; see the header)
-// (R1 over six runs, cold and warm caches: 67-85 ms and 101-195; ready over six runs with a cold cache: 10211-11177 ms
-// and 9287-9737; dpr 1)
+// (per scene: R1's bar, over six quiet runs on the fix, cold and warm caches: 67-85 ms and 101-195, dpr 1)
 const PRESS_MOVE_MS = { op: 160, mk: 270 };
-const READY_BAR_MS = { op: 11252, mk: 9812 };
-// (a cold driver cache, which R3's must-fail and the ready ratchet need: a run with MESA_SHADER_CACHE_DIR set, of an
+// (per scene and dpr, 'op@1': the ready bars, the largest of six runs on the fix and twice their SD, rounded down to
+// 5 ms; see the header. Cold: 10746-11610 ms (SD 389) and 9589-10573 (SD 437); warm: 4263-5228 (SD 356) and
+// 4071-8634 (SD 1807: the run after a cold one finds the Mountain King's programs half in the default cache))
+const READY_COLD_MS = { 'op@1': 12385, 'mk@1': 11445 };
+const READY_WARM_MS = { 'op@1': 5940, 'mk@1': 12245 };
+// (a cold driver cache, which R3's must-fail and the cold ready bar need: a run with MESA_SHADER_CACHE_DIR set, of an
 // empty directory)
 const COLD = !!process.env.MESA_SHADER_CACHE_DIR;
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
@@ -138,6 +144,7 @@ async function pressCold(sc, o) {
       long: R.long && R.long.filter(([a]) => a >= t0 - 5 && a - t0 <= end).map(([a, d]) => [Math.round(a - t0), Math.round(d)]),
       fresh: [...R.all].filter(([, t]) => t >= t0 && t - t0 <= end).map(([k, t]) => [Math.round(t - t0), k]) }; })()`);
   r.renderer = await renderer();
+  r.dpr = await ev('devicePixelRatio');
   r.load = +os.loadavg()[0].toFixed(2);
   return r;
 }
@@ -155,8 +162,10 @@ for (const sc of SCENES) {
   if (judged(r)) {
     ok(`${sc.name}: R1: the press moves the thread within ${PRESS_MOVE_MS[sc.id]} ms`, r.frame0 <= PRESS_MOVE_MS[sc.id], { frame0: r.frame0 });
     ok(`${sc.name}: R3: no task over ${BUILD_MS} ms starts from the press to ${REST_AFTER_MS} ms after the rest`, worst(r) <= BUILD_MS, r.long);
-    if (COLD) ok(`${sc.name}: ready: the page reads ready within ${READY_BAR_MS[sc.id]} ms of its start`, r.readyMs <= READY_BAR_MS[sc.id], { readyMs: r.readyMs });
-    else noCheck.push({ name: `${sc.name}: the ready ratchet`, why: 'no cold driver cache (MESA_SHADER_CACHE_DIR unset)', got: { readyMs: r.readyMs } });
+    const at = `${sc.id}@${r.dpr}`, bar = (COLD ? READY_COLD_MS : READY_WARM_MS)[at];
+    if (!bar) noCheck.push({ name: `${sc.name}: the ready bar`, why: `no ${COLD ? 'cold' : 'warm'} bar at dpr ${r.dpr}`, got: { readyMs: r.readyMs } });
+    else if (COLD) ok(`${sc.name}: ready, cold: the page reads ready within ${bar} ms of its start (#3961 makes it cheaper)`, r.readyMs <= bar, { readyMs: r.readyMs });
+    else ok(`timing: ${sc.name}: ready, warm cache: the page reads ready within ${bar} ms of its start`, r.readyMs <= bar, { readyMs: r.readyMs });
   } else noCheck.push({ name: `${sc.name}: R1, R3 and the ready ratchet`, why: `renderer ${r.renderer || '(not read)'}, 1-minute load ${r.load} (judged on llvmpipe under ${LOAD_MAX})`, got: { frame0: r.frame0, worst: worst(r), readyMs: r.readyMs } });
   // (the must-fails)
   const off = I.warmMaskOff = await pressCold(sc, { warmMask: false });
