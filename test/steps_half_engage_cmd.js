@@ -1,15 +1,15 @@
-// The half-resolution governor of the steps view's glides (19-steps-half.js, svHalfOn) engages when every frame costs more
-// than the glide (#3966). Its readings are the intervals between a motion's frames; the motion's first frame's own interval
-// is its grace (it spans the rest before it). A glide whose frames outlast it drew one moving frame and then arrived, so it
-// had no reading, and only the render-ahead probe's measured cost (the guard's floor) could engage the guard: when the
-// probe had not measured the chain, every glide stayed at full size. The arrival of a glide or a Play now reads its last
-// moving frame's cost (svHalfArrive), and one reading over SV_HALF_GROSS (167 ms, ten frames of 60 Hz) raises the level at
-// once (CostGuard's gross).
-// Each scene on a page of its own, a fresh namespace holding its state; the render-ahead probe off
-// (__cmwSteps({ ahead: { probe: false } })), so that only the readings engage the guard; the guard's readings recorded
-// (halfLog). rat12: the rational (z^12 + z)/(z^2 + 2) Everywhere (tools/glide_perf.js's scene, #2558), whose frames at
-// dpr 2 on lavapipe cost 3.7-7.3 s against a glide of under a second. Glides between z and w₁ (__cmwSteps' go), each
-// waited for until the thread rests on its plane and two frames more are drawn there (the arrival's reading).
+// The half-resolution governor of the steps view's glides (19-steps-half.js, svHalfOn) engages when every frame costs
+// more than the glide (#3966). Its readings are the intervals between a motion's frames, the motion's first frame's
+// own interval its grace (it spans the rest before it). A glide whose frames outlast it draws one moving frame and
+// then arrives, so its arrival reads its last moving frame's cost (svHalfArrive), and one reading over SV_HALF_GROSS
+// (167 ms, ten frames of 60 Hz) raises the level at once (CostGuard's gross); without them only the render-ahead
+// probe's measured cost (the guard's floor) engages the guard, and a chain the probe has not measured glides at full
+// size.
+// Each scene on a page of its own, a fresh namespace holding its state; the render-ahead probe off (__cmwSteps({
+// ahead: { probe: false } })), so that only the readings engage the guard; the guard's readings recorded (halfLog).
+// rat12: the rational (z^12 + z)/(z^2 + 2) Everywhere (tools/glide_perf.js's scene, #2558), whose frames at dpr 2 on
+// lavapipe cost 3.7-7.3 s against a glide of under a second. Glides between z and w₁ (__cmwSteps' go), each waited for
+// until the thread rests on its plane and two frames more are drawn there (the arrival's reading).
 // - R2 (every renderer): the arrival of the first of 4 glides that drew a moving frame (a page's first glide may draw
 //   none through the governor) is read: a reading marked arrival in the guard's record;
 // - R1: the level is 1 after that arrival, and every later glide draws every moving frame at half size; judged where
@@ -18,17 +18,18 @@
 //   drawn at half size; judged as R1 is;
 // - must-fail: with the arrival's reading left out (halfArrival: false), the level is 0 after 4 glides, which drew
 //   frames at full size after the first (R1 and R1′ red);
-// - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold); its settle frame
-//   adds no reading and leaves the guard's count of readings over budget and its level as they were. Must-fail: with the
+// - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold); its settle frame adds
+//   no reading and leaves the guard's count of readings over budget and its level as they were. Must-fail: with the
 //   settle frame read as an arrival (halfArriveScrub, a test hook's), the count or the level rises;
-// - R4, a hidden document: Plane z², a glide with the document hidden for HIDDEN_MS after its first moving frame (document.hidden
-//   and visibilitychange emulated, the main thread held meanwhile, as a background tab draws no frame): no reading of the
-//   glide spans it (none of HIDDEN_MS or more). Must-fail: with svHalf.t kept through it (halfVisClear: false), a reading
-//   of at least HIDDEN_MS is taken;
+// - R4, a hidden document: Plane z², a glide with the document hidden for HIDDEN_MS after its first moving frame
+//   (document.hidden and visibilitychange emulated, the main thread held meanwhile, as a background tab draws no
+//   frame): no reading of the glide spans it (none of HIDDEN_MS or more). Must-fail: with svHalf.t kept through it
+//   (halfVisClear: false), a reading of at least HIDDEN_MS is taken;
 // - R5, a false gross comes back: Plane z², the readings pinned at 200 ms (halfMs: a test hook's GPU time, over
 //   SV_HALF_GROSS) for one glide: the level is 1 after it; then pinned at 1 ms, under the guard's exit, and once the
 //   guard's probe gap (SV_HALF_PROBE_MS) has passed, the next glide probes full resolution and returns the level to 0:
-//   a hitch read as gross costs one probe interval at half. Pinned, as on lavapipe no chain's frames read under the exit.
+//   a hitch read as gross costs one probe interval at half. Pinned, as on lavapipe no chain's frames read under the
+//   exit.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it at dpr 2 (ci/browser_suites.js) in the shard
 // ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
