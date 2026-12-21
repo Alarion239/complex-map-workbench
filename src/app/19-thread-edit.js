@@ -3,6 +3,9 @@
   // reused; this section is the thread's chips, its menu, the focus after each action, and the step shown alone.
   // The step shown alone: the thread narrows to the plane before it, the step and its own plane (SV.alone, a step index;
   // SV.back the planes the whole chain was on)
+  // an edit of the chain shown (a shape added or removed, a construction's change, the Pick tool's disc) stamps its
+  // signature, so svCheck keeps the view where it was instead of adopting it as another chain's (svAdopt)
+  function svSigStamp() { if (SV.sig != null) SV.sig = svSigNow(); }
   function svPrev(k) { let j = k - 1; while (j >= 1 && S.steps[j - 1].on === false) j--; return Math.max(0, j); }
   function svAloneOk() { const k = SV.alone; return k && S.steps[k - 1] && S.steps[k - 1].on !== false ? k : 0; }
   // the step shown alone before (d = -1) or after (d = 1) step k, bypassed steps skipped; 0 at the chain's ends
