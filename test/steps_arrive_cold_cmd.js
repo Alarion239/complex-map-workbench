@@ -17,9 +17,9 @@
 // The rows, each scene, over the press's window: from the press until REST_AFTER_MS after the thread rests on the
 // landing plane:
 // - control: the press is made, the thread moves and rests on the landing plane;
-// - R1: the press to the first frame with the thread moved is at most PRESS_MOVE_MS (per scene, the largest judged quiet
-//   run and 75, rounded down to 5 ms, cold and warm caches alike; judged on llvmpipe or a renderer name that cannot be
-//   read, with the 1-minute load under LOAD_MAX, else in noCheck);
+// - R1: the press to the first frame with the thread moved is at most PRESS_MOVE_MS (per scene, the largest judged
+//   quiet run and 75, rounded down to 5 ms, cold and warm caches alike; judged on llvmpipe or a renderer name that
+//   cannot be read, with the 1-minute load under LOAD_MAX, else in noCheck);
 // - R2: no program is linked in the window;
 // - R3: no main-thread task over BUILD_MS starts in the window (a class threshold, #3946's press rows' own: a pipeline
 //   build here is 1.4-2.7 s with a cold shader cache (MESA_SHADER_CACHE_DIR of an empty directory on Mesa), a glide's
@@ -52,9 +52,9 @@ const REST_AFTER_MS = 1000;
 // (the states first drawn in the NEAR_MS before the press, recorded: a build still running at the press holds its frame)
 const NEAR_MS = 3000;
 const ARRIVE_MS = 20000;     // the longest from the press to the rest on the landing plane (a cold glide: about 3 s)
-// (per scene: R1's bar at dpr 1, the largest judged quiet run and 75 ms, rounded down to 5 ms. op: 83 ms, the largest of
-// twelve runs on the fix, six with a cold cache and six warm; mk: 217 ms, steps_arrive_cold#warm on #3963 alone at
-// 6f55f02d9, judged under LOAD_MAX 4, 21 Dec)
+// (per scene: R1's bar at dpr 1, the largest judged quiet run and 75 ms, rounded down to 5 ms. op: 83 ms, the
+// largest of twelve runs on the fix, six with a cold cache and six warm; mk: 217 ms, steps_arrive_cold#warm on #3963
+// alone at 6f55f02d9, judged under LOAD_MAX 4, 21 Dec)
 const PRESS_MOVE_MS = { op: 155, mk: 290 };
 // (per scene and dpr, 'op@1': the ready bars, the largest of six runs on the fix and twice their SD, rounded down to
 // 5 ms; see the header. Cold: 10746-11610 ms (SD 389) and 9589-10573 (SD 437); warm: 4263-5228 (SD 356) and
