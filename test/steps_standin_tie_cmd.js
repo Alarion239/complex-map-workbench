@@ -57,15 +57,13 @@ const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, poll
 // pass, and 14 of its suites' runs with #3912's rows beside them, every frame read once the pane drew it (#3886;
 // llvmpipe, 4 cores): each outcome's values the same in every run it settled (SD 0); the counts beside a case with
 // several are its outcomes' runs of the 6. An outcome these runs did not settle on is judged by the envelope of those
-// they did. No value rose against the outcomes before 060dbb1ef; desk at scale 360 fell (dpr 1: far 1937 to 43, pop
-// 4116 to 1643; dpr 2: far 10569 to 1206 and 1500, far16 3284 to 0, pop 16362 to 6522 and 6865) and phone at scale
-// 360, dpr 2, pop 760 to 604)
+// they did, and listed in info.outcomes)
 const OUTCOMES = {
-  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0 }, 1209849487: { far: 0, far16: 0 } },   // 6 runs, 0 (1 of the 14)
+  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0 }, 1209849487: { far: 0, far16: 0 } },   // 6 runs, 0 (1209849487: 1 of the 14)
     2: { 2142939052: { far: 5, far16: 0 }, 334025908: { far: 362, far16: 0 } } },   // 3 runs, 3
     360: { 1: { 3126803920: { far: 43, far16: 0, pop: 1643 } }, 2: { 4036127408: { far: 1206, far16: 0, pop: 6522 }, 271415666: { far: 1500, far16: 0, pop: 6865 } } } },   // 4 runs, 2
   phone: { 90: { 1: { 2890777883: { far: 25, far16: 3 }, 2793629328: { far: 1, far16: 0 } },   // 5 runs, 1
-    2: { 3943590806: { far: 185, far16: 1, away16: 1 }, 3406624137: { far: 7, far16: 0 } } },   // 5 runs, 1; far16 1: 0 read a frame early (#3886), not a raise; #3888
+    2: { 3943590806: { far: 185, far16: 1, away16: 1 }, 3406624137: { far: 7, far16: 0 } } },   // 5 runs, 1; 3943590806's far16 1 and away16 1: the pixel the pass sends past 16 px (#3888), in all its runs
     360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } }, 2: { 1239099687: { far: 0, far16: 0, pop: 604 } } } },
 };
 // (the envelope of a case's outcomes: each value's largest over them)
