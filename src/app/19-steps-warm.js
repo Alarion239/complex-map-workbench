@@ -47,6 +47,31 @@
   // running on the GPU; read by the test hooks; svInvQueuedAt: when the jobs were queued, 0 for the page's first queue;
   // svInvQueuedParked: the thread was parked between planes when they were; svInvGen: the queues made, whose last alone
   // goes on, svInvWarmNext)
+  // The formula bundle at rest. Every inverse program's id names it (GLR.packShapes' formsKey) and svInvKey does not.
+  // Its key hashes, for the formula shapes of the frame's list that are shown (at most four, in the list's order, each
+  // in its slot), the GLSL of each expression (GLChain.levelGLSL of s.expr; a bound number is in s.expr, applyBinds);
+  // the list is plane 0's shapes at rest and every plane's in a glide (packRecs, which reads S.shapes: the targets,
+  // S.targets, are never packed). The signature, id:plane:expr of each formula shape shown in S.shapes' order, changes
+  // with each of those inputs: a shape shown, hidden, added or removed, its order, its plane and its expression. It
+  // reads every formula shape shown, a fifth and later too, which the key leaves out: a change of one of those asks
+  // for the jobs once more, which links nothing new. On a change at rest the jobs are asked for again once the bundle
+  // has switched, GLR.FORM_DEBOUNCE ms after the last edit of the same shapes, at once for the others (svFormsWatch,
+  // each left-pane frame at rest through svInvRequeue); svFormsSeen: the last read
+  let svFormsSeen = null;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (svFormsAsked: the changes the watch has seen, read by the test hooks)
+  let svFormsAsked = 0;
+  // TEST-HOOK
+  function svFormsWatch() {
+    const sig = S.shapes.filter((x) => x.kind === 'formula' && x.visible !== false).map((x) => `${x.id}:${shapeStage(x)}:${x.expr}`).join('|');
+    if (svFormsSeen !== null && sig !== svFormsSeen) {
+      // TEST-HOOK (dropped from the published page by build.py)
+      svFormsAsked++;
+      // TEST-HOOK
+      svPrestartSoon(GLR.FORM_DEBOUNCE + 20);
+    }
+    svFormsSeen = sig;
+  }
   let svInvJobs = [], svInvWarmKey = null, svInvFlushing = false, svInvQueuedAt = 0, svInvQueuedParked = false, svInvGen = 0;
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
@@ -207,8 +232,10 @@
   // either the queue was made while the thread was parked between two planes, or Inside regions (a table that lands or
   // is taken in, a view that leaves or enters a table's cover). Each frame looks (glideRevRest), and so does the
   // warm-up's idle step when it drops the jobs of a key that is no longer svInvKey's, with no frame drawn. Another key
-  // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady
+  // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady; a formula
+  // shape changed at rest, by svFormsWatch's
   function svInvRequeue() {
+    if (!svMoving()) svFormsWatch();
     if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
