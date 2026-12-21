@@ -21,37 +21,38 @@
   // Its programs link and their pipelines are built at a quiet moment, never in a frame: a frame that finds them cold
   // draws the copies whole, as without a cover, and asks for them (copyCoverWant); GLR.warmInverse, which the app calls
   // once nothing moves, starts their links (offView: nothing waits for them) and makes their first draws (warmCopyCover).
-  // copyMaskOn(n, dpr): whether the cover pays for n copies at dpr: at every cell #3585's pairs read, 1 and 2 copies at
-  // dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in; a GPU's own row owed), and a copy more or a pixel
-  // more is only more of the work it leaves out; api.copyMask true or false overrides it (tests)
+  // copyMaskOn: whether the copies draw under a cover, true for any number of copies at any dpr: the cover pays at every
+  // cell #3585's pairs read, 1 and 2 copies at dpr 1 and 2 (llvmpipe, the cover's pass and pyramid counted in), and a
+  // copy more or a pixel more is only more of the work it leaves out. Row BF' on mac-gpu (#2787) is owed for Metal; a
+  // cell there that does not pay makes it a rule of the copies and the dpr. api.copyMask true or false overrides it (tests)
   DEFS.carryGCover = { chain: true, vs: () => CARRY_GLOBE_VS, fs: () => COVER_MARK_FS };
   DEFS.coverMin = { chain: false, vs: () => QUAD_VS, fs: () => COVER_MIN_FS };
-  const copyMaskOn = (n, dpr) => n >= 1 && dpr > 0;
+  const copyMaskOn = true;
   // (COVER_LEVELS: the pyramid's top level, a box of 2 x 2 texels of 64 px; a copy's triangle with a larger box draws)
   const COVER_LEVELS = 6;
-  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null;
+  let copyCoverWhy = null, copyCoverWant = null, copyCoverT = null, copyCoverMs = null;
   // the cover's programs for the current chain and the principal sheet's map m, without starting their links
   const coverProg = (m) => getProg('carryGCover', cur, false, m);
   const coverEntry = (m) => progs.get(progId('carryGCover', cur, m));
   const minEntry = () => progs.get(progId('coverMin', null, null));
-  // the principal sheet's cover for n copies at dpr, or null (copyCoverWhy says why: 'off', 'mask', 'key', 'principal'
+  // the principal sheet's cover for its copies, or null (copyCoverWhy says why: 'off', 'mask', 'key', 'principal'
   // (its own program not linked: the frame draws a stand-in, or none), 'cold' (a cover's program not linked or never
   // drawn: asked for), 'target'). stc: drawSphere's st.carried; sph: its camera
-  function copyCover(stc, sph, n, dpr) {
-    const on = api.copyMask == null ? copyMaskOn(n, dpr) : !!api.copyMask;
+  function copyCover(stc, sph) {
+    const on = api.copyMask == null ? copyMaskOn : !!api.copyMask;
     copyCoverWhy = !on ? 'off' : cmNow.some((c) => !c) ? 'mask' : peelOn || resOn ? 'key'
       : !getProg(stc.s === stc.T ? 'carryGId' : 'carryG', cur, false, stc.map) ? 'principal' : null;
     let cover = null;
     if (!copyCoverWhy) {
       const M = coverProg(stc.map), e = coverEntry(stc.map), Q = getProg('coverMin', null, false), q = minEntry();
       if (!M || !e || !e.coverWarm || !Q || !q || !q.coverWarm) { copyCoverWhy = 'cold'; copyCoverWant = { m: stc.map, key: cur.key }; }
-      else cover = coverPass(M, Q, stc, sph);
+      else { const t0 = performance.now(); cover = coverPass(M, Q, stc, sph); copyCoverMs = performance.now() - t0; }
     }
     // TEST-HOOK (dropped from the published page by build.py)
     // (test/steps_sphere_copies_mask_cmd.js) api._copyMask = {why, drawn: 0, ms}: why the last frame's copies drew without
     // a cover (null: with one); drawn counts the frames that drew one; ms, the CPU time of the last cover's pass and
-    // pyramid (the GPU's is in the frame's)
-    if (api._copyMask) { api._copyMask.why = copyCoverWhy; if (cover) api._copyMask.drawn++; }
+    // pyramid (null: no cover; the GPU's is in the frame's)
+    if (api._copyMask) { api._copyMask.why = copyCoverWhy; api._copyMask.ms = cover ? copyCoverMs : null; if (cover) api._copyMask.drawn++; }
     // TEST-HOOK
     return cover;
   }

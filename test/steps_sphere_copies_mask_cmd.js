@@ -21,11 +21,15 @@
 //   byte for byte the pane without it, and the press of a glide (a scrub from the rest plane) draws its frames so;
 // - first visit: READY_PAIRS alternating pairs of fresh pages of √, the cover on and off from before the globe's
 //   first frame: the ms from the switch to the Sphere until the steps view is ready, the median of the pairs'
-//   differences at most READY_MS (the cover's links and pipelines wait for a quiet moment, after it); load-guarded as cost;
+//   differences at most READY_MS (the cover's links and pipelines wait for a quiet moment, after it); timed as cost.
+//   READY_MS is the bar #3585's plan ruled (rvC): the medians read, dpr 1 on llvmpipe (Vulkan 1.4.318), were +20, -31,
+//   -5 and -235 ms, a pair alone spanning some +-300 ms;
 // - cost: COST_PAIRS alternating pairs of the left pane's frame ms (__cmwTime(1)) parked at u 0.5, with the cover and
-//   without: the median of the pairs' differences, reported per scene (info.cost), the cells #3585's flag rule reads
-//   (copyMaskOn). Read on llvmpipe (or a renderer whose name cannot be read) with the 1-min load average under
-//   LOAD_MAX at the pairs' start and end; else noCheck.
+//   without: the median of the pairs' differences (the upper of the middle two) below 0, the cover's pass and pyramid
+//   counted in, per scene (info.cost, with the median of the CPU ms of the cover's pass, GLR._copyMask.ms): the cells
+//   copyMaskOn rests on. Timed: judged on llvmpipe (or a renderer whose name cannot be read) with the 1-min load
+//   average under LOAD_MAX at the pairs' start and end; else noCheck. Its must-fail is a cover made that leaves no
+//   triangle out (uCoverAt.w 0 in coverUniforms): +25 / +18 ms a frame at dpr 1, as (F')'s pass read, so the row is red.
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -33,7 +37,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, WARM_TRIES = 30, READY_PAIRS = 5, READY_MS = 75;
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, READY_PAIRS = 5, READY_MS = 75;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
@@ -61,26 +65,26 @@ async function frameAt(u, mask, tag, off = false) {
   ok(`${tag}: the frame is still`, await grab(tag), tag);
   return ev('GLR._copyMask.why');
 }
-// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): frames parked at u 0.5
-// until one draws a cover
+// the cover's program linked and its pipeline built (the quiet moment's warm-up, GLR.warmInverse): a frame parked at u 0.5
+// asks for the cover, the wait until nothing is cold or linking -> whether the next frame draws one
 async function warm() {
-  for (let i = 0; i < WARM_TRIES; i++) {
-    if (await frameAt(0.5, true, 'warm') === null) return i;
-    await sleep(500);
-  }
-  return null;
+  const asked = await frameAt(0.5, true, 'warm');
+  const r = await settled({ max: 30000, until: '!GLR.inverseColdWaiting && !GLR.pendingLinks' });
+  return { asked, settled: r.ok, why: await frameAt(0.5, true, 'warm') };
 }
+// on llvmpipe (or a renderer whose name cannot be read), where the frame times are judged
+const timed = () => !info.drawnBy || /llvmpipe/.test(info.drawnBy);
 await view(1440, 900, false, false);
 const DPR = await ev('devicePixelRatio');
 info.dpr = DPR;
 for (const sc of SCENES) {
   await open(sc);
   info.drawnBy = info.drawnBy || await ev(DRAWN_BY_EV);
-  const tries = info[`${sc.id}: warm tries`] = await warm();
+  const w = info[`${sc.id}: warm`] = await warm();
   const g = await ev('(() => { const g = __cmwSvGlobe(0, 0); return { path: g.path, sheets: g.sheets }; })()');
   info[`${sc.id}: glide`] = g;
   ok(`${sc.id}: the frame is the carried mesh's, with its copies`, g.path === 'mesh' && g.sheets === sc.n, g);
-  if (!ok(`${sc.id}: the cover's program links and draws at a quiet moment`, tries !== null, tries)) continue;
+  if (!ok(`${sc.id}: the cover's program links and draws at a quiet moment`, w.settled && w.why === null, w)) continue;
   for (const u of [...PLACES, ...THIN]) {
     const name = `${sc.id}, u ${u}${THIN.includes(u) ? ' (thin)' : ''}`;
     const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
@@ -95,9 +99,11 @@ for (const sc of SCENES) {
   for (const u of FAR_PLACES) {
     const name = `${sc.id}, far, u ${u}`;
     const whyOff = await frameAt(u, false, 'off'), whyOn = await frameAt(u, true, 'on');
-    const d = await compare('off', 'on');
-    info[name] = { whyOff, whyOn, apart: d && d.apart, max: d && d.max };
+    await frameAt(u, true, 'none', true);
+    const d = await compare('off', 'on'), shown = await compare('on', 'none');
+    info[name] = { whyOff, whyOn, apart: d && d.apart, max: d && d.max, copiesApart: shown && shown.apart };
     ok(`${name}: identity, the pane with the cover is byte for byte the pane without it`, whyOff === 'off' && whyOn === null && !!d && d.apart === 0, info[name]);
+    ok(`${name}: the copies show where the principal sheet does not cover`, !!shown && shown.apart > 0, info[name]);
   }
   need(await ev(`(__cmwLandViews({ zoom: ${1 / FAR_ZOOM} }), 1)`), 'the camera back');
   // tilted
@@ -113,20 +119,23 @@ for (const sc of SCENES) {
   }
   need(await ev(`(__cmwCam('L', { yaw: ${cam0.yaw}, pitch: ${cam0.pitch} }), 1)`), 'the camera back');
   // cost: alternating pairs at u 0.5
-  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [];
+  const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [], passMs = [];
   for (let i = 0; i < COST_PAIRS; i++) {
     const t = {};
     for (const m of i % 2 ? [true, false] : [false, true]) {
       await frameAt(0.5, m, 'cost');
       await ev('__cmwTime(1)');
       t[m ? 'on' : 'off'] = (await ev('__cmwTime(1)')).left;
+      if (m) passMs.push(await ev('GLR._copyMask.ms'));
     }
     pairs.push({ on: +t.on.toFixed(1), off: +t.off.toFixed(1), d: +(t.on - t.off).toFixed(1) });
   }
   const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).sort((a, b) => a - b), med = ds[Math.floor(ds.length / 2)];
-  const timed = !info.drawnBy || /llvmpipe/.test(info.drawnBy);
-  info[`${sc.id}: cost`] = { pairs, med, copies: (g.sheets || 1) - 1, loads: [+load0.toFixed(2), +load1.toFixed(2)], timed };
-  if (!timed || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${sc.id}, dpr ${DPR}: the cover's cost ${med} ms a frame (${timed ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
+  const ps = passMs.filter((x) => x != null).sort((a, b) => a - b), pass = ps.length ? +ps[Math.floor(ps.length / 2)].toFixed(2) : null;
+  const cost = info[`${sc.id}: cost`] = { pairs, med, passMs: pass, copies: (g.sheets || 1) - 1, loads: [+load0.toFixed(2), +load1.toFixed(2)], timed: timed() };
+  const costName = `${sc.id}, dpr ${DPR}: the cover saves frame time, the median of ${COST_PAIRS} pairs (on − off) below 0`;
+  if (!cost.timed || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${costName}: ${med} ms (${cost.timed ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
+  else ok(costName, med < 0, cost);
   need(await ev('(GLR.copyMask = null, GLR._copyMask = null, GLR._carriedCopies = null, 1)'), 'the reset');
 }
 // first visit
@@ -140,7 +149,7 @@ if (DPR < 2) {
   const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
   info.firstVisit = { pairs, med, loads: [+load0.toFixed(2), +load1.toFixed(2)] };
   const name = `first visit: the steps view's ready on the Sphere with the cover is at most ${READY_MS} ms later than without it (the median of ${READY_PAIRS} pairs)`;
-  if (load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${name}: ${med} ms (load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX})`);
+  if (!timed() || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${name}: ${med} ms (${timed() ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
   else ok(name, med !== null && med <= READY_MS, info.firstVisit);
   need(await ev('(GLR.copyMask = null, 1)'), 'the reset');
 }
@@ -155,15 +164,15 @@ if (DPR < 2) {
   need(await ev('(__cmwSteps({ park: 1 }), 1)'), 'the rest plane');
   await quiet();
   need(await ev(`(() => { const W = window.__cmwColdWhy, t0 = performance.now(); let last = null;
-    const tick = () => { const g = __cmwPaneStatus('L'); if (g && g.t !== last) { last = g.t; W.push(GLR._copyMask.why); } if (performance.now() - t0 < 4000) requestAnimationFrame(tick); };
+    const tick = () => { const g = __cmwPaneStatus('L'); if (g && g.t !== last) { last = g.t; W.push(GLR._copyMask.why); } if (performance.now() - t0 < 4000) requestAnimationFrame(tick); else W.done = true; };
     requestAnimationFrame(tick); return 1; })()`), 'the press log');
   await hold(1.3);
-  await sleep(1500);
+  const ended = (await settled({ max: 10000, until: 'window.__cmwColdWhy.done === true' })).ok;
   const press = await ev('window.__cmwColdWhy.filter((w) => w !== \'none\')');
-  info.cold = { ready, whyOff, whyOn, apart: d && d.apart, press, drawn: await ev('GLR._copyMask.drawn'), pending: await ev('GLR.pendingLinks') };
+  info.cold = { ready, whyOff, whyOn, apart: d && d.apart, press, ended, drawn: await ev('GLR._copyMask.drawn'), pending: await ev('GLR.pendingLinks') };
   ok('cold: the steps view is ready while the cover\'s program links (nothing waits for it)', ready === true, info.cold);
   ok('cold: a frame before the cover\'s program has linked draws without the cover, byte for byte the pane without it', whyOff === 'off' && whyOn === 'cold' && !!d && d.apart === 0, info.cold);
-  ok('cold: the press draws its frames without the cover', press.length > 0 && press.every((w) => w === 'cold') && info.cold.drawn === 0, info.cold);
+  ok('cold: the press draws its frames without the cover', ended && press.length > 0 && press.every((w) => w === 'cold') && info.cold.drawn === 0, info.cold);
   need(await ev('(GLR.holdLinks(false), GLR.copyMask = null, GLR._copyMask = null, 1)'), 'the hold let go');
 }
 return { pass: fails.length === 0, fails, noCheck, info };

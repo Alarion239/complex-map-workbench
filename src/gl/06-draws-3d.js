@@ -1603,7 +1603,7 @@
     }
     if (cut) { gl.enable(gl.SCISSOR_TEST); setScissor(0, 0, 1, 1); }
     // TEST-HOOK
-    const cover = copies.length ? copyCover(st.carried, sph, copies.length, dpr) : null;
+    const cover = copies.length ? copyCover(st.carried, sph) : null;
     for (const cp of copies) cp.around(() => drawCarriedGlobe(Object.assign({ dpr, net: st.net, gridMajor, cover }, cp.carried), sph));
     // TEST-HOOK (dropped from the published page by build.py)
     if (cut) { setScissor(...cut.box); if (!cut.on) gl.disable(gl.SCISSOR_TEST); }
@@ -1769,7 +1769,9 @@
     const r0 = own[0], x0 = vpX, y0 = vpY, g = sphere();
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.viewport(0, 0, fw, fh); gl.disable(gl.SCISSOR_TEST);
     vpX = 0; vpY = 0;
-    gl.clearColor(1, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.clearColor(0, 0, 0, 0);
+    gl.clearColor(1, 0, 0, 0); gl.clearDepth(1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // (the clear colour back to the frame's 0, so that a later clear that does not set it, the cover's, clears to 0, not red)
+    gl.clearColor(0, 0, 0, 0);
     colorMask(false, false, false, false);
     use(D); uM4(D, 'uMVP', MVP);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
