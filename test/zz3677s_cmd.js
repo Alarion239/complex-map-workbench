@@ -22,6 +22,7 @@ await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!docume
 await ev(`__cmwAddStep('custom', { expr: ${JSON.stringify(EXPR)} }, 0), 1`); await settled({ max: 60000 });
 await adopted();
 if (process.env.ZZ_SV) await ev(`(${process.env.ZZ_SV}), 1`);
+await ev(`globalThis.__zzTieRes = ${process.env.ZZ_TIERES === '0' ? 0 : 1}, 1`);
 await ev(`__cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, bare: true }), __cmwSteps({ T: 0 }), 1`);
 await settled({ max: 240000, until: '__cmwSteps().ready && __cmwSteps().ready.ready' });
 await ev(`window.__zzGrab = () => { const cv = document.querySelector('#canvasL'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.drawImage(cv, 0, 0); return { W: c.width, H: c.height, d: g.getImageData(0, 0, c.width, c.height).data }; }; 1`);
@@ -190,15 +191,15 @@ for (const x of XS) {
       const dz = 4 * U32 * (Math.hypot(z.re, z.im) + Math.hypot(fz.re, fz.im) / Math.max(Math.hypot(d.re, d.im), 1e-30));
       return { z, s, t, eps: 131072 * 10 * 5.96e-8 + 4 * U32 * Math.abs(s) + gs * dz, k: Math.abs(kOf(z, w)) };
     };
-    const before = (e, b) => { const E = Math.max(e.eps, b.eps); return e.s < b.s - E || (Math.abs(e.s - b.s) <= E && (e.k < b.k || (e.k === b.k && e.t < b.t))); };
+    // (the resolve's order per pixel: the least s, then among the roots within their eps of it the least tie order)
     const front = (R, w) => {
       if (!R.length) return null;
-      const q = R.map((z) => memb(z, w));
-      let b = q[0];
-      for (const e of q.slice(1)) if (before(e, b)) b = e;
+      const q = R.map((z) => memb(z, w)), smin = Math.min(...q.map((e) => e.s));
+      const T = q.filter((e) => e.s - smin <= e.eps);
+      const b = T.reduce((m, e) => (e.t < m.t ? e : m), T[0]);
       const others = q.filter((e) => e !== b);
-      const edge = others.some((e) => { const E = Math.max(e.eps, b.eps), d = Math.abs(e.s - b.s); return d >= E / 2 && d <= 2 * E; });
-      const tied = others.some((e) => Math.abs(e.s - b.s) < Math.max(e.eps, b.eps) / 2);
+      const edge = others.some((e) => e.s - smin >= e.eps / 2 && e.s - smin <= 2 * e.eps);
+      const tied = others.some((e) => e.s - smin < e.eps / 2);
       return { z: b.z, eps: b.eps, edge, tied, inDisc: R.filter((z) => inDisc(z)).length };
     };
     const col = { n: 0, tied: 0, tiedPast: 0, edge: 0, mem: [], epsIn: [], epsOut: [], kh16: {}, ex: [], chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
@@ -207,7 +208,7 @@ for (const x of XS) {
       const X = 2 + i * ST, Y = 2 + j * ST, w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S);
       const rs = roots(w, G1, ${K});
       const fr = front(rs, w);
-      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const f2 = front(roots(w, G2, 2 * ${K}), w); if (f2 && !f2.edge) { const kz = kOf(f2.z, w); col.kh16[kz] = (col.kh16[kz] || 0) + 1; } if (!fr || !f2 || Math.hypot(fr.z.re - f2.z.re, fr.z.im - f2.z.im) > 1e-5 * (1 + Math.hypot(fr.z.re, fr.z.im))) { col.chkDiff++; continue; } }
+      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const f2 = front(roots(w, G2, Math.max(2 * ${K}, 16)), w); if (f2 && !f2.edge) { const kz = kOf(f2.z, w); col.kh16[kz] = (col.kh16[kz] || 0) + 1; } if (!fr || !f2 || Math.hypot(fr.z.re - f2.z.re, fr.z.im - f2.z.im) > 1e-5 * (1 + Math.hypot(fr.z.re, fr.z.im))) { col.chkDiff++; continue; } }
       if (!fr) { col.none++; continue; }
       if (fr.edge) { col.edge++; continue; }
       if (fr.tied) col.tied++;

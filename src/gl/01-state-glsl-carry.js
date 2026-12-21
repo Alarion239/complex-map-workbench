@@ -34,7 +34,31 @@ bool zzCut(vec2 s) {
   return false;
 }
 `;
-  const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
+  // SCRATCH (#3677 exact-tie prototype, rvC 7907668900): with uZZTieRes 1, under the resolve, a carried fragment's depth is
+  // its key s in pass 1 (uKRes.x 1: the pixel's least key), and in pass 2 0.5 tie where s lies within eps of that least key
+  // (a tie: the tie order at the depth's full resolution) and 0.5 + 0.5 of its own depth elsewhere (the same order as
+  // before); eps the key's rounding (10 2^-24 KEY_STEPS and 4 ulps of s) and |grad s| times 4 ulps of the source point
+  const ZZ_TIE_DECL = `uniform int uZZTieRes; uniform highp sampler2D uKMin;
+float zzTieDepth(vec2 sa, float old) {
+  if (uZZTieRes == 0 || uKeyOn == 0 || uKRes.x == 0) return old;
+  float tie, t1, t2, s = preKeyS(sa, tie);
+  if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
+  float smin = texelFetch(uKMin, ivec2(gl_FragCoord.xy), 0).r * (KEY_SMAX + 1.0), h = 1e-4 * max(1.0, length(sa));
+  vec2 gs = vec2(preKeyS(sa + vec2(h, 0.0), t1) - s, preKeyS(sa + vec2(0.0, h), t2) - s) / h;
+  float eps = 131072.0 * 10.0 * 5.96e-8 + 4.0 * 1.19e-7 * abs(s) + length(gs) * 4.0 * 1.19e-7 * length(sa);
+  return s - smin <= eps ? 0.5 * tie : 0.5 + 0.5 * old;
+}
+`;
+  const CARRY_FS = (...a) => {
+    let t = CARRY_FS0(...a);
+    if (a[1] === false) {
+      t = t.replace('out vec4 o;', 'out vec4 o;\n' + PRE_KEY_DECL + ZZ_TIE_DECL).replace('void main() {', 'void main() {\n  float zzOld = gl_FragCoord.z;');
+      const i = t.lastIndexOf('}');
+      t = t.slice(0, i) + '  gl_FragDepth = zzTieDepth(sa, zzOld);\n' + t.slice(i);
+    }
+    return t;
+  };
+  const CARRY_FS0 = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}${tri ? LIP_SIDE_DECL : ''}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;' + (key ? ' ' + PRE_FAR_DECL : '') + '\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
@@ -117,7 +141,16 @@ void main() {
   // chains links many times slower
   // (key: the depth is the sheet key of the fragment's source point, as CARRY_FS's with a key, for the carried colour's
   // layers: GLR.carryLayers)
-  const CARRY_MASK_FS = (key) => `
+  const CARRY_MASK_FS = (key) => {
+    let t = CARRY_MASK_FS0(key);
+    if (!key) {
+      t = t.replace('out vec4 o;', 'out vec4 o;\n' + PRE_KEY_DECL + ZZ_TIE_DECL).replace('void main() {', 'void main() {\n  float zzOld = gl_FragCoord.z;');
+      const i = t.lastIndexOf('}');
+      t = t.slice(0, i) + '  gl_FragDepth = zzTieDepth(vP, zzOld);\n' + t.slice(i);
+    }
+    return t;
+  };
+  const CARRY_MASK_FS0 = (key) => `
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}centroid in vec2 vP; in vec2 vPk; in vec2 vW;
 flat in float vWTol; flat in float vTorn;
 out vec4 o;

@@ -917,6 +917,7 @@
   // {on, W, poles: [[x, y]], r, pass, mode, t, mob: [a, b, c, d] ([re, im] each), K, f, c: [[re, im]], c0: [[re, im]]}
   function zzUniforms(Q) {
     const z = globalThis.__zz, on = !!(z && z.on), P = new Float32Array(12);
+    u1i(Q, 'uZZTieRes', globalThis.__zzTieRes ?? globalThis.__ZZ_TIE_DEFAULT ?? 0);
     u1i(Q, 'uZZOn', on ? (z.on === 2 ? 2 : 1) : 0);
     if (!on) return;
     u4f(Q, 'uZZW', z.W.x0, z.W.y0, z.W.x1, z.W.y1); u1i(Q, 'uZZN', z.poles.length); u1f(Q, 'uZZR', z.r);

@@ -178,52 +178,61 @@ void zf(vec2 z, out vec2 f, out vec2 df) {
   else { vec2 s = zsin(z), c = zcos(z), z1 = z + vec2(1.0, 0.0); f = zd(s, z1); df = zd(zm(c, z1) - s, zm(z1, z1)); }
 }
 float zzBK = 0.0, zzBI = 0.0, zzL0y = 0.0;
+// (member (kk, i) of the pixel at w: the start p_i + c_i / (v_k - c0_i) polished by two Newton steps on f(z) = v_k, kept where it
+// converged, within uZZR of p_i, in W and in the strip; its key's band eps: the key's rounding and |grad s| times the root's
+// float32 error, smooth in the pixel)
+bool zzMember(int kk, int i, vec2 w, vec2 L0, out vec2 z, out float eps) {
+  vec2 v = uZZMode == 0 ? w : uZZMode == 1 ? (L0 + vec2(0.0, 6.283185307 * float(kk))) / uZZT : L0 + vec2(0.0, 6.283185307 * float(kk)), f, df;
+  z = uZZP[i] + zd(uZZC[i], v - uZZC0[i]); eps = 0.0;
+  for (int it = 0; it < 2; it++) { zf(z, f, df); z -= zd(f - v, df); }
+  zf(z, f, df);
+  if (!(length(f - v) <= 1e-3 * (1.0 + length(v)))) return false;
+  if (length(z - uZZP[i]) >= uZZR || abs(z.y) >= 1.5707963 || z.x < uZZW.x || z.y < uZZW.y || z.x > uZZW.z || z.y > uZZW.w) return false;
+  if (uKeyOn > 0) {
+    float t0, t1, t2, h = max(1e-4, 1e-2 * length(z - uZZP[i])), s = preKeyS(z, t0);
+    vec2 gs = vec2(preKeyS(z + vec2(h, 0.0), t1) - s, preKeyS(z + vec2(0.0, h), t2) - s) / h;
+    eps = 131072.0 * 10.0 * 5.96e-8 + 4.0 * 1.19e-7 * abs(s) + length(gs) * 4.0 * 1.19e-7 * (length(z) + length(v) / max(length(df), 1e-30));
+  }
+  return true;
+}
+// (the front, the resolve's order per pixel: the least key s, and among the members within their eps of it the least tie order
+// (the base's, larger Im z then Re z), a total order, so no member flips with its neighbours'; uZZTie 1, the must-fail: the
+// stepped depth alone)
 bool zzPole(out vec2 best) {
-  vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0;
-  float bd = 2.0, bt = 2.0, bs = 1e30, beps = 0.0, bk = 0.0; best = vec2(0.0);
+  vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0 = vec2(0.0), z;
   if (uZZMode == 1) L0 = zlog(uZZT * (w - vec2(uZZT, 0.0)) + vec2(1.0, 0.0));
   else if (uZZMode == 2) L0 = zlog(zd(zm(uZZMb.zw, w) - uZZMa.zw, uZZMa.xy - zm(uZZMb.xy, w)));
+  float bs = 1e30, bt = 2.0, bd = 2.0, eps, tie; bool any = false; best = vec2(0.0);
   for (int kk = -16; kk <= 16; kk++) {
     if (abs(kk) > uZZK || (uZZMode == 0 && kk != 0)) continue;
-    vec2 v = uZZMode == 0 ? w : uZZMode == 1 ? (L0 + vec2(0.0, 6.283185307 * float(kk))) / uZZT : L0 + vec2(0.0, 6.283185307 * float(kk));
     for (int i = 0; i < 6; i++) {
       if (i >= uZZN) break;
-      vec2 z = uZZP[i] + zd(uZZC[i], v - uZZC0[i]), f, df;
-      for (int it = 0; it < 2; it++) { zf(z, f, df); z -= zd(f - v, df); }
-      zf(z, f, df);
-      if (!(length(f - v) <= 1e-3 * (1.0 + length(v)))) continue;
-      if (length(z - uZZP[i]) >= uZZR || abs(z.y) >= 1.5707963 || z.x < uZZW.x || z.y < uZZW.y || z.x > uZZW.z || z.y > uZZW.w) continue;
-      // (the front, rvC 7906567664: the key s unless two members' s lie within the band eps, the key's rounding (4 ulps of s)
-      // plus |grad s| times the root's float32 error (|f - v| / |f'| and 4 ulps of z); within it the smaller |k|, k the
-      // branch number read from the root, then the base's tie order (larger Im z, then Re z); uZZTie 1, the must-fail:
-      // the stepped depth alone)
+      if (!zzMember(kk, i, w, L0, z, eps)) continue;
+      any = true;
       if (uZZTie == 1) { float d = uKeyOn > 0 ? preKeyDepth(z, true) : 0.5; if (d < bd) { bd = d; best = z; } continue; }
-      float tie = 0.0, s = 0.0, eps = 0.0;
-      if (uKeyOn > 0) {
-        float t1, t2, h = max(1e-4, 1e-2 * length(z - uZZP[i]));
-        s = preKeyS(z, tie);
-        vec2 gs = vec2(preKeyS(z + vec2(h, 0.0), t1) - s, preKeyS(z + vec2(0.0, h), t2) - s) / h;
-        // (the float32 root's error as a bound, smooth in the pixel: 4 ulps of z and of v over |f'|, the truth's same model; the
-        // residual itself is noise from pixel to pixel, and a band that follows it flips the order in specks)
-        float dz = 4.0 * 1.19e-7 * (length(z) + length(v) / max(length(df), 1e-30));
-        // (the key's rounding: D from about ten float ops, 10 2^-24 of it, times KEY_STEPS / (1 + D) <= KEY_STEPS, and 4 ulps of s)
-        eps = 131072.0 * 10.0 * 5.96e-8 + 4.0 * 1.19e-7 * abs(s) + length(gs) * dz;
-      }
-      vec2 fz; vec2 dfz; zf(z, fz, dfz);
-      float kz = uZZMode == 0 ? 0.0 : abs(floor(((uZZMode == 1 ? uZZT * fz.y : fz.y) - L0.y) / 6.283185307 + 0.5));
-      bool take = bd >= 2.0;
-      if (!take) { float e = max(eps, beps); take = s < bs - e || (abs(s - bs) <= e && (kz < bk - 0.5 || (abs(kz - bk) < 0.5 && tie < bt))); }
-      if (take) { bs = s; bt = tie; beps = eps; bk = kz; bd = 0.5; best = z; zzBK = kz; zzBI = float(i); zzL0y = L0.y; }
+      float s = uKeyOn > 0 ? preKeyS(z, tie) : 0.0;
+      if (s < bs) bs = s;
     }
   }
-  return bd < 2.0;
+  if (!any) return false;
+  if (uZZTie == 1) return true;
+  for (int kk = -16; kk <= 16; kk++) {
+    if (abs(kk) > uZZK || (uZZMode == 0 && kk != 0)) continue;
+    for (int i = 0; i < 6; i++) {
+      if (i >= uZZN) break;
+      if (!zzMember(kk, i, w, L0, z, eps)) continue;
+      float s = uKeyOn > 0 ? preKeyS(z, tie) : 0.0;
+      if (s - bs <= eps && tie < bt) { bt = tie; best = z; zzBI = float(i); }
+    }
+  }
+  return true;
 }
 `;
   const ZZ_POLE_FS = () => {
     const t = UTIL + DCOLOR + CARRY_FS(false, false, false, false, false, false, false, false);
     const a = 'vec2 sa = vP; if (zzCut(sa)) discard;';
     if (t.indexOf(a) < 0) throw new Error('zz pole: no sa line');
-    return t.replace('void main() {', PRE_KEY_DECL + ZZ_POLE_DECL + 'void main() {').replace(a, 'vec2 sa; if (!zzPole(sa)) discard; if (uZZDbg == 3) { o = vec4(min(zzBK, 15.0) / 15.0, zzBI / 7.0, (zzL0y + 3.14159265) / 6.2831853, 1.0); gl_FragDepth = 0.0; return; } gl_FragDepth = uKeyOn > 0 ? preKeyDepth(sa, uZZTie == 1) : gl_FragCoord.z;');
+    return t.replace('void main() {', ZZ_POLE_DECL + 'void main() {').replace(a, 'vec2 sa; if (!zzPole(sa)) discard; if (uZZDbg == 3) { o = vec4(min(zzBK, 15.0) / 15.0, zzBI / 7.0, (zzL0y + 3.14159265) / 6.2831853, 1.0); gl_FragDepth = 0.0; return; } zzOld = uKeyOn > 0 ? preKeyDepth(sa, uZZTie == 1) : gl_FragCoord.z;');
   };
   const DEFS = {
     regionPole: { chain: true, vs: () => ZZ_POLE_VS, fs: ZZ_POLE_FS },
