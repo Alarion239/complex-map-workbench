@@ -417,7 +417,12 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    return late || seed || mask || half ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half, mask, half } : inv;
+    // (the layer jobs still queued, one unit each, at rest: their bands' programs and first draws, and the half-size
+    // pipelines they find cold, are work a press from here meets in its first glide; none while a press waits behind the
+    // gate, which puts them off, svInvPutOff)
+    const layer = SV.gate ? 0 : svInvJobs.filter((j) => j.layer).length;
+    return late || seed || mask || half || layer
+      ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
@@ -455,12 +460,12 @@
   // GLR.warmInverse(true)), built in the queue's turn once no program svReady counts still links, after the jobs of svReady's
   // own programs and ahead of the rest (the scope not shown's, the layer jobs, the frames at rest no glide lands on); queued
   // once, and the queue started when it was idle (one job in flight)
-  // (whether a program svReady's inverse part counts still links, its half unit aside: the half job waits, the jobs behind it
+  // (whether a program svReady's inverse part counts still links, its half and layer units aside: the half job waits, the jobs behind it
   // going on meanwhile; while a press waits behind the gate, the part the gate counts, its glides' alone (SV.gate.G), as the
   // jobs it puts off, svInvPutOff, wait for it)
   const svInvLinking = () => {
     const inv = svReady(null, true, SV.gate && SV.gate.G ? SV.gate.G : null).parts.inverse;
-    return !!inv && inv.done + (inv.half || 0) < inv.total;
+    return !!inv && inv.done + (inv.half || 0) + (inv.layer || 0) < inv.total;
   };
   // (jobs of another key than svInvKey's are dropped by the queue: the jobs of the current one queued first, svPrestartInv)
   function svHalfJob() {

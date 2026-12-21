@@ -6,13 +6,13 @@
 // Per case of CASES (a scene, a scope, the plane surface, the thread on plane 0; saved: the page opened again from the
 // state the app saved, else the scene chosen after the page loaded), in the page every animation frame:
 // - ready reads true within READY_MS;
-// - for HOLD_MS after it first did, form 'whole': ready never reads false again (0 transitions); form 'inverse': the
-//   inverse part, without its half unit, never falls short again (0 transitions), whole ready and the half unit's
-//   drops recorded in info: on the default scope work is found after ready (#3946: a warm-up's offscreen draw asks for
-//   a pre-image grid the frame shown never asked for, which the 'ring' part counts, and a layer job's half-size
-//   pipelines, the inverse part's half unit), and that issue's fix turns these cases to the 'whole' form. A spell of
-//   not-ready under a frame (FRAME_MS) with only the 'redraw' part short (a program landed, the left pane not yet
-//   redrawn) is no transition, and info counts it;
+// - for HOLD_MS after it first did, ready never reads false again (0 transitions): no work is found after ready (#3946:
+//   the queued layer jobs are counted, so their bands' programs, first draws and half-size pipelines come before
+//   ready). A spell of not-ready under a frame (FRAME_MS) with only the 'redraw' part short (a program landed, the left
+//   pane not yet redrawn) is no transition, and info counts it;
+// - the Mountain King with the whole plane (readyMs): ready reads true within the case's ratchet at the run's device
+//   pixel ratio (CMW_DPR), counted from the page's start (a timing check, ci/browser_suites.js's TIMING); a cheaper
+//   warm-up of the layer jobs is #3953, and ready's fine judgement is paired, as #3946's was;
 // - at the end the warm-up's queue is done (invWarm) and the inverse part whole;
 // - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
@@ -21,6 +21,19 @@
 //   region of plane 0: FORM0, with a formula region, so the formula bundle in the id is not empty), the counted id is
 //   one the press's frames drew (GLR.invIdOf of each draw's state, GLR.drawInverse wrapped); the scenes with no region
 //   of plane 0 draw none, which info records.
+// - press (PRESS_CASES: the default scope, the Mountain King and STAGED): Play pressed in the first animation frame
+//   that reads ready; no inverse program is linked after the press, the thread first moves within the case's moveMs,
+//   and no main-thread task over BUILD_MS starts in the PRESS_WATCH_MS after the press (PerformanceObserver's long
+//   tasks) and ends with the thread still short of plane 1: the press meets no build in its first glide. A task that
+//   ends with the thread on plane 1 or past it is the first glide's end, which info names and no row judges: the
+//   arrival's rest frame (#3603), or, where Play goes on, the next glide's first frame, which STAGED draws in about
+//   4 s on llvmpipe on every press, a warm second press too (#3952, the case's note). Info lists every task over
+//   LONG_MS. The move and the tasks are judged at the device pixel ratio their numbers were measured at (PRESS_DPR);
+//   at another, a glide frame on llvmpipe can itself be a task over BUILD_MS, and info records them unjudged. At every
+//   ratio, no inverse program (GLR.drawInverse's) is drawn for the first time from the press until the thread first
+//   reaches plane 1 (test/lib/first_keys.js's keys, phase 'press', whose program no key of an earlier phase has): the
+//   warm-up drew each program the first glide draws. The keys first drawn then in a state alone (a blend, a target)
+//   are info: the general first-seen warm is #3558's.
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
@@ -28,6 +41,7 @@
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
+const { firstKeysSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'first_keys.js'));
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
@@ -48,24 +62,41 @@ const FORM0 = Object.assign({}, STAGED, {
 });
 // (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
 const FRAME_MS = 16.7;
+// (the press at the first ready: on llvmpipe a frame of the first glide is a task of 56-350 ms, and a program or
+// pipeline build the press meets in it is one of 1.0 s or more (#3946's trace and runs), so BUILD_MS sits between the
+// two classes; info lists the tasks over LONG_MS in the PRESS_WATCH_MS after the press)
+const LONG_MS = 50, BUILD_MS = 500, PRESS_WATCH_MS = 1000, PRESS_DPR = 1;
+// (the device pixel ratio the daemon draws at, CMW_DPR, 1 by default)
+const DPR = (typeof process !== 'undefined' && +process.env.CMW_DPR) || 1;
+// (readyMs: the largest time from the page's start to ready of seven runs of this suite's first three cases in its
+// order on llvmpipe, per device pixel ratio, 13851 and 16869 ms, plus twice their standard deviation, 1418 and 985 ms,
+// rounded down to 5 ms)
+const MK_READY_MS = { 1: 16685, 2: 18835 };
 const CASES = [
-  { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true, form: 'whole' },
-  { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false, form: 'whole' },
-  { tag: 'mk all, saved', scene: 'mk', scope: 'all', saved: true, form: 'inverse' },
-  { tag: 'staged in, saved', scene: 'staged', scope: 'in', saved: true, form: 'whole' },
-  { tag: 'staged all, saved', scene: 'staged', scope: 'all', saved: true, form: 'inverse' },
-  { tag: 'form0 in, saved', scene: 'form0', scope: 'in', saved: true, form: 'whole' },
+  { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true },
+  { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false },
+  { tag: 'mk all, saved', scene: 'mk', scope: 'all', saved: true, readyMs: MK_READY_MS },
+  { tag: 'staged in, saved', scene: 'staged', scope: 'in', saved: true },
+  { tag: 'staged all, saved', scene: 'staged', scope: 'all', saved: true },
+  { tag: 'form0 in, saved', scene: 'form0', scope: 'in', saved: true },
+];
+// (moveMs: the largest press-to-move of six quiet runs of the fix on llvmpipe, 360 and 275 ms, plus 75 ms; the head
+// 2d2b6164a, whose press met the builds, took 655-736 ms on the Mountain King and 1893-2001 ms on STAGED)
+const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
+const PRESS_CASES = [
+  { tag: 'mk all, press at ready', scene: 'mk', scope: 'all', saved: true, moveMs: MK_MOVE_MS },
+  { tag: 'staged all, press at ready', scene: 'staged', scope: 'all', saved: true, moveMs: STAGED_MOVE_MS,
+    note: '#3952: the sin glide\'s first frame, drawn long on llvmpipe' },
 ];
 await view(VIEW_W, VIEW_H, false);
+await send('Page.addScriptToEvaluateOnNewDocument', { source: firstKeysSource });
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function"'
   + ' && typeof GLR === "object" && GLR.ok';
-const MASK = '{ viewKind: "flat", look: { alphaOwn: 1 } }';
-// in the page, every animation frame from the first ready for HOLD_MS: the transitions of whole ready and of the
-// inverse part from true to false, and each spell of not-ready with the parts short in it
+// in the page, every animation frame from the first ready (at, from the page's start) for HOLD_MS: the transitions of
+// whole ready from true to false, and each spell of not-ready with the parts short in it
 const WATCH = `(() => {
-  const q = window.__rmq = { at: 0, readyDrops: 0, invDrops: 0, halfDrops: 0, blips: 0, spells: [], spell: null,
-    invWas: null, done: false };
+  const q = window.__rmq = { at: 0, readyDrops: 0, blips: 0, spells: [], spell: null, done: false };
   const end = (now) => {
     const sp = q.spell;
     sp.ms = Math.round(now - q.at) - sp.t;
@@ -75,16 +106,12 @@ const WATCH = `(() => {
     q.spell = null;
   };
   const t = () => {
-    const now = performance.now(), r = __cmwSteps().ready, p = r.parts || {}, inv = p.inverse;
-    const invWhole = !!inv && inv.done >= inv.total - (inv.half || 0);
+    const now = performance.now(), r = __cmwSteps().ready, p = r.parts || {};
     if (!q.at && r.ready) q.at = now;
     if (q.at) {
       if (!r.ready && !q.spell) q.spell = { t: Math.round(now - q.at), ms: 0, short: [] };
       if (q.spell) for (const k in p) if (p[k].done < p[k].total && !q.spell.short.includes(k)) q.spell.short.push(k);
       if (r.ready && q.spell) end(now);
-      if (q.invWas === true && !invWhole) q.invDrops++;
-      if (inv && inv.half && inv.done < inv.total) q.halfDrops++;
-      q.invWas = invWhole;
     }
     if (!q.at || now - q.at < ${HOLD_MS}) requestAnimationFrame(t);
     else {
@@ -98,7 +125,7 @@ const WATCH = `(() => {
 const END = `(() => {
   const s = __cmwSteps(), r = s.ready;
   return { ready: r.ready, inv: r.parts.inverse, invWarm: s.invWarm, jobs: s.invJobs.length, scope: s.scope,
-    counted: s.scope === 'in' ? GLR.invIdOf(${MASK}) : null, asked: __cmwMaskAsked() };
+    counted: s.scope === 'in' ? GLR.invIdOf(__cmwMaskState()) : null, asked: __cmwMaskAsked() };
 })()`;
 // the press: every GLR.drawInverse call's program id from then on (no carried colour's: the mask and region fills),
 // and Play pressed; window.__rmd = { at, ids }
@@ -113,8 +140,41 @@ const PRESS = `(() => {
   return 1;
 })()`;
 const played = '(() => { const s = __cmwSteps(); return s.x > 1e-6 && !s.play && !s.moving; })()';
-// a case's page: opened, its scene and scope set, saved and opened again (saved), the watch, then the press
-const run = async (c) => {
+// the press at the first ready: Play pressed in the first animation frame that reads ready (at), the frame the thread
+// first moved in (moved), the main-thread tasks over LONG_MS that start in the PRESS_WATCH_MS after the press or
+// before that move (long: [start - at, ms]), and each animation frame's time and thread from the press
+// (f: [t - at, x]) until the PRESS_WATCH_MS are over, the thread has moved and it has reached plane 1; window.__rmp.
+// The first keys' phase (window.__firstKeys) is 'rest' before the press, 'press' while the thread is short of plane 1
+// at the draw (__cmwSvX), and 'after' from then on
+const PRESS_FIRST = `(() => {
+  const q = window.__rmp = { at: 0, moved: 0, long: [], f: [], done: false };
+  const K = window.__firstKeys;
+  if (K) Object.defineProperty(K, 'phase', { get: () => (!q.at ? 'rest' : __cmwSvX() < 1 - 1e-6 ? 'press' : 'after') });
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) {
+        const end = Math.max(q.at + ${PRESS_WATCH_MS}, q.moved || Infinity);
+        if (q.at && e.startTime >= q.at && e.startTime < end && e.duration > ${LONG_MS}) {
+          q.long.push([Math.round(e.startTime - q.at), Math.round(e.duration)]);
+        }
+      }
+    }).observe({ type: 'longtask' });
+  } catch (e) { q.long = null; }
+  const t = () => {
+    const now = performance.now(), s = __cmwSteps();
+    if (!q.at && s.ready.ready) {
+      q.at = now;
+      __cmwSteps({ play: true });
+    } else if (q.at && !q.moved && s.x > 1e-6) q.moved = now;
+    if (q.at) q.f.push([Math.round(now - q.at), s.x]);
+    if (!q.at || now - q.at < ${PRESS_WATCH_MS} || !q.moved || s.x < 1 - 1e-6) requestAnimationFrame(t);
+    else q.done = true;
+  };
+  requestAnimationFrame(t);
+  return 1;
+})()`;
+// a case's page: opened, its scene and scope set, and saved and opened again (saved)
+const openCase = async (c) => {
   const ns = 'svrm' + Date.now(), url = `${base}/test.html?ns=${ns}&view=steps&glprof`;
   const scope = `__cmwSteps({ scope: '${c.scope}', surf: 'plane', go: 0, now: true })`;
   if (c.scene !== 'mk') await load(ns, c.scene === 'staged' ? STAGED : FORM0, '', 'steps');
@@ -127,11 +187,19 @@ const run = async (c) => {
       const raw = localStorage.getItem('complex-map-workbench-v1:${ns}') || 'null', st = JSON.parse(raw);
       return !!st && !!st.sv && st.sv.scope === '${c.scope}' && ${scene};
     })()`;
+    // (a choice of scope asks for no save itself: the app writes it with its next save, or when the page is hidden, as
+    // the navigation that opens it again hides it; the wait for that next save, up to SAVE_MS, is info, its time or
+    // null, and the page opened again reads the case's scope, which a row checks)
     const w = await settled({ max: SAVE_MS, only: true, until: saved });
-    ok(`${c.tag}: the app saved the scene with its scope before the page is opened again`, w.ok, w);
     await go(url);
     await settled({ max: LOAD_MS, until: up });
+    return { saveMs: w.ok ? w.ms : null };
   }
+  return {};
+};
+// a case: the watch, then the press
+const run = async (c) => {
+  const { saveMs } = await openCase(c);
   await ev(WATCH);
   const first = await settled({ max: READY_MS, only: true, until: 'window.__rmq.at > 0' });
   const held = first.ok
@@ -143,17 +211,17 @@ const run = async (c) => {
   const play = await settled({ max: PLAY_MS, only: true, until: played });
   const d = await ev('({ ...window.__rmd })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
-  return { first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
+  return { saveMs, first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
 };
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
   const { q, end } = w;
   ok(`${c.tag}: ready reads true within ${READY_MS} ms`, w.first && end.scope === c.scope, w);
-  if (c.form === 'whole') {
-    ok(`${c.tag}: ready never reads false in the ${HOLD_MS} ms after`, w.held && q.readyDrops === 0, q);
-  } else {
-    ok(`${c.tag}: the inverse part never falls short in the ${HOLD_MS} ms after`, w.held && q.invDrops === 0, q);
-    w.note = 'whole ready and the half unit recorded, not judged: work found after ready, #3946';
+  ok(`${c.tag}: ready never reads false in the ${HOLD_MS} ms after`, w.held && q.readyDrops === 0, q);
+  const bar = c.readyMs && c.readyMs[DPR];
+  if (bar) {
+    ok(`timing: ${c.tag}: ready reads true within ${bar} ms of the page's start at dpr ${DPR} (a ratchet; #3953)`,
+      w.first && q.at <= bar, { at: Math.round(q.at), bar });
   }
   ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`,
     end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
@@ -170,6 +238,44 @@ for (const c of CASES) {
       !!end.counted && w.drawn.includes(end.counted) && !!bundle && bundle !== '0:0',
       { counted: end.counted, drawn: w.drawn });
   } else if (c.scope === 'in') w.maskFills = w.drawn.length ? w.drawn : 'none drawn: no region of plane 0';
+}
+for (const c of PRESS_CASES) {
+  const { saveMs } = await openCase(c);
+  const scope = await ev('__cmwSteps().scope');
+  ok(`${c.tag}: the page opened again with the case's scope`, scope === c.scope, scope);
+  await ev(PRESS_FIRST);
+  const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
+  const p = await ev('({ ...window.__rmp })');
+  const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${p.at || 0}).map((x) => x.key)`);
+  const moved = p.moved ? Math.round(p.moved - p.at) : null, long = p.long || [];
+  // (a task at the first glide's end: the first frame read past its middle, so one this page's frame callbacks read
+  // inside it after the app's or the next, has the thread on plane 1 or past it)
+  const ends = ([at, ms]) => {
+    const f = p.f.find(([t]) => t >= at + ms / 2);
+    return !!f && f[1] >= 1 - 1e-6;
+  };
+  const builds = long.filter((x) => x[1] > BUILD_MS && !ends(x));
+  const keys = await ev('window.__firstKeys ? window.__firstKeys.first.map((e) => [e.phase, e.by, e.k]) : null');
+  const fresh = (keys || []).filter(([ph]) => ph === 'press').map(([, by, k]) => `${by} ${k}`);
+  // (a key's program: its second field, the program's label)
+  const prog = (k) => k.split('|')[1];
+  const before = new Set((keys || []).filter(([ph]) => ph === 'load' || ph === 'rest').map(([, , k]) => prog(k)));
+  const isNew = ([ph, by, k]) => ph === 'press' && /drawInverse/.test(by) && !before.has(prog(k));
+  const newProgs = (keys || []).filter(isNew).map(([, by, k]) => `${by} ${k}`);
+  const w = info[c.tag] = { saveMs, done: done.ok, moved, long, linked, builds, fresh, newProgs };
+  w.glideEnd = long.filter((x) => x[1] > BUILD_MS && ends(x)).map(([at, ms]) => `${ms} ms at +${at} ms`);
+  if (c.note && w.glideEnd.length) w.note = c.note;
+  ok(`${c.tag}: no inverse program is linked after Play pressed at the first ready frame`,
+    done.ok && linked.length === 0, w);
+  ok(`${c.tag}: no inverse program is drawn for the first time from the press until the thread reaches plane 1`,
+    done.ok && Array.isArray(keys) && newProgs.length === 0, newProgs);
+  if (DPR !== PRESS_DPR) {
+    w.unjudged = `the move and the tasks: dpr ${DPR}, the numbers are dpr ${PRESS_DPR}'s`;
+    continue;
+  }
+  ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
+  ok(`${c.tag}: no task over ${BUILD_MS} ms in the press's first glide (the first ${PRESS_WATCH_MS} ms)`,
+    done.ok && Array.isArray(p.long) && builds.length === 0, w);
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
