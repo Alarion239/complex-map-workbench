@@ -637,7 +637,7 @@
             // draws use, so the first glide's frames do not refuse them; queued after the glides' jobs, ahead of those a press
             // waiting behind the gate puts off. This frame's own draws use none: its colour is drawn whole, and the glide's half
             // frames into the pane's own target, svHalfColour)
-            if (drawn && !job.scope) svLayerJob(job);
+            if (drawn && !job.scope) { svWarmFront(h, T, job); svLayerJob(job); }
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
@@ -855,6 +855,39 @@
       return true;
     });
   }
+  // A glide frame drawn front to back, Everywhere (svRenderMoving's colour: the other sheets' copies, svCopySheets, each
+  // inverse pass blended by SRC_ALPHA_SATURATE, then the planes' plots under them from a layer of their own, svPlotsInto),
+  // draws five pipeline states no frame at rest draws: the inverse pass saturated, the plots into an RGBA8 layer (plane
+  // b's alone, and plane a's no-value colour over it), that layer drawn into another (invUp, no blending), and the
+  // plots' layer drawn under the frame (invUp, destination-over). Their first draws were a 0.2-1.4 s task in the first
+  // glide's frame on llvmpipe (#3977). svWarmFront draws each once, into svWarmPane's small frame and two layers of its
+  // size (a pipeline does not depend on the target's size), from the glide job whose frame has just drawn the pass
+  // (svInvWarmNext): its programs linked, its fence after these draws, and the gauge counting the job. Only where that
+  // glide's frames draw front to back, and for the glides a press from the plane at rest goes into first (the two beside
+  // it): each glide's programs are its own, and building them for every glide of the chain holds ready back. Once a
+  // glide for a chain and context (svWarmFrontMade: chainSig and the glide's plane b). svWarmFrontOff, a
+  // test switch (__cmwSteps({ warmFront: false })), leaves it out
+  const SV_WARM_FRONT = 'svWarmFront', SV_WARM_FRONT_B = 'svWarmFrontB';
+  let svWarmFrontOff = false;
+  const svWarmFrontMade = new Set();
+  function svWarmFront(h, T, job) {
+    const P = svPlanes(), i = P.indexOf(job.b), x = Math.round(SV.g.x), g = svBetween(i - 1 + job.u), { a, b, map } = g, made = `${chainSig[nSteps()]}|${b}`;
+    if (svWarmFrontOff || (i !== x && i !== x + 1) || svWarmFrontMade.has(made)) return;
+    if (SV.glideSat === 0 || SV.glideSheets === 1 || map.mode !== 1 || isDeriv(b) || !svColoured(b) || svMaskOn()) return;
+    if (!svGlideSheets(a, b).length || h.paths.some((p) => p.plan.ops.some((o) => o.kind === 'REPT'))) return;
+    const pane = svWarmPane();
+    svWarmFrontMade.add(made);
+    try {
+      glideRevWarmJob(() => svDrawInverse(pane, h.list, h.paths, T, { open: false, sat: true }, job.u, null, null, b));
+      if (!GLR.layerInto(SV_WARM_FRONT_B)) return;
+      try {
+        for (const k of [b, a]) if (svColoured(k)) GLR.warmColorPlot(svPlotSt(pane, svColourMap(k)));
+        GLR.layerInto(SV_WARM_FRONT);
+        GLR.layerDraw(SV_WARM_FRONT_B);
+      } finally { GLR.layerInto(null); }
+      GLR.layerDraw(SV_WARM_FRONT, true);
+    } catch (e) { /* the glide's first frame builds what is left */ } finally { GLR.layerDrop(SV_WARM_FRONT_B); GLR.layerDrop(SV_WARM_FRONT); }
+  }
   // The regions' mask of the plane Play lands on, Inside regions (svInvMaskLand), drawn once before ready in the states the
   // landing's frame at rest draws it in (#3603): svMask's fills write the frame's alpha alone, by the chain's inverse
   // program at opacity 1 (SV_INV_MASK's, which svReady counts until it has linked) and the landing map's regions through
@@ -889,10 +922,11 @@
     return { done: done + a.done, total: total + a.total };
   }
   // the warm draws made again, a restored context's (svContextRestored): svWarmCarry's and its outline's, the landing's
-  // mask and the glide's upsample
+  // mask, the glide's upsample and the glides' front-to-back states (svWarmFront)
   function svWarmReset() {
     svWarmSig = svWarmLinesSig = svWarmLinesFlushing = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
     svWarmUpMade = false;
+    svWarmFrontMade.clear();
   }
   const SV_WARM_MASK_FENCE_MS = 60000;
   // the landing's mask drawn now, its program linked as the warm-up's mask job asks for it (an ask of this warm's own

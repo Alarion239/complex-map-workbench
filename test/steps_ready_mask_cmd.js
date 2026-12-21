@@ -39,9 +39,8 @@
 //   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
 //   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide;
 //   and no pipeline state (stateOf: the drawing function, the draw framebuffer, the blend, the write mask) first drawn
-//   from the release until the thread reaches plane 1 but #3977's five (KNOWN_FIRST), on every renderer. Those five
-//   are in noCheck, each naming #3977, and a task over BUILD_MS that starts in the release frame and holds the first
-//   draw of one of them is in noCheck with its ms and states, not a failure, until #3977 warms them.
+//   from the release until the thread reaches plane 1, on every renderer (the states of the glide frame drawn front
+//   to back among them, which svWarmFront warms in the glide's warm job, #3977).
 //   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
@@ -84,14 +83,6 @@ const FORM0 = Object.assign({}, STAGED, {
 });
 // (a frame: a spell of not-ready shorter than it, with only the 'redraw' part short, is no transition)
 const FRAME_MS = 16.7;
-// (#3977: the Everywhere glide's half-size layer states, which no warm-up draws before ready, so a press before ready
-// draws them first in its release frame: the drawing function, the draw framebuffer, the blend and the write mask;
-// 36064=32856 is a framebuffer whose COLOR_ATTACHMENT0 (36064) is RGBA8 (32856), the half-size target)
-const KNOWN_FIRST = [
-  'colorPass 36064=32856 noblend cm1111', 'upDraw 36064=32856 noblend cm1111',
-  'colorPass 36064=32856 bl1,771/32774 cm1111', 'drawInverse default bl776,1,1,1/32774 cm1111',
-  'upDraw default bl773,1/32774 cm1111',
-];
 // (a first_keys key as the state row reads it, by the function that drew it: no shader source hash)
 const stateOf = (by, k) => {
   const p = k.split('|');
@@ -347,12 +338,8 @@ for (const c of PRESS_CASES) {
     // source hash and length in info)
     w.firsts = (keys || []).filter(([ph]) => ph === 'press')
       .map(([, by, k, t]) => ({ state: stateOf(by, k), at: Math.round(t - p.at), prog: k.split('|')[1] }));
-    const other = w.firsts.filter((f) => !KNOWN_FIRST.includes(f.state));
-    ok(`${c.tag}: no pipeline state is first drawn from the release until the thread reaches plane 1, but #3977's`,
-      done.ok && Array.isArray(keys) && other.length === 0, other);
-    for (const f of w.firsts.filter((f) => KNOWN_FIRST.includes(f.state))) {
-      noCheck.push(`${c.tag}: ${f.state} first drawn ${f.at} ms after the release (#3977)`);
-    }
+    ok(`${c.tag}: no pipeline state is first drawn from the release until the thread reaches plane 1`,
+      done.ok && Array.isArray(keys) && w.firsts.length === 0, w.firsts);
   }
   if (c.early) {
     w.hung = p.hung;
@@ -386,16 +373,8 @@ for (const c of PRESS_CASES) {
   if (c.moveMs) {
     ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
   }
-  // (a press before ready: a task in the release frame over a state of #3977's first drawn in it is that state's
-  // build, in noCheck until #3977 warms them; any other fails)
-  const listed = c.early ? (w.firsts || []).filter((f) => KNOWN_FIRST.includes(f.state)) : [];
-  const owners = ([a, d]) => (a <= FRAME_MS ? listed.filter((f) => f.at >= a && f.at <= a + d) : []);
-  for (const x of builds.filter((x) => owners(x).length)) {
-    noCheck.push(`${c.tag}: a task of ${x[1]} ms at +${x[0]} ms in the release frame, which first drew `
-      + `${owners(x).map((f) => f.state).join('; ')} (#3977)`);
-  }
   ok(`${c.tag}: no task over ${BUILD_MS} ms in the press's first glide (the first ${PRESS_WATCH_MS} ms)`,
-    done.ok && Array.isArray(p.long) && builds.every((x) => owners(x).length > 0), w);
+    done.ok && Array.isArray(p.long) && builds.length === 0, w);
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
