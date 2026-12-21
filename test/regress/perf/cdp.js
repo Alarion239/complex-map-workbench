@@ -40,11 +40,25 @@ const CHROME_FLAGS = [
 
 // opts.angle: another ANGLE backend than Metal (e.g. 'swiftshader' for the CPU-rendered WebGL2 of machines without a
 // usable GPU: swiftshader.ratio); every other flag stays the same
-function flagsFor(opts) {
-  if (!opts.angle || opts.angle === ANGLE) return CHROME_FLAGS.slice();
-  const f = CHROME_FLAGS.map((x) => (x === `--use-angle=${ANGLE}` ? `--use-angle=${opts.angle}` : x));
-  if (opts.angle === 'swiftshader' && !f.includes('--enable-unsafe-swiftshader')) f.push('--enable-unsafe-swiftshader');
-  return f;
+// opts.kit: draw with the renderer the browser suites do (test/cdp_kit/renderer.js: lavapipe through ANGLE's Vulkan where the machine
+// has it, else SwiftShader; CMW_ANGLE overrides), for the local runs whose numbers are read as the kit's: its ANGLE back end, flags and
+// environment (a container Chrome wrapper's CHROMIUM_WEBGL_RENDERER handed back empty), and the renderer that drew said on stderr.
+// Without it the platform's defaults hold, SwiftShader on Linux, which the GLSL, Quality and Perf jobs of CI draw with.
+// launchPlan -> { flags, env, kit }: kit is the kit's choice (resolveRenderer's, its arguments in rr) or null
+function launchPlan(opts, rr) {
+  const kit = opts.kit ? require('../../cdp_kit/renderer.js').resolveRenderer(rr) : null;
+  const angle = opts.angle || (kit && kit.angle) || ANGLE;
+  const env = Object.assign({}, process.env, kit ? kit.env : {});
+  if (!kit && (!opts.angle || opts.angle === ANGLE)) return { flags: CHROME_FLAGS.slice(), env, kit };
+  if (!kit) {
+    const f = CHROME_FLAGS.map((x) => (x === `--use-angle=${ANGLE}` ? `--use-angle=${angle}` : x));
+    if (angle === 'swiftshader' && !f.includes('--enable-unsafe-swiftshader')) f.push('--enable-unsafe-swiftshader');
+    return { flags: f, env, kit };
+  }
+  // (the kit's flags go before CMW_CHROME_ARGS, which stay last)
+  const f = CHROME_FLAGS.filter((x) => x !== '--enable-unsafe-swiftshader').map((x) => (x === `--use-angle=${ANGLE}` ? `--use-angle=${angle}` : x));
+  f.splice(f.length - EXTRA_FLAGS.length, 0, ...(angle === 'swiftshader' ? ['--enable-unsafe-swiftshader'] : []), ...kit.args);
+  return { flags: f, env, kit };
 }
 
 // opts.cache: a folder kept between runs as the profile, with the GPU program cache on and large, so a shader program
@@ -56,10 +70,11 @@ async function launch(opts = {}) {
   const chrome = opts.chrome || CHROME_CANDIDATES.find((p) => fs.existsSync(p));
   if (!chrome) throw new Error('Google Chrome not found; set CHROME_BIN');
   const prof = opts.cache ? (fs.mkdirSync(opts.cache, { recursive: true }), opts.cache) : fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-perf-prof-'));
+  const plan = launchPlan(opts);
   const flags = opts.cache
-    ? [...flagsFor(opts).filter((f) => !/^--disable-gpu-(program|shader-disk)-cache$/.test(f)), `--gpu-program-cache-size-kb=${CACHE_KB}`]
-    : flagsFor(opts);
-  const ch = spawn(chrome, [...flags, `--user-data-dir=${prof}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    ? [...plan.flags.filter((f) => !/^--disable-gpu-(program|shader-disk)-cache$/.test(f)), `--gpu-program-cache-size-kb=${CACHE_KB}`]
+    : plan.flags;
+  const ch = spawn(chrome, [...flags, `--user-data-dir=${prof}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], env: plan.env });
   const wr = ch.stdio[3], rd = ch.stdio[4];
   let id = 0, buf = '';
   const pend = new Map();
@@ -196,7 +211,15 @@ async function launch(opts = {}) {
   };
   H_.chromePath = chrome;
   H_.flags = flags;
+  if (plan.kit) {
+    // the renderer that drew, on the first lines of the run (ci/browser.js says it the same way), and what is wrong with it
+    const drawn = await H_.ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (e) { return null; } })()`).catch(() => null);
+    console.error(`renderer: ANGLE ${plan.kit.angle}, chosen by ${plan.kit.source}; drawn by: ${drawn || 'no WebGL2'}`);
+    if (plan.kit.warning) console.error(`warning: ${plan.kit.warning}`);
+    const away = require('../../cdp_kit/renderer.js').drawnAway(process.env, plan.kit.angle, drawn);
+    if (away) console.error(`warning: ${away}`);
+  }
   return H_;
 }
 
-module.exports = { launch, sleep, CHROME_FLAGS };
+module.exports = { launch, launchPlan, sleep, CHROME_FLAGS };
