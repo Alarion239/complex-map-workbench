@@ -543,8 +543,8 @@ three scenes warm, on a `MESA_SHADER_CACHE_DIR` filled first, and rat12 and rat1
 A run counts when the half-resolution governor drew most of its frames at half size. A run it left at full size, or a
 `glide_perf` failure, is a miss: it is kept beside the round's files as `<run>.miss<N>.json` and the run is tried again,
 three tries in all. When they run out the tool exits 2 and prints the command that resumes it (the same `--out`), which
-keeps the counted runs and the misses. A directory from before miss-keeping has no `misses.kept` marker, and the verdict
-says its misses are not recorded rather than counting none.
+keeps the counted runs and the misses. A directory from before miss-keeping has no `misses.kept` marker (a resume into it
+leaves it unmarked), and the verdict says its misses are not recorded rather than counting none.
 
 The verdict takes exactly six rounds, or twelve pooled (`--judge DIR,DIR2`); any other count exits 2. It exits 1 when a
 bar fails:

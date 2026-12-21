@@ -11,7 +11,8 @@
 // miss, kept beside the round's files as <run>.miss<N>.json, and the run is tried again, TRIES tries in all; when they
 // run out the tool stops with exit 2 and prints the command that resumes it. A resume (the same command, the same
 // --out) keeps the runs that count and the misses, and gives each unfinished run TRIES fresh tries. A directory that
-// keeps its misses holds MARK; one without it predates miss-keeping, and the verdict says its misses are not recorded.
+// keeps its misses holds MARK, written when a run starts in a directory with no rounds; one without it predates
+// miss-keeping (a resume into it leaves it unmarked), and the verdict says its misses are not recorded.
 // The verdict takes exactly ROUNDS rounds, or 2 x ROUNDS pooled from two directories (the press's one re-measure):
 // - row 4, the frame, warm: rat16's GPU p50 (gpu50) over rat12's, the median of the rounds at most ROW4. A round over
 //   ROW4_ROUND is reported on #2558 and does not fail; the largest round plus 2 SD is printed as a record;
@@ -98,7 +99,9 @@ function run(dir, name, scene, shared, dist, label) {
 // and rat16 cold, each on an empty cache, the order alternating. False when a run ran out of tries
 function measure(dir, n, dist) {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, MARK), 'tools/rat_bars.js keeps every miss in this directory as <run>.missN.json\n');
+  if (fs.existsSync(path.join(dir, MARK)) || !fs.readdirSync(dir).some((f) => /^(fill|warm|cold)\d/.test(f))) {
+    fs.writeFileSync(path.join(dir, MARK), 'tools/rat_bars.js keeps every miss in this directory as <run>.missN.json\n');
+  } else console.log(`rat_bars: ${dir} holds rounds from before miss-keeping; it stays unmarked, and its misses read not recorded`);
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'rat_bars-mesa-'));
   let fill = 1;
   while (fs.readdirSync(dir).some((f) => f.startsWith(`fill${fill}_`))) fill++;
