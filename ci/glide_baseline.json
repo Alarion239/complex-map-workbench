@@ -5,7 +5,7 @@
    "clock": 50,
    "reps": 2,
    "places": 4,
-   "made": "963cdfbef283064833416d3f50799844acf9b363",
+   "made": "732c0ea8da5e961c727ba213fe16810e8a81e40e",
    "scenes": {
     "poly": {
      "frames": 144,
@@ -61,9 +61,7 @@
       "drawColorPlot": 0.1111,
       "drawInverse.colour": 0.9444,
       "drawLines": 0.9444,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 9.2222,
-      "inverseWarmup": 0.0139,
       "layerDraw": 0.9167,
       "layerKeep": 0.1111,
       "packShapes": 2.7222,
@@ -202,10 +200,10 @@
       "inverseStopK": 0.0278,
       "inverseWarmup": 0.0069,
       "landGeom": 0.9722,
-      "onReady": 0.0417,
+      "onReady": 0.0556,
       "packShapes": 0.0139,
       "reptPendingTake": 0.9722,
-      "warmBarStep": 0.3264
+      "warmBarStep": 0.3333
      },
      "passDraws": {
       "drawLandscape": 26.9375
@@ -262,7 +260,9 @@
       "carryPrep": 1.0278,
       "drawColorPlot": 0.25,
       "drawInverse.colour": 0.5556,
+      "inverseHalfCold": 0.0069,
       "inverseStopK": 23.9306,
+      "inverseWarmup": 0.0069,
       "layerDraw": 0.875,
       "layerDrop": 0.1111,
       "layerKeep": 0.2222,
@@ -285,7 +285,7 @@
      "verts": 20.5,
      "mpx": 3.6316,
      "full": 5.8889,
-     "uni": 81.5139,
+     "uni": 82.9306,
      "gp": 0,
      "err": 0,
      "fbs": 0,
@@ -298,9 +298,7 @@
       "drawInverse.colour": 0.9444,
       "drawInverse.edge": 2.3611,
       "drawPreimage": 0.0278,
-      "inverseHalfCold": 0.0139,
       "inverseStopK": 22.7083,
-      "inverseWarmup": 0.0139,
       "layerDraw": 1,
       "layerDrop": 0.1111,
       "layerInto": 0.1667,
@@ -560,6 +558,13 @@
      ],
      "why": "#3952: a staged band draw sets its shape's box (uShBoxS) and the kept walk's reach (uIxKeepT), the far candidates' tests: about 3.5 uniform calls a frame over pull's four later-plane shapes",
      "made": "963cdfbef283064833416d3f50799844acf9b363"
+    },
+    {
+     "keys": [
+      "cbsinall uni"
+     ],
+     "why": "#3954: the staged exclusion engages with every copy at once, so a band draw of cbsinall sets its uniforms (uStJ, uStK, uStY, uStPre, uStSec, uStBox, uStT, uStC): about 1.4 uniform calls a frame",
+     "made": "732c0ea8da5e961c727ba213fe16810e8a81e40e"
     }
    ],
    "setup": [
