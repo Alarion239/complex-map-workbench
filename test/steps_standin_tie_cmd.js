@@ -40,6 +40,21 @@
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
 //   near ties among them, #3695's kind).
+// - the sheets against the exact sheet key (#3842; test/lib/exact_key_ref.js and standin_sheets.js), on the settled
+//   frame after the pass, in rings about w = 1 (RINGS: device px; past 160, every 4th pixel in x and y), a pixel whose
+//   exact front float32 could change (amb) left out of every count:
+//   - the raster of the finer meshes as published (__cmwSmData) shows the sheet the drawn frame's colour shows (its
+//     hue table taken from the linked frame by its source readback, GLR._srcRead): at most AGREE pixels apart, so the
+//     raster stands for the frame. Listed in noCheck where over 5 % of the judged pixels classify to no sheet, or with
+//     no usable readback (#3901: at dpr 2 about half of the reads);
+//   - the stand-in, by that raster, shows another sheet than the exact front on at most SHEETS pixels per ring (#3842's
+//     ratchets);
+//   - the linked frame, by its readback, on at most LINKED's per ring, by the readback's mode and the frame's outcome
+//     (#3843, #3885), each ring listed in noCheck where over 5 % of its pixels classify to no sheet or have no readback
+//     (#3901); a readback that never holds still across two animation frames is no usable readback;
+//   - #3890's shard: in BOX, at desk scale 90 dpr 2, at most BOX.bar pixels on another sheet than the exact front;
+//   - info.sheets: the counts, the ambiguous pixels and the stand-in's no worse than the linked frame's, ring by ring
+//     (#3842's done-when).
 // info: the buckets before and after, the pass's work and slices, the times of the frames.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
 const fails = [], info = {};
@@ -53,23 +68,55 @@ const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
 // (OUTCOMES: #3843's ratchets (target 0, only lowered), by size, scale and device pixel ratio (below 2 takes 1's), then
 // by the hash of the settled linked frame: far, far16, at scale 360 pop, and away16 (the pixels the pass sends past
-// 16 px, #3888's; 0 where it is not given). From 7 runs at dpr 1 and 2 with every frame read once the pane drew it
-// (#3886; llvmpipe, 4 cores), each outcome's values the same in every run it settled (SD 0); the counts beside a case
-// with several are its outcomes' runs. An outcome these runs did not settle on is judged by the envelope of those they
-// did. Desk at scale 90, and phone at scale 90 at dpr 1, from 7 runs of #3861's head, whose pass also refines the
-// leaves no boundary crosses to 1 CSS px. Phone at scale 90, dpr 2: 185 far here, at most 215 in an earlier container's
-// runs)
+// 16 px, #3888's; 0 where it is not given). From 6 runs at dpr 1 and 2 of the integration head 060dbb1ef, with #3861's
+// pass, and 14 of its suites' runs with #3912's rows beside them, every frame read once the pane drew it (#3886;
+// llvmpipe, 4 cores): each outcome's values the same in every run it settled (SD 0); the counts beside a case with
+// several are its outcomes' runs of the 6. An outcome these runs did not settle on is judged by the envelope of those
+// they did, and listed in info.outcomes)
 const OUTCOMES = {
-  desk: { 90: { 1: { 1862574510: { far: 3, far16: 0 } }, 2: { 1424524418: { far: 362, far16: 0 } } },
-    360: { 1: { 2062230114: { far: 1937, far16: 0, pop: 4116 } }, 2: { 4188257361: { far: 10569, far16: 3284, pop: 16362 } } } },
-  phone: { 90: { 1: { 2889146374: { far: 25, far16: 3 } }, 2: { 3033308573: { far: 185, far16: 1, away16: 1 } } },   // far16 1: 0 read a frame early (#3886), not a raise; #3888
-    360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } },
-      2: { 3165480999: { far: 0, far16: 0, pop: 604 }, 3909875945: { far: 0, far16: 0, pop: 760 } } } },   // 6 runs, 1
+  desk: { 90: { 1: { 1197028941: { far: 3, far16: 0 }, 1209849487: { far: 0, far16: 0 } },   // 6 runs, 0 (1209849487: 1 of the 14)
+    2: { 2142939052: { far: 5, far16: 0 }, 334025908: { far: 362, far16: 0 } } },   // 3 runs, 3
+    360: { 1: { 3126803920: { far: 43, far16: 0, pop: 1643 } }, 2: { 4036127408: { far: 1206, far16: 0, pop: 6522 }, 271415666: { far: 1500, far16: 0, pop: 6865 } } } },   // 4 runs, 2
+  phone: { 90: { 1: { 2890777883: { far: 25, far16: 3 }, 2793629328: { far: 1, far16: 0 } },   // 5 runs, 1
+    2: { 3943590806: { far: 185, far16: 1, away16: 1 }, 3406624137: { far: 7, far16: 0 } } },   // 5 runs, 1; 3943590806's far16 1 and away16 1: the pixel the pass sends past 16 px (#3888), in all its runs
+    360: { 1: { 3650704107: { far: 0, far16: 0, pop: 266 } }, 2: { 1239099687: { far: 0, far16: 0, pop: 604 } } } },
 };
+// (the sheets against the exact key, by size, scale and dpr (below 2 takes 1's), every frame read once the pane drew it
+// (llvmpipe, 4 cores):
+// - SHEETS: #3842's ratchets (target 0, only lowered), the stand-in's pixels the raster shows on another sheet than the
+//   exact key's front, ring by ring (RINGS): the same in every run (SD 0), so each bar is its value; from 3 runs at the
+//   pass that refines the leaves no boundary crosses to 1 CSS px (#3861), at or under the 6 runs' before it in every ring;
+// - AGREE: the raster's pixels apart from the sheet the drawn frame's colour shows, max(L + 2 SD, 2 L) over the runs with
+//   a usable readback, of 6 runs at #3861's pass (L their mean: 1 to 6 runs per case, the same value in each);
+// - LINKED: the linked frame's pixels apart from the exact front, ring by ring, by the readback's mode and the linked
+//   frame's outcome hash (#3843, #3885). The readback reads the same settled frame in one of two modes (#3901): low,
+//   where its draws hold one of layer 1 (L 1: at desk s90 dpr 2 a draw of 49990 triangles), and high, where they hold
+//   layer 2's alone; each mode's counts are the same in every run it reads (at desk s90 dpr 1, 100-160 px: 20 low, 176
+//   high). Each bar is max(L + 2 SD, 2 L) over the runs of its mode, of 18 runs at #3861's pass (the mode of a run
+//   before the draws were recorded taken from its counts); the high mode's rows name #3901. A run of a mode or hash a
+//   case has no bars for is judged by the envelope of the case's bars, and listed in info.linkedModes)
+const SHEETS = {
+  desk: { 90: { 1: [78, 12, 22, 32, 13], 2: [100, 14, 20, 58, 42] }, 360: { 1: [350, 12, 36, 42, 7], 2: [1178, 148, 84, 82, 37] } },
+  phone: { 90: { 1: [74, 14, 22, 32, 6], 2: [83, 12, 20, 60, 41] }, 360: { 1: [0, 0, 0, 0, 3], 2: [0, 0, 0, 0, 14] } },
+};
+const AGREE = { desk: { 90: { 1: 82, 2: 80 }, 360: { 1: 62, 2: 222 } }, phone: { 90: { 1: 62, 2: 24 }, 360: { 1: 18, 2: 74 } } };
+const LINKED = {
+  desk: { 90: { 1: { low: { 1197028941: [66, 18, 56, 40, 12], 1209849487: [66, 18, 56, 40, 12] }, high: { 1197028941: [62, 50, 160, 352, 78] } },
+    2: { low: { 2142939052: [186, 52, 64, 116, 24] }, high: { 334025908: [178, 54, 148, 400, 376], 2142939052: [178, 54, 148, 400, 376] } } },
+  360: { 1: { high: { 3126803920: [346, 174, 410, 156, 127] } }, 2: { high: { 271415666: [728, 330, 826, 1206, 585], 4036127408: [728, 330, 826, 1206, 585] } } } },
+  phone: { 90: { 1: { low: { 2890777883: [142, 22, 30, 38, 4] }, high: { 2890777883: [142, 52, 118, 244, 40] } },
+    2: { low: { 3943590806: [262, 54, 66, 102, 30], 3406624137: [262, 54, 66, 102, 30] }, high: { 3943590806: [268, 88, 182, 320, 250] } } },
+  360: { 1: { low: { 3650704107: [0, 0, 0, 0, 8] } }, 2: { low: { 1239099687: [0, 0, 0, 0, 18] } } } },
+};
+// (#3890's shard: the box at desk, scale 90, dpr 2 where the finer stand-in showed a sheet the exact key puts behind,
+// device px, inclusive; its pixels the raster shows on another sheet than the exact front, at most bar)
+const BOX = { px: [893, 920, 562, 576], size: 'desk', s: 90, d: 2, bar: 0 };
+const noCheck = [];
 // (the envelope of a case's outcomes: each value's largest over them)
 const envelope = (T) => { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) e[k] = Math.max(e[k] ?? -Infinity, v); return e; };
 // (the cases judged by an envelope: a hash not among their outcomes, or a renderer whose hashes are not llvmpipe's)
 info.outcomes = { unknown: 0, list: [] };
+info.linkedModes = [];
 const drawn = `(() => { const g = __cmwPaneStatus('L'); return !!g && !g.pending && !g.compiling; })()`;
 const ENTRIES = `__cmwSphere().entries.filter((e) => /^__sv(All|Ring)\\|/.test(e.slot) && e.key.includes('|link+|'))`;
 // (each animation frame at rest on the last plane: the finer frame before its pass (fine0: the finer meshes alone,
@@ -88,7 +135,7 @@ const SAMPLE = `(() => { const B = window.__tie = { t0: performance.now(), coars
       if (!B.coarse && coarse.length >= 2 && !fine.length) B.coarse = { t: performance.now() - B.t0, m: coarse.map(job) };
       const g = __cmwPaneStatus('L'), drawnAfter = !!g && fine.length > 0 && g.t > Math.max(...fine.map((e) => e.usedT));
       if (!B.fine0 && fine.length >= 2 && !coarse.length && !fine.some((e) => e.pane) && drawnAfter) { B.fine0 = { t: performance.now() - B.t0, view: fine[0].view, m: fine.map(job) }; B.px0 = grab(); }
-      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => (e.pane && e.pane.mid !== 1) || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); }
+      if (B.fine0 && !B.fine && fine.length >= 2 && (__cmwSmPaneWork() === 0 || fine.every((e) => (e.pane && e.pane.mid !== 1) || !e.partial)) && drawnAfter) { B.fine = { t: performance.now() - B.t0, m: fine.map((e) => ({ slot: e.slot.split('|')[0], pane: e.pane, paneSlices: e.paneSlices, filled: e.filled || 0 })) }; B.px1 = grab(); B.meshes = __cmwSmData(); }
     }
     if (!B.fine && performance.now() - B.t0 < 180000) requestAnimationFrame(tick); };
   requestAnimationFrame(tick); return 1; })()`;
@@ -140,6 +187,49 @@ async function scene1(w, h, mobile, s, setup) {
   return { B, M, left, long };
 }
 
+// (the sheets each frame shows against the exact sheet key, #3842: test/lib/exact_key_ref.js and standin_sheets.js)
+// (exact_key_ref.js: preKeyS's constants from the shader's source; its key runs in the page, with the page's Inverse)
+const XKR = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'exact_key_ref.js'), 'utf8'))({ glsl: fs.readFileSync(path.join(DIR, '..', '..', 'src', 'gl', '01-state-glsl-2d.js'), 'utf8'), Inverse: null });
+const SSH = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'standin_sheets.js'), 'utf8'));
+const RINGS = [40, 60, 100, 160, Infinity], RING_NAMES = ['within 40 px', '40-60 px', '60-100 px', '100-160 px', 'past 160 px (every 4th pixel in x and y)'];
+// (on the "on" page once its links have landed: the linked frame kept, the carried draws' source readback taken on a redraw
+// (until it has every draw, at the canvas's own size; #3901: at dpr 2 about half of its reads are unusable, and the rows
+// that need it go to noCheck where too few of its pixels classify), and the analysis of the settled frame after the pass)
+// (a redraw's readback taken: the steps view at rest with a readback (f, emptied before the redraw) of at least one draw,
+// then at rest itself: its signature (a sample of f and the number of draws) the same across two animation frames, as
+// steps_polar_behind takes its own; at most READ_FRAMES tries): 'still', 'moving' (never held still) or 'none' (no carried
+// draw reached it in 20 s)
+const READ_SIG = '(() => { const s = GLR._srcRead; if (!s.f) return null; let h = 0; for (let i = 0; i < s.f.length; i += 97) h = (h * 31 + (s.f[i] * 1e6 | 0)) | 0; return h + ":" + s.draws.length; })()';
+const READ_FRAMES = 30;
+const readback = async () => {
+  if (!(await settled({ max: 20000, until: '!!GLR._srcRead.f && (GLR._srcRead.draws || []).length > 0 && !__cmwSteps().moving' })).ok) return 'none';
+  for (let i = 0; i < READ_FRAMES; i++) {
+    const a = await ev(READ_SIG);
+    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+    if (a && a === (await ev(READ_SIG))) return 'still';
+  }
+  return 'moving';
+};
+async function sheets() {
+  await ev("window.__tie.pxL = (() => { const c = document.getElementById('canvasL'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; })(), 1");
+  let sr = null;
+  for (let tries = 0; tries < 6; tries++) {
+    await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; __cmwSteps({ fixPx: null }); 1'); await readback();
+    await ev('GLR._srcRead.miss = 0; GLR._srcRead.clear = true; GLR._srcRead.f = null; __cmwSteps({ fixPx: null }); 1');
+    const still = await readback();
+    sr = await ev("(() => { const s = GLR._srcRead, c = document.getElementById('canvasL'); return { miss: s.miss, has: !!s.f, draws: (s.draws || []).length, ids: (s.draws || []).map((d) => [d.L, d.behind, d.n, d.key ? 1 : 0, (d.progs || []).join('+')].join(':')), W: s.W, H: s.H, cw: c.width, ch: c.height, ok: !!s.f && s.W >= c.width && s.H >= c.height }; })()");
+    sr.still = still; sr.ok = sr.ok && still === 'still';
+    if (sr.ok && !sr.miss && sr.draws) break;
+  }
+  await ev(XKR.SCRIPT); await ev(SSH.SCRIPT);
+  const out = await ev(`(() => { const B = window.__tie, px = (k) => k.getContext('2d').getImageData(0, 0, k.width, k.height).data, s = GLR._srcRead, Kv = __cmwSvKey();
+    const K = { win: Kv.win, R: Kv.R, rs: Kv.rs, sing: Kv.sing || [], per: Kv.per };
+    const F = { poly: [1, 0, 0, 0, 1, 0], mobius: { a: [1, 0], b: [0, -1], c: [1, 0], d: [0, 1] } };
+    return window.__ssh.analyze({ S: px(B.px1), L: px(B.pxL), W: B.px1.width, H: B.px1.height, view: B.fine0.view, F, K, meshes: B.meshes || [], sr: ${sr && sr.ok && !sr.miss && sr.draws ? 's' : 'null'}, rings: [40, 60, 100, 160, Infinity], step: 4, box: ${JSON.stringify(BOX.px)} }); })()`);
+  // (the frames' copies and the readback let go, so that their collection lands before the next case's pass)
+  await ev('GLR._srcRead = null; Object.assign(window.__tie, { px0: null, px1: null, pxL: null, meshes: null }); 1');
+  return Object.assign(out, { readback: sr });
+}
 const DRAWN_BY = { v: undefined };
 // (the pass's slices over the run: number, over SLICE_MS, longest)
 const SL = { n: 0, over6: 0, max: 0 }, COST = [];
@@ -149,6 +239,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const name = `${size}, scale ${s}`;
   const off = await scene(w, h, mobile, s, '__cmwSmPaneWork(0), __cmwSmDiag(false), 1');
   const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`);
+  const SH = on.M ? await sheets() : null;
   if (DRAWN_BY.v === undefined) DRAWN_BY.v = info.drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
   const work = await ev('__cmwSmPaneWork()'), dpr = await ev('devicePixelRatio'), d = dpr < 2 ? 1 : 2;
   const I = info[name] = { dpr, budget: work, off: off.M && { b: off.M.before.b, hash: off.M.hash0, t: off.B.fine0.t }, linked: on.M && on.M.hashL, noop: on.M && on.M.hash1 === on.M.hash0, before: on.M && on.M.before, after: on.M && on.M.after, fine: on.B.fine, t0: on.B.fine0 && on.B.fine0.t, left: on.left, long: on.long };
@@ -171,6 +262,39 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   const tail = (b, i) => b.slice(i).reduce((x, y) => x + y, 0), away = R.away16 || 0;
   ok(`${name}: the pass moves the boundary only toward the linked frame's: past each bucket's bound from 1 px on, no more pixels after it (past 16 px, at most ${away} more: #3888's ratchet, #3843 beside it)`,
     [2, 3, 4, 5].every((i) => tail(A.b, i) <= tail(P.b, i)) && tail(A.b, 6) - tail(P.b, 6) <= away, { before: P.b, after: A.b, away16: away, ...by });
+  // (the sheets against the exact key, #3842: the stand-in's by the raster of its meshes, which a judged row ties to the
+  // drawn frame; the linked frame's by its readback, keyed by its outcome; ambiguous pixels apart, in info)
+  if (SH) {
+    I.sheets = SH;
+    const per = (a) => RING_NAMES.map((r, i) => `${r} ${a[i]}`).join(', ');
+    const AG = AGREE[size] && AGREE[size][s] && AGREE[size][s][d], ST = SHEETS[size] && SHEETS[size][s] && SHEETS[size][s][d];
+    // (LINKED's bars: by the readback's mode (low: a draw of layer 1 among its draws), then the linked frame's hash; a mode
+    // or hash the case has none for, the envelope of all its bars, listed)
+    const mode = SH.readback && SH.readback.ids && SH.readback.ids.some((x) => x.startsWith('1:')) ? 'low' : 'high';
+    const LC = LINKED[size] && LINKED[size][s] && LINKED[size][s][d], LM = LC && hashed && LC[mode] && LC[mode][on.M.hashL];
+    const LR = LC ? LM || envelope(Object.assign({}, ...Object.entries(LC).map(([m, h]) => Object.fromEntries(Object.entries(h).map(([k, v]) => [m + k, v]))))) : null;
+    if (SH.linkedWrong) { I.sheets.mode = mode; if (LC && !LM) info.linkedModes.push({ case: name, dpr, mode, linked: on.M.hashL, linkedWrong: SH.linkedWrong }); }
+    if (SH.disagree) {
+      const judged = SH.n.reduce((a, x, i) => a + x - SH.amb[i], 0), uncl = SH.uncl.reduce((a, x) => a + x, 0), dis = SH.disagree.reduce((a, x) => a + x, 0);
+      const row = `${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows: at most ${AG} pixels apart (dpr ${dpr})`;
+      if (AG === undefined) I.sheets.agreeInfo = dis;
+      else if (uncl > 0.05 * judged) noCheck.push(`${row} (#3901: ${uncl} of ${judged} pixels unclassified, over 5 %)`);
+      else ok(row, dis <= AG, { disagree: SH.disagree, uncl: SH.uncl });
+    } else if (AG !== undefined) noCheck.push(`${name}: the raster of the stand-in's meshes shows the sheet its drawn frame shows (dpr ${dpr}) (#3901: no usable source readback)`);
+    // (no carried draw reached the readback within 20 s of a redraw: the redraw drew nothing carried, no #3901 read)
+    ok(`${name}: a carried draw reaches the source readback within 20 s of a redraw (dpr ${dpr})`, SH.readback.still !== 'none', SH.readback);
+    const offPane = SH.n[0] === 0 ? ' (w = 1 lies off the pane: its nearer rings hold no pixel)' : '';
+    if (ST) ok(`${name}: the stand-in shows the exact key's front sheet but at most ${per(ST)} pixels (#3842's ratchet; dpr ${dpr})${offPane}`, SH.standWrong.every((x, i) => x <= ST[i]), { standWrong: SH.standWrong, ratchet: ST, amb: SH.amb });
+    if (size === BOX.size && s === BOX.s && d === BOX.d) ok(`${name}: #3890's shard box (x ${BOX.px[0]}-${BOX.px[1]}, y ${BOX.px[2]}-${BOX.px[3]}) shows the exact key's front sheet but at most ${BOX.bar} of its pixels`, SH.box.standWrong <= BOX.bar, SH.box);
+    if (LR && SH.linkedWrong) RINGS.forEach((_, i) => {
+      const off = SH.uncl[i] + SH.linkedOff[i], m = SH.n[i] - SH.amb[i];
+      const row = `${name}: the linked frame shows the exact key's front sheet but at most ${LR[i]} pixels ${RING_NAMES[i]} (#3843's and #3885's ratchet, by the readback's ${mode} mode${mode === 'high' ? ' (#3901)' : ''} and the linked frame's outcome; dpr ${dpr})`;
+      if (m > 0 && off > 0.05 * m) noCheck.push(`${row} (#3901: ${off} of ${m} pixels unclassified or off the readback, over 5 %)`);
+      else ok(row, SH.linkedWrong[i] <= LR[i], { linkedWrong: SH.linkedWrong[i], ratchet: LR[i], linked: on.M.hashL, mode, draws: SH.readback.ids });
+    });
+    // (#3842's done-when, info: the stand-in no worse than the linked frame, ring by ring)
+    if (SH.linkedWrong) I.sheets.doneWhen = RINGS.map((_, i) => SH.standWrong[i] <= SH.linkedWrong[i]);
+  }
   const wk = on.B.fine.m.map((m) => (m.pane ? m.pane.work : 0));
   I.pass = on.B.fine.m.map((m) => m.pane && { work: m.pane.work, over: m.pane.work - work, leafMax: m.pane.leafMax, pubWork: m.pane.pubWork,
     late: m.pane.late, left: m.pane.left });
@@ -210,7 +334,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
 }
 // (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
 // end; else listed in noCheck)
-const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX, noCheck = [];
+const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
