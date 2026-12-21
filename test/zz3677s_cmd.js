@@ -22,7 +22,7 @@ await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!docume
 await ev(`__cmwAddStep('custom', { expr: ${JSON.stringify(EXPR)} }, 0), 1`); await settled({ max: 60000 });
 await adopted();
 if (process.env.ZZ_SV) await ev(`(${process.env.ZZ_SV}), 1`);
-await ev(`globalThis.__zzTieRes = ${process.env.ZZ_TIERES === '0' ? 0 : 1}, 1`);
+await ev(`globalThis.__zzTieRes = ${process.env.ZZ_TIERES === '1' ? 1 : 0}, 1`);
 await ev(`__cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'in', surf: 'plane', go: 0, now: true, bare: true }), __cmwSteps({ T: 0 }), 1`);
 await settled({ max: 240000, until: '__cmwSteps().ready && __cmwSteps().ready.ready' });
 await ev(`window.__zzGrab = () => { const cv = document.querySelector('#canvasL'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; const g = c.getContext('2d'); g.drawImage(cv, 0, 0); return { W: c.width, H: c.height, d: g.getImageData(0, 0, c.width, c.height).data }; }; 1`);
@@ -64,11 +64,12 @@ for (const x of XS) {
     if (g && g.b === 2) { mode = 1; t = g.u; const E = (v) => L.add(L.C((L.exp(L.C(t * v.re, t * v.im)).re - 1) / t, L.exp(L.C(t * v.re, t * v.im)).im / t), L.C(t, 0)); chk = Math.max(...pts.map((z) => { const a = H(z), b = E(L.F(z)); return Math.hypot(a.re - b.re, a.im - b.im); })); }
     if (g && g.b === 3) { mode = 2; const E = pts.map((z) => L.exp(L.F(z))), M = pts.map((z) => H(z)); mob = L.mobFit(E.slice(0, 3), M.slice(0, 3)); const m = (e) => L.div(L.add(L.mul(mob[0], e), mob[1]), L.add(L.mul(mob[2], e), mob[3])); chk = Math.hypot(m(E[3]).re - M[3].re, m(E[3]).im - M[3].im); }
     window.__zzH = H; window.__zzV = view;
-    return { glide: g ? { b: g.b, u: g.u, path: g.path } : null, view, mode, t, mob: mob && mob.map((q) => [q.re, q.im]), chk };
+    const ti = globalThis.__zzTies, rotN = ti ? (typeof ti.ties === 'number' ? ti.ties : (ti.ties && ti.ties.n) || 0) : 0;
+    return { glide: g ? { b: g.b, u: g.u, path: g.path } : null, view, mode, t, mob: mob && mob.map((q) => [q.re, q.im]), chk, rotN, ties: ti && ti.ties };
   })()`);
-  const P = POLES.P, zz = { view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
+  const P = POLES.P, zz = { rotN: row.setup.rotN, view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
   // F0: C1-r alone (row 7's must-fail), F: with the pole pass
-  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['F', 1, 1], ['FK', 1, 2, { dbg: 3 }]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
+  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['FT', 1, 1, { tie: 1 }], ['FB', 1, 1, { tie: 2 }], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
     await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass, on }, ex || {}))}, globalThis.__zzPoleN = 0, globalThis.__zzPoleErr = null, 1`);
     await hold(+(x + 0.002).toFixed(4)); await hold(x); await sleep(400); await grab(tag);
     await ev(`window.__zz${tag} = __zzGrab(), 1`);
@@ -191,15 +192,15 @@ for (const x of XS) {
       const dz = 4 * U32 * (Math.hypot(z.re, z.im) + Math.hypot(fz.re, fz.im) / Math.max(Math.hypot(d.re, d.im), 1e-30));
       return { z, s, t, eps: 131072 * 10 * 5.96e-8 + 4 * U32 * Math.abs(s) + gs * dz, k: Math.abs(kOf(z, w)) };
     };
-    // (the resolve's order per pixel: the least s, then among the roots within their eps of it the least tie order)
+    // (the orbit rule: z0 the least s; its partners the roots within 0.01 |z0 - c| of a rotation of z0 by 2 pi j / n about the key's
+    // centre (n svCarryTies'); the front the least tie among them; a root at the tolerance's edge, [0.005, 0.02] |z0 - c|: the edge)
+    const ROTN = ${row.setup.rotN || 0};
     const front = (R, w) => {
       if (!R.length) return null;
-      const q = R.map((z) => memb(z, w)), smin = Math.min(...q.map((e) => e.s));
-      const T = q.filter((e) => e.s - smin <= e.eps);
-      const b = T.reduce((m, e) => (e.t < m.t ? e : m), T[0]);
-      const others = q.filter((e) => e !== b);
-      const edge = others.some((e) => e.s - smin >= e.eps / 2 && e.s - smin <= 2 * e.eps);
-      const tied = others.some((e) => e.s - smin < e.eps / 2);
+      const q = R.map((z) => memb(z, w)), z0 = q.reduce((m, e) => (e.s < m.s ? e : m), q[0]), r0 = Math.hypot(z0.z.re - kc[0], z0.z.im - kc[1]);
+      const dRot = (e) => { let d = Infinity; for (let j = 1; j < ROTN; j++) { const a = 2 * Math.PI * j / ROTN, ux = z0.z.re - kc[0], uy = z0.z.im - kc[1]; d = Math.min(d, Math.hypot(e.z.re - kc[0] - (Math.cos(a) * ux - Math.sin(a) * uy), e.z.im - kc[1] - (Math.sin(a) * ux + Math.cos(a) * uy))); } return d; };
+      let b = z0, edge = false, tied = false;
+      for (const e of q) { if (e === z0) continue; const d = dRot(e), tol = 1e-4 * (1 + Math.hypot(z0.z.re, z0.z.im)); if (d <= tol) { tied = true; if (e.t < b.t) b = e; } else if (d <= 2 * tol && d >= tol / 2) edge = true; }
       return { z: b.z, eps: b.eps, edge, tied, inDisc: R.filter((z) => inDisc(z)).length };
     };
     const col = { n: 0, tied: 0, tiedPast: 0, edge: 0, mem: [], epsIn: [], epsOut: [], kh16: {}, ex: [], chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
@@ -227,7 +228,7 @@ for (const x of XS) {
     for (const nm of ['epsIn', 'epsOut']) { const e = col[nm].sort((a, b) => a - b); col[nm] = e.length ? { n: e.length, med: +e[e.length >> 1].toPrecision(3), p95: +e[Math.floor(0.95 * e.length)].toPrecision(3) } : null; }
     // (specks: a pixel whose colour is more than 40 from each of its 8 neighbours, the neighbours within 40 of each other; F and FT)
     const specks = (D) => { let n = 0; const c = (X, Y) => { const i = 4 * (Y * Wd + X); return [D[i], D[i + 1], D[i + 2]]; }, df = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])); for (let Y = 1; Y < Hd - 1; Y++) for (let X = 1; X < Wd - 1; X++) { const p = c(X, Y), q = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) q.push(c(X + dx, Y + dy)); if (!q.every((r) => df(p, r) > 40)) continue; let ok = true; for (let a = 0; a < 8 && ok; a++) for (let b2 = a + 1; b2 < 8; b2++) if (df(q[a], q[b2]) > 40) { ok = false; break; } if (ok) n++; } return n; };
-    out.specks = { F: specks(F.d), FT: window.__zzFT ? specks(window.__zzFT.d) : null };
+    out.specks = { F: specks(F.d), FT: window.__zzFT ? specks(window.__zzFT.d) : null, FB: window.__zzFB ? specks(window.__zzFB.d) : null };
     { const m = col.mem.sort((a, b) => a - b); col.memMed = m[m.length >> 1]; col.memP95 = m[Math.floor(0.95 * m.length)]; col.memMax = m[m.length - 1]; delete col.mem; }
     // (the disc edge: every grid sample within 2 px of a seam pixel, the truth's front colour against F and against FT, the noise
     // tie-break's frame)

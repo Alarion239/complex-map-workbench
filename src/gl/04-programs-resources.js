@@ -161,7 +161,7 @@
 void main() { vec2 q = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); vKErr = 0.0; vKDz = 0.0; vP = vec2(0.0); gl_Position = vec4(q, 0.0, 1.0); }
 `;
   const ZZ_POLE_DECL = `uniform vec4 uZZVp; uniform vec3 uZZView; uniform int uZZMode; uniform float uZZT; uniform vec4 uZZMa; uniform vec4 uZZMb;
-uniform int uZZK; uniform int uZZF; uniform int uZZDbg; uniform int uZZTie;
+uniform int uZZK; uniform int uZZF; uniform int uZZDbg; uniform int uZZTie; uniform int uZZRotN;
 // (the key's float32 error bound in its steps: s = KEY_STEPS ln(1 + D), D from about ten float ops, 10 2^-24 relative, and s's own
 // ulp at KEY_SMAX: KEY_STEPS 10 2^-24 + KEY_SMAX 2^-24 = 0.078 + 0.032, doubled for the two members compared)
 const float ZZ_EPS_S = 0.22; uniform vec2 uZZC[6]; uniform vec2 uZZC0[6];
@@ -184,7 +184,7 @@ float zzBK = 0.0, zzBI = 0.0, zzL0y = 0.0;
 bool zzMember(int kk, int i, vec2 w, vec2 L0, out vec2 z, out float eps) {
   vec2 v = uZZMode == 0 ? w : uZZMode == 1 ? (L0 + vec2(0.0, 6.283185307 * float(kk))) / uZZT : L0 + vec2(0.0, 6.283185307 * float(kk)), f, df;
   z = uZZP[i] + zd(uZZC[i], v - uZZC0[i]); eps = 0.0;
-  for (int it = 0; it < 2; it++) { zf(z, f, df); z -= zd(f - v, df); }
+  for (int it = 0; it < 4; it++) { zf(z, f, df); z -= zd(f - v, df); }
   zf(z, f, df);
   if (!(length(f - v) <= 1e-3 * (1.0 + length(v)))) return false;
   if (length(z - uZZP[i]) >= uZZR || abs(z.y) >= 1.5707963 || z.x < uZZW.x || z.y < uZZW.y || z.x > uZZW.z || z.y > uZZW.w) return false;
@@ -195,14 +195,15 @@ bool zzMember(int kk, int i, vec2 w, vec2 L0, out vec2 z, out float eps) {
   }
   return true;
 }
-// (the front, the resolve's order per pixel: the least key s, and among the members within their eps of it the least tie order
-// (the base's, larger Im z then Re z), a total order, so no member flips with its neighbours'; uZZTie 1, the must-fail: the
-// stepped depth alone)
+// (the front: the least key s, z0; tied with it its partners under the base's rotation ties (svCarryTies' order uZZRotN about
+// the key's centre: z = c + e^(2 pi i j / n) (z0 - c) within KEY_ORBIT_TOL |z0 - c|, carryResolve's orbit test), structural,
+// reading no s; among z0 and its partners the least tie order (the base's). uZZTie 1, the must-fail: the stepped depth alone;
+// uZZTie 2, the other: the band rule (within eps of the least s, the least tie))
 bool zzPole(out vec2 best) {
-  vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0 = vec2(0.0), z;
+  vec2 w = uZZView.xy + (gl_FragCoord.xy - uZZVp.xy - 0.5 * uZZVp.zw) / uZZView.z, L0 = vec2(0.0), z, z0 = vec2(0.0), c = 0.5 * (uKWin.xy + uKWin.zw);
   if (uZZMode == 1) L0 = zlog(uZZT * (w - vec2(uZZT, 0.0)) + vec2(1.0, 0.0));
   else if (uZZMode == 2) L0 = zlog(zd(zm(uZZMb.zw, w) - uZZMa.zw, uZZMa.xy - zm(uZZMb.xy, w)));
-  float bs = 1e30, bt = 2.0, bd = 2.0, eps, tie; bool any = false; best = vec2(0.0);
+  float bs = 1e30, bt = 2.0, bd = 2.0, eps, tie, t0; bool any = false; best = vec2(0.0);
   for (int kk = -16; kk <= 16; kk++) {
     if (abs(kk) > uZZK || (uZZMode == 0 && kk != 0)) continue;
     for (int i = 0; i < 6; i++) {
@@ -211,18 +212,28 @@ bool zzPole(out vec2 best) {
       any = true;
       if (uZZTie == 1) { float d = uKeyOn > 0 ? preKeyDepth(z, true) : 0.5; if (d < bd) { bd = d; best = z; } continue; }
       float s = uKeyOn > 0 ? preKeyS(z, tie) : 0.0;
-      if (s < bs) bs = s;
+      if (s < bs) { bs = s; z0 = z; bt = tie; best = z; }
     }
   }
   if (!any) return false;
-  if (uZZTie == 1) return true;
+  if (uZZTie == 1 || uKeyOn == 0) return true;
+  float r0 = length(z0 - c);
   for (int kk = -16; kk <= 16; kk++) {
     if (abs(kk) > uZZK || (uZZMode == 0 && kk != 0)) continue;
     for (int i = 0; i < 6; i++) {
       if (i >= uZZN) break;
       if (!zzMember(kk, i, w, L0, z, eps)) continue;
-      float s = uKeyOn > 0 ? preKeyS(z, tie) : 0.0;
-      if (s - bs <= eps && tie < bt) { bt = tie; best = z; zzBI = float(i); }
+      float s = preKeyS(z, tie);
+      bool tied = false;
+      if (uZZTie == 2) tied = s - bs <= eps;
+      else for (int j = 1; j < 8; j++) {
+        if (j >= uZZRotN) break;
+        float a = 6.283185307 * float(j) / float(uZZRotN);
+        // (the partners agree to the float32 roots' error: 1e-4 (1 + |z0|), not KEY_ORBIT_TOL's mesh-sized 1 %, which near a
+        // pole, where the roots crowd, takes in roots that are no partner)
+        if (length(z - c - zm(vec2(cos(a), sin(a)), z0 - c)) <= 1e-4 * (1.0 + length(z0))) tied = true;
+      }
+      if (tied && tie < bt) { bt = tie; best = z; }
     }
   }
   return true;
