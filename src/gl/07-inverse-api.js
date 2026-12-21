@@ -94,7 +94,7 @@
       if (s.kind === 'formula') {
         // (its slot in the bundle, formsSeed's, or why it has none)
         if (slotOf.has(s.id)) rec.formSlot = slotOf.get(s.id);
-        else { rec.ok = false; rec.reason = why.get(s.id) || 'formula GLSL'; }
+        else { rec.ok = false; rec.reason = why.get(s.id) || 'formula not in the bundle (opts.forms)'; }
       }
       // Lambda rule data (4.3): inside at z = 0; boundary through 0 (a half-plane line within 1e-12 |a| of 0, a sector
       // apex at 0)
