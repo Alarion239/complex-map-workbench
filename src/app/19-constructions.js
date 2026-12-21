@@ -161,6 +161,7 @@
         const del = new Set(plan.del);
         setShapes(S.shapes.filter((s) => !del.has(s.id)));
         setTargets(S.targets.filter((s) => !del.has(s.id)));
+        if (SV.sig != null) SV.sig = svSigNow();   // (an edit of the chain shown, as done's)
         for (const id of del) dropShapeGPU(id);
         if (selected && del.has(selected)) selected = null;
         shapesChanged(true); targetsChanged(true); commit();
