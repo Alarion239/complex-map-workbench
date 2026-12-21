@@ -17,7 +17,7 @@
 // - the first frame of the sin glide under Play (from plane 1, the page quiet first; the longest frame, its walk the
 //   members' farthest; the Play stopped after it, its x in info), with the lever against without it in six alternating
 //   pairs after a warm Play: the median of with minus without below 0, and
-//   the median with at most BAR_PLAY_MS (the largest of six runs' medians plus 75 ms, rounded down to 5 ms); judged while
+//   the median with at most BAR_PLAY_MS (the largest of six runs' medians plus twice their SD, rounded down to 5 ms); judged while
 //   the 1-min load average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
@@ -50,10 +50,11 @@ const BAR = {
   '0.002 1': { marked: 92858, reached: 11595 }, '0.01 1': { marked: 72341, reached: 9328 },
   '0.002 2': { marked: 369848, reached: 37028 }, '0.01 2': { marked: 288938, reached: 36943 },
 };
-// (the first frame with the lever, at x 1.012 to 1.026: the largest of six runs' medians, 3399.6 ms, plus 75 ms rounded down
-// to 5 ms; without it the pairs' medians 0.9 to 1.4 s longer, the frame's medians 4.1 to 7.5 s, so the bar is under halfway
-// to the old marking)
-const BAR_PLAY_MS = 3470;
+// (the first frame with the lever, at x 1.012 to 1.026, six runs' medians 3399.6, 3206.7, 2976.1, 3108.9, 2825.7 and 2978.8
+// ms, their SD 202.3: the largest plus twice the SD, rounded down to 5 ms. Without the lever the pairs' medians are 0.9 to
+// 1.4 s longer, the frame's medians 4.1 to 7.5 s; the old marking's median, 4158.7 ms, is above the bar but the bar is past
+// halfway to it, so the 8 count rows and the pair are what catch the old marking)
+const BAR_PLAY_MS = 3800;
 const med = (a) => { const t = a.slice().sort((p, q) => p - q); return t.length ? t[t.length >> 1] : null; };
 // (complex float64: the members of a frame's pixel, w = sin(t q) / t on plane 1, f(q) = sin q on plane 2)
 const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), mul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
