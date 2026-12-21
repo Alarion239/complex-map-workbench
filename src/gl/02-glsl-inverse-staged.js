@@ -473,7 +473,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       okR = eB < RP && (!a.coarse || bend <= 0.5 * a.IX_BEND);
     }
     const Qm = Q + 4e-6 * (ymax + 1);
-    let lo = Infinity, hi = -Infinity, gl = Infinity, gh = -Infinity, cut = false;
+    let lo = Infinity, hi = -Infinity, ga = Infinity, gb = -Infinity, cut = false;
     for (let m = m0; m <= m1 && m < m0 + 64; m++) {
       const y = CX.add(y0, CX.scale(dy, m));
       let an = Math.atan2(X(e0, y), dot(e0, y));
@@ -491,16 +491,16 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
       } else keep = mf === 'dropRun' && k === 1 ? false : !okR || !(Math.abs(y.im * Math.cos(w * k) - y.re * Math.sin(w * k)) > Qm);
       if (!keep) { cut = true; continue; }
       if (lo === Infinity) lo = m;
-      else if (m - hi > 1 && m - hi - 1 > gh - gl + 1) { gl = hi + 1; gh = m - 1; }
+      else if (m - hi > 1 && m - hi - 1 > gb - ga + 1) { ga = hi + 1; gb = m - 1; }
       hi = m;
     }
-    const smooth = edge && cut;
-    if (lo === Infinity) return { skip: true, smooth };
+    const cutS = edge && cut;
+    if (lo === Infinity) return { skip: true, smooth: cutS };
     if (!cut) return { skip: false, why: 'none', smooth: false };
     let ms = Math.min(hi, Math.max(lo, a.ms)), hl = a.hl, hh = a.hh;
-    if (gl <= gh) { hl = gl; hh = gh; }
+    if (ga <= gb) { hl = ga; hh = gb; }
     if (ms >= hl && ms <= hh) ms = (ms - hl <= hh - ms) ? hl - 1 : hh + 1;
-    return { skip: false, range: { lo, hi, hl, hh, ms }, smooth };
+    return { skip: false, range: { lo, hi, hl, hh, ms }, smooth: cutS };
   }
   // the JS twin of ixStSkip (float64; test/t_st_skip.js): spec as stSpec's (its members' points reduced by spec.q, ixStRy's; none
   // with q null), a: {u0, p, d0 ([re, im]), J ([4]), dwX, dwY, lo, hi,

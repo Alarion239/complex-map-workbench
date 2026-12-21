@@ -272,20 +272,20 @@ let seedA = 20261221;
 const rA = () => { seedA = (Math.imul(seedA, 1664525) + 1013904223) | 0; return (seedA >>> 0) / 4294967296; };
 const UA = (a, b) => a + (b - a) * rA();
 function caseAll() {
-  const mode = rA(), near = mode < 0.25, far = mode >= 0.25 && mode < 0.45, khalf = mode >= 0.45 && mode < 0.6;
+  const mode = rA(), byRay = mode < 0.25, far = mode >= 0.25 && mode < 0.45, khalf = mode >= 0.45 && mode < 0.6;
   const k = rA() < 0.6 ? 1 : 3, n = [2, 3, 3, 4, 5][Math.floor(rA() * 5)], s = 1 / n;
   const t = far ? 1 / 500 : Math.exp(UA(Math.log(0.03), 0));
   const a1 = C(t * (rA() < 0.2 ? -1 : 1), 0), b1 = C(UA(-0.5, 0.5), UA(-0.5, 0.5)), ia = div(C(1, 0), a1), p = C(2 * Math.PI, 0);
   const cut = UA(-Math.PI, Math.PI), lo = cut - 2 * Math.PI * Math.floor(rA() * n) - 2 * Math.PI;
   const lam = UA(0.2, 3), th = UA(0, 2 * Math.PI), J = [lam * Math.cos(th), -lam * Math.sin(th), lam * Math.sin(th), lam * Math.cos(th)];
   let yy = C(UA(-3, 3) * (far ? 1 / t : 1), UA(-2, 2));
-  if (near) { const kr = Math.floor(rA() * n), ang = s * lo + kr * 2 * Math.PI * s, e = C(Math.cos(ang), Math.sin(ang)); yy = CX.scale(e, UA(0.3, 40)); }
+  if (byRay) { const kr = Math.floor(rA() * n), ang = s * lo + kr * 2 * Math.PI * s, e = C(Math.cos(ang), Math.sin(ang)); yy = CX.scale(e, UA(0.3, 40)); }
   let u0 = add(mul(a1, yy), b1);
   const d0 = div(C(1, 0), CX.cos(u0));
   const dd = abs(mul(d0, ia)) * lam;
   const half = rA() < 0.4 ? 0 : UA(0.5, 4), grow = rA() < 0.5 ? 0 : UA(0, 2), T = half + 0.5 + grow;
-  const pix = khalf ? UA(0.15, 0.4) / (1.4143 * T) / dd : near ? Math.exp(UA(Math.log(5e-3), Math.log(8e-2))) / dd * UA(0.5, 2) : Math.exp(UA(Math.log(2e-4), Math.log(5e-3)));
-  if (near) { const ang = Math.atan2(yy.im, yy.re), nrm = C(-Math.sin(ang), Math.cos(ang)); u0 = add(mul(a1, add(yy, CX.scale(nrm, dd * pix * UA(-4, 4)))), b1); }
+  const pix = khalf ? UA(0.15, 0.4) / (1.4143 * T) / dd : byRay ? Math.exp(UA(Math.log(5e-3), Math.log(8e-2))) / dd * UA(0.5, 2) : Math.exp(UA(Math.log(2e-4), Math.log(5e-3)));
+  if (byRay) { const ang = Math.atan2(yy.im, yy.re), nrm = C(-Math.sin(ang), Math.cos(ang)); u0 = add(mul(a1, add(yy, CX.scale(nrm, dd * pix * UA(-4, 4)))), b1); }
   const y0 = mul(sub(u0, b1), ia), dy = mul(p, ia), ms = Math.round(-(y0.re * dy.re + y0.im * dy.im) / (dy.re * dy.re + dy.im * dy.im)) + Math.floor(UA(-20, 20));
   const f = F_OF[k], yg = add(y0, CX.scale(dy, ms + Math.floor(UA(-8, 8))));
   const graze = rA() < 0.3, zg = n > 1 ? powN(yg, n) : yg, Fg = f(rootOn(zg, n, lo)), rr = UA(0.02, 1), ga = UA(0, 2 * Math.PI), gd = rr + UA(0, 3) * Math.max(1e-3, Math.min(5, dd * pix * abs(CX.cos(Fg))));
