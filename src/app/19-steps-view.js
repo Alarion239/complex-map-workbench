@@ -226,8 +226,8 @@
   }
   // a view the steps view did not set (an example, a link, a saved state) opens coloured from the last plane: X → Y
   // with the colour inside its regions, Phase everywhere, Landscape on the relief
-  // (force: another chain was loaded, which brings its own view even when it is the one shown)
-  const svSigNow = () => svPlanes().join(',') + '|' + S.steps.map((st) => st.type).join(',') + '|' + S.shapes.map((x) => x.id).join(',');
+  // (force: another chain was loaded, which brings its own view even when it is the one shown; svSigNow: the chain's signature, which svCheck reads, and svSigStamp: an edit of the chain shown, a shape added or deleted, stamps it so svCheck keeps the view)
+  const svSigNow = () => svPlanes().join(',') + '|' + S.steps.map((st) => st.type).join(',') + '|' + S.shapes.map((x) => x.id).join(','); const svSigStamp = () => { if (SV.sig != null) SV.sig = svSigNow(); };
   function svAdopt(force) {
     const ext = S.view.main;
     // (a view the steps view set is not one from outside, whichever plane a parked view now rounds to; a Phase view on the
