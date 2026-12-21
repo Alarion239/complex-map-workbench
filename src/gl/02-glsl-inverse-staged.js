@@ -439,7 +439,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
   // 'K0' (Q without the reach, K 0), 'redOther' (every member tested as a principal one, at f of its reduced point) or
   // 'guardPrin' (the edge guard at the principal sector's two rays alone)
   function stAllTwin(spec, a, o) {
-    const { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, ab, cm } = o, C = CX.C, mf = a.mf;
+    const { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, cm } = o, C = CX.C, mf = a.mf;
     const D = 3 * ep + 1e-6 * (ymax + 1), w = 2 * Math.PI / n, e0 = C(spec.sec[0], spec.sec[1]);
     for (let k = 0; k < n && k < 16; k++) {
       if (mf === 'guardPrin' && k > 1) break;
@@ -532,7 +532,7 @@ void ixStRed(inout vec2 z, inout vec2 dX, inout vec2 dY, inout int a, int b, vec
     const rr = n > 1.5 ? n * ey / ymin : 0;
     if (!(rr <= 0.5)) return { skip: false, why: 'root' };
     const ep = ey / (1 - rr);
-    if (spec.pre[2] > 2.5) return stAllTwin(spec, a, { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, ab, cm });
+    if (spec.pre[2] > 2.5) return stAllTwin(spec, a, { y0, dy, m0, m1, ymax, ymin, n, ey, ep, X, dot, iv, cm });
     let cand = m0 <= m1;
     if (spec.pre[2] > 0.5) {
       const D = 3 * ep + 1e-6 * (ymax + 1), s = spec.sec;
