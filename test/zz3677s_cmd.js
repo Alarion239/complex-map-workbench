@@ -65,14 +65,22 @@ for (const x of XS) {
     window.__zzH = H; window.__zzV = view;
     return { glide: g ? { b: g.b, u: g.u, path: g.path } : null, view, mode, t, mob: mob && mob.map((q) => [q.re, q.im]), chk };
   })()`);
-  const P = POLES.P, zz = { on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
+  const P = POLES.P, zz = { view: row.setup.view, dpr: DPR, on: 1, W: info.W, poles: P.map((q) => q[0]), r: R_POLE, mode: row.setup.mode, t: row.setup.t, mob: row.setup.mob, K, f: POLES.fi, c: P.map((q) => q[1]), c0: P.map((q) => q[2]) };
   // F0: C1-r alone (row 7's must-fail), F: with the pole pass
-  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FPs', 1, 2, { dbg: 1 }]] : [])) {
+  for (const [tag, pass, on, ex] of [['F0', 0, 1], ['F', 1, 1]].concat(process.env.ZZ_ALONE ? [['FP', 1, 2]] : [])) {
     await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass, on }, ex || {}))}, globalThis.__zzPoleN = 0, globalThis.__zzPoleErr = null, 1`);
     await hold(+(x + 0.002).toFixed(4)); await hold(x); await sleep(400); await grab(tag);
     await ev(`window.__zz${tag} = __zzGrab(), 1`);
-    row[tag + 'pole'] = await ev('({ n: globalThis.__zzPoleN, ms: globalThis.__zzPoleMs, err: globalThis.__zzPoleErr, st: globalThis.__zzState })');
+    row[tag + 'pole'] = await ev('({ n: globalThis.__zzPoleN, ms: globalThis.__zzPoleMs, err: globalThis.__zzPoleErr, st: globalThis.__zzState, probe: (globalThis.__zzProbe || []).slice(-2), log: globalThis.__zzLog })'); await ev('globalThis.__zzProbe = [], globalThis.__zzLog = [], 1');
     await png(`s_${nm}_x${x}_d${DPR}_r${R_POLE}_${tag}_${TAG}`);
+  }
+  if (process.env.ZZ_TIME !== '0') {
+    row.time = {};
+    for (const [tag, zv] of [['pole', Object.assign({}, zz, { pass: 1, on: 1 })], ['c1r', Object.assign({}, zz, { pass: 0, on: 1 })], ['base', null]]) {
+      await ev(`globalThis.__zz = ${JSON.stringify(zv)}, 1`); await sleep(200);
+      row.time[tag] = await ev('(() => { const a = []; for (let i = 0; i < 3; i++) a.push(__cmwTime(1).left); a.sort((p, q) => p - q); return { med: +a[1].toFixed(1), max: +a[2].toFixed(1) }; })()', 180000);
+    }
+    await ev(`globalThis.__zz = ${JSON.stringify(Object.assign({}, zz, { pass: 1, on: 1 }))}, 1`);
   }
   if (FLIP) { await hold(+(x + 0.01).toFixed(4)); await sleep(300); await grab('B'); row.flip = await compare('F', 'B'); await hold(x); }
   row.res = await ev(`(() => {
@@ -140,21 +148,6 @@ for (const x of XS) {
     // (hole components, 4-connected, on the grid)
     const comps = (M) => { const seen = new Uint8Array(M.length), sz = []; for (let s = 0; s < M.length; s++) { if (!M[s] || seen[s]) continue; let n = 0; const q = [s]; seen[s] = 1; while (q.length) { const c = q.pop(); n++; const i = c % NX, j = (c - i) / NX; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= NX || jj >= NY) continue; const t = jj * NX + ii; if (M[t] && !seen[t]) { seen[t] = 1; q.push(t); } } } sz.push(n); } return sz.sort((a, b) => b - a); };
     const c1 = comps(HM), c0 = comps(HM0);
-    // (the pole pass replayed on the CPU at up to 6 hole samples: each start, its Newton residual and the test that drops it)
-    const PC = ${JSON.stringify(P.map((q) => [q[1], q[2]]))}, dbg = [];
-    for (let s = 0; s < HM.length && dbg.length < 6; s += 97) {
-      if (!HM[s]) continue;
-      const i = s % NX, j = (s - i) / NX, X = 2 + i * ST, Y = 2 + j * ST, w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S), rows = [];
-      poles.forEach((p, pi) => {
-        const c = L.C(...PC[pi][0]), c0 = L.C(...PC[pi][1]);
-        let z = L.add(L.C(p[0], p[1]), L.div(c, L.sub(w, c0)));
-        for (let it = 0; it < 2; it++) { const f = L.F(z), h = 1e-7, d = L.div(L.sub(L.F(L.C(z.re + h, z.im)), f), L.C(h, 0)); z = L.sub(z, L.div(L.sub(f, w), d)); }
-        const f = L.F(z), res = Math.hypot(f.re - w.re, f.im - w.im) / (1 + Math.hypot(w.re, w.im)), dp = Math.hypot(z.re - p[0], z.im - p[1]);
-        rows.push([+z.re.toFixed(4), +z.im.toFixed(4), +res.toExponential(1), +dp.toFixed(3), inRW(z) ? 1 : 0]);
-      });
-      dbg.push({ X, Y, w: [+w.re.toFixed(3), +w.im.toFixed(3)], rows });
-    }
-    out.dbg = dbg;
     out.holes = c1.reduce((a, b) => a + b, 0); out.holeComp = c1.slice(0, 6); out.holes0 = c0.reduce((a, b) => a + b, 0); out.holeComp0 = c0.slice(0, 3);
     // (shards and the seam at 1 px: a coloured pixel with no covered pixel within 1 px; a bare pixel whose 3 x 3 is all
     // covered and seam-marked)
@@ -165,6 +158,40 @@ for (const x of XS) {
       if (c === 1 && A.seam[Y * Wd + X]) { seamPx++; if (isPap(F.d, X, Y)) { seamHole++; if (exM.length < 6) exM.push([X, Y]); } }
     }
     Object.assign(out, { shards, exS, seamPx, seamHole, exM });
+    // (colour, row 5: at every 4th grid sample covered and drawn, every root of H = w in R n W by Newton from a 16 x 8 grid and the
+    // pole starts of the members |k| <= 2K, the front by the sheet key; F against P's nearest of 3 x 3 at it. A tenth of them again
+    // from a 32 x 16 grid and |k| <= 3K: a sample whose root set differs leaves the row. Also the front's pole or mesh, and its k)
+    const g = __cmwSteps().glide, kk = g ? __cmwSvKey(g.b, g.u) : __cmwSvKey(1, 1);
+    const prep = kk && { win: kk.win, R: kk.R, rs: kk.rs, sing: kk.sing.map((q) => Object.assign(L.C(q[0], q[1]), q[2] == null ? {} : { w: q[2] })), per: kk.per && L.C(kk.per[0], kk.per[1]) };
+    const key = (z) => (prep ? Inverse.sheetKey(prep, z) : 0);
+    const pv = window.__zzPv ? { cx: window.__zzPv[0], cy: window.__zzPv[1], s: window.__zzPv[2] } : v;
+    const PC = ${JSON.stringify(P.map((q) => [q[1], q[2]]))}, mode = ${row.setup.mode}, tt = ${row.setup.t}, mob = ${JSON.stringify(row.setup.mob)};
+    const Mi = mob && ((w) => { const [a, b, c, d] = mob.map((q) => L.C(q[0], q[1])); return L.div(L.sub(L.mul(d, w), b), L.sub(a, L.mul(c, w))); });
+    const L0of = (w) => (mode === 1 ? L.log(L.add(L.C(tt * (w.re - tt), tt * w.im), L.C(1, 0))) : mode === 2 ? L.log(Mi(w)) : null);
+    const vk = (w, k) => { const l = L0of(w); return mode === 0 ? w : mode === 1 ? L.C(l.re / tt, (l.im + 2 * Math.PI * k) / tt) : L.C(l.re, l.im + 2 * Math.PI * k); };
+    const kOf = (z, w) => { if (mode === 0) return 0; const l = L0of(w), fz = L.F(z), im = mode === 1 ? tt * fz.im : fz.im; return Math.round((im - l.im) / (2 * Math.PI)); };
+    const solve = (w, z) => { for (let it = 0; it < 40 && z; it++) { const f = H(z); if (!f || !isFinite(f.re)) return null; const h = 1e-7 * (1 + Math.hypot(z.re, z.im)), f2 = H(L.C(z.re + h, z.im)); if (!f2) return null; const d = L.C((f2.re - f.re) / h, (f2.im - f.im) / h), st = L.div(L.sub(f, w), d); z = L.sub(z, st); if (Math.hypot(st.re, st.im) < 1e-12 * (1 + Math.hypot(z.re, z.im))) { const f3 = H(z); return f3 && Math.hypot(f3.re - w.re, f3.im - w.im) < 1e-8 * (1 + Math.hypot(w.re, w.im)) ? z : null; } if (Math.hypot(z.re, z.im) > 1e6) return null; } return null; };
+    const grid = (n, m) => { const q = [], y0 = Math.max(Wn.y0, -Math.PI / 2), y1 = Math.min(Wn.y1, Math.PI / 2); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) q.push(L.C(Wn.x0 + (Wn.x1 - Wn.x0) * (i + 0.5) / n, y0 + (y1 - y0) * (j + 0.5) / m)); return q; };
+    const G1 = grid(16, 8), G2 = grid(32, 16);
+    const roots = (w, G, KK) => { const seeds = G.slice(); for (let k = -KK; k <= KK; k++) { if (mode === 0 && k) continue; const v0 = vk(w, k); poles.forEach((p, i) => seeds.push(L.add(L.C(p[0], p[1]), L.div(L.C(...PC[i][0]), L.sub(v0, L.C(...PC[i][1])))))); } const out = []; for (const s0 of seeds) { const z = solve(w, s0); if (!z || !inRW(z)) continue; if (out.some((q) => Math.hypot(q.re - z.re, q.im - z.im) < 1e-6 * (1 + Math.hypot(z.re, z.im)))) continue; out.push(z); } return out; };
+    const pixP = (z) => { const X0 = Math.round(((z.re - pv.cx) * pv.s + (Wd / dpr) / 2) * dpr), Y0 = Math.round(((Hd / dpr) / 2 - (z.im - pv.cy) * pv.s) * dpr), o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = X0 + dx, Y = Y0 + dy; if (X < 0 || Y < 0 || X >= P.W || Y >= P.H) continue; const i = 4 * (Y * P.W + X); o.push([P.d[i], P.d[i + 1], P.d[i + 2]]); } return o.length ? o : null; };
+    const col = { n: 0, chk: 0, chkDiff: 0, D: [], kh: {}, kK: 0, kOver: 0, pole: 0, mesh: 0, none: 0, t0: performance.now() };
+    for (let j = 0; j < NY; j += 2) for (let i = 0; i < NX; i += 2) {
+      if (!(HM[j * NX + i] === 0 && nb(A.cov, 2 + i * ST, 2 + j * ST) === 1)) continue;
+      const X = 2 + i * ST, Y = 2 + j * ST, w = L.C(v.cx + (X + 0.5 - Wd / 2) / S, v.cy - (Y + 0.5 - Hd / 2) / S);
+      const rs = roots(w, G1, 2 * ${K});
+      if (((i >> 1) * 7 + (j >> 1) * 13) % 10 === 0) { col.chk++; const r2 = roots(w, G2, 3 * ${K}); const same = r2.length === rs.length && r2.every((a) => rs.some((b) => Math.hypot(a.re - b.re, a.im - b.im) < 1e-5 * (1 + Math.hypot(a.re, a.im)))); if (!same) { col.chkDiff++; continue; } }
+      if (!rs.length) { col.none++; continue; }
+      const lay = Inverse.order(rs.map((z) => { const k = key(z); return { z, k, D: k, lam: null }; })), fz = lay[0].z, pc = pixP(fz);
+      if (inDisc(fz)) { col.pole++; const k = kOf(fz, w); col.kh[k] = (col.kh[k] || 0) + 1; if (Math.abs(k) === ${K}) col.kK++; if (Math.abs(k) > ${K}) col.kOver++; } else col.mesh++;
+      if (!pc) continue;
+      const i4 = 4 * (Y * Wd + X), c = [F.d[i4], F.d[i4 + 1], F.d[i4 + 2]];
+      col.D.push(Math.min(...pc.map((q) => Math.max(Math.abs(c[0] - q[0]), Math.abs(c[1] - q[1]), Math.abs(c[2] - q[2])))));
+      col.n++;
+    }
+    const TOL = ${DPR === 1 ? 43 : 58};
+    col.past = col.D.filter((d) => d > TOL).length; col.tol = TOL; const Ds = col.D.slice().sort((a, b) => a - b); col.p50 = Ds[Ds.length >> 1]; col.p99 = Ds[Math.floor(0.99 * Ds.length)]; delete col.D; col.ms = Math.round(performance.now() - col.t0);
+    out.col = col;
     return out;
   })()`, 1800000);
   info[key] = row;

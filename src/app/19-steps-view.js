@@ -2327,6 +2327,7 @@
         over: () => {
           if (k != null) stagePullbacks(mp, k, true);
           else svStagedMask(mp, o.exact);
+          if (globalThis.__zzPoleMask) globalThis.__zzPoleMask();   // SCRATCH #3677
           GLR.writeMask(true, false);
           o.paint();
           GLR.writeMask(true, true);

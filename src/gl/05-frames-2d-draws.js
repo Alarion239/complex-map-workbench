@@ -300,7 +300,7 @@
     const qy = Number.isFinite(Math.round(oy / per) * per) ? Math.round(oy / per) * per : 0;
     u2f(P, 'uSrcOff', ox - qx, oy - qy);
     u2f(P, 'uQ', qx, qy);
-    { const z = globalThis.__zzClip; u4f(P, 'uZZClip', z ? z.x0 : 0, z ? z.y0 : 0, z ? z.x1 : 0, z ? z.y1 : 0); }   // SCRATCH #3677 C1
+    zzUniforms(P);   // SCRATCH #3677
     const o = st.origin || [0, 0];
     u2f(P, 'uOrigin', (o[0] ?? o.re ?? 0) - qx, (o[1] ?? o.im ?? 0) - qy);
     fadeUniforms(P, st.fade);
@@ -682,6 +682,8 @@
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
+    { const z = globalThis.__zz; if (z && z.probe) { const px = new Uint8Array(4), vp = gl.getParameter(gl.VIEWPORT), rd = []; for (const [X, Y] of z.probe) { gl.readPixels(vp[0] + X, vp[1] + vp[3] - 1 - Y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); rd.push([X, Y, ...px]); } (globalThis.__zzProbe = globalThis.__zzProbe || []).push({ comp: true, rd, n, m, w, w0, alpha, fb: gl.getParameter(gl.FRAMEBUFFER_BINDING) === null, vp: Array.from(vp) }); } }
+      { const z = globalThis.__zz; if (z && z.probe && !gl.__zzWrapped) { gl.__zzWrapped = true; for (const f of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'clear', 'blitFramebuffer']) { const o = gl[f].bind(gl); gl[f] = (...a) => { const r = o(...a); const g = globalThis.__zz; if (g && g.probe && globalThis.__zzWatch) { const px = new Uint8Array(4); const fb = gl.getParameter(gl.FRAMEBUFFER_BINDING) === null; if (fb) { const vp = gl.getParameter(gl.VIEWPORT); gl.readPixels(vp[0] + 10, vp[1] + vp[3] - 1 - 300, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const L = globalThis.__zzLog = globalThis.__zzLog || []; const k = px.join(','); if (L.length < 40 && (!L.length || L[L.length - 1].px !== k)) L.push({ f, px: k, st: (new Error().stack || '').split('\n').slice(2, 6).map((q) => q.trim().replace(/\(.*\//, '(')).join(' < ') }); } } return r; }; } } globalThis.__zzWatch = true; }   // SCRATCH
     return true;
   }
   // the chain's cut kinds (a deformation map's carried colour draws a fill for a path cut the sheets continue, clipped
@@ -922,6 +924,27 @@
     if (Q.loc.uZZP) gl.uniform2fv(Q.loc.uZZP, P);
   }
   let zzVao = null;
+  function zzPoleUniforms(Q, z, v, dpr) {
+    const vp = gl.getParameter(gl.VIEWPORT), m = z.mob || [[1, 0], [0, 0], [0, 0], [1, 0]];
+    u4f(Q, 'uZZVp', vp[0], vp[1], vp[2], vp[3]); u3(Q, 'uZZView', [v.cx, v.cy, v.s * dpr]);
+    u1i(Q, 'uZZMode', z.mode); u1f(Q, 'uZZT', z.t || 1); u4f(Q, 'uZZMa', m[0][0], m[0][1], m[1][0], m[1][1]); u4f(Q, 'uZZMb', m[2][0], m[2][1], m[3][0], m[3][1]);
+    u1i(Q, 'uZZK', z.K); u1i(Q, 'uZZF', z.f);
+    const C = new Float32Array(12), C0 = new Float32Array(12);
+    z.c.forEach((c, i) => { C[2 * i] = c[0]; C[2 * i + 1] = c[1]; }); z.c0.forEach((c, i) => { C0[2 * i] = c[0]; C0[2 * i + 1] = c[1]; });
+    if (Q.loc.uZZC) gl.uniform2fv(Q.loc.uZZC, C); if (Q.loc.uZZC0) gl.uniform2fv(Q.loc.uZZC0, C0);
+    return vp;
+  }
+  // (the regions' alpha mask, the steps view's: where the pole pass finds a member, alpha 1, with no key)
+  globalThis.__zzPoleMask = () => {
+    const z = globalThis.__zz;
+    if (!(z && z.on && z.pass && z.view)) return;
+    const Q = program('regionPoleMask');
+    if (!Q) { globalThis.__zzPoleErr = 'no mask program'; return; }
+    use(Q); zzUniforms(Q); u1i(Q, 'uKeyOn', 0); zzPoleUniforms(Q, z, z.view, z.dpr || 1);
+    if (!zzVao) zzVao = gl.createVertexArray();
+    gl.bindVertexArray(zzVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+    globalThis.__zzMaskN = (globalThis.__zzMaskN || 0) + 1;
+  };
   function zzPolePass(st, k) {
     const z = globalThis.__zz;
     if (!(z && z.on && z.pass) || (st.depth && st.depth !== 'last' && st.depth !== 'only')) return;
@@ -930,13 +953,7 @@
     const t0 = performance.now();
     use(Q, st.map); keyUniforms(Q, k, null); zzUniforms(Q);
     u1i(Q, 'uGs', st.carry.s); u1i(Q, 'uGt', st.carry.T); dcUniforms(Q, st.carry, st.dpr || 1);
-    const vp = gl.getParameter(gl.VIEWPORT), v = st.view, dpr = st.dpr || 1, m = z.mob || [[1, 0], [0, 0], [0, 0], [1, 0]];
-    u4f(Q, 'uZZVp', vp[0], vp[1], vp[2], vp[3]); u3(Q, 'uZZView', [v.cx, v.cy, v.s * dpr]);
-    u1i(Q, 'uZZMode', z.mode); u1f(Q, 'uZZT', z.t || 1); u4f(Q, 'uZZMa', m[0][0], m[0][1], m[1][0], m[1][1]); u4f(Q, 'uZZMb', m[2][0], m[2][1], m[3][0], m[3][1]);
-    u1i(Q, 'uZZK', z.K); u1i(Q, 'uZZF', z.f);
-    const C = new Float32Array(12), C0 = new Float32Array(12);
-    z.c.forEach((c, i) => { C[2 * i] = c[0]; C[2 * i + 1] = c[1]; }); z.c0.forEach((c, i) => { C0[2 * i] = c[0]; C0[2 * i + 1] = c[1]; });
-    if (Q.loc.uZZC) gl.uniform2fv(Q.loc.uZZC, C); if (Q.loc.uZZC0) gl.uniform2fv(Q.loc.uZZC0, C0);
+    const vp = zzPoleUniforms(Q, z, st.view, st.dpr || 1);
     if (!zzVao) zzVao = gl.createVertexArray();
     if (z.peelOff) u1i(Q, 'uPeelOn', 0);
     if (z.resOff) u2i(Q, 'uKRes', 0, 0);
@@ -944,6 +961,12 @@
     const dt = gl.isEnabled(gl.DEPTH_TEST); if (z.noDepth) gl.disable(gl.DEPTH_TEST);
     globalThis.__zzState = { peelOn, resOn, k: !!k, depth: st.depth || null, scissor: gl.isEnabled(gl.SCISSOR_TEST) ? Array.from(gl.getParameter(gl.SCISSOR_BOX)) : null, vp: Array.from(vp), fb: gl.getParameter(gl.FRAMEBUFFER_BINDING) === null };
     gl.bindVertexArray(zzVao); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (z.probe) {
+      const px = new Uint8Array(4), rd = [];
+      const fbo = gl.getParameter(gl.FRAMEBUFFER_BINDING), att = fbo ? gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE) : null;
+      for (const [X, Y] of z.probe) { try { gl.readPixels(vp[0] + X, vp[1] + vp[3] - 1 - Y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); rd.push([X, Y, ...px]); } catch (e) { rd.push([X, Y, String(e)]); } }
+      (globalThis.__zzProbe = globalThis.__zzProbe || []).push({ rd, stencil: gl.isEnabled(gl.STENCIL_TEST), sf: gl.getParameter(gl.STENCIL_FUNC), cm: gl.getParameter(gl.COLOR_WRITEMASK), blend: gl.isEnabled(gl.BLEND), att, peelOn, resOn, buf: [gl.drawingBufferWidth, gl.drawingBufferHeight], err: gl.getError() });
+    }
     if (z.noDepth && dt) gl.enable(gl.DEPTH_TEST);
     globalThis.__zzPoleN = (globalThis.__zzPoleN || 0) + 1; globalThis.__zzPoleMs = performance.now() - t0;
   }

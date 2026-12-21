@@ -204,6 +204,7 @@ bool zzPole(out vec2 best) {
   };
   const DEFS = {
     regionPole: { chain: true, vs: () => ZZ_POLE_VS, fs: ZZ_POLE_FS },
+    regionPoleMask: { chain: false, vs: () => ZZ_POLE_VS, fs: () => UTIL + PRE_KEY_DECL + ZZ_CUT_DECL + ZZ_POLE_DECL + 'out vec4 o;\nvoid main() { vec2 sa; if (!zzPole(sa)) discard; o = vec4(0.0, 0.0, 0.0, 1.0); }\n' },
     region: { chain: true, vs: () => REGION_VS(false, 'chain'), fs: () => F_UTIL + REGION_FS(false) },
     regionC: { chain: false, vs: () => FIN + REGION_VS(false, 'tex'), fs: () => F_UTIL + REGION_FS(false) },
     region0: { chain: false, vs: () => FIN + REGION_VS(false, 'local'), fs: () => F_UTIL + REGION_FS(false) },

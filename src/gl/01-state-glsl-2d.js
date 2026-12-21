@@ -826,10 +826,9 @@ vec2 preInv(vec2 u) { float q = dot(u, u); return q > 1e-30 ? vec2(u.x, -u.y) / 
 in vec2 vSrc;
 flat in float vJac;
 ${sphere ? 'in vec3 vNor; in vec3 vPos; uniform vec3 uEye; uniform mat4 uMVP;' : ''}
-${PAT_UNIFORMS}uniform vec4 uZZClip;
-out vec4 o;
-${PAT_FNS}void main() {
-${PATTERN_SRC('fwidth')}  if (uZZClip.z > uZZClip.x && (sa.x < uZZClip.x || sa.y < uZZClip.y || sa.x > uZZClip.z || sa.y > uZZClip.w)) discard;
+${PAT_UNIFORMS}out vec4 o;
+${ZZ_CUT_DECL}${PAT_FNS}void main() {
+${PATTERN_SRC('fwidth')}  if (zzCut(sa)) discard;
   float a = uAlpha * fadeOf(sa);
 ${sphere ? glsl`
   vec3 n = normalize(vNor);
