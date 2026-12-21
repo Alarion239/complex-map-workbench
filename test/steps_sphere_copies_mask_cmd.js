@@ -51,7 +51,7 @@ const SCENES = [{ id: '√', n: 2 }, { id: '∛', n: 3 }];
 const DRAWN_BY_EV = "(() => { const c = document.createElement('canvas').getContext('webgl2'); const x = c && c.getExtension('WEBGL_debug_renderer_info'); return x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; })()";
 // what of the cover a fresh page did up to its first frame that reads ready, one record each (the first-ready row)
 const firstReady = [];
-// the scene sc parked on plane w1 (held: GLR.holdLinks' names, set before the steps view's programs start; mask:
+// the scene sc parked at u 0.5 of the glide from w1 to w2, where the copies show (held: GLR.holdLinks' names, set before the steps view's programs start; mask:
 // GLR.copyMask from before the globe's first frame) -> the ms from the switch to the Sphere to the steps view's ready.
 // From the switch, a tick each frame keeps, at the first that reads ready once a frame has drawn the copies (why no
 // longer 'none'), the cover's link asks, its programs linking and the covers drawn (firstReady, when the cover is not
@@ -63,7 +63,7 @@ async function open(sc, held, mask) {
   if (mask != null) need(await ev(`(GLR.copyMask = ${mask}, 1)`), 'the flag');
   need(await ev(`(() => { GLR._copyMask = { why: 'none', drawn: 0, asked: 0 }; window.__cmwFirstReady = null;
     __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); window.__cmwT0 = performance.now();
-    __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); __cmwSteps({ park: 1 });
+    __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); __cmwSteps({ park: 1.5 });
     const tick = () => { const c = GLR._copyMask; if (!__cmwSteps().ready.ready || c.why === 'none') { requestAnimationFrame(tick); return; }
       window.__cmwFirstReady = { asked: c.asked, drawn: c.drawn, why: c.why, linking: GLR.pending().map((p) => p.id).filter((id) => /carryGCover|coverMin/.test(id)) }; };
     requestAnimationFrame(tick); return 1; })()`), 'the scene');
