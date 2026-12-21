@@ -86,22 +86,22 @@ const OUTCOMES = {
 //   exact key's front, ring by ring (RINGS): the same in every run (SD 0), so each bar is its value; from 3 runs at the
 //   pass that refines the leaves no boundary crosses to 1 CSS px (#3861), at or under the 6 runs' before it in every ring;
 // - AGREE: the raster's pixels apart from the sheet the drawn frame's colour shows, max(L + 2 SD, 2 L) over the runs with
-//   a usable readback (L their mean: 1 to 3 runs, the same value in each; phone at scale 360, dpr 2, had none in those 3
-//   runs and keeps its bar from the 6 before #3861);
+//   a usable readback, of 6 runs at #3861's pass (L their mean: 1 to 6 runs per case, the same value in each);
 // - LINKED: the linked frame's pixels apart from the exact front, ring by ring, by the linked frame's outcome hash
-//   (#3843, #3885), max(L + 2 SD, 2 L) over the runs whose ring classified. Its readback classifies the linked frame's
-//   colour in two modes from run to run on one hash (at desk s90 dpr 1, 100-160 px: 176 or 20), which 1 to 3 runs need
-//   not both show, so each case's bars are at least those of its 6 runs before #3861 (on that base's hashes); a hash not
-//   among them is judged by their envelope)
+//   (#3843, #3885): max(L + 2 SD, 2 L) over the runs whose ring classified, 3 to 6 per case from 6 runs at #3861's pass,
+//   and at least the bars of the case's 6 runs before it. Its readback classifies the linked frame's colour in two modes
+//   on one hash (at desk s90 dpr 1, 100-160 px: 176 or 20; #3901), and a case's runs may hold one of them only: the
+//   bars are held at the earlier ones until 6 usable runs per case give their own, by the same rule; a hash not among
+//   them is judged by their envelope)
 const SHEETS = {
   desk: { 90: { 1: [78, 12, 22, 32, 13], 2: [100, 14, 20, 58, 42] }, 360: { 1: [350, 12, 36, 42, 7], 2: [1178, 148, 84, 82, 37] } },
   phone: { 90: { 1: [74, 14, 22, 32, 6], 2: [83, 12, 20, 60, 41] }, 360: { 1: [0, 0, 0, 0, 3], 2: [0, 0, 0, 0, 14] } },
 };
 const AGREE = { desk: { 90: { 1: 82, 2: 80 }, 360: { 1: 62, 2: 222 } }, phone: { 90: { 1: 62, 2: 24 }, 360: { 1: 18, 2: 74 } } };
 const LINKED = {
-  desk: { 90: { 1: { 1197028941: [66, 40, 126, 286, 63], 1209849487: [66, 40, 126, 286, 63] }, 2: { 2142939052: [186, 52, 64, 116, 24] } },
-    360: { 1: { 3126803920: [346, 174, 410, 156, 473] }, 2: { 271415666: [728, 330, 826, 1206, 2154] } } },
-  phone: { 90: { 1: { 2890777883: [164, 32, 76, 160, 27] }, 2: { 3943590806: [372, 54, 66, 102, 30], 3406624137: [372, 54, 66, 102, 30] } },
+  desk: { 90: { 1: { 1197028941: [66, 40, 126, 286, 63], 1209849487: [66, 40, 126, 286, 63] }, 2: { 2142939052: [186, 53, 81, 214, 205], 334025908: [186, 53, 81, 214, 205] } },
+    360: { 1: { 3126803920: [346, 174, 410, 156, 473] }, 2: { 271415666: [728, 330, 826, 1206, 2154], 4036127408: [728, 330, 826, 1206, 2154] } } },
+  phone: { 90: { 1: { 2890777883: [164, 37, 86, 184, 31] }, 2: { 3943590806: [372, 71, 126, 225, 191], 3406624137: [372, 71, 126, 225, 191] } },
     360: { 1: { 3650704107: [0, 0, 0, 0, 8] }, 2: { 1239099687: [0, 0, 0, 0, 18] } } },
 };
 // (#3890's shard: the box at desk, scale 90, dpr 2 where the finer stand-in showed a sheet the exact key puts behind,
@@ -190,14 +190,25 @@ const RINGS = [40, 60, 100, 160, Infinity], RING_NAMES = ['within 40 px', '40-60
 // (on the "on" page once its links have landed: the linked frame kept, the carried draws' source readback taken on a redraw
 // (until it has every draw, at the canvas's own size; #3901: at dpr 2 about half of its reads are unusable, and the rows
 // that need it go to noCheck where too few of its pixels classify), and the analysis of the settled frame after the pass)
+// (a redraw's readback taken: the steps view at rest with a readback (f, emptied before the redraw) of at least one draw,
+// then at rest itself: its signature (a sample of f and the number of draws) the same across two animation frames, as
+// steps_polar_behind takes its own; at most READ_FRAMES tries)
+const READ_SIG = '(() => { const s = GLR._srcRead; if (!s.f) return null; let h = 0; for (let i = 0; i < s.f.length; i += 97) h = (h * 31 + (s.f[i] * 1e6 | 0)) | 0; return h + ":" + s.draws.length; })()';
+const READ_FRAMES = 30;
+const readback = async () => {
+  await settled({ max: 20000, until: '!!GLR._srcRead.f && (GLR._srcRead.draws || []).length > 0 && !__cmwSteps().moving' });
+  for (let i = 0; i < READ_FRAMES; i++) {
+    const a = await ev(READ_SIG);
+    await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+    if (a && a === (await ev(READ_SIG))) return;
+  }
+};
 async function sheets() {
   await ev("window.__tie.pxL = (() => { const c = document.getElementById('canvasL'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0); return k; })(), 1");
   let sr = null;
   for (let tries = 0; tries < 6; tries++) {
-    await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; __cmwSteps({ fixPx: null }); 1'); await settled({});
-    await ev('new Promise((r) => setTimeout(r, 300))');
-    await ev('GLR._srcRead.miss = 0; GLR._srcRead.clear = true; __cmwSteps({ fixPx: null }); 1'); await settled({});
-    await ev('new Promise((r) => setTimeout(r, 300))');
+    await ev('GLR._srcRead = { on: true, clear: true, miss: 0 }; __cmwSteps({ fixPx: null }); 1'); await readback();
+    await ev('GLR._srcRead.miss = 0; GLR._srcRead.clear = true; GLR._srcRead.f = null; __cmwSteps({ fixPx: null }); 1'); await readback();
     sr = await ev("(() => { const s = GLR._srcRead, c = document.getElementById('canvasL'); return { miss: s.miss, has: !!s.f, draws: (s.draws || []).length, W: s.W, H: s.H, cw: c.width, ch: c.height, ok: !!s.f && s.W >= c.width && s.H >= c.height }; })()");
     if (sr.ok && !sr.miss && sr.draws) break;
   }
