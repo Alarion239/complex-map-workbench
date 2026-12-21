@@ -1783,7 +1783,7 @@
         return;
       }
     }
-    svCheck(); svPolesWatch();
+    svCheck(); svPolesWatch(); svHalfRest(pane);
     // (a press waits behind the gate on plane z, the colour plane: the plane is drawn as the first frame of the glide it waits to start)
     if (svGateDraws() || (svPaint() === 'push' && svFlatSurf() && lFlat())) { SV.core = 'carry'; svRenderMoving(pane); return; }
     svHeldOn = null; svGlidePlotsDrop(); svSrcKeyWin = null;

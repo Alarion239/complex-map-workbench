@@ -55,7 +55,14 @@
   // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
   // drawn at, after the reading and the floor },
   // at most SV_HALF_LOG of them) }
-  const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45, SV_HALF_LOG = 4096;
+  const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45, SV_HALF_LOG = 4096, SV_HALF_GROSS = 167;
+  // (test switches, __cmwSteps' halfArrival: false and halfGross: false leave the arrival's reading and the gross rule out)
+  let svHalfArrivalOff = false, svHalfGrossOff = false;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_half_engage_cmd.js: halfArriveScrub reads a scrub's settle frame as an arrival; halfVisClear: false keeps
+  // svHalf.t through a hidden document)
+  let svHalfArriveScrub = false, svHalfVisKeep = false;
+  // TEST-HOOK
   // (the regions pulled back over the colour are thin strokes: at half resolution a pane drawn at a device pixel ratio under
   // SV_HALF_EDGES_DPR shows them 2 CSS px wide and soft, so there they are drawn after the scale-up, at full resolution; from it
   // on, half resolution softens them by under one CSS px and they stay in the half frame)
@@ -65,12 +72,21 @@
   // glide may be a few frames long)
   const SV_HALF_PROBE_MS = 16000, SV_HALF_PROBE_MAX = 128000;
   const svHalfGuard = GLR.CostGuard ? GLR.CostGuard({ budget: AHEAD_MS, exit: 8, maxLevel: 1, probeMs: SV_HALF_PROBE_MS, probeMax: SV_HALF_PROBE_MAX }) : null;
-  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
+  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, lv: 0, x: null, xt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
+  // (a hidden document draws no frame: the interval after it is no frame's cost, so the next frame takes no reading)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (svHalfVisKeep) return;
+    // TEST-HOOK
+    svHalf.t = 0;
+  });
   // whether the frame of pane draws its colour layer at half resolution (still: the frame is at rest, on a plane or parked between
   // two: never); feeds the guard the reading of the frame before
   function svHalfOn(pane, still) {
     const st = svHalf;
-    if (still || pane !== paneL || SV.offscreen || SV.surf !== 'plane' || !lFlat() || !GLR.layerKeep) {
+    const off = pane !== paneL || SV.offscreen || SV.surf !== 'plane' || !lFlat() || !GLR.layerKeep;
+    if (still || off) {
+      if (!off) svHalfArrive(pane, performance.now());
       if (still && st.kept) { st.kept = false; GLR.layerDrop(SV_HALF); }
       return false;
     }
@@ -78,21 +94,55 @@
     // rest: once it stops, the frame is drawn again at full resolution, svHalfColour)
     const A = svMotion(), now = performance.now();
     if (SV.g.x !== st.x) { st.x = SV.g.x; st.xt = now; }
+    if (!A) svHalfArrive(pane, now);
     if (!A && now - st.xt >= SV_HALF_SETTLE) return false;
     if (st.force !== null) return st.force;
     if (!svHalfGuard || (SV.clock && st.pin === null)) return false;
-    // (the guard's key: what a frame's cost is made of, so that the readings of one chain's glides add up from one motion to the next)
-    const key = [chainSig[nSteps()], pane.pw, pane.ph, pane.dpr, SV.scope, svOpacity()].join('|');
+    const key = svHalfKey(pane);
     if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
-    // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before)
-    const r = A && st.n >= SV_HALF_GRACE && !GLR.frameStatus().pending ? svHalfGuard.frame(SV_HALF, st.pin !== null ? { key, motion: true, inverse: true, gpuMs: st.pin, t: now } : { key, motion: true, inverse: true, gpuMs: null, intervalMs: now - st.t, t: now }) : svHalfGuard.frame(SV_HALF, { key });
+    // (a frame drawn while a program linked, its stand-in's or nothing, says nothing of the cost: GL's status of the frame before;
+    // nor one after a hidden document, st.t cleared: its interval spans the time the page was not drawn. The grace is the
+    // motion's first frame's own interval alone, which spans the rest before it; the next frame's reads the first one's cost)
+    const read = A && st.n >= SV_HALF_GRACE && st.t > 0 && !GLR.frameStatus().pending;
+    const r = svHalfGuard.frame(SV_HALF, read ? svHalfReading(key, now, now - st.t) : { key });
     const l = st.log && r.over !== null && st.log.length < SV_HALF_LOG ? svHalfGuard.state(SV_HALF).last : null;
     st.n++; st.t = now;
     const c = svAheadCost.get(svAheadKey(pane, null));
     svHalfGuard.setFloor(SV_HALF, st.pin === null && c != null && c > aheadMs() ? 1 : 0, now);
     const s = svHalfGuard.state(SV_HALF);
+    st.lv = s.level;
     if (l) st.log.push({ t: now, int: l.intervalMs, gpu: l.gpuMs, over: l.over, under: l.under, lv: l.level, level: s.level });
     return s.half;
+  }
+  // (the guard's key: what a frame's cost is made of, so that the readings of one chain's glides add up from one motion to the next)
+  const svHalfKey = (pane) => [chainSig[nSteps()], pane.pw, pane.ph, pane.dpr, SV.scope, svOpacity()].join('|');
+  // a reading of a moving frame's cost for the guard, taken at time t: the pinned GPU time (st.pin, a test hook's) or the
+  // interval since that frame (int); level: the level it was drawn at (a reading of another level than the guard's is
+  // ignored). One over SV_HALF_GROSS, ten frames of 60 Hz, raises the level at once (gross): no hitch of a few vsyncs reads
+  // so, and a glide that does is one a user waits through, where STREAK of them take a glide of their own each
+  const svHalfReading = (key, t, int, level) => Object.assign({ key, motion: true, inverse: true, t, level, gross: svHalfGrossOff ? null : SV_HALF_GROSS },
+    svHalf.pin !== null ? { gpuMs: svHalf.pin } : { gpuMs: null, intervalMs: int });
+  // the left pane's frame at rest on the flat plane, whichever path draws it (svDrawPlane's at rest): a glide's or a Play's
+  // arrival is read there (svHalfArrive), as svHalfOn reads it in the frames svRenderMoving draws at rest
+  const svHalfRest = (pane) => { if (pane === paneL && !SV.offscreen && SV.surf === 'plane' && lFlat() && !svMotion()) svHalfArrive(pane, performance.now()); };
+  // The arrival of a glide or a Play (a motion svMotion() has ended; a scrub has none, so its settle frame, SV_HALF_SETTLE ms
+  // of stillness after its last move, reads nothing): the interval from the motion's last moving frame to this frame is that
+  // frame's cost, which the moving frames read for the frame before them. A glide whose frames outlast it has no other
+  // reading (its first frame's interval is the grace's), so without this one its readings never add up to STREAK and only
+  // the render-ahead probe's floor engages the guard (#3966). Read at the level that frame was drawn at, and passed over
+  // when it was drawn while a link was pending (GLR.frameStatus of the frame before), after a hidden document, or under a
+  // fixed glide clock with no pin
+  function svHalfArrive(pane, now) {
+    const st = svHalf, A0 = st.A, n = st.n;
+    // TEST-HOOK (dropped from the published page by build.py)
+    if (svHalfArriveScrub && !A0 && n > 0 && st.t > 0 && now - st.xt >= SV_HALF_SETTLE && svHalfGuard) { st.n = 0; svHalfGuard.frame(SV_HALF, svHalfReading(svHalfKey(pane), now, now - st.t, st.lv)); return; }
+    // TEST-HOOK
+    if (!A0) return;
+    st.A = null; st.n = 0;
+    if (svHalfArrivalOff || !svHalfGuard || n < 1 || !(st.t > 0) || (SV.clock && st.pin === null) || st.force !== null || GLR.frameStatus().pending) return;
+    svHalfGuard.frame(SV_HALF, svHalfReading(svHalfKey(pane), now, now - st.t, st.lv));
+    const l = svHalfGuard.state(SV_HALF);
+    if (st.log && l.last && st.log.length < SV_HALF_LOG) st.log.push({ t: now, int: l.last.intervalMs, gpu: l.last.gpuMs, over: l.last.over, under: l.last.under, lv: l.last.level, level: l.level, arrival: true });
   }
   // the half-resolution pane of pane: half its device px (rounded up) at half its dpr, its view's centre moved by half a device px
   // of the pane where its size is odd, so that the half frame's texel (x, y) lies over the pane's pixels [2x, 2x + 2) x [2y, 2y + 2)
@@ -143,6 +193,12 @@
     if ('half' in o) svHalf.force = o.half == null ? null : !!o.half;
     if ('halfLog' in o) svHalf.log = o.halfLog ? [] : null;
     if ('halfMs' in o) svHalf.pin = o.halfMs == null ? null : +o.halfMs;
+    if ('halfArrival' in o) svHalfArrivalOff = o.halfArrival === false;
+    if ('halfGross' in o) svHalfGrossOff = o.halfGross === false;
+    // TEST-HOOK (dropped from the published page by build.py)
+    if ('halfArriveScrub' in o) svHalfArriveScrub = !!o.halfArriveScrub;
+    if ('halfVisClear' in o) svHalfVisKeep = o.halfVisClear === false;
+    // TEST-HOOK
     if (o.half === null && svHalfGuard) svHalfGuard.reset(SV_HALF);
     requestRender('L');
   }

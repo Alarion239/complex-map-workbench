@@ -1,0 +1,144 @@
+// The half-resolution governor of the steps view's glides (19-steps-half.js, svHalfOn) engages when every frame costs more
+// than the glide (#3966). Its readings are the intervals between a motion's frames; the motion's first frame's own interval
+// is its grace (it spans the rest before it). A glide whose frames outlast it drew one moving frame and then arrived, so it
+// had no reading, and only the render-ahead probe's measured cost (the guard's floor) could engage the guard: when the
+// probe had not measured the chain, every glide stayed at full size. The arrival of a glide or a Play now reads its last
+// moving frame's cost (svHalfArrive), and one reading over SV_HALF_GROSS (167 ms, ten frames of 60 Hz) raises the level at
+// once (CostGuard's gross).
+// Each scene on a page of its own, a fresh namespace holding its state; the render-ahead probe off
+// (__cmwSteps({ ahead: { probe: false } })), so that only the readings engage the guard; the guard's readings recorded
+// (halfLog). rat12: the rational (z^12 + z)/(z^2 + 2) Everywhere (tools/glide_perf.js's scene, #2558), whose frames at
+// dpr 2 on lavapipe cost 3.7-7.3 s against a glide of under a second. Glides between z and w₁ (__cmwSteps' go), each
+// waited for until the thread rests on its plane and two frames more are drawn there (the arrival's reading).
+// - R2 (every renderer): the arrival of the first of 4 glides that drew a moving frame (a page's first glide may draw
+//   none through the governor) is read: a reading marked arrival in the guard's record;
+// - R1: the level is 1 after that arrival, and every later glide draws every moving frame at half size; judged where
+//   that arrival read over SV_HALF_GROSS (on lavapipe at dpr 2), else in noCheck naming it;
+// - R1′, the arrival reading alone (halfGross: false): the level is 1 after the third arrival and the fourth glide is
+//   drawn at half size; judged as R1 is;
+// - must-fail: with the arrival's reading left out (halfArrival: false), the level is 0 after 4 glides, which drew
+//   frames at full size after the first (R1 and R1′ red);
+// - R3, a scrub reads nothing: Plane z², a scrub on the rail held still (held_frames.js's hold); its settle frame
+//   adds no reading and leaves the guard's count of readings over budget and its level as they were. Must-fail: with the
+//   settle frame read as an arrival (halfArriveScrub, a test hook's), the count or the level rises;
+// - R4, a hidden document: Plane z², a glide with the document hidden for HIDDEN_MS after its first moving frame (document.hidden
+//   and visibilitychange emulated, the main thread held meanwhile, as a background tab draws no frame): no reading of the
+//   glide spans it (none of HIDDEN_MS or more). Must-fail: with svHalf.t kept through it (halfVisClear: false), a reading
+//   of at least HIDDEN_MS is taken;
+// - R5, a false gross comes back: Plane z², the readings pinned at 200 ms (halfMs: a test hook's GPU time, over
+//   SV_HALF_GROSS) for one glide: the level is 1 after it; then pinned at 1 ms, under the guard's exit, and once the
+//   guard's probe gap (SV_HALF_PROBE_MS) has passed, the next glide probes full resolution and returns the level to 0:
+//   a hitch read as gross costs one probe interval at half. Pinned, as on lavapipe no chain's frames read under the exit.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it at dpr 2 (ci/browser_suites.js) in the shard
+// ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
+const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const fails = [], info = {}, noCheck = [];
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const { hold } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
+const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
+const READY_MS = 120000;     // the longest the page takes to be ready (a cold shader cache on lavapipe: about 25 s)
+const GLIDE_MS = 120000;     // the longest a glide of rat12 at dpr 2 takes to rest (frames of up to 7 s, and its arrival's)
+const GROSS = 167;           // 19-steps-half.js's SV_HALF_GROSS
+const HIDDEN_MS = 2000;
+const RAT12 = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 270 },
+  shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6, ci: 0, visible: true }],
+  steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], sv: { scope: 'all', surf: 'plane' } };
+const PLANE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 80 },
+  shapes: [{ id: 's1', kind: 'disc', c: [0.3, 0.2], r: 0.8, ci: 0, visible: true }],
+  steps: [{ type: 'pown', params: { n: 2 }, on: true }], sv: { scope: 'all', surf: 'plane' } };
+await view(1200, 800, false, false);
+const renderer = async () => String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
+// scene st on a fresh page, __cmwSteps' switches o made once the hook is there, waited for until it reads ready at rest
+async function open(st, o) {
+  const ns = 'svhe' + Date.now();
+  await go(`http://localhost:${PORT}/gl-helpers.html`);
+  await settled({ panes: false });
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
+  await go(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
+  await settled({ max: 30000, until: "typeof __cmwSteps === 'function' && typeof __cmwSvX === 'function'" });
+  await ev(`(__cmwSteps(${JSON.stringify(Object.assign({ halfLog: true }, o))}), 1)`);
+  return settled({ max: READY_MS, panes: false, until: '__cmwSteps().ready.ready && !__cmwSteps().moving' });
+}
+const half = () => ev('(() => { const h = __cmwSteps().half, g = h.guard || {}; return { frames: Object.assign({}, h.frames), level: g.level, over: g.over, log: h.log || [] }; })()');
+const frames2 = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))');
+// a glide to plane `to`, waited for until the thread rests there and two frames more are drawn -> { full, half (its
+// moving frames at each size), level after it, reads (the readings it added), arrival (its arrival's reading or null) }
+async function glide(to, pre) {
+  const a = await half();
+  if (pre) await pre();
+  await ev(`(__cmwSteps({ go: ${to} }), 1)`);
+  await settled({ max: GLIDE_MS, panes: false, until: `!__cmwSteps().moving && Math.abs(__cmwSvX() - ${to}) < 1e-6` });
+  await frames2();
+  const b = await half(), reads = b.log.slice(a.log.length);
+  return { full: b.frames.full - a.frames.full, half: b.frames.half - a.frames.half, level: b.level, over: b.over, reads: reads.map((x) => [Math.round(x.int ?? x.gpu), x.over, x.lv, x.level, !!x.arrival]), arrival: reads.find((x) => x.arrival) || null };
+}
+const judged = async () => { const r = await renderer(), load = +os.loadavg()[0].toFixed(2); return { ok: (!r || /llvmpipe/.test(r)) && load < LOAD_MAX, r, load }; };
+
+// R1 and R2: rat12, the probe off
+await open(RAT12, { ahead: { probe: false } });
+const g = info.r1 = [await glide(1), await glide(0), await glide(1), await glide(0)];
+// (the first glide that drew a moving frame: a page's first glide may show frames drawn otherwise, none through the
+// governor; its arrival reading, and the glides after it)
+const k = g.findIndex((x) => x.full + x.half > 0), first = g[k];
+ok('R2: the arrival of the first glide that drew a moving frame is read', k >= 0 && !!first.arrival, g);
+let j = await judged();
+const gross = k >= 0 && !!first.arrival && (first.arrival.int ?? first.arrival.gpu) > GROSS;
+if (j.ok && gross && k < g.length - 1) ok('R1: the level is 1 after that glide\'s arrival, and every later glide draws every moving frame at half size', first.level === 1 && g.slice(k + 1).every((x) => x.full === 0) && g.slice(k + 1).some((x) => x.half > 0), g);
+else noCheck.push({ name: 'R1', why: gross ? `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}` : `no arrival reading over ${GROSS} ms`, got: g });
+// R1′: the arrival reading alone
+await open(RAT12, { ahead: { probe: false }, halfGross: false });
+const h = info.r1b = [await glide(1), await glide(0), await glide(1), await glide(0)];
+j = await judged();
+if (j.ok && h[0].arrival && (h[0].arrival.int ?? h[0].arrival.gpu) > GROSS) ok('R1′: with the gross rule off, the level is 1 after the third arrival and the fourth glide draws every moving frame at half size', h[2].level === 1 && h[3].full === 0 && h[3].half > 0, h);
+else noCheck.push({ name: 'R1′', why: `renderer ${j.r || '(not read)'}, 1-minute load ${j.load}`, got: h[0] });
+// must-fail: no arrival reading
+await open(RAT12, { ahead: { probe: false }, halfArrival: false });
+const m = info.mustFailArrival = [await glide(1), await glide(0), await glide(1), await glide(0)];
+ok('must-fail: with the arrival\'s reading left out, the level is 0 after 4 glides, which drew frames at full size after the first (R1 and R1′ red)', m[3].level === 0 && m.slice(1).some((x) => x.full > 0), m);
+
+// R3: a scrub reads nothing
+const scrub = async (o) => {
+  await open(PLANE, o);
+  const a = await half();
+  // (a scrub on the rail to x = 0.45, held still there: held_frames.js's hold; its settle frame is drawn SV_HALF_SETTLE ms
+  // after the last move, so two frames after the hold the frame drawn is it)
+  await hold(0.45);
+  await frames2(); await frames2();
+  const b = await half();
+  await ev('(window.__svScrubUp && __svScrubUp(), 1)');
+  return { overBefore: a.over, overAfter: b.over, readsBefore: a.log.length, readsAfter: b.log.length, levelBefore: a.level, level: b.level, frames: b.frames, x: await ev('__cmwSvX()') };
+};
+const s3 = info.r3 = await scrub(null);
+ok('R3: a scrub\'s settle frame adds no reading, and the count of readings over budget and the level are unchanged', s3.readsAfter === s3.readsBefore && s3.overAfter === s3.overBefore && s3.level === s3.levelBefore, s3);
+const s3m = info.mustFailScrub = await scrub({ halfArriveScrub: true });
+ok('must-fail: with the settle frame read as an arrival, the count of readings over budget or the level rises (R3 red)', s3m.overAfter > s3m.overBefore || s3m.level > s3m.levelBefore, s3m);
+
+// R4: a hidden document in the middle of a glide
+const hide = () => ev(`(() => { const n = () => (f => f.full + f.half)(__cmwSteps().half.frames), f0 = n();
+  // (in the page, before the glide starts: the document hidden once the glide's first moving frame is drawn, so that the
+  // hidden time falls between two of its frames, not in its grace)
+  const tick = () => { if (n() === f0) { requestAnimationFrame(tick); return; } setTimeout(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'));
+    const end = performance.now() + ${HIDDEN_MS}; while (performance.now() < end) { /* a background tab draws no frame */ }
+    delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.__svHidden = true; }, 0); };
+  window.__svHidden = false; requestAnimationFrame(tick); return 1; })()`);
+await open(PLANE, null);
+const h4 = info.r4 = await glide(1, hide);
+ok('R4: control: the document was hidden in the glide', await ev('window.__svHidden'), null);
+ok(`R4: no reading of a glide spans a hidden document (none of ${HIDDEN_MS} ms or more)`, h4.reads.every(([ms]) => ms < HIDDEN_MS), h4.reads);
+await open(PLANE, { halfVisClear: false });
+const h4m = info.mustFailHidden = await glide(1, hide);
+h4m.hidden = await ev('window.__svHidden');
+ok(`must-fail: with the interval kept through the hidden document, a reading of ${HIDDEN_MS} ms or more is taken (R4 red)`, h4m.reads.some(([ms]) => ms >= HIDDEN_MS), h4m.reads);
+
+// R5: a false gross comes back at the next probe
+await open(PLANE, { halfMs: 200 });
+const p1 = await glide(1), t1 = await ev('performance.now()');
+await ev('(__cmwSteps({ halfMs: 1 }), 1)');
+const gap = await ev('__cmwSteps().half.guard.gap');
+await settled({ max: gap + 10000, panes: false, until: `performance.now() - ${t1} > ${gap} + 250` });
+const p2 = await glide(0);
+info.r5 = { first: p1, gap, second: p2 };
+ok('R5: readings over the gross line raise the level for a glide, and the next probe, its gap past, returns it to 0', p1.level === 1 && p2.level === 0, info.r5);
+return { pass: fails.length === 0, fails, noCheck, info };
