@@ -419,12 +419,12 @@
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
     // (the layer jobs, one unit each, at rest on the plane: those queued, and the one each glide job of the scope shown
     // still queued queues when it is done (svLayerJob), so ready does not read true while it draws, and one more while
-    // the queue is of another key than the view's and its glides' jobs are not yet queued (svInvRequeue's); their
+    // a queue asked for has not started (svPrestartTimer: on arriving at a plane, its glides' jobs come then); their
     // bands' programs and first draws, and the half-size pipelines they find cold, are work a press from here meets in
     // its first glide; none while a press waits behind the gate, which puts them off, svInvPutOff, nor in the gate's
     // own question, svGateNeeded's)
     const layerOf = (j) => j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half);
-    const due = svInvWarmKey !== svInvKey() && svInvSteps.length > 0 ? 1 : 0;
+    const due = svPrestartTimer && svInvSteps.length > 0 ? 1 : 0;
     const layer = SV.gate || svGateAsking || SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due;
     return late || seed || mask || half || layer
       ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
