@@ -3507,7 +3507,7 @@
       try {
         if (r && r.meshRes && pane && pane.view) {
           GLR.begin(pane.pw, pane.ph);
-          const map = { mode: 1, hi: 1, t: 0.5 }, key = svSheetKey(1);
+          const map = svWarmMap(), key = svSheetKey(1);
           done = GLR.drawRegion(r.meshRes, { map, view: pane.view, dpr: pane.dpr, L: SV_CARRY_L, alpha: 1, pattern: 'carry', cell: 1, lines: false, carry: svCarryStyle(svT()), key, lim: 1e30 });
         }
       } catch (e) { done = false; }
@@ -3517,7 +3517,7 @@
       // (made once the GPU has run the draw's commands (GLR.gpuDone's fence, polled, never waited on): left in the
       // queue of the GL canvas, which no pane shows, they would run in the next copy of that canvas to a pane, the
       // first glide frame's, and that frame would wait for the carried colour's machine code after all)
-      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); } };
+      const made = () => { svWarmFlushing = null; if (chainSig[nSteps()] === sig) { svWarmSig = sig; svWarmAt = performance.now(); svWarmCarryMade(); } };
       svWarmFlushing = sig;
       if (GLR.gpuDone) GLR.gpuDone().then(made); else made();
       return true;

@@ -40,6 +40,8 @@
   // keeps to targets of its own, GLR.newtRoots' st.warm, and leaves the glide frames' roots as they were)
   const SV_WARM_NR_PX = 16;
   const svWarmPane = () => Object.create(paneL, { pw: { value: SV_WARM_NR_PX }, ph: { value: SV_WARM_NR_PX }, warm: { value: true } });
+  // (the glide frame's map the warm draws are made under: svWarmCarry's and svWarmLines'; a fresh one for each draw)
+  const svWarmMap = () => ({ mode: 1, hi: 1, t: 0.5 });
   // (the jobs left [{b, u, asked, scope, mask, land}], u null for a plane's frame at rest (svRestWarmPlanes), scope set for
   // the scope not shown, mask for a regions' mask's program (svMaskJobs', and svOtherScopeJobs' for the scope not shown)
   // and land for what Play lands on (svReady's: not put off behind the gate), for what svInvWarmKey names: the chain, the
@@ -705,9 +707,12 @@
   // (render3D.standIn: its programs are still linking). Once a chain, place, order, look and pane (svWarmLandSig)
   const SV_WARM_LAND_CELLS = 32, SV_WARM_LAND_U = 0.3;
   // the warm draws svPrestart asks for (t0: when an edit last changed the chain, svChainChangedAt): the region meshes'
-  // carried colour (svWarmCarry), the landing's regions' mask (svWarmMask), the Landscape's glide frame (svWarmLand), the
-  // colour plots' glide states (svWarmPlots) and the carried colour's lazy variants (svWarmLazy)
-  const svWarmDraws = (t0) => { svWarmCarry(0, t0); svWarmMaskAsk(t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0); };
+  // carried colour (svWarmCarry) and its outline (svWarmLines), the landing's regions' mask (svWarmMask), the Landscape's
+  // glide frame (svWarmLand), the colour plots' glide states (svWarmPlots) and the carried colour's lazy variants
+  // (svWarmLazy)
+  const svWarmDraws = (t0) => {
+    svWarmCarry(0, t0); svWarmLines(0, t0); svWarmMaskAsk(t0); svWarmLand(0, t0); svWarmPlots(0, t0); svWarmLazy(0, t0);
+  };
   // The carried colour's lazy variants (GLR.warmLazy, #3623), an upgrade made once the page is ready: in an idle moment,
   // the view at rest and no press waiting behind the gate, so neither the load nor a glide waits for their links or first
   // draws, and a glide draws with the variant its keys had when it started. Only on the surfaces whose carried colour is
@@ -747,6 +752,68 @@
       svWarmLandSig = svWarmLandKey();
       return true;
     });
+  }
+  // The carried colour's outline, warmed (under svWarmMap, svWarmCarry's map): a glide's first frame draws each shape's
+  // outline through the lines' map cache with no cache key (GLR.drawLines, tmpEntry's point pass: the template points
+  // as POINTS into an RG32F texture), a pipeline of its own that the frame would build (#3779). The warm speck's
+  // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
+  // svWarmCarryMade kicks it, so a read of the GL state then waits for no build) once the lines' programs have linked
+  // (it links nothing of its own, so with no KHR_parallel_shader_compile too it holds the main thread for its draw
+  // alone, unlike svWarmLazy's links), and once the gauge reads ready; else in an idle moment, as the other warm draws.
+  // Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
+  // svWarmLinesAt). svReady does not count it, and it waits for ready: neither holds the other back, so a press in the
+  // first moment after ready may still find the outline's build running (#3932). Past
+  // SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its warmLines: false) leaves it
+  // out
+  // (svWarmLinesFlushing: the chain whose outline waits for its fence, drawn no second time; svWarmLinesKick: the step
+  // svWarmCarry's fence starts)
+  let svWarmLinesSig = null, svWarmLinesAt = 0, svWarmLinesOff = false, svWarmLinesFlushing = null, svWarmLinesKick = null;
+  const svWarmLinesDone = () => svWarmLinesOff || svWarmLinesSig === chainSig[nSteps()];
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_press_points_cmd.js) the step's draw throwing (__cmwSteps({ warmLinesThrow: true })), and the throws made;
+  // the draw held back svWarmLinesDelay ms past the first ready its step saw (__cmwSteps({ warmLinesDelay: ms }))
+  let svWarmLinesThrow = false, svWarmLinesThrown = 0, svWarmLinesDelay = 0, svWarmLinesReadyAt = null;
+  // TEST-HOOK
+  // (svWarmCarry's draw made for the chain shown: the outline's step in a task of its own, not in the animation frame
+  // its fence settles in, where a pane's frame draws)
+  const svWarmCarryMade = () => { const k = svWarmLinesKick; svWarmLinesKick = null; if (k) setTimeout(k, 0); };
+  function svWarmLines(n, t0, kicked = false) {
+    const sig = chainSig[nSteps()];
+    if (svWarmLinesDone() || svWarmLinesFlushing === sig) return;
+    if (!GLR.ok || !GLR.drawLines || nSteps() < 1 || derivIn(0, 1)) return;
+    if (n > SV_WARM_TRIES) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); return; }
+    // (the carried colour's warm draw first: its fence starts this step, svWarmCarryMade)
+    if (svWarmSig !== sig) { svWarmLinesKick = () => svWarmLines(n, t0, true); return; }
+    const step = () => {
+      // (once the gauge reads ready: its build on the GPU just before ready held ready back by 0.1-1.2 s on lavapipe;
+      // looked at again every SV_WARM_RETRY_MS meanwhile, not counted as tries, as svWarmLazy's wait. Into a frame of
+      // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size)
+      if (!svReady(null, true).ready) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // TEST-HOOK (dropped from the published page by build.py)
+      if (svWarmLinesReadyAt == null) svWarmLinesReadyAt = performance.now();
+      if (performance.now() - svWarmLinesReadyAt < svWarmLinesDelay) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // TEST-HOOK
+      if (!paneL || !paneL.view) return false;
+      const map = svWarmMap(), pane = svWarmPane();
+      if (svMoving() || !GLR.linked(['tfLine', 'lineC'], map)) return false;
+      const r = shapeGPU(SV_WARM, { base: 2 });
+      // (a throw counts as a try, as svWarmCarry's: the step returns false, svWarmWhenIdle retries, and past
+      // SV_WARM_TRIES the outline is counted made)
+      try {
+        if (!r || !r.lineRes) return false;
+        // TEST-HOOK (dropped from the published page by build.py)
+        if (svWarmLinesThrow) { svWarmLinesThrown++; throw new Error('svWarmLines: a test throw'); }
+        // TEST-HOOK
+        GLR.begin(pane.pw, pane.ph);
+        GLR.drawLines(r.lineRes, Object.assign({ map, view: pane.view, dpr: pane.dpr, cpu: () => cpuMap(map) }, shapeStroke(SV_WARM, pane.dpr, { plane: 0 })));
+      } catch (e) { return false; } finally { dropShapeGPU(SV_WARM.id); }
+      const made = () => { svWarmLinesFlushing = null; if (chainSig[nSteps()] === sig) { svWarmLinesSig = sig; svWarmLinesAt = performance.now(); } };
+      svWarmLinesFlushing = sig;
+      if (GLR.gpuDone) GLR.gpuDone().then(made, made); else made();
+      return true;
+    };
+    if (kicked && step() === true) return;
+    svWarmWhenIdle(svWarmLines, n, t0, step);
   }
   // the colour plot of map m in pane as the steps view draws it (GLR.drawColorPlot's st), with more's fields
   const svPlotSt = (pane, m, more) => Object.assign({ map: m, view: pane.view, dpr: pane.dpr, style: S.dc, sectors: S.sectors || 12,
@@ -809,10 +876,10 @@
     const a = parts.arrive = { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2, whole: true };
     return { done: done + a.done, total: total + a.total };
   }
-  // the warm draws made again, a restored context's (svContextRestored): svWarmCarry's, the landing's mask and the
-  // glide's upsample
+  // the warm draws made again, a restored context's (svContextRestored): svWarmCarry's and its outline's, the landing's
+  // mask and the glide's upsample
   function svWarmReset() {
-    svWarmSig = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
+    svWarmSig = svWarmLinesSig = svWarmLinesFlushing = svWarmMaskSig = svWarmMaskAsked = svWarmUpAsked = null;
     svWarmUpMade = false;
   }
   const SV_WARM_MASK_FENCE_MS = 60000;
