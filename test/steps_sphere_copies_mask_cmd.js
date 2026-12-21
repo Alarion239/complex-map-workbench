@@ -46,6 +46,9 @@
 //   copyMaskOn rests on. Timed: judged on llvmpipe (or a renderer whose name cannot be read) with the 1-min load
 //   average under LOAD_MAX at the pairs' start and end; else noCheck. Its must-fail is a cover made that leaves no
 //   triangle out (uCoverAt.w 0 in coverUniforms): +35 / +48 ms a frame at dpr 1 on llvmpipe, so the row is red.
+// Every fresh page but the hosts row's reads as a host the app lets the cover in on (LAZY_HOST: links parallel and not
+// slow), so that the rows hold on any renderer; info.host is this renderer's own (on llvmpipe, links are synchronous:
+// the app keeps the cover out there, which the hosts row reads).
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -59,6 +62,9 @@ const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
 const SCENES = [{ id: '√', n: 2 }, { id: '∛', n: 3 }];
 const DRAWN_BY_EV = "(() => { const c = document.createElement('canvas').getContext('webgl2'); const x = c && c.getExtension('WEBGL_debug_renderer_info'); return x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; })()";
+// the app's reading of the host, from before the switch: links parallel and not slow, as on the hosts where it lets the
+// cover in (svWarmCover), whatever this renderer's (info.host: llvmpipe has no parallel compile)
+const LAZY_HOST = "(Object.defineProperty(GLR, 'parallelCompile', { get: () => true, configurable: true }), GLR.forceSlowLinks(false), 1)";
 // what of the cover a fresh page did up to its first frame that reads ready, one record each (the first-ready row)
 const firstReady = [];
 // the scene sc parked at u 0.5 of the glide from w1 to w2, where the copies show (held: GLR.holdLinks' names, set before the steps view's programs start; mask:
@@ -71,6 +77,8 @@ async function open(sc, held, mask) {
   await settled({ max: 60000, until: 'typeof __cmwSteps === "function" && !!window.GLR' });
   if (held) need(await ev(`(GLR.holdLinks(true, ${JSON.stringify(held)}), 1)`), 'the hold');
   if (mask != null) need(await ev(`(GLR.copyMask = ${mask}, 1)`), 'the flag');
+  info.host = info.host || await ev('({ parallel: GLR.parallelCompile, slow: GLR.slowLinks() })');
+  need(await ev(LAZY_HOST), 'the host');
   need(await ev(`(() => { GLR._copyMask = { why: 'none', drawn: 0, asked: 0 }; window.__cmwFirstReady = null;
     __cmwSet('lines', false); __cmwSet('paths', false); __cmwHideStrokes(true); window.__cmwT0 = performance.now();
     __cmwSteps({ scope: 'all', surf: 'sphere', go: 1, now: true }); __cmwSteps({ park: 1.5 });
