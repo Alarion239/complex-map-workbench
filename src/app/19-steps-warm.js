@@ -786,13 +786,14 @@
     svWarmMaskAsked = key;
     svWarmMask(0, t0, key);
   };
-  // svReady's arrive part, at rest: the landing's mask and the glide's upsample (svWarmUp), each asked for -> {done, total}.
-  // No part of the gauge's rest, which the warm-up's queue waits for: its mask job links the mask's program
+  // svReady's arrive part, at rest: the landing's mask and the glide's upsample (svWarmUp), each asked for -> {done, total,
+  // whole: nothing counted inside it, as the warm part}. No part of the gauge's rest, which the warm-up's queue waits for:
+  // its mask job links the mask's program
   const svWarmArrivePart = () => {
     const t0 = svChainChangedAt();
     svWarmMaskAsk(t0);
     svWarmUpAsk(t0);
-    return { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2 };
+    return { done: (svWarmMaskDone() ? 1 : 0) + (svWarmUpDone() ? 1 : 0), total: 2, whole: true };
   };
   const SV_WARM_MASK_FENCE_MS = 60000;
   // the landing's mask drawn now, its program linked as the warm-up's mask job asks for it (an ask of this warm's own
