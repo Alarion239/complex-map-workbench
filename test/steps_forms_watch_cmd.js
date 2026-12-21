@@ -1,7 +1,7 @@
 // A formula region hidden, shown or edited at rest leaves Play's gauge counting no program that no job links (#3947).
 // Every inverse program's id names the formula bundle (GLR.packShapes' formsKey), which svInvKey does not; the steps
 // view's watch at rest (svFormsWatch, from svCheck) reads the formula shapes shown, each with its plane and expression,
-// and on a change asks for the jobs again once GLR.FORM_DEBOUNCE has passed, so the bundle has switched by then.
+// and on a change asks for the jobs again once GLR.FORM_SWITCH_MS has passed, so the bundle has switched by then.
 // FORM0 (a formula region and a disc on plane 0, the cube root then sin), Inside regions and Everywhere, at rest on
 // plane 0 after ready; in turn the formula region hidden (its eye button), shown again, its expression edited in its
 // field (EDITS input events EDIT_GAP_MS apart), a second formula region added (the formula field's Add) and that one
@@ -29,7 +29,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const { BASE } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, HOLD_MS = 6000, EDITS = 3, EDIT_GAP_MS = 100;
 const DRAG_STEPS = 30, DRAG_DT = 30, PLAY_MS = 120000;
-// (the queue made again: GLR.FORM_DEBOUNCE's 300 ms, then the prestart's idle wait)
+// (the queue made again: GLR.FORM_SWITCH_MS, 320 ms, then the prestart's idle wait)
 const REQUEUE_MS = 5000;
 const CHAIN = [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }];
 const FORM0 = Object.assign({}, BASE, {

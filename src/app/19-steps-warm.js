@@ -55,7 +55,7 @@
   // with each of those inputs: a shape shown, hidden, added or removed, its order, its plane and its expression. It
   // reads every formula shape shown, a fifth and later too, which the key leaves out: a change of one of those asks
   // for the jobs once more, which links nothing new. On a change at rest the jobs are asked for again once the bundle
-  // has switched, GLR.FORM_DEBOUNCE ms after the last edit of the same shapes, at once for the others (svFormsWatch,
+  // has switched, GLR.FORM_SWITCH_MS after the last edit of the same shapes, at once for the others (svFormsWatch,
   // each left-pane frame at rest through svInvRequeue); svFormsSeen: the last read
   let svFormsSeen = null;
   // TEST-HOOK (dropped from the published page by build.py)
@@ -68,7 +68,7 @@
       // TEST-HOOK (dropped from the published page by build.py)
       svFormsAsked++;
       // TEST-HOOK
-      svPrestartSoon(GLR.FORM_DEBOUNCE + 20);
+      svPrestartSoon(GLR.FORM_SWITCH_MS);
     }
     svFormsSeen = sig;
   }

@@ -24,8 +24,8 @@
   }
   let invTex = null, invTexKey = '';
   let pack = null;                      // the frame's records: {recs: Map(id -> rec), forms, formsKey, data}
-  // formula bundle (4.4): the first four visible formula shapes take slots 0-3; an edit is debounced 300 ms
-  const FORM_DEBOUNCE = 300;
+  // formula bundle (4.4): the first four visible formula shapes take slots 0-3; an edit is debounced 300 ms, and FORM_SWITCH_MS after the last edit the bundle has switched (bundleTimer's redraw, the steps view's svFormsWatch)
+  const FORM_DEBOUNCE = 300, FORM_SWITCH_MS = FORM_DEBOUNCE + 20;
   const hashStr = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + s.length; };
   let bundle = { srcs: [], key: hashStr(''), exprs: [], ids: [] }, bundleWant = null, bundleT = 0, bundleTimer = 0;
   // a traced curve's texels: its polylines' vertices (x, y, 1 where a polyline starts, arc) after one box per group of
@@ -141,7 +141,7 @@
       if (!sameIds || opts.debounce === false || now - bundleT >= FORM_DEBOUNCE) { bundle = bundleWant; bundleWant = null; }
       else {
         for (const r of recs.values()) if (r.formSlot >= 0 && bundle.exprs[r.formSlot] !== wantExpr[r.formSlot]) { r.pending = true; r.ok = false; r.reason = 'formula edit pending'; }
-        if (!bundleTimer && typeof setTimeout === 'function') bundleTimer = setTimeout(() => { bundleTimer = 0; if (api.onReady) api.onReady({ main: true }); }, FORM_DEBOUNCE + 20);
+        if (!bundleTimer && typeof setTimeout === 'function') bundleTimer = setTimeout(() => { bundleTimer = 0; if (api.onReady) api.onReady({ main: true }); }, FORM_SWITCH_MS);
       }
     } else bundleWant = null;
     const fd = new Float32Array(Math.max(4, data.length));
@@ -1803,7 +1803,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     globeHoles: false,
     get globeHolesWhy() { return holesWhy; },
     reptTiles: () => { const r = Object.assign({ kept: reptAccs.size }, reptStat); for (const k of Object.keys(reptStat)) reptStat[k] = 0; return r; },
-    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; }, FORM_DEBOUNCE,
+    setReptNodes: (n) => { reptNodes = n > 0 ? Math.floor(n) : 1 << 30; }, setPowStop: (on) => { powStopOn = !!on; }, get powStops() { return powStops; }, setLazyShade: (on) => { lazyShade = !!on; }, get lazyDraws() { return lazyDraws; }, setPerStop: (on) => { perStopOn = !!on; }, get perStops() { return perStops; }, setReptPoison: (p) => { reptPoison = p === 'nan' || p === 'inf' ? p : null; }, hatchAll, reptHatchFill, reptMarkCount, packShapes, INV_CURVE_MAX, revFree, setFormAnchor: (xy) => { formAnchor = Array.isArray(xy) && xy.every(Number.isFinite) ? xy.slice() : null; }, packShape, TKIND, drawInverse, newtRoots, inverseState, inverseWarmup, warmFullVariants, timer, CostGuard, warmInverse, flushHalf, beginHalfPre, compositeHalf, inverseEstimate, wantHalf, wantHalfSince, get useMark() { return useClock; }, FORM_SWITCH_MS,
     // the carried programs' lazy variants made at a quiet moment after ready (no redraw needed: the picture is the same)
     warmLazy,
     // a ready inverse program waits for warmInverse (call it at a quiet moment, then redraw)
