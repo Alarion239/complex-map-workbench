@@ -364,6 +364,26 @@ const InvPatterns = (() => {
     st.m = Math.min(st.m, c.D);
   }
   const keyRamp = (t) => (t >= KEY_RAMP_H ? t : t <= -KEY_RAMP_H ? 0 : (t + KEY_RAMP_H) * (t + KEY_RAMP_H) / (4 * KEY_RAMP_H));
+  // keyClasses(sing, per, keyW) (Inverse.keyClasses, with its weight keyW) -> sing with one point of each class modulo
+  // per (the first, in sing's order, with the largest weight of its class), points within KEY_SAME (1 + |p|) of each
+  // other one, in the inverse pass's key and the steps view's alike, so the two order a place's points the same way. A
+  // multiple point found by Newton's method settles as a spread of copies (J(z^2)'s double pole at 0 as four points
+  // 2e-7 to 5e-7 apart, from the steps view's pole tracks), each of which would add its term to the key. The inverse
+  // pass's own points come exact (a multiple one once, dedupe, 1e-9), and two distinct ones nearer than KEY_SAME (1 +
+  // |p|) are one here too: a view tells them apart only zoomed in past about 1e6 (500 px apart at the deepest, s 1e9),
+  // where the key then weighs them as one point
+  const KEY_SAME = 1e-6;
+  function keyClasses(sing, per, keyW) {
+    const out = [];
+    for (const p of sing) {
+      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
+      if (j < 0) out.push(p);
+      else if (keyW(p) > keyW(out[j])) {
+        out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) }, out[j].fade ? { fade: out[j].fade, ks: out[j].ks } : null);
+      }
+    }
+    return out;
+  }
   // The tests the whole plane's covers through a root share (halfCover, sectorSpec): ROOT_S_TOL, how far a root's power
   // may pass 1/2 and still count as it; alongStep(d, e), whether the directions d and e are parallel, within 1e-9 of
   // |d| |e| (a branch's boundary along a family's step)
@@ -665,7 +685,7 @@ const InvPatterns = (() => {
     return lo > hi ? { op: j, lo: 1, hi: 0 } : { op: j, lo: lo - 1, hi: hi + 1 };
   }
   return { PATTERNS, sqAA, hexRGB, patternColor, powPrefix, POW_EPS, prefixStopLB, prePrefix, preCert, PRE_OMIT, boxDist, rayBoxDist, powStopSet, PER_EPS,
-    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, frontTake, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
+    addStopSet, addStopLB, mobStopLB, opFeatures, perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, keyClasses, frontTake, sectorSpec, sectorRange, sectorShare, sectorMember, SEC_N_MAX, secRange,
     SEC_K_MAX, logSlices, entireOp, halfCover, satKey, SAT_T, layerA, restAcc, setDir };
 })();
 import { CX } from './cx.js';

@@ -47,7 +47,7 @@ const Inverse = (() => {
   } = InvOps;
   const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, prePrefix, preCert, boxDist, rayBoxDist, powStopSet, addStopSet, addStopLB, mobStopLB,
     opFeatures } = InvPatterns;
-  const { perReduce, keyRamp, KEY_RAMP_H, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, secRange, entireOp, halfCover } = InvPatterns;
+  const { perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, secRange, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -503,23 +503,9 @@ const Inverse = (() => {
   }
   // Inverse.keyW(p) -> the weight of the key's point p: p.w, or 1 when it has none
   const keyW = (p) => (p.w === undefined ? 1 : p.w);
-  // Inverse.keyClasses(sing, per) -> sing with one point of each class modulo per (the first, in sing's order, with the
-  // largest weight of its class), points within KEY_SAME (1 + |p|) of each other one, in the inverse pass's key and the
-  // steps view's alike, so the two order a place's points the same way. A multiple point found by Newton's method settles
-  // as a spread of copies (J(z^2)'s double pole at 0 as four points 2e-7 to 5e-7 apart, from the steps view's pole
-  // tracks), each of which would add its term to the key. The inverse pass's own points come exact (a multiple one once,
-  // dedupe, 1e-9), and two distinct ones nearer than KEY_SAME (1 + |p|) are one here too: a view tells them apart only
-  // zoomed in past about 1e6 (500 px apart at the deepest, s 1e9), where the key then weighs them as one point
-  const KEY_SAME = 1e-6;
-  function keyClasses(sing, per) {
-    const out = [];
-    for (const p of sing) {
-      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
-      if (j < 0) out.push(p);
-      else if (keyW(p) > keyW(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) }, out[j].fade ? { fade: out[j].fade, ks: out[j].ks } : null);
-    }
-    return out;
-  }
+  // Inverse.keyClasses(sing, per): InvPatterns.keyClasses with this file's weight, keyW (one point of each class modulo
+  // per; KEY_SAME, its nearness)
+  const keyClasses = (sing, per) => InvPatterns.keyClasses(sing, per, keyW);
   // The sheet order. Keys are compared in octaves of the sheet key D. Two keys tie when they differ by at most the tie
   // band: ORDER_D (2^-17 octave) plus the same part of D itself. The front is the candidate with the largest Im z (then
   // the largest Re z) among all those whose key is within the band of the smallest key: a map symmetric about the
