@@ -3414,8 +3414,8 @@
   // still compiling), the carried colour's warm draw made, the idle jobs finished, one part each (poles: the pole tracks, ring: the outer ring,
   // meshes: the regions' meshes), with M (the motion the gate is about to start) the frames it may draw ahead (svAheadPart), and the inverse
   // programs of the glides a press starts linked while the thread rests on a plane (inverse: svInvList, which
-  // svInvWarmNext's jobs ask for, and their first draws, run on the GPU, which the jobs make: svInvCount's draw unit;
-  // no part while a frame is held between planes or a glide runs); while a pane's last frame had a REPT
+  // svInvWarmNext's jobs ask for, and drawn once, which the jobs' draws make: svInvCount's draw unit; no part while a
+  // frame is held between planes or a glide runs); while a pane's last frame had a REPT
   // draw still drawing its tiles (__cmwPaneStatus's rept), that draw as a part not done; while svRedrawDue, the left
   // pane's frame that draws with the program that landed, a part not done. The programs of a view no pane shows are no
   // part of it (GLR's offView). The warm draw, the REPT draw and the redraw are parts with nothing counted inside them,
@@ -3455,7 +3455,7 @@
       let inv = { done: 0, total: 0 };
       try { inv = GLR.inverseWarmup ? svInvCount(G, M, peek) : inv; } catch (e) { svInvStates = []; }
       parts.inverse = inv;
-      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) + (inv.fenced || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
+      if (!peek && !(parts.programs.failed > 0) && inv.done + (inv.half || 0) < inv.total && !svInvFlushing && (svInvJobs.every(svInvPutOff) || svInvWarmKey !== svInvKey())) svPrestartInv();
       done += inv.done;
       total += inv.total;
     }

@@ -835,7 +835,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (!S.ok) { if (warm) nrFree(S); return { state: 'error' }; }
     flushHalf();
     const P = pr.P;
-    firstDrawn(P);
+    P.warm = true;
     gl.useProgram(P.p);
     // (the prior set is bound for reading even when it is not the same frame's: never the set drawn into)
     nrBind(Sp || nrSets[1 - wi], n);
@@ -892,9 +892,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // How far the inverse programs of the states sts (drawInverse's arguments, as inverseState takes them) have come:
   // {done, total, pending}. A state counts its program and, when its plan's first inverted op is a NEWT op, the roots program its
   // frame draws first (newtRoots). A program is done when it has linked (a cold one too: its first draw is the caller's,
-  // or the frame's, inverseCold), or when nothing will come of it (no inverse for it, a failed compile, a side draw). start: begin the
-  // compile of a program not started (it waits while the chain's forward programs link, and is asked again by the next
-  // call)
+  // or the frame's; inverseCold counts those never drawn), or when nothing will come of it (no inverse for it, a failed
+  // compile, a side draw). start: begin the compile of a program not started (it waits while the chain's forward programs
+  // link, and is asked again by the next call)
   function inverseWarmup(sts, opt = {}) {
     let done = 0, total = sts.length, pending = 0;
     if (!ok || lost) return { done, total, pending };
@@ -935,7 +935,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (pr.state === 'pending') { framePending = true; standIn(pr.id); return 'pending'; }
     if (pr.state !== 'ready') return 'error';
     const P = pr.P, inv = st.inv || cur.info.inverse;
-    firstDrawn(P);
+    P.warm = true;
     const d = passData(inv, st.plan, st.prep);
     if (!d.ok) return 'error';
     const map = st.map || {};
@@ -1592,7 +1592,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     let nFull = 0;
     for (const e of progs.values()) {
       if (!e.p || !(invWarmable(e) || coarseHalfWanted(e))) continue;
-      if (!e.warm && invWarmable(e)) { warmDraw(e, false); firstDrawn(e); nFull++; }
+      if (!e.warm && invWarmable(e)) { warmDraw(e, false); e.warm = true; nFull++; }
       if (half && e.warmHalfWanted && !e.warmHalf && warmUpsample()) { warmDraw(e, true); e.warmHalf = true; e.warmHalfWanted = false; }
     }
     return nFull;

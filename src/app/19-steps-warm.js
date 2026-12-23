@@ -407,11 +407,10 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
-  // draw: 1 once the listed programs have all linked and one of them is still cold (GLR.inverseCold: its first draw, which
-  // builds its pipeline, not made or not yet run on the GPU), so a press at ready never meets that build in its first frame:
-  // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext). fenced: 1 when the draw unit waits
-  // on the GPU alone (every cold program drawn, a fence pending), which queues nothing again (svReady); a program not
-  // drawn, with no job left to draw it, is queued again as one not linked is
+  // draw: 1 once the listed programs have all linked and one of them has never been drawn (GLR.inverseCold: its first
+  // draw, which builds its pipeline, not made), so a press at ready never meets a program's first draw in its first frame:
+  // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
+  // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady)
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -422,10 +421,9 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    const cold = inv.done === inv.total && GLR.inverseCold ? GLR.inverseCold(list) : null;
-    const draw = cold && cold.undrawn + cold.unfenced > 0 ? 1 : 0, fenced = draw && !cold.undrawn ? 1 : 0;
+    const draw = inv.done === inv.total && GLR.inverseCold && GLR.inverseCold(list) > 0 ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
-    return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw, fenced };
+    return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
   }
   // A glide's hold (svHolds): whether it may begin its programs' links now. Where they compile in the background
   // (KHR_parallel_shader_compile), at once; else a link blocks the page until it returns, so a play's hold begins them
