@@ -187,8 +187,8 @@ function stage(src) {
 // what an inverse program's key holds past GLR.profile()'s 40 characters, read from its fragment stage: the carried,
 // staged, whole-plane, lazy-shaded (IX_LAZY), NR-pass and lean (IX_LEAN) variants and the B class (src/gl/07-inverse-api.js, invProgKey);
 // '' for any other program. The other IX_ defines a program's source opens with are the chain's own (its key names it: IX_REPT, IX_LAM,
-// IX_MOB, IX_POW, IX_PRE, IX_ANC, IX_SEC, IX_FORMS, IX_STSKIP, IX_ANISO) or the machine's (IX_CHAIN3_CALLS, left out by stage, and IX_NR_N,
-// the draw buffers a pass writes)
+// IX_MOB, IX_POW, IX_PRE, IX_ANC, IX_SEC, IX_FORMS, IX_STSKIP, IX_ANISO), a constant of every program (IX_POW_EPS) or the machine's
+// (IX_CHAIN3_CALLS, left out by stage, and IX_NR_N, the draw buffers a pass writes)
 function variantOf(fsSrc) {
   const b = /\bconst int IX_B = (\d+);/.exec(fsSrc);
   if (!b) return '';
@@ -291,6 +291,16 @@ function report(head, ref, { fails, walk: walkOnly }) {
         L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${f ? k1(big(f)) : '-'} | ${k1(big(p))} | ${f ? `${big(p) >= big(f) ? '+' : ''}${((big(p) / big(f) - 1) * 100).toFixed(1)} %` : '-'} |`);
       }
     }
+    const lazy = head.programs.filter((p) => /\blazy\b/.test(p.variant || '')).slice(0, TOP);
+    if (lazy.length) {
+      L.push('', `The lazy (IX_LAZY) programs this walk linked, the ${lazy.length} largest, each against its eager program (the reference's, else this build's):`, '',
+        '| program | scene | eager KB | lazy KB | change |', '|---|---|---|---|---|');
+      const mine = new Map(head.programs.map((p) => [p.id, p]));
+      for (const p of lazy) {
+        const e = old.get(p.id.replace(',lazy,', ',')) || mine.get(p.id.replace(',lazy,', ','));
+        L.push(`| ${progLabel(p)} | ${esc(p.scene)} | ${e ? k1(big(e)) : '-'} | ${k1(big(p))} | ${e ? `${big(p) >= big(e) ? '+' : ''}${((big(p) / big(e) - 1) * 100).toFixed(1)} %` : '-'} |`);
+      }
+    }
     L.push('', fails.length ? `**FAIL**: ${fails.length} stages over the limits (new over ${LIMITS.NEW_KB} KB, or over ${LIMITS.GROW_KB} KB and +${Math.round((LIMITS.GROW - 1) * 100)} %):` : `PASS: no stage is new over ${LIMITS.NEW_KB} KB or grew past +${Math.round((LIMITS.GROW - 1) * 100)} % over ${LIMITS.GROW_KB} KB.`);
     for (const f of fails) L.push(`- ${f.id} ${f.stage} (${f.scene}): ${f.was === null ? 'new' : k1(f.was) + ' KB →'} ${k1(f.now)} KB`);
   }
@@ -326,4 +336,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(2); });
-module.exports = { compare, programs, LIMITS };
+module.exports = { compare, programs, report, LIMITS };
