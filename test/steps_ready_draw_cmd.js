@@ -72,10 +72,10 @@ const open = async (tag) => {
   ok(`R1 held: for ${DRAW_HOLD_MS} ms after they have, ready never reads true, the draw unit there (its programs not drawn)`,
     linked && h.heldReady === 0 && h.draws > 0 && h.fenced === 0, info.held);
   await ev('(__cmwSteps({ holdJobs: null }), __cmwSteps({ prestartInv: 1 }), 1)');
-  // (the progress-based wait: polled until ready, or until nothing has moved for STALL_MS)
+  // (the progress-based wait: looked at every 2 s in the page, until ready, or until nothing has moved for STALL_MS)
   let q = null;
   for (;;) {
-    await settled({ max: 2000, only: true, panes: false, until: 'window.__rdq.readyAt > 0' });
+    await ev('new Promise((r) => { const t0 = performance.now(), f = () => (window.__rdq.readyAt > 0 || performance.now() - t0 > 2000 ? r(1) : setTimeout(f, 50)); f(); })');
     q = await ev('({ ...window.__rdq })');
     if (q.readyAt || (await ev(`performance.now() - window.__rdq.moved > ${STALL_MS}`))) break;
   }
