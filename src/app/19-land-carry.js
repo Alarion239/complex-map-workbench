@@ -286,7 +286,7 @@
   }
   // ---------------- the carried box's trimmed edges (#3482) ----------------
   // An edge band of the carried box whose image lies within a spot under a pixel (exp's left edge: every column with
-  // Re z ≪ 0 lands on w = 0) spends the box's cells where the picture shows nothing. The box keeps its N x N grid and its
+  // Re z << 0 lands on w = 0) spends the box's cells where the picture shows nothing. The box keeps its N x N grid and its
   // extent; a trimmed side's first column (row) is a skirt: lattice column 0 stays on the box's edge and column 1 goes k
   // cells of the even lattice in (CARRY_ZIN's uTrim), the columns between spread over the rest, so the skirt's cells still
   // cover the band's image and the cells it spared draw the visible box finer. svLandTrim(carry, src, N, polar, sc) ->
