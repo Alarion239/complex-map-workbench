@@ -362,8 +362,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (the carried colour's variant fails on its own: the region tiling's program of the chain still draws)
     const ik = inv.key + (extra && extra.carry ? '|' + carryKey(extra) : '') + (extra && extra.nrPass ? '|nr' : '');
     if (invFailed.has(ik)) return { state: 'error', reason: 'compile failed' };
-    const fk = extraKey(extra) + (pack ? pack.formsKey : '');
-    const id = invProgKey(inv, B, globe, fk);
+    const id = invIdFor(inv, B, globe, extra);
     let e = progs.get(id);
     if (!e) {
       if (!start || sideMode) return { state: 'none', reason: sideMode ? 'side draw' : INV_NOT_STARTED };
@@ -387,7 +386,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
         finishInv(e);
         // landed outside the compile poll (a draw or a status query): tell the app as the poll would, once, after
         // this call (it warms the program at an idle moment and redraws the panes and thumbnails); one no pane shows, as
-        // the poll does, tells it nothing
+        // the poll does, tells it nothing. The app's warm-up queue also goes on from this call: without it the queue
+        // waits on the program for good, and the steps view's Play gauge never reads ready
         if (e.state === 'ready' && syncDepth === 0 && !e.offView) setTimeout(() => { if (api.onReady) api.onReady({ main: true, side: false }); }, 0);
       } else schedulePoll();
     }
@@ -402,10 +402,9 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   function invAltProgram(Bwant, globe, extra, warm) {
     const info = cur.info, inv = info && info.inverse;
     if (!inv || !inv.ok || invFailed.has(inv.key + (extra && extra.carry ? '|' + carryKey(extra) : ''))) return null;
-    const fk = extraKey(extra) + (pack ? pack.formsKey : '');
     const order = [3, 5, INV_B_MAX].filter((b) => b !== Bwant).sort((a, b) => (a > Bwant) !== (b > Bwant) ? (a > Bwant ? -1 : 1) : (a > Bwant ? a - b : b - a));
     for (const B of order) {
-      const e = progs.get(invProgKey(inv, B, globe, fk));
+      const e = progs.get(invIdFor(inv, B, globe, extra));
       if (e && e.state === 'ready' && (!warm || e.warm)) { e.used = ++useClock; e.frame = invFrame; return { P: e, B }; }
     }
     return null;
@@ -1818,6 +1817,12 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null) { return ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv).state : 'none'; },
     // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
     // as invProgram's
+    // the inverse program inverseRequest asks for, once it has linked (asking starts nothing), else null: an entry for
+    // warmVariant
+    inverseProg(alphaOwn = 1, viewKind = 'flat') { if (!ok) return null; const r = /** @type {any} */ (invProgram(invB(alphaOwn), viewKind === 'globe', false)); return r.state === 'ready' ? r.P : null; },
+    // one pipeline variant of a linked program warmed ahead of the frame that draws it, and a static program for it
+    // (06-warm-variants.js)
+    warmVariant, warmProg,
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },
     // the compile-time buffer size and the front count K of SPEC 4.2 for an alpha
     inverseB: (alphaOwn) => invB(alphaOwn), inverseK: (alpha) => invK(alpha), inverseStopK: invStopK,

@@ -33,8 +33,8 @@
 //     press waits behind the gate with a half pipeline asked for and the scope's programs (jobs the gate puts off) not
 //     linked; the press arrives on w₁, ready true and the half pipelines built (the half job waits only for the links the
 //     gate counts, svInvLinking);
-// - in both scenes, no GLR.warmInverse(true) call while a job's program still links (svReady's inverse part, its half unit
-//   aside, not done).
+// - in both scenes, no GLR.warmInverse(true) call while a job's program still links (svReady's inverse part, its half
+//   and layer units aside, not done).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -78,7 +78,8 @@ const openScene = async (tag, st) => {
     const f = GLR.warmInverse;
     GLR.warmInverse = function (half) {
       const s = __cmwSteps(), inv = s.ready.parts.inverse || null;
-      const w = { half: !!half, anim: !!s.anim, x: +(+s.x).toFixed(3), linking: !!inv && inv.done + (inv.half || 0) < inv.total }, n0 = GLR.inverseHalfCold();
+      const linking = !!inv && inv.done + (inv.half || 0) + (inv.layer || 0) < inv.total;
+      const w = { half: !!half, anim: !!s.anim, x: +(+s.x).toFixed(3), linking }, n0 = GLR.inverseHalfCold();
       R.warm.push(w);
       const r = f.apply(this, arguments);
       w.built = GLR.inverseHalfCold() < n0;
@@ -158,7 +159,9 @@ ok('control: at rest, the half pipelines asked for again are counted (GLR.invers
 ok('ready is false while they are not built', asked.ready === false, asked);
 ok("the inverse part's half unit is the one not done", !!asked.inv && asked.inv.half === 1 && asked.inv.done < asked.inv.total, asked.inv);
 // the half job's step of a queue made again while it waits for the GPU: that step's chain ends there (svInvGen), the new
-// queue's own goes on alone
+// queue's own goes on alone. (At the first ready the queue is empty, as ready waits for its layer jobs: svReady's next
+// question that is no peek, here the Play gate's, __cmwGateNeeded, queues the half job)
+await ev('(__cmwGateNeeded(), 1)');
 await settled({ max: READY_MS, only: true, until: '__hq.held > 0' });
 const requeued = info.requeued = await ev(`(() => { const g0 = __cmwSteps().invGens.gen; __cmwSteps({ prestartInv: 1 }); __hq.release(); return { held: __hq.held, gen0: g0, gen: __cmwSteps().invGens.gen, maxBefore: __hq.max }; })()`);
 ok('control: the half job waited for the GPU, and the queue was made again meanwhile', requeued.held === 1 && requeued.gen === requeued.gen0 + 1, requeued);
