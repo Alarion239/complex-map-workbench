@@ -57,4 +57,13 @@
     const inv = info && info.inverse;
     return inv && inv.ok ? invProgKey(inv, B, globe, extraKey(extra) + (pack ? pack.formsKey : '')) : null;
   }
+  // (tests, #3937) the linked program inverse state st names (invIdOf) dropped, as the LRU drops one (evictInv): whether
+  // there was one to drop
+  function invDrop(st) {
+    const id = invIdOf(st), e = id ? progs.get(id) : null;
+    if (!e || e.state !== 'ready') return false;
+    if (e.p) gl.deleteProgram(e.p);
+    progs.delete(id);
+    return true;
+  }
   // TEST-HOOK
