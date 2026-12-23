@@ -193,7 +193,8 @@
   // (o.base: the mesh's base resolution, overriding the drawing's: the steps view's whole-plane carry mesh, which has
   // no edge to draw; each fragment's colour is its own point's exactly, the mesh only places it; o.win: the window its
   // mesh is cut to, overriding winOf(s): the steps view's outer ring of carried points, past clipWin; o.lines false: no
-  // strokes, for a mesh only the carried colour draws: that ring)
+  // strokes, for a mesh only the carried colour draws: that ring; o.warm: a warm-up's shape, never shown, whose new
+  // mesh schedules no fix-up pass: 19-steps-warm.js's svWarmLines)
   function shapeGPU(s, o) {
     if (!goodWin(clipWin)) { clipWin = viewBox(S.srcView); if (!goodWin(clipWin)) clipWin = { x0: -4, x1: 4, y0: -4, y1: 4 }; setOpt('clipWin', clipWin); }
     const win = (o && o.win) || winOf(s);
@@ -221,7 +222,7 @@
         r.skey = sk;
         r.fadeBox = null;
         r.meshRes = mesh && mesh.tri.length && GLR.ok ? GLR.createMesh(Region.meshInstances(mesh)) : null;
-        scheduleFix();
+        if (!(o && o.warm)) scheduleFix();
       }
       // a hold of another geometry is shown only while the shape's live fix-up runs
       if (r.hold && r.hold.skey !== sk && !liveOn(s, r)) dropHold(r);
@@ -560,6 +561,12 @@
     // SPEC 8.1: trouble (the shape needs a SphereMesh): a vertex without a finite image, or a piece still failing the
     // midpoint test at the deepest subdivision, maxDepth (FIX_DEPTH; view-independent: the mesh and the map only)
     let trouble = false;
+    // (the steps view's fix-up, with the view's box: whether a piece made for the cell being refined reaches across the
+    // view, its images meeting the box with a corner beyond the box widened by its own size, nearView's; the cell's
+    // refinement then stops there and the cell keeps its coarse cell, below. A piece the cap keeps whole, fixCapped's,
+    // is not one: it draws no pixel of the box widened, or fits in one device pixel)
+    let reach = false;
+    const reaches = (wa, wb, wc) => inView(wa.re, wa.im, wb.re, wb.im, wc.re, wc.im) && !(nearView(wa) && nearView(wb) && nearView(wc));
     // depth-first subdivision of one bad triangle (up to 4^maxDepth pieces) on an explicit stack, so the time slice is
     // checked inside it too
     const stack = [];
@@ -575,6 +582,7 @@
           budget--;
           if (Math.hypot(wm.re - (wa.re + wb.re + wc.re) / 3, wm.im - (wa.im + wb.im + wc.im) / 3) <= 0.2 * e) {
             extra.push(ax, ay, bx, by, cx, cy);
+            if (vb && svFixReach && reaches(wa, wb, wc)) { reach = true; return; }
             continue;
           }
         }
@@ -582,7 +590,14 @@
         // it came from is skipped and the area stays bare, which the strips along a cut's lips cover where there are any; with
         // keepFailed, where none are drawn, it is kept as it is, a coarse piece, as the cell was, so that the cut's image and
         // the branch point's are covered: #3059)
-        if (depth >= maxDepth || budget <= 0) { trouble = true; if (keepFailed) extra.push(ax, ay, bx, by, cx, cy); continue; }
+        if (depth >= maxDepth || budget <= 0) {
+          trouble = true;
+          if (keepFailed) {
+            extra.push(ax, ay, bx, by, cx, cy);
+            if (vb && svFixReach && ok(wa.re, wa.im) && ok(wb.re, wb.im) && ok(wc.re, wc.im) && reaches(wa, wb, wc)) { reach = true; return; }
+          }
+          continue;
+        }
         const abx = (ax + bx) / 2, aby = (ay + by) / 2, bcx = (bx + cx) / 2, bcy = (by + cy) / 2, cax = (cx + ax) / 2, cay = (cy + ay) / 2;
         const wab = F(C(abx, aby)), wbc = F(C(bcx, bcy)), wca = F(C(cax, cay));
         budget -= 3;
@@ -719,8 +734,18 @@
       }
       if (bad) {
         flags[t] = 1;
-        if (budget > 0) yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
-        else flags[t] = 0;
+        // In the steps view's fix-up (the view's box), a bad cell with a corner without a finite image, or one whose
+        // pieces reach across the view, keeps its coarse cell and none of its pieces: on a map of high degree (a
+        // recurrence's iterate) those pieces are slivers over the whole view, drawn at a cost of seconds a frame, and
+        // they are no closer to the map than the coarse cell. The first is not refined at all, the second only until
+        // its first such piece (#3404; svFixReach: a test hook's to turn off)
+        if (vb && svFixReach && nfin < 3) flags[t] = 0;
+        else if (budget > 0) {
+          const n0 = extra.length;
+          reach = false;
+          yield* refine(SRC[2 * a], SRC[2 * a + 1], SRC[2 * b], SRC[2 * b + 1], SRC[2 * c], SRC[2 * c + 1], C(ax, ay), C(bx, by), C(cx, cy));
+          if (reach) { extra.length = n0; flags[t] = 0; }
+        } else flags[t] = 0;
       }
       if (due()) { yield; t0 = performance.now(); }
     }
@@ -760,6 +785,7 @@
   let svFixWant = null;
   const SV_FIX_PX = 0.5, SV_FIX_DEPTH = 3, SV_FIX_BUDGET = 100000;
   let svFixPx = SV_FIX_PX;
+  let svFixReach = true;
   // the steps view's tolerance for fixGen: {t, px, box} in the left pane's image units (px: the device pixel rounded down
   // to a power of 2, t its share svFixPx), or null. The box is the view a quarter wider each way when it is made, and
   // kept (svFixKept) while the view stays inside it and t is the same, so a pan or zoom that keeps the view inside it
