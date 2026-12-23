@@ -53,7 +53,11 @@ const STAGED = [['∛z → sin', [ST('root', { n: 3, cut: 180, k: 0 }), ST('sin'
 // __cmwWarm's phase 'done') and no link has started for QUIET_MS; one still linking after STEP_MS is left as it is. A
 // page's last step waits DRAIN_MS. Then the carried colour's lazy variants are made (GLR.warmLazy, up to LAZY_TRIES asks, each
 // waiting for the links it starts), and the step is quiet again.
-const QUIET_MS = 800, DRAIN_MS = 3000, STEP_MS = 30000, LAZY_TRIES = 20;
+const QUIET_MS = 800, DRAIN_MS = 3000, STEP_MS = 30000;
+// the lazy variants' asks per step: at most LAZY_TRIES (a step needed 2 at most in two walks of 190 steps, 1 in 184 of them; 20 is ten
+// times that, under the app's own SV_WARM_TRIES, 40, src/app/19-steps-view.js), and LAZY_RETRY_MS (twice LATE_LINK_MS, below: the
+// links the stub finishes late have reported by then) between an ask and the wait for the links it started
+const LAZY_TRIES = 20, LAZY_RETRY_MS = 200;
 const GB = 1024 ** 3;
 const PAGES_AT_ONCE = Math.max(1, Math.min(Math.floor(os.cpus().length / 2), Math.floor(os.totalmem() / (4 * GB))));
 const TOP = 20;
@@ -128,11 +132,19 @@ async function walkPage(base, page) {
     const s0 = Date.now();
     await quietLinks(quiet);
     // (the carried colour's lazy variants (IX_LAZY, GLR.warmLazy) are the app's own upgrade at a quiet moment it picks: here they are made at
-    // the end of each step, as the app asks for them, so that every walk links the same variants whatever its timing)
-    for (let k = 0; k < LAZY_TRIES; k++) {
-      if (!(await B.ev('typeof GLR.warmLazy === "function" ? GLR.warmLazy() : 0'))) break;
-      await sleep(200);
-      for (const s0 = Date.now(); Date.now() - s0 < STEP_MS && (await B.ev('GLR.pendingLinks')); ) await sleep(100);
+    // the end of each step, as the app asks for them, so that every walk links the same variants whatever its timing. Each ask starts the
+    // links of the keys that have none and answers how many still wait; the links it started are waited for, and it is asked again. An
+    // answer that is not 0 after LAZY_TRIES asks, or a link still pending after STEP_MS, fails the walk: its rows would differ)
+    let asks = 0;
+    for (let left = 1; left; ) {
+      left = await B.ev('typeof GLR.warmLazy === "function" ? GLR.warmLazy() : 0');
+      asks++;
+      if (!left) break;
+      if (asks >= LAZY_TRIES) throw new Error(`${label}: GLR.warmLazy() still answers ${left} after ${asks} asks`);
+      await sleep(LAZY_RETRY_MS);
+      for (const t0 = Date.now(); await B.ev('GLR.pendingLinks'); await sleep(100)) {
+        if (Date.now() - t0 > STEP_MS) throw new Error(`${label}: a lazy variant's link is still pending after ${STEP_MS} ms`);
+      }
     }
     await quietLinks(quiet);
     // (GLR.profile() has a record per linkProgram call, in the same order: their sizes must agree)
@@ -143,8 +155,8 @@ async function walkPage(base, page) {
       out.links.push({ step: label, name: r.name, key: r.key, mode: r.mode, inv: r.inv, vs: r.src[0], fs: r.src[1] });
     }
     n0 += recs.length;
-    out.steps.push({ label, ms: Date.now() - s0, links: recs.length });
-    console.log(`[fxc_size] ${label}: ${recs.length} links, ${((Date.now() - s0) / 1000).toFixed(1)} s`);
+    out.steps.push({ label, ms: Date.now() - s0, links: recs.length, lazyAsks: asks });
+    console.log(`[fxc_size] ${label}: ${recs.length} links, ${((Date.now() - s0) / 1000).toFixed(1)} s, ${asks} lazy asks`);
   };
   try {
     const ns = `fxc${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
