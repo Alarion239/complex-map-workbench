@@ -11,13 +11,13 @@
 // - at least MIN_COLS columns about the axis are read, and at least one swaps (the control: the float64 rows' sample is
 //   not empty);
 // - the swaps are bounded: each swapped column swaps one block mirrored about the axis, at most the cap's share of the
-//   columns read swap, and at most its count of them swap more than 2 rows each side (llvmpipe's counts: gated there,
-//   info elsewhere);
+//   columns read swap, and at most its count of them swap more than 2 rows each side (llvmpipe's counts: judged
+//   there, listed in noCheck elsewhere);
 // - in the swapped columns the float64 order (the kit's f64(): Inverse.order of the roots the glide's H gives each
 //   row's point) puts the same side in front as the frame in all 11 rows;
 // - must-fail: the float64 order with the band at 0 (the key alone) puts another side in front than the frame in some
 //   row of the swapped columns, so the frame's swaps are the band's.
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, noCheck }.
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { count, f64 } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'tie_axis_kit.js'), 'utf8'));
@@ -43,13 +43,13 @@ await adopted();
 await ev(`__cmwSet('alpha', 1), __cmwSet('paths', false), __cmwSteps({ bare: true }), 1`);
 await ev(`__cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true })`); await settled({});
 await ev('__cmwSteps({ T: 0 })'); await settled({});
-// (the counts are llvmpipe's, the reference renderer's: the caps gate there, and elsewhere they and the renderer are
-// info)
+// (the counts are llvmpipe's, the reference renderer's: the caps gate there, and elsewhere their rows are listed in
+// noCheck, ci/browser_no_check.js, with the renderer)
 const renderer = info.renderer = await ev(`(() => {
   const g = document.createElement('canvas').getContext('webgl2'), d = g && g.getExtension('WEBGL_debug_renderer_info');
   return g ? String(g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER)) : '';
 })()`);
-const ref = /llvmpipe/.test(renderer), gate = ref ? 'gated' : `info on ${renderer}`;
+const ref = /llvmpipe/.test(renderer), noCheck = [];
 for (const [u, s, cap] of CASES) {
   const at = `u ${u.toFixed(2)}, scale ${s}`;
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`); await settled({});
@@ -62,8 +62,12 @@ for (const [u, s, cap] of CASES) {
   ok(`${at}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, tally);
   ok(`${at}: control: at least one column swaps (the float64 order's sample is not empty)`, r.swapped >= 1 && r.ex.length >= 1, tally);
   ok(`${at}: every swapped column swaps one block mirrored about the axis`, r.odd === 0, tally);
-  ok(`${at}: at most ${cap.share * 100} % of the columns read swap (${gate})`, !ref || r.swapped <= cap.share * r.cols, tally);
-  ok(`${at}: at most ${cap.wide} columns swap more than 2 rows each side (${gate})`, !ref || r.wide <= cap.wide, tally);
+  const capRows = [[`${at}: at most ${cap.share * 100} % of the columns read swap`, r.swapped <= cap.share * r.cols],
+    [`${at}: at most ${cap.wide} columns swap more than 2 rows each side`, r.wide <= cap.wide]];
+  for (const [name, pass] of capRows) {
+    if (ref) ok(name, pass, tally);
+    else noCheck.push(`${name} (the counts are llvmpipe's; ${renderer})`);
+  }
   r.f64 = await f64(r.ex, r.y0);
   ok(`${at}: in the swapped columns the float64 order puts the same sheets in front as the frame, row by row`,
     r.f64.length > 0 && r.f64.every((q) => q.frame === q.f64), r.f64);
@@ -71,4 +75,4 @@ for (const [u, s, cap] of CASES) {
   ok(`${at}: must-fail: with the band at 0 the float64 order puts another sheet in front than the frame in some swapped column`,
     r.f640.length > 0 && r.f640.some((q) => q.frame !== q.f64), r.f640);
 }
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, info, noCheck };
