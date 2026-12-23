@@ -499,7 +499,7 @@ float longest(vec2 a, vec2 b, vec2 c) { return max(max(len2(b - a), len2(c - b))
 float FTon() { int i = gl_InstanceID * uFTP + (gl_VertexID / 3) * 4; return texelFetch(uFT, ivec2(i % uFTW, i / uFTW), 0).w; }
 vec2 FT(int k, out float side) { int i = gl_InstanceID * uFTP + (gl_VertexID / 3) * 4 + k; vec4 v = texelFetch(uFT, ivec2(i % uFTW, i / uFTW), 0); side = v.z; return v.xy; }
 `;
-  const REGION_VS = (sphere, fetch, o = {}) => glsl`
+  const REGION_VS = (sphere, fetch, o = {}) => carryBendVS(o, glsl`
 layout(location = 0) in vec4 aTpl0;
 layout(location = 1) in vec4 aTpl1;
 layout(location = 6) in vec4 aIdx;
@@ -628,7 +628,7 @@ ${o.carry ? `  float ke = longest(w0, w1, w2);
   if (!good) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(${fetch === 'local' ? '(w + uRel) * uScale' : '((w - uCenter) - uCenterLo) * uScale'}, ${o.carry ? 'uKeyOn > 0 ? 2.0 * preKeyDepth(vP, false) - 1.0 : 0.0' : '0.0'}, 1.0);`}
 }
-`;
+`);
   // ---- region patterns (SPEC 6.1): one template, two footprint modes ----
   // PATTERN_SRC(mode) is the pattern part of a fragment main: from the source point vSrc (relative to the
   // pattern-aligned origin uQ) it sets col. 'fwidth': footprints by screen-space derivatives, exactly the text
