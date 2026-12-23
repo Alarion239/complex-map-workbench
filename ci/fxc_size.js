@@ -51,8 +51,9 @@ const STAGED = [['∛z → sin', [ST('root', { n: 3, cut: 180, k: 0 }), ST('sin'
 // a step is settled when no link is pending, the steps view is ready (its programs and its warm-up draw: svReady), the
 // app's background warm-up has started every group (the deformation's, the globe's and the Landscape's programs:
 // __cmwWarm's phase 'done') and no link has started for QUIET_MS; one still linking after STEP_MS is left as it is. A
-// page's last step waits DRAIN_MS.
-const QUIET_MS = 800, DRAIN_MS = 3000, STEP_MS = 30000;
+// page's last step waits DRAIN_MS. Then the carried colour's lazy variants are made (GLR.warmLazy, up to LAZY_TRIES asks, each
+// waiting for the links it starts), and the step is quiet again.
+const QUIET_MS = 800, DRAIN_MS = 3000, STEP_MS = 30000, LAZY_TRIES = 20;
 const GB = 1024 ** 3;
 const PAGES_AT_ONCE = Math.max(1, Math.min(Math.floor(os.cpus().length / 2), Math.floor(os.totalmem() / (4 * GB))));
 const TOP = 20;
@@ -112,7 +113,8 @@ async function walkPage(base, page) {
   const B = await launch({ inject: INJECT });
   const out = { renderer: '', steps: [], links: [] };
   let n0 = 0;   // (the links read so far)
-  const settle = async (label, quiet) => {
+  // (no link pending, the steps view ready, the background warm-up done, and no link started for `quiet` ms; STEP_MS at most)
+  const quietLinks = async (quiet) => {
     const s0 = Date.now();
     for (let n = -1, since = s0; ;) {
       await sleep(100);
@@ -121,6 +123,18 @@ async function walkPage(base, page) {
       if (s.n !== n) { n = s.n; since = Date.now(); }
       if ((!s.pending && s.ready && Date.now() - since >= quiet) || Date.now() - s0 > STEP_MS) break;
     }
+  };
+  const settle = async (label, quiet) => {
+    const s0 = Date.now();
+    await quietLinks(quiet);
+    // (the carried colour's lazy variants (IX_LAZY, GLR.warmLazy) are the app's own upgrade at a quiet moment it picks: here they are made at
+    // the end of each step, as the app asks for them, so that every walk links the same variants whatever its timing)
+    for (let k = 0; k < LAZY_TRIES; k++) {
+      if (!(await B.ev('typeof GLR.warmLazy === "function" ? GLR.warmLazy() : 0'))) break;
+      await sleep(200);
+      for (const s0 = Date.now(); Date.now() - s0 < STEP_MS && (await B.ev('GLR.pendingLinks')); ) await sleep(100);
+    }
+    await quietLinks(quiet);
     // (GLR.profile() has a record per linkProgram call, in the same order: their sizes must agree)
     const recs = await B.ev(`(() => { const p = GLR.profile(), l = __fxcLinks; return p.length !== l.length ? { p: p.length, l: l.length } : p.slice(${n0}).map((r, i) => Object.assign(r, { src: l[${n0} + i] })); })()`);
     if (!Array.isArray(recs)) throw new Error(`${label}: GLR.profile() has ${recs.p} links, the capture ${recs.l}`);
