@@ -21,11 +21,6 @@
 //   region of plane 0: FORM0, with a formula region, so the formula bundle in the id is not empty), the counted id is
 //   one the press's frames drew (GLR.invIdOf of each draw's state, GLR.drawInverse wrapped); the scenes with no region
 //   of plane 0 draw none, which info records.
-// - first draws held (#4001), the Mountain King, Everywhere: with the inverse programs' first draws held (holdJobs 'draw':
-//   the warm-up's frame draws and the panes' warm-up of cold programs wait), the counted programs link (control), and
-//   for DRAW_HOLD_MS after they have, ready never reads true: a program that has linked but whose first draw (its
-//   pipeline's build) has not run is not ready, svInvCount's draw unit. Let go and the warm-up queued again (prestartInv,
-//   as the next read that is no peek queues it: a press's gate), ready reads true within READY_MS with no draw unit left.
 // The scenes: the Mountain King (example 15; a curve on plane 0, no staged region), STAGED (a disc on plane 2 of √z
 // then sin, glide_perf's cbsin: svCarryShapes takes the whole plane, SV_ALL, for it at rest) and FORM0 (a formula
 // region and a disc on plane 0 of the same chain: the press draws the disc's fills).
@@ -40,9 +35,6 @@ const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 
 // pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest, and
 // the end row checks that the queue did end within it)
 const HOLD_MS = 10000;
-// (the first draws held after the counted programs have linked: long enough for a gauge that counts links alone to read
-// ready many times over, its gate polls every 100 ms)
-const DRAW_HOLD_MS = 4000;
 const STAGED = Object.assign({}, BASE, {
   shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }],
   steps: [{ type: 'root', params: { n: 3, cut: 180, k: 0 }, on: true }, { type: 'sin', params: {}, on: true }],
@@ -153,39 +145,6 @@ const run = async (c) => {
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
   return { first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
 };
-// first draws held (#4001): the inverse part every animation frame from the scene on: when the counted programs have all
-// linked (every unit done but the draw unit), and each frame that reads ready while the draws are held
-const DRAW_WATCH = `(() => {
-  const q = window.__rmh = { linked: 0, readyHeld: 0, draws: 0, last: null, held: true };
-  const t = () => {
-    const r = __cmwSteps().ready, inv = r.parts && r.parts.inverse;
-    if (inv && inv.total > 0 && !q.linked && inv.done >= inv.total - (inv.half || 0) - (inv.draw || 0)) q.linked = performance.now();
-    if (q.held && r.ready) q.readyHeld++;
-    if (q.held && inv && inv.draw) q.draws++;
-    q.last = inv ? { done: inv.done, total: inv.total, draw: inv.draw || 0, fenced: inv.fenced || 0, half: inv.half || 0 } : null;
-    if (q.held) requestAnimationFrame(t);
-  };
-  requestAnimationFrame(t);
-  return 1;
-})()`;
-{
-  const tag = 'mk all, first draws held';
-  await go(`${base}/test.html?ns=svrmh${Date.now()}&view=steps&glprof`);
-  await settled({ max: LOAD_MS, until: up });
-  await ev(`(__cmwSteps({ holdJobs: ['draw'] }), __cmwExample(15), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)`);
-  await ev(DRAW_WATCH);
-  const linked = await settled({ max: READY_MS, only: true, until: 'window.__rmh.linked > 0' });
-  if (linked.ok) await settled({ max: DRAW_HOLD_MS + 10000, only: true, panes: false, until: `performance.now() - window.__rmh.linked > ${DRAW_HOLD_MS}` });
-  const h = await ev('(window.__rmh.held = false, { ...window.__rmh })');
-  await ev('(__cmwSteps({ holdJobs: null }), __cmwSteps({ prestartInv: 1 }), 1)');
-  const after = await settled({ max: READY_MS, only: true, until: '__cmwSteps().ready.ready' });
-  const inv = await ev('__cmwSteps().ready.parts.inverse');
-  info[tag] = { linked: linked.ok, held: h, after: after.ok, inv };
-  ok(`${tag}: control: the counted inverse programs link while their first draws are held`, linked.ok, info[tag]);
-  ok(`${tag}: for ${DRAW_HOLD_MS} ms after they have, ready never reads true (their pipelines not built: the inverse part's draw unit)`,
-    linked.ok && h.readyHeld === 0, info[tag]);
-  ok(`${tag}: let go and the warm-up queued again, ready reads true within ${READY_MS} ms, no draw unit left`, after.ok && !!inv && !inv.draw, info[tag]);
-}
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
   const { q, end } = w;

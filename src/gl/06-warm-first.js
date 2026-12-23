@@ -18,10 +18,11 @@
     if (!P.warm) return true;
     const s = P.warmSync;
     if (!s) return false;
-    let signalled = true;
-    try { signalled = gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.SIGNALED; } catch (e) { signalled = true; }
-    if (!signalled) return true;
-    gl.deleteSync(s);
+    // (a fence of a context since lost reads null, not unsignalled: let go, as one that has signalled)
+    let unsignalled = false;
+    try { unsignalled = gl.getSyncParameter(s, gl.SYNC_STATUS) === gl.UNSIGNALED; } catch (e) { unsignalled = false; }
+    if (unsignalled) return true;
+    try { gl.deleteSync(s); } catch (e) { /* lost with its context */ }
     P.warmSync = null;
     return false;
   }
