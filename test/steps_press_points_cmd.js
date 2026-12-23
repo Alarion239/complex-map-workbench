@@ -12,9 +12,9 @@
 // fresh namespace as a first visit would), Inside regions, the thread on z, Play pressed in the first animation frame
 // that reads ready and at rest (the carried colour's fix-up in) with the outline made (__cmwSvWarm().lines), the click
 // in that frame: (1) a ready frame after the outline is made, or (2) the first ready frame, the outline made at or
-// before it (rvC 7890651455 on #3927, while #3937 stands: ready can fall back 0.1-0.6 s after it first comes and stay
-// so). A page with neither, no ready frame within NO_READY_MS of the outline made, is tried again, up to MAIN_PAGES
-// pages; if none is judged the row is a noCheck naming #3937, each page's trace ([ms, R ready, L made]) in info.main:
+// before it (rvC 7890651455 on #3927):
+// - a ready frame comes with the outline made: ready does not fall back and stay so once the outline is made (#3937), no
+//   ready frame within NO_READY_MS of the outline made fails, the page's trace ([ms, R ready, L made]) in info.main;
 // - control: the press is made at ready, and the thread moves within REST_MS;
 // - the outline is made within LINES_AFTER_READY_MS of the first ready frame: from the first animation frame that reads
 //   ready and at rest with the fix-up in (the press's own condition, before the outline is made) to svWarmLinesAt, when
@@ -52,8 +52,8 @@ const WARM_MS = 50;        // the longest main-thread task the warm's outline dr
 // (how long the throwing warm is watched for another try once it is counted made: four of svWarmWhenIdle's retry
 // intervals, SV_WARM_RETRY_MS, read from the page)
 const GIVEN_UP_RETRIES = 4;
-// (the main row's pages, and how long a page waits for a ready frame once its outline is made before it is a noCheck)
-const MAIN_PAGES = 3, NO_READY_MS = 10000;
+// (how long the main row's page waits for a ready frame once its outline is made before the row fails)
+const NO_READY_MS = 10000;
 // (the first ready frame to the outline made, per scene and dpr; over six quiet runs at dpr 1: 1453-1730 ms, SD 131;
 // see the header)
 const LINES_AFTER_READY_MS = { 'mk@1': 1990 };
@@ -168,20 +168,15 @@ const pressAtReady = async (o, keyed = true, early = false) => {
       fresh: [...R.all].filter(([, t]) => t >= t0 && t < t0 + ${REST_MS}).map(([k, t]) => [k, Math.round(t - t0)]),
       warmLines: R.lines.filter(([, at]) => at < t0), long: R.long && R.long.filter(([at]) => at < t0) }; })()`);
 };
-// (the main row, on up to MAIN_PAGES pages until one is judged: (1) a ready frame after the outline is made, or (2) the
-// first ready frame with the outline made at or before it; a page with neither, ready never back once the outline is
-// made (#3937), is a noCheck with its trace)
-let r = null;
+// (the main row: (1) a ready frame after the outline is made, or (2) the first ready frame with the outline made at or
+// before it; a page with neither, ready never back once the outline is made (#3937), fails with its trace)
 info.main = [];
-let load0 = 0;
-for (let k = 0; k < MAIN_PAGES && !(r && r.pressed); k++) {
-  load0 = +os.loadavg()[0].toFixed(2);
-  r = await pressAtReady(null);
-  info.main.push(r.pressed ? { form: r.form, frame0: r.frame0, points: r.points.length, readyToLines: r.readyToLines } : { noCheck: true, trace: r.trace });
-}
+const load0 = +os.loadavg()[0].toFixed(2);
+const r = await pressAtReady(null);
+info.main.push(r.pressed ? { form: r.form, frame0: r.frame0, points: r.points.length, readyToLines: r.readyToLines } : { trace: r.trace });
 info.warm = r;
-if (!r.pressed) noCheck.push(`no ready frame after the outline was made on any of ${MAIN_PAGES} pages: #3937 (traces in info.main)`);
-else {
+ok(`a ready frame comes with the outline made: ready does not fall back and stay so once it is made (#3937)`, r.pressed, info.main);
+if (r.pressed) {
   ok('control: Play is pressed at ready with the outline made (the Mountain King, Inside regions), and the thread moves after it', r.ready && r.scope === 'in' && r.frame0 != null, r);
   ok(`no map-cache point pass is first drawn in the ${REST_MS} ms after a press at ready with the outline made (form ${r.form})`, r.points.length === 0, r.points);
   const renderer = String(await ev("(() => { const g = window.GLR && GLR.gl, e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL) || '') : ''; })()"));
