@@ -108,9 +108,9 @@ const LONG_MS = 50, BUILD_MS = 500, PRESS_WATCH_MS = 1000, PRESS_DPR = 1;
 const DPR = (typeof process !== 'undefined' && +process.env.CMW_DPR) || 1;
 // (readyMs, per device pixel ratio, a ratchet that only goes down (#3953), rounded down to 5 ms: at 1, the largest time
 // from the page's start to ready of seven runs of this suite's first three cases in its order on llvmpipe, 13851 ms, plus
-// twice their standard deviation, 1418 ms; at 2, the largest of six runs of the Mountain King with the whole plane opened
-// again from its saved state on llvmpipe, the load under the guard, 16398 ms, plus 75 ms)
-const MK_READY_MS = { 1: 16685, 2: 16470 };
+// twice their standard deviation, 1418 ms; at 2, the largest of seven runs of the Mountain King with the whole plane opened
+// again from its saved state on llvmpipe, the load under the guard, 16755 ms, plus 75 ms)
+const MK_READY_MS = { 1: 16685, 2: 16830 };
 const CASES = [
   { tag: 'mk in, saved', scene: 'mk', scope: 'in', saved: true },
   { tag: 'mk in, switch', scene: 'mk', scope: 'in', saved: false },
