@@ -47,15 +47,16 @@
   // before it), nor a frame drawn while a program linked (its stand-in's cost is not the frame's; the count of readings over budget
   // carries from one motion to the next, so a slow chain's short glides, a few frames each, still add up to STREAK); and a chain whose
   // measured frame cost (svAheadCost, a fenced frame's) is over the render-ahead line AHEAD_MS starts its motions at half resolution
-  // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a test hook's: ms
-  // read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor; null in the app), A (the
-  // motion the readings are of), n (its frames drawn), t (the last one's time), lv (the level it was drawn at), x and xt (the
-  // thread's place and when it last changed), settleAt (a test hook's: when a frame past a scrub's settle line,
-  // SV_HALF_SETTLE ms of stillness, was last drawn; 0 in the app), settle (the timer of a scrub's frame at full resolution), kept (the half layer is kept), size (the last half frame's
-  // device px), frames: { half, full } (the moving frames drawn at each, for the tests), log (a test hook's: null, or the guard's
-  // own record of each reading it took, { t, int, gpu, over, under, lv: the level it was read at, level: the level the frame is
-  // drawn at, after the reading and the floor },
-  // at most SV_HALF_LOG of them) }
+  // (the guard's floor). svHalf: { force (a test hook's: true or false in place of the guard; null in the app), pin (a
+  // test hook's: ms read as each frame's GPU time against the budget, AHEAD_MS, in place of the interval and the floor;
+  // null in the app), pinA (the pin when the motion's readings began), A (the motion the readings are of), n (its
+  // frames drawn), t (the last one's time), lv (the level it was drawn at), x and xt (the thread's place and when it
+  // last changed), settleAt (a test hook's: when a frame past a scrub's settle line, SV_HALF_SETTLE ms of stillness,
+  // was last drawn; 0 in the app), settle (the timer of a scrub's frame at full resolution), kept (the half layer is
+  // kept), size (the last half frame's device px), frames: { half, full } (the moving frames drawn at each, for the
+  // tests), log (a test hook's: null, or the guard's own record of each reading it took, { t, int, gpu, over, under,
+  // lv: the level it was read at, level: the level the frame is drawn at, after the reading and the floor }, at most
+  // SV_HALF_LOG of them) }
   const SV_HALF = 'svHalf', SV_HALF_GRACE = 1, SV_HALF_SETTLE = 45, SV_HALF_LOG = 4096, SV_HALF_GROSS = 167;
   // (test switches, __cmwSteps' halfArrival: false and halfGross: false leave the arrival's reading and the gross rule out)
   let svHalfArrivalOff = false, svHalfGrossOff = false;
@@ -75,7 +76,7 @@
   // glide may be a few frames long)
   const SV_HALF_PROBE_MS = 16000, SV_HALF_PROBE_MAX = 128000;
   const svHalfGuard = GLR.CostGuard ? GLR.CostGuard({ budget: AHEAD_MS, exit: 8, maxLevel: 1, probeMs: SV_HALF_PROBE_MS, probeMax: SV_HALF_PROBE_MAX }) : null;
-  const svHalf = { force: null, pin: null, A: null, n: 0, t: 0, lv: 0, x: null, xt: 0, settleAt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
+  const svHalf = { force: null, pin: null, pinA: null, A: null, n: 0, t: 0, lv: 0, x: null, xt: 0, settleAt: 0, settle: 0, kept: false, size: null, frames: { half: 0, full: 0 }, log: null };
   // (a hidden document draws no frame: the interval after it is no frame's cost, so the next frame takes no reading)
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
     // TEST-HOOK (dropped from the published page by build.py)
@@ -107,7 +108,7 @@
     if (st.force !== null) return st.force;
     if (!svHalfGuard || (SV.clock && st.pin === null)) return false;
     const key = svHalfKey(pane);
-    if (A !== st.A) { st.A = A; st.n = 0; if (A) svHalfGuard.burst(SV_HALF, now); }
+    if (A !== st.A) { st.A = A; st.n = 0; st.pinA = st.pin; if (A) svHalfGuard.burst(SV_HALF, now); }
     // TEST-HOOK (dropped from the published page by build.py)
     if (A && st.n === 0) svHalfA0 = now;
     // TEST-HOOK
@@ -148,8 +149,8 @@
   // frame's cost, which the moving frames read for the frame before them. A glide whose frames outlast it has no other
   // reading (its first frame's interval is the grace's), so without this one its readings never add up to STREAK and only
   // the render-ahead probe's floor engages the guard (#3966). Read at the level that frame was drawn at, and passed over
-  // when it was drawn while a link was pending (GLR.frameStatus of the frame before), after a hidden document, or under a
-  // fixed glide clock with no pin. It keeps the gross line, which the motion's first moving-frame reading does not
+  // when it was drawn while a link was pending (GLR.frameStatus of the frame before), after a hidden document, under a
+  // fixed glide clock with no pin, or with a pin other than the one the motion's readings began with (st.pinA, a test hook's). It keeps the gross line, which the motion's first moving-frame reading does not
   // (svHalfReading): so a glide of one or two moving frames can still read its first frame's pipeline builds here as
   // gross, a mild case: one probe interval at half resolution, after which the probe returns the level to 0
   function svHalfArrive(pane, now) {
@@ -159,7 +160,7 @@
     // TEST-HOOK
     if (!A0) return;
     st.A = null; st.n = 0;
-    if (svHalfArrivalOff || !svHalfGuard || n < 1 || !(st.t > 0) || (SV.clock && st.pin === null) || st.force !== null || GLR.frameStatus().pending) return;
+    if (svHalfArrivalOff || !svHalfGuard || n < 1 || !(st.t > 0) || (SV.clock && st.pin === null) || st.pin !== st.pinA || st.force !== null || GLR.frameStatus().pending) return;
     let t0 = st.t;
     // TEST-HOOK (dropped from the published page by build.py)
     if (svHalfArriveStart) t0 = svHalfA0;
