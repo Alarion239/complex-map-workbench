@@ -2,11 +2,16 @@
   // A glide (▶, or a step by the arrows) waits for the programs and the warm draw, so it never runs on programs still
   // linking or frames not yet drawn. SV.gate holds the wait: {btn, start, t0, timer, hung, shown, toast, keep, fill,
   // aheadFrom}; svCheck ends it when another chain is loaded under it (an edit on the thread, a Split or an undo, keeps
-  // it); it polls every SV_GATE_POLL_MS and calls start when nothing is left to prepare. SV_GATE_HANG_MS is a hang guard
-  // only: past it the wait shows a message with Retry and Cancel, and it never starts a glide that is not ready. Esc,
+  // it); it polls every SV_GATE_POLL_MS and calls start when nothing is left to prepare. A hang guard only: after
+  // SV_GATE_HANG_MS without progress, or SV_GATE_BACKSTOP_MS in all, the wait shows a message with Retry and Cancel
+  // (svGateTick's clocks), and it never starts a glide that is not ready. Esc,
   // the button again or Cancel cancels; nothing starts afterwards. The carried colour's scratch is kept while the wait lasts (the
   // wait is not a rest: GLR.carryHold), its keep time counting from the moment the wait ends
   const SV_GATE_POLL_MS = 100, SV_GATE_HANG_MS = 10000, SV_GATE_SHOW_MS = 300;
+  // (the backstop, wall time from the press: while only whole parts are left, which count nothing inside them, a slow
+  // trickle of them is no progress the clock without it could see; the most a tick adds to the clock without progress,
+  // so that a main-thread block, a synchronous link or first draw, is not counted as a wait without progress)
+  const SV_GATE_BACKSTOP_MS = 3 * SV_GATE_HANG_MS, SV_GATE_TICK_CAP_MS = 1000;
   // the length, as a share of the ring, of the segment that turns round it while the gauge has no total yet (its unknown mode)
   const SV_GATE_UNKNOWN_FILL = 0.25;
   // the ring's share for what svReady counts but the frames drawn ahead, while a wait has them to make too: a half, as
@@ -65,7 +70,7 @@
   function svGated(btn, start, M, was = null, G = null) {
     if (SV.gate) return;
     if (!svGateNeeded(M, G)) { start(); return; }
-    SV.gate = { btn, start, M, G, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null };
+    SV.gate = { btn, start, M, G, t0: performance.now(), timer: 0, hung: false, shown: false, toast: null, keep: null, high: -1, still: 0, at: 0 };
     GLR.carryHold(true);
     if (was) Object.assign(SV.gate, { fill: was.fill, said: was.said, aheadFrom: was.aheadFrom });
     svPrestartSoon(0);
@@ -126,8 +131,10 @@
     for (const k in r.parts) {
       const p = r.parts[k];
       if (p.whole) { whole += p.total; wholeDone += p.done; } else if (k !== 'ahead' && k !== 'inverse') { counted += p.total; countedDone += p.done; }
-      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown)
-      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask; countedDone += p.done; }
+      // (the regions' mask's link, not done: a whole part among the inverse programs, which with the rest of them done leaves the gauge unknown; the layer
+      // jobs: whole parts too, apart from the programs)
+      if (k === 'inverse' && p.layer) whole += p.layer;
+      if (k === 'inverse' && p.mask) { whole += p.mask; counted += p.total - p.mask - (p.layer || 0); countedDone += p.done; }
     }
     if (wholeDone < whole && countedDone === counted) return null;
     if (!a) return r.done / r.total;
@@ -253,6 +260,12 @@
       default: return $t('Still preparing the glide.');
     }
   }
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (test/steps_gate_hang_cmd.js, __cmwSteps({ gateDone }): units added to Σ done as the gate's clock reads it, so a row
+  // can make progress past the parts it holds)
+  let svGateDoneAdd = 0;
+  const svGateDoneSet = (n) => { svGateDoneAdd = +n || 0; };
+  // TEST-HOOK
   function svGateTick() {
     const g = SV.gate;
     if (!g) return;
@@ -276,7 +289,19 @@
       if (!g.toast.hasAttribute('data-dropped')) { g.toast = null; requestRender('L'); }
       else if (!document.querySelector('.modal-bg')) { g.toast = null; g.hung = false; }
     }
-    if (!g.hung && t > SV_GATE_HANG_MS) {
+    // (progress: Σ done of svReady reaching a new high. It rests on a counted part staying in the list once finished,
+    // counted as done: a part added raises the total and leaves Σ done as it was, and the parts that leave the list on
+    // finishing, the redraw and a REPT draw's tiles, whole units that come and go (a redraw on each landing), are no
+    // progress. still: the ms since the last new high, each tick adding at most SV_GATE_TICK_CAP_MS; a dialog that drops
+    // the message leaves it, so the message is back on the tick after the dialog closes)
+    let done = svReady(g.M, true, g.G).done;
+    // TEST-HOOK (dropped from the published page by build.py)
+    done += svGateDoneAdd;
+    // TEST-HOOK
+    const now = performance.now();
+    if (done > g.high) { g.high = done; g.still = 0; } else g.still += Math.min(now - (g.at || g.t0), SV_GATE_TICK_CAP_MS);
+    g.at = now;
+    if (!g.hung && (g.still > SV_GATE_HANG_MS || t > SV_GATE_BACKSTOP_MS)) {
       g.hung = true;
       g.toast = toast(svGateStill(svGateMissing()), $t('Retry'), () => { g.toast = null; svGateRetry(); }, false, { sticky: true, fit: true });
       if (g.toast) {

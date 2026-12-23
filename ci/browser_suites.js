@@ -71,6 +71,8 @@ const SUITES = {
   // (a mode-1 range's exact margins at the device pixel ratio 1 and 2, the kit's CMW_DPR: the footprint, and so dl, is
   // per ratio)
   'steps_exact_margins_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
+  // (the press's keyed row at both ratios; the move and the tasks judged at 1, the ready ratchet's bar per ratio)
+  'steps_ready_mask_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the far leaves' early return at the device pixel ratio 1 and at 2, the kit's CMW_DPR: a 2 x 2 quad of device pixels
   // straddles the far leaves' border at each)
   'steps_far_early_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
@@ -154,6 +156,7 @@ const griegCaptionsAll = (d) => Array.isArray(d) && d[0] > 0 && Array.isArray(d[
 const TIMING = {
   'perp_cmd.js': [t(/^I8 rAF work no worse than the whole-circle run/)],
   'series_edit_cmd.js': [t(/^timing: /)],
+  'steps_ready_mask_cmd.js': [t(/^timing: /)],
   'link_standin_cmd.js': [t(/^timing: /)],
   'steps_line_standin_cmd.js': [t(/^timing: /)],
   'steps_stack_tubes_cmd.js': [t(/^timing: /, (d) => d && d.frames === 24)],
