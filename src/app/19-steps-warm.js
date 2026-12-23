@@ -900,7 +900,12 @@
     try {
       withSolidRegions(() => drawScene(svWarmPane(), stageMap(k), 'L', { noGrid: true, fills: true, domain: k === 0, plane: k,
         sm: 'SV', keep: true, under: () => GLR.writeMask(all, true), over: () => GLR.writeMask(true, true) }));
-    } catch (err) { return null; } finally { GLR.writeMask(true, true); }
+    } catch (err) { return null; } finally {
+      GLR.writeMask(true, true);
+      // (a REPT chain's draw into the warm pane answers pending, as its tiles go on in frames no pane draws: that answer
+      // is the warm pane's, not the left pane's, so its frame's status does not take it, GLR.reptPendingTake)
+      if (GLR.reptPendingTake) GLR.reptPendingTake();
+    }
     const made = () => { svWarmMaskFlushing = null; if (svWarmMaskKey() === key) svWarmMaskSig = key; else svWarmMaskAsked = null; };
     svWarmMaskFlushing = key;
     const done = GLR.gpuDone ? GLR.gpuDone(SV_WARM_MASK_FENCE_MS) : Promise.resolve(true);
