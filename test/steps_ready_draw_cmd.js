@@ -14,10 +14,15 @@
 // - R3, context loss: with the first draws held and the programs linked, the context lost and restored: once the GL
 //   layer is up again and the first draws let go, ready reads true (a cold program of the lost context is not counted:
 //   the restore forgets every program, firstDrawCold reads a fence of a lost context as let go).
-// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// - R4, Everywhere pressed at ready (rvC 8010182741): every draw keyed by its program (a recorder installed before the
+//   page's scripts), no draw state first drawn from the press until the thread reaches plane 1 but #3724's four
+//   carried-mesh states (CROSS_3724: the glide's first frame draws them with the carried meshes, whose first draws that
+//   issue's option B warms before ready), and no main-thread task over BUILD_MS in that span but one that holds such a
+//   state's first draw. Those are returned in noCheck naming #3724; #3724 (B) empties the list.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-const fails = [], info = {};
+const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 120000;
 // (the first draws held after the counted programs have linked: long enough for a gauge that counts links alone to read
@@ -27,6 +32,10 @@ const DRAW_HOLD_MS = 4000;
 // pipeline build on llvmpipe takes about 20 s, with the unit fenced throughout, which counts as moving once the step to
 // fenced is seen)
 const STALL_MS = 60000;
+// (R4: the longest main-thread task a press at ready may meet, #3946's rows' bar; #3724's states, by their programs'
+// fragment source keys on the integration head eef8d8ce0)
+const BUILD_MS = 500;
+const CROSS_3724 = ['fs84438#13f869f8', 'fs77974#f14cad5e', 'fs87740#72d71855', 'fs867#308545fe'];
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && typeof GLR === "object" && GLR.ok';
@@ -63,6 +72,58 @@ const open = async (tag) => {
   if (linked.ok) await settled({ max: DRAW_HOLD_MS + 10000, only: true, panes: false, until: `performance.now() - window.__rdq.linked > ${DRAW_HOLD_MS}` });
   return linked.ok;
 };
+// ---- R4 ----
+{
+  // (each program's first draw: page time, keyed by its fragment source's length and hash; the page's long tasks)
+  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    if (!/[?&]rd4=1/.test(location.search)) return;
+    const K = window.__rd4 = { first: new Map(), lt: [] }, P = WebGL2RenderingContext.prototype, lab = new WeakMap();
+    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) K.lt.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* none */ }
+    const label = (gl, p) => {
+      if (!p) return 'none';
+      let l = lab.get(p);
+      if (l) return l;
+      let h = 0, n = 0;
+      for (const sh of gl.getAttachedShaders(p) || []) {
+        const src = gl.getShaderSource(sh) || '';
+        if (src.includes('gl_Position')) continue;
+        n = src.length;
+        for (let i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
+      }
+      l = 'fs' + n + '#' + (h >>> 0).toString(16);
+      lab.set(p, l);
+      return l;
+    };
+    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+      const f = P[k];
+      P[k] = function () {
+        const l = label(this, this.getParameter(this.CURRENT_PROGRAM));
+        if (!K.first.has(l)) K.first.set(l, performance.now());
+        return f.apply(this, arguments);
+      };
+    }
+  })()` });
+  await go(`${base}/test.html?ns=svrd4${Date.now()}&view=steps&rd4=1`);
+  await settled({ max: LOAD_MS, until: up });
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)`);
+  // (the press: the first animation frame that reads ready at rest; then until the thread reaches plane 1)
+  await ev(`(() => { const t = () => { const s = __cmwSteps(); if (s.ready.ready && !s.moving && typeof __cmwSvFixed === 'function' && __cmwSvFixed()) { window.__rd4.press = performance.now(); __cmwSteps({ play: true }); return; } requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`);
+  const pressed = await settled({ max: READY_MS * 2, only: true, until: '!!window.__rd4.press' });
+  const reached = await settled({ max: READY_MS, only: true, panes: false, until: '__cmwSvX() >= 1' });
+  const r = await ev(`(() => { const K = window.__rd4, t0 = K.press, t1 = performance.now();
+    const fresh = [...K.first].filter(([, t]) => t >= t0 && t <= t1).map(([k, t]) => [k, Math.round(t - t0)]);
+    const long = K.lt.filter(([s, d]) => s + d > t0 && s < t1 && d > ${BUILD_MS}).map(([s, d]) => [Math.round(s - t0), Math.round(d), fresh.filter(([, t]) => t >= s - t0 && t <= s - t0 + d).map(([k]) => k)]);
+    return { fresh, long }; })()`);
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.identifier });
+  const listed = (k) => CROSS_3724.includes(k);
+  const other = r.fresh.filter(([k]) => !listed(k)), held = r.long.filter(([, , ks]) => ks.some(listed)), slow = r.long.filter(([, , ks]) => !ks.some(listed));
+  info.everywhere = { pressed: pressed.ok, reached: reached.ok, fresh: r.fresh, long: r.long };
+  ok('R4 Everywhere: Play pressed at ready reaches plane 1 (control)', pressed.ok && reached.ok, info.everywhere);
+  ok("R4 Everywhere: no draw state first drawn from the press to plane 1 but #3724's carried-mesh states", other.length === 0, info.everywhere);
+  ok(`R4 Everywhere: no main-thread task over ${BUILD_MS} ms from the press to plane 1 but one that holds a #3724 state's first draw`, slow.length === 0, info.everywhere);
+  const seen = r.fresh.filter(([k]) => listed(k)).map(([k]) => k);
+  if (seen.length || held.length) noCheck.push(`R4 Everywhere: #3724's carried-mesh states first drawn after the press (${seen.join(', ')}), ${held.length} task(s) over ${BUILD_MS} ms holding them (${held.map(([, d]) => d + ' ms').join(', ')}): #3724 (B) warms them before ready and empties CROSS_3724`);
+}
 // ---- R1, R2 ----
 {
   const linked = await open('h');
@@ -107,4 +168,4 @@ const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource|CONTEXT_LOST_WEBGL|context lost/i.test(x.m || '');
 const exc = (await logs()).filter(errs);
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
-return { pass: fails.length === 0, fails, info };
+return { pass: fails.length === 0, fails, noCheck, info };
