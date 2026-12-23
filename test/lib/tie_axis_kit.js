@@ -61,7 +61,10 @@
   const f64 = (ex, y0, band0 = false) => ev(`((ex, y0, band0) => {
       const g = __cmwSteps().glide, H = g.H, v = g.view, dpr = document.getElementById('canvasL').width / g.w;
       const C = (re, im) => ({ re, im }), ab = (a) => Math.hypot(a.re, a.im), sub = (a, b) => C(a.re - b.re, a.im - b.im);
-      const div = (a, b) => { const q = b.re * b.re + b.im * b.im; return C((a.re * b.re + a.im * b.im) / q, (a.im * b.re - a.re * b.im) / q); };
+      const div = (a, b) => {
+        const q = b.re * b.re + b.im * b.im;
+        return C((a.re * b.re + a.im * b.im) / q, (a.im * b.re - a.re * b.im) / q);
+      };
       const s2w = (x, y) => C(v.cx + (x / dpr - g.w / 2) / v.s, v.cy - (y / dpr - g.h / 2) / v.s);
       const solve = (z, w) => {
         for (let it = 0; it < 80; it++) {
@@ -85,7 +88,8 @@
           roots.push({ z, D: g.key(z) });
         }
         // (band0: the key alone, a tie only where two keys are equal, then the tie rule)
-        if (band0) return roots.reduce((a, b) => (b.D < a.D || (b.D === a.D && (b.z.im > a.z.im || (b.z.im === a.z.im && b.z.re > a.z.re))) ? b : a)).z;
+        const before = (a, b) => b.D < a.D || (b.D === a.D && (b.z.im > a.z.im || (b.z.im === a.z.im && b.z.re > a.z.re)));
+        if (band0) return roots.reduce((a, b) => (before(a, b) ? b : a)).z;
         return Inverse.order(roots)[0].z;
       };
       return ex.map((e) => {
