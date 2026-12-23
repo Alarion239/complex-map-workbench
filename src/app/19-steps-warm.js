@@ -941,10 +941,11 @@
     svWarmUp(0, t0);
   };
   function svWarmUp(n, t0) {
-    if (svWarmUpDone()) return;
+    // (not needed now, as off the plane: the ask ends undrawn, so the plane asks again)
+    if (svWarmUpDone()) { svWarmUpAsked = null; return; }
     if (n > SV_WARM_TRIES) { svWarmUpMade = true; return; }
     svWarmWhenIdle(svWarmUp, n, t0, () => {
-      if (svWarmUpDone()) return true;
+      if (svWarmUpDone()) { svWarmUpAsked = null; return true; }
       if (svMoving()) { svWarmUpAsked = null; return true; }
       const up = GLR.warmProg({ name: 'invUp' });
       if (!up) return false;
