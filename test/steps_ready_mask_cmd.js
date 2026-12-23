@@ -13,7 +13,8 @@
 //   pane not yet redrawn) is no transition, and info counts it;
 // - the Mountain King with the whole plane (readyMs): ready reads true within the case's ratchet at the run's device
 //   pixel ratio (CMW_DPR), counted from the page's start (a timing check, ci/browser_suites.js's TIMING); a cheaper
-//   warm-up of the layer jobs is #3953, and ready's fine judgement is paired, as #3946's was;
+//   warm-up of the layer jobs is #3953, and ready's fine judgement is paired, as #3946's was; each case's info and
+//   this row's reading carry the 1-min load average at the case's start and when ready first read true (load);
 // - at the end the warm-up's queue is done (invWarm) and the inverse part whole;
 // - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
@@ -42,7 +43,8 @@
 //   from the release until the thread reaches plane 1 but #3977's five (KNOWN_FIRST), on every renderer. Those five
 //   are in noCheck, each naming #3977, and a task over BUILD_MS that starts in the release frame and holds the first
 //   draw of one of them is in noCheck with its ms and states, not a failure, until #3977 warms them.
-//   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
+//   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G), those not yet
+//   done once on the page (svLayerDone; a press before ready finds none done). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
 //   the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the case's start and at the
@@ -258,9 +260,11 @@ const openCase = async (c) => {
 };
 // a case: the watch, then the press
 const run = async (c) => {
+  const load0 = +os.loadavg()[0].toFixed(2);
   const { saveMs } = await openCase(c);
   await ev(WATCH);
   const first = await settled({ max: READY_MS, only: true, until: 'window.__rmq.at > 0' });
+  const load = [load0, +os.loadavg()[0].toFixed(2)];
   const held = first.ok
     ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rmq.done' })
     : { ok: false };
@@ -270,7 +274,7 @@ const run = async (c) => {
   const play = await settled({ max: PLAY_MS, only: true, until: played });
   const d = await ev('({ ...window.__rmd })');
   const linked = await ev(`GLR.profile().filter((x) => x.inv && x.t0 > ${d.at}).map((x) => x.key)`);
-  return { saveMs, first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
+  return { saveMs, load, first: first.ok, held: held.ok, q, end, play: play.ok, drawn: d.ids, linked };
 };
 for (const c of CASES) {
   const w = info[c.tag] = await run(c);
@@ -280,7 +284,7 @@ for (const c of CASES) {
   const bar = c.readyMs && c.readyMs[DPR];
   if (bar) {
     ok(`timing: ${c.tag}: ready reads true within ${bar} ms of the page's start at dpr ${DPR} (a ratchet; #3953)`,
-      w.first && q.at <= bar, { at: Math.round(q.at), bar });
+      w.first && q.at <= bar, { at: Math.round(q.at), bar, load: w.load });
   }
   ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`,
     end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
