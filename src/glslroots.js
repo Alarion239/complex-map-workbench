@@ -42,6 +42,8 @@ const GLSLRoots = (() => {
     // that circle, each circle turned by its first point's index over de and NEWT_ABERTH_ROT. Where a_0 ... a_(h - 1)
     // are 0, h roots are 0 exactly and start there (the sweeps leave them: a(0) = 0). The sweeps converge in about 5
     // from it against about 8 from one circle at degree 12 to 16 (#3965)
+    // _aberth sums 1 / (z_i - z_k) as conj / |.|^2, without cinv's scaling: |z_i - z_k|^2 is a float32 normal unless the
+    // two are within 1e-19 (only near a multiple root at 0) or 1e19 apart (the term is then 0 to float32 anyway)
     return `void ${P}_start(vec2 w, int de, out vec2 z[${D}]) {
   float L[${D + 1}];
   for (int k = 0; k <= ${D}; k++) { float m = k <= de ? cx_abs(${P}_a(k, w)) : 0.0; L[k] = m > 0.0 ? log(m) : -1e30; }
@@ -82,8 +84,6 @@ bool ${P}_aberth(vec2 w, int de, inout vec2 z[${D}], int its) {
       ${P}_ev(z[i], w, de, q, dq);
       if (q.x == 0.0 && q.y == 0.0) { cv[i] = true; continue; }
       vec2 N = cdiv(q, dq), s = vec2(0.0);
-      // 1 / (z_i - z_k) as conj / |.|^2, without cinv's scaling: |z_i - z_k|^2 is a float32 normal unless the two are
-      // within 1e-19 (only near a multiple root at 0) or 1e19 apart (the term is then 0 to float32 anyway)
       for (int k = 0; k < ${D}; k++) if (k != i && k < de) { vec2 d = z[i] - z[k]; s += vec2(d.x, -d.y) / dot(d, d); }
       vec2 den = vec2(1.0, 0.0) - cmul(N, s);
       vec2 st = den.x == 0.0 && den.y == 0.0 ? N : cdiv(N, den);
