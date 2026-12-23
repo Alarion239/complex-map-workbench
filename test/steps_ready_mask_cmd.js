@@ -43,8 +43,8 @@
 //   from the release until the thread reaches plane 1 but #3977's five (KNOWN_FIRST), on every renderer. Those five
 //   are in noCheck, each naming #3977, and a task over BUILD_MS that starts in the release frame and holds the first
 //   draw of one of them is in noCheck with its ms and states, not a failure, until #3977 warms them.
-//   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G), those not yet
-//   done once on the page (svLayerDone; a press before ready finds none done). Its links are info:
+//   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G), each until its
+//   glide's layer job has been done once on the page (svLayerDone). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
 //   the 1-min load average is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the case's start and at the
