@@ -43,7 +43,9 @@
 //   to back among them, which svWarmFront warms in the glide's warm job, #3977).
 // - must-fail (PRESS_CASES' mustFail one, at PRESS_DPR): STAGED's press before ready on a page with the front-to-back
 //   warm left out (__cmwSteps({ warmFront: false })) first draws, from the release until plane 1, exactly the five
-//   states svWarmFront draws (FRONT_FIRST), and no other; nothing else is judged on that page.
+//   states svWarmFront draws (FRONT_FIRST), and no other; nothing else is judged on that page. The switch is set by a
+//   script on the page's document as soon as the app has started (switchSource), and a row checks none of the five
+//   was drawn before it.
 //   The gate waits for the layer jobs of its glides too (svInvCount's layer units for its steps G). Its links are info:
 //   Play's hold begins its later glides' links while the first glide moves. The gate lets the press go within the
 //   case's gateMs of the press (a ratchet naming #3630; #3961 and #3949 shorten the wait), judged on llvmpipe while
@@ -229,6 +231,22 @@ const pressScript = (early) => `(() => {
   requestAnimationFrame(t);
   return 1;
 })()`;
+// a must-fail's switches, set on each page the case opens as soon as the app has started (S set, init run), in the
+// first task from then: before the page's first warm job, which waits for the app's idle. The hooks answer not-ready
+// with no effect until then, so the script asks every task until __cmwSteps answers the started page;
+// window.__rmOff: the time it was set, and the keys first drawn by then
+const switchSource = (o) => `(() => {
+  const set = () => {
+    let s = null;
+    try { s = typeof window.__cmwSteps === 'function' ? window.__cmwSteps(${JSON.stringify(o)}) : null; } catch (e) {
+      s = { on: true };
+    }
+    if (!s || !s.on) { setTimeout(set, 0); return; }
+    const K = window.__firstKeys;
+    window.__rmOff = { t: performance.now(), keys: K ? K.first.length : null };
+  };
+  set();
+})();`;
 // a case's page: opened, its scene and scope set, and saved and opened again (saved)
 const openCase = async (c) => {
   const ns = 'svrm' + Date.now(), url = `${base}/test.html?ns=${ns}&view=steps&glprof`;
@@ -321,8 +339,10 @@ for (const c of PRESS_CASES) {
     continue;
   }
   const load = c.early ? await quietLoad() : null;
+  const off = c.mustFail ? await send('Page.addScriptToEvaluateOnNewDocument', { source: switchSource(c.mustFail) })
+    : null;
   const { saveMs } = await openCase(c);
-  if (c.mustFail) await ev(`__cmwSteps(${JSON.stringify(c.mustFail)}), 1`);
+  if (off) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: off.identifier });
   await ev(pressScript(!!c.early));
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
   const p = await ev('({ ...window.__rmp })');
@@ -352,6 +372,13 @@ for (const c of PRESS_CASES) {
     w.firsts = (keys || []).filter(([ph]) => ph === 'press')
       .map(([, by, k, t]) => ({ state: stateOf(by, k), at: Math.round(t - p.at), prog: k.split('|')[1] }));
     if (c.mustFail) {
+      // (the switch's time on the page pressed, and the five states first drawn before it, which a warm job that ran
+      // before the switch would have drawn)
+      const rmOff = await ev('window.__rmOff || null');
+      const early5 = (keys || []).filter(([, by, k, t]) => rmOff && t < rmOff.t && FRONT_FIRST.includes(stateOf(by, k)));
+      w.switchOff = rmOff && { t: Math.round(rmOff.t), keys: rmOff.keys, five: early5.length };
+      ok(`${c.tag}: the switch is set before the page first draws any of the five`, !!rmOff && early5.length === 0,
+        w.switchOff);
       const got = [...new Set(w.firsts.map((f) => f.state))].sort();
       ok(`${c.tag}: the press first draws exactly the five front-to-back states from the release until plane 1`,
         done.ok && Array.isArray(keys) && JSON.stringify(got) === JSON.stringify([...FRONT_FIRST].sort()), w.firsts);
