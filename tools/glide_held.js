@@ -83,7 +83,7 @@ async function readSide(dist, o) {
       if (o.setup) { await B.ev(o.setup); await P.settle(B); }
       await B.ev(`(__perf.sync = false, __cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1)`);
       await B.ev(WRAP);
-      const views = o.views || [o.setup ? ['own', await B.ev('__cmwClipWin().srcView')] : ['x1', P.SC[P.RUNS[key][0]].srcView]];
+      const views = o.views || [o.setup ? ['own', await B.ev('__cmwClipWin().srcView')] : ['x1', P.stateOf(key).srcView]];
       for (const [tag, v] of views) {
         await B.ev('__cmwSteps({ park: 0 }), 1');
         await B.until('__cmwSteps().x === 0 && !__cmwSteps().moving', 60000, 100);
