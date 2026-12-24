@@ -207,8 +207,10 @@
   // either the queue was made while the thread was parked between two planes, or Inside regions (a table that lands or
   // is taken in, a view that leaves or enters a table's cover). Each frame looks (glideRevRest), and so does the
   // warm-up's idle step when it drops the jobs of a key that is no longer svInvKey's, with no frame drawn. Another key
-  // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady
+  // reached otherwise (a plane or colour plane set, a style) is queued by its own prestart, or by svReady. Each call
+  // also has svInvShortLook look, in an idle moment, for an inverse part short with no job left to make it
   function svInvRequeue() {
+    svInvShortLook();
     if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmKey === null || svInvWarmKey === svInvKey()) return;
     if (!svInvQueuedParked && SV.scope !== 'in') return;
     svPrestartInv();
@@ -230,6 +232,34 @@
     svInvGen++;
     svInvStates = null;
     svInvWarmNext();
+  }
+  // The inverse part short with no job left to make it: the queue drained under the key shown, nothing linking, and a
+  // program it counts not started, as one the LRU dropped after its job (GLR's INV_KEEP) or one whose id moved on after
+  // the queue drained (#3937). Only a job starts such a program, and only svReady's non-peek read (a press at the gate,
+  // the queue's own step) would queue them, so the queue is made again here (svPrestartInv): looked at in an idle moment
+  // after the queue drains and after each frame at rest, once per key until the part reads whole again, so jobs that
+  // cannot make it are not run over and over. Each look counts the part (GLR.inverseWarmup over svInvList(null)): that
+  // count is what a look at rest costs, once per frame at rest, and frames at rest are drawn on demand. (svInvShortOff: a
+  // test's switch, __cmwSteps({ invShort: false }), leaves it out)
+  let svInvShortKey = null, svInvShortSoon = false, svInvShortOff = false;
+  function svInvShortLook() {
+    if (svInvShortSoon || svInvShortOff || svMoving()) return;
+    svInvShortSoon = true;
+    svIdle(() => {
+      svInvShortSoon = false;
+      if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmOff || svInvWarmKey === null) return;
+      if (svInvWarmKey !== svInvKey() || svReady(null, true).failed) return;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (__cmwSteps({ invEvict: 'keep' }): the part's linked programs dropped again before the count, an LRU that drops
+      // them after every requeue, so that the bound below is all that ends the requeues; test/steps_ready_requeue_cmd.js)
+      if (svInvEvictKeep) svInvEvicted += svInvList(null).filter((st) => GLR.invDrop(st)).length;
+      // TEST-HOOK
+      const w = GLR.inverseWarmup(svInvList(null));
+      if (w.done >= w.total) { svInvShortKey = null; return; }
+      if (w.pending > 0 || svInvShortKey === svInvWarmKey) return;
+      svInvShortKey = svInvWarmKey;
+      svPrestartInv();
+    });
   }
   function svPrestartInv() {
     // (the page's first queue follows no change of what svInvKey names: no example, edit or plane's first frame to go
@@ -491,7 +521,7 @@
   // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
+    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); svInvShortLook(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;

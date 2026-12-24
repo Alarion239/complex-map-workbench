@@ -340,12 +340,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const list = [...progs.values()].filter((e) => e.inv && e.state !== 'pending' && invFrame - e.frame > 4);
     const n = [...progs.values()].filter((e) => e.inv).length;
     list.sort((a, b) => a.frame - b.frame || a.used - b.used);
-    for (let i = 0; i < n - INV_KEEP && i < list.length; i++) {
-      const e = list[i];
-      if (e.p) gl.deleteProgram(e.p);
-      progs.delete(e.id);
-    }
+    for (let i = 0; i < n - INV_KEEP && i < list.length; i++) dropInv(list[i]);
   }
+  // an inverse program's entry e dropped: its GL program deleted and the entry taken out of progs (evictInv, invDrop)
+  function dropInv(e) { if (e.p) gl.deleteProgram(e.p); progs.delete(e.id); }
   // the inverse program for the current chain, B and view kind with the current formula bundle. start: begin its
   // compile when it is missing (never in side mode, never while forward programs of this chain still compile, those of
   // a view no pane shows aside: e.offView). offView: a program it starts is one no pane shows yet (the steps view's scope
@@ -1917,7 +1915,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     sheetInfo(map, W, end, uniq) { const p = ok ? sheetPlan(map, W, end, uniq) : null; return p ? { K: p.K, total: p.total, W: p.W, infinite: p.infinite, hom: !!p.hom } : null; },
     // TEST-HOOK (dropped from the published page by build.py)
     // (tests, #3685) the staged exclusion's switches and its float64 twin (02-glsl-inverse-staged.js)
-    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf,
+    stSkipTest, stSkipTwin, stSpec, stTUni, stSkipProbe, stSkipStats: () => Object.assign({}, stTally), invIdOf, invDrop,
     // (tests, SPEC 13.3) the points pts ([[x, y], ...]) through the current chain's mapPoint under map, read back by
     // transform feedback: a Float32Array of pairs, or null while the program compiles or without WebGL
     evalMap(map, pts) {
