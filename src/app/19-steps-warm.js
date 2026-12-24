@@ -411,7 +411,8 @@
   // draw, which builds its pipeline, not made), so a press at ready never meets a program's first draw in its first frame:
   // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
   // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
-  // states are left out: no job draws them (the glide's frame does)
+  // states are left out: no job draws them (the glide's frame does). The layers' upsample program (GLR.upsampleCold), which
+  // a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the jobs' draws make it too
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -422,7 +423,8 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    const draw = inv.done === inv.total && GLR.inverseCold && GLR.inverseCold(list.filter((st) => st.viewKind !== 'globe')) > 0 ? 1 : 0;
+    const flat = list.filter((st) => st.viewKind !== 'globe');
+    const draw = inv.done === inv.total && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && GLR.upsampleCold())) ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
   }
@@ -592,7 +594,7 @@
         // (and the layer of later planes' regions that its rest frame draws by the inverse pass, svRestPullLayer's)
         if (!job.scope && svRestLayerWants(job.b) && svRestLayerJob(job.b) === 'pending') { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
         done();
-        if (!svDrawHeld() && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+        if (!svDrawHeld() && glideRevWarmJob(() => svRestWarmDraw(job.b, r, { open: false, offView: !!job.scope }, !!job.scope)) && GLR.gpuDone) { GLR.warmUpsample(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
         again();
         return;
       }
@@ -631,7 +633,7 @@
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
-            if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
+            if (drawn && GLR.gpuDone) { GLR.warmUpsample(); svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
       }
