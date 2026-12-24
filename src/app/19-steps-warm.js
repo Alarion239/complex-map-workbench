@@ -412,7 +412,8 @@
   // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
   // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
   // states are left out: no job draws them (the glide's frame does). The layers' upsample program (GLR.upsampleCold), which
-  // a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the jobs' draws make it too
+  // a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the jobs' draws make it too,
+  // a glide's job whose frame the carried meshes draw included
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -605,12 +606,14 @@
       if (!f) {
         // (a frame the carried meshes draw, on the plane, the scope shown's: its programs started and looked at again until
         // they have linked, then the frame drawn once for its key and those programs; its bands are still the inverse
-        // pass's, svStagedLayer's: a layer job for them once the frame is done)
+        // pass's, svStagedLayer's: a layer job for them once the frame is done. The layers' upsample program is drawn once
+        // here, GLR.warmUpsample: such a glide has no inverse frame to draw it, and svInvCount's draw unit waits for it,
+        // while the gate puts the layer job off)
         const m = !globe && !job.scope ? glideRevWarmJob(() => svMeshWarm(job.b, job.u)) : 'none';
         if (m === 'pending') next = SV_INV_WARM_AGAIN_MS;
         else {
           done();
-          if (!globe && !job.scope) svLayerJob(job);
+          if (!globe && !job.scope) { svLayerJob(job); GLR.warmUpsample(); }
           if (m === 'drawn' && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
         }
       } else if (!job.asked) { GLR.inverseWarmup(f.sts, { start: true }); job.asked = true; }
