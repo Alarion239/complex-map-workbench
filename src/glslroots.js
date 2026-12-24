@@ -163,8 +163,9 @@ bool ${P}_one_b(inout Lf L, int b) {
 `;
   }
   // the roots of the RAT3 and RAT4 ops' polynomials (InvOps.cubicRoots, quarticRoots), in a program that has one: of the
-  // degree n the op gives (its _deg, InvOps.ratPoly's drop), root b of the linear polynomial, of the stable quadratic,
-  // of Cardano's formula or of Ferrari's (its resolvent's root of largest modulus by Cardano's), each closed formula on
+  // degree n the op gives (its _deg, InvOps.ratPoly's drop), all n roots at once (ixCubic, ixQuartic): the linear
+  // polynomial's, the stable quadratic's, Cardano's (one solve) or Ferrari's (its resolvent's root of largest modulus by
+  // one Cardano, then two quadratics), each closed formula on
   // the reversed polynomial (roots 1/u) when its leading coefficient is the smaller end (InvOps.closedRoots), and every
   // root polished by up to two Newton steps on the polynomial itself (float32: the shifts and the cube root lose digits
   // that the steps win back). A step is taken only when it lowers |p(u)|: near a multiple root p'(u) is small and p(u)
@@ -189,12 +190,13 @@ bool ixQuadratic(vec2 a, vec2 b, vec2 c, out vec2 r0, out vec2 r1) {
 }
 `;
   const ixRoots = () => `
-// root k of y^2 + beta y + gamma (stable)
-vec2 ixQuadMonic(vec2 beta, vec2 gamma, int k) {
+// the roots r0, r1 of y^2 + beta y + gamma (stable): r0 = q, r1 = gamma / q, both 0 when q is 0
+void ixQuadMonic(vec2 beta, vec2 gamma, out vec2 r0, out vec2 r1) {
   vec2 disc = csqrtp(cmul(beta, beta) - 4.0 * gamma);
   if (dot(beta, disc) < 0.0) disc = -disc;
   vec2 q = -0.5 * (beta + disc);
-  return (q.x == 0.0 && q.y == 0.0) ? vec2(0.0) : (k == 0 ? q : cdiv(gamma, q));
+  r0 = vec2(0.0); r1 = vec2(0.0);
+  if (q.x != 0.0 || q.y != 0.0) { r0 = q; r1 = cdiv(gamma, q); }
 }
 // Cardano on a u^3 + b u^2 + c u + d (a not 0): root k = w^k S + w^-k T - b3
 void ixCardano(vec2 a, vec2 b, vec2 c, vec2 d, out vec2 S, out vec2 T, out vec2 b3) {
@@ -226,41 +228,54 @@ vec2 ixPolish3(vec2 a, vec2 b, vec2 c, vec2 d, vec2 u) {
   }
   return u;
 }
-vec2 ixCubic(vec2 a, vec2 b, vec2 c, vec2 d, int n, int k) {
-  if (n == 1) return -cdiv(d, c);
-  if (n == 2) return ixQuadMonic(cdiv(c, b), cdiv(d, b), k);
+// the roots r[0 .. n - 1] of a u^3 + b u^2 + c u + d of degree n (1, 2 or 3; the rest 0): the linear root, the stable
+// quadratic's (unpolished), or Cardano's (one solve, on the reversed polynomial when |a| < |d|), each polished
+void ixCubic(vec2 a, vec2 b, vec2 c, vec2 d, int n, out vec2 r[3]) {
+  r[0] = vec2(0.0); r[1] = vec2(0.0); r[2] = vec2(0.0);
+  if (n == 1) { r[0] = -cdiv(d, c); return; }
+  if (n == 2) { ixQuadMonic(cdiv(c, b), cdiv(d, b), r[0], r[1]); return; }
   bool rev = cx_abs(a) < cx_abs(d);
   vec2 S, T, b3;
-  if (rev) ixCardano(d, c, b, a, S, T, b3); else ixCardano(a, b, c, d, S, T, b3);
-  vec2 u = ixCardanoRoot(S, T, b3, k);
-  return ixPolish3(a, b, c, d, rev ? cinv(u) : u);
-}
-// Ferrari on a u^4 + b u^3 + c u^2 + d u + e (a not 0), root k
-vec2 ixFerrari(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int k) {
-  vec2 b4 = cdiv(b, a) / 4.0, c1 = cdiv(c, a), d1 = cdiv(d, a), e1 = cdiv(e, a), b42 = cmul(b4, b4);
-  vec2 p = c1 - 6.0 * b42, q = d1 - 2.0 * cmul(b4, c1) + 8.0 * cmul(b42, b4), r = e1 - cmul(b4, d1) + cmul(b42, c1) - 3.0 * cmul(b42, b42);
-  vec2 ra = vec2(8.0, 0.0), rb = 8.0 * p, rc = 2.0 * cmul(p, p) - 8.0 * r, rd = -cmul(q, q);
-  vec2 m = vec2(0.0);
-  for (int j = 0; j < 3; j++) { vec2 x = ixCubic(ra, rb, rc, rd, 3, j); if (dot(x, x) > dot(m, m)) m = x; }
-  vec2 s = csqrtp(2.0 * m), h = 0.5 * p + m, qs = (s.x == 0.0 && s.y == 0.0) ? vec2(0.0) : cdiv(q, 2.0 * s);
-  vec2 y = k < 2 ? ixQuadMonic(-s, h + qs, k) : ixQuadMonic(s, h - qs, k - 2);
-  return y - b4;
-}
-vec2 ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, int k) {
-  if (n < 4) return ixCubic(b, c, d, e, n, k);
-  bool rev = cx_abs(a) < cx_abs(e);
-  vec2 u = rev ? cinv(ixFerrari(e, d, c, b, a, k)) : ixFerrari(a, b, c, d, e, k);
-  vec2 f = cmul(cmul(cmul(cmul(a, u) + b, u) + c, u) + d, u) + e;
-  for (int it = 0; it < ${Inverse.ROOT_POLISH}; it++) {
-    vec2 g = cmul(cmul(4.0 * cmul(a, u) + 3.0 * b, u) + 2.0 * c, u) + d;
-    if (g.x == 0.0 && g.y == 0.0) break;
-    vec2 v = u - cdiv(f, g);
-    vec2 fv = cmul(cmul(cmul(cmul(a, v) + b, v) + c, v) + d, v) + e;
-    if (!ixFin(v) || !(cx_abs(fv) < cx_abs(f))) break;
-    u = v;
-    f = fv;
+  ixCardano(rev ? d : a, rev ? c : b, rev ? b : c, rev ? a : d, S, T, b3);
+  for (int k = 0; k < 3; k++) {
+    vec2 u = ixCardanoRoot(S, T, b3, k);
+    r[k] = ixPolish3(a, b, c, d, rev ? cinv(u) : u);
   }
-  return u;
+}
+// the roots r[0 .. n - 1] of a u^4 + b u^3 + c u^2 + d u + e of degree n (the rest 0). Below 4, ixCubic's of
+// b u^3 + c u^2 + d u + e. At 4, Ferrari's on the polynomial, or on the reversed one (roots 1/u) when |a| < |e|: with
+// y = u + b4, y^4 + p y^2 + q y + r, its resolvent 8 m^3 + 8 p m^2 + (2 p^2 - 8 r) m - q^2 (by ixCubic, the one call
+// of either), its root m of largest modulus, and y the roots of the two quadratics y^2 -+ s y + (p / 2 + m +- q / 2s),
+// s = sqrt(2m); each root polished
+void ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, out vec2 r[4]) {
+  bool rev = cx_abs(a) < cx_abs(e), f4 = n == 4;
+  vec2 fa = rev ? e : a, fb = rev ? d : b, fd = rev ? b : d, fe = rev ? a : e;
+  vec2 b4 = cdiv(fb, fa) / 4.0, c1 = cdiv(c, fa), d1 = cdiv(fd, fa), e1 = cdiv(fe, fa), b42 = cmul(b4, b4);
+  vec2 p = c1 - 6.0 * b42, q = d1 - 2.0 * cmul(b4, c1) + 8.0 * cmul(b42, b4), rr = e1 - cmul(b4, d1) + cmul(b42, c1) - 3.0 * cmul(b42, b42);
+  vec2 x[3];
+  ixCubic(f4 ? vec2(8.0, 0.0) : b, f4 ? 8.0 * p : c, f4 ? 2.0 * cmul(p, p) - 8.0 * rr : d, f4 ? -cmul(q, q) : e, f4 ? 3 : n, x);
+  r[0] = x[0]; r[1] = x[1]; r[2] = x[2]; r[3] = vec2(0.0);
+  if (!f4) return;
+  vec2 m = vec2(0.0);
+  for (int j = 0; j < 3; j++) if (dot(x[j], x[j]) > dot(m, m)) m = x[j];
+  vec2 s = csqrtp(2.0 * m), h = 0.5 * p + m, qs = (s.x == 0.0 && s.y == 0.0) ? vec2(0.0) : cdiv(q, 2.0 * s);
+  vec2 y[4];
+  for (int i = 0; i < 2; i++) ixQuadMonic(i == 0 ? -s : s, i == 0 ? h + qs : h - qs, y[2 * i], y[2 * i + 1]);
+  for (int k = 0; k < 4; k++) {
+    vec2 u = y[k] - b4;
+    if (rev) u = cinv(u);
+    vec2 f = cmul(cmul(cmul(cmul(a, u) + b, u) + c, u) + d, u) + e;
+    for (int it = 0; it < ${Inverse.ROOT_POLISH}; it++) {
+      vec2 g = cmul(cmul(4.0 * cmul(a, u) + 3.0 * b, u) + 2.0 * c, u) + d;
+      if (g.x == 0.0 && g.y == 0.0) break;
+      vec2 v = u - cdiv(f, g);
+      vec2 fv = cmul(cmul(cmul(cmul(a, v) + b, v) + c, v) + d, v) + e;
+      if (!ixFin(v) || !(cx_abs(fv) < cx_abs(f))) break;
+      u = v;
+      f = fv;
+    }
+    r[k] = u;
+  }
 }
 `;
   // a polynomial zoom glide's closed form (InvOps.zoomClosed: its op o.op holds zc) has two cells more after its own, from
@@ -320,7 +335,8 @@ bool ${P}_one_b(inout Lf L, int b) {
 }
 `;
       // p(u) - w q(u) = 0 of degree n = 3 or 4 (InvOps.ratPoly, cubicRoots, quarticRoots): its degree _deg (a leading
-      // coefficient dropped when it cancels, at most RAT_DROP of |p_k| + |w| |q_k|), its root b by ixRoots. A root b > 0 near a
+      // coefficient dropped when it cancels, at most RAT_DROP of |p_k| + |w| |q_k|), its roots by ixRoots, solved once per w
+      // into _r (_roots: the members over one w, and the check below, read them there). A root b > 0 near a
       // multiple root (|p'q - pq'| (1 + |u|) below RAT_NEAR of |q(u)| times the terms' size T of p - w q) is dropped when an
       // earlier root lies within _split's radius of it: the distance float32 rounding of the terms (F32_EPS T) can open
       // between the copies of a k-fold root, the least (F32_EPS T / |t_k|)^(1/k) over the Taylor coefficients t_k of p - w q
@@ -342,6 +358,14 @@ bool ${P}_one_b(inout Lf L, int b) {
 ${deg}  return 0;
 }
 int ${P}_nb(Lf L) { return ixFin(L.u) ? ${P}_deg(L.u) : 0; }
+vec2 ${P}_r[${n}];
+bool ${P}_has = false;
+vec2 ${P}_w = vec2(0.0);
+void ${P}_roots(vec2 w) {
+  if (${P}_has && ${P}_w == w) return;
+  ${P}_has = true; ${P}_w = w;
+  ${F}(${A}, ${P}_deg(w), ${P}_r);
+}
 float ${P}_split(vec2 w, vec2 u, float T) {
   vec2 ${[...Array(n + 1).keys()].map((k) => `a${k} = ${cf(k)}`).join(', ')};
   float e = ${F32_EPS} * T, r = 1e30;
@@ -349,8 +373,8 @@ ${split}  return r;
 }
 bool ${P}_one_b(inout Lf L, int b) {
   vec2 w = L.u;
-  int n = ${P}_deg(w);
-  vec2 u = ${F}(${A}, n, b);
+  ${P}_roots(w);
+  vec2 u = ${P}_r[b];
   vec2 pu = ${ev(0)}, qu = ${ev(half)};
   vec2 dp = ${dv(0)}, dq = ${dv(half)};
   vec2 g = cmul(dp, qu) - cmul(pu, dq);
@@ -358,7 +382,7 @@ bool ${P}_one_b(inout Lf L, int b) {
     float au = ${l1('u')}, T = ${ab(0)} + ${l1('w')} * (${ab(half)});
     if (${l1('g')} * (1.0 + au) <= ${RAT_NEAR} * T * ${l1('qu')}) {
       float r = ${P}_split(w, u, T);
-      for (int c = 0; c < ${n - 1}; c++) if (c < b && cx_abs(u - ${F}(${A}, n, c)) <= r) return false;
+      for (int c = 0; c < ${n - 1}; c++) if (c < b && cx_abs(u - ${P}_r[c]) <= r) return false;
     }
   }
 ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${NOR});
