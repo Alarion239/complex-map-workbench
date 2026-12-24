@@ -211,7 +211,7 @@ ok('sin z, the view panned: the crosses follow, at each π/2 + kπ in the window
 // whether the page took them), for a failing run
 {
   const t = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
-  const snap = () => ev(`({ view: __cmwPlaneMenu().view('L'), sel: __cmwShapes().selected, tool: __cmwPick().tool })`);
+  const snap = () => ev(`({ view: __cmwPlaneMenu().view('L'), sel: __cmwShapes().selected, ids: __cmwShapes().shapes.map((s) => s.id), tool: __cmwPick().tool })`);
   const press = async (re, im) => {
     await open(M3, [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], [1, 0, 40], true);
     await select('d');
@@ -231,7 +231,7 @@ ok('sin z, the view panned: the crosses follow, at each π/2 + kπ in the window
   ok('on a phone, a small ring: a finger on its far side, within a finger\'s reach of the square, drags the disc, not the square', info.small.drawn && movedDisc(info.small), info.small);
   // (the same drag 40 px above the ring, past a finger's reach of it, with no line there: the disc stays, a new disc is drawn)
   info.smallOff = await press(1.1, 0.25 + 1);
-  ok('on a phone, a small ring: the same drag 40 px off the ring leaves the disc where it was and draws a new one', info.smallOff.drawn && !movedDisc(info.smallOff) && info.smallOff.d1.c[0] === info.smallOff.d0.c[0] && info.smallOff.v1.sel !== 'd', info.smallOff);
+  ok('on a phone, a small ring: the same drag 40 px off the ring leaves the disc where it was and draws a new one', info.smallOff.drawn && !movedDisc(info.smallOff) && info.smallOff.d1.c[0] === info.smallOff.d0.c[0] && info.smallOff.v1.sel !== 'd' && info.smallOff.v1.ids.length === info.smallOff.v0.ids.length + 1 && info.smallOff.v1.ids.filter((i) => !info.smallOff.v0.ids.includes(i)).length === 1 && !info.smallOff.v1.ids.filter((i) => !info.smallOff.v0.ids.includes(i)).includes('d'), info.smallOff);
 }
 
 // on a phone the card is in the disc's row, and Look down draws
