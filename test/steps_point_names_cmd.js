@@ -34,6 +34,24 @@ const l0 = await labelsOn(0, ['z₀', 'w₁,₁₍₁₎']);
 ok('on z: the point drawn on z is z₀', l0.includes('z₀'), l0);
 ok('on z: the preimage ring of the point drawn on w₁ is named w₁,₁₍₁₎', l0.includes('w₁,₁₍₁₎'), l0);
 ok('on z: no name of a z point for the point drawn on w₁ (z₁)', !l0.some((t) => /^z₁/.test(t)), l0);
+// (#4081) a search of the preimages cut short by its time budget (a busy machine; __cmwPreStop stops the next ones at once)
+// draws what it found and runs again, up to 3 more times for the same view and points, so the ring's name comes once a search
+// can finish; a search that is cut short every time is kept after those 3, and no more run
+const preRuns = () => ev(`__cmwPre('L').runs`);
+const ringBack = (after) => settled({ max: 20000, only: true, until: `(() => { const p = __cmwPre('L'), e = p.list.find((q) => q.id === 'sb'); return p.runs >= ${after} && !!e && e.sols.length > 0 && __cmwLabelsPlaced().some((q) => q.text === 'w₁,₁₍₁₎'); })()` });
+const preState = () => ev(`(() => { const p = __cmwPre('L'); return { runs: p.runs, list: p.list.map((e) => ({ id: e.id, sols: e.sols.length, more: e.more })), placed: __cmwLabelsPlaced().map((q) => q.text) }; })()`);
+const r0 = await preRuns();
+await ev(`__cmwPreStop(1)`);
+const back = await ringBack(r0 + 2);
+ok('on z: a search for the ring cut short is made again, and the ring is named w₁,₁₍₁₎', back.ok, { wait: back, r0, last: back.ok ? null : await preState() });
+const r1 = await preRuns();
+await ev(`__cmwPreStop(Infinity)`);
+const four = await settled({ max: 20000, only: true, until: `__cmwPre('L').runs >= ${r1 + 4}` });
+await sleep(3000);
+const made = (await preRuns()) - r1;
+await ev(`__cmwPreStop(0)`);
+const again = await ringBack(r1 + made + 1);
+ok('on z: a search cut short every time is made 4 times (3 more), then kept; one that can finish names the ring again', four.ok && made === 4 && again.ok, { four, made, again, last: again.ok ? null : await preState() });
 const l1 = await labelsOn(1, ['w₁,₁', 'z₀′']);
 ok('on w₁: the point drawn on w₁ is w₁,₁', l1.includes('w₁,₁'), l1);
 ok('on w₁: the point drawn on z, carried there, is z₀′', l1.includes('z₀′'), l1);

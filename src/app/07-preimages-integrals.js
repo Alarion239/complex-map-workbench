@@ -152,8 +152,9 @@
   // on a few points of the box first: the budget and the starting grid are scaled to fit ms, and a hard deadline
   // (3 ms + 40) aborts the search. A search cut short finds fewer solutions, never false ones: the result then has
   // .incomplete (with nothing found when it was aborted, .stopped too), so callers say "at least" or "stopped early".
+  // stop: the hard deadline is already past (a test's __cmwPreStop, a machine too busy to finish), so the search stops
   const ZP_STOP = { stop: true };
-  function zerosPolesTimed(F, box, opts, ms) {
+  function zerosPolesTimed(F, box, opts, ms, stop = false) {
     const b = box, t0 = performance.now();
     let n = 0;
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { F(C(b.x0 + (b.x1 - b.x0) * (i + 0.37) / 3, b.y0 + (b.y1 - b.y0) * (j + 0.41) / 3)); n++; }
@@ -162,7 +163,7 @@
     const budget = Math.max(300, Math.min(600000, Math.floor(ms / per)));
     // the first pass costs about 3·grid² calls whatever the budget: a coarser starting grid for a costly map
     const grid = Math.max(8, Math.min(32, Math.floor(Math.sqrt(0.4 * ms / (3 * per)))));
-    const hard = t0 + 3 * ms + 40;
+    const hard = stop ? -Infinity : t0 + 3 * ms + 40;
     let k = 0;
     const G = (z) => { if ((++k & 7) === 0 && performance.now() > hard) throw ZP_STOP; return F(z); };
     let out;
@@ -447,7 +448,9 @@
   // dots move with it and no search runs mid-motion. A press on a dot in X drags it: the point goes where the dot's
   // image lands (a point bound to a free number moves the number), unless a step between uses that number
   const PRE_SHOW = 4, PRE_TRACK_MS = 4;
-  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [] }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [] } };
+  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0 }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0 } };
+  // how many of the next searches updatePre runs stop at once (a test's __cmwPreStop)
+  let preStop = 0;
   const prePoints = (j) => S.shapes.filter((s) => s.visible !== false && s.kind === 'point' && !s._atInf && shapeStage(s) > j);
   const preSig = (j) => JSON.stringify([j, chainSig[nSteps()], prePoints(j).map((s) => [s.id, shapeStage(s)])]);
   // the solutions follow their points' moves (an entry keeps the p it was solved for)
@@ -504,11 +507,14 @@
       if (interacting()) { P.timer = setTimeout(run, 150); return; }
       if (P.want !== key) return;
       const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length));
+      P.runs++;
       for (const s of pts) {
         const st = shapeStage(s), F = rangeF(j, st), ex = exactPre(j, st, s.p);
         if (ex) { out.push({ id: s.id, s: st, p: s.p.slice(), sols: ex.zs.map((z, i) => ({ z, mult: ex.mult[i] })), more: false, exact: true }); continue; }
         let sols = null;
-        try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, ms); } catch (e) { sols = null; }
+        const stop = preStop > 0;
+        if (stop) preStop--;
+        try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, ms, stop); } catch (e) { sols = null; }
         out.push({ id: s.id, s: st, p: s.p.slice(), sols: (sols || []).filter((r) => r && r.z && CX.isFin(r.z) && r.kind !== 'pole').map((r) => ({ z: r.z, mult: r.mult || 1 })), more: !sols || !!(sols.truncated || sols.incomplete) });
       }
       P.list = out; P.key = key; P.want = ''; P.sig = sig;
@@ -723,7 +729,10 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
-  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })) });
+  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs });
+  // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results are
+  // dropped, so the planes search again at their next frame
+  /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = ''; } requestRender('L', 'R'); };
   // TEST-HOOK
 
   // the shapes' names as their rows show them ("Circle 1")
