@@ -11,7 +11,9 @@
   // the lazy variants of the current chain's carried programs that draw eagerly, linked off the panes (offView: a landing
   // redraws nothing), then each given its first draw, and its half-resolution one where the eager program has it, as
   // warmInverse does; a carried key draws lazily once all its eager programs have theirs (lazyOn). The app calls it at
-  // rest after the page is ready, so no glide changes variant before its end. -> how many keys still wait for a link
+  // rest after the page is ready, so no glide changes variant before its end. Only programs a pane has drawn: one linked
+  // for no pane yet (e.offView, the scope not shown's warm-up) has no lazy variant until a pane draws it. -> how many keys
+  // still wait for a link
   function warmLazy() {
     if (!ok || lost || !lazyShade) return 0;
     const seen = new Set(), wait = new Set(), bad = new Set(), was = lazyGlState();
@@ -37,7 +39,7 @@
   function lazyWarmAll(seen, wait, bad) {
     for (const e of [...progs.values()]) {
       const z = e.lz;
-      if (!z || z.lazy || !z.extra.whole || e.chainKey !== cur.key || e.state === 'error') continue;
+      if (!z || z.lazy || !z.extra.whole || e.chainKey !== cur.key || e.state === 'error' || e.offView) continue;
       const base = carryBase(z.extra);
       if (lazyOn.has(base)) continue;
       seen.add(base);
