@@ -135,7 +135,8 @@ A bar is derived from runs, never picked. Its comment, beside the constant, give
   - Never drop a run to get a lower bar.
 - **A run is quiet when the suite judged it:**
   - the renderer is llvmpipe (or can't be read);
-  - the 1-minute load is under `defaultLoadMax` at the case's start and end.
+  - `ci/perf_busy.js`'s guard read the case quiet, from its start to its end: foreign CPU under `FOREIGN_MAX` where
+    `/proc` is (Linux), else the 1-minute load under `defaultLoadMax`.
   - A quiet-wait before the run doesn't make it quiet.
 - **Different conditions get separate bars:** cold cache vs warm, a run straight after a cold one, each dpr. Key them as `'mk@1'`.
 
