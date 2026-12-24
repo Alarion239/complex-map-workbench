@@ -479,7 +479,7 @@ float wabs(vec2 w) {
   // colour plane or into a later one; the Landscape's heights, surface and floor, its sheets' with All sheets
   // (landSheet*), which a glide moves by its carry (landCarry*), and its probe's needle (probe, probeSheet); and the
   // carried colour of a mesh pre-mapped at rest (regionPK; regionPKZ in the Cauchy style). What a glide draws in its own
-  // map mode is the meshes', lines' and carried colour's (tfRegion, tfLine, regionK*, carryG*), and the colour globe's
+  // map mode is the meshes', lines' and carried colour's (tfRegion, tfLine without rtOK, regionK*, carryG*), and the colour globe's
   // (sphereP) where the carried mesh draws a glide past the colour plane
   const MODE0_ONLY = ['color', 'cauchyF', 'pre', 'preS', 'landTF', 'land', 'floor', 'landSheetTF', 'landSheet', 'landSheetRF', 'landSheetC', 'probe', 'probeSheet', 'regionPK', 'regionPKZ'];
   const mode0Only = (name) => MODE0_ONLY.includes(name.split(':')[0]);
@@ -521,11 +521,12 @@ float wabs(vec2 w) {
     if (!w) { w = new Map(); wanted.set(cur.key, w); if (wanted.size > PROG_KEEP + 2) wanted.delete(wanted.keys().next().value); }
     for (const [n, m] of pairs) w.set(n + '|' + m, [n, m]);
   }
-  // (each name in each of modes, but a MODE0_ONLY name in mode 0 alone: a pair never started is never waited on either)
+  // (each name in each of modes, but a MODE0_ONLY name in mode 0 alone: a pair never started is never waited on either;
+  // tfLine, the lines' map cache, is the program tfName gives it: tfRegion where floats can be drawn into)
   function prestartNames(names, modes) {
     if (!ok || lost || sideMode || !cur.info) return 0;
     const pairs = [];
-    for (const name of names) for (const m of modes) if (!(modeOf({ mode: m }) && mode0Only(name))) pairs.push([name, m]);
+    for (const name of new Set(names.map((n) => (n === 'tfLine' ? tfName(false) : n)))) for (const m of modes) if (!(modeOf({ mode: m }) && mode0Only(name))) pairs.push([name, m]);
     noteWanted(pairs);
     if (!pcExt) {
       const todo = pairs.filter(([name]) => DEFS[name]);
@@ -1578,7 +1579,7 @@ float wabs(vec2 w) {
     const keyOf = (ch, m) => `${cacheKey}|${L}|${mapKeyOf(m)}|${ch.key}|${ch.hash}`;
     const hit = Pf ? null : c.get(keyOf(cur, map));
     if (hit) return touch(hit);
-    const P = Pf || program(isMesh ? tfRegionName() : 'tfLine', map);
+    const P = Pf || program(tfRegionName(isMesh), map);
     if (!P) return null;
     const key = keyOf(P.ch, mapIn(P, map));
     const hit2 = c.get(key);
@@ -1598,9 +1599,8 @@ float wabs(vec2 w) {
     const e = { tex: floatTex(), W, H, P: tpl.P, bytes, res, key, t: now, ck: cacheKey, L, chk: P.ch.key, over: overIn(P.ch, mapIn(P, map)) };
     use(P, map);
     originUniforms(P, res.org);
-    const vao = isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L);
-    if (P.rt) (isMesh ? runPts(P, res, L, e.tex, W, H, true) : runRT(P, vao, tpl.P, res.n, e.tex, W, H));
-    else runTF(P, vao, gl.POINTS, tpl.P, res.n, bytes, e.tex, W, H, gl.RG32F, gl.RG);
+    if (P.rt) runPts(P, res, L, e.tex, W, H, true, isMesh);
+    else runTF(P, isMesh ? meshTFVAO(res, L) : lineTFVAO(res, L), gl.POINTS, tpl.P, res.n, bytes, e.tex, W, H, gl.RG32F, gl.RG);
     c.set(key, e); cacheAll.set(e, true); cacheBytes += bytes;
     if (P.ch === cur && !sideMode) { dropSuperseded(c, e); if (!isMesh) chainEvaluated(res); }
     return e;
@@ -1621,7 +1621,7 @@ float wabs(vec2 w) {
   // need the per-vertex chain programs (region, line): adding a step compiles two chain programs instead of four
   // (spec 8.7), and a frame evaluates the chain ~10x less often than per vertex. null while nothing can evaluate.
   function tmpEntry(res, isMesh, L, map) {
-    const P = program(isMesh ? tfRegionName() : 'tfLine', map);
+    const P = program(tfRegionName(isMesh), map);
     if (!P) return null;
     const tpl = isMesh ? regionTemplate(L) : lineTemplate(L);
     const count = tpl.P * res.n;
@@ -1645,7 +1645,7 @@ float wabs(vec2 w) {
     e.key = key; e.over = overIn(P.ch, mapIn(P, map));
     use(P, map);
     originUniforms(P, res.org);
-    if (isMesh) runPts(P, res, L, e.tex, W, H, alloc); else runRT(P, lineTFVAO(res, L), tpl.P, res.n, e.tex, W, H, alloc);
+    runPts(P, res, L, e.tex, W, H, alloc, isMesh);
     if (!isMesh && !sideMode) chainEvaluated(res);
     return e;
   }
@@ -1655,7 +1655,7 @@ float wabs(vec2 w) {
     if (res.tf) for (const o of [...res.tf.values()]) if (o.cpu) freeEntry(o);
     res.src = null;
   }
-  // The lines' stand-in while the chain's first version links (no earlier version's tfLine to stand in, stand()):
+  // The lines' stand-in while the chain's first version links (no earlier version's map cache program, tfName's, to stand in, stand()):
   // the template points of res under the map's CPU twin (cpuOf(): the app's cpuMap of it), in an entry as tfEntry's,
   // which lineC draws. Kept under the current chain's key and freed once the chain evaluates res itself
   // (chainEvaluated). It is made within the frame, so it keeps to CPU_LINE_MS: template size M, or the largest of 4, 2
@@ -1666,7 +1666,7 @@ float wabs(vec2 w) {
   // CPU_LINE_LOG made or refused, {n (segments), m (template size, 0: refused), M (the size asked), ms, ev (evaluations made)} (tests:
   // GLR.lineStandIns). The
   // budget is a time, so the size depends on how fast the machine runs the probe: ?glline=ms (tests) sets it, a large
-  // one fixes the size at M. A template point at a pole has no finite value here, as it has none from tfLine: the
+  // one fixes the size at M. A template point at a pole has no finite value here, as it has none from the map cache: the
   // lines' cfin drops its piece either way, so on the globe a curve through ∞ is drawn as the chain draws it
   const CPU_LINE_MS = 25, CPU_LINE_PROBE = 8, CPU_LINE_LOG = 8, cpuLines = [];
   const cpuLineMs = (() => { try { const v = +new URLSearchParams(location.search).get('glline'); return v > 0 ? v : CPU_LINE_MS; } catch (err) { return CPU_LINE_MS; } })();
@@ -1811,7 +1811,7 @@ float wabs(vec2 w) {
         }
       }
     }
-    if (tfRegionName() === 'tfRegion') {
+    if (tfRegionName(true) === 'tfRegion') {
       meshTexOf(res, W);
       tplTexOf(tpl);
     }
