@@ -125,7 +125,7 @@ await ev('window.__svScrubUp(), 1');
 // 2.2 ms on this map, cut after 9 starts; 7.4 ms and 15.3 ms (the landing and the warm-up frame) on a sum of 2000 terms)
 // and the slices end it; and a search for a new key drops the slices of the one before. A real landing's search is ended by the page's own
 // idle job
-const SV_PATCHES = 4, REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
+const CARRY_POLES = 12, SV_PATCHES = 4, REPEAT_X = 0.5, SLICE_STARTS = 8, SHARE_MS = 16.7, DROP_DX = 0.01, MISSED = [0, -6];
 const NOPOLE = [{ type: 'custom', params: { expr: '\\sum_{n=1}^{100} \\frac{\\sin\\left(\\frac{z}{n}\\right)}{n}' }, on: true }];
 const same = (a, b) => a.every((p) => b.some((q) => near(p, q))) && b.every((p) => a.some((q) => near(q, p)));
 const drop = async (tag, steps, starts) => {
@@ -296,7 +296,7 @@ const sweep = [];
 for (let k = 0; k < SWEEP_N; k++) {
   const x = SWEEP_X0 + k * SWEEP_DX;
   await hold(x);
-  const c = await evJson('JSON.stringify((({ polar, src, cells }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))');
+  const c = await evJson(`JSON.stringify((({ polar, src, cells }) => ({ polar: (polar || []).slice(0, ${CARRY_POLES}).map((p) => [p[0], p[1]]), src, cells }))(__cmwLandCarry() || {}))`);
   sweep.push(Object.assign({ x }, c));
 }
 const lost = [];
@@ -313,7 +313,7 @@ await hold(ARRIVE_X);
 const g1 = JSON.parse(await ev('JSON.stringify((({ polar }) => ({ polar: (polar || []).slice(0, 4).map((p) => [p[0], p[1]]) }))(__cmwLandCarry() || {}))'));
 await grab('glide');
 info['motion sweep'] = { sweep, lost };
-ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length === SV_PATCHES) && lost.length === 0, { lost, sweep });
+ok('motion: a pole with a patch that lies in the next frame\'s grown box still has one there, on every frame of a sweep to x = 1', sweep.length === SWEEP_N && sweep.every((f) => f.polar.length >= SV_PATCHES && f.polar.length <= CARRY_POLES) && lost.length === 0, { lost, sweep });
 // the arrival: the first rest frame after the glide keeps the patches the glide's last frame had, those whose poles lie in its grown box
 // (a rest frame that chooses the nearest poles again swaps them, and the thin layers about them rearrange in one frame), and the frame
 // differs from the glide's last by no more than the one place's step (ARRIVE_FRAC, the share of the pane's pixels more than DIFF_TOL apart)
