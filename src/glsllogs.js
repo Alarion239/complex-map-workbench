@@ -17,9 +17,9 @@ const LogLoop = (() => {
   // holds it to that measure), and the size of a run's logs past which the run is a loop. LOOP_KIB sits between 9 terms'
   // logs (18 × 1.22 = 22.0 KiB) and 10 terms' (24.4 KiB), so a run of 10 terms or more is a loop: t_glsl_logs' 9- and
   // 10-term rows fail if it moves past either. Today only the Mountain King's run (13 terms) crosses it: every other
-  // program the page links (856) is byte-identical with and without this module. On lavapipe the loop costs its glide
-  // frames time per pixel (drawInverse.colour and drawColorPlot, #4074), so whether the line stands is judged on the
-  // mac-gpu row: the Mountain King's paired glide at dpr 2.
+  // program the page links (856) is byte-identical with and without this module. The loop's cost to a glide frame is
+  // per pixel; on lavapipe it is within the A/A noise of paired runs (drawInverse.colour and drawColorPlot, #4074), too
+  // coarse to settle it, so whether the line stands is judged on the mac-gpu row: the Mountain King's paired glide at dpr 2.
   const CLOG_KIB = 1.22, LOOP_KIB = 24;
   const isLog = (n) => !!n && n.t === 'call' && n.f === 'log';
   // an argument without a branch node or a loop: z (and x, y, r, θ), constants, + − × ÷, negation and integer powers
