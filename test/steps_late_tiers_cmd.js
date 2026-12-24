@@ -14,8 +14,9 @@
 // - the scope switched to Everywhere at ready + SWITCH_MS (its programs not linked yet), then Play pressed: the gate's
 //   ring shows, and every glide frame is drawn by the inverse pass with no stand-in (the frame not compiling); the
 //   press to the first motion is info.
-// z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the scope
-// switched inside the window, both ways, and once more with the inverse programs held linking across the switch
+// z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the page opened
+// there (sv.at) and the scope switched in the first frame at rest after its first ready, inside the window (control: the
+// scope not shown's jobs still queued), both ways, and once more with the inverse programs held linking across the switch
 // (GLR.holdInverse, let go HOLD_MS after the first stand-in frame), so a stand-in is judged where links are synchronous: no frame after the switch is blank;
 // the note is on a frame only if it is a stand-in, and on every stand-in frame once it has stood in NOTE_MS (the app's
 // "Compiling…" note comes at 300 ms); the first frame, if no stand-in, is drawn by the inverse pass (without
@@ -131,15 +132,20 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   const tag = `w1 ${from} -> ${to}${forced ? ', held' : ''}`;
   const ns = `ltw1${from}${forced ? 'h' : ''}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
-    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }] };
+    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }],
+    sv: { at: 1, T: 0, scope: from, surf: 'plane' } };
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps&glprof`);
   const u = await settled({ max: LOAD_MS, until: up });
   if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
-  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${from}', surf: 'plane', bare: false, T: 0, go: 1, now: true }), 1`);
-  const r0 = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${from}' && __cmwSvX() === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().firstReady > 0` });
-  const sw = await ev(`(() => { const W = window.__ltw = { t: performance.now(), frames: [], released: 0, wait: Math.round(performance.now() - __cmwSteps().firstReady) };
+  await ev(`__cmwSet('paths', false), __cmwSteps({ bare: false }), 1`);
+  // (the switch made in the first animation frame at rest on w1 after the page's first ready, the page opened there, sv.at: so the
+  // window is not spent on a glide; scopeJobs: the scope not shown's jobs still queued at the switch, its programs not linked)
+  await ev(`(() => { const W = window.__ltw = { t: 0, frames: [], released: 0, wait: null, scopeJobs: null };
+    const go = () => { const q = __cmwSteps();
+      if (!(q.firstReady > 0 && q.ready.ready && q.scope === '${from}' && __cmwSvX() === 1 && !q.moving)) { requestAnimationFrame(go); return; }
+      W.t = performance.now(); W.wait = Math.round(W.t - q.firstReady); W.scopeJobs = q.invJobs.filter((j) => j.scope).length;
     const release = () => { if (!W.released) { W.released = performance.now(); GLR.holdInverse(false); } };
     ${forced ? `GLR.holdInverse(true); setTimeout(release, 10000);` : ''}
     __cmwSteps({ scope: '${to}' });
@@ -161,7 +167,10 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
         W.frames.push({ dt: Math.round(p.t - W.t), stand: !!p.compiling, note: cOn || !!nb, inked: +(inked / Math.max(1, n)).toFixed(4), path: rr ? rr.path : null });
       }
       if (performance.now() - (${forced} ? W.released || performance.now() : W.t) < 4000) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick); return W.wait; })()`);
+    requestAnimationFrame(tick); };
+    requestAnimationFrame(go); return 1; })()`);
+  const r0 = await settled({ max: READY_MS, only: true, until: 'window.__ltw.t > 0' });
+  const sw = await ev('({ wait: window.__ltw.wait, scopeJobs: window.__ltw.scopeJobs })');
   const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - (${forced} ? window.__ltw.released || performance.now() : window.__ltw.t) > 4000 && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
   const rec = await ev('__cmwSteps().rest'), W = await ev('window.__ltw'), F = W.frames;
   const s0 = F.findIndex((f) => f.stand), sinceStand = (f) => (s0 < 0 ? 0 : f.dt - F[s0].dt);
@@ -169,7 +178,7 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
     frames: F.length, standIns: F.filter((f) => f.stand).length, notes: F.filter((f) => f.note).length, last: F[F.length - 1] || null, rest: rec && { path: rec.path, end: rec.end }, settled: s.ok,
     // (info: the frames' gap at the switch, the synchronous link's stall where links are synchronous)
     stall: F.length ? F[0].dt : null };
-  ok(`z^2 on ${tag} inside the window: the switch is made within ${IDLE_MS} ms of the first ready (control)`, r0.ok && sw < IDLE_MS, k);
+  ok(`z^2 on ${tag} inside the window: the switch is made at rest on w1 after the first ready, the scope not shown's jobs still queued (control)`, r0.ok && sw.scopeJobs > 0, k);
   if (forced) ok(`z^2 on ${tag}: the first frame after the switch is a stand-in (control: the programs held linking)`, !!F[0] && F[0].stand, k);
   ok(`z^2 on ${tag}: no frame after the switch is blank`, F.length > 0 && F.every((f) => f.inked > 0), Object.assign({ blank: F.filter((f) => !(f.inked > 0)).slice(0, 4) }, k));
   ok(`z^2 on ${tag}: no frame that is not a stand-in carries the note`, F.every((f) => f.stand || !f.note), Object.assign({ falseNote: F.filter((f) => !f.stand && f.note).slice(0, 4) }, k));
