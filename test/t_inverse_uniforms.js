@@ -92,6 +92,67 @@ const PAD = SPEC_VECS;
   ok(`the staged program with uniform vec4 uPad[${PAD}] more counts ${PAD} vectors more`, pad.other === base.other + PAD && pad.chain === base.chain, { base, pad });
   ok(`... so that it is over WebGL2's ${SPEC_VECS} and over its pin of ${PIN.staged}, as a row would report it`, pad.total > SPEC_VECS && pad.other > PIN.staged, pad);
 }
+// R5 (#4000): invNeed (GLR._src.invNeed), the uniform vectors invProgram counts before it builds a program (and refuses it over
+// the GPU's limit), is each program's count here, uChain included: one less (a uniform added without INV_FIXED or INV_TERM)
+// would let a program over the limit be linked, one more (a padded table) refuses one that fits. Over the programs above in
+// each variant and its Cauchy twin (extra.cz), on the plane and on the globe; FEATURES, programs with INV_TERM's parts the
+// standard ones lack (the saturation anchor, two periodic families' stop, a root's sector copy, a REPT op, ζ's table in a
+// staged program with the staged exclusion, the chain's chainRangeJ), at rest and gliding, and a formula bundle; and in a build where the NEWT roots pass is drawn (rtOK, nrCount's
+// draw buffers), the NEWT programs with the roots' texture read and the roots pass itself
+const czOf = (extra) => Object.assign({}, extra, { cz: true });
+const NEED_VARIANTS = Object.assign({}, VARIANTS, { carrycz: czOf(INV_CARRY), wholecz: czOf(INV_CARRY_WHOLE), stagedcz: czOf(INV_CARRY_STAGED) });
+const MOB = () => St('mobius', { a: '1', b: '-1', c: '1', d: '1' });
+const FEATURES = [
+  ['atanh(z)', [St('custom', { expr: 'atanh(z)' })], 0.5],
+  ['sin, exp (two periodic families), at rest', [St('sin'), St('exp')], null],
+  ['z^3, exp (a root\'s sector)', [St('pown', { n: 3 }), St('exp')], 0.5],
+  ['z^3 x 20 (REPT), at rest', [Object.assign(St('pown', { n: 3 }), { repeat: { n: 20, len: 1 } })], null],
+  ['exp, zeta', [St('exp'), St('zeta')], 0.5],
+  ['ten Möbius steps', Array.from({ length: 10 }, MOB), 0.5],
+];
+// a chain's program in the context c: steps 1 standing for its homotopy at t (t null: at rest) -> { full, slots }
+function chainIn(c, steps, t) {
+  const built = c.Funcs.applyRepeats(steps, steps.map((x) => c.Funcs.build(x))), info = c.GLChain.build(steps, built, BUILD_VECS), bh = built.slice();
+  if (t != null) bh[0] = c.Inverse.homBuilt(built[0], c.Inverse.homOps(built[0], t));
+  return { slots: info.slots, full: Object.assign({}, info, { inverse: c.GLChain.buildInverse(steps, bh) }) };
+}
+const needRow = (c, at, extra, globe, forms, full) => {
+  const n = vectorsOf(c.GLR._src.invSources(c.GLR.inverseB(1), globe, forms, extra, full)[1]).total, need = c.GLR._src.invNeed(globe, forms, extra, full);
+  ok(`R5 ${at}: invNeed ${need} is its fragment stage's ${n} uniform vectors`, need === n, { n, need });
+  return { n, need };
+};
+let needRows = 0;
+for (const [name, steps, t] of PROGRAMS.concat(FEATURES)) {
+  const g = chainIn(ctx, steps, t);
+  ok(`R5 ${name}: has an inverse program`, g.full.inverse.ok, g.full.inverse.reason);
+  for (const [variant, extra] of Object.entries(NEED_VARIANTS)) for (const globe of [false, true]) { needRow(ctx, `${name} (${globe ? 'globe' : 'plane'}), ${variant}`, extra, globe, [], g.full); needRows++; }
+}
+{
+  const g = chainIn(ctx, PROGRAMS[1][1], 0.5), form = GLChain.levelGLSL('|z|-1', 'ilev0').source;
+  for (const [variant, extra] of Object.entries(NEED_VARIANTS)) { needRow(ctx, `the default example with a formula bundle, ${variant}`, extra, false, [form], g.full); needRows++; }
+}
+{
+  const nctx = require('./lib/gl_vm').loadGL([{ file: 'gl.js', from: 'let rtOK = false;', to: 'let rtOK = true;' }, { file: 'gl.js', from: 'if (!nrMaxDb) nrMaxDb = gl.getParameter(gl.MAX_DRAW_BUFFERS) || 1;', to: 'nrMaxDb = 8;' }]);
+  for (const [name, steps, t] of PROGRAMS.filter((p) => /sum|sin\(z\)\/z|zeta/.test(p[0]))) {
+    const g = chainIn(nctx, steps, t), nr = g.full.inverse.nr;
+    ok(`R5 ${name}, the roots pass drawn: the program has a NEWT roots pass`, !!nr);
+    if (!nr) continue;
+    for (const [variant, extra] of Object.entries(NEED_VARIANTS)) { needRow(nctx, `${name} (plane, the roots read), ${variant}`, extra, false, [], g.full); needRows++; }
+    needRow(nctx, `${name}, its roots pass`, { carry: true, nrPass: true, pre: '', main: nr.main }, false, [], g.full); needRows++;
+  }
+}
+// at the cap (#4000): a chain of GLChain.maxChainSlots(SPEC_VECS) slots (eleven Möbius steps) is built, and each variant's
+// program of it whose vectors are over SPEC_VECS has an invNeed over it too: invProgram refuses it, never links it
+{
+  const g = chainIn(ctx, Array.from({ length: 11 }, MOB), 0.5);
+  ok(`at the cap: eleven Möbius steps take ${g.slots} slots, the cap at ${SPEC_VECS} vectors (${cap})`, g.slots === cap, g.slots);
+  for (const [variant, extra] of Object.entries(NEED_VARIANTS)) for (const globe of [false, true]) {
+    const at = `at the cap (${globe ? 'globe' : 'plane'}), ${variant}`, r = needRow(ctx, at, extra, globe, [], g.full);
+    ok(`${at}: ${r.n} uniform vectors, ${r.n > SPEC_VECS ? `over WebGL2's ${SPEC_VECS}, and refused (invNeed ${r.need})` : `within WebGL2's ${SPEC_VECS}`}`, r.n <= SPEC_VECS || r.need > SPEC_VECS, r);
+    needRows++;
+  }
+}
+console.log(`R5: invNeed checked against the count of ${needRows} programs`);
 console.log(`the chain cap at WebGL2's ${SPEC_VECS} vectors: ${cap} slots (GLChain.OTHER_UNIFORM_VECS ${GLChain.OTHER_UNIFORM_VECS})`);
 for (const [v, m] of Object.entries(most)) console.log(`${v}: besides uChain at most ${m.other.n} (${m.other.at}); in all at most ${m.total.n} (${m.total.at}), of a chain within the cap`);
 console.log(fails ? `${fails} checks FAILED` : `the standard inverse programs' uniform vectors are within WebGL2's ${SPEC_VECS} and their pins`);
