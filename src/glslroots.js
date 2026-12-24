@@ -16,9 +16,10 @@ const GLSLRoots = (() => {
   // an Aberth sweep has converged when its step is within NEWT_STEP_TOL (1 + |z|) (also the Newton walks' stop)
   const NEWT_STEP_TOL = '1e-5';
   // Aberth's iteration in GLSL for an op whose polynomial's coefficients a_0 ... a_D (low first, w taken off) are
-  // ${P}_a(k, w): _ev, a(u) and its derivative (Horner) at degree de; _start, de points on the circle of Fujiwara's
-  // bound; _aberth, Aberth's sweeps over z, at most its, until every step is within NEWT_STEP_TOL (1 + |z_i|)
-  // (InvOps.newtAberth's iteration in float32, whose rounding the tolerance allows). The polynomial NEWT op's and
+  // ${P}_a(k, w): _ev, a(u) and its derivative (Horner) at degree de; _start, de points on the circles of the Newton
+  // polygon (Bini's start, below); _aberth, Aberth's sweeps over z, at most its, until every step is within
+  // NEWT_STEP_TOL (1 + |z_i|) (InvOps.newtAberth's iteration in float32, whose rounding the tolerance allows; the CPU
+  // starts on one circle, newtAberthStart, and the roots it finds are the same). The polynomial NEWT op's and
   // RAT<n>'s for n >= 5: evFns is _ev and sweepFns _start and _aberth, apart so that the polynomial NEWT op puts its
   // Newton walks (GLChain's newtCoreFns, which call _ev) between them
   function aberthFns(P, D) {
@@ -36,17 +37,40 @@ const GLSLRoots = (() => {
 `;
   }
   function sweepFns(P, D) {
+    // _start: Bini's start (MPSolve). The upper convex hull of the points (k, log |a_k|) has an edge from k0 to k1 for
+    // each group of k1 - k0 roots of about one size, (|a_k0| / |a_k1|)^(1 / (k1 - k0)); the group starts evenly on
+    // that circle, each circle turned by its first point's index over de and NEWT_ABERTH_ROT. Where a_0 ... a_(h - 1)
+    // are 0, h roots are 0 exactly and start there (the sweeps leave them: a(0) = 0). The sweeps converge in about 5
+    // from it against about 8 from one circle at degree 12 to 16 (#3965)
+    // _aberth sums 1 / (z_i - z_k) as conj / |.|^2, without cinv's scaling: |z_i - z_k|^2 is a float32 normal unless the
+    // two are within 1e-19 (only near a multiple root at 0) or 1e19 apart (the term is then 0 to float32 anyway)
     return `void ${P}_start(vec2 w, int de, out vec2 z[${D}]) {
-  vec2 ad = ${P}_a(de, w);
-  float R = 0.0;
-  for (int k = 1; k <= ${D}; k++) {
+  float L[${D + 1}];
+  for (int k = 0; k <= ${D}; k++) { float m = k <= de ? cx_abs(${P}_a(k, w)) : 0.0; L[k] = m > 0.0 ? log(m) : -1e30; }
+  int h[${D + 1}];
+  int m = 0;
+  for (int k = 0; k <= ${D}; k++) {
     if (k > de) break;
-    R = max(R, pow(cx_abs(cdiv(${P}_a(de - k, w), ad)) / (k == de ? 2.0 : 1.0), 1.0 / float(k)));
+    if (L[k] < -1e29) continue;
+    for (int t = 0; t < ${D}; t++) {
+      if (m < 2) break;
+      int i = h[m - 2], j = h[m - 1];
+      if ((L[j] - L[i]) * float(k - i) > (L[k] - L[i]) * float(j - i)) break;
+      m--;
+    }
+    h[m] = k; m++;
   }
-  R = R > 0.0 ? 2.0 * R : 1.0;
-  for (int i = 0; i < ${D}; i++) {
-    float th = 6.283185307179586 * float(i) / float(max(de, 1)) + ${Inverse.NEWT_ABERTH_ROT};
-    z[i] = R * vec2(cos(th), sin(th));
+  for (int i = 0; i < ${D}; i++) z[i] = vec2(0.0);
+  int c = m > 0 ? h[0] : 0;
+  for (int e = 0; e < ${D}; e++) {
+    if (e + 1 >= m) break;
+    int k0 = h[e], k1 = h[e + 1];
+    float r = exp((L[k0] - L[k1]) / float(k1 - k0));
+    for (int j = 0; j < ${D}; j++) {
+      if (j >= k1 - k0) break;
+      float th = 6.283185307179586 * (float(j) / float(k1 - k0) + float(k0) / float(max(de, 1))) + ${Inverse.NEWT_ABERTH_ROT};
+      z[c] = r * vec2(cos(th), sin(th)); c++;
+    }
   }
 }
 bool ${P}_aberth(vec2 w, int de, inout vec2 z[${D}], int its) {
@@ -60,7 +84,7 @@ bool ${P}_aberth(vec2 w, int de, inout vec2 z[${D}], int its) {
       ${P}_ev(z[i], w, de, q, dq);
       if (q.x == 0.0 && q.y == 0.0) { cv[i] = true; continue; }
       vec2 N = cdiv(q, dq), s = vec2(0.0);
-      for (int k = 0; k < ${D}; k++) if (k != i && k < de) s += cinv(z[i] - z[k]);
+      for (int k = 0; k < ${D}; k++) if (k != i && k < de) { vec2 d = z[i] - z[k]; s += vec2(d.x, -d.y) / dot(d, d); }
       vec2 den = vec2(1.0, 0.0) - cmul(N, s);
       vec2 st = den.x == 0.0 && den.y == 0.0 ? N : cdiv(N, den);
       if (!ixFin(st)) { cv[i] = true; continue; }
