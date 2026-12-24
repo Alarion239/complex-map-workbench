@@ -645,7 +645,7 @@
   }
   // (the opened text has more below its last whole line: a fade says so)
   function laneMoreCue(tx) { tx.classList.toggle('more-below', tx.scrollTop + tx.clientHeight < tx.scrollHeight - 1); }
-  // a phone's about mark: it sits over its slot in the text (the text's top corner where the slot was dropped), clamped to the text's
+  // a phone's about mark: it sits over its slot in the text (the text's top corner when the slot is left out), clamped to the text's
   // box; its hit area is a transparent ::before, at most 44 × 44 and at least 24 × 24 centred on the mark, cut back where a 44 box
   // would reach the lane's edge or a button of the actions, so a press is never ambiguous
   const HIT = 22;
