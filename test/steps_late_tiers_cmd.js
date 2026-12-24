@@ -140,6 +140,11 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps&glprof`);
   const u = await settled({ max: LOAD_MS, until: up });
   if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
+  // (the frames after the switch are watched for WATCH_MS, two idle windows (__cmwSteps().idleMs): the switch comes inside
+  // the idle window after the first ready, so the late tiers' links, held until that window ends, can start no later than
+  // one idle window into the watch, and a whole idle window of frames after that is the margin; held, the watch runs as
+  // long from the release)
+  const WATCH_MS = 2 * (await ev('__cmwSteps().idleMs'));
   await ev(`__cmwSet('paths', false), __cmwSteps({ bare: false }), 1`);
   // (the switch made in the first animation frame at rest on w1 after the page's first ready, the page opened there, sv.at: so the
   // window is not spent on a glide; scopeJobs: the scope not shown's jobs still queued at the switch, its programs not linked)
@@ -167,12 +172,12 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
         ${forced ? `if (p.compiling && !W.standAt) { W.standAt = p.t; setTimeout(release, ${HOLD_MS}); }` : ''}
         W.frames.push({ dt: Math.round(p.t - W.t), stand: !!p.compiling, note: cOn || !!nb, inked: +(inked / Math.max(1, n)).toFixed(4), path: rr ? rr.path : null });
       }
-      if (performance.now() - (${forced} ? W.released || performance.now() : W.t) < 4000) requestAnimationFrame(tick); };
+      if (performance.now() - (${forced} ? W.released || performance.now() : W.t) < ${WATCH_MS}) requestAnimationFrame(tick); };
     requestAnimationFrame(tick); };
     requestAnimationFrame(go); return 1; })()`);
   const r0 = await settled({ max: READY_MS, only: true, until: 'window.__ltw.t > 0' });
   const sw = await ev('({ wait: window.__ltw.wait, scopeJobs: window.__ltw.scopeJobs })');
-  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - (${forced} ? window.__ltw.released || performance.now() : window.__ltw.t) > 4000 && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
+  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - (${forced} ? window.__ltw.released || performance.now() : window.__ltw.t) > ${WATCH_MS} && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
   const rec = await ev('__cmwSteps().rest'), W = await ev('window.__ltw'), F = W.frames;
   const s0 = F.findIndex((f) => f.stand), sinceStand = (f) => (s0 < 0 ? 0 : f.dt - F[s0].dt);
   const k = info[tag] = { renderer: await ev(rendererSource), parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first: F[0] || null,
