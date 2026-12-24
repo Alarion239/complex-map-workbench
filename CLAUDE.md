@@ -196,13 +196,43 @@ the integration head it was built on. A **HOLD** is the orchestrator's message t
   workflow run, never force-pushed, and deleted once the train lands. Runners check out the exact commit id they are
   given.
 - **Pre-flight**, run by the conductor on one runner before the full gate: on the trial, each PR's new suites, the
-  suites its State lists under pre-flight, and its flagged rows, 3 runs each. A red drops its PR from the train.
+  suites its State lists under pre-flight, and its flagged rows, 3 runs each. A red is judged by the flake rule; the
+  trial's red drops its PR from the train.
 - Then the **full gate**, part by part on the runners. A runner's brief is three lines: the trial sha, the base sha,
-  and its part's command. It reports `<part> PASS|FAIL at <trial sha>` with each red's failing row. Usage never
+  and its part's command. It reports `<part> PASS|REDS at <trial sha>` with each red's failing row and its flake-rule
+  runs; it applies only the rule's extension steps and leaves PASS*, red and drop to the orchestrator. Usage never
   defers a gate: when usage is tight, the orchestrator lowers the leads' slots instead.
-- **Flake rule:** a red counts as PASS* only when the trial fails it no more often than the base over the same number
-  of runs (3 each, run alone). A suite that fails on the base gets an issue and is named in the report. Any other red
-  is bisected along the trial's merges, in parallel on the runners.
+- **Flake rule** (the ladder: a consultant's ruling, approved by Alexander; board 8042474896). The *trial* is the
+  commit under test: a PR merged onto the integration head in a pre-flight, or a train's tip in its gate. The *base* is
+  the commit it was built on. A red row is judged on the runner where it went red (for a pre-flight, a runner named
+  before the first run), on solo runs, trial and base interleaved. Every run of that trial and base on that runner where
+  the row judges (load guard) counts, from the first solo run on: no restarts, no other runner, nothing pooled from other
+  trials or trains. A run whose guard fails is repeated (at most 3 extra per side, then pause and report), and the two
+  sides are compared at equal counts. With D = trial fails − base fails:
+  - at 3 each: the trial fails no more often than the base → PASS*; trial 3/3 and base 0/3 → the trial's red; anything
+    else → 3 more each;
+  - at 6 and at 9 each: D ≥ 4 → the trial's red; D ≤ 1 → PASS*; D = 2 or 3 → 3 more each;
+  - at 12 each, final: D ≥ 4 → the trial's red; otherwise PASS*, and with D ≥ 2 the PR is a **suspect**.
+
+  The trial's red drops its PR in pre-flight. In a train it is bisected along the trial's merges on that same runner
+  (3 interleaved rounds per point, each point against the ladder's base runs): the first merge from which every later
+  point fails more often than the base drops; if no merge fits, 3 more rounds per point and the largest step drops;
+  tied merges that the suite's loaded files do not separate all leave the train and re-enter through pre-flight. A
+  bisect blames no merge unless the trial met a threshold above.
+
+  A suspect is also a timing row whose trial median is above the base median by more than 2% of the bar, with every
+  trial run above the base median. A suspect does not hold its train. It is settled before the wave merges into
+  `main`: 12 more solo runs each of the PR's merge commit and its parent on the same runner, no early look; D ≥ 4 → the
+  PR drops or is reverted.
+
+  Every judgment goes on the row's issue (commits, runner, counts, measured values, and the row's in-gate result per
+  train); every PASS* with a failed run gets an owner there and is named in the report. A row judged on 3 trains of one
+  wave gets the same 12-each block on the newest of those trials against the last release tag; D ≥ 4 → the owner
+  bisects that history.
+
+  **PASS\* by construction:** no file of the PR's diff is loaded by the red suite or its page, and none is in the
+  harness set ([ci/README.md](ci/README.md#judging-a-red-the-flake-ladder-and-the-harness-set)). No row
+  is skipped and no bar moves: a row whose base sits on its bar goes to rvC.
 - The conductor sends Alexander's orchestrator one report: PASS or FAIL, each red attributed to a PR, and every PR it
   dropped.
 - What breaks goes back to the PR's lead (Pietro's orchestrator for Pietro's team's PRs). A red that no single PR
