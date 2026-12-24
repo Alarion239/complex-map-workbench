@@ -439,7 +439,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     if (c && c.inv === inv && c.plan === plan && c.pow === powStopOn && c.per === perStopOn) return c.d;
     const N = Math.max(1, inv.nOps), ops = inv.ops;
     const d = { ref: new Float32Array(2 * N), N: new Int32Array(N).fill(1), RK: new Int32Array(N), AB: new Float32Array(4 * N), box: new Float32Array(4 * N),
-      stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, ok: true, reason: null,
+      stopOp: -1, secOp: -1, stopMob: [0, 0, 0, 0], stopT: new Float32Array(8), stopPer: new Float32Array([-2, 0, 0, 0]), mobOn: false, pInP: 0, sing: new Float32Array(12), singN: 0, singF: 0, ok: true, reason: null,
       preOp: -1, preT: new Float32Array(8), leafCap: prep.leafCap || 0,
       tail: prep.tail ? 1 : 0 };
     const TAU = 2 * Math.PI;
@@ -500,8 +500,10 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const cf = prep.rept && prep.rept.cf;
     d.repCf = cf ? [cf.lR, cf.M, cf.cn, cf.dI] : [0, 1, 0, 0]; d.repCg = cf ? [cf.dPdn, cf.dPup, cf.dMdn, cf.dMup] : [0, 0, 0, 0]; d.repCc = cf ? [cf.c.re, cf.c.im, 1] : [0, 0, 0];
     const sing = (prep.sing || []).slice(0, 4);
-    // (each point's re, im and weight w, 1 when it has none, as Inverse.keyW reads it: uSing's vec3)
-    sing.forEach((p, i) => { d.sing[3 * i] = p.re; d.sing[3 * i + 1] = p.im; d.sing[3 * i + 2] = p.w === undefined ? 1 : p.w; });
+    // (each point's re, im and weight w, 1 when it has none, as Inverse.keyW reads it: uSing's vec3; a glide's fading
+    // pole, Inverse.sheetKey's start, its bit in uSingF and its weight in the start key, ks)
+    d.singF = 0;
+    sing.forEach((p, i) => { d.sing[3 * i] = p.re; d.sing[3 * i + 1] = p.im; d.sing[3 * i + 2] = p.fade ? p.ks : p.w === undefined ? 1 : p.w; if (p.fade) d.singF |= 1 << i; });
     d.singN = sing.length;
     d.singT = prep.per ? [prep.per.re, prep.per.im] : [0, 0];
     // saturation anchors (SPEC 13.12): the anchor op's index in the program, the affine ops' (A, B), each anchor's
@@ -1047,6 +1049,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u1f(P, 'uWinR', st.prep.R); u1f(P, 'uWinRs', st.prep.rs);
     if (P.loc.uSing) gl.uniform3fv(P.loc.uSing, d.sing);
     u1i(P, 'uSingN', d.singN);
+    u1i(P, 'uSingF', d.singF); u1f(P, 'uFadeS', st.prep.fadeS || 0);
     u2f(P, 'uSingT', d.singT[0], d.singT[1]);
     if (P.loc.uAncJ) {
       u1i(P, 'uAncJ', d.ancJ);
@@ -1849,7 +1852,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     _src: { logK, DEFS, lineTemplateData, SAMPLER_UNITS, program: (name) => program(name), programSources: (name, mode) => sources(name, cur, mode || 0), warmCount, warmBarStep, REGION_FS: (s) => REGION_FS(!!s), PRE_KEY_DECL, PATTERN_SRC, INV_HEAD, INV_MAIN, INV_CARRY, INV_CARRY_STAGED, INV_CARRY_WHOLE, IX_TIE_ORDER, IX_TIE_BAND, LINE_VS, invB, invK, invSources: (B, globe, forms, extra, info) => invSources(info || cur.info, B, !!globe, forms || [], extra), invProgram, passData, invAltProgram,
       // tests: every new inverse program gets a unique uniform (a cold compile and first draw, SPEC 13.12)
       set coldCompiles(v) { coldNonce = v ? Math.max(1, coldNonce) : 0; }, get coldCompiles() { return coldNonce > 0; } },
-    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
+    createMesh, createSkip, setSkip, createLines, destroy, alphaOnly, writeMask, clearRGB, keepInAlpha, dropCached, releaseLandscape: landRelease, createPreMesh, setPreW, setPrePos, setFarRGB, PRE_LN, PRE_BYTES, drawPreMapped, get preBytes() { return preBytes; }, M4, camera, globeLimb, clearOfLimb, landGeom, fitDist, hexRGB, phaseRGB, paletteRGB, palRGB, setPalette, palette, PATTERNS, STYLES, SEAM_EPS, SEAM_RINGS, CARRY_DISCS, CARRY_DISC_IN, wallTheta, WALL_SLOTS, CARRY_FAR_N, CARRY_POLE_N, dupGap, CARRY_JUMP_J, CARRY_POLES, CARRY_JUMP_PX, carryRfStats, carryRfBytes,
     get ok() { return ok; }, get lost() { return lost; }, get error() { return lastError; }, get gl() { return gl; }, get canvas() { return canvas; },
     // the steps a map applies, [lo, hi] (1-based; none when lo > hi)
     stepsOf,

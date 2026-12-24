@@ -240,3 +240,34 @@ void main() {
   o = vec4(w, side, 1.0);
 }
 `;
+  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
+  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
+  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
+  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
+  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
+  const CARRY_LAYERS_FS = `
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
+out vec4 o;
+vec4 comp(ivec2 p, int n) {
+  vec3 C = vec3(0.0);
+  float T = 1.0;
+  vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
+  for (int j = 0; j < 8; j++) {
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
+    C += T * a * cur.rgb;
+    T *= 1.0 - a;
+    cur = nxt;
+  }
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
+  vec4 b = comp(p, uM);
+  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
+}
+`;
