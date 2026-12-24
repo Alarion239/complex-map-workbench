@@ -53,6 +53,9 @@ const part = (p) => ({ label: p, preamble: `const PART = '${p}';` });
 // (the pages and the runs of both raw-TeX suites: one language per run, MathJax's page where the language has it)
 const RAW_TEX = { pages: ['mj', 'test-mj.html', 'test-nomj.html'], runs: ['en', 'ru', 'it'].map((l) => ({ label: l, preamble: `globalThis.LANG = '${l}'; globalThis.MJ = ${l !== 'it'};` })) };
 const SUITES = {
+  // (a choice's save at the device pixel ratio 1 and at 2, the kit's CMW_DPR: at 1 another cause's save
+  // often comes in time to write it, at 2 none does)
+  'steps_scope_save_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
   // (the linking stand-in's fill at the device pixel ratio 1 and at 2, the kit's CMW_DPR: its hue rows' bars are per ratio,
   // and the phone's far leaves show at 2 alone)
   'steps_standin_bare_cmd.js': { runs: [{ label: 'dpr1' }, { label: 'dpr2', env: { CMW_DPR: '2' } }] },
