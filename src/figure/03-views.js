@@ -669,11 +669,6 @@
   const ringMarks = (kx, ky, R, tp) => [
     XD.at(XD.tex('1', tp), kx + R + 1.5, ky, 'start', 'mid', 'ring-mark'), XD.at(XD.tex('i', tp), kx, ky - R - 1.5, 'middle', 'bottom', 'ring-mark'),
     XD.at(XD.tex('-1', tp), kx - R - 1.5, ky, 'end', 'mid', 'ring-mark'), XD.at(XD.tex('-i', tp), kx, ky + R + 1.5, 'middle', 'top', 'ring-mark')];
-  // zeros and poles of F in a box (Calc.zerosPoles), bounded in time
-  function zerosPoles(F, box) {
-    if (!Calc.zerosPoles) return [];
-    try { return (Calc.zerosPoles(F, box, { target: null, max: 24, budget: 120000, grid: 24, deadline: performance.now() + 400 }) || []).filter((r) => r && r.z && fin(r.z)); } catch (e) { return []; }
-  }
   // a key line as TeX: a plane's name "w₂" as math, the words around it as text
   const keyNm = (t) => String(t).replace(/([A-Za-z])([₀-₉]+)/g, (m, l, d) => `${l}_{${[...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'.indexOf(c)).join('')}}`);
   const keyTxt = (t) => (t ? `\\text{${t.replace(/[\\#$%&_{}]/g, '')}}` : '');
@@ -683,20 +678,11 @@
     const F = A.plotF();
     const scr = A.screenBox('L');
     const bw = o.ink === 'bw';
-    // Fit: the zeros and poles with a margin of their spread (at least one unit), inside the screen window
-    // the steps view's still draws what its pane draws (the art as the stage paints it, in the pane's window), and the
-    // pane's own key: no level curves or zero and pole marks of its own
+    // the figure matches the plane on screen: the steps view's still draws what its pane draws (the art as the stage paints
+    // it, in the pane's window), and the pane's own key: no level curves of its own. The steps pane draws no zero or pole
+    // marks of the map, so the figure has none
     const sv = A.svKey ? A.svKey() : null;
-    let zp = sv ? [] : zerosPoles(F, scr), box = scr;
-    if (o.crop !== 'screen' && zp.length) {
-      let b = null; for (const r of zp) b = unionBox(b, { x0: r.z.re, x1: r.z.re, y0: r.z.im, y1: r.z.im });
-      const span = Math.max(b.x1 - b.x0, b.y1 - b.y0, 1), m = 0.5 * span;
-      const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + m;
-      box = { x0: Math.max(scr.x0, cx - half), x1: Math.min(scr.x1, cx + half), y0: Math.max(scr.y0, cy - half), y1: Math.min(scr.y1, cy + half) };
-      const stp = stepFor(box, W) / 2;
-      box = { x0: Math.floor(box.x0 / stp) * stp, x1: Math.ceil(box.x1 / stp) * stp, y0: Math.floor(box.y0 / stp) * stp, y1: Math.ceil(box.y1 / stp) * stp };
-      zp = zerosPoles(F, box);
-    } else box = snapScreen(scr, W);
+    const box = snapScreen(scr, W);
     const dc0 = A.capParts().dc || 'enhanced', keyW = bw || dc0 === 'classic' || dc0 === 'cauchy' ? 0 : Math.min(KEY_COL_MAX, W * KEY_COL_FRAC);
     const step = stepFor(box, W - keyW);
     const mL = tickW(box, step, tp) + 3, top = lp * 1.15 + 3, bottom = tp * 1.05 + 4.2;
@@ -720,7 +706,7 @@
       if (bw) curves.push({ pts: L[k], w: heavy || pi ? 0.7 : 0.35, color: '#000000', dash: pi ? '3 2' : null, cap: 'butt', noObst: true });
       else curves.push({ pts: L[k], w: 0.35, color: '#1a1a1a', cap: 'butt', noObst: true });
     }
-    const points = zp.map((r) => (r.kind === 'pole' ? { z: [r.z.re, r.z.im], kind: 'ring', r: 1.7, sw: 0.7 } : { z: [r.z.re, r.z.im], r: 1.6, fill: '#000000', stroke: '#ffffff', sw: 0.5 }));
+    const points = [];
     // the steps view's stage draws the shapes on its plane, so its figure does too. The shapes are traced in the z-plane's
     // window on screen grown 3 times each way, as the other views trace them, so a shape running off the screen keeps
     // its part in the figure; its labels take no prime (null), since the figure has one panel and no image beside it
@@ -778,7 +764,7 @@
         items.push(XD.at(XD.tex(`\\arg ${A.fname()}`, tp), kx, ky - R - 12, 'middle', 'bottom', 'key'));
       }
     }
-    return { items, defs: p.defs + kdefs, lines: p.lines, H: Math.max(top + h + bottom, keyBottom), info: { box, zp, bw, art, points: lay.points.map((q) => ({ z: q.z, label: q.label })) } };
+    return { items, defs: p.defs + kdefs, lines: p.lines, H: Math.max(top + h + bottom, keyBottom), info: { box, bw, art, points: lay.points.map((q) => ({ z: q.z, label: q.label })) } };
   }
 
   // ---------- (3) Landscape: one 3D panel, cropped to the relief, a clean frame and vector floor labels ----------
