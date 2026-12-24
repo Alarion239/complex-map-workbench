@@ -2,7 +2,8 @@
 // more than the glide (#3966). Its readings are the intervals between a motion's frames, the motion's first frame's
 // own interval its grace (it spans the rest before it). A glide whose frames outlast it draws one moving frame and
 // then arrives, so its arrival reads its last moving frame's cost (svHalfArrive), and one reading over SV_HALF_GROSS
-// (167 ms, ten frames of 60 Hz) raises the level at once (CostGuard's gross); without them only the render-ahead
+// (167 ms, ten frames of 60 Hz) raises the level at once (CostGuard's gross) while no earlier reading of its motion was
+// under budget, and after one counts as one reading over budget; without them only the render-ahead
 // probe's measured cost (the guard's floor) engages the guard, and a chain the probe has not measured glides at full
 // size.
 // Each scene on a page of its own, a fresh namespace holding its state; the render-ahead probe off (__cmwSteps({
@@ -35,13 +36,20 @@
 //   budget, where the head stays full): Plane z² at dpr 1, the probe off, the guard's budget raised (halfBudget, a test
 //   hook's: on lavapipe no chain's frames are under AHEAD_MS) to CHEAP_K times the median moving interval of 6 glides
 //   of its own under a budget no frame reaches (CHEAP_CAL_MS), rounded up to 5 ms, so the row is the same on a slower
-//   machine; not judged where that budget reaches SV_HALF_GROSS (no cheap chain there). Then 6 glides: level 0 and no
-//   frame at half size after each, with the fix and with the head's governor (halfArrival and halfGross off); each
-//   arrival's interval beside its glide's median moving interval in info; judged on llvmpipe under the load guard.
-//   Must-fail: with each arrival read from its motion's first frame (halfArriveStart, a test hook's), the level reaches
-//   1. R6 is also the guard of the gross line's exemption for a motion's first moving-frame reading (svHalfReading):
-//   without it the first glide's first-use pipeline builds (331-355 ms read on lavapipe) cross SV_HALF_GROSS and R6 is
-//   red.
+//   machine; where that budget reaches SV_HALF_GROSS, a noCheck naming the host too slow for R6's stand-in, with the
+//   budget and the load (an over-budget reading there is gross too). Then 6 glides: level 0 and no frame at half size
+//   after each, with the fix and with the head's governor (halfArrival and halfGross off); the budget, the median moving
+//   interval, the load and each arrival's interval beside its glide's median moving interval in info; judged on
+//   llvmpipe under the load guard. R6 is also the guard of the gross line's exemption for a motion's first moving-frame
+//   reading (svHalfReading): without it the first glide's first-use pipeline builds (331-355 ms read on lavapipe) cross
+//   SV_HALF_GROSS and R6 is red. Must-fail: under a budget far under the cheap chain's frames (CHEAP_LOW_MS), the level
+//   reaches 1 and frames are drawn at half size (R6 red);
+// - R7, a lone hitch among good frames: as R6's fixed run, with the third glide's arrival read as HITCH_MS (halfMsOnce,
+//   a test hook's: a hitch of its last moving frame, over SV_HALF_GROSS, its earlier frames the cheap chain's own):
+//   control, that arrival read HITCH_MS after a reading of its glide under budget; the level stays 0 and no frame is
+//   drawn at half size after each glide (one reading over budget, not STREAK). Must-fail: with the gross rule's limit
+//   to a motion with no reading under budget off (halfGrossLone: false), the level is 1 after that glide (R7 red).
+//   R7 judged as R6 is, and neither where R6's budget reaches SV_HALF_GROSS.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it at dpr 2 (ci/browser_suites.js) in the shard
 // ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -57,6 +65,8 @@ const HIDDEN_MS = 2000;
 // (R6's budget for the guard, a test hook's (halfBudget): CHEAP_K times Plane z²'s median moving interval at dpr 1 in the
 // same run, read under CHEAP_CAL_MS, which no frame reaches; on lavapipe 27-44 ms moving, so about 70 ms)
 const CHEAP_K = 2, CHEAP_CAL_MS = 100000;
+// (R6's must-fail's budget, under any frame's interval; R7's hitch, over GROSS, read at the arrival of glide HITCH_AT)
+const CHEAP_LOW_MS = 5, HITCH_MS = 200, HITCH_AT = 2;
 const RAT12 = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 270 },
   shapes: [{ id: 's1', kind: 'disc', c: [0.5, 0.3], r: 0.6, ci: 0, visible: true }],
   steps: [{ type: 'custom', params: { expr: '\\frac{z^{12}+z}{z^2+2}', cut: 180 }, on: true }], sv: { scope: 'all', surf: 'plane' } };
@@ -164,18 +174,18 @@ await ev('(__cmwSteps({ halfMs: 1 }), 1)');
 const gap = await ev('__cmwSteps().half.guard.gap');
 await settled({ max: gap + 10000, panes: false, until: `performance.now() - ${t1} > ${gap} + 250` });
 const p2 = await glide(0);
-info.r5 = { first: p1, gap, second: p2 };
+info.r5 = { first: p1, gap, second: p2, load: +os.loadavg()[0].toFixed(2) };
 ok('R5: readings over the gross line raise the level for a glide, and the next probe, its gap past, returns it to 0', p1.level === 1 && p2.level === 0, info.r5);
 
 // R6: a cheap chain stays at full size, at dpr 1 (this page's device metrics; the run's own restored after)
 await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false });
 const med = (a) => { const v = a.slice().sort((x, y) => x - y); return v.length ? v[(v.length - 1) >> 1] : null; };
-// (6 glides of Plane z², the probe off and the guard's budget ms, with o's switches -> each glide's record, its
-// arrival's interval and its moving frames' median interval)
-const cheap = async (ms, o) => {
+// (6 glides of Plane z², the probe off and the guard's budget ms, with o's switches, pre(i) before glide i when given ->
+// each glide's record, its arrival's interval and its moving frames' median interval)
+const cheap = async (ms, o, pre) => {
   await open(PLANE, Object.assign({ ahead: { probe: false }, halfBudget: ms }, o));
   const r = [];
-  for (let i = 0; i < 6; i++) r.push(await glide(i % 2 ? 0 : 1));
+  for (let i = 0; i < 6; i++) r.push(await glide(i % 2 ? 0 : 1, pre && (() => pre(i))));
   return r.map((x) => Object.assign(x, { arrivalMs: x.arrival ? Math.round(x.arrival.int ?? x.arrival.gpu) : null, movingMed: med(x.reads.filter((e) => !e[4]).map((e) => e[0])) }));
 };
 // (the budget: CHEAP_K times the median of the moving readings of 6 glides under CHEAP_CAL_MS, rounded up to 5 ms)
@@ -183,13 +193,30 @@ const cal = await cheap(CHEAP_CAL_MS, null);
 const int50 = med(cal.flatMap((x) => x.reads.filter((e) => !e[4]).map((e) => e[0])));
 const budget = int50 > 0 ? 5 * Math.ceil(CHEAP_K * int50 / 5) : null;
 info.r6cal = { int50, budget, glides: cal.map((x) => [x.level, x.half, x.movingMed]) };
-const c6 = info.r6 = { budget, fix: await cheap(budget, null), head: await cheap(budget, { halfArrival: false, halfGross: false }) };
+const c6 = info.r6 = { budget, int50, fix: await cheap(budget, null), head: await cheap(budget, { halfArrival: false, halfGross: false }) };
 j = await judged();
-if (j.ok && budget && budget < GROSS) {
+c6.load = j.load;
+if (budget && budget >= GROSS) noCheck.push(`R6 (in info.r6): host too slow for R6's stand-in: budget ${budget} ms (${CHEAP_K} x ${int50} ms) at or over ${GROSS}, 1-minute load ${j.load}, not judged`);
+else if (j.ok && budget) {
   ok(`R6: Plane z² at dpr 1 under a budget of ${budget} ms (${CHEAP_K} x its median moving interval, ${int50} ms) stays at full size: level 0 and no frame at half size after each of 6 glides`, c6.fix.every((x) => x.level === 0 && x.half === 0), c6.fix);
   ok('R6: and so with the head\'s governor (halfArrival and halfGross off)', c6.head.every((x) => x.level === 0 && x.half === 0), c6.head);
-} else noCheck.push(`R6 (in info.r6): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, budget ${budget} ms (${CHEAP_K} x ${int50} ms; none at or over ${GROSS}), not judged`);
-const c6m = info.mustFailCheap = await cheap(budget || CHEAP_CAL_MS, { halfArriveStart: true });
-ok('must-fail: with each arrival read from its motion\'s first frame, the level reaches 1 (R6 red)', c6m.some((x) => x.level === 1), c6m);
+} else noCheck.push(`R6 (in info.r6): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, budget ${budget} ms (${CHEAP_K} x ${int50} ms), not judged`);
+const c6m = info.mustFailCheap = await cheap(CHEAP_LOW_MS, null);
+ok(`must-fail: under a budget of ${CHEAP_LOW_MS} ms, far under the cheap chain's frames, the level reaches 1 and frames are drawn at half size (R6 red)`, c6m.some((x) => x.level === 1) && c6m.some((x) => x.half > 0), c6m);
+
+// R7: a lone hitch among good frames (R6's budget; the hitch read at glide HITCH_AT's arrival)
+const hitch = (i) => i === HITCH_AT ? ev(`(__cmwSteps({ halfMsOnce: ${HITCH_MS} }), 1)`) : null;
+if (budget && budget < GROSS) {
+  const c7 = await cheap(budget, null, hitch), c7m = info.mustFailLone = await cheap(budget, { halfGrossLone: false }, hitch);
+  // (the hitch glide's arrival read HITCH_MS, after a reading of that glide under budget)
+  const hit = (r) => !!r[HITCH_AT].arrival && Math.round(r[HITCH_AT].arrival.int) === HITCH_MS && r[HITCH_AT].reads.some((e) => !e[4] && e[1] === false);
+  j = await judged();
+  info.r7 = { load: j.load, glides: c7 };
+  if (j.ok) {
+    ok(`R7: control: glide ${HITCH_AT}'s arrival read ${HITCH_MS} ms, after a reading of that glide under budget`, hit(c7), c7);
+    ok(`R7: a lone hitch of ${HITCH_MS} ms in a cheap glide's last moving frame, after good ones, leaves the level at 0 and no frame at half size after each of 6 glides`, c7.every((x) => x.level === 0 && x.half === 0), c7);
+  } else noCheck.push(`R7 (in info.r7.glides): renderer ${j.r || '(not read)'}, 1-minute load ${j.load}, not judged`);
+  ok(`must-fail: with the gross rule's limit off (halfGrossLone: false), the hitch raises the level to 1 after glide ${HITCH_AT} (R7 red)`, !!c7m[HITCH_AT].arrival && Math.round(c7m[HITCH_AT].arrival.int) === HITCH_MS && c7m[HITCH_AT].level === 1, c7m);
+} else noCheck.push(`R7 and its must-fail: host too slow for R6's stand-in: budget ${budget} ms at or over ${GROSS}, not judged`);
 await view(1200, 800, false, false);
 return { pass: fails.length === 0, fails, noCheck, info };
