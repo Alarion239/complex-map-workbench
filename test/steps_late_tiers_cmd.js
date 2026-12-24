@@ -15,9 +15,10 @@
 //   ring shows, and every glide frame is drawn by the inverse pass with no stand-in (the frame not compiling); the
 //   press to the first motion is info.
 // z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the scope
-// switched inside the window, both ways: the first frame after the switch is not blank, and carries the pane's note when
-// it is a stand-in (its programs still linking: where links run in the background; without KHR_parallel_shader_compile
-// the frame links them itself and is drawn exact), and the view settles drawn by the inverse pass.
+// switched inside the window, both ways: the first frame after the switch is not blank; a stand-in (its programs still
+// linking, where links run in the background) carries the pane's note, and any other first frame (without
+// KHR_parallel_shader_compile the frame links them itself) is drawn exact by the inverse pass (__cmwSteps().rest's path,
+// the pane neither pending, compiling nor inexact); and the view settles drawn by the inverse pass.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
@@ -134,14 +135,16 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
     const tick = () => { const p = __cmwPaneStatus('L');
       if (p && p.t > W.t) { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let inked = 0;
         for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) < 200) inked++;
-        W.first = { inked: +(inked / (c.width * c.height)).toFixed(4), note: !!__cmwNoteBox(), compiling: !!p.compiling }; return; }
+        const rr = __cmwSteps().rest;
+        W.first = { inked: +(inked / (c.width * c.height)).toFixed(4), note: !!__cmwNoteBox(), compiling: !!p.compiling, inexact: !!p.exact, pending: !!p.pending, path: rr ? rr.path : null }; return; }
       requestAnimationFrame(tick); };
     requestAnimationFrame(tick); return W.wait; })()`);
   const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && !!window.__ltw.first && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
   const rec = await ev('__cmwSteps().rest'), first = await ev('window.__ltw.first');
   const k = info[`w1 ${from} -> ${to}`] = { parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first, rest: rec && { path: rec.path, end: rec.end }, settled: s.ok };
   ok(`z^2 on w1, ${from} -> ${to} inside the window: the switch is made within ${IDLE_MS} ms of the first ready (control)`, r0.ok && sw < IDLE_MS, k);
-  ok(`z^2 on w1, ${from} -> ${to} inside the window: the first frame after the switch is not blank, and carries the pane's note if it is a stand-in`, !!first && first.inked > 0 && (first.note || !first.compiling), k);
+  ok(`z^2 on w1, ${from} -> ${to} inside the window: the first frame after the switch is not blank; a stand-in carries the pane's note, any other is drawn exact by the inverse pass`,
+    !!first && first.inked > 0 && (first.compiling ? first.note : first.path === 'inverse' && !first.inexact && !first.pending), k);
   ok(`z^2 on w1, ${from} -> ${to} inside the window: the view settles drawn by the inverse pass`, s.ok && !!rec && rec.path === 'inverse', k);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
