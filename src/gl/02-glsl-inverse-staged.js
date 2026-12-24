@@ -189,7 +189,9 @@ bool ixStSkip(int j, Lf L, vec2 u0, vec2 p, vec2 d0, float lo, float hi, float h
   // out (sin's about 1 / t): each is rough or bends over its footprint, though none reaches the band or the fill.
   //  - IX_FAR_ROUGH(sLin): a rough candidate whose level, less its rounding (ixErrPx), is beyond the band's reach T (the
   //    pass's line and casing, and in a kept walk the reach of the stroke that reads it, uIxKeepT; + 1/2) marks no pixel of
-  //    the kept walk (ixRoughAny): it adds nothing to any look of it, so the look reads that pixel from the walk.
+  //    the kept walk (ixRoughAny): it adds nothing to any look of it, so the look reads that pixel from the walk. To the
+  //    union rule it is still a rough candidate (ixRoughAll, 02-glsl-inverse-union.js): the pixels the rule judges are the
+  //    same whether it is far or not.
   //  - IX_FAR_BEND(g0, r): a non-linear candidate (ixNonLin) whose image g0 on the shape's plane lies out of the shape's box
   //    uShBoxS (x0, y0, x1, y1; x0 > x1: none, an unbounded or complemented shape) by more than its five images' reach r
   //    (the largest of |gx|, |gbx|, |gy|, |gby|, the bend test's), g0's rounding (ixErrPx r) and the band's in z, sqrt 2 r
