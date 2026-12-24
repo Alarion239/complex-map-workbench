@@ -998,7 +998,7 @@
   function invOwnPath(h, s, a, b, own, glide = false) {
     const F = (reason) => ({ path: 'forward', reason });
     if (!h.plan.ok) return F(h.plan.reason);
-    const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im).join(';') : '');
+    const K = invStopK(), wk = winKey() + '|' + shapeKey(s) + '|' + K + (own ? '|' + own.map((p) => p.re + ',' + p.im + (p.fade === undefined ? '' : '/' + p.fade)).join(';') : '');
     let prep = h.preps.get(wk);
     if (prep && !invCertHolds(prep)) prep = null;
     if (!prep) {
