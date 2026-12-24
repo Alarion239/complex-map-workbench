@@ -449,14 +449,15 @@
   // The idle work's late tiers (#4042): the jobs of the scope not shown (svOtherScopeJobs), then the full twins (svFullWarm),
   // then the lazy variants (svWarmLazy), in that order, one link in flight at a time. None is part of svReady, and a link
   // that has started cannot be called back, so each starts a link (and a job of the scope not shown draws its frame) only
-  // when the page is ready, no press waits behind the gate, nothing moves, is parked, dragged, faded or typed
-  // (svFullWarmBusy), and SV_WARM_IDLE_MS have passed since the later of the page's first ready (svFirstReadyAt, which
-  // svReady stamps once, from a reading for every glide) and the last input; a press inside that window plays with none
-  // of their links ahead of it in the GPU's queue
+  // when the page is ready, no press waits behind the gate, no glide, Play or drag runs (svGliding: SV.anim, SV.play, the
+  // thread moving, a drag; a thread parked between planes is at rest), no input comes (interacting), no hand-over fade
+  // runs and nothing is typed (typingHold), and SV_WARM_IDLE_MS have passed since the later of the page's first ready
+  // (svFirstReadyAt, which svReady stamps once, from a reading for every glide) and the last input; a press inside that
+  // window plays with none of their links ahead of it in the GPU's queue
   let svFirstReadyAt = 0;
   const svReadyMark = (ready, G) => { if (ready && !G && !svFirstReadyAt) svFirstReadyAt = performance.now(); return ready; };
   const svLateWait = () => (svFirstReadyAt ? Math.max(svFirstReadyAt, lastInputT) + SV_WARM_IDLE_MS - performance.now() : SV_WARM_IDLE_MS);
-  const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !SV.gate && !svFullWarmBusy() && svReady(null, true).ready;
+  const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !SV.gate && !interacting() && !svGliding() && !svHandFading() && !(typingHold() > 0) && svReady(null, true).ready;
   // (a job of the scope not shown starts the programs of its states sts one at a time: true while one of them links or is
   // still to start, which this call starts)
   const svLateStart = (sts) => {
@@ -666,7 +667,7 @@
   // They are the idle work's last tier: one idle moment at a time asks GLR.warmFullVariants for the next full twin, one link in flight overall,
   // and only once everything ahead of them is done: the queue's jobs (svInvJobs, the half job among them, and a frame's fence, svInvFlushing),
   // the gauge full, and the programs svReady counts linked (svInvLinking). Nothing runs until svLateOk holds (a late tier: no press
-  // behind the gate, nothing moving, faded or typed, the idle window after the first ready and the last input passed). The rest of
+  // behind the gate, no glide, Play, drag, fade or typing, the idle window after the first ready and the last input passed). The rest of
   // what stands ahead holds them back at most SV_FULL_WARM_WAIT_MS, so one that never ends
   // cannot starve them: a program the gauge does not count still linking (GLR.pendingLinks), a first-press warm draw not yet made (svWarmCarry,
   // svWarmLand, svWarmPlots: svWarmDrawsWait). A probe's frames (svAheadProbing) hold them back as long as they run. A linked twin is handed
