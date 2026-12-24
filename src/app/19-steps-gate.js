@@ -179,14 +179,12 @@
     if (B === (SV.els && SV.els.play)) { delete B.dataset.on; svPlaySync(); }
   }
   // whether button B shows the wait look: the Play gate's (once shown) or a hold's
-  const svWaitOn = (B) => !!((SV.gate && SV.gate.shown && SV.gate.btn === B) || (SV.hold && SV.hold.shown && SV.hold.btn === B));
-  // whether "Preparing the glide…" shows: the gate's or a hold's
-  const svWaitShown = () => !!((SV.gate && SV.gate.shown) || (SV.hold && SV.hold.shown));
+  // whether "Preparing the glide…" shows: the gate's or a hold's; with B, whether it shows on button B
+  const svWaitOn = (B) => !!([SV.gate, SV.hold].some((w) => w && w.shown && (!B || w.btn === B)));
+  const svWaitShown = () => svWaitOn();
   // the LEDs' words that waited for the wait to end are said now, once the state has stood LED_SAY_MS
   function svLedResume() {
-    if (!ledNow.L || ledNow.L.key === (ledSaid.L === undefined ? 'ok' : ledSaid.L)) return;
-    clearTimeout(ledSayT);
-    ledSayT = setTimeout(ledFlush, LED_SAY_MS);
+    if (ledNow.L && ledNow.L.key !== ledSaidKey()) ledArm();
   }
   function svGateSync() {
     const g = SV.gate;
