@@ -15,6 +15,28 @@ ok('the second computation gives the same hashes (the texts are deterministic)',
 const scen = Object.keys(now.scenarios);
 ok('the table has the default example and the Mountain King, each with prestart and glide rows', scen.length === 2 && scen.every((s) => Object.keys(now.scenarios[s].prestart).length >= 20 && Object.keys(now.scenarios[s].glide).length === 2), scen.join());
 for (const [rel, e] of Object.entries(table.releases || {})) ok(`release ${rel} records its rows`, !!e.shared && !!e.scenarios && 'changedSincePrevious' in e);
+// the release step, on a temporary table (never ci/program_hashes.json): the second release's list is [] when nothing changed and exactly the changed
+// rows when one did, and a previous release's own list is never read as rows
+{
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const key = Object.keys(now.scenarios['Mountain King'].glide)[0], fake = clone(now);
+  fake.scenarios['Mountain King'].glide[key] = 'aaaaaaaaaaaa';
+  const t = { head: clone(now), releases: {} }, order = [];
+  const rec = (tag, n) => { const r = H.release(t, n, tag); order.push(r); return r; };
+  ok('the first release has no list', rec('vA', now) === null && t.releases.vA.changedSincePrevious === null);
+  const second = rec('vB', clone(now));
+  ok('the second release, nothing changed: changedSincePrevious is []', Array.isArray(second) && !second.length, JSON.stringify(second));
+  const third = rec('vC', fake);
+  ok('the third release lists exactly the changed row', JSON.stringify(third) === JSON.stringify(['scenarios / Mountain King / glide / ' + key]), JSON.stringify(third));
+  const fourth = rec('vD', clone(fake));
+  ok('the release after a non-empty list reports no row for that list', Array.isArray(fourth) && !fourth.length, JSON.stringify(fourth));
+  ok('each release stores its own rows and the head is the last', !!t.releases.vD.shared && !H.diff(t.head, fake).length);
+}
+// svPrestart's lists are the tool's (read from its source): every program it asks for has its rows
+{
+  const { names, statics } = H.prestartLists(), pre = Object.keys(now.scenarios['Mountain King'].prestart);
+  ok('the prestart rows are svPrestart\'s lists', names.length > 0 && statics.length > 0 && names.every((n) => pre.includes(n + ':0') && pre.includes(n + ':1')) && statics.every((n) => pre.includes(n)) && pre.length === names.length * 2 + statics.length, pre.join());
+}
 const shared = H.sharedChanged(table);
 if (shared.length) console.log('shared GLSL changed since the last release: ' + shared.map((r) => r[0]).join(', '));
 console.log(fails ? `${fails} checks FAILED` : 'the program-text hash table matches the source');
