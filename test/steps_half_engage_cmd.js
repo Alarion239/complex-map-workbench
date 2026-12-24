@@ -39,8 +39,12 @@
 //   machine; where that budget reaches SV_HALF_GROSS, a noCheck naming the host too slow for R6's stand-in, with the
 //   budget and the load (an over-budget reading there is gross too). Then 6 glides: level 0 and no frame at half size
 //   after each, with the fix and with the head's governor (halfArrival and halfGross off); the budget, the median moving
-//   interval, the load and each arrival's interval beside its glide's median moving interval in info; judged on
-//   llvmpipe under the load guard. R6 is also the guard of the gross line's exemption for a motion's first moving-frame
+//   interval, the load and each arrival's interval beside its glide's median moving interval in info, with each
+//   arrival's interval over int50 (ratio, and its maximum); judged on llvmpipe under the load guard. R6 has no biased-
+//   arrival must-fail, because none can go red: a biased arrival under GROSS cannot raise the level (each glide's moving
+//   readings, under budget, reset the guard's over count), and a gross one after under-budget readings is the gross
+//   rule's, judged by R7. R6's must-fail is the budget far under the frames, which shows R6 can go red; the ratio is
+//   how a bias would show in info. R6 is also the guard of the gross line's exemption for a motion's first moving-frame
 //   reading (svHalfReading): without it the first glide's first-use pipeline builds (331-355 ms read on lavapipe) cross
 //   SV_HALF_GROSS and R6 is red. Must-fail: under a budget far under the cheap chain's frames (CHEAP_LOW_MS), the level
 //   reaches 1 and frames are drawn at half size (R6 red);
@@ -194,6 +198,9 @@ const int50 = med(cal.flatMap((x) => x.reads.filter((e) => !e[4]).map((e) => e[0
 const budget = int50 > 0 ? 5 * Math.ceil(CHEAP_K * int50 / 5) : null;
 info.r6cal = { int50, budget, glides: cal.map((x) => [x.level, x.half, x.movingMed]) };
 const c6 = info.r6 = { budget, int50, fix: await cheap(budget, null), head: await cheap(budget, { halfArrival: false, halfGross: false }) };
+const ratio = (r) => r.map((x) => (x.arrivalMs != null && int50 > 0 ? Math.round(100 * x.arrivalMs / int50) / 100 : null));
+c6.ratio = { fix: ratio(c6.fix), head: ratio(c6.head) };
+c6.ratio.max = Math.max(0, ...c6.ratio.fix.concat(c6.ratio.head).filter((x) => x != null));
 j = await judged();
 c6.load = j.load;
 if (budget && budget >= GROSS) noCheck.push(`R6 (in info.r6): host too slow for R6's stand-in: budget ${budget} ms (${CHEAP_K} x ${int50} ms) at or over ${GROSS}, 1-minute load ${j.load}, not judged`);
