@@ -150,11 +150,17 @@ the integration head it was built on. A **HOLD** is the orchestrator's message t
   - the checks above.
 
   A suite run once, or on an older base, is not evidence.
-- **Timing bars** come from 3 runs of the suite's whole shard (`node ci/browser.js --shard <id>`; `node
-  ci/browser_shards.js list <id>` shows a shard), not from quiet single-suite runs. A new row without them lands as a
-  reported-only TIMING row until three gate runs exist, and the lead makes it gating then. An existing gating row is
-  never demoted. Until CONTRIBUTING.md has its Test bars and rows section, every new bar and every raise goes to bars;
-  a raise always states its reason.
+- **Measure on the gate's renderer:** llvmpipe, Vulkan 1.4.318, which is Ubuntu's `mesa-vulkan-drivers`
+  25.2.8-0ubuntu0.24.04.5. A new container may ship only another lavapipe (`/opt/lavapipe`): install the package once
+  (`apt-get install -y mesa-vulkan-drivers=25.2.8-0ubuntu0.24.04.5`, after `apt-get update` if apt lacks it) and check
+  that the first line of `ci/browser.js` says `drawn by: … Vulkan 1.4.318`. A number drawn by anything else is not
+  evidence.
+- **Timing bars** are derived as CONTRIBUTING.md's Test bars and rows says: at least 6 quiet runs on the head being
+  landed, gate and trial runs included, in the form its table gives. Runs of the suite's whole shard (`node
+  ci/browser.js --shard <id>`; `node ci/browser_shards.js list <id>` shows a shard) count; quiet single-suite runs
+  alone don't. A new row without enough runs lands as a reported-only TIMING row until the gate runs exist, and the
+  lead makes it gating then. An existing gating row is never demoted. What that section lists under "What needs the
+  bars reviewer" goes to bars; a raise always states its reason.
 - **Tests run on our own machines, not on GitHub** (Alexander's rule, #2379). The Gate, Lint and GPU gate workflows
   run only by hand, and only Alexander starts one. Never dispatch, re-run or label a PR to start a workflow.
 
@@ -267,7 +273,7 @@ An orchestrator that runs low:
   for Alexander's team reads this file, the board and the open PRs first.
 
 ## 7. Starting now (23 Dec)
-- A session that was a worker finishes the step it is on, brings its PRs' State sections up to date, sends its
-  orchestrator its note (§0, standing sessions), and stops. Its orchestrator gives its area to a fresh lead, two or
-  three areas at a time within the budget. Claims carry over to the new lead.
+- A session that was a worker finishes the step it is on, pushes, brings its PRs' State sections up to date, sends its
+  note (§0, standing sessions) to the lead its orchestrator names, and stops. Its orchestrator gives its area to a
+  fresh lead, two or three areas at a time within the budget. Claims carry over to the new lead.
 - The board's Roles line maps each reviewer role to its session and names the conductor and the runners.
