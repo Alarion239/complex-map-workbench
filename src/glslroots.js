@@ -189,8 +189,15 @@ bool ixQuadratic(vec2 a, vec2 b, vec2 c, out vec2 r0, out vec2 r1) {
   return true;
 }
 `;
+  // ixRoots: ixQuadMonic(beta, gamma, r0, r1), the roots of y^2 + beta y + gamma (stable: r0 = q, r1 = gamma / q, both
+  // 0 when q is 0); ixCubic(a, b, c, d, n, r), the roots r[0 .. n - 1] of a u^3 + b u^2 + c u + d of degree n (1, 2 or
+  // 3; the rest 0): the linear root, the stable quadratic's (unpolished), or Cardano's (one solve, on the reversed
+  // polynomial when |a| < |d|), each polished; ixQuartic(a, b, c, d, e, n, r), those of a u^4 + ... + e of degree n (the
+  // rest 0): below 4, ixCubic's of b u^3 + c u^2 + d u + e; at 4, Ferrari's on the polynomial, or on the reversed one
+  // (roots 1/u) when |a| < |e|: with y = u + b4, y^4 + p y^2 + q y + r, its resolvent 8 m^3 + 8 p m^2 + (2 p^2 - 8 r) m -
+  // q^2 (by ixCubic, the one call of either), its root m of largest modulus, and y the roots of the two quadratics
+  // y^2 -+ s y + (p / 2 + m +- q / 2s), s = sqrt(2m); each root polished
   const ixRoots = () => `
-// the roots r0, r1 of y^2 + beta y + gamma (stable): r0 = q, r1 = gamma / q, both 0 when q is 0
 void ixQuadMonic(vec2 beta, vec2 gamma, out vec2 r0, out vec2 r1) {
   vec2 disc = csqrtp(cmul(beta, beta) - 4.0 * gamma);
   if (dot(beta, disc) < 0.0) disc = -disc;
@@ -228,8 +235,6 @@ vec2 ixPolish3(vec2 a, vec2 b, vec2 c, vec2 d, vec2 u) {
   }
   return u;
 }
-// the roots r[0 .. n - 1] of a u^3 + b u^2 + c u + d of degree n (1, 2 or 3; the rest 0): the linear root, the stable
-// quadratic's (unpolished), or Cardano's (one solve, on the reversed polynomial when |a| < |d|), each polished
 void ixCubic(vec2 a, vec2 b, vec2 c, vec2 d, int n, out vec2 r[3]) {
   r[0] = vec2(0.0); r[1] = vec2(0.0); r[2] = vec2(0.0);
   if (n == 1) { r[0] = -cdiv(d, c); return; }
@@ -242,11 +247,6 @@ void ixCubic(vec2 a, vec2 b, vec2 c, vec2 d, int n, out vec2 r[3]) {
     r[k] = ixPolish3(a, b, c, d, rev ? cinv(u) : u);
   }
 }
-// the roots r[0 .. n - 1] of a u^4 + b u^3 + c u^2 + d u + e of degree n (the rest 0). Below 4, ixCubic's of
-// b u^3 + c u^2 + d u + e. At 4, Ferrari's on the polynomial, or on the reversed one (roots 1/u) when |a| < |e|: with
-// y = u + b4, y^4 + p y^2 + q y + r, its resolvent 8 m^3 + 8 p m^2 + (2 p^2 - 8 r) m - q^2 (by ixCubic, the one call
-// of either), its root m of largest modulus, and y the roots of the two quadratics y^2 -+ s y + (p / 2 + m +- q / 2s),
-// s = sqrt(2m); each root polished
 void ixQuartic(vec2 a, vec2 b, vec2 c, vec2 d, vec2 e, int n, out vec2 r[4]) {
   bool rev = cx_abs(a) < cx_abs(e), f4 = n == 4;
   vec2 fa = rev ? e : a, fb = rev ? d : b, fd = rev ? b : d, fe = rev ? a : e;
