@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--no-glide] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -57,6 +57,8 @@ const NEED = opt('need-renderer', '');
 let HASH = opt('url-hash', '');
 // --kit: draw with the browser suites' renderer (test/cdp_kit/renderer.js: lavapipe where the machine has it) instead of the platform's
 const KIT = argv.includes('--kit');
+// --no-glide: each pass ends at its start's marks, with no Play after them (the paired differences read only the start)
+const NO_GLIDE = argv.includes('--no-glide');
 const LINK_EX = opt('link-example', null);
 if (HASH && !/^#/.test(HASH)) HASH = '#' + HASH;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
@@ -164,6 +166,7 @@ async function pass(base, profile, label) {
     r.start.marks.responsive = responsiveAt(r.start.marks.gauge, lt);
     const tail = tailLong(r.start.marks.responsive, lt, tp);
     r.start.marks.tailLong = tail.ms; r.start.marks.tailCovered = tail.covered;
+    if (NO_GLIDE) { await prof(false); return r; }
     await B.ev(SC.glide('last'));
     const tg = Date.now();
     for (;;) {
@@ -250,7 +253,7 @@ async function pass(base, profile, label) {
         if (HASH) console.log(`  a link: ${r.navType}, the final document's start ${s.navOffset} ms after the navigation (add it to the times below)`);
         console.log(`  start: DOMContentLoaded ${s.dcl}, first picture drawn ${mk.firstLDrawn} (picture complete ${mk.pictureLDrawn}, all links landed ${mk.doneLDrawn}), gauge full ${mk.gauge}, main thread free ${mk.responsive}, longest task in the ${mk.tailCovered} ms after it ${mk.tailLong} ms${r.startTimedOut ? ' (timed out)' : ''}; parts full at ${Object.entries(s.parts).map(([k, v]) => `${k} ${v.full}`).join(', ')}`);
         console.log(`         GL ${s.gl.ms} ms (${s.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${s.long.n} (${s.long.ms} ms, max ${s.long.max}), ${s.links.length} links`);
-        console.log(`  Play (hook-timed): motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
+        if (g) console.log(`  Play (hook-timed): motion ${g.moving}, first frame ${g.firstFrame}, first exact ${g.firstExact}${r.glideTimedOut ? ' (timed out)' : ''}, end ${g.end}; GL ${g.gl.ms} ms (${g.gl.top.slice(0, 3).map((x) => `${x[0]} ${x[2]}`).join(', ')}), long tasks ${g.long.n} (${g.long.ms} ms, max ${g.long.max}), ${g.links.length} links: ${g.links.map((l) => `${l[0]}${l[1] ? ' (inverse)' : ''} ${l[2]} B`).join(', ')}`);
       }
     }
   } finally {
