@@ -1331,7 +1331,8 @@ float invLeaf(Lf L, out bool cov) {
     // and the band's reach; out beyond them, IX_FAR_ROUGH, it leaves the pixel unmarked, ixRoughAny, and any rough
     // candidate, far or not, leaves the pixel out of the union rule, ixRoughAll)
     if (!done && ixRough) {
-      ixRoughAny = ixRoughAny || !IX_FAR_ROUGH(sLin); ixRoughAll = true;
+      ixRoughAny = ixRoughAny || !IX_FAR_ROUGH(sLin);
+      ixRoughAll = true;
       if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
       if (cutIn && sLin > ixErrPx + ixReach()) ixFill = 1.0;
