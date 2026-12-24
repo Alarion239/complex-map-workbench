@@ -3427,8 +3427,9 @@
   // left asks for (the jobs were dropped when what svInvKey names changed, a program was evicted after its job, a job
   // ran before its paths were ready, or every job left is one a press behind the gate puts off) are queued again,
   // unless peek (a read that starts no work: the test hook's)
-  // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part names, as __cmwSteps's
-  // holdJobs says ('draw' holds the jobs' frame draws instead, svDrawHeld); the warm draw also while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
+  // (test hooks: svJobsHold names what counts as unfinished: true, the three idle jobs, or a list of this gauge's part
+  // names, as __cmwSteps's holdJobs says ('draw' holds the jobs' frame draws instead, svDrawHeld); the warm draw also
+  // while svWarmHold is set; the Play gate's message names the first part not done, svGateMissing)
   let svJobsHold = null, svWarmHold = false;
   const svJobsHoldSet = (on) => { svJobsHold = Array.isArray(on) ? on : on ? true : null; };
   const svWarmHoldSet = (on) => { svWarmHold = !!on; };
