@@ -18,7 +18,7 @@
   //   after this file), ζ's table of ln k (a chain or a formula of the bundle with ζ), a formula bundle (IX_FORMS's
   //   uFormSlot), the staged exclusion (IX_STSKIP, stCompiled, the plane's) and the cold-compile nonce (coldNonce, a
   //   test's, the plain program's)
-  const INV_FIXED = { plain: 69, carry: 81, staged: 94 };
+  const INV_FIXED = { plain: 69, carry: 83, staged: 96 };
   const INV_TERM = { globe: 1, nr: 1, cz: 53, chainJ: 1, sec: 4, pre: 4, anc: 14, rept: 10, logK: GLChain.ZETA_LN_K_COUNT / 4, forms: 1, stSkip: 8, nonce: 1 };
   // the variant family of an inverse program's extra (INV_FIXED's key)
   const invFamily = (extra) => (!extra || !extra.carry ? 'plain' : extra.staged ? 'staged' : 'carry');
