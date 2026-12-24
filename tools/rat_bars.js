@@ -27,8 +27,8 @@
 // A bar on the median of n rounds is the median + 3 x the median's spread (1.2533 SD / sqrt n), rounded up to 0.01, and
 // the verdict prints that bound for row 4 and the anchor. ANCHOR from #2558's six rounds: 5.9735 + 3 x 1.2533 x 0.5352 /
 // sqrt 6 = 6.795, so 6.80; row 4's bound is 1.69, under the consultant's 1.70.
-// It also prints the governor's misses, a line each, over MISSES per ROUNDS rounds failing (#3966, the governor's fix,
-// sets MISSES to 0), and each counted run with more than FULL_NOTE full-size frames. Run it for a change to the RAT ops
+// It also prints the governor's misses, a line each, over MISSES per ROUNDS rounds failing (none: any miss fails, #3966),
+// and each counted run with more than FULL_NOTE full-size frames. Run it for a change to the RAT ops
 // (InvOps.opRatN, GLSLRoots' RAT<n>), Aberth's sweep (GLSLRoots' aberthFns) or NEWT_ABERTH_IT (ci/README.md,
 // CONTRIBUTING.md's review checklist). A bar is re-pinned only with a measurement posted on #2558; a change that makes
 // rat12 faster may raise row 4's ratio when rat16's GPU p50 did not rise, by a paired check (at least 5 alternating pairs
@@ -44,7 +44,7 @@ const { execFileSync } = require('child_process');
 
 const ROW4 = 1.70, ROW4_ROUND = 1.78, PRESS = 1.70, PRESS_MAX = 2.0, PRESS_ABS = 4475, PRESS_LAST = [3032, 3601], ANCHOR = 6.80;
 const PRESS_NOTE = 'provisional: the cause of rat16\'s cold spread is not found (#2558)';
-const ROUNDS = 6, REPS = 3, TRIES = 3, MISSES = 8, FULL_NOTE = 2, SCENES = ['rat', 'rat12', 'rat16'], MARK = 'misses.kept';
+const ROUNDS = 6, REPS = 3, TRIES = 3, MISSES = 0, FULL_NOTE = 2, SCENES = ['rat', 'rat12', 'rat16'], MARK = 'misses.kept';
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
