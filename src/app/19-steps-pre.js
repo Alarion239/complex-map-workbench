@@ -53,8 +53,33 @@
   const svPreFailSet = (id, n) => { if (svPreFail.size >= SV_PRE_KEEP) svPreFail.clear(); svPreFail.set(id, n); };
   // (svPreGpu: the bound, SV_PRE_GPU unless a test hook set another, svPreGpuSet; svPreLast: the grids the last frame drew
   // and asked for, svPreDrawn those it drew, the test hooks' record)
-  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreDrawn = 0;
+  // (svPreSpy: a test hook's, called before each slice of a twentieth's boxes ('slice', its job))
+  let svPreGpu = SV_PRE_GPU, svPreLast = 0, svPreDrawn = 0, svPreSpy = null;
   function svPreGpuSet(n) { svPreGpu = n > 0 ? n : SV_PRE_GPU; requestRender('L'); }
+  // TEST-HOOK (dropped from the published page by build.py): the ahead grids' test hooks, __cmwSteps({ pre }) and __cmwSvPre()
+  // (svPreStall: ms a stall holds the next slice of a twentieth's boxes made ahead, once, as a collection pause or a busy thread would)
+  let svPreStall = 0, svPreEvalsSet = 0;
+  svPreSpy = (what, job) => {
+    if (what === 'slice' && svPreStall && job.slow) { for (const t = performance.now(); performance.now() - t < svPreStall;) { /* the stall */ } svPreStall = 0; }
+  };
+  // the whole plane's mesh given back, as shapeGPU does for a shape no longer an area
+  function svPreDropMesh() {
+    const r = gpu.get(SV_ALL.id);
+    if (!r) return;
+    destroyFix(r); dropHold(r); dropLive(r); GLR.destroy(r.meshRes);
+    r.meshRes = r.mesh = r.meshKey = null;
+  }
+  // stall: a stall for the next slice, ms; evals: the bound; dropMesh; again: the boxes and the grids made left only to be made again
+  function svPreTest(o) {
+    if ('stall' in o) svPreStall = o.stall;
+    if ('evals' in o) svPreEvalsSet = o.evals;
+    if (o.dropMesh) svPreDropMesh();
+    if (o.again) { svPreMemo.clear(); requestRender('L'); }
+  }
+  // (the twentieths' boxes made by svPreAhead, those waiting from where they stopped, the deferrals made, the grids built, whether
+  // the whole plane's mesh is made, and each made twentieth's number of boxes [q, n])
+  /** @type {any} */ (window).__cmwSvPre = () => ({ memo: svPreMemo.size, late: 0, deferred: 0, evals: svPreEvalsSet, built: svPreRes.size, mesh: !!(gpu.get(SV_ALL.id) || {}).mesh, boxes: [...svPreMemo.entries()].map(([k, b]) => [+k.split('|')[2], b.length]).sort((a, b) => a[0] - b[0]) });
+  // TEST-HOOK
   // a test's fixed glide clock set (SV.clock): the glides left to their frames by the machine's time made ahead again
   function svPreClock() { if (SV.clock) svPreSlow.clear(); }
   // (the glide g read on plane src under the chain as it is: svPreSlow's key)
@@ -337,7 +362,9 @@
     }
     for (;;) {
       // (under the chain the frame was drawn under: a sheet's copy's own)
-      const job = svPreJob, t1 = performance.now(), r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
+      const job = svPreJob, t1 = performance.now();
+      if (svPreSpy) svPreSpy('slice', job);
+      const r = job.on ? svOnSheets(job.on, () => job.gen.next()) : job.gen.next();
       job.ms += performance.now() - t1;
       // (a twentieth made ahead that costs more than SV_PRE_AHEAD_MS: that glide's map is made ahead no more, under this
       // chain; its frames ask for theirs. Not at a test's fixed glide clock, svPreClock)
