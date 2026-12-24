@@ -1,6 +1,6 @@
 // The idle work's late tiers wait for the idle window after the first ready (#4042): the jobs of the scope not shown
 // (svOtherScopeJobs), the full twins (svFullWarm) and the lazy variants (svWarmLazy) start no link until SV_WARM_IDLE_MS
-// (2 s) after the later of the page's first ready and the last input, so a press just after ready finds none of their
+// (2 s, read from the page: __cmwSteps().idleMs) after the later of the page's first ready and the last input, so a press just after ready finds none of their
 // links ahead of it. Each link of the page (?glprof: GLR.profile()'s link starts, the page's clock) is told by what the
 // page was doing when it started, read every animation frame: an inverse program started while a job of the scope not
 // shown was at the queue's front (__cmwSteps().invJobs), or a full twin started (GLR.leanStats().starts). Lazy variants link only with
@@ -29,7 +29,7 @@ const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return c
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
-const LOAD_MS = 60000, READY_MS = 180000, IDLE_MS = 2000, INPUT_MS = 1500, PLAY_MS = 500, SWITCH_MS = 200;
+const LOAD_MS = 60000, READY_MS = 180000, INPUT_MS = 1500, PLAY_MS = 500, SWITCH_MS = 200;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on';
 // (in the page, every animation frame from its first: the first ready; each link with what started it ('scope', 'twin'
 // or ''), and whether a Play, its glide or its gate was on then; each frame's place, glide path and stand-in; the gate's
@@ -75,13 +75,14 @@ const openDefault = async (tag, o = {}) => {
   await nav(`${base}/test.html?ns=${ns}f&view=steps&glprof`);
   const u = await settled({ max: LOAD_MS, until: up });
   if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
+  const idle = await ev('__cmwSteps().idleMs');
   await ev(WATCH(o));
   const done = `window.__lt.ready > 0 && __cmwSteps().invWarm && GLR.pendingLinks === 0 && !__cmwSteps().moving && !__cmwSteps().play
     && (s => s.twins.handed >= s.twins.wanted)(GLR.leanStats())${o.play != null || o.scope ? ' && window.__lt.press > 0 && __cmwSvX() > 0.5' : ''}`;
   const r = await settled({ max: READY_MS, only: true, until: done });
   const W = await ev('window.__lt');
   const late = W.links.filter((l) => l.tier), rel = (t) => Math.round(t - W.ready);
-  return { r, W, late, first: late.length ? Math.min(...late.map((l) => l.t)) : null, rel,
+  return { r, W, idle, late, first: late.length ? Math.min(...late.map((l) => l.t)) : null, rel,
     list: W.links.filter((l) => l.t >= W.ready).map((l) => `${l.name}${l.inv ? ' (inverse)' : ''} ${l.fs} B ${l.tier || '-'} +${rel(l.t)}${l.busy ? ' busy' : ''}`) };
 };
 await view(1440, 900, false);
@@ -92,16 +93,16 @@ await view(1440, 900, false);
   info.quiet = { settled: k.r, ready: Math.round(k.W.ready), links: k.list, parallelCompile: k.W.pc };
   ok('the default page with no input: ready, then the queue and the full twins done (control)', k.r.ok && k.W.ready > 0, info.quiet);
   ok('the default page with no input: the late tiers link (control: a job of the scope not shown or a full twin)', k.late.length > 0, info.quiet);
-  ok(`the default page with no input: no late tier's link starts within ${IDLE_MS} ms of the first ready`,
-    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.ready + IDLE_MS), info.quiet);
+  ok(`the default page with no input: no late tier's link starts within ${k.idle} ms of the first ready`,
+    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.ready + k.idle), info.quiet);
 }
 // ---- an input inside the window puts the late tiers off
 {
   const k = await openDefault('ltinput', { input: INPUT_MS });
   info.input = { settled: k.r, input: k.rel(k.W.input), links: k.list };
   ok(`an input at ready + ${INPUT_MS} ms: the late tiers link after it (control)`, k.r.ok && k.W.input > 0 && k.late.length > 0, info.input);
-  ok(`an input at ready + ${INPUT_MS} ms puts the late tiers off: none links before ${IDLE_MS} ms after it`,
-    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.input + IDLE_MS), info.input);
+  ok(`an input at ready + ${INPUT_MS} ms puts the late tiers off: none links before ${k.idle} ms after it`,
+    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.input + k.idle), info.input);
 }
 // ---- a Play inside the window
 {
