@@ -1,5 +1,5 @@
 'use strict';
-// tools/prog_hashes.js (#4047, #4036 item 14): the table of program-text hashes a returning visitor's shader caches are keyed by. The browser and the
+// tools/prog_hashes.js (#4047): the table of program-text hashes a returning visitor's shader caches are keyed by. The browser and the
 // driver cache a linked program by its source text, so any edit to text a first visit builds (GLChain.LIB above all, which every chain program
 // includes) makes every returning visitor cold again: 2 to 3.5 times slower to a first picture. The table makes such an edit deliberate.
 // Built offline, without a browser (test/lib/gl_vm.js: GLR._src.programSources, invSources), for the two scenarios the first-visit
@@ -12,7 +12,7 @@
 // release, with the rows that changed since the release before). test/t_program_hashes.js fails when `head` differs from the source.
 //   node tools/prog_hashes.js            print what the source builds, against the table's head
 //   node tools/prog_hashes.js --write    write the table's head
-//   node tools/prog_hashes.js --release v17.0-beta.N    --write, and record the release (the orchestrator, when it tags the wave)
+//   node tools/prog_hashes.js --release TAG   --write, and record the release (the orchestrator, when it tags the wave)
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
