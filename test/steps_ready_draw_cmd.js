@@ -18,9 +18,12 @@
 // - R4, Everywhere pressed at ready (rvC 8010182741): every draw keyed by its program (a recorder installed before the
 //   page's scripts), no draw state first drawn from the press until the thread reaches plane 1 but #3724's four
 //   carried-mesh states (CROSS_3724: the glide's first frame draws them with the carried meshes, whose first draws that
-//   issue's option B warms before ready). Those are returned in noCheck naming #3724; #3724 (B) empties the list. A
-//   bound on the main-thread tasks a press at ready meets (the glide's own pipeline variants, built at the press) is
-//   #4021's, not this suite's.
+//   issue's option B warms before ready). Those are returned in noCheck naming #3724; #3724 (B) empties the list. The
+//   row's condition is a warm shader cache, which the suite makes: a first pass of the same scene, its warm-up queue run
+//   to its end, puts the scene's programs in Mesa's and Chrome's caches, so the measured page's links come fast and a
+//   gauge that counts links alone reads ready before the jobs have drawn them (with a cold cache the links are slow
+//   enough that the first job's draw falls before the last link, and the base passes too). A bound on the main-thread
+//   tasks a press at ready meets (the glide's own pipeline variants, built at the press) is #4021's, not this suite's.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -73,6 +76,11 @@ const open = async (tag) => {
 };
 // ---- R4 ----
 {
+  // (the shader caches made warm for the scene: a first pass, its warm-up queue run to its end)
+  await go(`${base}/test.html?ns=svrd4w${Date.now()}&view=steps`);
+  await settled({ max: LOAD_MS, until: up });
+  await ev(`(__cmwExample(15), __cmwSteps({ scope: 'all', surf: 'plane', go: 0, now: true }), 1)`);
+  info.cachePass = (await kit.warmed('__cmwSteps().ready.ready', STALL_MS, { only: true, what: 'R4 cache pass' })).ok;
   // (each program's first draw: page time, keyed by its fragment source's length and hash)
   const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     if (!/[?&]rd4=1/.test(location.search)) return;
@@ -115,7 +123,8 @@ const open = async (tag) => {
   const other = r.fresh.filter(([k]) => !listed(k));
   info.everywhere = { pressed: pressed.ok, reached: reached.ok, fresh: r.fresh };
   ok('R4 Everywhere: Play pressed at ready reaches plane 1 (control)', pressed.ok && reached.ok, info.everywhere);
-  ok("R4 Everywhere: no draw state first drawn from the press to plane 1 but #3724's carried-mesh states", other.length === 0, info.everywhere);
+  ok("R4 Everywhere, the shader caches warm: no draw state first drawn from the press to plane 1 but #3724's carried-mesh states",
+    other.length === 0, info.everywhere);
   const seen = r.fresh.filter(([k]) => listed(k)).map(([k]) => k);
   if (seen.length) noCheck.push(`R4 Everywhere: #3724's carried-mesh states first drawn after the press (${seen.join(', ')}): #3724 (B) warms them before ready and empties CROSS_3724`);
 }
