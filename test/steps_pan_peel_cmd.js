@@ -10,7 +10,7 @@
 //   mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames peeled as moving take at most
 //   PAN_MS[dpr], the largest of the gate machines' quiet runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe
 //   (or a renderer whose name cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's
-//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and end; else they make no
+//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to their end; else they make no
 //   check, returned in noCheck;
 // - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions peel the moving frame's
 //   layers (layerN 1, layerMoved) once the press's fade (a layer's, PEEL_FADE_MS) is over, and the frames at rest after

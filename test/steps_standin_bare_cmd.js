@@ -13,7 +13,7 @@
 //   frame when it is due (smLinkDue, #3808); a bare frame is quiet, so without it the ask came only with the region
 //   fix-up's install, 8 s to past 180 s later; and the coarse stand-in is drawn (coarse.t) within COARSE_MS. The bars
 //   are llvmpipe's, as the hue rows' (HUE_JUDGED): on another renderer both make no check. Each judged only while the 1-min load average is under LOAD_MAX
-//   (ci/perf_busy.js's defaultLoadMax) at the go (after waiting up to QUIET_MS for it, quietWait) and at the ask's read;
+//   (ci/perf_busy.js's defaultLoadMax) at the go (after waiting up to QUIET_MS for it, quietWait) and at every sample up to the ask's read;
 //   else it made no check, returned in noCheck (ci/browser_no_check.js) with its time and loads;
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
 //   wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's once

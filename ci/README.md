@@ -485,7 +485,7 @@ machines (`ci/perf_shard.js` without `--advisory`; GitHub's machines are never i
    quiet machine.
 
 The browser suites that time a section (`standin_clock_cmd.js`, `steps_fix_cap_cmd.js`, `steps_hue_fade_cmd.js` and the
-other callers of `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
+other suites that call `quietWait`) judge it on the load the same way: `quietWait` waits for a quiet start and begins the section's
 watch, which reads the 1-minute load every second, and the suite reads `sectionLoad()` at its end: the largest load read
 since the start, so a lint run between two quiet readings makes the section loaded (#3970). The load is still the 1-minute
 average, which lags a burst of seconds; a machine's instantaneous CPU use is not read.

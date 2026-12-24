@@ -35,7 +35,7 @@
 //   beside its other jobs' longest; info.findings: a judged run's case whose pass slice is longer than those by over
 //   2 ms;
 // - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
-//   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
+//   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and at every sample up to its end; else they are listed in
 //   noCheck (ci/browser_no_check.js);
 // - at every case: no drawn leaf a boundary crosses lies farther than half a CSS px from its chord, with the
 //   publication's diagnostics on (__cmwSmDiag), a page of its own (info.tie: each mesh's tie leaves, and the share of
@@ -333,7 +333,7 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
     !!ps && ps.some((x) => x && x.left > 0) && ps.every((x) => !x || (x.work <= SMALL_WORK && x.leafMax + 3 <= L_MAX)), ps);
 }
 // (the rows judged only where the 1-min load is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax) at the run's start and
-// end; else listed in noCheck)
+// at every sample up to its end; else listed in noCheck)
 const load1 = BUSY.sectionLoad(), judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
