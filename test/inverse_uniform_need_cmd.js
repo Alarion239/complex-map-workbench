@@ -1,8 +1,8 @@
 // An inverse program over the GPU's uniform limit is refused before it is built (#4000): invProgram counts the program's
 // uniform vectors (GLR._src.invNeed, uChain included) and, over GLChain.uniformLimit, answers 'error' with over set and
-// builds nothing, so the chain draws forward; one family refused for a chain stays refused at that limit. The limit is set
-// by GLChain.setUniformVecs, as a GPU at WebGL2's minimum (224) would set it; llvmpipe allows far more, so the guard, not a
-// failed link, is what is read. Rows (each program asked for in the page, GLR._src.invProgram, the staged variant
+// builds nothing, so the chain draws forward; one variant (family, style, surface) refused for a chain stays refused at that
+// limit, and refuses no other variant. The limit is set by GLChain.setUniformVecs, as a GPU at WebGL2's minimum (224) would
+// set it; llvmpipe allows far more, so the guard, not a failed link, is what is read. Rows (each program asked for in the page, GLR._src.invProgram, the staged variant
 // GLR._src.INV_CARRY_STAGED unless named):
 // - R1, the window: ten Möbius steps (a chain the cap lets through at 224, its slots within 89 to 138) are built and drawn
 //   with no GL error; at 224 their staged program needs more than 224 vectors and is refused (state 'error', over, the
@@ -12,6 +12,9 @@
 //   one's does not, the whole one refused first, the smaller one is refused too and builds nothing; and rest, glide (step
 //   1's homotopy at t = 0.5), rest read 'error' each;
 // - R2, the boundary: the limit one under the program's need refuses it; at its need it is built and lands ready;
+// - R7, the style: the Cauchy-style carried program refused, the plain carried colour (which fits) is built and lands ready;
+// - R8, the surface: the plane's program refused, the globe's (the smaller op list, which fits) is built and lands ready;
+//   and the globe's plain walk refused, the plane's is built and lands ready;
 // - R4, no over-refusal: the chain refused at 224 gets its program (another B class) at 1024 on the same page; and the
 //   default example (13 slots) gets its staged program at 224;
 // - R3, the invariant: every program the suite starts while the limit is 224 needs at most 224 uniform vectors (invNeed),
@@ -52,7 +55,7 @@ const open = async (tag, steps) => {
     window.__ndCount = () => { __nd.progs.forEach(countOf); return true; };
     const dp = g.deleteProgram.bind(g);
     g.deleteProgram = (p) => { const x = __nd.progs.find((y) => y.p === p); if (x) countOf(x); return dp(p); };
-    window.__ndAsk = (B, extra, inv, lim) => { if (lim) GLChain.setUniformVecs(lim); const m = __nd.made; try { const r = GLR._src.invProgram(B, false, true, extra, inv || null, false); __ndCount(); if (__nd.made > m && GLChain.uniformLimit() === 224) __nd.needs.push(GLR._src.invNeed(false, [], extra, null, inv || null)); return { state: r.state, over: !!r.over, reason: r.reason || null, made: __nd.made - m }; } catch (e) { return { state: 'threw', over: false, reason: String(e && e.stack || e), made: __nd.made - m }; } };
+    window.__ndAsk = (B, extra, inv, lim, globe = false) => { if (lim) GLChain.setUniformVecs(lim); const m = __nd.made; try { const r = GLR._src.invProgram(B, globe, true, extra, inv || null, false); __ndCount(); if (__nd.made > m && GLChain.uniformLimit() === 224) __nd.needs.push(GLR._src.invNeed(globe, [], extra, null, inv || null)); return { state: r.state, over: !!r.over, reason: r.reason || null, made: __nd.made - m }; } catch (e) { return { state: 'threw', over: false, reason: String(e && e.stack || e), made: __nd.made - m }; } };
     return true;
   })()`);
 };
@@ -71,7 +74,7 @@ const device = await evj('GLChain.uniformLimit()');
   ok(`R1: at 224 its staged program is refused: state ${r.state}, over ${r.over} (${r.reason})`, r.state === 'error' && r.over && /more shader parameters/.test(String(r.reason)), r);
   ok(`R1: the refusal creates no shader or program (${r.made})`, r.made === 0, r);
   const again = await evj(`__ndAsk(3, ${ST})`), lines = await evj('__nd.lines');
-  ok(`R1: asked again, still refused with nothing created, and one console line for the chain and family (${lines.length}: ${lines[0]})`, again.state === 'error' && again.made === 0 && lines.length === 1 && /staged inverse program needs \d+ uniform vectors, over this GPU's 224/.test(lines[0]), { again, lines });
+  ok(`R1: asked again, still refused with nothing created, and one console line for the chain and variant (${lines.length}: ${lines[0]})`, again.state === 'error' && again.made === 0 && lines.length === 1 && /staged inverse program needs \d+ uniform vectors, over this GPU's 224/.test(lines[0]), { again, lines });
   // the plan forward: the plain family refused at one under its need, the shape's path reads the reason
   const pr = await evj(`__ndAsk(8, undefined, null, ${g.plain - 1})`), paths = await evj('__cmwPaths()');
   const p = { r: pr, paths };
@@ -112,6 +115,34 @@ const device = await evj('GLChain.uniformLimit()');
   const end = await evj(`__ndAsk(8, ${ST})`);
   R.r4chain = { at1024, end };
   ok(`R4: the chain refused at 224 gets its staged program at 1024 (${at1024.state}, then ${end.state})`, !at1024.over && at1024.made > 0 && end.state === 'ready', R.r4chain);
+}
+// R7, the style: the carried colour's Cauchy-style program refused, the plain one of the same chain, family and surface
+// (one that fits at the limit) is still built and lands ready
+const CZ = `Object.assign({}, GLR._src.INV_CARRY, { cz: true })`;
+{
+  const n = await evj(`({ carry: GLR._src.invNeed(false, [], GLR._src.INV_CARRY), cz: GLR._src.invNeed(false, [], ${CZ}) })`);
+  const cz = await evj(`__ndAsk(5, ${CZ}, null, ${n.carry})`), plain = await evj(`__ndAsk(5, GLR._src.INV_CARRY)`);
+  await settled({ only: true, max: 60000, until: `__ndAsk(5, GLR._src.INV_CARRY).state !== 'pending'` });
+  const end = await evj(`__ndAsk(5, GLR._src.INV_CARRY)`);
+  R.r7 = { n, cz, plain, end };
+  ok(`R7: at ${n.carry} the Cauchy-style carried program (need ${n.cz}) is refused (${cz.state}, over ${cz.over})`, n.cz > n.carry && cz.state === 'error' && cz.over && cz.made === 0, R.r7);
+  ok(`R7: the plain carried colour (need ${n.carry}) still gets its program (${plain.state}, over ${plain.over}, ${plain.made} made, then ${end.state})`, !plain.over && end.state === 'ready', R.r7);
+}
+// R8, the surface: a plane's refusal leaves the globe its program, and a globe's the plane its own. (A globe program needs one
+// vector more than the plane's of the same op list, INV_TERM's globe, so a plane refused for its op list leaves a globe that
+// fits only with a smaller op list: R6's, the chain's last five steps off)
+{
+  const n = await evj(`({ plane: GLR._src.invNeed(false, [], GLR._src.INV_CARRY_WHOLE), globeSmall: GLR._src.invNeed(true, [], GLR._src.INV_CARRY_WHOLE, null, __ndSmall), plain: GLR._src.invNeed(false, [], undefined), plainGlobe: GLR._src.invNeed(true, [], undefined) })`);
+  const plane = await evj(`__ndAsk(3, GLR._src.INV_CARRY_WHOLE, null, ${n.globeSmall})`), globe = await evj(`__ndAsk(3, GLR._src.INV_CARRY_WHOLE, __ndSmall, 0, true)`);
+  await settled({ only: true, max: 60000, until: `__ndAsk(3, GLR._src.INV_CARRY_WHOLE, __ndSmall, 0, true).state !== 'pending'` });
+  const gEnd = await evj(`__ndAsk(3, GLR._src.INV_CARRY_WHOLE, __ndSmall, 0, true)`);
+  const gl2 = await evj(`__ndAsk(5, undefined, null, ${n.plain}, true)`), pl2 = await evj(`__ndAsk(5, undefined)`);
+  await settled({ only: true, max: 60000, until: `__ndAsk(5, undefined).state !== 'pending'` });
+  const pEnd = await evj(`__ndAsk(5, undefined)`);
+  R.r8 = { n, plane, globe, gEnd, gl2, pl2, pEnd };
+  ok(`R8: at ${n.globeSmall} the whole plane's carried program on the plane (need ${n.plane}) is refused (${plane.state}, over ${plane.over})`, n.plane > n.globeSmall && plane.state === 'error' && plane.over && plane.made === 0, R.r8);
+  ok(`R8: the globe still gets its own (the smaller op list, need ${n.globeSmall}: ${globe.state}, over ${globe.over}, ${globe.made} made, then ${gEnd.state})`, !globe.over && gEnd.state === 'ready', R.r8);
+  ok(`R8: at ${n.plain} the plain walk on the globe (need ${n.plainGlobe}) is refused (${gl2.state}, over ${gl2.over}) and the plane's (need ${n.plain}) is built (${pl2.state}, over ${pl2.over}, then ${pEnd.state})`, n.plainGlobe > n.plain && gl2.state === 'error' && gl2.over && !pl2.over && pEnd.state === 'ready', R.r8);
 }
 const progsAt224 = async () => evj('(__ndCount(), __nd.progs.filter((x) => x.lim === 224 && x.n != null).map((x) => x.n))');
 const counts = await progsAt224(), needsBefore = await evj('__nd.needs');
