@@ -20,6 +20,7 @@ const LogLoop = (() => {
   // program the page links (856) is byte-identical with and without this module. The loop's cost to a glide frame is
   // per pixel; on lavapipe it is within the A/A noise of paired runs (drawInverse.colour and drawColorPlot, #4074), too
   // coarse to settle it, so whether the line stands is judged on the mac-gpu row: the Mountain King's paired glide at dpr 2.
+  // Its off position is LOOP_KIB = Infinity: no run is a loop, and every program is the written-out code again.
   const CLOG_KIB = 1.22, LOOP_KIB = 24;
   const isLog = (n) => !!n && n.t === 'call' && n.f === 'log';
   // an argument without a branch node or a loop: z (and x, y, r, θ), constants, + − × ÷, negation and integer powers
