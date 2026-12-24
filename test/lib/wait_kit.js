@@ -15,6 +15,18 @@
 // one drawn before the fix-up's end (#3826, #3822, #3877). Only for a scene that draws strips (the Everywhere scope with roots or sheets):
 // in a scene that asks none the strip frame is not refreshed, and the wait runs out; its failure then names the strip frame
 // (__cmwStripFrame()), the frame at the time and not the wait's own start (the page has no frame counter to read from).
+// warmed(also, noProgressMs, { only, what, record, log, fixed }): the steps view's warm-up queue has ended (__cmwSteps().invWarm: the
+// warm key is the page's, no job queued, no frame's fence pending) and `also` holds. A precondition wait, bounded by the queue's own
+// progress and not by a time alone: the queue's state is read every WARM_SLICE_MS, and the wait runs on while the queue makes progress
+// (a job fewer, or a frame's fence resolved); it fails when the queue has made none for noProgressMs (PREPARED_MS by default) or has
+// not ended by WARM_BACKSTOP_MS in all (progressing but slow: the failure says so, with the machine's load). A queue made again
+// (a new generation) with its jobs never falling is no progress: the failure names the generations seen ("remade N times without
+// ending"). A failure answers as settled does (ok false), with `why` on the answer, and is recorded (record false: not, for a suite
+// that keeps its own row); it names the queue's state read twice READY_WHY_MS apart: the jobs left, the fence pending (invFlushing),
+// whether the warm key is the page's (invKeyOk false with no jobs and no fence: the queue is dropped when its key stops matching
+// the page's and is not queued again, #3525), a prestart pending, that the steps view is not up (no __cmwSteps), or the extra
+// condition. o.what puts the wait's name before the failure's; o.log (an array) gets { what, ms, jobs } for a wait that came (the
+// jobs queued when it began); o.fixed: no progress extends the wait, noProgressMs is its bound as it stands (a row that judges a time).
 // viewsQuiet(max, { panes }): the views have stopped moving (the test hook __cmwViewsBusy: X's meshing window still to
 // re-centre, or a plane's or a globe camera's tween running) and the panes are drawn (panes false: the views alone); a
 // failure that says so when that has not come by max ms.
@@ -22,8 +34,11 @@
 // still(read, step, limit, flag): read() (an async reading of the page, JSON-comparable) again every step ms until two
 // readings in a row agree, and that reading; the last one if none has by limit ms (the default max). With flag, the
 // answer is { reading, agreed }: agreed false when it is the last one.
-({ settled, ev, sleep, fails, max = 8000, only = false }) => {
+({ settled, ev, sleep, fails, max = 8000, only = false, now = Date.now }) => {
   const PREPARED_MS = 60000, READY_WHY_MS = 3000;
+  // (warmed's: a whole queue takes 7-17 s on a loaded 4-core llvmpipe runner, a job a second or more, so a read every 5 s sees
+  // jobs fall; the backstop is rvC's ruling on #3949 (comment 7915310826): 300 s in all, five of the 60 s a queue may stand still)
+  const WARM_SLICE_MS = 5000, WARM_BACKSTOP_MS = 300000;
   const until = async (expr, ms = max) => { const r = await settled({ until: expr, max: ms, only }); if (!r.ok) fails.push({ name: 'wait timed out', got: expr }); return r; };
   // a tap on it would reach it and stay on it: it is inside the open sheet (the app scrolls the card it added into view
   // with a smooth scroll, which the page cannot list as an animation, and until then the card can lie below the sheet),
@@ -81,6 +96,53 @@
     }
     return r;
   };
+  const WARM_WHY = `(() => { if (typeof __cmwSteps !== 'function') return { up: false }; const s = __cmwSteps();
+    return { up: true, jobs: s.invJobs.length, flushing: !!s.invFlushing, keyOk: s.invKeyOk, prestart: !!s.prestartPending,
+      gen: s.invGens && s.invGens.gen, moving: s.moving, ready: !!(s.ready && s.ready.ready),
+      pendingLinks: window.GLR ? GLR.pendingLinks : null }; })()`;
+  const loadNow = () => { try { return process.mainModule.require('os').loadavg()[0].toFixed(2); } catch (e) { return null; } };
+  const warmed = async (also = 'true', noProgressMs = PREPARED_MS, o = {}) => {
+    const until = `typeof __cmwSteps === 'function' && __cmwSteps().invWarm && (${also})`;
+    const only1 = o.only === undefined ? only : o.only;
+    const t0 = now(), first = o.fixed ? null : await ev(WARM_WHY), gens = first && first.gen !== undefined ? [first.gen] : [];
+    let last = first, lastProgress = t0, r;
+    for (;;) {
+      const left = o.fixed ? noProgressMs : Math.min(WARM_SLICE_MS, Math.max(noProgressMs - (now() - lastProgress), 1));
+      r = await settled({ until, max: left, only: only1 });
+      if (r.ok || o.fixed) break;
+      const cur = await ev(WARM_WHY);
+      if (cur.up && last.up && (cur.jobs < last.jobs || (last.flushing && !cur.flushing))) lastProgress = now();
+      if (cur.up && !gens.includes(cur.gen)) gens.push(cur.gen);
+      last = cur;
+      if (now() - lastProgress >= noProgressMs || now() - t0 >= WARM_BACKSTOP_MS) break;
+    }
+    if (r.ok) {
+      if (o.log) o.log.push({ what: o.what || null, ms: now() - t0, jobs: first ? first.jobs : null });
+      return r;
+    }
+    const slow = now() - lastProgress < noProgressMs && !o.fixed;
+    const at = await ev(WARM_WHY);
+    await sleep(READY_WHY_MS);
+    const later = await ev(WARM_WHY), name = o.what ? o.what + ': ' : '';
+    const progressing = later.jobs !== at.jobs || later.gen !== at.gen || later.flushing !== at.flushing;
+    const state = { progressing, waitedMs: now() - t0, gens, at, later };
+    const fence = later.flushing ? ', a frame\'s fence pending' : '';
+    const jobsLeft = later.jobs, mk = (text, got) => ({ name: name + text, got: got || state });
+    let why;
+    if (!later.up) why = mk('the steps view is not up (there is no __cmwSteps)');
+    else if (slow) {
+      why = mk(`the warm-up queue was still progressing but not done in ${WARM_BACKSTOP_MS / 1000} s (${jobsLeft} job(s) left)`,
+        Object.assign({ load: loadNow() }, state));
+    } else if (jobsLeft && gens.length > 1) {
+      why = mk(`the warm-up queue was remade ${gens.length - 1} times without ending (${jobsLeft} job(s) left${fence})`);
+    } else if (jobsLeft) why = mk(`the warm-up queue made no progress in time (${jobsLeft} job(s) left${fence})`);
+    else if (later.flushing) why = mk('the warm-up queue made no progress in time (no job left, a frame\'s fence still pending)');
+    else if (later.keyOk === false) why = mk('the warm-up queue was dropped for a changed key and not queued again (#3525)');
+    else why = mk('the extra condition of warmed() did not hold', Object.assign({ also }, state));
+    r.why = why;
+    if (o.record !== false) fails.push(why);
+    return r;
+  };
   // the views have stopped moving (__cmwViewsBusy false: X's meshing window re-centred after a pan or zoom, no plane or
   // globe camera tween running) and, with panes (the default), the panes are drawn; records a failure on timeout
   const viewsQuiet = async (ms = max, o = {}) => {
@@ -88,5 +150,5 @@
     if (!r.ok) fails.push({ name: 'the views did not settle in time (__cmwViewsBusy)', got: r.busy });
     return r;
   };
-  return { until, reachable, sheetSettled, still, prepared, viewsQuiet, PREPARED_MS, STRIP_FIXED };
+  return { until, reachable, sheetSettled, still, prepared, warmed, viewsQuiet, PREPARED_MS, STRIP_FIXED };
 };
