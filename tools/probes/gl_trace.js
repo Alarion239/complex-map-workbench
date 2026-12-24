@@ -101,7 +101,7 @@ function isolateTable(runs) {
   const rows = new Map();
   for (const r of runs) {
     const byLen = new Map(r.prof.map(([name, inv, fsl, key, , vsl]) => [vsl + '/' + fsl, { name: name + (inv ? ' (inv)' : ''), kind: key === 'static' ? 'fixed' : /^inv\|/.test(key) ? 'per-chain inverse' : /^tf/.test(name) ? 'per-step' : 'per-chain', key }]));
-    for (const [t, key, , stack, fsl, pre, build, tgt, vsl] of r.keysAbs) {
+    for (const [t, key, , stack, fsl, , build, tgt, vsl] of r.keysAbs) {
       if (build == null) continue;
       const [ctx, , mask, blend, target, fn, ...more] = key.split('|'), pg = byLen.get(vsl + '/' + fsl) || { name: '?', kind: '?' };
       const id = `${pg.name}|${vsl}/${fsl}|${ctx}|${mask}|${blend}|${target === 'def' ? 'canvas' : 'fbo'} ${tgt}|${fn}|${more.join('|')}`;
