@@ -5,7 +5,7 @@
 // Every row is a wait on a page whose links are all held (?glhold, as svplay_gate's), so the gate never ends by itself;
 // progress is a part held by __cmwSteps({ holdJobs }) let go (poles, ring, meshes: finished jobs held as not done), or
 // units added to Σ done by __cmwSteps({ gateDone }) where a row needs more of it than three parts. The times are the
-// page's: the press, and the frame the message's toast was added in (a mutation observer, so a main-thread block does
+// page's: the press, and the frame the message's toast is added in (a mutation observer, so a main-thread block does
 // not delay the reading). SLACK_MS: the gate's poll (SV_GATE_POLL_MS, 100 ms) and a tick's own lateness. Rows:
 // - R1, progress past 10 s: the three parts held, let go 4, 8 and 12 s after the press: no message and the button
 //   never hung by 16 s (with the total clock alone, the message at 10 s);
@@ -17,6 +17,9 @@
 // - R4, the backstop: a unit added every 4 s: no message before 30 s, and the message at 30 s;
 // - cap: a 12 s main-thread block 1 s after the press, then a part let go: no message by 15 s (without the cap the
 //   block's tick counts 12 s without progress);
+// - cap, held (#3503): a 12 s main-thread block 1 s after the press, the parts held on: the message after 10 s of the
+//   page's own running time, less the one tick's TICK_CAP_MS the block counts as, and before the 30 s backstop; not as
+//   the block ends (without the cap, the tick after the block counts its 12 s, and the message comes on that tick);
 // - cap, backstop: 5 s blocks, 200 ms apart, nothing finishing: the message by 30 s plus a block (the backstop is wall
 //   time; the clock without progress adds a block's 1 s only, and is at about 7 s then);
 // - R5, a dialog: the message taken away by a dialog (the keyboard's shortcuts, e e) is back within SLACK_MS of the
@@ -25,7 +28,7 @@
 // A command file for a CDP daemon (test/cdp_kit README). Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
-const HANG_MS = 10000, BACKSTOP_MS = 30000, SLACK_MS = 600, PARTS = ['poles', 'ring', 'meshes'];
+const HANG_MS = 10000, BACKSTOP_MS = 30000, TICK_CAP_MS = 1000, SLACK_MS = 600, PARTS = ['poles', 'ring', 'meshes'];
 const ns = 'svgh' + Date.now();
 await view(1440, 900, false, false);
 await load(ns, {});
@@ -103,6 +106,16 @@ await press(PARTS, `at(1000, () => { ${BLOCK(12000)}; at(300, () => __cmwSteps({
 await since(15000);
 info.cap = await read();
 ok('cap: a 12 s main-thread block, then a part let go, no message by 15 s', info.cap.at === null && info.cap.hung === null, info.cap);
+await end();
+// cap, held. The block's span is read in the page (bs, be: its start and end, ms from the press), so the running time is
+// the message's time less the span, whatever a timer's lateness moves the block by. Its bounds are R3's, less TICK_CAP_MS:
+// the tick that spans the block adds the cap for it, of which the page ran at most a poll on either side
+await press(PARTS, `at(1000, () => { window.__gh.bs = Math.round(performance.now() - t0); ${BLOCK(12000)}; window.__gh.be = Math.round(performance.now() - t0); });`);
+await settled({ max: BACKSTOP_MS + 20000, only: true, until: 'window.__gh.at != null || performance.now() - window.__gh.t0 > ' + (BACKSTOP_MS + SLACK_MS + 400) });
+info.capHeld = await ev('(() => { const q = window.__gh; return { at: q.at, bs: q.bs, be: q.be, ran: q.at == null || q.be == null ? null : q.at - (q.be - q.bs), now: Math.round(performance.now() - q.t0) }; })()');
+ok('cap, held: the block ran 12 s (control)', info.capHeld.be != null && info.capHeld.be - info.capHeld.bs >= 12000, info.capHeld);
+ok(`cap, held: a 12 s block with the parts held on, the message after 10 s of the page's own running time less the block's tick (${HANG_MS - TICK_CAP_MS} ms, within ${SLACK_MS} ms), not as the block ends`, within(info.capHeld.ran, HANG_MS - TICK_CAP_MS - 100, HANG_MS - TICK_CAP_MS + SLACK_MS), info.capHeld);
+ok('cap, held: the message before the 30 s backstop', within(info.capHeld.at, 0, BACKSTOP_MS), info.capHeld);
 await end();
 // cap, backstop
 await press(PARTS, `const blk = () => { if (window.__gh.halt) return; ${BLOCK(5000)}; if (performance.now() - t0 < ${BACKSTOP_MS + 6000}) at(200, blk); }; at(200, blk);`);
