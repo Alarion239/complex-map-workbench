@@ -491,9 +491,10 @@
   // first row on a desktop; --ph-tour, a phone's row under the header; a landscape phone's header when it has room).
   // The tour takes the slot while it runs; × or the line's own action ends a line.
   // o: { id, title, body, acts: [{ label, short, primary, run }], label, drop: 'body' | 'title' (what goes first when the
-  // line has no room: laneFit), icon, onEsc, onClose, about: { label, short, text } (a disclosure button that shows its text in
+  // line has no room: laneFit), icon, onEsc, onClose, about: { label, text } (a disclosure button that shows its text in
   // the line, closed to start with: opened, the line keeps its height and scrolls inside itself) }
   const LANE_H = 48;
+  const ICON_MORE = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2V11.5"/><circle cx="8" cy="4.9" r=".4"/></svg>';
   let lane = null;
   // (the lane's mode follows the phone's layout too, which comes, goes or turns on its media queries, without a resize of its own: the
   // root's ph and ph-land, watched while a line is up)
@@ -521,9 +522,12 @@
     if (o.body) text.append(' ', el('span', { class: 'tl-body tour-sg-body' }, richText(o.body)));
     const acts = el('div', { class: 'tl-acts' });
     const actBtn = (a, extra) => el('button', { class: 'btn ' + (a.primary ? 'primary' : 'ghost') + ' tl-act' + (extra || ''), type: 'button', 'data-short': a.short || a.label }, el('span', { class: 'tl-long' }, a.label), el('span', { class: 'tl-short' }, a.short || a.label));
-    let more = null;
+    let more = null, aboutBtn = null;
     if (o.about && o.about.text) {
       const t = o.about, ab = actBtn(t, ' tl-about');
+      // (a phone's lane has no room for the words: the button is a "more" mark there, named in full)
+      const ic = el('span', { class: 'tl-ic', 'aria-hidden': 'true' }); ic.innerHTML = ICON_MORE;
+      ab.append(ic);
       ab.setAttribute('aria-label', t.label); ab.setAttribute('aria-expanded', 'false');
       more = el('span', { class: 'tl-more', hidden: true }, t.text);
       text.append(more);
@@ -534,6 +538,7 @@
         laneFit();
       });
       acts.append(ab);
+      aboutBtn = ab;
     }
     for (const a of o.acts || []) {
       const b = actBtn(a);
@@ -548,7 +553,7 @@
     }
     box.append(markWrap, text, acts);
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && o.onEsc) { e.stopPropagation(); o.onEsc(); } });
-    lane = { id: o.id, box, o, slot: null, mode: null };
+    lane = { id: o.id, box, o, slot: null, mode: null, aboutBtn, acts };
     laneMount();
     addEventListener('resize', laneMount);
     laneLayout = laneLayoutOf();
@@ -573,6 +578,17 @@
     slot.hidden = false;
     if (had && document.activeElement !== had) { try { had.focus({ preventScroll: true }); } catch (e) { /* */ } }
     lane.slot = slot; lane.mode = mode; lane.box.dataset.mode = mode;
+    // (the about button: first among the actions on a desktop, at the end of the text's last line where a phone's line has no
+    // room for a column of its own)
+    const ab = lane.aboutBtn;
+    if (ab) {
+      const tx = lane.box.querySelector('.tl-text'), inText = mode !== 'desk', had = lane.box.contains(document.activeElement) && document.activeElement === ab;
+      // (a plain mark in the text, the actions' button style on a desktop)
+      ab.className = inText ? 'tl-about' : 'btn ghost tl-act tl-about';
+      if (inText && ab.parentNode !== tx) tx.insertBefore(ab, tx.querySelector('.tl-more'));
+      else if (!inText && ab.parentNode !== lane.acts) lane.acts.prepend(ab);
+      if (had && document.activeElement !== ab) ab.focus({ preventScroll: true });
+    }
     const st = document.documentElement.style;
     if (mode === 'desk') { st.removeProperty('--ph-tour'); st.setProperty('--tour-h', (LANE_H + SLOT_GAP) + 'px'); }
     else { st.removeProperty('--tour-h'); st.setProperty('--ph-tour', (mode === 'port' ? 56 : mode === 'row' ? 48 : 0) + 'px'); lane.baseH = phTourGet(); }   // (baseH: the row's own height, which laneFit grows from)
@@ -588,6 +604,9 @@
     const opt = tx.querySelector(lane.o.drop === 'title' ? '.tl-title' : '.tl-body'), desk = box.dataset.mode === 'desk';
     box.classList.remove('two');
     if (opt) opt.hidden = false;
+    // (the about button back in the text, where a line that needed a fifth line with it had put it in the lane's corner)
+    const ab = lane.aboutBtn;
+    if (ab && !desk && ab.parentNode === box) tx.insertBefore(ab, tx.querySelector('.tl-more'));
     // (the about text opened: the line keeps the height it had and scrolls inside itself, so the plane stays where it is)
     if (box.classList.contains('about')) return;
     const over = () => tx.scrollWidth > tx.clientWidth + 1 || tx.scrollHeight > tx.clientHeight + 1;
@@ -601,7 +620,12 @@
     // (at most four lines, 82 px: a line that would need a fifth is cut there; example_lane_cut_cmd.js lists such lines)
     box.classList.add('grow');
     tx.style.webkitLineClamp = 'unset'; tx.style.lineClamp = 'unset';
-    const full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
+    let full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
+    // (a line that needs a fifth line only for the about mark keeps its four: the mark goes to the lane's corner)
+    if (full > 4 && ab && ab.parentNode === tx) {
+      box.append(ab);
+      full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
+    }
     tx.style.webkitLineClamp = ''; tx.style.lineClamp = '';
     laneSetH(Math.max(lane.baseH || 56, Math.min(4, full) * PH_LINE + 14));
     tx.dataset.lines = String(full);

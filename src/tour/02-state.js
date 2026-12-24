@@ -635,6 +635,15 @@
 .tour-lane.grow .tl-text { -webkit-line-clamp: 4; line-clamp: 4; }
 .tour-lane[data-mode="desk"]:not(.two) .tl-text { -webkit-line-clamp: 1; line-clamp: 1; display: block; white-space: nowrap; text-overflow: ellipsis; }
 .tour-lane.about[data-mode] .tl-text { display: block; overflow-y: auto; overscroll-behavior: contain; white-space: normal; text-overflow: clip; min-height: 0; max-height: 100%; -webkit-line-clamp: unset; line-clamp: unset; }
+.tl-about .tl-ic { display: none; }
+.tl-text .tl-about { display: inline; vertical-align: baseline; position: relative; width: auto; height: auto; min-height: 0; margin: 0; padding: 0 1px 0 3px; border: 0; background: none; color: var(--ink-2); font: inherit; line-height: inherit; }
+.tl-text .tl-about .tl-ic svg { width: 12px; height: 12px; vertical-align: -2px; }
+.tl-text .tl-about .tl-long, .tl-text .tl-about .tl-short { display: none; }
+.tl-text .tl-about .tl-ic { display: inline; }
+.tour-lane > .tl-about { position: absolute; top: 0; right: 4px; width: 28px; height: 19px; padding: 0; border: 0; background: none; color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+.tour-lane > .tl-about .tl-ic { display: inline; }
+.tour-lane > .tl-about .tl-long, .tour-lane > .tl-about .tl-short { display: none; }
+.tl-about[aria-expanded="true"] { background: var(--surface-2, var(--line)); }
 .tl-more { display: block; color: var(--ink-2); }
 .tl-more[hidden] { display: none; }
 .tl-title { font-weight: 600; color: var(--ink); }
