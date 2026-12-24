@@ -1229,11 +1229,13 @@
         clipCov = 0;
         // (the translucent copies, over the principal surface; info.copyAlpha: the least alpha drawn, for the tests.
         // The depth pass draws with the depth-only program once it has linked (warmed with the Landscape's static
-        // programs), with landCarry until then, and none while they are faint; info.copyDepth: the program it drew
-        // with, or 'none', info.copyFaint and info.copyCoarse, for the tests)
+        // programs), with landCarry until then and when the copies draw by cover with the sheet key on (their colour
+        // pass's depth EQUAL then reads the depth landCarry itself wrote, as the key's arithmetic in two programs need
+        // not agree to the ulp; unkeyed, the depth is gl_FragCoord.z in both), and none while they are faint;
+        // info.copyDepth: the program it drew with, or 'none', info.copyFaint and info.copyCoarse, for the tests)
         info.copyDepth = null;
         if (fading.length) {
-          const Pz = dbg.copyDepthFull ? null : getProg('landCarryZ', cur, true);
+          const Pz = dbg.copyDepthFull || (Qa && !faint && st.carry.key) ? null : getProg('landCarryZ', cur, true);
           const kz = Pz ? kitOf(Pz) : kit;
           info.copyDepth = faint ? 'none' : Pz ? 'landCarryZ' : 'landCarry';
           info.copyFaint = faint; info.copyCoarse = coarse; info.copyN = { depth: [], colour: [] };
