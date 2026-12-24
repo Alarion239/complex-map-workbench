@@ -238,8 +238,9 @@
   // the queue drained (#3937). Only a job starts such a program, and only svReady's non-peek read (a press at the gate,
   // the queue's own step) would queue them, so the queue is made again here (svPrestartInv): looked at in an idle moment
   // after the queue drains and after each frame at rest, once per key until the part reads whole again, so jobs that
-  // cannot make it are not run over and over. (svInvShortOff: a test's switch, __cmwSteps({ invShort: false }), leaves
-  // it out)
+  // cannot make it are not run over and over. Each look counts the part (GLR.inverseWarmup over svInvList(null)): that
+  // count is what a look at rest costs, once per frame at rest, and frames at rest are drawn on demand. (svInvShortOff: a
+  // test's switch, __cmwSteps({ invShort: false }), leaves it out)
   let svInvShortKey = null, svInvShortSoon = false, svInvShortOff = false;
   function svInvShortLook() {
     if (svInvShortSoon || svInvShortOff || svMoving()) return;
