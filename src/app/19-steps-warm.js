@@ -755,8 +755,8 @@
   // outline under the warm draw's map, drawn as soon as that draw has run on the GPU (svWarmCarry's fence:
   // svWarmCarryMade kicks it, so a read of the GL state then waits for no build) once the lines' programs have linked
   // (it links nothing of its own, so with no KHR_parallel_shader_compile too it holds the main thread for its draw
-  // alone, unlike svWarmLazy's links), and once the gauge reads ready; else in an idle moment, as the other warm draws.
-  // Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
+  // alone, unlike svWarmLazy's links), and once the gauge reads ready with no SphereMesh job left; else in an idle
+  // moment, as the other warm draws. Into svWarmPane's small frame. Made once GLR.gpuDone's fence has passed, once a chain (svWarmLinesSig, at
   // svWarmLinesAt). svReady does not count it, and it waits for ready: neither holds the other back, so a press in the
   // first moment after ready may still find the outline's build running (#3932). Past
   // SV_WARM_TRIES tries it is left out and counted made. svWarmLinesOff (a test hook's, its warmLines: false) leaves it
@@ -786,8 +786,11 @@
     let step = () => {
       // (once the gauge reads ready: its build on the GPU just before ready held ready back by 0.1-1.2 s on lavapipe;
       // looked at again every SV_WARM_RETRY_MS meanwhile, not counted as tries, as svWarmLazy's wait. Into a frame of
-      // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size)
-      if (!svReady(null, true).ready) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
+      // SV_WARM_NR_PX a side, svWarmPane: a pipeline is keyed by its state, not the target's size. Nor while the
+      // SphereMesh pump has a job, sm.running or sm.jobs, waited for the same way: a linking stand-in's mesh and its pane
+      // pass yield to idle callbacks between slices, and the build would hold the pane's frames and the pump's slices
+      // behind them, the stand-in's pass after a zoom by over a second on lavapipe)
+      if (!svReady(null, true).ready || sm.running || sm.jobs.size) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
       // TEST-HOOK (dropped from the published page by build.py)
       if (svWarmLinesReadyAt == null) svWarmLinesReadyAt = performance.now();
       if (performance.now() - svWarmLinesReadyAt < svWarmLinesDelay) { setTimeout(() => svWarmLines(n, t0), SV_WARM_RETRY_MS); return true; }
