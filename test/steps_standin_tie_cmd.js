@@ -31,9 +31,16 @@
 //   among them), with the pass less without it, is info (info.cost: each case's and the run's median; the same work's ms
 //   moves with the machine's load, from run to run by more than any bound could resolve);
 // - over the run, pooled across its cases: no pass slice over twice SM_SLICE (SLICE_CAP), and at most 1 % of the
-//   pass's slices over SLICE_MS (with fewer than 100 slices, at most one). info.slices: each case's longest pass slice
-//   beside its other jobs' longest; info.findings: a judged run's case whose pass slice is longer than those by over
-//   2 ms;
+//   pass's slices over SLICE_MS (with fewer than 100 slices, at most one), each slice by the main thread's CPU time it
+//   took, min(dt, tdur) (passMeasure: dt its wall time, tdur the thread time of its task in the page's trace), so the
+//   time the thread waits for a core is not charged to it. A run with no pass slice, no task in its trace or a slice not
+//   matched to its task fails both rows. A wait off the CPU inside a slice is not in tdur, and these rows pass it by
+//   design: its realistic form in the pass, a synchronous WebGL call, is the next row's. info.slices: each case's
+//   longest pass slice by that measure (pass) and by wall time (wall) beside its other jobs' longest (wall time), its
+//   slices over SLICE_MS ([dt, tdur]), the median tdur / dt, the WebGL calls, and the renderer main thread's run-queue
+//   wait over the pass (runQueue, from Linux's schedstat); info.findings: a judged run's case whose pass slice's wall
+//   time is longer than its other jobs' longest by over 2 ms;
+// - no WebGL call is made inside a pass slice, over the run (__cmwSmPassGl), at any load;
 // - the timing rows (the slices') are judged where the 1-min load is under ci/perf_busy.js's
 //   defaultLoadMax at the run's start (waiting up to QUIET_MS for it, quietWait) and end; else they are listed in
 //   noCheck (ci/browser_no_check.js);
