@@ -233,17 +233,19 @@ const pressScript = (early) => `(() => {
 })()`;
 // a must-fail's switches, set on each page the case opens as soon as the app has started (S set, init run), in the
 // first task from then: before the page's first warm job, which waits for the app's idle. The hooks answer not-ready
-// with no effect until then, so the script asks every task until __cmwSteps answers the started page;
-// window.__rmOff: the time it was set, and the keys first drawn by then
+// with no effect until then, so the script asks every task until __cmwSteps answers the started page (nothing bounds
+// the retry but the page's lifetime). A throw can only come from building the answer, after the switch is set, so it
+// ends the retry and is recorded;
+// window.__rmOff: the time it was set, the keys first drawn by then, and a throw's text, if there was one
 const switchSource = (o) => `(() => {
   const set = () => {
-    let s = null;
+    let s = null, threw = null;
     try { s = typeof window.__cmwSteps === 'function' ? window.__cmwSteps(${JSON.stringify(o)}) : null; } catch (e) {
-      s = { on: true };
+      s = { on: true }; threw = String(e);
     }
     if (!s || !s.on) { setTimeout(set, 0); return; }
     const K = window.__firstKeys;
-    window.__rmOff = { t: performance.now(), keys: K ? K.first.length : null };
+    window.__rmOff = { t: performance.now(), keys: K ? K.first.length : null, threw };
   };
   set();
 })();`;
@@ -376,8 +378,9 @@ for (const c of PRESS_CASES) {
       // before the switch would have drawn)
       const rmOff = await ev('window.__rmOff || null');
       const early5 = (keys || []).filter(([, by, k, t]) => rmOff && t < rmOff.t && FRONT_FIRST.includes(stateOf(by, k)));
-      w.switchOff = rmOff && { t: Math.round(rmOff.t), keys: rmOff.keys, five: early5.length };
-      ok(`${c.tag}: the switch is set before the page first draws any of the five`, !!rmOff && early5.length === 0,
+      w.switchOff = rmOff && { t: Math.round(rmOff.t), keys: rmOff.keys, threw: rmOff.threw, five: early5.length };
+      ok(`${c.tag}: the switch is set, without a throw, before the page first draws any of the five`,
+        !!rmOff && !rmOff.threw && early5.length === 0,
         w.switchOff);
       const got = [...new Set(w.firsts.map((f) => f.state))].sort();
       ok(`${c.tag}: the press first draws exactly the five front-to-back states from the release until plane 1`,
