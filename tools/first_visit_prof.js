@@ -124,6 +124,8 @@ function selfTimes(p) {
 }
 const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Math.round(x.t0), x.ms == null ? null : Math.round(x.ms), x.key])';
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
+// the median of a (the mean of the middle two for an even count; null for none)
+const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
 
 async function pass(base, profile, label) {
   const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
@@ -251,7 +253,6 @@ async function pressPass(base, profile, label) {
           else console.log(`[first_visit] pair ${i + 1} left out: a pass did not time its glide`);
         }
       } finally { other.server.close(); }
-      const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
       const sd = (a) => { const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1)); };
       for (const m of M) console.log(`[first_visit] ${m}, B minus A (ms): median ${med(D[m])}, B lower in ${D[m].filter((d) => d < 0).length} of ${D[m].length}, SD ${sd(D[m]).toFixed(1)}; ${D[m].join(' ')}`);
       fs.mkdirSync(path.dirname(OUT), { recursive: true });
@@ -284,7 +285,6 @@ async function pressPass(base, profile, label) {
           else console.log(`[first_visit] pair ${i + 1} left out: a pass did not reach a full gauge`);
         }
       } finally { other.server.close(); }
-      const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k ? (k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2) : null; };
       const n = diffs.length, median = med(diffs), wins = diffs.filter((d) => d > 0).length, need = Math.ceil(0.75 * PAIRED);
       console.log(`[first_visit] paired differences (A minus B), ms: ${diffs.join(' ')}`);
       const ma = med(arms.A), mb = med(arms.B);
