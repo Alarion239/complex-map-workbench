@@ -413,7 +413,7 @@
   // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
   // states are left out: no job draws them (the glide's frame does). The layers' upsample program (GLR.upsampleCold), which
   // a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the jobs' draws make it too,
-  // a glide's job whose frame the carried meshes draw included
+  // a glide's job whose frame the carried meshes draw included, and the queue's end when none did
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -501,10 +501,13 @@
   // (SV.gate.G, a step's press or a play's first), a job of a step outside G other than the regions' mask and the half job,
   // which svInvList and svInvCount count for any G (a seed job waits as its step's glide jobs do)
   const svInvPutOff = (job) => !!SV.gate && !job.half && (!!job.scope || !!job.layer || (job.u == null && !job.land && !job.seed) || (!!SV.gate.G && !job.mask && !SV.gate.G.includes(job.b)));
-  // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on)
+  // (gen: the queue's, svInvGen; a step of an earlier queue ends it, so two queues of one key never both go on. At the
+  // queue's end off the globe, the layers' upsample program drawn once if no job's draw has drawn it, GLR.warmUpsample:
+  // svInvCount's draw unit waits for it, and a queue whose programs were all drawn by the panes' own frames, or whose
+  // frame draws drew nothing, would leave it cold with no job to draw it)
   function svInvWarmNext(gen = svInvGen) {
     if (gen !== svInvGen) return;
-    if (!svInvJobs.length) { glideRevWarmed(); svFullWarm(); return; }
+    if (!svInvJobs.length) { if (SV.surf !== 'sphere' && GLR.upsampleCold && GLR.upsampleCold()) GLR.warmUpsample(); glideRevWarmed(); svFullWarm(); return; }
     const key = svInvWarmKey, again = () => svInvWarmNext(gen);
     svIdle(() => {
       if (gen !== svInvGen || key !== svInvWarmKey || !svInvJobs.length) return;
