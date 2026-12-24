@@ -7,7 +7,9 @@
 //   HOLD_MS, Inside regions: whole ready never reads false again (a spell under a frame, FRAME_MS, with only the
 //   'redraw' part short is no transition, and info counts it). Everywhere: the inverse part, without its half unit,
 //   never falls short again; whole ready's drops are recorded in info (the 'ring' part's work found after ready,
-//   #3946). At the end the warm-up's queue is done (invWarm) and the inverse part whole.
+//   #3946). Then, once the warm-up's queue has drained (invWarm, no job), the inverse part is whole. The queue's jobs
+//   (the later glides' and the scope not shown's, which the gauge does not count) wait for the rest's own work and an
+//   idle moment (svInvWarmNext), so they can run past the hold: the wait for them is one on progress, DRAIN_MS.
 // - dropped (Everywhere and Inside regions): the Mountain King chosen with __cmwExample(15). Once ready reads true,
 //   with the queue drained (invWarm, no job), the gauge's linked inverse programs are dropped
 //   (__cmwSteps({ invEvict: true }), GLR.invDrop, as the LRU drops one) and a frame is asked for. Ready reads true
@@ -25,6 +27,10 @@ const HOLD_MS = 10000;
 // (the wait for ready after the drop: the requeue took 2.7-3.3 s on llvmpipe, locally; five times the longest)
 const DROP_MS = 15000;
 const FRAME_MS = 16.7;
+// (the wait for the warm-up's queue to drain after the hold, a precondition wait on progress (CONTRIBUTING, Test bars and
+// rows): it fails when no job is done and no queue made for DRAIN_MS.still, or at DRAIN_MS.max. The queue's first job ran
+// 4.0-4.4 s after ready, and the queue drained within 0.1 s more, in 6 runs on llvmpipe, locally, #3937)
+const DRAIN_MS = { still: 60000, max: 300000, look: 2000 };
 // (the gallery's item of the Mountain King: example 15, as __cmwExample takes it)
 const MK = 15;
 await view(VIEW_W, VIEW_H, false);
@@ -41,6 +47,21 @@ const STATE = `(() => {
     .map(([k, p]) => k + ' ' + p.done + '/' + p.total), inv: r.parts.inverse || null, jobs: s.invJobs.length,
     invWarm: s.invWarm, scope: s.scope };
 })()`;
+// the warm-up's queue: done (invWarm), its jobs left and the queue's generation (a queue made again is progress too)
+const QUEUE = `(() => { const s = __cmwSteps(); return { warm: s.invWarm, jobs: s.invJobs.length, gen: s.invGens.gen }; })()`;
+// the wait for the queue to drain: { ok, ms, still (ms since the last job done or queue made), last (QUEUE's reading) }
+const drain = async () => {
+  const t0 = Date.now();
+  let last = await ev(QUEUE), moved = t0;
+  for (;;) {
+    if (last.warm) return { ok: true, ms: Date.now() - t0, still: Date.now() - moved, last };
+    await settled({ max: DRAIN_MS.look, only: true, until: '__cmwSteps().invWarm' });
+    const now = await ev(QUEUE), t = Date.now();
+    if (now.jobs < last.jobs || now.gen !== last.gen) moved = t;
+    last = now;
+    if (!now.warm && (t - moved > DRAIN_MS.still || t - t0 > DRAIN_MS.max)) return { ok: false, ms: t - t0, still: t - moved, last };
+  }
+};
 // in the page, every animation frame from the first ready for HOLD_MS: the transitions of whole ready and of the
 // inverse part (without its half unit) from true to false, and each spell of not-ready with the parts short in it
 const WATCH = `(() => {
@@ -97,17 +118,19 @@ for (const scope of ['all', 'in']) {
   const held = first.ok ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rqq.done' })
     : { ok: false };
   const q = w.q = await ev('({ ...window.__rqq })');
+  w.held = await ev(STATE);
+  const dr = w.drain = await drain();
   const end = w.end = await ev(STATE);
   ok(`${tag}: the Mountain King, chosen in the gallery, reads ready within ${READY_MS} ms`,
-    w.chosen && first.ok && end.scope === scope, w);
+    w.chosen && first.ok && w.held.scope === scope, w);
   if (scope === 'in') {
     ok(`${tag}: ready never reads false in the ${HOLD_MS} ms after`, held.ok && q.readyDrops === 0, q);
   } else {
     ok(`${tag}: the inverse part never falls short in the ${HOLD_MS} ms after`, held.ok && q.invDrops === 0, q);
     w.note = 'whole ready recorded, not judged: the ring part\'s work found after ready, #3946';
   }
-  ok(`${tag}: the warm-up's queue is done and the inverse part whole at the end`,
-    end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
+  ok(`${tag}: the warm-up's queue drains and the inverse part is whole then`,
+    dr.ok && end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, { drain: dr, end });
 }
 // ---- dropped: the gauge's linked programs dropped once the queue has drained; mustFail: the requeue left out
 for (const c of [{ scope: 'all' }, { scope: 'in' }, { scope: 'all', mustFail: true }]) {
