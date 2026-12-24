@@ -98,7 +98,13 @@
   function renderLeft() {
     const pane = paneL;
     mfDrawn = null; mfGlobeDrawn = null;
-    svHandOver(pane, () => { if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft); });
+    // (each full draw timed, its blit included, for the refinement gate: refineDrawn)
+    svHandOver(pane, () => {
+      const t0 = performance.now();
+      if (!stackDrawPlane(pane, (p) => svDrawPlane(p, drawLeft))) svDrawPlane(pane, drawLeft);
+      refineDrawn(performance.now() - t0);
+    });
+    refineFrame();
   }
   // a plane at rest: a flat coloured plane, Phase, the Landscape and the Sphere, its globes and relief among them
   function drawLeft(pane) {
@@ -756,9 +762,13 @@
     const view = { yaw: cam.yaw, pitch: cam.pitch, dist: cam.dist, tx: cam.tx, ty: cam.ty, tz: geo.center[2], fov: CAM3.fov };
     // (the carried grid: over plane s's block)
     const src = carry ? landBox(carry.vs) : null;
-    const cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    let cells = warm || (S.meshN >= 1920 ? 512 : S.meshN >= 480 ? 384 : 256);   // spec 6.9: 256² vertices, 384² at Fine and above, 512² at Max
+    // TEST-HOOK (dropped from the published page by build.py)
+    // (a test's carried grid at this many times the cells a side, __cmwLandCells: a finer reference of the same frame)
+    if (!warm && window.__cmwLandCellsX) cells *= window.__cmwLandCellsX;
+    // TEST-HOOK
     // (the carried grid's patches about the glide map's poles and branch points and the height map's far poles: svLandPatches)
-    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs)) : null, far = carry ? svLandFar(src, carry) : null;
+    const polar = carry ? svLandPatches(carry.map, src, cells, cpuMap(carry.hmap), 'h' + carry.s + ':' + carry.hT, landBox(carry.vb || carry.vs), !!warm, carry.lim) : null, far = carry ? svLandFar(src, carry) : null;
     // (the steps view's Inside regions: the carried region set of the surface's plane, over its box; drawn before the
     // landscape's frame begins, as it takes a GL frame of its own)
     const mask = carry ? (carry.plain ? svLandPlainMask() : svLandMask(carry.s, src)) : svLandMask(svStage(), box);
@@ -787,7 +797,7 @@
     const info = (warm ? GLR.drawLandWarm : GLR.drawLandscape)({
       map: landMap, standIn: carry ? null : landStandIn(pane, landMap, box, !!si), carry: carry ? { map: carry.map, s: carry.s, T: carry.T, hT: carry.hT, u: carry.u, key: carry.key, lim: carry.lim, src, polar, far, copies: carry.copies || null, standIn: warm ? null : landCarryStandIn(pane, carry, src) } : null, box, cam: view, heightMode: render3D.linear ? `${S.height}Lin` : S.height, heightComp: hComp, scale: lscale, mu, material: landMaterial(), unitLevel: !!S.unitLevel && !artMode, sectors: S.sectors || 12, floorPrint: !artMode, seaLine: !artMode,
       // (the steps view's Opacity: each surface lets the ones behind it show through)
-      opacity: svLandOpacity(),
+      opacity: carry && svLandOpaqueTest ? 1 : svLandOpacity(),
       cells, sheets, mask, outlines: artMode || hideStrokes ? [] : outlines, probe: probe ? { x: probe.re, y: probe.im, flat: landOffRegion(mask, probe) } : null, bg: GLR.hexRGB(TH.landBottom),
       // (the refinement of steep walls: capped while something moves, in full at rest and in every figure or film)
       motion: !offRender && interacting(), full: offRender || figMode, reliefOnly: artMode && artRelief,
@@ -1494,7 +1504,7 @@
     });
     // the Key switch in X's legend chip: the colour key painted in the Y plane
     const kc = $('wKeyChk');
-    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); rebuildFoot(); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
+    if (kc) kc.addEventListener('change', () => { setOpt('wKey', kc.checked); requestRender('R'); save(); tourEmit('phase-key', { on: !!kc.checked }); });
     $('linesChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('lines', tg.checked); requestRender('L', 'R'); drawLegend(); save(); });
     $('chevChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('chev', tg.checked); requestRender('L', 'R'); save(); });
     $('unitChk').addEventListener('change', (e) => { const tg = /** @type {HTMLInputElement} */ (e.target); setOpt('unit', tg.checked); requestRender('L', 'R'); save(); });

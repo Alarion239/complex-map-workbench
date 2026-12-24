@@ -115,7 +115,7 @@
     if (!target && !cellSaid && kindType(s) === 'area') cellSay = true;
     (target ? S.targets : S.shapes).push(s);
     // (a shape added here is an edit of the chain shown, not another chain: the steps view stays on its plane)
-    if (SV.sig != null) SV.sig = svSigNow();
+    svSigStamp();
     selected = s.id; zpSel = null;
     if (target) targetsChanged(true); else shapesChanged(true);
     commit();
@@ -169,6 +169,8 @@
     const target = S.targets.some((s) => s.id === id);
     if (target) setTargets(S.targets.filter((s) => s.id !== id));
     else { setShapes(S.shapes.filter((s) => s.id !== id)); dropShapeGPU(id); }
+    // (a shape deleted is an edit of the chain shown, as one added is: the steps view keeps its plane, scope and wait)
+    svSigStamp();
     if (selected === id) selected = null;
     if (target) targetsChanged(true); else shapesChanged(true);
     commit();
@@ -218,7 +220,7 @@
     add(pop, items);
     $('popHost').append(pop);
     popEl = pop;
-    markOpener(pop, opener);
+    markOpener(pop, opener, okey);
     if (sub) {
       // in the parent's place, its top at the item that opened it: the submenu takes the parent's place
       // where the pointer already is, rather than jumping beside it (and onto whatever lies there, a divider's tooltip)
@@ -415,6 +417,7 @@
     if (selected && ((ds && S.shapes.some((s) => s.id === selected)) || (dt && S.targets.some((s) => s.id === selected)))) selected = null;
     if (ds) { setShapes([]); dropAllGPU(); }
     if (dt) setTargets([]);
+    svSigStamp();   // (an edit of the chain shown, as deleteShape's)
     if (ds) shapesChanged(true);
     if (dt) targetsChanged(true);
     chainRebuilt(); commit();

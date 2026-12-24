@@ -26,14 +26,20 @@
   const CARRY_FS = (id, key = true, pre = false, clip = false, centroid = false, cz = false, w = false, tri = false) => `
 uniform int uGs; uniform int uGt;${cz ? ' uniform int uCT; uniform vec2 uEdgeO;' : ''}${LIP_YIELD_DECL}${tri ? LIP_SIDE_DECL : ''}
 ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in vec2 vPk;' + CARRY_CENTRE_DECL : 'in vec2 vP;'}${w ? ' in vec2 vW; flat in float vWm;' : ''}
-${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
+${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;' + (key ? ' ' + PRE_FAR_DECL : '') + '\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${tri ? LIP_YIELD_AT(centroid ? 'vPk' : 'sa', 'vLipS') : LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR(FAR_CARRY_O) : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }
 `;
+  // TEST-HOOK (dropped from the published page by build.py)
+  // (05-frames-2d-draws.js' source readback, srcVariant) a $src variant of a CARRY_FS program: CARRY_SRC_DECL after its
+  // output's declaration, CARRY_SRC_OUT the last line of its main: the fragment's source point sa (plane s), its depth and
+  // the draw's index (uSrcI, from 1) in place of the colour
+  const CARRY_SRC_DECL = 'uniform float uSrcI;', CARRY_SRC_OUT = '  o = vec4(sa, gl_FragCoord.z, uSrcI);\n';
+  // TEST-HOOK
   // the carried colour on the globe: the whole sphere of plane s as a grid of uN cells in (phi, theta), z =
   // tan(theta / 2) e^(i phi) from z = 0 (theta 0) to |z| = 1 / uPole (theta near pi; infinity itself has no finite
   // point), each cell two triangles, drawn without buffers. A vertex places its triangle's three corners by mapPoint
@@ -183,5 +189,36 @@ void main() {
   float side;
   vec2 w = onCentreSheet(zc, k == 0 ? s0 : (k == 1 ? s1 : (k == 2 ? s2 : (s0 + s1 + s2) / 3.0)), side);
   o = vec4(w, side, 1.0);
+}
+`;
+  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
+  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
+  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
+  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
+  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
+  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
+  const CARRY_LAYERS_FS = `
+uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
+out vec4 o;
+vec4 comp(ivec2 p, int n) {
+  vec3 C = vec3(0.0);
+  float T = 1.0;
+  vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
+  for (int j = 0; j < 8; j++) {
+    if (j >= n || !(cur.a > 0.0)) break;
+    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
+    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
+    C += T * a * cur.rgb;
+    T *= 1.0 - a;
+    cur = nxt;
+  }
+  return vec4(C, 1.0 - T);
+}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 r = comp(p, uN);
+  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
+  vec4 b = comp(p, uM);
+  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;

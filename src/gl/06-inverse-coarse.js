@@ -19,6 +19,9 @@
     const reads = st.coarse === 'use' && staged && !!coarseOf && coarseOf.fw === fw && coarseOf.fh === fh;
     u1i(P, 'uCoarse', cmake ? 1 : reads ? 2 : 0);
     u1i(P, 'uCoarseM', reads ? 5 : 0);
+    // TEST-HOOK (dropped from the published page by build.py)
+    u1i(P, 'uCoarseNoFlat', reads && stTest.noFlat ? 1 : 0);
+    // TEST-HOOK
     if (!reads) return;
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, halfTex);
     u2f(P, 'uCoarseSz', coarseOf.hw / halfW, coarseOf.hh / halfH);

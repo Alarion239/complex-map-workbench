@@ -13,6 +13,8 @@
 //  - [eᶻ, z²], whose first step has infinitely many preimages: no levels, no tubes, and the card says so of step 1;
 //    [z + eᶻ, z²], whose first step has no exact inverse: the card says that of step 1;
 //  - straight down no middle level is drawn, so the frame is Look down's.
+//  - each scene's page is ready on plane z within READY_MS: a wait that runs out names what the gauge still lacked, then
+//    and 3 s later, and whether it was progressing.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const LOAD_MS = 40000, READY_MS = 60000;
@@ -20,6 +22,13 @@ const fails = [], info = {};
 let pass = 0;
 const ok = (name, cond, got) => { if (cond) pass++; else fails.push({ name, got }); };
 const until = (expr, max = READY_MS) => settled({ until: expr, max });
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+// the page ready on plane z; a wait that runs out records a failure that names what was missing then and READY_WHY_MS later, and whether
+// the gauge was still progressing (a longer budget would help) or stuck (none would), test/lib/wait_kit.js
+const readyOnZ = async (max = READY_MS) => {
+  const r = await prepared('__cmwSteps().i === 0', max, { what: 'plane z' });
+  ok(`the page is ready on plane z within ${max} ms`, r.ok, null);
+};
 const frames = () => ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 const DEG = Math.PI / 180;
 const M4 = [{ type: 'pown', params: { n: 2 }, on: true }, { type: 'custom', params: { expr: 'z^2-1' }, on: true }];
@@ -37,7 +46,7 @@ const open = async (steps, { c = C0, homAll = false } = {}) => {
   await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(st))}); 1`);
   await nav(`http://localhost:${PORT}/test.html?ns=${ns}&lang=en&view=steps`);
   await until("typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')", LOAD_MS);
-  await until('__cmwSteps().ready.ready && __cmwSteps().i === 0');
+  await readyOnZ();
   await ev(`__cmwSelect('d'); 1`);
   await until(`__cmwShapes().selected === 'd' && typeof __cmwLookDown === 'function' && !!__cmwLookDown()`);
   await ev(`__cmwSteps({ surf: 'stack' }); 1`);

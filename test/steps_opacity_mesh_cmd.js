@@ -11,8 +11,10 @@
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
+const READY_MS = 90000;     // the longest the page takes to be ready on plane z (a cold shader cache on lavapipe: about 25 s)
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { lpx } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
+const { restOn } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'sv_rest.js'), 'utf8'))({ ev, settled, sleep });
 await view(1200, 800, false, false);
 const openPage = async (meshes, alpha) => {
   const ns = 'svom' + Date.now();
@@ -25,8 +27,11 @@ const openPage = async (meshes, alpha) => {
   await settled({ max: 30000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-wholemap')` });
   await ev(`document.querySelector('.sv-cp').click(); 1`);
   await settled({});
+  // (the press once the glide's programs and warm-ups are ready, svReady: a press before it waits behind the Play gate,
+  // svplay_gate_cmd.js's case, and with a cold shader cache that wait runs past the bound below)
+  await settled({ max: READY_MS, until: '__cmwSteps().ready.ready' });
   await ev(`document.querySelector('#svStrip .sv-plane[data-i="1"]').click(); 1`);
-  await settled({ max: 15000, until: `__cmwSteps().stage === 1 && !__cmwSteps().moving && __cmwSvFixed()` });
+  await restOn(1, 15000, 'after the click on plane 1');
   await ev(`document.querySelector('#svHead .sv-scope [data-v="in"]').click(); 1`);
   await settled({ max: 15000, until: '__cmwSvFixed()' });
   if (meshes) await ev(`__cmwForceForward(['s2', 's3']); 1`);

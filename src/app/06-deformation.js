@@ -122,7 +122,8 @@
   // for a new one, which runs in slices off the frame once the chain, the shapes and the view have been still for
   // 150 ms (a scrub, a shape drag, a pan or a zoom never re-choose per frame) and requests a render when it is done.
   // The first selection after opening starts at once.
-  const mfCache = { key: '', vkey: '', v0: null, sel: null, src: null, rkey: '', rsel: null, job: null, want: '', timer: 0, prev: null, chosen: 0 };
+  const mfCache = { key: '', vkey: '', v0: null, sel: null, src: null, rkey: '', rsel: null, job: null, want: '', timer: 0, prev: null,
+    chosen: 0, asked: 0, quiet: 0 };
   // The kept start points are points of the plane, not of the screen (a 60 px pan would swap the
   // whole set once the job runs, and during play the paths would pop between sets): a selection stays while the view is
   // within a pan of 30 % of the panel and a zoom of 1.5x of the view it was chosen in, at the same panel size; the
@@ -148,7 +149,9 @@
   // A deformation source: what the paths draw (the steps view's, svPathsSource). { Fat(T): H_T as a function of z;
   // T: the time drawn to; Tend: the end of the range; seq: steps one after another (a bar where they meet); startId: H_0
   // is the identity; key: what the selection depends on besides the shapes and the view; alive(): still shown; side: the
-  // pane to redraw; win(pane): the z-window the seeds' outline is taken in }.
+  // pane to redraw; win(pane): the z-window the seeds' outline is taken in; current(), optional: the source the next
+  // frame draws (the steps view's svPathsSource(), null on a plane at rest): a finished selection asks for a frame only
+  // when its key is that source's (mfScreenKey, as morphSelScreen draws it); none given: always }.
   function mfScreenKey(pane, src) {
     const key = JSON.stringify([src.key, S.shapes.filter((s) => s.visible !== false), pane.globeSel ? `globe${mfGlobe.epoch}` : '']);
     const v = pane.view, vkey = [v.cx, v.cy, v.s, pane.w, pane.h].join('|');
@@ -180,7 +183,11 @@
       mfCache.prev = mfCache.sel && mfCache.key && base(mfCache.key) === base(key) && !!mfCache.sel.globe === globe ? { sel: mfCache.sel, next: sel, t0: performance.now() } : null;
       mfCache.key = key; mfCache.vkey = vkey; mfCache.v0 = { cx: v.cx, cy: v.cy, s: v.s, w: W, h: Hh }; mfCache.sel = sel; mfCache.src = src; mfCache.rkey = ''; mfCache.rsel = null;
       mfCache.chosen++;
-      requestRender(src.side);
+      // (a selection that lands where no frame draws it, the steps view's glide over and its plane at rest, is kept for
+      // the next frame that does, with no frame asked for now: asked and quiet count the two)
+      const cur = src.current ? src.current() : null;
+      if (!src.current || (cur && mfScreenKey(pane, cur).key === key)) { mfCache.asked++; requestRender(src.side); }
+      else mfCache.quiet++;
     }).catch((e) => { if (mfCache.job === job) mfCache.job = null; console.error('deformation paths', e); });
   }
   // src: the deformation source

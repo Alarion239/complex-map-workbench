@@ -1,6 +1,8 @@
 // The app's modules bundled into one script (issue #20, phase 4): esbuild from src/main.js, the split files joined; and
 // the series-reversion worker's own bundle, as a string in it.
-//   node tools/bundle.mjs --mode test|pub --out FILE
+//   node tools/bundle.mjs --mode test|pub --out FILE [--map FILE]
+// --map: the bundle's source map too (an external one: the bundle's text is the same with or without it), for
+// ci/suite_reach.js, which maps the functions a suite ran to their files
 import { build } from 'esbuild';
 import { createRequire } from 'module';
 import path from 'path';
@@ -11,7 +13,7 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { source, parts } = require(path.join(ROOT, 'test', 'src_text.js'));
 const arg = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
-const mode = arg('--mode', 'test'), out = arg('--out', path.join(ROOT, 'dist', `bundle-${mode}.js`));
+const mode = arg('--mode', 'test'), out = arg('--out', path.join(ROOT, 'dist', `bundle-${mode}.js`)), mapOut = arg('--map', null);
 const { BLOCK: HOOK } = require(path.join(ROOT, 'tools', 'hook_marker.js'));   // the test hooks the published bundle drops
 const SRC = path.join(ROOT, 'src');
 const plugin = {
@@ -34,7 +36,9 @@ const plugin = {
 // the series-reversion worker (src/revworker.js, #1937), bundled on its own and minified: the page starts it from its
 // text, globalThis.CMW_REV_WORKER (GlideRev)
 const wr = await build({ entryPoints: [path.join(SRC, 'revworker.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none', minify: true });
-const r = await build({ entryPoints: [path.join(SRC, 'main.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none',
+const r = await build({ entryPoints: [path.join(SRC, 'main.js')], bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', write: false, plugins: [plugin], logLevel: 'warning', legalComments: 'none', sourcemap: mapOut ? 'external' : false, outdir: mapOut ? path.dirname(out) : undefined,
   define: { 'globalThis.CMW_REV_WORKER': JSON.stringify(wr.outputFiles[0].text) } });
-fs.writeFileSync(out, r.outputFiles[0].text);
-console.log(`bundle ${mode}: ${r.outputFiles[0].text.length} bytes -> ${path.relative(ROOT, out)}`);
+const js = r.outputFiles.find((o) => !o.path.endsWith('.map'));
+fs.writeFileSync(out, js.text);
+if (mapOut) fs.writeFileSync(mapOut, r.outputFiles.find((o) => o.path.endsWith('.map')).text);
+console.log(`bundle ${mode}: ${js.text.length} bytes -> ${path.relative(ROOT, out)}${mapOut ? ` (its map: ${path.relative(ROOT, mapOut)})` : ''}`);

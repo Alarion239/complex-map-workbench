@@ -178,10 +178,27 @@ for (const t of TYPES) {
   // the compositing past the buffer (INV_HEAD / INV_MAIN): rejected and dropped candidates enter through ixTr; the stop
   // is off when K > B for the own alpha (uKall)
   const head = GLR._src.INV_HEAD(8, ''), main = GLR._src.INV_MAIN(false);
-  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\]\);/.test(head));
+  check('INV_HEAD: ixRest on rejection and on a full buffer', /pos >= min\(IX_B, ixK\(\) \+ 2\)\) \{[^]*?if \(pos >= IX_B \|\| !\(D - dK <= ixKeepBand\(dK\)\)\) \{ ixRest\(cv, ga\); return; \}\n {2}\}/.test(head) && /if \(nb == IX_B\) ixRest\(bC\[IX_B - 1\], bG\[IX_B - 1\]\);/.test(head));
+  // (ixTieOrder reorders the buffer by ixSwap: every per-entry array of the buffer, the lazy pass's bS among them, moves
+  // with its entry: read from entry i, swapped with entry j, written to entry i, else an entry reads another's direction,
+  // key, colour or shading after the reorder)
+  {
+    const arrs = [...head.matchAll(/^(?:float|IxS) b\w+\[IX_B\];.*$/gm)].flatMap((m) => [...m[0].matchAll(/(b\w+)\[IX_B\]/g)].map((x) => x[1]));
+    const sw = head.match(/void ixSwap\(int i, int j\) \{[^]*?\n\}/)[0], loops = sw.split('for (int k = 0; k < IX_B; k++)').slice(1);
+    const at = (who) => loops.filter((l) => new RegExp(`^ if \\(k == ${who}\\)`).test(l));
+    const has = (ls, re) => ls.some((l) => re.test(l));
+    const miss = arrs.filter((a) => !(has(at('i'), new RegExp(`= ${a}\\[k\\]`)) && has(at('j'), new RegExp(`= ${a}\\[k\\][^]*${a}\\[k\\] = `))
+      && has(at('i'), new RegExp(`${a}\\[k\\] = `))));
+    check('INV_HEAD: ixSwap moves every per-entry array of the buffer', arrs.length >= 7 && arrs.includes('bG') && arrs.includes('bS') && !miss.length, { arrs, miss });
+  }
+  check('INV_HEAD: the early stop\'s front (ixDK) takes stacked members of one set as their union, as InvPatterns.satKey',
+    /T \*= 1\.0 - ixLayerA\(i, a, bC\[i\], a\); if \(T < IX_SAT_T && i >= ixK\(\) - 1\) dk = bD\[i\];/.test(head)
+    && /T \*= 1 - layerA\(ent, i, a, ent\[i\]\.cv\);/.test(String(ctx.InvPatterns.satKey)));
   check('INV_HEAD: no early stop when K > B and uKall', /if \(uKall > 0 && uKsat > IX_B\) return 1e38;/.test(head));
   check('INV_MAIN: the rest composites through ixTr, then the tail closure', /C \+= T \* \(1\.0 - ixTr\) \* mc; T \*= ixTr;/.test(main) && /if \(ixTailInf \|\| uLastOpaque == 1\) \{ C \+= T \* mc; T = 0\.0; \}/.test(main) && !/nCov > IX_B/.test(main));
-  check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1', /farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;/.test(main) && /\(farthest \? 1\.0 : uAlpha\) \* bC\[i\] \/ U/.test(main));
+  check('INV_MAIN: with uLastOpaque the farthest buffered layer composites at alpha 1, after the tail\'s run is folded in',
+    /float ixCompA\(int i\) \{\n {2}bool farthest = uLastOpaque == 1 && i == nb - 1 && ixTr >= 1\.0 && !ixTailInf;\n {2}return ixLayerA\(i, farthest \? 1\.0 : uAlpha, bC\[i\] \/ U, uAlpha\);/.test(head)
+    && /ixRestFold\(\);\n {2}float T = 1\.0;/.test(main) && (main.match(/float a = ixCompA\(i\);/g) || []).length === 2 && !/float a = \(farthest/.test(main));
 }
 // ---- the cost guard's hysteresis: a level is left only by a probe of the finer one (SPEC 10.12) ----
 {
@@ -285,7 +302,10 @@ for (const t of TYPES) {
 // ---- the tail rule and the next-member bound in the shader text (13.14) ----
 {
   const head = GLR._src.INV_HEAD(8, '');
-  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return bD\[IX_B - 1\];/.test(head));
+  check('INV_HEAD: ixDKTail returns the buffer\'s last key only with uIxTail, K > B for the own alpha, a full buffer and U final', /if \(uIxTail == 0 \|\| !\(uKall > 0 && uKsat > IX_B\) \|\| nb < IX_B \|\| !\(U >= 1\.0\)\) return 1e38;\s*return IX_FADE_DK\(bD\[IX_B - 1\]\);/.test(head));
+  // (IX_FADE_DK: the key itself, or in a carried colour's pass with a glide's fading poles (uSingF) no smaller than the
+  // start front's smallest key, ixSDm, so the walk stops only past it; #3267)
+  check('INV_HEAD: IX_FADE_DK is the key itself, with fading poles in a carried pass at least the start front\'s smallest key', /#ifdef IX_CARRY[^]*#define IX_FADE_DK\(dk\) \(uSingF != 0 \? max\(dk, ixSDm\) : \(dk\)\)[^]*#else[^]*#define IX_FADE_DK\(dk\) dk\n[^]*#endif/.test(head));
   check('INV_HEAD: the AFF bound starts at the next member', /ixAddStopLB\(ixLastZ, goUp \? q : -q\)/.test(head) && /ac = zm \+ v - /.test(head));
   check('INV_HEAD: the log bound starts at the next member', /z = za \+ \(ixLastZ - za\) \* exp\(dir \* S\.x\)/.test(head));
   const steps = [St('exp')], w = build(steps).inverse.walker;
@@ -361,16 +381,20 @@ for (const t of TYPES) {
   const { INV_CARRY: CARRY, INV_CARRY_STAGED: STAGED, INV_CARRY_WHOLE: WHOLE } = GLR._src;
   const form = GLChain.levelGLSL('|\\Im z|<1', 'ilev0');
   const prog = (B, globe, extra, forms = []) => GLR._src.invSources(B, globe, forms, extra, info)[1];
+  // (the lazy variant, IX_LAZY, as GLR.warmLazy asks for it: a carried key of the whole plane draws it once that has made
+  // it; Inside regions draws eagerly, so its variant asked lazily is the eager one)
+  const LAZY = Object.assign({ lazy: true }, WHOLE);
   check('a formula shape\'s level compiles', form.ok);
   // (the carried variant shaded on admission, as GLR.setLazyShade(false) links it: its one call site is ixShadeAdm's)
   GLR.setLazyShade(false);
   const eager = prog(8, false, CARRY);
+  // (the carried programs from here on are the lazy variant's, IX_LAZY: GLR.setLazyShade(true), off by default)
   GLR.setLazyShade(true);
   const CASES = [
     ['the carried program', prog(5, false, CARRY), { chainRange: 1, dcolorD: 1 }],
     ['the carried program on the globe', prog(5, true, CARRY), { chainRange: 1, dcolorD: 1 }],
     ['the carried program of a later plane\'s shape', prog(5, false, STAGED), { chainRange: 2, dcolorD: 1 }],
-    ['the carried program at B = 8', prog(8, false, CARRY), { ixCarryCol: 1, chainRange: 1, dcolorD: 1 }],
+    ['the carried program at B = 8', prog(8, false, LAZY), { ixCarryCol: 1, chainRange: 1, dcolorD: 1 }],
     ['the carried program at B = 8 shaded on admission', eager, { ixShadeAdm: 1, ixCarryCol: 1, chainRange: 1, dcolorD: 1 }],
     ['the program at B = 8', prog(8, false), { ixShadeAdm: 1 }],
     ['the program with a formula shape', prog(5, false, undefined, [form.source]), { ixFormLevel: 1 }],
@@ -380,7 +404,9 @@ for (const t of TYPES) {
     for (const [f, k] of Object.entries(want)) check(`${name} holds ${k} cop${k > 1 ? 'ies' : 'y'} of ${f}`, c.get(f) === k, `${c.get(f)} copies`);
   }
   // (the carried colour shaded after the walk, IX_LAZY: no candidate is shaded on admission)
-  check('the carried program at B = 8 holds no copy of ixShadeAdm', !copies(prog(8, false, CARRY)).get('ixShadeAdm'));
+  check('the carried program at B = 8 holds no copy of ixShadeAdm', !copies(prog(8, false, LAZY)).get('ixShadeAdm'));
+  check('Inside regions\' carried program asked lazily still shades on admission (one ixShadeAdm)',
+    copies(prog(8, false, Object.assign({ lazy: true }, CARRY))).get('ixShadeAdm') === 1);
   // (the inverse walk's trigonometric lines: SIN, COS and SINH hand ix_asin the line's own square root, TAN and TANH reach
   // ix_atan0 from one call site, and below |w| = 0.1 both walks take the bare series, without the zoom paths' casin or catan)
   const ASIN = { ix_sqrt1m: 1, casin: 0 }, ATAN = { ix_atan0: 1, catan: 0 };
@@ -414,8 +440,8 @@ for (const t of TYPES) {
   // (the count sees a second call site: ixCarryCol calling dcolorD twice)
   const one = prog(5, false, CARRY), two = one.replace('  return dcolorD(w, wx, wy);', '  if (uGt == 99) return dcolorD(w, wx, wy);\n  return dcolorD(w, wx, wy);');
   check('a second dcolorD call site counts as a second copy', two !== one && copies(two).get('dcolorD') === 2, copies(two).get('dcolorD'));
-  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheel: the first, the
-  // second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
+  // the carried colour (dcolorAt): the styles share the call sites of their wheel colours (pwheelF, which takes the hue to its
+  // neutral near float32's floor: the first, the second of Contours and Grid, Grid's third) and of the isolines whose widths scale with uDpr (iso * dfade: two shared
   // by Contours and Grid, Grid's two at g / 5), with the arguments chosen by the style; Modulus's isolines at 1 px keep
   // their own call, and the zero lines theirs: iso0 for Grid's axes, the real one's site shared with Contours' |w| = 1
   // (iso0lr's terms), and iso0lr for the Tiles' |w| = 1
@@ -424,14 +450,14 @@ for (const t of TYPES) {
     for (const m of functions(preprocess(src).text).get(fn).body.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)) calls[m[1]] = (calls[m[1]] || 0) + 1;
     return calls;
   };
-  const SITES = [['dcolorAt', { pwheel: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
+  const SITES = [['dcolorAt', { pwheelF: 3, iso: 5, dfade: 5, iso0: 2, iso0lr: 1 }]];
   for (const [fn, want] of SITES) {
     const got = sites(one, fn);
     for (const [f, k] of Object.entries(want)) check(`${fn} calls ${f} from ${k} site${k > 1 ? 's' : ''}`, got[f] === k, `${got[f]} sites`);
   }
   // (the count sees a second call site)
-  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ? pb : pwheel(', '  vec3 p0 = uPal == 9 ? pwheel(th, 0.5, ref, pb) : classic && uPal != 2 ? pb : pwheel(');
-  check('a fourth pwheel call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheel === 4, sites(twoP, 'dcolorAt').pwheel);
+  const twoP = one.replace('  vec3 p0 = classic && uPal != 2 ?', '  vec3 p0 = uPal == 9 ? pwheelF(th, 0.5, ref, pb, tf, pm) : classic && uPal != 2 ?');
+  check('a fourth pwheelF call site counts as a fourth site', twoP !== one && sites(twoP, 'dcolorAt').pwheelF === 4, sites(twoP, 'dcolorAt').pwheelF);
   // code that every draw of a program leaves unused is not compiled in: the formula shapes' path where the program's
   // formula bundle is empty (programs are built per bundle); in the staged program, the tail rule (its shapes, of later
   // planes, never have the tail flag: uIxTail 0) and the Lambda rule at the shape's own plane
@@ -585,5 +611,6 @@ for (const [name, expr] of [['QUAD', 'z^2+z+1'], ['RAT2', '\\frac{z^2+2z+3}{z^2-
   check('the REV program declares at most 16 samplers in each variant (the fragment stage\'s least MAX_TEXTURE_IMAGE_UNITS)', Object.values(samplers).every((n) => n > 0 && n <= 16), samplers);
   check('GLSLRev.pack: every cell\'s disc, box, tolerance and coefficients, and every index node and its cells, where its header says; its splits are Reversion\'s', cellOk && idxOk && GLSLRev.revFits(tab) && GLSLRev.SUB === Reversion.SUB && GLSLRev.SPLIT_DEPTH === Reversion.SPLIT_DEPTH, { cellOk, idxOk, maxBucket: tab.maxBucket });
 }
+GLR.setLazyShade(false);
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

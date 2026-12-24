@@ -287,7 +287,11 @@ html:not(.ph) .ph-only { display: none !important; }
 :root.ph .ph-sheet label.check { display: flex; align-items: center; }
 :root.ph .ph-sheet .seg { height: auto; min-height: 44px; }
 :root.ph .ph-sheet .seg::before { display: none; }
-:root.ph .ph-sheet .seg > button.on { background: var(--seg-on, var(--surface)); color: var(--ink); box-shadow: var(--shadow-1); }
+/* (the sheet hides the thumb, so the chosen button draws its chip, with its border also in a row measured on the desk first) */
+:root.ph .ph-sheet .seg > button.on { background: var(--seg-on, var(--surface)); border-color: var(--line-strong); color: var(--ink); box-shadow: var(--shadow-1); }
+/* (an off checked choice with the keyboard's focus keeps its off look in the sheet too: its ring at full strength, its words and
+   chip at 40 %, no shadow of an on choice) */
+:root.ph .ph-sheet .seg > button.on[aria-disabled="true"]:focus-visible { background: color-mix(in srgb, var(--seg-on, var(--surface)) 40%, transparent); border-color: color-mix(in srgb, var(--line-strong) 40%, transparent); color: color-mix(in srgb, var(--ink) 40%, transparent); box-shadow: none; }
 :root.ph .ph-sheet .icon-btn { width: 44px; height: 44px; }
 :root.ph .ph-sheet .cam-reset { width: fit-content; min-width: 44px; align-self: flex-start; justify-self: start; padding: 0 12px; gap: 8px; display: inline-flex; align-items: center; color: var(--ink); font: var(--t-body); }
 :root.ph .ph-sheet .cam-reset .cr-t { display: inline; }
@@ -635,13 +639,12 @@ html:not(.ph) .ph-only { display: none !important; }
 /* A sheet gives up the message's row as the planes do: it ends above the message (placeToasts sets --ph-toast-h to the message's height, a
    second row of buttons making it 76 to 94 px instead of 56), so a message covers no row of it (a message such as "Added f₃ …  Show alone  Undo" would lie across the chain sheet's list, hiding f₂); the safe area is under the message then */
 :root.ph.ph-toast-on .ph-sheet { bottom: calc(var(--ph-row) + var(--ph-safe-b) + var(--ph-toast-h, 56px)); padding-bottom: 0; }
-/* the More sheet in portrait hangs from its bottom edge, up to a cap, and has no top of its own: lifted it would slide up off the screen
-   (its top would be negative, header and close button gone). It keeps its height with a message instead: the message sits at the sheet's bottom edge,
-   over its list, and the list's bottom inset is the message's height and a gap, so that every control scrolls clear of it; no control moves when it shows
-   (in landscape it is a side panel with a top of its own, and is lifted like the others) */
-:root.ph:not(.ph-land).ph-toast-on .ph-sheet[data-k="more"] { bottom: 0; padding-bottom: var(--ph-safe-b); max-height: calc(100dvh - 48px); }
-:root.ph:not(.ph-land).ph-toast-on .ph-sheet[data-k="more"] > .ph-sb { --ph-list-inset: calc(var(--ph-toast-h, 56px) + 8px); padding-bottom: var(--ph-list-inset); scroll-padding-bottom: var(--ph-list-inset); }   /* (scroll-padding: a control the browser scrolls into view, for focus, find in page or assistive technology, comes to rest above the message too) */
-:root.ph:not(.ph-land):has(.ph-sheet[data-k="more"].open) #toastHost { bottom: var(--ph-safe-b); }
+/* the More sheet in portrait hangs from its bottom edge, up to a cap, and has no top of its own: lifted by the row it would slide up off the screen
+   (its top would be negative, header and close button gone). With a message it ends above the message instead (--layer-b, toastYield: the
+   distance from the foot of the screen to the message's top less 8 px), so the message covers no row of its list; its bottom edge moves with the
+   message (150 ms), and the safe area is under the message then (in landscape it is a side panel with a top of its own, and is lifted like the others) */
+:root.ph:not(.ph-land).ph-toast-on .ph-sheet[data-k="more"] { bottom: var(--layer-b, 0px); padding-bottom: max(0px, calc(var(--ph-safe-b) - var(--layer-b, 0px))); max-height: calc(100dvh - 48px - var(--layer-b, 0px)); transition: bottom 150ms var(--ease-out), max-height 150ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { :root.ph:not(.ph-land).ph-toast-on .ph-sheet[data-k="more"] { transition: none; } }
 .ph-ctx { position: fixed; z-index: 21; left: 0; right: 0; bottom: calc(var(--ph-row) + var(--ph-ctx) + var(--ph-cbelow) + var(--ph-safe-b)); transform: translateY(min(100%, var(--ph-cbelow))); opacity: 0; pointer-events: none; transition: transform 220ms var(--ease-out), opacity 160ms linear; height: 56px; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 8px; background: var(--panel); border-top: 2px solid var(--accent); }
 .ph-ctx[hidden] { display: none; }
 .ph-ctx.in { transform: none; opacity: 1; pointer-events: auto; }

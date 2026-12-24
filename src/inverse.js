@@ -24,6 +24,8 @@ const Inverse = (() => {
   const SQ2 = Math.SQRT2, ASH1 = Math.log(1 + SQ2);
   // budgets (SPEC 3.1)
   const LEAF_CAP = 64, WIN_MAX = 17, MIN_WIN = 9, OPS_MAX = 16, POLY_MAX = 64, M_MAX = 2 ** 20, RAMP = 1;
+  // two periodic families (prepare's stopPre): the outer family's members, the per-pixel total of leaves, the grant's walk
+  const PRE_N = 64, PRE_TOTAL = 128, PRE_CERT_MAX = 64;
   const LAM_CUT = 60;          // |Re Λ| beyond which shapes are tested by the Λ rule (4.3)
   const Z_MAX = 1e30;          // a candidate with |z| beyond this and no Λ is outside
   const BIG = 1e9;             // px: "certainly inside / outside"
@@ -38,13 +40,14 @@ const Inverse = (() => {
   const {
     IPOW_MAX, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     REV_MEMBERS, opRev, opBlend, opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
-    newtBackK, newtGridK, newtSeedCounts, stepOps, rationalForm, zoomCert, paneReach, zoomClosed, setCertOn,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT,
+    newtBackK, newtGridK, newtSeedCounts, newtUnseeded, newtStepOf, newtFamily, stepOps, rationalForm, zoomCert, paneReach, zoomClosed, setCertOn,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     reptNode, reptEnclose, reptDisc, reptMono, reptForm, reptHead, opRept
   } = InvOps;
-  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, powStopSet, addStopSet, addStopLB, opFeatures } = InvPatterns;
-  const { perReduce, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, entireOp, halfCover } = InvPatterns;
+  const { PATTERNS, sqAA, hexRGB, patternColor, POW_EPS, prefixStopLB, prePrefix, preCert, boxDist, rayBoxDist, powStopSet, addStopSet, addStopLB, mobStopLB,
+    opFeatures } = InvPatterns;
+  const { perReduce, keyRamp, KEY_RAMP_H, KEY_SAME, sectorSpec, sectorRange, sectorMember, SEC_N_MAX, secRange, entireOp, halfCover } = InvPatterns;
 
   // =====================================================================================================
   // 3. Plans (SPEC 3.4) and the program key (4.4)
@@ -455,22 +458,28 @@ const Inverse = (() => {
     const R = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 2;
     return { R, rs: R / 8 };
   }
-  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p max(0, log2(rs/|z - p|_per)), c the
+  // Inverse.sheetKey(prep, z, lam) -> D = log2(1 + |z - c|/R) + sum over P of w_p s_h(log2(rs/|z - p|_per)), c the
   // centre of W (the point nearest the window's centre in front, continuous across W's edges: a distance to W itself
   // would tie every point inside it and flip sheets along its sides; |z - c| >= dist(z, W), so every lower bound the walk
   // takes from dist(z, W) stays one). P: the accumulation set and the poles pulled back (keySing), each with its weight
-  // w_p in [0, 1] (keyW: 1 unless keySing gave it another)
+  // w_p in [0, 1] (keyW: 1 unless keySing gave it another); s_h, InvPatterns.keyRamp: max(0, t) made C¹ across |t| < h
   // (per: the key's period, or null. A chain periodic in z, F(z + per) = F(z), has its points P in classes modulo per,
   // one listed for each; a point's distance to p is then its distance to the nearest point of p's class, so every copy
   // z + k per of a point beside a pole takes the same penalty and the copies rank by their distance to c alone)
-  function sheetKey(prep, z, lam) {
+  // (a glide's fading point that is a pole of the map up to the glide's source plane (fade: the start key's share of
+  // the frame, the steps view's svPolesOn, #3267) is left out of this key, the end key; with start, the start key, it
+  // counts at ks, its track's own weight. The frame draws the end key's composite mixed with the start key's front by
+  // fade (prep.fadeS), so the weight never enters an argmin: no edge moves with it)
+  function sheetKey(prep, z, lam, start = false) {
     const { win, R, rs, sing, per } = prep;
     if (lam && lam.re > LAM_CUT) return (lam.re - Math.log(R)) / LN2;
     if (!isFin(z)) return Infinity;
     let D = Math.log2(1 + Math.hypot(z.re - (win.x0 + win.x1) / 2, z.im - (win.y0 + win.y1) / 2) / R);
     if (sing) for (const p of sing) {
-      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += keyW(p) * Math.max(0, Math.log2(rs) - lam.re / LN2);
-      else D += keyW(p) * Math.max(0, Math.log2(rs / abs(perReduce(sub(z, p), per))));
+      if (p.fade && !start) continue;
+      const w = p.fade ? p.ks : keyW(p);
+      if (lam && lam.re < -LAM_CUT && p.re === 0 && p.im === 0) D += w * keyRamp(Math.log2(rs) - lam.re / LN2);
+      else D += w * keyRamp(Math.log2(rs / abs(perReduce(sub(z, p), per))));
     }
     return D;
   }
@@ -494,23 +503,9 @@ const Inverse = (() => {
   }
   // Inverse.keyW(p) -> the weight of the key's point p: p.w, or 1 when it has none
   const keyW = (p) => (p.w === undefined ? 1 : p.w);
-  // Inverse.keyClasses(sing, per) -> sing with one point of each class modulo per (the first, in sing's order, with the
-  // largest weight of its class), points within KEY_SAME (1 + |p|) of each other one, in the inverse pass's key and the
-  // steps view's alike, so the two order a place's points the same way. A multiple point found by Newton's method settles
-  // as a spread of copies (J(z^2)'s double pole at 0 as four points 2e-7 to 5e-7 apart, from the steps view's pole
-  // tracks), each of which would add its term to the key. The inverse pass's own points come exact (a multiple one once,
-  // dedupe, 1e-9), and two distinct ones nearer than KEY_SAME (1 + |p|) are one here too: a view tells them apart only
-  // zoomed in past about 1e6 (500 px apart at the deepest, s 1e9), where the key then weighs them as one point
-  const KEY_SAME = 1e-6;
-  function keyClasses(sing, per) {
-    const out = [];
-    for (const p of sing) {
-      const j = out.findIndex((q) => abs(per ? perReduce(sub(p, q), per) : sub(p, q)) < KEY_SAME * (1 + abs(p)));
-      if (j < 0) out.push(p);
-      else if (keyW(p) > keyW(out[j])) out[j] = Object.assign(C(out[j].re, out[j].im), { w: keyW(p) });
-    }
-    return out;
-  }
+  // Inverse.keyClasses(sing, per): InvPatterns.keyClasses with this file's weight, keyW (one point of each class modulo
+  // per; KEY_SAME, its nearness)
+  const keyClasses = (sing, per) => InvPatterns.keyClasses(sing, per, keyW);
   // The sheet order. Keys are compared in octaves of the sheet key D. Two keys tie when they differ by at most the tie
   // band: ORDER_D (2^-17 octave) plus the same part of D itself. The front is the candidate with the largest Im z (then
   // the largest Re z) among all those whose key is within the band of the smallest key: a map symmetric about the
@@ -576,7 +571,6 @@ const Inverse = (() => {
     const cx0 = (b.x0 + b.x1) / 2, cy0 = (b.y0 + b.y1) / 2, hw = (b.x1 - b.x0) / 2 * f, hh = (b.y1 - b.y0) / 2 * f;
     return { x0: cx0 - hw, x1: cx0 + hw, y0: cy0 - hh, y1: cy0 + hh };
   };
-  const boxDist = (b, z) => Math.hypot(Math.max(b.x0 - z.re, 0, z.re - b.x1), Math.max(b.y0 - z.im, 0, z.im - b.y1));
   function refsOf(plan, win, ref) {
     let c = ref || C((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2);
     const run = (c0) => { const r = []; let z = c0; for (const o of plan.ops) { r.push(z); z = o.fwd(z); } return { refs: r, out: z }; };
@@ -721,7 +715,7 @@ const Inverse = (() => {
     return cur;
   }
   // Inverse.pointPre(plan, p, cap) -> {exact: true, zs, total} | {exact: false, reason}: every z with F(z) = p, by the
-  // ops' exact branches composed (no search), for a plan whose ops each have finitely many (AFF, MOB, IPOW, QUAD, RAT2 ... RAT12,
+  // ops' exact branches composed (no search), for a plan whose ops each have finitely many (AFF, MOB, IPOW, QUAD, RAT2 ... RAT16,
   // integer roots, recognized rational formulas; a parameter point's preimages). total: the product of the
   // branch counts, more than cap is not exact (the caller searches); zs leaves out the branches through infinity and
   // the removable holes. A critical value's coincident roots come once, with their multiplicity in mult (z² + z at
@@ -767,7 +761,7 @@ const Inverse = (() => {
   }
   // Inverse.critValues(plan) -> C[] | null: the chain's critical values in its last plane, finite only, for a plan whose
   // ops each have one branch or finitely many: each op's own (its critical(), e.g. IPOW 0 and infinity, JOUK ±1, QUAD
-  // its vertex and infinity, RAT2 ... RAT12 at the zeros of their derivatives and at infinity when that is one, a
+  // its vertex and infinity, RAT2 ... RAT16 at the zeros of their derivatives and at infinity when that is one, a
   // polynomial NEWT op at the zeros of its derivative), carried through the ops after it, infinity too (z^2, then a
   // Möbius map: infinity goes to a finite value); null when an op's are not known (a NEWT op that is not a polynomial's)
   function critValues(plan) {
@@ -943,7 +937,7 @@ const Inverse = (() => {
     if (!(rho > 0)) return { e: fe, r: 0, fe };
     const ac = abs(c);
     let r = Infinity, alt = null;                                        // alt: {e, r}, the other side of a cut
-    // (RAT3 ... RAT<NEWT_POLY_MAX>: one case, 'RATN')
+    // (RAT3 ... RAT<NEWT_RAT_MAX>: one case, 'RATN')
     switch (ratDeg(o.kind) >= 3 ? 'RATN' : o.kind) {
       case 'AFF': r = abs(o.p.a) * rho; break;
       case 'CONJ': case 'BLEND': r = rho + (o.p.reach || 0); break;
@@ -1204,21 +1198,24 @@ const Inverse = (() => {
     const ms = Math.round((dd.re * F.S.re + dd.im * F.S.im) / S2);
     return Number.isFinite(ms) ? ms : 0;
   }
-  // Inverse.prepare(plan, {win, shape, sing, per, ref}) -> Prep (per: the key's period, keyPeriod(plan) when undefined).
+  // Inverse.prepare(plan, {win, shape, sing, per, ref, K, grant, pane}) -> Prep (per: the key's period, keyPeriod(plan) when
+  // undefined; K, grant and pane: two periodic families' grant, below).
   // Always fills refs, key data and the shape evaluator, so a Prep with ok = false can still be used by enumerate's truth
   // mode (opts.full) in tests.
   function prepare(plan, o = {}) {
     const R_ = RG();
     const win = o.win, shape = o.shape;
     const { R, rs } = keyParts(win);
-    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, win, R, rs, sing: [], per: null, convex: false,
+    const prep = { ok: false, reason: null, refs: [], rspec: [], need: [], N: [], inner: -1, stopOp: -1, stopMob: null, stopPow: null, stopPer: null, stopPre: null, leafCap: 0, cert: null, win, R, rs, sing: [], per: null, convex: false,
       shape, prim: null, fam: [], cRef: null, ev: null };
     if (!plan || !plan.ok) { prep.reason = plan ? plan.reason : 'no plan'; return prep; }
     const ops = plan.ops, N = ops.length;
     const rf = refsOf(plan, win, o.ref);
     prep.refs = rf.refs; prep.cRef = rf.cRef;
     prep.per = o.per !== undefined ? o.per : keyPeriod(plan);
-    prep.sing = o.sing ? keyClasses(o.sing, prep.per).slice(0, 4) : keySing(plan, win, prep.per);
+    // (fadeS: the start key's share of the frame, its fading poles' fade, sheetKey's start; at 0 those points drop out)
+    prep.fadeS = o.sing ? (o.sing.find((p) => p.fade !== undefined) || { fade: 0 }).fade : 0;
+    prep.sing = o.sing ? keyClasses(o.sing.filter((p) => p.fade === undefined || prep.fadeS > 0), prep.per).slice(0, 4) : keySing(plan, win, prep.per);
     prep.fam = ops.map((x) => x.fam);
     if (!shape) { prep.reason = 'no shape'; return prep; }
     prep.ev = shapePx(shape);
@@ -1313,11 +1310,16 @@ const Inverse = (() => {
       }
     }
     prep.inner = inner;
+    // two periodic families on the whole plane (InvPatterns.prePrefix): the outer family walks up to PRE_N members with
+    // its prefix stop, inside a per-pixel total of PRE_TOTAL leaves (leafCap), outside the fixed families' product
+    const pp = shape.whole === true && rspec[inner] && rspec[inner].kind === 'clip' ? prePrefix(ops, fam, affOf, C((win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2)) : null;
+    prep.stopPre = pp && rspec[pp.op] && rspec[pp.op].farCover ? pp : null;
+    if (prep.stopPre) { need[pp.op] = PRE_N; prep.leafCap = PRE_TOTAL; }
     // budgets
     const Nb = need.slice();
     let Pf = 1, reason = null;
     for (let j = 0; j < N; j++) {
-      if (!fam[j] || j === inner) continue;
+      if (!fam[j] || j === inner || (prep.stopPre && j === prep.stopPre.op)) continue;
       if (!Number.isFinite(need[j])) { reason = 'unbounded range outside the innermost family'; break; }
       Pf *= need[j];
     }
@@ -1330,6 +1332,7 @@ const Inverse = (() => {
     if (!reason && inner >= 0) {
       const allow = Math.floor(LEAF_CAP / Pf);
       if (need[inner] <= allow) Nb[inner] = need[inner];
+      else if (prep.stopPre) Nb[inner] = MIN_WIN;
       else {
         Nb[inner] = Math.min(allow, WIN_MAX);
         const sp = rspec[inner];
@@ -1368,7 +1371,7 @@ const Inverse = (() => {
         if (!isZero(T[2])) {
           const pAcc = div(T[0], T[2]); prep.stopOp = inner;
           // (pInP: the weight of pAcc in the key's points P, keyW; 0 when it is not one of them)
-          const inP = prep.sing.find((p) => abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
+          const inP = prep.sing.find((p) => !p.fade && abs(sub(p, pAcc)) < 1e-9 * (1 + abs(p)));
           prep.stopMob = { T, uPole: neg(div(T[3], T[2])), pAcc, pInP: inP ? keyW(inP) : 0 };
         }
       } else if (fam[inner].type === 'add' && powStopSet(prep, pre, affOf, win)) prep.stopOp = inner;
@@ -1417,6 +1420,20 @@ const Inverse = (() => {
         // off such a head if one is planned)
         cf: shape.kind === 'disc' && !shape.complement && !rp.head ? reptClosedForm(rp.P, rp.Q, rp.n, shape) : null,
       };
+    }
+    // the grant of two periodic families (InvPatterns.preCert): K, the composite's front count at the shape's own alpha
+    // (o.K, GLR.inverseStopK's; Infinity: no early stop), and preCert's longest walk at most PRE_CERT_MAX leaves, half of
+    // PRE_TOTAL, over the pane o.pane (the box the pixels lie in; the window's by default; kept as certPane); or o.grant, a
+    // glide's frame's: its plane at rest's grant, decided once for the whole glide
+    if (!reason && prep.stopPre) {
+      const K = o.K === undefined ? 1 : o.K, pix = Math.hypot(win.x1 - win.x0, win.y1 - win.y0) / 600;
+      if (!Number.isFinite(K)) reason = 'two periodic families: no early stop at this opacity';
+      else if (o.grant !== undefined) { if (!o.grant) reason = 'two periodic families: refused at rest'; }
+      else {
+        prep.ok = true; prep.certPane = o.pane || win;
+        prep.cert = preCert(plan, prep, (w) => enumerate(plan, prep, w, pix, { K, leaves: false }).visited, PRE_CERT_MAX, prep.certPane);
+        if (prep.cert.max > PRE_CERT_MAX) reason = `two periodic families: a walk of ${prep.cert.max} leaves at K ${K}`;
+      }
     }
     prep.ok = !reason; prep.reason = reason;
     return prep;
@@ -1498,29 +1515,37 @@ const Inverse = (() => {
   //  leaves: false to skip the leaf list, paths: true to record each leaf's path ('j:b:m' per window or finite op,
   //  outermost first), reptNodes: a REPT search's node budget below REPEAT_NODES_MAX (GLR.setReptNodes' twin),
   //  reptClosed: false to skip the closed form of a monomial step on a disc (the search alone), tieW and tieRot: a glide's
-  //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default.
+  //  frame's keep band and rotation (keepBand's w, orbit's rot; GLR.drawInverse's), 0 and none by default, kRange {op,
+  //  lo, hi}: a draw's member range of a sector's family (GLR.drawInverse's st.kRange; not in truth mode), past which the
+  //  outermost family's walk ends (truncated stays false there), ends: true to return how each walk of the outermost
+  //  family ended, out.ends [{j, b, n (members walked), cU, cD (each side's run of covering members), aU, aD (each side
+  //  still running), tl (the tail rule's stop), kEnd (kRange's end)}].
   //  leaves: every visited leaf in walk order: {z, J (dz/dw, real 2x2 row-major), JL (dΛ/dw) | null, lvl (px),
-  //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D}.
-  //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the product of
-  //  (1 - alpha cv / U) over the covering candidates the buffer did not keep (opts.alpha, default 1).
+  //  lg: [x, y] | null, lam, dX, dY (dz per pixel step), s (region distance, px), cv (coverage), cov, D (DS: the start
+  //  key's, a covering leaf's with fading poles)}. start: the start key's front leaf (prep.fadeS > 0), or null.
+  //  entries: the admitted compositing buffer, front to back ({lf, D, z, cv, ...}); restT: the transmittance of the
+  //  covering candidates the buffer did not keep (InvPatterns.restAcc: 1 - alpha cv / U each, a run of one set as its
+  //  union; opts.alpha, default 1).
   function enumerate(plan, prep, w, pix, opts = {}) {
     const ops = plan.ops;
     const B = opts.B || B_DEFAULT, Kt = Math.max(1, opts.K || 1), K = Math.min(Kt, B), full = opts.full || 0, keep = opts.leaves !== false;
     const noStop = !!opts.all && Kt > B, alphaR = opts.alpha ?? 1, tw = opts.tieW || 0, trot = opts.tieRot || null;
     const ramp = opts.ramp ?? RAMP;
     const dwX = opts.dwdX || C(pix, 0), dwY = opts.dwdY || C(0, pix);
-    const paths = !!opts.paths;
+    const paths = !!opts.paths, kr = full ? null : opts.kRange || null, ends = opts.ends ? [] : null;
     const ev = prep.ev || (prep.ev = shapePx(prep.shape));
     const leaves = [], ent = [], loops = [];
-    let visited = 0, nCov = 0, U = 0, truncated = false, tailInf = false, restT = 1, nFull = 0;
+    let visited = 0, capped = false, nCov = 0, U = 0, truncated = false, tailInf = false, nFull = 0;
     // the REPT search's account: root solves, pruned children, leaves left unresolved by their chain error, a node whose
     // certificate failed, the node budget reached, the pixel on the image's rim (reptClosed)
     const rst = { nodes: 0, pruned: 0, unres: 0, fail: false, cap: false, rim: false };
     const admitLimit = Math.min(B, K + 2);
     // (the key the early stops compare with: the front's, InvPatterns.satKey; a dimmed draw (not opts.all) with K past B
     // stops at the B-th key)
-    const DK = () => (noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0));
-    const rest = (cv) => { restT *= 1 - alphaR * Math.min(1, cv / Math.max(U, 1e-6)); };
+    // (with fading poles, prep.fadeS, the start key's front too, st (InvPatterns.frontTake): no stop before the
+    // smallest start key, which is at least its end key)
+    const st = { c: null, m: prep.fadeS > 0 ? Infinity : -Infinity }, DK = () => Math.max(noStop ? Infinity : InvPatterns.satKey(ent, K, alphaR, !opts.all && Kt > B ? B : 0), st.m);
+    const restA = InvPatterns.restAcc(alphaR), rest = (e) => restA.add(e.cv, e.g, U);
     const twin = (a, b) => a.cv < 1 && b.cv < 1 && a.lvl < 1e30 && b.lvl < 1e30 && a.lg && b.lg && (a.lg[0] * b.lg[0] + a.lg[1] * b.lg[1]) < -0.5
       && isFin(a.z) && isFin(b.z) && Math.hypot(a.z.re - b.z.re, a.z.im - b.z.im) <= a.fp;
     const admit = (e) => {
@@ -1532,9 +1557,9 @@ const Inverse = (() => {
       }
       // (past the admission limit only a candidate within the tie band above the K-th smallest kept key, which may still be
       // among the first K by Inverse.order, and only while the buffer has room)
-      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= keepBand(kth, tw))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e.cv); return; }
+      if (pos >= admitLimit && !(pos < B && (kth => e.D - kth <= keepBand(kth, tw))(ent.map((x) => x.D).sort((a, b) => a - b)[Math.min(K, ent.length) - 1]))) { rest(e); return; }
       ent.splice(pos, 0, e);
-      if (ent.length > B) rest(ent.pop().cv);
+      if (ent.length > B) rest(ent.pop());
     };
     const leaf = (Lf) => {
       visited++;
@@ -1580,9 +1605,10 @@ const Inverse = (() => {
       lf.D = sheetKey(prep, z, lam);
       if (keep) leaves.push(lf);
       if (lf.cov) {
+        if (prep.fadeS > 0) InvPatterns.frontTake(st, { lf, D: (lf.DS = sheetKey(prep, z, lam, true)), z, lam }, dTie, tieBefore);
         nCov++;
         if (cv > U) U = cv;
-        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp });
+        admit({ lf, D: lf.D, z, lam, cv, lvl: lv, lg: lgi, fp: lf.fp, g: InvPatterns.setDir(cv, z, lgi, sh) });
       }
       for (const lp of loops) { if (lp.up) lp.cU = lf.cov ? lp.cU + 1 : 0; else lp.cD = lf.cov ? lp.cD + 1 : 0; }
       return lf;
@@ -1747,10 +1773,15 @@ const Inverse = (() => {
         if (inHole(ms)) ms = (ms - hlo <= hhi - ms) ? hlo - 1 : hhi + 1;
         let up = ms, dn = ms - 1;
         if (inHole(dn)) dn = hlo - 1;
-        let aU = up >= lo && up <= hi, aD = dn >= lo && dn <= hi, n = 0, turn = 0;
+        let aU = up >= lo && up <= hi, aD = dn >= lo && dn <= hi, n = 0, turn = 0, kEnd = false;
         const lp = { up: true, cU: 0, cD: 0 };
         loops.push(lp);
         while (n < Nj && (aU || aD)) {
+          // (the per-pixel total, prepare's leafCap: every family loop ends once the walk has visited that many leaves)
+          if (!full && prep.leafCap && visited >= prep.leafCap) { capped = true; break; }
+          // (opts.kRange, the GPU's uIxKOp and uIxK: the walk of the outermost family ends once every side still running
+          // is past the draw's member range, both counts of covering members 0, with two members of the budget left)
+          if (kr && kr.op === j && isAdd && loops.length === 1 && n + 2 <= Nj && (!aU || up > kr.hi) && (!aD || dn < kr.lo)) { lp.cU = 0; lp.cD = 0; kEnd = true; break; }
           const goUp = aU && aD ? (turn++ & 1) === 0 : aU;
           const m = goUp ? up : dn;
           if (goUp) { up++; if (inHole(up)) up = hhi + 1; if (up > hi) aU = false; } else { dn--; if (inHole(dn)) dn = hlo - 1; if (dn < lo) aD = false; }
@@ -1760,6 +1791,8 @@ const Inverse = (() => {
           const nL = mem && isFin(mem.u) || (mem && mem.lam && j === 0) ? apply(Lf, mem, paths ? `${j}:${bi}:${m}` : null, j) : null;
           if (!nL) { if (goUp) lp.cU = 0; else lp.cD = 0; continue; }
           const lf = rec(j - 1, nL);
+          // (the outer of two periodic families: its prefix stop)
+          if (!full && prep.stopPre && j === prep.stopPre.op && prefixStopLB(prep.stopPre, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw)) { if (goUp) aU = false; else aD = false; }
           if (!full && j === prep.stopOp && lf) {
             let stop = false;
             if (prep.stopPow) stop = prefixStopLB(prep.stopPow, prep.R, mem.u, F.p, goUp) > DK() + stopBand(DK(), tw); else if (!prep.stopMob) {
@@ -1769,7 +1802,7 @@ const Inverse = (() => {
               // side still in range up to infinity without a hole, its last three members covering, and every member to
               // come behind the buffer's last key: the full walk would close the tail there anyway
               if (!stop && noStop && prep.tail && dk === Infinity && !(hlo <= hhi) && (goUp ? lp.cU >= 3 && hi === Infinity : lp.cD >= 3 && lo === -Infinity)
-                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > ent[B - 1].D + stopBand(ent[B - 1].D, tw)) { stop = true; tailInf = true; }
+                && ent.length >= B && U >= 1 && affStopLB(prep, F, sp, lf, goUp) > Math.max(ent[B - 1].D, st.m) + stopBand(Math.max(ent[B - 1].D, st.m), tw)) { stop = true; tailInf = true; lp.tl = true; }
             } else if (isFin(lf.z)) {
               const sm = prep.stopMob, du = sub(mem.u, sm.uPole), dir = goUp ? 1 : -1;
               if ((du.re * F.p.re + du.im * F.p.im) * dir >= 0) {
@@ -1779,8 +1812,9 @@ const Inverse = (() => {
             if (stop) { if (goUp) aU = false; else aD = false; }
           }
         }
+        if (ends && loops.length === 1) ends.push({ j, b: bi, n, cU: lp.cU, cD: lp.cD, aU, aD, tl: !!lp.tl, kEnd });
         loops.pop();
-        if (!full && (aU || aD)) {
+        if (!full && !kEnd && (aU || aD)) {
           truncated = true;
           if ((aU && lp.cU >= 3) || (aD && lp.cD >= 3)) tailInf = true;
         }
@@ -1788,7 +1822,8 @@ const Inverse = (() => {
       return null;
     };
     rec(ops.length - 1, { u: w, J: [1, 0, 0, 1], JL: null, lvl: Infinity, lg: null, lam: null, anc: null, path: '' });
-    const out = { leaves, visited, truncated, tailInf, entries: order(ent, tw, trot), nCov, U, restT };
+    const out = { leaves, visited, capped, truncated: truncated || capped, tailInf, entries: order(ent, tw, trot), nCov, U, restT: restA.T(ent, U), start: st.c && st.c.lf };
+    if (ends) out.ends = ends;
     // a REPT plan's verdict for the pixel: 1 covered (a leaf covers), 0 empty (the search ran out, every leaf resolved),
     // -1 unresolved (a failed certificate, the node budget, or an unresolved leaf, and no cover)
     if (ops.some((o) => o.kind === 'REPT')) out.rept = Object.assign({ verdict: reptVerdict(nCov, rst) }, rst);
@@ -1800,28 +1835,6 @@ const Inverse = (() => {
   // a REPT pixel's verdict: 1 covered (a leaf covers), else -1 unresolved (a failed certificate, the node budget or an
   // unresolved leaf), else 0 empty (the search ran out, every leaf resolved)
   const reptVerdict = (nCov, rst) => (nCov > 0 ? 1 : rst.fail || rst.cap || rst.unres ? -1 : 0);
-  // distance from the set {a + s v : 0 <= s <= smax} (smax may be Infinity) to the box W; 0 when they meet. Exact for
-  // a segment or ray and a box: when disjoint, the minimum is attained at an end point of the segment or at a box corner.
-  function rayBoxDist(a, v, smax, W) {
-    let lo = 0, hi = smax;
-    const slab = (p0, d, b0, b1) => {
-      if (!(Math.abs(d) > 1e-300)) { if (p0 < b0 || p0 > b1) lo = Infinity; return; }
-      const t1 = (b0 - p0) / d, t2 = (b1 - p0) / d;
-      lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2));
-    };
-    slab(a.re, v.re, W.x0, W.x1); slab(a.im, v.im, W.y0, W.y1);
-    if (lo <= hi) return 0;
-    let d = boxDist(W, a);
-    if (Number.isFinite(smax)) d = Math.min(d, boxDist(W, C(a.re + smax * v.re, a.im + smax * v.im)));
-    const vv = v.re * v.re + v.im * v.im;
-    if (vv > 0) {
-      for (const x of [W.x0, W.x1]) for (const y of [W.y0, W.y1]) {
-        const s = Math.min(smax, Math.max(0, ((x - a.re) * v.re + (y - a.im) * v.im) / vv));
-        d = Math.min(d, Math.hypot(a.re + s * v.re - x, a.im + s * v.im - y));
-      }
-    }
-    return d;
-  }
   // The early stop with an AFF prefix (3.6): a proven lower bound of the key D of every member
   // still to come in direction dir of the stop op, given the member just visited (leaf lf at z_m). The rev-2 rule
   // "stop when D(z_m) > D_K" assumed D unimodal along the member line and a scan starting on its minimum side; neither
@@ -1837,14 +1850,6 @@ const Inverse = (() => {
   // the same bound (gl.js). (13.14) The members still to come start at the NEXT member, z_m + dir q (additive) or
   // za + (z_m - za) e^(dir Re S) (ROOTPOW), so the rays and the segment start there: a side stops as soon as the member
   // after the one just visited is provably behind the front, not after visiting it.
-  // The Möbius stop's bound (3.6): the members still to come lie within r = |z - pAcc| of the accumulation point pAcc,
-  // so their key is at least log2(1 + max(0, dist(pAcc, W) - r) / R) plus, when pAcc is one of the key's points P, its
-  // weight times max(0, log2(rs / r)) (sm.pInP). The GPU's ixStop implements the same bound
-  function mobStopLB(prep, sm, z) {
-    const r = abs(sub(z, sm.pAcc)), p = sm.pAcc, W = prep.win;
-    const dxp = Math.max(W.x0 - p.re, 0, p.re - W.x1), dyp = Math.max(W.y0 - p.im, 0, p.im - W.y1);
-    return Math.log2(1 + Math.max(0, Math.hypot(dxp, dyp) - r) / prep.R) + sm.pInP * Math.max(0, Math.log2(prep.rs / r));
-  }
   function affStopLB(prep, F, sp, lf, goUp) {
     if (!sp || sp.kind !== 'clip') return -Infinity;
     const zm = lf.z, dir = goUp ? 1 : -1, W = prep.win;
@@ -1860,7 +1865,7 @@ const Inverse = (() => {
     let lb = Math.log2(1 + rayBoxDist(z, sub(za, z), 1, W) / prep.R);
     for (const p of prep.sing || []) {
       const far = Math.max(abs(sub(z, p)), abs(sub(za, p)));
-      if (far < prep.rs) lb += keyW(p) * Math.log2(prep.rs / far);
+      if (far < prep.rs && !p.fade) lb += keyW(p) * Math.log2(prep.rs / far);
     }
     return lb;
   }
@@ -1947,7 +1952,7 @@ const Inverse = (() => {
         const par0 = cols.length ? (cols[0].mo === 0 ? cols[0].par : -1) : -1;
         for (let q = 0; q < ent.length; q++) {
           if (T < 1 / 255) break;
-          const a = L.alpha * ent[q].cv / r.U, c = cols[q].col, o = ent[q].lf.own;
+          const a = InvPatterns.layerA(ent, q, L.alpha, ent[q].cv / r.U), c = cols[q].col, o = ent[q].lf.own;
           if (q > 0 && cols[q].mo === 0 && ent[q].cv >= 1 && par0 >= 0 && cols[q].par !== par0 && T > 0.5) dis[k] = 1;
           cr += T * a * o * c[0]; cg += T * a * o * c[1]; cb += T * a * o * c[2]; A += T * a * o;
           T *= 1 - a;
@@ -2267,10 +2272,10 @@ const Inverse = (() => {
   const homExact = (step) => !!step && HOM_EXACT.has(step.type);
 
   return {
-    LEAF_CAP, WIN_MAX, MIN_WIN, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
+    LEAF_CAP, WIN_MAX, MIN_WIN, KEY_RAMP_H, IPOW_MAX, OPS_MAX, REV_MEMBERS, POLY_MAX, M_MAX, RAMP, LAM_CUT, PATTERNS, HOM_EXACT, IMAGEBOX_CAP,
     REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH, REPT_CF_TAYLOR, REPT_RIM,
-    stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
-    shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
+    newtUnseeded, newtStepOf, newtFamily, stepOps, chainOpts, rangeOpts, REPT_RANGE, affOf, programOps, planChain, pointPre, pointPlan, critValues, critForward, CRIT_INF, inverseKey, opSig, prepare, enumerate, secRange, sheetKey, front, dTie, ORDER_D, TIE_D, tieBand, keepBand, orbit, keySing, keyPeriod, keyClasses, KEY_SAME, keyW, perReduce, affStopLB, mobStopLB, POW_EPS, opFeatures, singular, singularAfter, accumulation, polyHom, imageBox, entireOp, renderCPU, rationalForm, frontByStep: byStep, order, zoomCert, paneReach, setCertOn,
+    shapePx, patternColor, Kof, Kraw, Bof, stopBand, SEC_N_MAX, homExact, refsOf, homOps, homBuilt, shapeAnchor, fwdOps, singleRootW, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns, newtRimApply, NEWT_POL, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, newtBackK, newtGridK, newtSeedCounts,
     // internals for the node tests (and the GLSL parity tests): the cancellation-free family bases, the disc
     // enclosures of imageBox
     _trig: { asin: asinS, acos: acosS, asinh: asinhS, atan: atanS, atanh: atanhS },

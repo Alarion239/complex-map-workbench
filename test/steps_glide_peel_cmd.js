@@ -103,11 +103,25 @@ const parked = async (u) => {
     await settled({ max: 30000 });
   }
 };
+// (the frame kept at rest is the DRAWN one: the page's jobs done (ready, the fix-up in, no layer moved) say nothing of the strip frame
+// it last drew, the coarse one, drawn before the fix-up's end, until the next render draws the fine one, a picture that differs from it
+// at the lips and in the pixels along them; so the frames at rest wait for the drawn frame not to be coarse, bounded, and a wait that
+// runs out is a row, with the strip frame. The moving frames and the frames with the fade held read with layers moved or fading by
+// design, and are not waited on this way: their strip frames were fine at every read)
+const FINE = '__cmwSteps().ready.ready && __cmwSvFixed() && !__cmwSteps().layerMoved && __cmwStripFrame().fine';
+// (the ms the wait took, once the page's jobs were done, are kept in info: the idle render that draws the fine frame, #3862)
+const drawnFine = async (scene, what) => {
+  const t0 = Date.now(), w = await settled({ max: 120000, until: FINE });
+  info[`${scene}: ms waited for the fine frame ${what} (#3862)`] = Date.now() - t0;
+  ok(`${scene}: the frame ${what} is fine within 120 s`, w.ok,
+    w.ok ? undefined : { w, strip: await ev('JSON.stringify(__cmwStripFrame())') });
+};
 // the frame parked at u, the view at sv, with the moving frame's layers and with its own -> the two frames' diff
 const pair = async (name, u, sv) => {
   need(await ev(`(__cmwSteps({ go: 0, now: true, peelMoving: null }), __cmwSet('srcView', ${JSON.stringify(sv)}), 1)`), 'the view');
   await settled({ max: 60000, until: '!__cmwClipWin().pending' });
   await parked(u);
+  await drawnFine(name, 'at rest');
   const rest = need(await ev('__cmwSteps().layerN'), 'the layers at rest');
   await keep('rest');
   // (the press, the fade held at its start, then let go)
@@ -126,6 +140,7 @@ const pair = async (name, u, sv) => {
   const switchFading = need(await ev('__cmwSteps().layerFading'), 'the fade at the switch');
   need(await ev('(__cmwSteps({ peelFade: null }), 1)'), 'the fade let go');
   await settled({ max: 30000, until: '!__cmwSteps().layerFading' }); await settled({ max: 30000 });
+  await drawnFine(name, 'after the fade');
   await keep('after');
   const r = info[name] = Object.assign({ rest, moving }, await diff('moving', 'rest'), { press, pressDiff: await diff('press', 'rest'), switchFading, switch: await diff('switch', 'moving'), after: await diff('after', 'rest') });
   return r;
@@ -170,11 +185,12 @@ await settled({ max: 60000, until: '!__cmwSteps().layerFading' });
 need(await ev('(__cmwSteps({ half: null }), 1)'), 'half resolution back');
 // (the render-ahead probe (__cmwSteps().aheadProbe): the glide above, over a chain whose frame cost is not measured, armed
 // it, and an arrival sets it off, drawing frames of that glide off-screen, as moving frames, in idle moments after the
-// screen's frame at rest; the layers' state stays that frame's)
+// screen's frame at rest (whatever svAheadExact says of Γ's glide, the test hook's ahead: { pre: false }); the layers'
+// state stays that frame's)
 {
   const name = 'Γ, the render-ahead probe after an arrival';
   const before = need(await ev('(p => (p ? p.drawn : 0))(__cmwSteps().aheadProbe)'), 'the probe before');
-  need(await ev('(__cmwSteps({ go: 0, now: true, peelMoving: null }), 1)'), 'the arrival');
+  need(await ev('(__cmwSteps({ ahead: { pre: false }, go: 0, now: true, peelMoving: null }), 1)'), 'the arrival');
   await settled({ max: 120000, until: `(p => !!p && p.drawn > ${before} && p.state !== 'waiting' && p.state !== 'drawing')(__cmwSteps().aheadProbe)` });
   const r = info[name] = need(await ev('(s => ({ probe: s.aheadProbe, n: s.layerN, moved: s.layerMoved, fading: s.layerFading, moving: s.moving }))(__cmwSteps())'), 'the state');
   ok(`${name}: the probe drew frames off-screen, and the layers' state is the screen's frame at rest (3 layers, not moved, no fade)`, r.probe.drawn > before && !r.moving && r.n === 3 && r.moved === false && r.fading === false, r);

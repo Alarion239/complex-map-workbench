@@ -17,7 +17,7 @@
 //     as they are; one layout's and another's, and a comment's, the same; a use that runs onto the next line refused.
 // Run: node test/t_fxc_size.js
 const { preprocess, inline, expanded } = require('../ci/glsl_inline.js');
-const { compare, programs, LIMITS } = require('../ci/fxc_size.js');
+const { compare, programs, report, LIMITS } = require('../ci/fxc_size.js');
 let fails = 0, n = 0;
 const ok = (c, msg) => { n++; if (!c) { fails++; console.log('FAIL', msg); } };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}: ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
@@ -119,6 +119,50 @@ void main() {
   eq(ids, [`${base}|B3 @ typed f`, `${base}|B5 @ typed f`, `${base}|B5 @ typed g`, `${base}|carry,B5 @ typed f`], '(f) one id per variant and scene');
   const f3 = P.find((p) => p.id === `${base}|B3 @ typed f`), g5 = P.find((p) => p.id === `${base}|B5 @ typed g`);
   eq([f3.sources, f3.links, f3.fs.size, g5.sources, g5.links], [2, 2, inline(longer).size, 1, 2], '(f) two sources of one id: one program, the larger; one source linked twice: one source');
+}
+
+// (i) the lean (IX_LEAN) variant of a carried inverse program: its own id, held to its full variant's size
+{
+  const stageOf = (head) => `${head}\nvoid main() { o = vec4(0.0); }\n`;
+  const key = 'inv|["inv2",[["AFF","SIN","AFF","EXP","AFF"]]]';
+  const link = (fs) => ({ step: 'typed f: glide', name: 'inv', mode: 0, key, inv: true, vs: 'void main() { gl_Position = vec4(0.0); }', fs });
+  const P = programs([link(stageOf('#define IX_CARRY 1\nconst int IX_B = 5;')), link(stageOf('#define IX_CARRY 1\n#define IX_LEAN 1\nconst int IX_B = 5;'))]);
+  const base = `inv|m0|${key}`;
+  eq(P.map((p) => p.id).sort(), [`${base}|carry,B5 @ typed f`, `${base}|carry,lean,B5 @ typed f`], '(i) the lean variant is a program of its own');
+  const row = (id, size, variant) => ({ id, name: 'inv', key: 'k', variant, scene: 'fixture', vs: { size: 100 }, fs: { size } });
+  const full = row('inv|k|carry,B5 @ s', 60 * 1024, 'carry,B5');
+  const lean = (size) => row('inv|k|carry,lean,B5 @ s', size, 'carry,lean,B5');
+  const run = (head, ref) => { const c = compare(head, ref); return [c.fails.map((f) => [f.id, f.stage, f.now, f.was]), c.walk.length]; };
+  eq(run([lean(56 * 1024)], [full]), [[], 0], '(i) a lean program smaller than its full variant passes, and is not listed apart as only this walk\'s');
+  eq(run([lean(75 * 1024)], [full]), [[['inv|k|carry,lean,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(i) a lean program over 40 KB and 20 % above its full variant fails');
+}
+
+// (j) the lazy-shaded (IX_LAZY, #3998) variant of a carried inverse program: sources that differ by that define alone are two programs, each its own
+// id, not one at the larger size; its size is held to the eager program's of the same id, as a lean program's is to its full variant's
+{
+  const stageOf = (head) => `${head}\nvoid main() { o = vec4(0.0); }\n`;
+  const key = 'inv|["inv2",[["AFF","SIN","AFF","EXP","AFF"]]]';
+  const link = (fs) => ({ step: 'typed f: glide', name: 'inv', mode: 0, key, inv: true, vs: 'void main() { gl_Position = vec4(0.0); }', fs });
+  const eager = stageOf('#define IX_CARRY 1\n#define IX_WHOLE 1\nconst int IX_B = 5;'), lazy = stageOf('#define IX_CARRY 1\n#define IX_LAZY 1\n#define IX_WHOLE 1\nconst int IX_B = 5;');
+  const P = programs([link(eager), link(lazy)]);
+  const base = `inv|m0|${key}`;
+  eq(P.map((p) => p.id).sort(), [`${base}|carry,whole,B5 @ typed f`, `${base}|carry,whole,lazy,B5 @ typed f`], '(j) the lazy variant is a program of its own: two ids, not one');
+  eq(P.map((p) => p.sources), [1, 1], '(j) each id holds its own source, not the larger of both');
+  const row = (id, size, variant) => ({ id, name: 'inv', key: 'k', variant, scene: 'fixture', vs: { size: 100 }, fs: { size } });
+  const full = row('inv|k|carry,whole,B5 @ s', 60 * 1024, 'carry,whole,B5');
+  const lz = (size) => row('inv|k|carry,whole,lazy,B5 @ s', size, 'carry,whole,lazy,B5');
+  const run = (head, ref) => { const c = compare(head, ref); return [c.fails.map((f) => [f.id, f.stage, f.now, f.was]), c.walk.length]; };
+  eq(run([lz(61 * 1024)], [full]), [[], 0], '(j) a lazy program a little above its eager twin passes, and is not listed apart as only this walk\'s or new');
+  eq(run([lz(75 * 1024)], [full]), [[['inv|k|carry,whole,lazy,B5 @ s', 'fs', 75 * 1024, 60 * 1024]], 0], '(j) a lazy program over 40 KB and 20 % above its eager twin fails');
+}
+
+// (k) the report lists the lazy programs each against its eager program (the reference's, else this build's)
+{
+  const row = (id, size, variant) => ({ id, name: 'inv', mode: 0, key: 'k', variant, scene: 'fixture', vs: { size: 100, src: 10, top: [], loops: [] }, fs: { size, src: 10, top: [], loops: [] } });
+  const eager = row('inv|k|carry,whole,B5 @ s', 60 * 1024, 'carry,whole,B5'), lazy = row('inv|k|carry,whole,lazy,B5 @ s', 61 * 1024, 'carry,whole,lazy,B5');
+  const mk = (programs) => ({ renderer: 'x', programs, links: [], steps: [], ms: 1, at: 1, memory: { peak: 1, start: 1 } });
+  const text = report(mk([eager, lazy]), { sha: '0123456789abcdef', programs: [eager] }, { fails: [], walk: [] });
+  ok((/The lazy \(IX_LAZY\) programs this walk linked, the 1 largest/.test(text)) && text.includes('| 60.0 | 61.0 | +1.7 % |'), '(k) the lazy table names its eager program\'s size and the change');
 }
 
 // (g) a stage is sized as Direct3D 11 gets it: without the inverse program's SwiftShader-only define (IX_CHAIN3_CALLS),

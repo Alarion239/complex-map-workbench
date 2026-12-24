@@ -1546,7 +1546,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
   // The program key of a formula: its tree without positions or spelling (z^{i} and z^i, \\frac12 and 1/2 are one key),
   // a shared number by its name, and no number's value: every number is a uniform (genCustom, genCustomPair and
-  // derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
+  // ChainJ.derivPlan write constants at fill time), so changing one does not compile again. What the code is built from
   // goes in beside it: the exponents genCustom bakes in (its baked list), those the sheet code bakes in (pairBaked),
   // and d/dz's own source (build).
   function astSig(n) {
@@ -1658,21 +1658,6 @@ vec2 cx_binom(vec2 a, vec2 b) {
     const fo = plan.cutF !== undefined ? plan.cutF : NONSHEET_CUT.test((plan.pre || '') + plan.f);
     const ho = plan.cutH !== undefined ? plan.cutH : NONSHEET_CUT.test(plan.h) || (plan.h.includes(`${P}_f(`) && fo);
     return { fo, ho };
-  }
-
-  // ---- d/dz: derivative of one step (for the exact chain rule) ----
-  // {f: body of vec2 P_df(vec2 z), write} from Funcs.derivAst (exact numbers, the step's cut), or null
-  function derivPlan(P, b, A) {
-    if (typeof Funcs.derivAst !== 'function') return null;
-    const d = Funcs.derivAst(b, { stable: true });
-    if (!d || d.error) return null;
-    const cut = A.cell();
-    const writers = [], lines = [];
-    const res = genCustom(d.ast, `${P}_d`, A, cut.x, writers, lines);
-    return {
-      f: `${lines.join('\n').trimStart()}\n  return ${res};`,
-      write(put) { const th = d.cut * DEG; put(cut.c, th, 0); for (const w of writers) w(put, th); },
-    };
   }
 
   // ---- whole Riemann surfaces (chainSheet): pair evaluation (cell centre zc, point z) with local cuts ----
@@ -1906,7 +1891,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       for (const x of maps) {
         if (x.k > dks[0]) break;
         let dp = null;
-        try { dp = derivPlan(x.P, built[x.k - 1], A); } catch (e) { dp = null; }
+        try { dp = ChainJ.derivPlan(x.P, built[x.k - 1], A, genCustom); } catch (e) { dp = null; }
         if (!dp) { exact = false; break; }
         dpl.push({ x, dp });
       }
@@ -1924,11 +1909,18 @@ vec2 cx_binom(vec2 a, vec2 b) {
       try { sp = sheetPlan(x.P, built[x.k - 1], A); } catch (e) { sp = null; }
       if (sp) spl.set(x.k, sp);
     }
+    // (chainRangeJ, the chain's value with its derivative, ChainJ: every map's derivative plan, for a chain with no
+    // d/dz whose plans fit under the cap with its own cells, counted first on an allocator of their own. The key holds
+    // none of it: whether a chain has one, and its code, follow from what the key holds (the steps' signatures, and the
+    // cells before it) and from the cap, which is fixed for a context; a step's code is the same for every value of its
+    // parameters, t_chain_j (d))
+    const jOf = (B) => (dks.length ? null : ChainJ.plans(maps, (x) => ChainJ.stepPlan(x.P, built[x.k - 1], B, genCustom)));
+    const slotsOwn = A.slots, jA = makeAlloc(), jpl = jOf(jA) && slotsOwn + jA.slots <= maxChainSlots(vecs) ? jOf(A) : null;
 
     const slots = A.slots;
     const cap = maxChainSlots(vecs);
     if (slots > cap) throw Object.assign(new Error(`GLChain: ${slots} uniform slots exceed the cap of ${cap}`), { gzCap: gzGiven > 0, over: slots - cap });
-    let src = `uniform vec4 uChain[${slots}];\nuniform highp int uSheetW;\n`;
+    let src = `uniform vec4 uChain[${slotsOwn}];\nuniform highp int uSheetW;\n`;
     for (const { P, plan } of maps) {
       if (plan.pre) src += plan.pre;
       src += `vec2 ${P}_f(vec2 z) {\n  ${plan.f}\n}\n`;
@@ -2137,6 +2129,10 @@ vec2 cx_binom(vec2 a, vec2 b) {
 
     // (Γ, ψ, ζ, ζ′: their library only in a chain that calls them, also from the sheet code)
     src = specialLib(src + sh) + src;
+    // (sourceJ: source with chainRangeJ, for the one program that calls it, a later plane's shape's (02's
+    // ixChainJ): its cells come after the chain's own, so uChain is longer there, and every other program's source is
+    // as without it)
+    const sourceJ = jpl && src.replace(`uniform vec4 uChain[${slotsOwn}];`, `uniform vec4 uChain[${slots}];`) + ChainJ.source(maps, jpl);
     let cache = null;
     function values() {
       if (cache) return cache;
@@ -2144,6 +2140,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       const put = (c, re, im) => { vals[2 * c] = re; vals[2 * c + 1] = im; };
       for (const { plan } of maps) plan.write(put);
       for (const { dp } of dpl) dp.write(put);
+      if (jpl) for (const dp of jpl) dp.write(put);
       for (const sp of spl.values()) sp.write(put);
       return (cache = vals);
     }
@@ -2158,6 +2155,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
       // counted at these values once, as values() writes them: a draw through such a step has no value there
       get stepTerms() { return terms || (terms = plans.map((p) => (p && p.plan.terms ? p.plan.terms() : 0))); },
       source: src,
+      sourceJ: sourceJ || src,
       // chainSheetHom and its helpers (the deformation's sheets, notes/v16-user5/SHEETS-DESIGN.md; standards-ok: a spec path in notes/): GLSL to put after
       // source in the programs that call it
       sheetHom: sh,
@@ -2390,11 +2388,10 @@ void ixAncTan(vec2 w) {
   // early charges it in its hit test
   const DH_STOP_TOL = +NEWT_HIT_F / 16;
   const IX_FIN = { IPOW: 16, JOUK: 2, NEWT: 2, QUAD: 2, RAT2: 2, RAT3: 3, RAT4: 4 };
-  // RAT5 ... RAT<NEWT_POLY_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
+  // RAT5 ... RAT<NEWT_RAT_MAX> (rational maps by Aberth's roots, ratAberthFns): n roots; P's and Q's n + 1 coefficients,
   // two to a cell; and REV, a series-reversion table's preimages (Inverse.REV_MEMBERS). Added by buildInverse
   // (ixRatTables), once Inverse is loaded
-  const ratDeg = (kind) => Inverse.ratDeg(kind);
-  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_POLY_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
+  const ixRatTables = () => { for (let n = 5; n <= Inverse.NEWT_RAT_MAX; n++) { IX_SLOTS[`RAT${n}`] = 2 * Math.ceil((n + 1) / 2); IX_FIN[`RAT${n}`] = n; } IX_FIN.REV = Inverse.REV_MEMBERS; };
   // a NEWT op's seeding ops (its step's own exact ops, InvOps.opNewt's back) and their member counts, or null
   const newtBack = (o) => {
     const back = o.op && o.op.p && o.op.p.back, n = back && Inverse.newtSeedCounts(back);
@@ -2786,7 +2783,7 @@ ${pole ? `      okm = ${P}_pole(w, t, x);
     const lam0 = j === 0 ? 'true' : 'false';
     const NOR = 'false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0)';
     const one = (body) => `bool ${P}_one(inout Lf L) {\n  if (!ixFin(L.u)) return false;\n  vec2 w = L.u;\n${body}\n}\n`;
-    if (ratDeg(o.kind) >= 5) return ratAberthFns(ratDeg(o.kind), j, c, NOR, NEWT_DEDUPE);
+    if (Inverse.ratDeg(o.kind) >= 5) return ratAberthFns(Inverse.ratDeg(o.kind), j, c, NOR, NEWT_DEDUPE);
     const rng = (u, d, lvl, lg) => `  return ixApply(L, ${u}, ${d}, false, ${lvl}, ${lg}, false, vec2(0.0), vec2(0.0));`;
     const sg = (x) => `(${x} < 0.0 ? 1.0 : -1.0)`;   // -sgn(x), sgn(0) = 1 (Inverse's sgn)
     switch (o.kind) {
@@ -2916,6 +2913,8 @@ bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
     }
     if (IX_ADD[o.kind]) {
       // ---- additive families: members u = u0 + m st of base b; d0 = du/dw (the same for every member of a base) ----
+      // (IX_ADD_AT: the member's point u0 + m st, with a staged program's record of op j's member, 02-glsl-inverse-staged.js's
+      // ST_AT_GLSL)
       const nbFin = 'ixFin(L.u)';
       let nb, line;
       switch (o.kind) {
@@ -2938,7 +2937,7 @@ bool ${P}_line(Lf L, int b, out vec2 u0, out vec2 st, out vec2 d0) {
   return ixFin(u0);
 }
 bool ${P}_at(Lf L, float m, vec2 u0, vec2 st, vec2 d0, inout Lf R) {
-  vec2 u = u0 + m * st;
+  vec2 u = IX_ADD_AT(${j}, m, u0, st, d0, L.J);
   if (!ixFin(u)) return false;
   R = L;
   return ixApply(R, u, d0, false, 1e38, IX_NOLG, false, vec2(0.0), vec2(0.0));
@@ -3186,7 +3185,9 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     out.push(`${i3}ixRepDel = -1.0;`, `${i3}if (${s('ra')} && ixRepFull > 0) break;`, `${i2}}`, `${ind}}`);
   }
   // the walker: one loop per multivalued op, nested outermost op first; inactive ops (step outside (uIxA, uIxB]) pass
-  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec().
+  // the state through (single-valued: skipped; multivalued: one iteration). Mirrors Inverse.enumerate's rec(). An active
+  // family loop also ends at the per-pixel total of leaves (ixCapped), and stops at each of the stop ops (ixStopsAt: the
+  // stop op, and with two periodic families the outer one's)
   function invWalkerSrc(ops) {
     const N = ops.length, out = ['void invWalk(vec2 w) {', `  Lf L${N} = ixStart(w);`];
     const fams = [];       // enclosing family loops (window-type: additive and log), innermost last
@@ -3242,7 +3243,10 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         `${i2}int ${s('turn')} = 0, ${s('cU')} = 0, ${s('cD')} = 0, ${s('nmax')} = ${s('act')} ? uIxN[${j}] : 1;`,
         `${i2}bool ${s('goUp')} = true;`,
         `${i2}for (int ${s('t')} = 0; ${s('t')} < 64; ${s('t')}++) {`,
-        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')})) break;`,
+        `${i4}if (${s('t')} >= ${s('nmax')} || !(${s('aU')} || ${s('aD')}) || ixCapped(${s('act')})) break;`,
+        // (IX_K_END: the draw's member range on a sector's family, 02-glsl-inverse.js's INV_SEC, in the outermost family
+        // loop, whose last leaf and counts no enclosing loop reads; empty without a sector)
+        ...(fams.length === 0 && !isLog ? [`${i4}IX_K_END(${j}, ${s('t')}, ${s('nmax')}, ${s('aU')}, ${s('aD')}, ${s('up')}, ${s('dn')}, ${s('cU')}, ${s('cD')})`] : []),
         `${i4}if (${s('aU')} && ${s('aD')}) { ${s('goUp')} = (${s('turn')} & 1) == 0; ${s('turn')}++; } else ${s('goUp')} = ${s('aU')};`,
         `${i4}float ${s('m')} = ${s('goUp')} ? ${s('up')} : ${s('dn')};`,
         `${i4}if (${s('goUp')}) { ${s('up')} += 1.0; if (${s('up')} >= ${s('hl')} && ${s('up')} <= ${s('hh')}) ${s('up')} = ${s('hh')} + 1.0; if (${s('up')} > ${s('hi')}) ${s('aU')} = false; }`,
@@ -3257,7 +3261,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
       // the early stop (3.6) against the K-th key, or with K > B the tail rule (gl.js ixDKTail, none in a staged
       // program) against the buffer's last key, for a side still in range up to infinity, without a hole, whose last
       // three members covered
-      out.push(`${i4}if (${s('act')} && uIxStopOp == ${j} && ixLastOk) {`,
+      out.push(`${i4}if (${s('act')} && ixStopsAt(${j})) {`,
         `${i4}  float ${s('sk')} = ixDK(); bool ${s('tl')} = false;`,
         `#ifndef IX_STAGED\n${i4}  if (!(${s('sk')} < 1e37) && !(${s('hl')} <= ${s('hh')}) && (${s('goUp')} ? ${s('cU')} >= 3 && ${s('hi')} >= IX_INF : ${s('cD')} >= 3 && ${s('lo')} <= -IX_INF)) { ${s('sk')} = ixDKTail(); ${s('tl')} = true; }\n#endif`,
         `${i4}  if (${s('sk')} < 1e37 && ${isLog ? `ixStopLog(${j}, ${s('st')}, ${s('goUp')}, ${s('sk')})` : `ixStop${'Add'}(${j}, ${s('st')}, ${s('goUp')}, ${s('u0')} + ${s('m')} * ${s('st')}, ${s('sk')})`}) { if (${s('tl')}) ixTailInf = true; if (${s('goUp')}) ${s('aU')} = false; else ${s('aD')} = false; }`,
@@ -3309,7 +3313,7 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
         break;
       }
       default: {
-        if (ratDeg(o.kind) < 3) break;
+        if (Inverse.ratDeg(o.kind) < 3) break;
         const half = Math.ceil(p.P.length / 2), cells = (co, from) => { for (let k = 0; k < co.length; k += 2) { const a = z(co[k]), b = z(co[k + 1]); put(from + k / 2, a.re, a.im, b.re, b.im); } };
         cells(p.P, c); cells(p.Q, c + half);
         break;
@@ -3346,11 +3350,13 @@ bool ${P}_out(vec2 v, float dv, int r, float js) {
     // an additive family has one IPOW or ROOTPOW and AFF / MOB ops before it, more broadly than Inverse.prepare sets the
     // stop, which also wants the IPOW's degree over 1 or the ROOTPOW's power real and over 0, and no MOB); IX_ANC, an
     // ATANH / ATAN op can be the saturation anchor of a plan (SPEC 13.12; Inverse.prepare decides, uAncJ names the op):
-    // its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx)
-    const { lam, mob, pow, sec, anc, rept } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
+    // its member records the stable offset from +-1 (+-i) for the leaf (gl.js ixAnchorPx); IX_PRE, two periodic families'
+    // outer stop and leaf total can (Inverse.prepare decides: uIxPreOp, uIxLeafCap)
+    const { lam, mob, pow, sec, anc, rept, pre } = Inverse.opFeatures(ops, (o) => !!IX_ADD[o.kind]);
     const head = glsl`${rept ? reptGlobals() : ''}#define IX_LAM ${lam ? 1 : 0}
 #define IX_MOB ${mob ? 1 : 0}
 #define IX_POW ${pow ? 1 : 0}
+#define IX_PRE ${pre ? 1 : 0}
 #define IX_POW_EPS ${Inverse.POW_EPS}
 #define IX_ANC ${anc ? 1 : 0}
 ${anc ? INV_ANC : ''}
@@ -3360,8 +3366,6 @@ uniform int uIxN[${N}];      // per-op scan budget (3.4)
 uniform int uIxRK[${N}];     // range kind: 0 none, 1 clip, 2 box, 3 branch, 4 a root's sector
 uniform vec4 uIxAB[${N}];    // clip: (A, B) of u = A z + B; sector: (al, be) of y = al u + be
 uniform vec4 uIxBox[${N}];   // box: (e, lo, hi), +-1e30 unbounded
-uniform int uIxStopOp; uniform vec4 uIxStopMob; uniform vec4 uIxStopT[2];
-uniform bool uIxStopMobOn; uniform float uIxPAccInP;
 `;
     const srcKey = key + '|' + JSON.stringify(Inverse.NEWT_RAY);
     let txt = invTextCache.get(srcKey);
@@ -3410,4 +3414,5 @@ import { Funcs } from './funcs.js';
 import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
+import { ChainJ } from './glslchainj.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

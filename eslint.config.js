@@ -88,9 +88,9 @@ const rules = {
 // budget's one reset, RESET), and drop it once the file is under 1,500, where the aim above, a warning, applies again.
 // Moving code out into a new file is how a number goes down.
 const SIZE_BUDGET = {
-  'src/glsl.js': 2847,
-  'src/app/19-steps-view.js': 2579,
-  'src/inverse.js': 1735,
+  'src/glsl.js': 2840,
+  'src/app/19-steps-view.js': 2576,
+  'src/inverse.js': 1730,
 };
 
 // the parts of a split file: each is linted as the joined file (its own text in its place, as the editor holds it), and
@@ -99,6 +99,10 @@ const partOf = {};   // absolute path of a part -> its split file
 for (const f of SPLIT) for (const p of parts(f)) partOf[path.resolve(p)] = f;
 const placed = new Map();   // part -> { start (first line in the joined text), lines, offset, length, text }
 const sizeLinter = new Linter();
+// the size check's messages kept on a part: max-lines', and a parse the check could not make (fatal) as an error on the part,
+// unless the part's own messages (out) already hold a fatal one
+const sizeMessages = (size, out) => size.filter((msg) => msg.ruleId === 'max-lines' || (msg.fatal && !out.some((o) => o.fatal)))
+  .map((msg) => (msg.fatal ? { ...msg, severity: 2, message: `the size check could not parse this part: ${msg.message}` } : msg));
 const closure = {
   meta: { name: 'closure' },
   supportsAutofix: true,
@@ -127,10 +131,12 @@ const closure = {
       if (m.suggestions) m.suggestions = m.suggestions.map((sg) => ({ ...sg, fix: move(sg.fix) })).filter((sg) => sg.fix);
       out.push(m);
     }
-    // the file-size budget is the part's own: its SIZE_BUDGET entry (an error past it) when it has one, else the aim
+    // the file-size budget is the part's own: its SIZE_BUDGET entry (an error past it) when it has one, else the aim. The
+    // part is parsed alone as the body it is, a function's (commonjs: the closure's last part ends in its top-level return);
+    // a part that parse refuses is an error on the part, unless the joined file's parse already reported one in it
     const limit = SIZE_BUDGET[path.relative(__dirname, filename).split(path.sep).join('/')];
-    const size = sizeLinter.verify(at.text, { languageOptions: { sourceType: 'module' }, rules: { 'max-lines': limit ? maxLines(limit, 'error') : rules['max-lines'] } });
-    return out.concat(size.filter((msg) => msg.ruleId === 'max-lines'));
+    const size = sizeLinter.verify(at.text, { languageOptions: { sourceType: 'commonjs' }, rules: { 'max-lines': limit ? maxLines(limit, 'error') : rules['max-lines'] } });
+    return out.concat(sizeMessages(size, out));
   },
 };
 
@@ -171,3 +177,5 @@ module.exports = [
     languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node, ...appGlobals(null) } },
   },
 ];
+// (for test/t_part_size.js: the size check's message filter, on made-up messages)
+module.exports.sizeMessages = sizeMessages;

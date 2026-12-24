@@ -5,6 +5,8 @@
 // A command file for a CDP daemon:  <runner> test/steps_gate_failed_cmd.js
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];   // (each wait for the warm-up queue: its ms and the jobs queued when it began)
 const ns = 'sgf' + Date.now();
 // (the bound on each wait: the gate's hang message comes after 10 s, so a gate that has not ended well before it never will)
 const GATE_END_MS = 6000;
@@ -24,7 +26,7 @@ async function section(tag, w, h, touch) {
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   // (a control that the failure is on: a window over a healthy chain would pass the rows below with nothing to show)
   const failed = await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0' });
-  const ready = await ev('(() => { const r = __cmwSteps().ready; return { failed: r.parts.programs.failed, ready: r.ready, total: r.total, err: (GLR.frameStatus() || {}).error || null }; })()');
+  const ready = await ev('(() => { const r = __cmwSteps().ready; return { failed: r.parts.programs.failed, ready: r.ready, total: r.total, err: (__cmwPaneStatus("L") || {}).error || null }; })()');
   info[tag + 'Ready'] = ready;
   ok(`${tag} the forced failure shows in the programs' count (control)`, failed.ok && ready.failed > 0 && !ready.ready, ready);
   ok(`${tag} the pane says why (control)`, !!ready.err, ready);
@@ -94,7 +96,7 @@ async function section(tag, w, h, touch) {
   ok(`${tag} ›: no toast, focus on the pressed control, the button enabled at its usual size`, !next.toast && next.focus && !next.off && next.w === wNext, { next, wNext });
   // the chain changes (a step added; its programs fail as well): the line is said again on the first press after it
   await ev("(__cmwAddStep('exp', {}), 1)");
-  await settled({ max: 30000, only: true, until: '__cmwSteps().ready.parts.programs.failed > 0 && !!GLR.frameStatus().error' });
+  await settled({ max: 30000, only: true, until: "__cmwSteps().ready.parts.programs.failed > 0 && !!__cmwPaneStatus('L').error" });
   await ev('(__cmwSteps({ go: 0, now: true }), 1)');
   await settled({ max: 3000, only: true, until: '__cmwSteps().i === 0 && !__cmwSteps().moving' });
   const n0 = (await look('.sv-next')).said.filter((t) => NOGLIDE.test(t)).length;
@@ -113,8 +115,8 @@ async function section(tag, w, h, touch) {
   ok(`${tag} #ledLive holds the cause's words (control: it said the error)`, /could not compile this chain\.$/.test(lastSaid), lastSaid);
   const gate = await settled({ max: GATE_END_MS, only: true, until: '!__cmwSteps().gating' });
   ok(`${tag} the gate is not waiting on a chain whose programs failed`, gate.ok, gate);
-  const warm = await settled({ max: GATE_END_MS, only: true, until: '__cmwSteps().invWarm' });
-  ok(`${tag} the idle jobs have ended: nothing is left polling for a warm-up that cannot happen`, warm.ok, warm);
+  const warm = await kit.warmed('true', GATE_END_MS, { only: true, fixed: true, record: false, log: info.warm });
+  ok(`${tag} the idle jobs have ended: nothing is left polling for a warm-up that cannot happen`, warm.ok, warm.why || warm);
 }
 // A wait already under way when the failure lands: the links are held (?glhold) of a chain that fails (?glfail), so the press
 // waits, and its "Still preparing" message comes after 10 s; the links finishing is the failure landing: the message goes, and

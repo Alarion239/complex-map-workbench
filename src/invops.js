@@ -29,7 +29,7 @@ const InvOps = (() => {
   //      plane) | null, lam: log u | null, dlam: d(log u)/dw (with lam), m}
   // Parameters in p (read by glsl.js's uInv allocator): AFF {a, b}; MOB {m: [a, b, c, d]}; IPOW {n};
   //      ROOTPOW {s, beta, theta, k, lo, hi, mode: 'int' | 'finite' | 'inf'}; EXPC {L0}; LOG {theta, k, lo, hi};
-  //      IJOUK {sg}; QUAD {a, b, c}; RAT2 {P: [p2, p1, p0], Q: [q2, q1, q0]}; RAT3 ... RAT12 {P: [p_n, ..., p0], Q: [q_n, ..., q0]}; NEWT {t, back?: the step's exact ops, anchor?: {re, y0, y1}}; REV {tab: a Reversion table};
+  //      IJOUK {sg}; QUAD {a, b, c}; RAT2 {P: [p2, p1, p0], Q: [q2, q1, q0]}; RAT3 ... RAT16 {P: [p_n, ..., p0], Q: [q_n, ..., q0]}; NEWT {t, back?: the step's exact ops, anchor?: {re, y0, y1}}; REV {tab: a Reversion table};
 //      the others {} (EXPM1 among them).
   function op(kind, p, fwd, o) {
     return Object.assign({ kind, p, fwd, fam: null, undef: [], branch: [], poles: [], lattice: null, infPre: true, infAt: null, critical: () => CRIT_NONE }, o);
@@ -288,6 +288,20 @@ const InvOps = (() => {
   const newtBackK = (t) => Math.max(1, Math.ceil(NEWT_K * (1 - t)));
   // the last stage k of member 0's grid walk at t (k / NEWT_K <= t), of t as float32: the GPU's
   const newtGridK = (t) => Math.min(NEWT_K, Math.floor(NEWT_K * Math.fround(t)));
+  // a NEWT op with neither seeds (back: a walk back from its step's own exact ops) nor every root (deg): it finds two
+  // of H_t's points over w
+  const newtUnseeded = (o) => o.kind === 'NEWT' && !(o.p && (o.p.back || o.p.deg));
+  // the built step whose homotopy NEWT op o of built step st walks: a recognised formula's sub-step or a Repeat's block
+  // step (o.sub, Inverse.homOps), else st
+  function newtStepOf(st, o) {
+    const parts = st && st.repeat ? st.repeat.block : st && st.rec ? st.rec.built : null;
+    return o.sub != null && parts && parts[o.sub] ? parts[o.sub] : st;
+  }
+  // whether ops hold such an op, and every one of them walks a step whose id (idOf(o)) is in ids
+  function newtFamily(ops, idOf, ids) {
+    const ns = ops.filter(newtUnseeded);
+    return ns.length > 0 && ns.every((o) => ids.has(idOf(o)));
+  }
   // the member counts of exact ops ops when every one is single-valued (AFF, MOB, IJOUK) or a finite family (IPOW,
   // JOUK, QUAD, RAT2, RAT3, RAT4) with NEWT_SEEDS members in all at most, else null. (The others' points over w are infinitely many,
   // or a log family's, which prepare sets: a principal member alone would seed one sheet of many)
@@ -324,7 +338,10 @@ const InvOps = (() => {
   // Inside a zoom path's certificate (cert, InvOps.zoomCert: |w − cert.p| < cert.Rw) both lists hold only the root within
   // cert.Rz of cert.p, the one that continues from u = w at t = 0.
   const NEWT_POLY_RES = 1e-2;
-  const NEWT_POLY_MAX = 12, NEWT_POLY_EPS = 1e-13, NEWT_ABERTH_IT = 64, NEWT_ABERTH_ROT = 0.4, NEWT_COEF_ERR = Number.EPSILON;
+  // (NEWT_POLY_MAX: the polynomial NEWT op's degree cap, whose Aberth sweep runs on every root at every pixel; NEWT_RAT_MAX:
+  // the rational ops RAT5 ... RAT<NEWT_RAT_MAX>, whose frame grows far slower with the degree, #2558: rational 16 about
+  // 1.5x rational 12 on lavapipe (tools/rat_bars.js), a polynomial of degree 16 about 8x a polynomial of degree 12)
+  const NEWT_POLY_MAX = 12, NEWT_RAT_MAX = 16, NEWT_POLY_EPS = 1e-13, NEWT_ABERTH_IT = 64, NEWT_ABERTH_ROT = 0.4, NEWT_COEF_ERR = Number.EPSILON;
   // the order of a polynomial's roots, here and in GLSL: increasing Re u + ROOT_DIR Im u. Which of Aberth's start points
   // converges to which root differs between float64 and float32 where two roots are near; the order of the roots does
   // not (it changes only where two keys are equal; the direction ROOT_DIR keeps conjugate roots apart)
@@ -784,7 +801,7 @@ const InvOps = (() => {
     const i = co.findIndex((x) => !isZero(x));
     return i >= 0 && co.length - i === 5 ? closedRoots(co.slice(i), ferrari) : cubicRoots(i < 0 ? [] : co.slice(i));
   }
-  // the roots of the polynomial co (highest first) of degree 5 to NEWT_POLY_MAX, its leading coefficient exact (a zero
+  // the roots of the polynomial co (highest first) of degree 5 to NEWT_RAT_MAX, its leading coefficient exact (a zero
   // one aside: ratPoly decides which leading coefficients are rounding), by Aberth's iteration (newtAberth from
   // newtAberthStart, the polynomial NEWT op's; its start scales with the roots, so it needs no reversal), each polished
   // on co (polishRoot), in increasing ROOT_ORDER(u), as GLSL's RAT<n> orders them (GLSLRoots.orderFns)
@@ -802,7 +819,7 @@ const InvOps = (() => {
     if (rs.length < 2 || rs.some((r) => r.mult)) return rs;
     return multipleRoots(co, rs.map((r) => r.u), NEWT_COEF_ERR * co.length).map((g) => (g.k > 1 ? { u: g.u, mult: g.k } : { u: g.u }));
   }
-  // p(u)/q(u) of degree n = 3 to NEWT_POLY_MAX (coprime; q = 1 for a polynomial): p(u) - w q(u) = 0 (ratPoly, then
+  // p(u)/q(u) of degree n = 3 to NEWT_RAT_MAX (coprime; q = 1 for a polynomial, of degree 3 or 4): p(u) - w q(u) = 0 (ratPoly, then
   // cubicRoots, quarticRoots or, from degree 5, aberthRoots, then rootMembers; from degree 5 the members again in
   // increasing ROOT_ORDER, as GLSL's RAT<n> orders them), the op RAT<n>
   function opRatN(p, q, fwd) {
@@ -1330,7 +1347,7 @@ const InvOps = (() => {
           return OK([opMob([a, bb, c, d])]);
         }
         if (P.degExact && P.deg === 2) return OK([opRat2(p, q, b.f)]);
-        if (P.degExact && P.deg >= 3 && P.deg <= NEWT_POLY_MAX) return OK([opRatN(p, q, b.f)]);
+        if (P.degExact && P.deg >= 3 && P.deg <= NEWT_RAT_MAX) return OK([opRatN(p, q, b.f)]);
         return INEL(`rational map of degree ${P.deg}${P.degExact ? '' : ' (not known exactly)'}`);
       }
       case 'zp': {
@@ -1347,8 +1364,8 @@ const InvOps = (() => {
           return OK([opMob(m)]);
         }
         if (P.degExact && P.deg === 2) return OK([opRat2(p, q, b.f)]);
-        if (P.degExact && P.deg >= 3 && P.deg <= NEWT_POLY_MAX) return OK([opRatN(p, q, b.f)]);
-        return INEL(`rational map of degree ${P.deg} (the exact renderer inverts degree ≤ ${NEWT_POLY_MAX})`);
+        if (P.degExact && P.deg >= 3 && P.deg <= NEWT_RAT_MAX) return OK([opRatN(p, q, b.f)]);
+        return INEL(`rational map of degree ${P.deg} (the exact renderer inverts degree ≤ ${NEWT_RAT_MAX})`);
       }
       case 'custom': {
         // a Repeat of one step of degree REPT_DEG: one REPT op for every copy, unless opts.rept is false (the copies' ops)
@@ -1398,7 +1415,7 @@ const InvOps = (() => {
   // pullFinite (point and singular-point pull-backs), matching the natural domain.
   // Degree 1: MOB; degree 2: RAT2 (QUAD when Q is constant), whose stable quadratic also covers the degree drop at the
   // value at infinity; P/Q = R(z^g) with g > 1: IPOW(g) then R; else degree 3 or 4: RAT3 or RAT4 (ratPoly drops the
-  // degree there, then cubicRoots or quarticRoots); a rational map (Q not constant) of degree 5 to NEWT_POLY_MAX:
+  // degree there, then cubicRoots or quarticRoots); a rational map (Q not constant) of degree 5 to NEWT_RAT_MAX:
   // RAT<n> (ratPoly, then aberthRoots). Other degrees go forward with the reason.
   const RAT_EXP_MAX = 64;          // degree cap of the expansion (intermediate products)
   const RAT_DEG_MAX = 32;          // degree cap of the normal form (IPOW 16 under a degree-2 R)
@@ -1853,9 +1870,9 @@ const InvOps = (() => {
       if (r.ok) return OK([opIpow(g)].concat(r.ops));
     }
     if (d === 3 || d === 4) return OK([opRatN(dq === 0 ? P.map((x) => div(x, Q[0])) : P, dq === 0 ? [ONE] : Q, f)]);
-    if (dq > 0 && d <= NEWT_POLY_MAX) return OK([opRatN(P, Q, f)]);
+    if (dq > 0 && d <= NEWT_RAT_MAX) return OK([opRatN(P, Q, f)]);
     const how = g > IPOW_MAX ? `; a function of z^${g}, |n| > ${IPOW_MAX}` : g > 1 ? `; degree ${d / g} in z^${g}` : '';
-    return INEL(`${dq === 0 ? 'polynomial' : 'rational'} formula of degree ${d} (the exact renderer inverts polynomials of degree ≤ 4 and rational maps of degree ≤ ${NEWT_POLY_MAX}, also of a power z^k${how})`);
+    return INEL(`${dq === 0 ? 'polynomial' : 'rational'} formula of degree ${d} (the exact renderer inverts polynomials of degree ≤ 4 and rational maps of degree ≤ ${NEWT_RAT_MAX}, also of a power z^k${how})`);
   }
   // a custom formula: its nodes, outermost first, become ops (returned in forward order); a node whose operands both
   // depend on z must be rational in z (its whole subtree becomes one rational op, or IPOW and one)
@@ -1929,9 +1946,9 @@ const InvOps = (() => {
   }
 
   return {
-    IPOW_MAX, REV_MEMBERS, opRev, opBlend, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
+    newtUnseeded, newtStepOf, newtFamily, IPOW_MAX, REV_MEMBERS, opRev, opBlend, op, opAff, opMob, opIpow, opRootPow, opExp, opExpm1, opLog, asinS, acosS, asinhS, atanS, atanhS, opSin, opCos,
     opTan, opSinh, opCosh, opCoshm, opTanh, tanhAnc, tanAnc, P1, PI_, opAsin, opAcos, opAtan, opAsinh, opAcosh, opAcoshm, opAtanh,
-    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
+    opJouk, opIjouk, opConj, opQuad, opRat2, opRatN, cubicRoots, quarticRoots, ratPoly, RAT_DROP, ROOT_DIR, ROOT_POLISH, ratDeg, opNewt, zoomCert, paneReach: ZoomPane.reach, zoomClosed, setCertOn, newtDH, newtStep, NEWT_K, NEWT_RAY, newtRayStages, newtRimFns: NewtRay.rimFns, newtRimApply: NewtRay.rimApply, NEWT_POL, NEWT_FD, NEWT_DEF, NEWT_SEEDS, NEWT_LAD, NEWT_LADDER, NEWT_SAME, NEWT_SPAN, NEWT_POLY_MAX, NEWT_RAT_MAX, NEWT_ABERTH_IT, NEWT_ABERTH_ROT, newtBackK, newtGridK, newtSeedCounts, newtPolyCoeffs, newtAberthStart, newtAberth, stepOps, rationalForm, ratCritical,
     REPT_DEG, REPEAT_COPIES_MAX, REPEAT_NODES_MAX, REPT_TILE_SOLVES, REPT_FAST_NODES, REPT_U, REPT_GAMMA, REPT_FORM, REPT_ROUND, REPT_FIN, REPT_VIETA, REPT_POL, REPT_AA_TOL, REPT_AA_REACH,
     REPT_ESC_GROW, reptSolve, reptCert, reptNode, reptEnclose, reptDisc, reptEscF, reptMono, reptForm, reptHead, opRept
   };

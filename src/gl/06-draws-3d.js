@@ -982,6 +982,11 @@
       u3(P, 'uPlaster', C.plaster);
       u3(P, 'uModLine', C.modLine);
       u3(P, 'uArgLine', C.argLine);
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (a test's colour for the argument lines: GLR._argLine = [r, g, b] in 0..1, then draw again; two frames that differ only in it
+      // differ where the lines are drawn)
+      if (api._argLine) u3(P, 'uArgLine', api._argLine);
+      // TEST-HOOK
       // (the figure's art layer: no white sea-level line, |F| = 1 is an ordinary contour of the ln|F| family)
       u1f(P, 'uSea', st.seaLine === false ? 0 : 1);
       u3(P, 'uFogCol', C.landBottom);

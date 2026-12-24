@@ -350,6 +350,7 @@ const zoomAbout = async (at, z) => {
   await ev(`__cmwForceForward(['__svGlide']); __cmwSteps({ park: ${GLIDE_U} }); 1`);
   await ready();
   await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame is drawn`, 'zmesh');
+  const fineStrips = await evJson('JSON.stringify(__cmwStripFrame())');
   for (const [tag, strip] of [['zmesh0', 0], ['zmeshAll', 2]]) {
     await ev(`__cmwSteps({ strip: ${strip} }); 1`);
     await ready();
@@ -358,12 +359,14 @@ const zoomAbout = async (at, z) => {
   // (the frames without the preimage grids: the page's own, then the control's with the fix-up's midpoint test alone
   // (__cmwSteps({ fixPx: 0 })), whose coarse cells the strips on every lip make worse, as the control needs; the page's
   // settings back whatever happens)
+  let coarseStrips = null;
   try {
     await ev('__cmwSteps({ preGrids: false }); 1');
     for (const [tag, strip, px] of [['zcoarse0', 0, null], ['zcoarse', 1, null], ['zcoarseAll', 2, null], ['zcoarseMid0', 0, 0], ['zcoarseMidAll', 2, 0]]) {
       await ev(`__cmwSteps({ strip: ${strip}, fixPx: ${px} }); 1`);
       await ready();
       await keep(`${c.example} ×${LOG_ZOOM}: the mesh frame without the preimage grids (strip: ${strip}, fixPx: ${px}) is drawn`, tag);
+      if (tag === 'zcoarse') coarseStrips = await evJson('JSON.stringify(__cmwStripFrame())');
     }
   } finally { await ev('__cmwSteps({ preGrids: true, strip: 1, fixPx: null }); 1'); }
   const z = await evJson(`JSON.stringify((() => {
@@ -378,6 +381,10 @@ const zoomAbout = async (at, z) => {
   info[`${c.example} ×${LOG_ZOOM}`] = z;
   ok(`${c.example} ×${LOG_ZOOM} about w = ${LOG_AT[0]}: the strips make at most ${FRAC * 100} % of the mesh frame more than ${TOL} levels further from the exact frame than the frame without them, and no more of it over ${TOL} levels in all`, z.path === 'mesh' && z.win[2] >= LOG_ZOOM * s0 * 0.99 && z.worse <= FRAC && z.over <= z.over0, z);
   ok(`${c.example} ×${LOG_ZOOM} without the preimage grids: the strips on the principal's lips make at most ${FRAC * 100} % of the frame more than ${TOL} levels further from the exact frame than the frame without strips`, z.coarseWorse <= FRAC, z);
+  // (the copies' strips along the lips that border copies are drawn in the frame that is not coarse and left out of the coarse one: the strips'
+  // gate, svStripFine, is the frame's fix-up in and no preimage grid asked of the idle job)
+  info[`${c.example} ×${LOG_ZOOM} (the copies' lips, fine and coarse)`] = { fineStrips, coarseStrips };
+  ok(`${c.example} ×${LOG_ZOOM}: the copies' strips along the lips that border copies are drawn in the frame with its preimage grids and left out of the frame without them`, !!fineStrips && !!coarseStrips && fineStrips.fine === true && fineStrips.copyLips > 0 && coarseStrips.fine === false && coarseStrips.copyLips === 0, { fineStrips, coarseStrips });
   ok(`${c.example} ×${LOG_ZOOM} (control): without the preimage grids, with the fix-up's midpoint test alone, strips on every lip of every sheet (__cmwSteps({ strip: 2 })) make more than ${CONTROL_MIN_FRAC * 100} % of it`, z.midWorseAll > CONTROL_MIN_FRAC, z);
 }
 // The logarithm at opacity 1, RING_ZOOM times about w = 0, where the base triangles are small on screen and their edges
@@ -475,11 +482,14 @@ const offNear = (e, m, at, R, tol) => evJson(`JSON.stringify((() => {
     }
     return { n, over, path: __cmwSteps().glide.path, fix: __cmwSteps().fix };
   })())`);
-// (a frame kept once the programs are linked, the fix-up in where fixed, and it is still)
+const { prepared } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+const READY_MS = 120000;
+// (a frame kept once the programs are linked and the fix-up in where fixed, and it is still: for the frame with the fix-up, the last
+// strip frame drawn with it in (prepared's stripFixed, test/lib/wait_kit.js), which job state does not say; a wait that runs out records
+// a failure that names what was missing)
 const keepReady = async (what, tag, fixed) => {
-  const until = `__cmwSteps().ready.ready${fixed ? ' && __cmwSvFixed()' : ''}`;
   await ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');   // (the redraw the change asked for has run)
-  await settled({ max: 120000, until: `${until} && GLR.pendingLinks === 0 && !GLR.frameStatus().pending` });
+  await prepared('GLR.pendingLinks === 0 && !GLR.frameStatus().pending', READY_MS, { what, stripFixed: fixed });
   return ok(what, await grab(tag), null);
 };
 for (const scale of BRANCH_SCALES) {
