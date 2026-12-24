@@ -8,7 +8,7 @@
 // (1-25), in each language: the mark is the icon alone (not the words), the closed lane is as tall as it is with the mark's slot
 // taken out of the text, a 24 × 24 box centred on the mark (and a 44 × 44 one where the button gives it) answers to the button at its
 // corners and centre and stays clear of the lane's own buttons, and the Mountain King's lane (the song's, in soundhooks.js) has the
-// disclosure too; the button points at its text with aria-controls. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+// disclosure too, its glyph at least 2 px from every rect of the line's text; the button points at its text with aria-controls. A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
@@ -34,6 +34,17 @@ const HITS = (lang) => `(() => {
   const own = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === b || b.contains(e)); };
   const box = (d) => [[cx, cy], [cx - d, cy - d], [cx + d, cy - d], [cx - d, cy + d], [cx + d, cy + d]].every(([x, y]) => own(x, y));
   const acts = [...l.querySelectorAll('.tl-acts > *')].map((e) => e.getBoundingClientRect()).filter((a) => a.width);
+  const gm = { x0: cx - 6, x1: cx + 6, y0: cy - 6, y1: cy + 6 }, trc = l.querySelector('.tl-text').getBoundingClientRect();
+  let gap = 1e9;
+  const wk = document.createTreeWalker(l.querySelector('.tl-text'), NodeFilter.SHOW_TEXT);
+  for (let n = wk.nextNode(); n; n = wk.nextNode()) {
+    if (!n.parentElement || !n.parentElement.getClientRects().length || n.parentElement.closest('[hidden], .tl-slot')) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    for (const q of rg.getClientRects()) {
+      if (!q.width || q.bottom <= trc.top || q.top >= trc.bottom) continue;
+      gap = Math.min(gap, Math.hypot(Math.max(q.left - gm.x1, gm.x0 - q.right, 0), Math.max(q.top - gm.y1, gm.y0 - q.bottom, 0)));
+    }
+  }
   const hasBut = b.getAttribute('aria-label') === ${JSON.stringify(NAMES[lang])};
   const slot = l.querySelector('.tl-slot'), pho = getComputedStyle(document.documentElement).getPropertyValue('--ph-tour');
   const laneH = Math.round(l.getBoundingClientRect().height);
@@ -41,7 +52,7 @@ const HITS = (lang) => `(() => {
   const laneNoSlot = Math.round(l.getBoundingClientRect().height);
   slot.style.display = ''; window.dispatchEvent(new Event('resize'));
   const has44 = cx - x0 >= 22 && x1 - cx >= 22 && cy - y0 >= 22 && y1 - cy >= 22;
-  return { bw: Math.round(r.width), bh: Math.round(r.height), laneH, laneNoSlot, hit24: box(11), has44, hit44: has44 ? box(21) : null, hasBut,
+  return { bw: Math.round(r.width), bh: Math.round(r.height), laneH, laneNoSlot, gap: Math.round(gap * 10) / 10, hit24: box(11), has44, hit44: has44 ? box(21) : null, hasBut,
     song: /♫/.test((l.querySelector('.tl-title') || {}).textContent || '') && hasBut,
     box: [x0, y0, x1, y1].map(Math.round), mark: [r.left, r.top, r.right, r.bottom].map(Math.round), acts: acts.map((a) => [a.left, a.top, a.right, a.bottom].map(Math.round)), tx: (() => { const t = l.querySelector('.tl-text').getBoundingClientRect(); return [t.left, t.top, t.right, t.bottom].map(Math.round); })(),
     overlap: acts.some((a) => a.left < x1 - 0.5 && a.right > x0 + 0.5 && a.top < y1 - 0.5 && a.bottom > y0 + 0.5), pho };
@@ -106,6 +117,7 @@ for (const lang of ['en', 'ru', 'it']) for (const [w, h, ph] of [[1024, 768, fal
     if (h.song) song++;
     ok(`${tag}: example ${i}: the mark is the icon alone`, h.bw <= 24 && h.bh <= 24 && h.bw > 0, [h.bw, h.bh]);
     ok(`${tag}: example ${i}: the closed lane is as tall as without the mark's slot`, h.laneH === h.laneNoSlot, [h.laneH, h.laneNoSlot]);
+    ok(`${tag}: example ${i}: the mark's glyph is clear of the text by at least 2 px`, h.gap >= 2, h.gap);
     ok(`${tag}: example ${i}: a 24 × 24 box centred on the mark answers to the button`, h.hit24 === true, h);
     ok(`${tag}: example ${i}: a 44 × 44 box, where the button gives it, answers to the button`, !h.has44 || h.hit44 === true, h);
     ok(`${tag}: example ${i}: the hit area stays clear of the lane's buttons`, !h.overlap, h);

@@ -602,7 +602,7 @@
   // invitation's description, an example's name), else two lines; on a phone two lines, else without the optional part
   function laneFit() { laneFitText(); laneAboutPlace(); }
   // (a phone's closed line with an about mark: the line as it fits with no mark in it; then the mark's slot at the end of the text,
-  // then kept on the first line (floated at its start), then the mark over the text's top corner: the first that leaves the
+  // then kept on the first line (floated at its start), then the mark over the text's right edge, clear of the words: the first that leaves the
   // lane's height and what is shown as the line is without it)
   function laneFitText() {
     if (!lane) return;
@@ -645,16 +645,45 @@
   }
   // (the opened text has more below its last whole line: a fade says so)
   function laneMoreCue(tx) { tx.classList.toggle('more-below', tx.scrollTop + tx.clientHeight < tx.scrollHeight - 1); }
-  // a phone's about mark: it sits over its slot in the text (the text's top corner when the slot is left out), clamped to the text's
+  // a phone's about mark: it sits over its slot in the text (the text's right edge when the slot is left out), clamped to the text's
   // box; its hit area is a transparent ::before, at most 44 × 44 and at least 24 × 24 centred on the mark, cut back where a 44 box
   // would reach the lane's edge or a button of the actions, so a press is never ambiguous
   const HIT = 22;
+  // (the mark with no slot of its own sits at the text's right edge, on the first line that lets its glyph (12 px, centred in the 16 px
+  // button) sit 2 px clear of the line's last word, moved right into the gap before the actions as far as it needs, else on the line
+  // that asks for the least; the rows are the lines' 17 px: [left, top] in the page)
+  function laneAboutRow(tx, tr, w, maxLeft) {
+    const ends = [], wk = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
+    for (let n = wk.nextNode(); n; n = wk.nextNode()) {
+      const pe = n.parentElement;
+      if (!pe || pe.closest('[hidden], .tl-slot') || !pe.getClientRects().length) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const q of rg.getClientRects()) {
+        if (!q.width || q.bottom <= tr.top || q.top >= tr.bottom) continue;
+        const k = Math.max(0, Math.round(((q.top + q.bottom) / 2 - tr.top - PH_LINE / 2) / PH_LINE));
+        ends[k] = Math.max(ends[k] === undefined ? -1e9 : ends[k], q.right);
+      }
+    }
+    let best = [tr.right - w, tr.top];
+    for (let k = 0, least = 1e9; k < ends.length; k++) {
+      const need = Math.max(tr.right - w, (ends[k] === undefined ? -1e9 : ends[k]));
+      if (need <= maxLeft) return [need, tr.top + k * PH_LINE];
+      if (need < least) { least = need; best = [need, tr.top + k * PH_LINE]; }
+    }
+    return best;
+  }
   function laneAboutPlace() {
     const ab = lane && lane.aboutBtn, box = lane && lane.box;
     if (!ab || box.dataset.mode === 'desk' || ab.parentNode !== box) return;
     const tx = box.querySelector('.tl-text'), lr = box.getBoundingClientRect(), tr = tx.getBoundingClientRect(), sr = lane.aboutSlot.getBoundingClientRect();
     const w = 16, h = PH_LINE, drop = box.classList.contains('noslot');
     let left = (drop ? tr.right - w : sr.left) - lr.left, top = (drop ? tr.top : sr.top) - lr.top;
+    if (drop) {
+      let stop = lr.right;
+      for (const b of lane.acts.children) { const r = b.getBoundingClientRect(); if (r.width && r.left >= tr.right - 1) stop = Math.min(stop, r.left); }
+      const at = laneAboutRow(tx, tr, w, stop - 15);
+      left = Math.min(at[0], stop - 15) - lr.left; top = at[1] - lr.top;
+    }
     top = Math.min(Math.max(top, tr.top - lr.top), tr.bottom - lr.top - h);
     const cx = left + w / 2, cy = top + h / 2;
     let x0 = Math.max(0, cx - HIT), x1 = Math.min(lr.width, cx + HIT), y0 = Math.max(0, cy - HIT), y1 = Math.min(lr.height, cy + HIT);
