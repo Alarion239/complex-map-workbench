@@ -7,7 +7,13 @@
 //       faded plot; with the alpha not written (Inside regions' mask) the plain plot is drawn with blending off;
 //   (b) PLOT_WARM has one entry, and its entries and the no-value colour draw one state;
 //   (c) that state is exact for the plain plot because every program drawColorPlot draws it with (color, cauchy,
-//       cauchyF, colorStandIn) writes alpha 1.0 outside the no-value branch: source + destination x (1 - 1) = source.
+//       cauchyF, colorStandIn) writes alpha 1.0 outside the no-value branch: source + destination x (1 - 1) = source;
+//   (d) Inside regions at rest (svColourIn, src/app/19-steps-view.js), run with svMask on a stub of drawScene and of the
+//       GPU layer's write mask, clears and colorPass: the plot is drawn before the regions' fills with every channel
+//       written, in that one state (so the page builds no pipeline of the plot for a colour-only write), its alpha then
+//       cleared to 0 alone, the fills write the alpha alone, and nothing writes the colour between the plot and
+//       keepInAlpha; a glide's frame (svMask's paint) still draws its plot after the fills, its colour alone, blending
+//       off; and warmColorPlot draws that colour-only state when asked to (a false), every channel by default.
 // Run: node test/t_color_blend_state.js
 const { glText, fnText, braced } = require('./src_text');
 const text = glText();
@@ -88,6 +94,63 @@ const ON = 'on ' + FRAMES.fn.join(','), FRAMES_AFTER = ON;
     check(`${fs} writes the plot's colour`, outs.length > 0, fs);
     check(`${fs} writes alpha 1.0 wherever it writes the plain plot`, outs.every((o) => /,\s*1\.0\s*$/.test(o)), outs);
   }
+}
+// ---- (d) ----
+{
+  const { appText } = require('./src_text');
+  const app = appText();
+  // (the GPU layer's side: the write mask, clearRGB and colorPass as the source has them, on the stub; each draw and clear
+  // logged with the channels it writes)
+  const s = stub(), log = [];
+  const cm = (r, g, b, a) => [r, g, b, a].map((x) => (x ? 1 : 0)).join('');
+  const L = new Function('gl', 'log', 'cm', `let ok = true, maskRGB = true, maskA = true, cmNow = [true, true, true, true];
+    const u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;
+    function colorMask(r, g, b, a) { cmNow = [!!r, !!g, !!b, !!a]; }
+    gl.clear = () => log.push('clear ' + cm(...cmNow));
+    gl.clearColor = () => {};
+    ${fnText(text, 'writeMask')}\n${fnText(text, 'clearRGB')}\n${fnText(text, 'colorPass')}
+    return { writeMask, clearRGB, colorPass, mask: () => cm(...cmNow) };`)(s.gl, log, cm);
+  const draw = (what) => { const k = s.draws.length; s.gl.drawArrays(); log.push(`${what} ${L.mask()} ${s.draws[k]}`); };
+  const GLR = {
+    writeMask: L.writeMask, clearRGB: L.clearRGB, keepInAlpha: (probe) => { if (!probe) log.push('keepInAlpha'); return true; },
+    drawColorPlot: (st) => { const k = s.draws.length; L.colorPass(null, st, 1); log.push(`plot ${L.mask()} ${s.draws[k]}`); return true; },
+    begin: () => {}, blit: () => {},
+  };
+  // (the app's side: svMask and svColourIn, drawScene a stub that calls its under hook, draws one fill and calls its over hook)
+  const V = new Function('GLR', 'draw', `const SV = { fix: true, maskFix: true }, TH = { planeRGB: [1, 1, 1] };
+    const withSolidRegions = (f) => f(), shapeStage = () => 0, stagePullbacks = () => {}, svStagedMask = () => {}, reptHatch = () => {}, refusedHatch = () => {};
+    const svStage = () => 0, stageMap = () => ({}), svCanvas = () => null, svProxy = () => ({});
+    let svMaskCv = null, svColCv = null;
+    function drawScene(mp, map, role, opt) { if (opt.under) opt.under(); draw('fill'); if (opt.over) opt.over(); }
+    ${fnText(app, 'svMask')}\n${fnText(app, 'svColourIn')}
+    return { svMask, svColourIn };`)(GLR, draw);
+  const pane = { pw: 8, ph: 8, dpr: 1, ctx: { setTransform: () => {} } };
+  V.svColourIn(pane, {});
+  const at = (re) => log.findIndex((e) => re.test(e));
+  const iPlot = at(/^plot /), iFill = at(/^fill /), iKeep = at(/^keepInAlpha/);
+  check('at rest Inside regions, the plot is drawn with every channel written', iPlot >= 0 && log[iPlot].startsWith('plot 1111'), log);
+  check('in the one blend state of the plain plot Everywhere (blending on, ONE, ONE_MINUS_SRC_ALPHA)', iPlot >= 0 && log[iPlot] === 'plot 1111 ' + ON, log);
+  check('before the regions\' fills', iPlot >= 0 && iFill >= 0 && iPlot < iFill, log);
+  check('then its alpha alone is cleared, before the fills', iPlot >= 0 && log.slice(iPlot + 1, iFill).includes('clear 0001'), log);
+  check('the fills write the alpha alone', iFill >= 0 && log[iFill].startsWith('fill 0001'), log);
+  check('nothing writes the colour between the plot and keepInAlpha', iPlot >= 0 && iKeep > iPlot && log.slice(iPlot + 1, iKeep).every((e) => !/^(clear|fill|plot) 1/.test(e)), log);
+  log.length = 0;
+  V.svMask(pane, {}, undefined, { paint: () => GLR.drawColorPlot({}) });
+  const gPlot = at(/^plot /), gFill = at(/^fill /);
+  check('a glide\'s frame over the mask still draws its plot after the fills, its colour alone, blending off', gPlot > gFill && gFill >= 0 && log[gPlot] === 'plot 1110 off', log);
+  // (warmColorPlot on the stub: the write mask each of its plots is drawn with)
+  const masks = [];
+  const W = new Function('gl', 'masks', `let ok = true, maskRGB = true, maskA = true, cmNow = [true, true, true, true];
+    function colorMask(r, g, b, a) { cmNow = [!!r, !!g, !!b, !!a]; }
+    const scissorBox = () => [0, 0, 1, 1], setScissor = () => {}, scissored = (r, f) => f();
+    const drawColorPlot = () => { masks.push(cmNow.map((x) => (x ? 1 : 0)).join('')); return true; };
+    ${fnText(text, 'writeMask')}\nconst PLOT_WARM = [{}], PLOT_WARM_UNITS = 1;\n${fnText(text, 'warmColorPlot')}
+    return warmColorPlot;`)(Object.assign({}, s.gl, { getParameter: () => 0, isEnabled: () => true, activeTexture: () => {}, bindTexture: () => {}, useProgram: () => {}, TEXTURE0: 0 }), masks);
+  W({});
+  check('warmColorPlot draws every channel by default', masks.join() === '1111', masks);
+  masks.length = 0;
+  W({}, false);
+  check('and the colour alone with a false, the state of a glide\'s plots over the regions\' mask', masks.join() === '1110', masks);
 }
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

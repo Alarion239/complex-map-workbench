@@ -1322,14 +1322,15 @@
   const PLOT_WARM_UNITS = 16;
   // st's colour plot drawn once in each of PLOT_WARM's states into one pixel of the frame (the scissor), every channel
   // written and blending on, as a glide's frame draws it, so that the pipelines are built now, at a quiet moment, not in
-  // the first frame that draws them; the next begin() clears the pixel. The program, the vertex array, the blending, the
+  // the first frame that draws them; a false: its colour alone written, as a glide's frame over the regions' mask draws
+  // it (Inside regions, svMask's paint). The next begin() clears the pixel. The program, the vertex array, the blending, the
   // write mask, the scissor and the textures bound are put back, and the blend function is the frames' own (ONE,
   // ONE_MINUS_SRC_ALPHA, as colorPass leaves it) -> whether every state drew (false while the plot's program links)
-  function warmColorPlot(st) {
+  function warmColorPlot(st, a = true) {
     if (!ok) return false;
     const prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     const blend = gl.isEnabled(gl.BLEND);
-    const cm = cmNow.slice(), was = writeMask(true, true), scOn = gl.isEnabled(gl.SCISSOR_TEST), box = scissorBox();
+    const cm = cmNow.slice(), was = writeMask(true, a), scOn = gl.isEnabled(gl.SCISSOR_TEST), box = scissorBox();
     const active = gl.getParameter(gl.ACTIVE_TEXTURE), tex = [];
     for (let u = 0; u < PLOT_WARM_UNITS; u++) {
       gl.activeTexture(gl.TEXTURE0 + u);
@@ -1366,11 +1367,13 @@
     return was;
   }
   function alphaOnly(on) { writeMask(!on, true); }
-  // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask
+  // the frame's colour set to rgb (0-1), its alpha as it is: the paper under a colour layer drawn over a mask; rgb null:
+  // its alpha set to 0, its colour as it is (a colour layer drawn before the mask, which the mask's pass then writes into
+  // an empty alpha)
   function clearRGB(rgb) {
     if (!ok) return;
-    colorMask(true, true, true, false);
-    gl.clearColor(rgb[0], rgb[1], rgb[2], 0);
+    colorMask(!!rgb, !!rgb, !!rgb, !rgb);
+    gl.clearColor(rgb ? rgb[0] : 0, rgb ? rgb[1] : 0, rgb ? rgb[2] : 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.clearColor(0, 0, 0, 0);
     colorMask(maskRGB, maskRGB, maskRGB, maskA);
