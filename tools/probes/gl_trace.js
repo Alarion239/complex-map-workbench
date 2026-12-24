@@ -17,6 +17,8 @@
 //    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface']
 //   node tools/probes/gl_trace.js [--dist DIR] [--runs 4] [--example 15] [--scope all|in] [--after 12000] [--press-delay MS] [--fences]
 //                                 [--from 7000] [--out FILE] [--dump-src DIR]
+//   node tools/probes/gl_trace.js --ab A.json B.json     two --isolate --out files, key by key (no browser): each key's build median and min-max in
+//                                 A and B, the change, whether it is beyond both spreads, the sum of the medians
 // --after MS: how long after the rest event a run goes on (default 12000); --from MS: the page-clock time the per-draw log and the queue's
 // sampling start (default 7000); --out: the runs' logs, as JSON. The page is the bundle's test.html (its lines name the jobs).
 // --dump-src DIR: each run's linked programs' fragment and vertex sources, one file pair per fragment hash (dumpSrc below).
@@ -25,7 +27,8 @@
 //   the program (GLR.profile's name, kind and key, matched by the fragment source's length), the target's state, when it was first used
 //   against the first complete picture (the left pane drawn exact, nothing pending, after the example's load) and the gauge's ready, and
 //   the first draw's own time (the pipeline's build and the draw). It serialises the GPU work: the run's own marks are later than a plain
-//   page's. --warm: each run is followed by a second visit on the same Mesa shader cache (a fresh Chrome profile), whose table is apart.
+//   page's. Each row also has the program's inlined size (KiB, ci/glsl_inline.js on the fragment source the tracer keeps), the build's ms per
+//   KiB and llvmpipe's opaque flag (one target, s0, no blend, mask 1111, no depth). --warm: each run is followed by a second visit on the same Mesa shader cache (a fresh Chrome profile), whose table is apart.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,6 +36,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { launch, sleep } = require(path.join(ROOT, 'test', 'regress', 'perf', 'cdp.js'));
 const { serve } = require(path.join(ROOT, 'ci', 'lib.js'));
 const { source } = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_inject.js'));
+const { inline } = require(path.join(ROOT, 'ci', 'glsl_inline.js'));
 const S = require(path.join(ROOT, 'tools', 'lib', 'gl_trace_stats.js'));
 const P = require(path.join(ROOT, 'tools', 'lib', 'press_timing.js'));
 const { rendererSource } = require(path.join(ROOT, 'test', 'lib', 'gpu_probe.js'));
@@ -42,6 +46,7 @@ const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const DIST = path.resolve(opt('dist', path.join(ROOT, 'dist')));
 const RUNS = Math.max(1, +opt('runs', '4') || 1), EXAMPLE = +opt('example', '15'), SCOPE = opt('scope', 'all');
 const AFTER = +opt('after', '12000'), FROM = +opt('from', '7000'), PRESS = opt('press-delay', null), OUT = opt('out', null), FENCES = argv.includes('--fences');
+const AB = argv.includes('--ab') ? argv.slice(argv.indexOf('--ab') + 1, argv.indexOf('--ab') + 3) : null;
 const ISOLATE = argv.includes('--isolate'), WARM = argv.includes('--warm'), DUMP = opt('dump-src', null);
 // (the first complete picture: the left pane drawn after __glAfter, nothing pending, compiling or inexact, the frame's status clear;
 // and the gauge's first ready, both on the page's clock)
@@ -56,6 +61,14 @@ const START_MS = 240000;
 const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.ready && s.ready.ready && !s.moving && s.on)) return null;
   const b = document.querySelector('.sv-play').getBoundingClientRect(); window.__glRest = performance.now();
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; } catch (e) { return null; } })()`;
+
+// (--isolate) each fragment source's inlined size (characters, ci/glsl_inline.js), by its hash (src: the tracer's { fs hash: { fs, vs } });
+// null where the source does not parse
+function inlined(src) {
+  const out = {};
+  for (const [h, s] of Object.entries(src || {})) { try { out[h] = inline(s.fs).size; } catch (e) { out[h] = null; } }
+  return out;
+}
 
 async function one(base, i, mesa, side) {
   process.env.MESA_SHADER_CACHE_DIR = mesa;
@@ -86,6 +99,7 @@ async function one(base, i, mesa, side) {
     r.gd = t.gd.map(([a, b, s, ok]) => [dt(a), dt(b), s, ok]);
     r.linkFences = linkFences && linkFences.map(([a, b, ...rest]) => [dt(a), dt(b), ...rest]);
     r.keysAbs = t.keys;
+    if (ISOLATE) r.inl = inlined(t.src);
     r.prof = await B.ev('GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.fs, x.key, Math.round(x.t0), x.vs])');
     r.keys = t.keys.map(([a, k, h, s, l]) => [dt(a), k, h, s, l]);
     r.draws = t.draws.map(([a, s, k]) => [dt(a), s, k]);
@@ -111,31 +125,26 @@ function dumpSrc(t, r) {
   fs.writeFileSync(path.join(DUMP, `${r.i + 1}${r.side}-links.txt`), order.map((o, k) => `${k + 1} ${Math.round(o.at - r.rest)} ${o.len} ${o.h}`).join('\n') + '\n');
 }
 
-// (--isolate) the per-state table of a side's runs: each state by its program's name and target, keyed by what is the same from run to run
-// (the program's fragment length stands for the program; the state's mask, blend, target and draw function), its first use against the marks
+// (--isolate) the per-state table of a side's runs (tools/lib/gl_trace_stats.js): each state by its program's name and target, keyed by what is
+// the same from run to run, its first use against the marks, and its program's inlined size
 function isolateTable(runs) {
-  const rows = new Map();
-  for (const r of runs) {
-    const byLen = new Map(r.prof.map(([name, inv, fsl, key, , vsl]) => [vsl + '/' + fsl, { name: name + (inv ? ' (inv)' : ''), kind: key === 'static' ? 'fixed' : /^inv\|/.test(key) ? 'per-chain inverse' : /^tf/.test(name) ? 'per-step' : 'per-chain', key }]));
-    for (const [t, key, , stack, fsl, , build, tgt, vsl] of r.keysAbs) {
-      if (build == null) continue;
-      const [ctx, , mask, blend, target, fn, ...more] = key.split('|'), pg = byLen.get(vsl + '/' + fsl) || { name: '?', kind: '?' };
-      const id = `${pg.name}|${vsl}/${fsl}|${ctx}|${mask}|${blend}|${target === 'def' ? 'canvas' : 'fbo'} ${tgt}|${fn}|${more.join('|')}`;
-      const e = rows.get(id) || rows.set(id, { id, name: pg.name, kind: pg.kind, fsl, state: `${ctx} ${mask} ${blend === 'B' ? 'blend' : 'opaque'} ${target === 'def' ? 'canvas' : 'fbo'} ${tgt} ${fn}${more.length ? ' ' + more.join(' ') : ''}`, site: stack.split('<')[1] || '', t: [], build: [], before: [], n: 0 }).get(id);
-      e.n++; e.t.push(t); e.build.push(build); e.before.push(t < (r.pic || Infinity) ? 'P' : t < (r.ready || Infinity) ? 'R' : 'after');
-    }
-  }
-  const med = (a) => { const x = a.slice().sort((p, q) => p - q), k = x.length; return k % 2 ? x[k >> 1] : Math.round((x[k / 2 - 1] + x[k / 2]) / 2); };
-  const out = [...rows.values()].sort((a, b) => med(a.t) - med(b.t));
-  const lines = ['first use (med) | before | build ms med [min-max] | runs | program | kind | fs kB | state (context, mask, blend, target fmt+bits x attachments, samples, viewport, draw) | site'];
-  for (const e of out) lines.push(`${med(e.t)} | ${[...new Set(e.before)].join('/')} | ${med(e.build)} [${Math.min(...e.build)}-${Math.max(...e.build)}] | ${e.n} | ${e.name} | ${e.kind} | ${(e.fsl / 1000).toFixed(1)} | ${e.state} | ${e.site}`);
   const sum = (f) => runs.map((r) => r.keysAbs.filter((k) => k[6] != null && f(k[0], r)).reduce((s, k) => s + k[6], 0));
-  lines.push(`per run, the first draws' sum: before the first picture ${sum((t, r) => t < (r.pic || Infinity)).join(', ')}; before ready ${sum((t, r) => t < (r.ready || Infinity)).join(', ')}; all ${sum(() => true).join(', ')} ms`);
-  lines.push(`per run, the marks (page clock; serialised by the finishes): example loaded ${runs.map((r) => r.example == null ? '-' : r.example).join(', ')}; first picture ${runs.map((r) => r.pic).join(', ')}; ready ${runs.map((r) => r.ready).join(', ')}; rest ${runs.map((r) => r.rest).join(', ')}`);
-  return lines.join('\n');
+  return [S.formatIsolate(S.isolateRows(runs)),
+    `per run, the first draws' sum: before the first picture ${sum((t, r) => t < (r.pic || Infinity)).join(', ')}; before ready ${sum((t, r) => t < (r.ready || Infinity)).join(', ')}; all ${sum(() => true).join(', ')} ms`,
+    `per run, the marks (page clock; serialised by the finishes): example loaded ${runs.map((r) => r.example == null ? '-' : r.example).join(', ')}; first picture ${runs.map((r) => r.pic).join(', ')}; ready ${runs.map((r) => r.ready).join(', ')}; rest ${runs.map((r) => r.rest).join(', ')}`].join('\n');
+}
+
+// (--ab A.json B.json) two saved runs (--isolate --out) key by key, cold side and, where both have it, the warm side
+function compare(fa, fb) {
+  const A = JSON.parse(fs.readFileSync(fa, 'utf8')), B = JSON.parse(fs.readFileSync(fb, 'utf8'));
+  console.log(`A ${fa}: drawn by ${A.drawn}, ${A.runs.length} runs\nB ${fb}: drawn by ${B.drawn}, ${B.runs.length} runs`);
+  if (A.drawn !== B.drawn) console.log('WARNING: the two runs were drawn by different renderers');
+  console.log('\ncold:\n' + S.formatAb(S.abRows(S.isolateRows(A.runs), S.isolateRows(B.runs))));
+  if (A.warm && A.warm.length && B.warm && B.warm.length) console.log('\nwarm:\n' + S.formatAb(S.abRows(S.isolateRows(A.warm), S.isolateRows(B.warm))));
 }
 
 (async () => {
+  if (AB) return compare(AB[0], AB[1]);
   const { server, base } = await serve(DIST);
   const runs = [], warm = [];
   try {

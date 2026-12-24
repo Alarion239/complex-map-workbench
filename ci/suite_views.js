@@ -20,6 +20,7 @@ const VIEWS = {
   'example_lane_cut_cmd.js': steps(),
   'example_blurb_title_cmd.js': steps(),
   'example_blurb_first_cmd.js': steps(),
+  'example_about_cmd.js': steps(),
   'head_key_order_cmd.js': steps(),
   'sv_cut_curve_cmd.js': steps(),
   'sv_cut_drag_both_cmd.js': steps(),
@@ -77,6 +78,7 @@ const VIEWS = {
   'gl_uniform_units_cmd.js': steps(),
   'gl_uniform_redundant_cmd.js': steps(),
   'glchain_slot_cap_cmd.js': steps(),
+  'inverse_uniform_need_cmd.js': steps(),
   'gl_scratch_sweep_cmd.js': steps(),
   'steps_refused_seam_cmd.js': steps(),   // (a refused chain's status card, the seam's handle and θ chip clear of it, #2330)
   'steps_region_centre_cmd.js': steps(),
@@ -148,6 +150,7 @@ const VIEWS = {
   'steps_glide_trig_first_cmd.js': steps({ pin: true }),
   'steps_glide_half_cmd.js': steps({ pin: true }),
   'steps_half_warm_cmd.js': steps(),
+  'steps_half_engage_cmd.js': steps(),
   'steps_glide_cut_line_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_cmd.js': steps({ pin: true }),
   'steps_glide_arrive_alpha_cmd.js': steps({ pin: true }),
