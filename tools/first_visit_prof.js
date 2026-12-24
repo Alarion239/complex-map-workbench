@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--kit] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -55,6 +55,8 @@ const NEED = opt('need-renderer', '');
 // (__cmwExample(N), its figure encoded as Copy link encodes it), made once in the --dist build before the passes. A link's page may open in a
 // second document (a reload): its marks are counted from the navigation (start.navOffset, the final document's timeOrigin after it, is added)
 let HASH = opt('url-hash', '');
+// --kit: draw with the browser suites' renderer (test/cdp_kit/renderer.js: lavapipe where the machine has it) instead of the platform's
+const KIT = argv.includes('--kit');
 const LINK_EX = opt('link-example', null);
 if (HASH && !/^#/.test(HASH)) HASH = '#' + HASH;
 const CLEAR_METAL = argv.includes('--clear-metal-cache') && process.platform === 'darwin';
@@ -113,7 +115,7 @@ const LINKS = 'GLR.profile().map((x) => [x.name, x.inv ? 1 : 0, x.vs + x.fs, Mat
 const longSum = (l) => ({ n: l.length, ms: l.reduce((s, x) => s + x[1], 0), max: Math.max(0, ...l.map((x) => x[1])) });
 
 async function pass(base, profile, label) {
-  const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+  const B = await launch({ cache: profile, inject: INJECT, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
   const r = { label };
   try {
     const prof = async (on) => { if (on) { await B.send('Profiler.enable'); await B.send('Profiler.setSamplingInterval', { interval: 500 }); await B.send('Profiler.start'); return null; } return selfTimes((await B.send('Profiler.stop')).profile); };
@@ -187,7 +189,7 @@ async function pass(base, profile, label) {
   try {
     if (LINK_EX != null) {
       const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-first-visit-link-'));
-      const B = await launch({ cache: profile, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1) });
+      const B = await launch({ cache: profile, width: +(process.env.VW || 1440), height: +(process.env.VH || 900), dpr: +(process.env.DPR || 1), kit: KIT });
       try {
         await B.nav(`${base}test.html?view=steps&ns=fvlink${Date.now()}`);
         await B.until('typeof __cmwExample === "function" && typeof __cmwSteps === "function" && !!window.GLR', START_MS, 50);

@@ -18,8 +18,8 @@ const OPEN_MS = 30000;
 // where the app saves the state of the page with ?ns=<ns> (the bare key without a namespace)
 const storeKey = (ns) => 'complex-map-workbench-v1' + (ns ? ':' + ns : '');
 const exc = (l) => l.filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
-// The page is ready when READY holds, on a document other than the one that was open (the kit's reloaded(old, ...)): a reload
-// that swaps the page during the wait cuts the call off, and reloaded asks again of the new page, up to OPEN_MS; a page that
+// The page is ready when READY holds, on a document other than the one that was open (the kit's reloaded(old, ...)): a navigation
+// or a reload that swaps the page during the wait cuts the call off, and reloaded asks again of the new page, up to OPEN_MS; a page that
 // never gets there is a failed check naming the missing part, and any other error is thrown. (The state is read through the hooks: a pane still refining its
 // Landscape does not hold the wait.)
 const untilReady = async (name, old, parked) => {
@@ -175,7 +175,7 @@ const openCams = async (state, tag, atRest = true) => {
   const old = await ev('performance.timeOrigin');
   // (go opens the url again when the document it is waiting for is slow to arrive, and a link opened again finds the state its own
   // first open saved, and asks before opening it)
-  // raw-navigate: a link is opened by a raw navigation and the kit's reloaded, which waits for the link's reload
+  // raw-navigate: a link is opened by a raw navigation and the kit's reloaded, which waits for the page the link opens in
   await send('Page.navigate', { url: `${BASE}/test.html?ns=lmig${n}${tag}${Date.now()}${Math.floor(Math.random() * 1e6)}&view=steps#cmw=${linkOf(state, true)}` });
   try {
     if (atRest) await reloadedFigure(old, OPEN_TOAST);

@@ -1,12 +1,13 @@
-// H.go (test/cdp_kit/cdpd.js) opens a #cmw= link once the app has read it. A link opens in a second document (the app decodes it,
-// drops the hash, saves its figure and reloads), so with a heavy second document the first load event is missing for longer than
-// GO_STALL_MS while document 2 is still arriving. A navigation of the link again differs from the page that is loading only by its
-// hash, so it is a navigation within that document: the app opens the link again, finds the figure its first open saved, and shows
-// the ask toast ("This link holds a figure. Open it in place of yours?") instead of the opened one. Only a document that has not
-// been read by the app, the hash still on the page, is reloaded.
-//   - the link's second document is held back past 5 s (a server for dist/ that sends STALL_BYTES of it and the rest HOLD_MS
-//     later, with the Google Fonts sheet held so the first document's load event does not come before the reload): after go and after
-//     nav the page shows the opened figure's toast, not the ask;
+// H.go (test/cdp_kit/cdpd.js) opens a #cmw= link once the app has read it. A link in a page with nothing saved opens in that document
+// (#4028); where a link reloads into a second document (over a saved state that does not read; builds before #4028), a heavy second
+// document leaves the first load event missing for longer than GO_STALL_MS while document 2 is still arriving. A navigation of the link
+// again differs from the page that is loading only by its hash, so it is a navigation within that document: the app opens the link
+// again, finds the figure its first open saved, and shows the ask toast ("This link holds a figure. Open it in place of yours?")
+// instead of the opened one. Only a document that has not been read by the app, the hash still on the page, is reloaded.
+//   - the server holds back the link's second test.html past 5 s (a server for dist/ that sends STALL_BYTES of it and the rest HOLD_MS
+//     later, with the Google Fonts sheet held so the first document's load event does not come before any reload): after go and after
+//     nav the page shows the opened figure's toast, not the ask. In a fresh namespace the link opens in its first document and asks
+//     for no second one (info.go/nav.tests: 1), so the hold is not reached; a build that reloads asks for it (tests: 2), as before #4028;
 //   - control: a plain url, held the same way, is still opened again by go (the stall rule stays for a document that is not a link);
 //   - a link whose FIRST document stalls before the app has run (the hash still on the page) is opened again: the app has not read it;
 //   - control: a link whose documents never arrive is opened again at most LOAD_RELOADS times: go then answers false within its limit and says so.
