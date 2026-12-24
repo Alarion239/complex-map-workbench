@@ -12,13 +12,13 @@
 // - an unknown hash in a bimodal case (an outcome whose far is under half the envelope's far; the envelope there is loose: a
 //   pass that regresses the lower mode's frame to a far under the envelope's passes): the outcome whose off the frame's matches
 //   within OFF_TOL (the frame shows it belongs to that mode), else the lower mode's values (each value's smallest over the
-//   outcomes). A frame of the worse mode under a hash no run settled on, whose off matches no outcome's, then fails by the
+//   outcomes, a key an outcome leaves out counting as its 0: it is the lower outcome's own values; pop, whose absence is no check,
+//   the least given). A frame of the worse mode under a hash no run settled on, whose off matches no outcome's, then fails by the
 //   lower mode's ratchets and the table is read again.
 ({
   OFF_TOL: 0.03,
-  FEATURE: 'off',
   envelope(T) { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) if (k !== 'off') e[k] = Math.max(e[k] ?? -Infinity, v); return e; },
-  lowest(T) { const e = {}; for (const o of Object.values(T)) for (const [k, v] of Object.entries(o)) if (k !== 'off') e[k] = Math.min(e[k] ?? Infinity, v); return e; },
+  lowest(T) { const e = {}, os = Object.values(T); for (const o of os) for (const k of Object.keys(o)) if (k !== 'off' && !(k in e)) e[k] = Math.min(...os.map((x) => x[k] ?? (k === 'pop' ? Infinity : 0))); return e; },
   bimodal(T) { const far = this.envelope(T).far; return Object.values(T).some((o) => o.far < far / 2); },
   judge(T, hash, off, hashed) {
     const known = hashed ? T[hash] : undefined;
