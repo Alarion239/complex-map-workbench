@@ -11,7 +11,7 @@
 // - dropped (Everywhere and Inside regions): the Mountain King chosen with __cmwExample(15). Once ready reads true,
 //   with the queue drained (invWarm, no job), the gauge's linked inverse programs are dropped
 //   (__cmwSteps({ invEvict: true }), GLR.invDrop, as the LRU drops one) and a frame is asked for. Ready reads true
-//   again within DROP_MS (control: at least one program was dropped).
+//   again within DROP_MS (control: the drop removes at least one program).
 // - must-fail (Everywhere): the same with the requeue left out (__cmwSteps({ invShort: false })). The inverse part
 //   stays short for DROP_MS with no job queued and invWarm true, which is #3937's state.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
