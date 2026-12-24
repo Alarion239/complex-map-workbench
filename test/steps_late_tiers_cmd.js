@@ -16,7 +16,7 @@
 //   press to the first motion is info.
 // z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the scope
 // switched inside the window, both ways, and once more with the inverse programs held linking across the switch
-// (GLR.holdInverse, HOLD_MS), so a stand-in is judged where links are synchronous: no frame after the switch is blank;
+// (GLR.holdInverse, let go HOLD_MS after the first stand-in frame), so a stand-in is judged where links are synchronous: no frame after the switch is blank;
 // the note is on a frame only if it is a stand-in, and on every stand-in frame once it has stood in NOTE_MS (the app's
 // "Compiling…" note comes at 300 ms); the first frame, if no stand-in, is drawn by the inverse pass (without
 // KHR_parallel_shader_compile the frame links its programs itself); the view settles drawn by the inverse pass with no
@@ -122,7 +122,7 @@ await view(1440, 900, false);
     F.length > 0 && F.every((f) => f[2] === 'inverse' && !f[3]), info.switchPlay);
 }
 // ---- z^2 on plane w1, the scope switched inside the window, both ways; and forced: the inverse programs held linking
-// across the switch (GLR.holdInverse) for HOLD_MS, so the stand-in's frames are judged where links are synchronous
+// across the switch (GLR.holdInverse) until HOLD_MS after the first stand-in frame (10 s at most), so the stand-in's frames are judged where links are synchronous
 // (each frame after the switch: whether it is a stand-in (the pane compiling), whether it carries the note (the
 // "Compiling…" corner note drawn on that frame, __cmwCompileBox, or any pane note), its share inked outside the notes'
 // boxes, and the rest frame's path)
@@ -140,7 +140,8 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${from}', surf: 'plane', bare: false, T: 0, go: 1, now: true }), 1`);
   const r0 = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${from}' && __cmwSvX() === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().firstReady > 0` });
   const sw = await ev(`(() => { const W = window.__ltw = { t: performance.now(), frames: [], released: 0, wait: Math.round(performance.now() - __cmwSteps().firstReady) };
-    ${forced ? `GLR.holdInverse(true); setTimeout(() => { W.released = performance.now(); GLR.holdInverse(false); }, ${HOLD_MS});` : ''}
+    const release = () => { if (!W.released) { W.released = performance.now(); GLR.holdInverse(false); } };
+    ${forced ? `GLR.holdInverse(true); setTimeout(release, 10000);` : ''}
     __cmwSteps({ scope: '${to}' });
     let last = W.t;
     const inBox = (b, x, y) => !!b && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
@@ -156,11 +157,12 @@ for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['
           if (d[i + 3] > 0 && Math.min(d[i], d[i + 1], d[i + 2]) < 200) inked++;
         }
         const rr = __cmwSteps().rest;
+        ${forced ? `if (p.compiling && !W.standAt) { W.standAt = p.t; setTimeout(release, ${HOLD_MS}); }` : ''}
         W.frames.push({ dt: Math.round(p.t - W.t), stand: !!p.compiling, note: cOn || !!nb, inked: +(inked / Math.max(1, n)).toFixed(4), path: rr ? rr.path : null });
       }
-      if (performance.now() - W.t < ${HOLD_MS} + 4000) requestAnimationFrame(tick); };
+      if (performance.now() - (${forced} ? W.released || performance.now() : W.t) < 4000) requestAnimationFrame(tick); };
     requestAnimationFrame(tick); return W.wait; })()`);
-  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - window.__ltw.t > ${HOLD_MS} + 4000 && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
+  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - (${forced} ? window.__ltw.released || performance.now() : window.__ltw.t) > 4000 && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
   const rec = await ev('__cmwSteps().rest'), W = await ev('window.__ltw'), F = W.frames;
   const s0 = F.findIndex((f) => f.stand), sinceStand = (f) => (s0 < 0 ? 0 : f.dt - F[s0].dt);
   const k = info[tag] = { renderer: await ev(rendererSource), parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first: F[0] || null,
