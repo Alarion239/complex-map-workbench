@@ -14,7 +14,9 @@
   // (svMeshWarm), so the glide's frames neither link nor first draw with any of the meshes' programs; once a frame is
   // drawn, a later rest's job for it draws nothing while its programs stay the same. The jobs start once the rest's own
   // work is done (svReady) and SV_WARM_IDLE_MS have passed since the jobs were queued and since the last input, so a
-  // loaded example, an edit or a plane's first frame gets its programs first. The glide into the next plane and the
+  // loaded example, an edit or a plane's first frame gets its programs first; a job ready waits for (a glide job of the
+  // scope shown and its layer job) waits, while the page is not ready, only SV_WARM_IDLE_MS after the last continuing
+  // input. The glide into the next plane and the
   // glide back come first, both glides' first places before either one's extra places (svGlideParts), then Play's later
   // glides in order to the last plane, their first places before their extra places; at most SV_INV_WARM_MAX glide jobs
   // a rest, so a long chain links nothing more there. Any input puts the job off; anything svInvKey names changing
@@ -51,6 +53,9 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // (test/steps_warm_rest_requeue_cmd.js) the queue (svInvGen) of each of the warm-up's last idle steps
   const svInvStepGens = [];
+  // (test/steps_warm_input_cmd.js) the queue's last jobs taken up past its quiet moment: when, and the job's kind
+  const svInvTaken = [];
+  /** @type {any} */ (window).__cmwInvTaken = () => svInvTaken.slice();
   // TEST-HOOK
   // (test hook: no jobs queued while set, and those left dropped; svReady's inverse part, which counts the jobs' glides,
   // built again)
@@ -407,6 +412,11 @@
   // built (GLR.inverseHalfCold): one unit with nothing counted inside it, built by the queue's half job (svHalfJob), which
   // this queues once the rest of the part is done (no job's program still links), unless peek (svReady's), at rest (a glide
   // that started before they were built draws full resolution, and they are built once it ends)
+  // (whether glide (b, u)'s layer units count for the glides through G: for every glide without G, else until its layer job
+  // has been done once, svLayerDone; and whether job j is one svInvCount counts a layer unit for: a layer job, or a glide job
+  // of the scope shown, which queues one when it is done)
+  const svLayerCold = (G, b, u) => !G || !svLayerDone.has(svLayerDoneKey(b, u));
+  const svLayerOf = (j, G) => (j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half)) && (!G || G.includes(j.b)) && svLayerCold(G, j.b, j.u);
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -427,10 +437,8 @@
     // window), but they build nothing then, and a press would wait for their seed check and draws alone. And, while a
     // press waits behind the gate, one more while the last job's draws are still on the GPU, svInvFlushing, which the
     // first glide frame's copy would wait for)
-    const cold = (b, u) => !G || !svLayerDone.has(svLayerDoneKey(b, u));
-    const layerOf = (j) => (j.layer || (j.u != null && !j.scope && !j.mask && !j.seed && !j.half)) && (!G || G.includes(j.b)) && cold(j.b, j.u);
-    const due = svPrestartTimer && svInvSteps.length > 0 && (!G || svInvGlides().some((g) => G.includes(g.b) && cold(g.b, g.u))) ? 1 : 0;
-    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter(layerOf).length + due + (SV.gate && svInvFlushing ? 1 : 0);
+    const due = svPrestartTimer && svInvSteps.length > 0 && (!G || svInvGlides().some((g) => G.includes(g.b) && svLayerCold(G, g.b, g.u))) ? 1 : 0;
+    const layer = SV.surf === 'sphere' ? 0 : svInvJobs.filter((j) => svLayerOf(j, G)).length + due + (SV.gate && svInvFlushing ? 1 : 0);
     return late || seed || mask || half || layer
       ? { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + layer, mask, half, layer } : inv;
   }
@@ -543,12 +551,21 @@
       }
       const now = performance.now();
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-      const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
-      if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
       if (at < 0) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
+      // (the quiet moment: none while a press waits behind the gate; for a job the gauge counts a layer unit for (svLayerOf)
+      // while the page is not ready, SV_WARM_IDLE_MS after the last continuing input alone (a drag, a wheel, a slider, a
+      // held key, motionInT; a formula typed, typedT), as a single click such as a switch of scope is over when the wait
+      // would begin; for the rest, SV_WARM_IDLE_MS after the jobs were queued and after the last input)
+      const gauged = svLayerOf(svInvJobs[at], null) && !svReady(null, true).ready;
+      const wait = SV.gate ? 0 : (gauged ? Math.max(motionInT, typedT) : Math.max(svInvQueuedAt, lastInputT)) + SV_WARM_IDLE_MS - now;
+      if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       const job = svInvJobs[at], globe = SV.surf === 'sphere', T = svT(), done = () => { const i = svInvJobs.indexOf(job); if (i >= 0) svInvJobs.splice(i, 1); };
+      // TEST-HOOK (dropped from the published page by build.py)
+      svInvTaken.push({ t: now, kind: job.half ? 'half' : job.mask ? 'mask' : job.layer ? 'layer' : job.u == null ? 'plane' : 'glide', scope: !!job.scope });
+      if (svInvTaken.length > 200) svInvTaken.shift();
+      // TEST-HOOK
       // (the half job, svHalfJob: kept while the upsample still links, GLR.warmInverse building nothing yet; then the next job
       // once the GPU has run the warm draws)
       if (job.half) {
