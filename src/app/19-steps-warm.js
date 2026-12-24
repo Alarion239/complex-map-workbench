@@ -249,6 +249,11 @@
       svInvShortSoon = false;
       if (svMoving() || svInvJobs.length || svInvFlushing || svInvWarmOff || svInvWarmKey === null) return;
       if (svInvWarmKey !== svInvKey() || svReady(null, true).failed) return;
+      // TEST-HOOK (dropped from the published page by build.py)
+      // (__cmwSteps({ invEvict: 'keep' }): the part's linked programs dropped again before the count, an LRU that drops
+      // them after every requeue, so that the bound below is all that ends the requeues; test/steps_ready_requeue_cmd.js)
+      if (svInvEvictKeep) svInvEvicted += svInvList(null).filter((st) => GLR.invDrop(st)).length;
+      // TEST-HOOK
       const w = GLR.inverseWarmup(svInvList(null));
       if (w.done >= w.total) { svInvShortKey = null; return; }
       if (w.pending > 0 || svInvShortKey === svInvWarmKey) return;

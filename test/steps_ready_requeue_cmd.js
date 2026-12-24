@@ -9,13 +9,21 @@
 //   never falls short again; whole ready's drops are recorded in info (the 'ring' part's work found after ready,
 //   #3946). Then, once the warm-up's queue has drained (invWarm, no job), the inverse part is whole. The queue's jobs
 //   (the later glides' and the scope not shown's, which the gauge does not count) wait for the rest's own work and an
-//   idle moment (svInvWarmNext), so they can run past the hold: the wait for them is one on progress, DRAIN_MS.
+//   idle moment (svInvWarmNext), so they can run past the hold: the wait for them is a precondition wait on progress
+//   (wait_kit.warmed, DRAIN_MS: a job fewer or a frame's fence resolved, a queue made again being none), and info.warm
+//   logs its ms and the jobs queued when it began.
 // - dropped (Everywhere and Inside regions): the Mountain King chosen with __cmwExample(15). Once ready reads true,
 //   with the queue drained (invWarm, no job), the gauge's linked inverse programs are dropped
 //   (__cmwSteps({ invEvict: true }), GLR.invDrop, as the LRU drops one) and a frame is asked for. Ready reads true
 //   again within DROP_MS (control: the drop removes at least one program).
 // - must-fail (Everywhere): the same with the requeue left out (__cmwSteps({ invShort: false })). The inverse part
 //   stays short for DROP_MS with no job queued and invWarm true, which is #3937's state.
+// - bound (Everywhere): the case svInvShortLook's once-per-key bound stops. With the queue drained, the programs are
+//   dropped and kept dropped (__cmwSteps({ invEvict: 'keep' }): dropped again before each look counts them, an LRU
+//   that drops them after every requeue). The queue is made again exactly once (its generation one more, once drained),
+//   then not again for BOUND_MS while a frame at rest is asked for every BOUND_POKE_MS (each frame's look, with the
+//   programs dropped again); the state then (the inverse part short, no job, invWarm, the key already tried:
+//   invShortTried) is in info. Its must-fail, the bound removed (run by hand), requeues on every look.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -28,11 +36,17 @@ const HOLD_MS = 10000;
 const DROP_MS = 15000;
 const FRAME_MS = 16.7;
 // (the wait for the warm-up's queue to drain after the hold, a precondition wait on progress (CONTRIBUTING, Test bars and
-// rows): it fails when no job is done and no queue made for DRAIN_MS.still, or at DRAIN_MS.max. The queue's first job ran
-// 4.0-4.4 s after ready, and the queue drained within 0.1 s more, in 6 runs on llvmpipe, locally, #3937)
-const DRAIN_MS = { still: 60000, max: 300000, look: 2000 };
+// rows; wait_kit.warmed): it fails when the queue has made no progress for DRAIN_MS, or at warmed's 300 s backstop. The
+// queue's first job ran 4.0-4.4 s after ready, and the queue drained within 0.1 s more, in 6 runs on llvmpipe, locally,
+// #3937)
+const DRAIN_MS = 60000;
+// (the bound's watch: no requeue for BOUND_MS after the one, CONTRIBUTING's 60 s without progress; a frame at rest asked
+// for every BOUND_POKE_MS, so the watch holds 30 looks)
+const BOUND_MS = 60000, BOUND_POKE_MS = 2000;
 // (the gallery's item of the Mountain King: example 15, as __cmwExample takes it)
 const MK = 15;
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];   // (each wait for the warm-up queue to drain: its ms and the jobs queued when it began)
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function"'
@@ -47,21 +61,6 @@ const STATE = `(() => {
     .map(([k, p]) => k + ' ' + p.done + '/' + p.total), inv: r.parts.inverse || null, jobs: s.invJobs.length,
     invWarm: s.invWarm, scope: s.scope };
 })()`;
-// the warm-up's queue: done (invWarm), its jobs left and the queue's generation (a queue made again is progress too)
-const QUEUE = `(() => { const s = __cmwSteps(); return { warm: s.invWarm, jobs: s.invJobs.length, gen: s.invGens.gen }; })()`;
-// the wait for the queue to drain: { ok, ms, still (ms since the last job done or queue made), last (QUEUE's reading) }
-const drain = async () => {
-  const t0 = Date.now();
-  let last = await ev(QUEUE), moved = t0;
-  for (;;) {
-    if (last.warm) return { ok: true, ms: Date.now() - t0, still: Date.now() - moved, last };
-    await settled({ max: DRAIN_MS.look, only: true, until: '__cmwSteps().invWarm' });
-    const now = await ev(QUEUE), t = Date.now();
-    if (now.jobs < last.jobs || now.gen !== last.gen) moved = t;
-    last = now;
-    if (!now.warm && (t - moved > DRAIN_MS.still || t - t0 > DRAIN_MS.max)) return { ok: false, ms: t - t0, still: t - moved, last };
-  }
-};
 // in the page, every animation frame from the first ready for HOLD_MS: the transitions of whole ready and of the
 // inverse part (without its half unit) from true to false, and each spell of not-ready with the parts short in it
 const WATCH = `(() => {
@@ -119,7 +118,8 @@ for (const scope of ['all', 'in']) {
     : { ok: false };
   const q = w.q = await ev('({ ...window.__rqq })');
   w.held = await ev(STATE);
-  const dr = w.drain = await drain();
+  const dr = await kit.warmed('true', DRAIN_MS, { only: true, record: false, what: tag, log: info.warm });
+  w.drain = dr.ok ? info.warm[info.warm.length - 1] : dr.why;
   const end = w.end = await ev(STATE);
   ok(`${tag}: the Mountain King, chosen in the gallery, reads ready within ${READY_MS} ms`,
     w.chosen && first.ok && w.held.scope === scope, w);
@@ -130,7 +130,7 @@ for (const scope of ['all', 'in']) {
     w.note = 'whole ready recorded, not judged: the ring part\'s work found after ready, #3946';
   }
   ok(`${tag}: the warm-up's queue drains and the inverse part is whole then`,
-    dr.ok && end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, { drain: dr, end });
+    dr.ok && end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, { drain: w.drain, end });
 }
 // ---- dropped: the gauge's linked programs dropped once the queue has drained; mustFail: the requeue left out
 for (const c of [{ scope: 'all' }, { scope: 'in' }, { scope: 'all', mustFail: true }]) {
@@ -151,6 +151,37 @@ for (const c of [{ scope: 'all' }, { scope: 'in' }, { scope: 'all', mustFail: tr
   }
   ok(`${tag}: the inverse part stays short for ${DROP_MS} ms with no job queued and the queue done`,
     !back.ok && !!w.end.inv && w.end.inv.done < w.end.inv.total && w.end.jobs === 0 && w.end.invWarm, w);
+}
+// ---- bound: the programs kept dropped through the requeue; the queue made again once, then not for BOUND_MS
+{
+  const tag = 'bound, all', w = info[tag] = {};
+  await open(tag);
+  await ev(`(__cmwExample(${MK}), ${scopeOf('all')}, 1)`);
+  const d = await settled({ max: READY_MS, only: true, until: drained });
+  ok(`${tag}: the Mountain King reads ready with the warm-up's queue done (control)`, d.ok, d);
+  const g0 = w.gen0 = await ev('__cmwSteps().invGens.gen');
+  w.dropped = await ev(`__cmwSteps({ invEvict: 'keep' }).invEvicted`);
+  ok(`${tag}: a linked program the gauge counts is dropped (control)`, w.dropped > 0, w);
+  const once = await kit.warmed(`__cmwSteps().invGens.gen > ${g0}`, DRAIN_MS,
+    { only: true, record: false, what: `${tag}: the requeue`, log: info.warm });
+  w.requeue = once.ok ? info.warm[info.warm.length - 1] : once.why;
+  ok(`${tag}: the queue is made again and drains (control)`, once.ok, w);
+  const t0 = Date.now(), again = `__cmwSteps().invGens.gen > ${g0 + 1}`;
+  let more = { ok: false };
+  w.looks = 0;
+  while (once.ok && !more.ok && Date.now() - t0 < BOUND_MS) {
+    await ev(`__cmwSteps({ invEvict: 'keep' }), 1`);
+    w.looks++;
+    more = await settled({ max: Math.min(BOUND_POKE_MS, BOUND_MS - (Date.now() - t0)), only: true, until: again });
+  }
+  w.watchMs = Date.now() - t0;
+  w.end = await ev(`(() => { const s = __cmwSteps(), x = ${STATE}; return Object.assign(x, { gen: s.invGens.gen,
+    tried: s.invShortTried, evicted: s.invEvicted }); })()`);
+  await ev(`__cmwSteps({ invEvict: false }), 1`);
+  const e = w.end;
+  ok(`${tag}: the queue is made again exactly once, then not again for ${BOUND_MS} ms, the inverse part short with no job`
+    + ' and the key already tried', once.ok && !more.ok && w.watchMs >= BOUND_MS && e.gen === g0 + 1 && !!e.inv
+    && e.inv.done < e.inv.total && e.jobs === 0 && e.invWarm && e.tried, w);
 }
 const errs = (x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error')
   && !/Failed to load resource/.test(x.m || '');
