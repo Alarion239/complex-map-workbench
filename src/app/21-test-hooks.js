@@ -617,6 +617,9 @@
     if (o && o.zoom) zoomPane(paneL, 'L', paneL.w / 2, paneL.h / 2, o.zoom);
     return { src: Object.assign({}, S.srcView), left: Object.assign({}, V.left) };
   };
+  // the carried grid at k times the cells a side (render3D's cells, 256 at rest by default; 1: as the page draws it), and with all true, a patch
+  // about every pole the search found (up to GLR.CARRY_POLES), or 'none', the nearest SV_LAND_KEPT alone, instead of those the mesh tears at; a frame of both panes asked for
+  window.__cmwLandCells = (k, all = false) => { window.__cmwLandCellsX = k; window.__cmwLandAll = all; svLandPoleMemo.key = ''; requestRender('L', 'R'); };
   window.__cmwLandCarry = (box) => (box ? render3D.box || null : render3D.carried || null);
   // the seams svPatchSeam has measured (svLandPoleMemo.runs: a seam is measured again only for a new map or box, or a pole or
   // branch point that moved); with redraw, a frame of both panes is asked for first
