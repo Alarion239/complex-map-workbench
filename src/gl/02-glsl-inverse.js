@@ -183,6 +183,7 @@ float ixStopBand(float D) { return IX_STOP_D + ixKeepBand(D); }
 #define IX_HASLAM(L) false
 #endif
 uniform vec4 uVp; uniform vec2 uCenter; uniform vec2 uCenterLo; uniform vec2 uInvScale;
+${INV_FADE}
 uniform vec4 uWin; uniform float uWinR; uniform float uWinRs; uniform vec3 uSing[4]; uniform int uSingN; uniform vec2 uSingT;
 // uKsat: the front count K of the drawn alpha (uncapped); uKall = 1: every covering candidate counts (the shape's own
 // alpha: when K > IX_B the early stop is off, and the candidates the buffer does not keep enter the composite through
@@ -673,7 +674,8 @@ void ixShapePx(vec2 z, bool zf, vec2 dX, vec2 dY, Lf L, vec2 dLX, vec2 dLY, out 
 #endif
 }
 // ---- sheet order (SPEC 5): D = log2(1 + |z - c| / R) + sum over P of w_p s_h(log2(rs / |z - p|_T)), c W's centre;
-// uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW ----
+// uSing[i]: the point p (xy) and its weight w_p (z), Inverse.keyW; a glide's fading pole's term goes to the start key
+// instead (IX_FADE_TERM, 02-glsl-inverse-fade.js) ----
 ${KEY_RAMP}float ixBoxDist(vec2 z) { return ixBoxDistTo(z, uWin); }
 // z - p reduced modulo the key's period uSingT (0: none), Inverse's perReduce
 vec2 ixSingD(vec2 z, vec2 p) {
@@ -682,6 +684,7 @@ vec2 ixSingD(vec2 z, vec2 p) {
   return tt > 0.0 ? d - uSingT * floor(dot(d, uSingT) / tt + 0.5) : d;
 }
 float ixSheetKey(vec2 z, bool zf, Lf L) {
+  IX_FADE_KEY0
   if (IX_HASLAM(L) && L.lam.x > 60.0) return (L.lam.x - log(uWinR)) / IX_LN2;
   if (!zf) return 1e38;
   // (the distance to W's centre, Inverse.sheetKey; |z - c| >= the box distance, so the walk's bounds hold; each pole's
@@ -690,6 +693,7 @@ float ixSheetKey(vec2 z, bool zf, Lf L) {
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
     vec2 p = uSing[i].xy;
+    IX_FADE_TERM(i, z, L, p)
     if (IX_HASLAM(L) && L.lam.x < -60.0 && p.x == 0.0 && p.y == 0.0) D += uSing[i].z * keyRamp(log2(uWinRs) - L.lam.x / IX_LN2);
     else D += uSing[i].z * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, p))));
   }
@@ -714,6 +718,7 @@ float ixKeyExp(vec2 z) {
   float K = 1.0 + cx_abs(z - 0.5 * (uWin.xy + uWin.zw)) / uWinR;
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN) break;
+    IX_FADE_SKIP(i)
     K *= exp2(min(uSing[i].z, 1.0) * keyRamp(log2(uWinRs / cx_abs(ixSingD(z, uSing[i].xy)))));
   }
   return K;
@@ -910,7 +915,7 @@ float ixDK() {
     if (dk == 1e38 && i < nb) { T *= 1.0 - ixLayerA(i, a, bC[i], a); if (T < IX_SAT_T && i >= ixK() - 1) dk = bD[i]; }
   }
   if (dk == 1e38 && uKall == 0 && uKsat > IX_B && nb == IX_B) dk = bD[IX_B - 1];
-  return dk;
+  return IX_FADE_DK(dk);
 }
 // The tail rule (K > IX_B for the shape's own alpha, where ixDK() turns the early stop off). Every covering candidate the
 // buffer does not keep enters the composite only through ixTr, and the walk sets ixTailInf when a side, still running
@@ -925,7 +930,7 @@ float ixDK() {
 #ifndef IX_STAGED
 float ixDKTail() {
   if (uIxTail == 0 || !(uKall > 0 && uKsat > IX_B) || nb < IX_B || !(U >= 1.0)) return 1e38;
-  return bD[IX_B - 1];
+  return IX_FADE_DK(bD[IX_B - 1]);
 }
 #endif
 // a covering candidate the buffer does not keep (not admitted, or dropped off its end): its transmittance, with the
@@ -991,6 +996,7 @@ float ixAddStopLB(vec2 zm, vec2 v) {
   float lb = log2(1.0 + max(0.0, cx_abs(ac + max(0.0, -dot(ac, u)) * u) - e) / uWinR);
   for (int i = 0; i < 4; i++) {
     if (i >= uSingN || uIxStopPer.x < 0.0) break;
+    IX_FADE_SKIP(i)
     lb += uSing[i].z * max(0.0, log2(uWinRs / (cx_abs(ixSingD(zm, uSing[i].xy)) + uIxStopPer.x + e)));
   }
   return lb;
@@ -1071,6 +1077,7 @@ bool ixStopLog(int j, vec2 S, bool goUp, float dk) {
       lb = log2(1.0 + ixRayBoxDist(z, za - z, 1.0) / uWinR);
       for (int i = 0; i < 4; i++) {
         if (i >= uSingN) break;
+        IX_FADE_SKIP(i)
         float far = max(cx_abs(z - uSing[i].xy), cx_abs(za - uSing[i].xy));
         if (far < uWinRs) lb += uSing[i].z * log2(uWinRs / far);
       }
@@ -1331,7 +1338,8 @@ float invLeaf(Lf L, out bool cov) {
     // and the band's reach; out beyond them, IX_FAR_ROUGH, it leaves the pixel unmarked, ixRoughAny, and any rough
     // candidate, far or not, leaves the pixel out of the union rule, ixRoughAll)
     if (!done && ixRough) {
-      ixRoughAny = ixRoughAny || !IX_FAR_ROUGH(sLin); ixRoughAll = true;
+      ixRoughAny = ixRoughAny || !IX_FAR_ROUGH(sLin);
+      ixRoughAll = true;
       if (!ixWide) { ixEdgeR = max(ixEdgeR, e); ixEdgeCR = max(ixEdgeCR, ec); ixDMinR = min(ixDMinR, abs(s)); }
       ixFillR = max(ixFillR, f);
       if (cutIn && sLin > ixErrPx + ixReach()) ixFill = 1.0;
@@ -1388,6 +1396,7 @@ float invLeaf(Lf L, out bool cov) {
       vec2 sh = (1.0 - L.lvl) * lgi, dz = sh.x * dX + sh.y * dY;
       z += dz; pv += dz; plam += sh.x * pdLX + sh.y * pdLY;
     }
+    IX_FADE_LEAF(D + ixDSx, tz, z, zf, dX, dY)
     ixAdmit(D, tz, cv, ga, cx_abs(dX) + cx_abs(dY), z, zf, dX, dY, L, pv, pq, pk, pg, phl, plam, pdLX, pdLY);
   }
   IX_RECORD(L, D, cov)
@@ -1417,6 +1426,7 @@ ${globe ? glsl`  vec3 P = normalize(vP);
   ixDwX = vec2(uInvScale.x, 0.0); ixDwY = vec2(0.0, uInvScale.y);
   ixPix = uInvScale.x;`}
   nb = 0; nCov = 0; U = 0.0; ixTailInf = false; ixTr = 1.0; ixRestC = 1.0; ixRestG = 99.0; ixRestN = 0; ixLastOk = false; ixLastFin = false; ixLastD = 0.0; ixLastZ = vec2(0.0);
+  IX_FADE_INIT
 #ifdef IX_STAGED
   ixEdge = 0.0; ixEdgeC = 0.0; ixFill = 0.0; ixNearAll = false; ixWErr = IX_ULP2 * cx_abs(w) / ixPix; ixSmooth = false; ixEdgeR = 0.0; ixEdgeCR = 0.0; ixFillR = 0.0;
   ixDMin = 1e38; ixDMax = -1e38; ixDMinR = 1e38; ixRoughAny = false; ixRoughAll = false;
@@ -1511,42 +1521,13 @@ ${globe ? '' : '#ifdef IX_STAGED\n  if (uEdgeOnly == 2) { if (ixRoughAny) { if (
 #else
   float cover = 1.0 - T;
 #endif
-${globe ? `  float a = U * cover;
+${globe ? `  IX_FADE_MIX
+  float a = U * cover;
   if (!(a > 0.0)) { o = vec4(0.0); return; }
   vec3 v = normalize(uEye - vP);
-  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  float a = U * cover;
+  o = vec4(toSrgb(shade(toLin(U * C / a), P, v, 1.0)) * a, a);` : `  IX_FADE_MIX
+  float a = U * cover;
   o = uStraight == 1 ? (a > 0.0 ? vec4(C / cover, a) : vec4(0.0)) : vec4(U * C, a);`}
-}
-`;
-  // the carried colour's layers (GLR.carryLayers): uL's layers 0 .. uN-1 front to back, alpha a layer's cover of the pixel
-  // (1 where it covers it, a strip's share across a cut's image, #2916), composited as the exact pass does: each layer at
-  // uA, the farthest opaque, each by its cover (comp(n): the first n layers so). A frame mid-fade (a frame at rest after a
-  // moving one, a moving frame at the press or before it arrives) is the mix of a base and all uN's composite by
-  // uSettle (0: the base, colour and alpha): the composite of uM of them, or with uW0 in (0, 1) the mix of uM's and
-  // uM + 1's by uW0 (a frame at rest after a moving frame that was itself mid-fade)
-  const CARRY_LAYERS_FS = `
-uniform highp sampler2DArray uL; uniform int uN, uM; uniform float uA, uSettle, uW0;
-out vec4 o;
-vec4 comp(ivec2 p, int n) {
-  vec3 C = vec3(0.0);
-  float T = 1.0;
-  vec4 cur = texelFetch(uL, ivec3(p, 0), 0);
-  for (int j = 0; j < 8; j++) {
-    if (j >= n || !(cur.a > 0.0)) break;
-    vec4 nxt = j + 1 < n ? texelFetch(uL, ivec3(p, j + 1), 0) : vec4(0.0);
-    float a = (nxt.a > 0.0 ? uA : 1.0) * cur.a;
-    C += T * a * cur.rgb;
-    T *= 1.0 - a;
-    cur = nxt;
-  }
-  return vec4(C, 1.0 - T);
-}
-void main() {
-  ivec2 p = ivec2(gl_FragCoord.xy);
-  vec4 r = comp(p, uN);
-  if (!(uM < uN && uSettle < 1.0)) { o = r; return; }
-  vec4 b = comp(p, uM);
-  o = mix(uW0 > 0.0 ? mix(b, comp(p, uM + 1), uW0) : b, r, uSettle);
 }
 `;
   // half-resolution passes (cost guard, motion frames): the half-size target, upscaled bilinearly over the pane; and a

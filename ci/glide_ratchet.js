@@ -303,8 +303,8 @@ async function measure(o) {
   const made = commitOf({ dist: o.dist, url: o.url, made: o.made, head });
   if (made.error) throw new Error(made.error);
   const { base, close } = await P.pageBase(o);
-  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1 });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (x) { return "unknown"; } })()');
+  const B = await launch({ inject: COUNT + '\n' + WORK + '\n' + INJECT, dpr: 1, kit: true });
+  const renderer = await B.renderer('unknown');
   const res = resultOf(renderer, made);
   try {
     for (const key of o.scenes) {
