@@ -31,6 +31,8 @@
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];   // (each open's wait for the warm-up queue: its ms and the jobs queued when it began)
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
 const { sceneState } = process.mainModule.require(path.join(DIR, '..', 'regress', 'perf', 'scenes.js'));
 const LOAD_MAX_MS = 60000, GLIDE_MAX_MS = 480000, CLOCK = 1000 / 60, SCALES = [27.5, 110, 440], XS = [0.15, 0.3, 0.5, 0.7, 0.85];
@@ -66,7 +68,7 @@ const open = async (s) => {
   await ev(`__cmwSet('srcView', { cx: 0, cy: 0, s: ${s} }), 1`);
   await quiet();
   // (the steps view's warm jobs ended: the last of them builds pipelines, which a cold row drops after this)
-  await settled({ max: LOAD_MAX_MS, until: '__cmwSteps().invWarm' });
+  await kit.warmed('true', LOAD_MAX_MS, { what: `x${s}: the page's warm-up queue`, log: info.warm });
 };
 // the glide's frame at x with the options o -> the coarse draws it made, and the mask's pipeline asked for (read in the frame's own animation frame)
 const park = async (x, o, frames = 2) => {
@@ -120,8 +122,8 @@ for (const s of SCALES) {
 {
   await open(SCALES[1]);
   await ev('__cmwSteps({ coarse: true }), 1');
-  const w = await settled({ max: LOAD_MAX_MS, until: '__cmwSteps().invWarm && !GLR.inverseColdWaiting' });
-  ok('first glide: the warm jobs end and no program waits to be warmed', w.ok, w);
+  const w = await kit.warmed('!GLR.inverseColdWaiting', LOAD_MAX_MS, { record: false, log: info.warm });
+  ok('first glide: the warm jobs end and no program waits to be warmed', w.ok, w.why || w);
   await ev('window.__first = { make: 0, refused: 0 }, 1');
   const g = await spying("(st, r) => { if (st.coarse === 'make') { __first.make++; if (r !== 'drawn') __first.refused++; } }", async () => {
     await ev('__cmwSteps({ go: 1 }), 1');
