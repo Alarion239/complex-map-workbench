@@ -464,10 +464,10 @@
     ledSayT = setTimeout(ledFlush, LED_SAY_MS);
   }
   function ledFlush() {
-    const parts = [];
-    // (X's pane, when it is shown: its LED may not be, on a phone, whose pane heads show none, and its words are heard all the same)
-    const el = $('leftLed'), pane = el && el.closest('.pane'), n = ledNow.L;
-    if (n && pane && pane.getClientRects().length > 0 && (ledSaid.L === undefined ? 'ok' : ledSaid.L) !== n.key) {
+    // (X's pane, when it is shown: its LED may not be, on a phone, whose pane heads show none, and its words are heard all the same;
+    // "Up to date" waits while "Preparing the glide…" shows, and is said when the wait ends (svLedResume); busy and error are said at once)
+    const parts = [], el = $('leftLed'), pane = el && el.closest('.pane'), n = ledNow.L;
+    if (n && pane && pane.getClientRects().length > 0 && (ledSaid.L === undefined ? 'ok' : ledSaid.L) !== n.key && !(n.key === 'ok' && svWaitShown())) {
       ledSaid.L = n.key;
       const t = document.querySelector('#leftTitle .ptitle'), title = t && t.getClientRects().length ? t.textContent.trim() : '';
       parts.push(title ? `${title}: ${n.tip}` : n.tip);
