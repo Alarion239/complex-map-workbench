@@ -40,16 +40,17 @@
 //   guardTally()             -> { guard, limit, read, judged, readings }: the timed readings since the daemon started. A
 //                               suite returns it as `guard`, and ci/browser.js reports a suite whose every reading went
 //                               to noCheck as not judged (ci/browser_no_check.js's notJudged), never as a pass
-//   foreignMeter(opts)       -> { sample(), read() }: foreign cores since the meter was made (below). opts: root ('/proc'),
-//                               roots ([process.pid]), hz (getconf CLK_TCK), clock() (ms)
-//   FOREIGN_MAX              -> the foreign cores at and over which a section is busy (calibration below)
+//   foreignMeter(opts)       -> { sample(), read(), members() }: foreign cores since the meter was made (below). opts:
+//                               root ('/proc'), roots ([process.pid]), hz (getconf CLK_TCK), clock() (ms)
+//   FOREIGN_MAX              -> the foreign cores at and over which a section is busy (its calibration: ci/README.md,
+//                               Perf on a loaded machine)
 //
 // Foreign cores. On the 4-core llvmpipe runner the suite's own llvmpipe threads lift the 1-minute load to 2.4-3.1 on a
 // quiet machine, so the load cannot tell quiet from disturbed (#4068). Foreign cores are the CPU spent outside the
 // suite's own process tree over the section:
 //   foreign = (Δ busy jiffies of /proc/stat - Δ jiffies of the own tree) / (Δ wall seconds x HZ)
 // Busy is user, nice, system, irq and softirq: idle, iowait and steal are not busy, and guest and guest_nice are inside
-// user and nice already. Some irq and softirq time is the tree's own (the CDP pipe, the page server's socket), so foreign
+// user and nice already. Some irq and softirq time is the tree's own (the CDP pipe, the page's requests), so foreign
 // reads a little high; it is not corrected.
 // The own tree: the roots (the daemon that runs the suite) and every descendant (Chrome and its processes), walked again
 // by ppid at every sample, since Chrome forks late. A member counts utime + stime + cutime + cstime (the time of the
@@ -119,7 +120,6 @@ async function quietWait({ load = () => os.loadavg()[0], limit, maxWaitMs = MAX_
   return { before, after, waitedMs, quiet };
 }
 
-// (FOREIGN_MAX: the calibration is in ci/README.md, Perf on a loaded machine)
 const FOREIGN_MAX = 0.25;
 const PROC = '/proc';
 
