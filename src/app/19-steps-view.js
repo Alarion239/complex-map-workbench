@@ -3484,7 +3484,7 @@
   // lands), else again(n + 1, t0). A wait for input or a fade calls again(n, t0) after at least SV_WARM_POLL_MS
   function svWarmWhenIdle(again, n, t0, step) {
     const sig = chainSig[nSteps()];
-    const wait = () => Math.max(t0, lastInputT) + SV_WARM_IDLE_MS - performance.now();
+    const wait = () => svIdleWait(t0);
     const waitMore = () => { setTimeout(() => { if (chainSig[nSteps()] === sig) again(n, t0); }, Math.max(wait(), SV_WARM_POLL_MS)); };
     if (wait() > 0 || interacting() || svHandFading()) { waitMore(); return; }
     svIdle(() => {

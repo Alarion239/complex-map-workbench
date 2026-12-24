@@ -456,7 +456,10 @@
   // window plays with none of their links ahead of it in the GPU's queue
   let svFirstReadyAt = 0;
   const svReadyMark = (ready, G) => { if (ready && !G && !svFirstReadyAt) svFirstReadyAt = performance.now(); return ready; };
-  const svLateWait = () => (svFirstReadyAt ? Math.max(svFirstReadyAt, lastInputT) + SV_WARM_IDLE_MS - performance.now() : SV_WARM_IDLE_MS);
+  // (the idle window's wait: ms left until SV_WARM_IDLE_MS after the later of t and the last input, lastInputT; 0 or less once
+  // it has passed. svWarmWhenIdle, svInvWarmNext and the late tiers, svLateWait, wait with it)
+  const svIdleWait = (t) => Math.max(t, lastInputT) + SV_WARM_IDLE_MS - performance.now();
+  const svLateWait = () => (svFirstReadyAt ? svIdleWait(svFirstReadyAt) : SV_WARM_IDLE_MS);
   // (the late tiers' holds, as above; svLateOk waits for none of them to be on)
   const svLateHeld = () => !!SV.gate || interacting() || svGliding() || svHandFading() || typingHold() > 0;
   const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !svLateHeld() && svReady(null, true).ready;
@@ -545,9 +548,8 @@
         again();
         return;
       }
-      const now = performance.now();
       if (!svReady().rest) { setTimeout(again, SV_INV_WARM_AGAIN_MS); return; }
-      const wait = SV.gate ? 0 : Math.max(svInvQueuedAt, lastInputT) + SV_WARM_IDLE_MS - now;
+      const wait = SV.gate ? 0 : svIdleWait(svInvQueuedAt);
       if (wait > 0) { setTimeout(again, Math.max(wait, SV_INV_WARM_AGAIN_MS)); return; }
       // (the first job a press waiting behind the gate does not put off, svInvPutOff, ahead of those it does)
       const at = svInvJobs.findIndex((j) => !svInvPutOff(j) && !(j.half && svInvLinking()));
