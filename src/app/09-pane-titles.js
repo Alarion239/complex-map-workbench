@@ -262,16 +262,26 @@
   let probeLearnedV = null;
   const probeLearned = () => { if (probeLearnedV == null) { try { probeLearnedV = localStorage.getItem('cmw-probe-learned') === '1'; } catch (e) { probeLearnedV = false; } } return probeLearnedV; };
   // (once a session, for 8 s from the first idle readout of a phone, never a standing part of the
-  // chip: the rule "no always-on hint"; a phone that probed once never sees it again)
-  let probeTeachUntil = 0;
+  // chip: the rule "no always-on hint"; a phone that probed once never sees it again. While a note
+  // stands beside the readout's row, on a pane too short to hold both apart, the hint waits for the
+  // first idle readout after the note has gone; one already up is withdrawn and gets its 8 s then)
+  let probeTeachUntil = 0, probeTeachGen = 0;
+  const probeTeachHeld = () => !!(paneL.noteBox && paneL.noteBox.tight);
+  const probeTeachWithdraw = () => {
+    if (probeTeachUntil <= performance.now()) return;
+    probeTeachUntil = 0; probeTeachGen++;
+    try { sessionStorage.removeItem('cmw-probe-taught'); } catch (e) { /* storage refused */ }
+    const lr = $('leftReadout'); if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft();
+  };
   const probeTeach = () => {
-    if (!document.documentElement.classList.contains('ph') || probeLearned()) return '';
+    if (!document.documentElement.classList.contains('ph') || probeLearned() || probeTeachHeld()) return '';
     const now = performance.now();
     if (!probeTeachUntil) {
       let seen = false;
       try { seen = sessionStorage.getItem('cmw-probe-taught') === '1'; sessionStorage.setItem('cmw-probe-taught', '1'); } catch (e) { seen = false; }
       probeTeachUntil = seen ? -1 : now + 8000;
-      if (!seen) setTimeout(() => { const lr = $('leftReadout'); if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft(); }, 8050);
+      const gen = probeTeachGen;
+      if (!seen) setTimeout(() => { const lr = $('leftReadout'); if (gen === probeTeachGen && lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft(); }, 8050);
     }
     return probeTeachUntil > now ? `<span class="rhint rteach">${$t('Hold and slide to read {f}', { f: svMapCall('html') })}</span>` : '';
   };

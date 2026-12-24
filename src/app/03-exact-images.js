@@ -1126,7 +1126,11 @@
       n = lay(left, right);
     }
     const { lines, bw, bh, y0, x0, tx } = n;
-    pane.noteBox = { x: x0, y: y0, w: bw, h: bh, tx, lines: lines.slice() };   // (the box as drawn, where its words are centred, in the pane's CSS px, and its lines: read by the layout checks)
+    // (a note on the left plane that lays out beside the readout's row: the readout's teaching hint waits until it has gone)
+    const ro = pane === paneL ? document.getElementById('leftReadout') : null, rr = ro && ro.getClientRects().length ? ro.getBoundingClientRect() : null, pt = pane.canvas.getBoundingClientRect().top;
+    const tight = !!rr && y0 - NOTE_GAP < rr.bottom - pt && y0 + bh + NOTE_GAP > rr.top - pt;
+    pane.noteBox = { x: x0, y: y0, w: bw, h: bh, tx, lines: lines.slice(), tight };
+    if (tight) probeTeachWithdraw();   // (the box as drawn, where its words are centred, in the pane's CSS px, and its lines: read by the layout checks)
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(x0, y0, bw, bh, 3); else ctx.rect(x0, y0, bw, bh);
     ctx.shadowColor = TH.dark ? '#00000066' : '#121A201A'; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1;
