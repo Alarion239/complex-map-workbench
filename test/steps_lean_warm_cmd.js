@@ -56,7 +56,7 @@ ok('no twin link began before the gauge was first full (no full warm before read
 info.firstStart = firstStart || null;
 ok('a twin link began, and the samples saw it', !!firstStart && (s.starts || []).length > 0, { samples: lw.length, starts: (s.starts || []).length });
 ok('when the first twin link was seen, the gauge was full, the carried colour\'s warm draw and the colour plots\' were made, and no half pipeline was cold', !!firstStart && firstStart[1] === true && firstStart[2] === true && firstStart[3] === true && firstStart[4] === 0, firstStart);
-ok('every twin link began with nothing ahead of it: no queue job or fence, no program linking (one svReady counts, or any other), no warm draw or probe frame to make, the gauge full (a moving thread: the sample row below, not this snapshot, which svLateOk's holds precede)', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.pending && !q.warm && !q.probe && q.ready === true), s.starts);
+ok('every twin link began with nothing ahead of it: no queue job or fence, no program linking (one svReady counts, or any other), no warm draw or probe frame to make, the gauge full (a moving thread: the sample row below, not this snapshot, which the holds of svLateOk precede)', (s.starts || []).length > 0 && (s.starts || []).every((q) => q && !q.jobs && !q.linking && !q.pending && !q.warm && !q.probe && q.ready === true), s.starts);
 ok('the full twins of the lean programs were noted', s.twins.wanted > 0, s.twins);
 ok(`every full twin linked and was handed to the warm-up within ${TWIN_MS / 1000} s of the gauge's being full`, s.twins.wanted > 0 && s.twins.handed === s.twins.wanted, s.twins);
 const afterFirst = firstStart ? lw.slice(lw.indexOf(firstStart)) : [];
