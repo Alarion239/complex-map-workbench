@@ -334,8 +334,8 @@ artifact.
     "Failed to fetch" warnings are in the log); and whether the cache had a copy for the release. Without
     lavapipe Chrome has no Vulkan driver and no WebGL2. Each part's time is in the step's log.
 - **The image:** the browser jobs run on `ubuntu-26.04`, by name, not `ubuntu-latest`. The layout gate takes the
-  baseline entry of the renderer it runs on (26.04's lavapipe: `ANGLE (Mesa, Vulkan 1.4.335 (llvmpipe (LLVM 21.1.8 256 bits) …`),
-  so a job on another image, with another Mesa or LLVM, fails the layout shards until that renderer has an entry
+  baseline entry of the renderer it runs on, and the baseline holds no entry for 26.04's lavapipe (`Vulkan 1.4.335`,
+  LLVM 21.1.8), so a job on this image fails the layout shards until that renderer has an entry
   ([Layout invariants](#layout-invariants-and-visual-inspection-470)); and while `ubuntu-latest` moves from one
   image to the next, the jobs of one run land on either. The other Linux jobs draw nothing with lavapipe and run on
   `ubuntu-latest` (Quality's Linux row and the Linux GLSL jobs draw with SwiftShader, and pair both sides on one
@@ -386,9 +386,11 @@ its first point (`shots/`, kept in the job's artifact although the suite passes:
 - **The gate** (on, `mode: 'gate'` in `ci/browser_suites.js`): `ci/layout_baseline.json` holds, per run, one entry per
   renderer (`test/lib/layout_baseline.js`), and a run is gated against the entry of the renderer it runs on. A row
   whose key that entry lacks fails the job, and so does a state that opened for the entry and doesn't now. The
-  entries: CI's lavapipe (`ubuntu-26.04`: Vulkan 1.4.335, LLVM 21.1.8), made from CI's own runs, and our machines'
-  lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made locally. Another matrix,
-  a renderer with no entry (a machine's new Mesa or LLVM), or one that could not be read (no WebGL2) fails too.
+  entry: our machines' lavapipe (Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8: Vulkan 1.4.318, LLVM 20.1.2), made
+  locally. Another matrix, a renderer with no entry (a machine's new Mesa or LLVM, or GitHub's `ubuntu-26.04` image),
+  or one that could not be read (no WebGL2) fails too. A run by hand on GitHub's image needs
+  `node ci/layout_ratchet.js update --init` on its results first, and the Gate workflow must first be enabled in the
+  repository settings.
 - **Which lavapipe the local gate uses:** Ubuntu 24.04's `mesa-vulkan-drivers` 25.2.8, through its ICD file. The
   first line of `ci/browser.js`'s output names what drew; it must read `Vulkan 1.4.318 (llvmpipe (LLVM 20.1.2 256 bits)`.
   Any other lavapipe has no entry and fails, by design. For example, a container whose `VK_ICD_FILENAMES` points at
