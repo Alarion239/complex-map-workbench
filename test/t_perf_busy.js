@@ -238,6 +238,22 @@ function machineTree() {
     ok('notJudged: a suite with no timed reading (another renderer, or no guard) is not reported as not judged',
       !notJudged({ guard: { read: 0, judged: 0 } }) && !notJudged({ pass: true }) && !notJudged(null));
 
+    // the wait reads the machine since the last section's reading: quiet since then, the section starts at once (no
+    // sleep: a scene that holds its page for its wait must not sit a poll first); busy since then, it polls
+    let slept = 0;
+    const sleepQ = async (ms) => { slept += ms; P.run(102, 250); P.t += ms; P.write(); };
+    for (let i = 0; i < 2; i++) { P.run(102, 250); P.t += 1000; }
+    P.write();
+    let pw = await guardWait({ proc: { root: P.root, roots: [100], hz: 100 }, clock: P.clock, sleep: sleepQ, pollMs: 1000, maxWaitMs: 10000, load: () => 4.2, every: noTicks });
+    ok('guardWait (foreign): quiet since the last section\'s reading (2 s, the tree alone): the section starts at once, no poll slept',
+      pw.quiet && pw.before === 0 && pw.waitedMs === 0 && slept === 0, { pw, slept });
+    sectionGuard({ timed: false });
+    for (let i = 0; i < 2; i++) { P.run(102, 250); P.run(200, 100); P.t += 1000; }
+    P.write();
+    pw = await guardWait({ proc: { root: P.root, roots: [100], hz: 100 }, clock: P.clock, sleep: sleepQ, pollMs: 1000, maxWaitMs: 10000, load: () => 4.2, every: noTicks });
+    ok('guardWait (foreign): a burner since the last section\'s reading: it polls until a poll reads quiet',
+      pw.quiet && pw.before === 1 && pw.after === 0 && slept === 1000 && pw.waitedMs === 1000, { pw, slept });
+
     // the load guard, where there is no /proc: quietWait under the load limit and the section's peak, unchanged
     const lm = machine([4.6, 4.6, 4.2, 4.2, 4.7]);
     const lw = await guardWait({ proc: { root: path.join(P.root, 'none') }, load: lm.load, clock: lm.clock, sleep: lm.sleep, top: lm.top, limit: 4.5, pollMs: 1000, maxWaitMs: 10000, every: noTicks });

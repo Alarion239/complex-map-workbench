@@ -25,7 +25,9 @@
 //   guardKind(root)          -> 'foreign' where /proc/stat is readable (Linux), else 'load' (mac-gpu, Windows)
 //   guardWait(opts)          -> waits for a quiet machine and starts the judged section. The load guard: quietWait under
 //                               the 1-minute load limit (opts.limit, defaultLoadMax by default). The foreign-CPU guard:
-//                               reads foreign cores over each poll (pollMs) until under FOREIGN_MAX, at most maxWaitMs.
+//                               reads foreign cores since the last section's reading (or the module's load) when that
+//                               spans a poll, else over a poll (pollMs), then over each poll until under FOREIGN_MAX, at
+//                               most maxWaitMs.
 //                               Resolves { guard, before, after, waitedMs, quiet }. opts as quietWait's, and proc
 //                               ({ root, roots, hz }, the foreign meter's; null takes the load guard anywhere)
 //   sectionGuard(opts)       -> reads the section up to now: { guard, quiet, foreign (cores, null under the load guard),
@@ -190,9 +192,16 @@ function foreignMeter({ root = PROC, roots = [process.pid], hz = clockTicks(), c
   };
 }
 
-// the judged section's guard: { kind, limit, meter (foreign), start (the load guard's first reading) }, and the tally
+// the judged section's guard: { kind, limit, meter (foreign), start (the load guard's first reading), proc, clock }, and
+// the tally
 let guard = null;
 const tally = { guard: null, limit: null, read: 0, judged: 0, readings: [] };
+// the foreign meter since the last section's reading (or since this module was loaded): { key (its proc options), t,
+// meter }. guardWait reads it, so a machine quiet since then starts the section at once, as quietWait does: a poll of
+// its own would put a second's sleep before every section, and a scene that holds its page for its wait moves on in it
+let pre = null;
+const preMeter = (proc, clock) => { pre = { key: JSON.stringify(proc || {}), t: clock(), meter: foreignMeter(Object.assign({ clock }, proc)) }; };
+if (guardKind() === 'foreign') preMeter(undefined, Date.now);
 
 async function guardWait(o = {}) {
   const { maxWaitMs = MAX_WAIT_MS, pollMs = POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now,
@@ -205,13 +214,15 @@ async function guardWait(o = {}) {
   }
   const limit = FOREIGN_MAX, meter = () => foreignMeter(Object.assign({ clock }, proc));
   const t0 = clock(), poll = async () => { const m = meter(); await sleep(pollMs); return +m.read().toFixed(3); };
-  const before = await poll();
+  // (the reading since the last section's, when it spans a poll at least; else a poll)
+  const since = pre && pre.key === JSON.stringify(proc || {}) && t0 - pre.t >= pollMs;
+  const before = since ? +pre.meter.read().toFixed(3) : await poll();
   let after = before;
   while (after >= limit && clock() - t0 < maxWaitMs) after = await poll();
   const m = meter();
   if (section) section.stop();
   section = watchLoad({ load: () => { m.sample(); return load(); }, sampleMs, every });
-  guard = { kind: 'foreign', limit, meter: m };
+  guard = { kind: 'foreign', limit, meter: m, proc, clock };
   return { guard: 'foreign', before, after, waitedMs: clock() - t0, quiet: after < limit };
 }
 
@@ -219,6 +230,7 @@ function sectionGuard({ timed = true, startOnly = false, busy = false } = {}) {
   if (!guard) guard = { kind: 'load', limit: defaultLoadMax(os.cpus().length), start: os.loadavg()[0] };
   const load = +sectionLoad().toFixed(2), { kind, limit } = guard;
   const foreign = kind === 'foreign' ? +guard.meter.read().toFixed(2) : null;
+  if (kind === 'foreign') preMeter(guard.proc, guard.clock);
   const quiet = !busy && (kind === 'foreign' ? foreign < limit : startOnly ? guard.start <= limit : load < limit);
   const note = kind === 'foreign' ? `foreign CPU ${foreign} cores over the section (limit ${limit}), 1-min load ${load}`
     : `1-min load ${startOnly ? `${+guard.start.toFixed(2)} at the section's start` : `${load} over the section`} (limit ${limit})`;
