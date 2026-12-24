@@ -1,0 +1,149 @@
+// The idle work's late tiers wait for the idle window after the first ready (#4042): the jobs of the scope not shown
+// (svOtherScopeJobs), the full twins (svFullWarm) and the lazy variants (svWarmLazy) start no link until SV_WARM_IDLE_MS
+// (2 s) after the later of the page's first ready and the last input, so a press just after ready finds none of their
+// links ahead of it. Each link of the page (?glprof: GLR.profile()'s link starts, the page's clock) is told by what the
+// page was doing when it started, read every animation frame: an inverse program started while a job of the scope not
+// shown was at the queue's front (__cmwSteps().invJobs), or a full twin started (GLR.leanStats().starts). Lazy variants link only with
+// KHR_parallel_shader_compile, which lavapipe has not: info.parallelCompile says whether this run could see them.
+// The default page, cold, in the steps view (Inside regions, on the colour plane):
+// - with no input: no late tier's link starts in [ready, ready + SV_WARM_IDLE_MS] (ready: the page's own first ready,
+//   __cmwSteps().firstReady, else the first frame that read it), and the late tiers do start, once the queue is done;
+// - a pointermove at ready + INPUT_MS puts them off: none starts before that input + SV_WARM_IDLE_MS;
+// - Play pressed by the hook at ready + PLAY_MS (inside the window) runs to the last plane, and no link at all starts in
+//   a frame where the Play, its glide or its gate is on;
+// - the scope switched to Everywhere at ready + SWITCH_MS (its programs not linked yet), then Play pressed: the gate's
+//   ring shows, and every glide frame is drawn by the inverse pass with no stand-in (the frame not compiling); the
+//   press to the first motion is info.
+// z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the scope
+// switched inside the window, both ways: the first frame after the switch is not blank, and carries the pane's note when
+// it is a stand-in (its programs still linking: where links run in the background; without KHR_parallel_shader_compile
+// the frame links them itself and is drawn exact), and the view settles drawn by the inverse pass.
+// A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
+const fails = [], info = {};
+const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
+const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
+const LOAD_MS = 60000, READY_MS = 180000, IDLE_MS = 2000, INPUT_MS = 1500, PLAY_MS = 500, SWITCH_MS = 200;
+const up = 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on';
+// (in the page, every animation frame from its first: the first ready; each link with what started it ('scope', 'twin'
+// or ''), and whether a Play, its glide or its gate was on then; each frame's place, glide path and stand-in; the gate's
+// ring. o.input: a pointermove that many ms after ready; o.play: Play by the hook that many ms after ready; o.scope:
+// that scope that many ms after ready (o.switchAt), then Play)
+const WATCH = (o) => `(() => {
+  const W = window.__lt = { ready: 0, links: [], frames: [], ring: false, input: 0, press: 0, switched: 0, pc: !!GLR.parallelCompile };
+  let n = 0, starts = 0, front = null, armed = false;
+  const lean = () => { try { return GLR.leanStats().starts.length; } catch (e) { return 0; } };
+  const tick = () => {
+    const now = performance.now(), q = __cmwSteps(), j = q.invJobs, f = j.length && j[0].scope ? 'scope' : '';
+    if (!W.ready && q.ready.ready) W.ready = q.firstReady || now;
+    const busy = !!q.play || !!q.anim || !!q.gating, s = lean(), p = GLR.profile();
+    if (p.length > n) {
+      const tier = s > starts ? 'twin' : (front === 'scope' || f === 'scope') ? 'scope' : '';
+      for (const r of p.slice(n)) W.links.push({ t: Math.round(r.t0), name: r.name, fs: r.fs, inv: r.inv, tier: r.inv ? tier : '', busy });
+      n = p.length;
+    }
+    starts = s; front = f;
+    if (W.press) {
+      const g = q.glide, st = __cmwPaneStatus('L'), fs = GLR.frameStatus();
+      W.frames.push([Math.round(now), +__cmwSvX().toFixed(4), g ? g.path : null, !!(st && st.compiling) || !!fs.compiling, busy]);
+      if (document.querySelector('.sv-play[data-wait]')) W.ring = true;
+    }
+    if (W.ready && !armed) {
+      armed = true;
+      const at = (ms, fn) => setTimeout(fn, Math.max(0, W.ready + ms - performance.now()));
+      ${o.input != null ? `at(${o.input}, () => { W.input = performance.now(); window.dispatchEvent(new PointerEvent('pointermove', { clientX: 4, clientY: 4 })); });` : ''}
+      ${o.play != null ? `at(${o.play}, () => { W.press = performance.now(); __cmwSteps({ play: 1 }); });` : ''}
+      ${o.scope ? `at(${o.switchAt}, () => { W.switched = performance.now(); __cmwSteps({ scope: '${o.scope}' }); setTimeout(() => { W.press = performance.now(); __cmwSteps({ play: 1 }); }, 50); });` : ''}
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  return 1;
+})()`;
+// the default page, cold, with the watcher from its first frame; until the queue's jobs and the full twins are done and
+// nothing links (o.play, o.scope: and the Play has run to its end)
+const openDefault = async (tag, o = {}) => {
+  const ns = `${tag}${Date.now()}`;
+  await load(ns, {});
+  const base = await ev('location.origin');
+  await nav(`${base}/test.html?ns=${ns}f&view=steps&glprof`);
+  const u = await settled({ max: LOAD_MS, until: up });
+  if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
+  await ev(WATCH(o));
+  const done = `window.__lt.ready > 0 && __cmwSteps().invWarm && GLR.pendingLinks === 0 && !__cmwSteps().moving && !__cmwSteps().play
+    && (s => s.twins.handed >= s.twins.wanted)(GLR.leanStats())${o.play != null || o.scope ? ' && window.__lt.press > 0 && __cmwSvX() > 0.5' : ''}`;
+  const r = await settled({ max: READY_MS, only: true, until: done });
+  const W = await ev('window.__lt');
+  const late = W.links.filter((l) => l.tier), rel = (t) => Math.round(t - W.ready);
+  return { r, W, late, first: late.length ? Math.min(...late.map((l) => l.t)) : null, rel,
+    list: W.links.filter((l) => l.t >= W.ready).map((l) => `${l.name}${l.inv ? ' (inverse)' : ''} ${l.fs} B ${l.tier || '-'} +${rel(l.t)}${l.busy ? ' busy' : ''}`) };
+};
+await view(1440, 900, false);
+
+// ---- the default page with no input
+{
+  const k = await openDefault('ltquiet');
+  info.quiet = { settled: k.r, ready: Math.round(k.W.ready), links: k.list, parallelCompile: k.W.pc };
+  ok('the default page with no input: ready, then the queue and the full twins done (control)', k.r.ok && k.W.ready > 0, info.quiet);
+  ok('the default page with no input: the late tiers link (control: a job of the scope not shown or a full twin)', k.late.length > 0, info.quiet);
+  ok(`the default page with no input: no late tier's link starts within ${IDLE_MS} ms of the first ready`,
+    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.ready + IDLE_MS), info.quiet);
+}
+// ---- an input inside the window puts the late tiers off
+{
+  const k = await openDefault('ltinput', { input: INPUT_MS });
+  info.input = { settled: k.r, input: k.rel(k.W.input), links: k.list };
+  ok(`an input at ready + ${INPUT_MS} ms: the late tiers link after it (control)`, k.r.ok && k.W.input > 0 && k.late.length > 0, info.input);
+  ok(`an input at ready + ${INPUT_MS} ms puts the late tiers off: none links before ${IDLE_MS} ms after it`,
+    k.late.every((l) => l.t < k.W.ready || l.t >= k.W.input + IDLE_MS), info.input);
+}
+// ---- a Play inside the window
+{
+  const k = await openDefault('ltplay', { play: PLAY_MS });
+  const busy = k.W.links.filter((l) => l.busy && l.t >= k.W.press);
+  info.play = { settled: k.r, press: k.rel(k.W.press), frames: k.W.frames.length, x: await ev('__cmwSvX()'), links: k.list };
+  ok(`Play at ready + ${PLAY_MS} ms runs to the last plane (control)`, k.r.ok && k.W.press > 0 && info.play.x > 0.5, info.play);
+  ok(`Play at ready + ${PLAY_MS} ms: no link starts while the Play, its glide or its gate is on`, busy.length === 0, Object.assign({ busy }, info.play));
+}
+// ---- the scope switched to Everywhere inside the window, then Play
+{
+  const k = await openDefault('ltswitch', { scope: 'all', switchAt: SWITCH_MS });
+  const F = k.W.frames.filter((f) => f[4] && f[1] > 0), moved = F.find((f) => f[1] > 1e-3);
+  info.switchPlay = { settled: k.r, switched: k.rel(k.W.switched), press: k.rel(k.W.press), ring: k.W.ring,
+    toMotion: moved ? Math.round(moved[0] - k.W.press) : null, paths: [...new Set(F.map((f) => f[2]))], standIn: F.filter((f) => f[3]).length, frames: F.length, links: k.list };
+  ok('Everywhere at ready + 200 ms, then Play: it runs to the last plane (control)', k.r.ok && !!moved, info.switchPlay);
+  ok('Everywhere at ready + 200 ms, then Play: the gate\'s ring shows while its programs link', k.W.ring, info.switchPlay);
+  ok('Everywhere at ready + 200 ms, then Play: every glide frame is drawn by the inverse pass, none by a stand-in',
+    F.length > 0 && F.every((f) => f[2] === 'inverse' && !f[3]), info.switchPlay);
+}
+// ---- z^2 on plane w1, the scope switched inside the window, both ways
+for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
+  const ns = `ltw1${from}${Date.now()}`;
+  const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
+    shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }] };
+  await goOk(`http://localhost:${PORT}/gl-helpers.html`);
+  await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(state))}); 1`);
+  await goOk(`http://localhost:${PORT}/test.html?ns=${ns}&view=steps&glprof`);
+  const u = await settled({ max: LOAD_MS, until: up });
+  if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
+  await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${from}', surf: 'plane', bare: false, T: 0, go: 1, now: true }), 1`);
+  const r0 = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${from}' && __cmwSvX() === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().firstReady > 0` });
+  // (the switch, and the first frame drawn after it: its share of the pane inked and the pane's note)
+  const sw = await ev(`(() => { const W = window.__ltw = { t: performance.now(), first: null, wait: Math.round(performance.now() - __cmwSteps().firstReady) };
+    __cmwSteps({ scope: '${to}' });
+    const tick = () => { const p = __cmwPaneStatus('L');
+      if (p && p.t > W.t) { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let inked = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) < 200) inked++;
+        W.first = { inked: +(inked / (c.width * c.height)).toFixed(4), note: !!__cmwNoteBox(), compiling: !!p.compiling }; return; }
+      requestAnimationFrame(tick); };
+    requestAnimationFrame(tick); return W.wait; })()`);
+  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && !!window.__ltw.first && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
+  const rec = await ev('__cmwSteps().rest'), first = await ev('window.__ltw.first');
+  const k = info[`w1 ${from} -> ${to}`] = { parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first, rest: rec && { path: rec.path, end: rec.end }, settled: s.ok };
+  ok(`z^2 on w1, ${from} -> ${to} inside the window: the switch is made within ${IDLE_MS} ms of the first ready (control)`, r0.ok && sw < IDLE_MS, k);
+  ok(`z^2 on w1, ${from} -> ${to} inside the window: the first frame after the switch is not blank, and carries the pane's note if it is a stand-in`, !!first && first.inked > 0 && (first.note || !first.compiling), k);
+  ok(`z^2 on w1, ${from} -> ${to} inside the window: the view settles drawn by the inverse pass`, s.ok && !!rec && rec.path === 'inverse', k);
+}
+const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
+ok('no console errors', exc.length === 0, exc.slice(0, 4));
+return { pass: fails.length === 0, nfails: fails.length, fails: fails.slice(0, 30), info };
