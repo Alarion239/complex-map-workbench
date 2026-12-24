@@ -210,7 +210,7 @@ async function main() {
   const OUT = opt('out', null), LABEL = opt('label', o.url ? 'url' : path.basename(path.dirname(path.resolve(o.dist || path.join(ROOT, 'dist')))));
   const { base, close } = await pageBase(o);
   const B = await launch({ inject: COUNT + '\n' + INJECT, dpr: DPR, kit: true });
-  const renderer = await B.ev('(() => { try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); } catch (x) { return "?"; } })()');
+  const renderer = await B.renderer('?');
   const out = { meta: { label: LABEL, dpr: DPR, sync: SYNC, reps: REPS, scale: SCALE, core: CORE, setup: SETUP, chrome: B.version.product, renderer, base } };
   console.error(`[glide_perf] ${B.version.product}; ${renderer}; dpr ${DPR}; sync ${SYNC ? 1 : 0}`);
   try {

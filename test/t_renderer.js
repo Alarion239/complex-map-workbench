@@ -121,18 +121,21 @@ check('Windows: Direct3D 11', r.angle === 'd3d11' && r.args.length === 0 && r.wa
   // (SwiftShader on Linux); with it, the kit's choice, a container Chrome wrapper's variable included
   const { launchPlan, CHROME_FLAGS } = require('./regress/perf/cdp.js');
   const WRAP = { CHROMIUM_WEBGL_RENDERER: 'swiftshader-llvm-fast', CHROMIUM_WEBGL_RENDERER_FIRST: 'none' };
-  const plan = (opts, extra) => launchPlan(opts, Object.assign({ env: Object.assign({}, WRAP), platform: 'linux', arch: 'x64', fsx: withLvp }, extra));
+  const plan = (opts, extra) => launchPlan(opts, Object.assign({ env: Object.assign({ PATH: '/bin' }, WRAP), platform: 'linux', arch: 'x64', fsx: withLvp }, extra));
   const noKit = plan({});
-  check('perf launcher without opts.kit: its own flags and no change of the environment (CI keeps SwiftShader), the wrapper variable set', noKit.kit === null && JSON.stringify(noKit.flags) === JSON.stringify(CHROME_FLAGS) && noKit.env.CHROMIUM_WEBGL_RENDERER === process.env.CHROMIUM_WEBGL_RENDERER, noKit.flags);
+  check('perf launcher without opts.kit: its own flags and no change of the environment (CI keeps SwiftShader), the wrapper variable set', noKit.kit === null && JSON.stringify(noKit.flags) === JSON.stringify(CHROME_FLAGS) && noKit.env.CHROMIUM_WEBGL_RENDERER === WRAP.CHROMIUM_WEBGL_RENDERER && noKit.env.PATH === '/bin', noKit);
   const kit = plan({ kit: true });
   check('perf launcher with opts.kit, lavapipe installed and the wrapper variable set: ANGLE Vulkan', kit.kit && kit.kit.angle === 'vulkan' && kit.flags.includes('--use-angle=vulkan') && !kit.flags.some((f) => /^--use-angle=(?!vulkan)/.test(f)), kit.flags);
   check('… with the three Vulkan flags and no SwiftShader flag', ['--enable-features=Vulkan', '--use-vulkan=native', '--disable-vulkan-surface'].every((f) => kit.flags.includes(f)) && !kit.flags.includes('--enable-unsafe-swiftshader'), kit.flags);
   check('… the wrapper\'s variable handed to Chrome empty, llvmpipe capped and the loader pinned to the lavapipe ICD', kit.env.CHROMIUM_WEBGL_RENDERER === '' && kit.env.GALLIUM_OVERRIDE_CPU_CAPS === 'avx' && kit.env.VK_ICD_FILENAMES === ICD, kit.env);
   check('… its flags before CMW_CHROME_ARGS, which stay last', kit.flags.indexOf('--use-vulkan=native') > kit.flags.indexOf('--hide-scrollbars=false') && (process.env.CMW_CHROME_ARGS || '').split(/\s+/).filter(Boolean).every((f) => kit.flags.lastIndexOf(f) > kit.flags.indexOf('--use-vulkan=native')), kit.flags);
+  const angled = plan({ kit: true, angle: 'swiftshader' });
+  check('perf launcher with opts.angle and opts.kit: that back end alone, with none of the kit\'s flags or environment', angled.kit === null && angled.flags.includes('--use-angle=swiftshader') && !('VK_ICD_FILENAMES' in angled.env) && !('GALLIUM_OVERRIDE_CPU_CAPS' in angled.env) && angled.env.CHROMIUM_WEBGL_RENDERER === WRAP.CHROMIUM_WEBGL_RENDERER, angled);
   const nolvp = plan({ kit: true }, { fsx: fake({}) });
   check('perf launcher with opts.kit and no lavapipe: SwiftShader, said in a warning', nolvp.kit.angle === 'swiftshader' && /SwiftShader/.test(nolvp.kit.warning) && nolvp.flags.includes('--enable-unsafe-swiftshader') && nolvp.flags.includes('--use-angle=swiftshader'), nolvp);
   const out = plan({ kit: true }, { env: Object.assign({ CMW_ANGLE: 'swiftshader' }, WRAP) });
   check('perf launcher with opts.kit and CMW_ANGLE=swiftshader: SwiftShader, as asked', out.kit.angle === 'swiftshader' && out.kit.source === 'CMW_ANGLE' && out.flags.includes('--enable-unsafe-swiftshader'), out.kit);
+  for (const f of ['ci/glide_ratchet.js', 'tools/glide_perf.js']) check(`${f} reads the renderer through the launcher's B.renderer(), not an expression of its own`, /B\.renderer\(/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')) && !/UNMASKED_RENDERER_WEBGL/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')));
   for (const f of ['ci/glide_ratchet.js', 'tools/glide_perf.js', 'tools/glide_attrib.js', 'tools/glide_held.js']) {
     check(`${f} launches the perf browser with opts.kit (its numbers are lavapipe's, as the kit's)`, /launch\(\{[^}]*\bkit: true\b/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')));
   }

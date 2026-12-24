@@ -45,10 +45,12 @@ const CHROME_FLAGS = [
 // environment (a container Chrome wrapper's CHROMIUM_WEBGL_RENDERER handed back empty), and the renderer that drew said on stderr.
 // Without it the platform's defaults hold, SwiftShader on Linux, which the GLSL, Quality and Perf jobs of CI draw with.
 // launchPlan -> { flags, env, kit }: kit is the kit's choice (resolveRenderer's, its arguments in rr) or null
-function launchPlan(opts, rr) {
-  const kit = opts.kit ? require('../../cdp_kit/renderer.js').resolveRenderer(rr) : null;
+// (an explicit opts.angle is that back end alone, for a browser of its own: the kit's flags and environment belong to its own
+// choice, so they do not come with it)
+function launchPlan(opts, rr = {}) {
+  const kit = opts.kit && !opts.angle ? require('../../cdp_kit/renderer.js').resolveRenderer(rr) : null;
   const angle = opts.angle || (kit && kit.angle) || ANGLE;
-  const env = Object.assign({}, process.env, kit ? kit.env : {});
+  const env = Object.assign({}, rr.env || process.env, kit ? kit.env : {});
   if (!kit && (!opts.angle || opts.angle === ANGLE)) return { flags: CHROME_FLAGS.slice(), env, kit };
   if (!kit) {
     const f = CHROME_FLAGS.map((x) => (x === `--use-angle=${ANGLE}` ? `--use-angle=${angle}` : x));
@@ -209,11 +211,13 @@ async function launch(opts = {}) {
     try { ch.kill('SIGKILL'); } catch (e) { /* gone */ }
     if (!opts.cache) try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { /* best effort */ }
   };
+  // the WebGL2 renderer that draws in the page (UNMASKED_RENDERER_WEBGL), or `none` when it has none
+  H_.renderer = (none = null) => H_.ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (e) { return ${JSON.stringify(none)}; } })()`);
   H_.chromePath = chrome;
   H_.flags = flags;
   if (plan.kit) {
     // the renderer that drew, on the first lines of the run (ci/browser.js says it the same way), and what is wrong with it
-    const drawn = await H_.ev(`(() => { try { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } catch (e) { return null; } })()`).catch(() => null);
+    const drawn = await H_.renderer().catch(() => null);
     console.error(`renderer: ANGLE ${plan.kit.angle}, chosen by ${plan.kit.source}; drawn by: ${drawn || 'no WebGL2'}`);
     if (plan.kit.warning) console.error(`warning: ${plan.kit.warning}`);
     const away = require('../../cdp_kit/renderer.js').drawnAway(process.env, plan.kit.angle, drawn);
