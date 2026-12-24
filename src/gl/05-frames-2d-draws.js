@@ -1300,8 +1300,10 @@
     if (st.dstAlpha) gl.blendFuncSeparate(gl.DST_ALPHA, gl.ZERO, gl.ZERO, gl.ONE);
     else if (fade) { gl.blendColor(0, 0, 0, st.alpha); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); }
     else if (under) gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    // (st.noValue: its edge pixels premultiplied by their share with no value, source-over what the frame holds)
-    else if (st.noValue) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // (otherwise source-over what the frame holds, one blend state for both: st.noValue's edge pixels premultiplied by their
+    // share with no value, and the plain plot, whose alpha 1 (every program it is drawn with writes 1) leaves its own colour,
+    // exactly as with blending off. With the alpha not written (the regions' mask held in it), the plain plot's blending off)
+    else if (st.noValue || maskA) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else gl.disable(gl.BLEND);
     gl.bindVertexArray(empty());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1310,11 +1312,11 @@
     if (st.dstAlpha || fade || under) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     return true;
   }
-  // the colour plot's blend states a steps view's glide draws its plots in and the plane at rest does not, as the fields
-  // of st that choose colorPass's branch: the plain plot over the whole frame, and the no-value colour. A renderer that
-  // builds a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe)
-  // builds one for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
-  const PLOT_WARM = [{}, { noValue: true }];
+  // the colour plot's blend states a steps view's glide draws its plots in, as the fields of st that choose colorPass's
+  // branch: one, the plain plot over the whole frame, whose blend state the no-value colour shares. A renderer that builds
+  // a pipeline at the first draw of a program in a blend state (ANGLE's Vulkan and Metal back ends, llvmpipe) builds one
+  // for each; none of the first glides of the perf scenes draws colorPass's other branches (#3531)
+  const PLOT_WARM = [{}];
   // (the texture units warmColorPlot puts back: those a plot's draw binds, the LUT's 0, the Cauchy nodes' 4 and the
   // palette's 14, and the units between)
   const PLOT_WARM_UNITS = 16;

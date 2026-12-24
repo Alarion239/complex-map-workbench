@@ -9,15 +9,19 @@
 // until two reads STABLE_MS apart agree (a held frame may still refine after it is drawn); one that never does in STABLE_READS
 // reads is unsettled.
 //
-//   node tools/glide_held.js [--dist DIR] [--ref COMMIT | --ref-dist DIR] [--scenes a,b] [--views V] [--us u,u,...]
-//                            [--rounds N] [--dpr N] [--out FILE]
+//   node tools/glide_held.js [--dist DIR] [--ref COMMIT | --ref-dist DIR] [--scenes a,b] [--setup EXPR] [--views V]
+//                            [--us u,u,...] [--rest] [--rounds N] [--dpr N] [--out FILE]
 //
 // --dist        this side's build (default the checkout's dist/)
 // --ref COMMIT  the other side, built in a worktree under .ci/ (ci/reference.js); --ref-dist DIR: a built one instead.
 //               With neither, this side is read alone
 // --scenes      tools/glide_perf.js's scenes (default gammad)
+// --setup EXPR  a page expression evaluated once each scene is open and settled, before its scope is set, e.g. an example
+//               opened on the scene's page ("__cmwExample(15)", the Mountain King on def: Everywhere); the default view is
+//               then the page's own after it (own@)
 // --views       the source views to hold: tag@cx,cy,s, separated by ';' (default x1@ the scene's own view)
 // --us          the glide places (default 0.05,0.25,0.5,0.9)
+// --rest        each view's frame at rest on plane 0 is read too, before the places, as the place 'rest' (no colour ms)
 // --rounds N    each side is read N times in fresh browsers, the sides alternating (default 2); a side's rounds must hash
 //               alike, and its time is the median over its rounds
 // --dpr, --out  as tools/glide_perf.js
@@ -54,6 +58,19 @@ const QUIET = `__cmwSteps().ready.ready && GLR.pendingLinks === 0 && !GLR.frameS
 
 const median = (l) => { const s = l.slice().sort((a, b) => a - b), h = s.length >> 1; return s.length ? (s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2) : NaN; };
 
+// the left pane's pixels once two reads STABLE_MS apart agree (a frame may still refine after it is drawn) -> HASH's
+// { h, inked, path } with reads and settled
+async function stableHash(B) {
+  let px = await B.ev(HASH), reads = 1, settled = false;
+  for (; reads < STABLE_READS; reads++) {
+    await new Promise((res) => setTimeout(res, STABLE_MS));
+    await B.until(QUIET, 60000, 100);
+    const again = await B.ev(HASH);
+    if (again.h === px.h) { settled = true; break; }
+    px = again;
+  }
+  return Object.assign(px, { reads, settled });
+}
 // one round of a side: every scene, view and place -> { 'scene view u': { h, inked, path, ms } }
 async function readSide(dist, o) {
   const { base, close } = await P.pageBase({ dist });
@@ -63,30 +80,24 @@ async function readSide(dist, o) {
     for (const key of o.scenes) {
       await P.openRun(B, base, key);
       await P.settle(B);
+      if (o.setup) { await B.ev(o.setup); await P.settle(B); }
       await B.ev(`(__perf.sync = false, __cmwSteps({ scope: '${P.RUNS[key][2]}', surf: '${P.RUNS[key][1]}', go: 0, now: true }), 1)`);
       await B.ev(WRAP);
-      const views = o.views || [['x1', P.SC[P.RUNS[key][0]].srcView]];
+      const views = o.views || [o.setup ? ['own', await B.ev('__cmwClipWin().srcView')] : ['x1', P.SC[P.RUNS[key][0]].srcView]];
       for (const [tag, v] of views) {
         await B.ev('__cmwSteps({ park: 0 }), 1');
         await B.until('__cmwSteps().x === 0 && !__cmwSteps().moving', 60000, 100);
         await B.ev(`__cmwSet('srcView', ${JSON.stringify(v)}), 1`);
         await B.until(QUIET, 180000, 100);
+        if (o.rest) got[`${key} ${tag} rest`] = Object.assign(await stableHash(B), { ms: NaN, n: 0 });
         for (const u of o.us) {
           await B.ev(`__cmwSteps({ x: ${u} }), 1`);
           await B.until(`(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })() && ${QUIET}`, 180000, 100);
-          // (the frame is read until two reads STABLE_MS apart agree: a held frame may still refine after it is drawn)
-          let px = await B.ev(HASH), reads = 1, settled = false;
-          for (; reads < STABLE_READS; reads++) {
-            await new Promise((res) => setTimeout(res, STABLE_MS));
-            await B.until(QUIET, 60000, 100);
-            const again = await B.ev(HASH);
-            if (again.h === px.h) { settled = true; break; }
-            px = again;
-          }
+          const px = await stableHash(B);
           await B.ev('__held.list = [], 1');
           for (let i = 1; i <= REDRAWS; i++) await B.ev(`new Promise((res) => { __cmwSteps({ x: ${u} + ${i * 1e-7} }); requestAnimationFrame(() => requestAnimationFrame(() => res(1))); })`);
           const l = await B.ev('__held.list');
-          got[`${key} ${tag} u${u}`] = Object.assign(px, { reads, settled, ms: median(l), n: l.length });
+          got[`${key} ${tag} u${u}`] = Object.assign(px, { ms: median(l), n: l.length });
         }
       }
     }
@@ -103,7 +114,7 @@ async function main() {
   const scenes = opt('scenes', 'gammad').split(',');
   for (const s of scenes) if (!P.RUNS[s]) throw new Error(`no scene ${s}`);
   const views = opt('views', null) && opt('views').split(';').map((t) => { const [tag, a] = t.split('@'); const [cx, cy, s] = a.split(',').map(Number); return [tag, { cx, cy, s }]; });
-  const o = { scenes, views, us: opt('us', '0.05,0.25,0.5,0.9').split(',').map(Number), dpr: +opt('dpr', '1') };
+  const o = { scenes, views, us: opt('us', '0.05,0.25,0.5,0.9').split(',').map(Number), dpr: +opt('dpr', '1'), setup: opt('setup', ''), rest: argv.includes('--rest') };
   const rounds = +opt('rounds', '2');
   const sides = [['this', path.resolve(opt('dist', path.join(ROOT, 'dist')))]];
   if (opt('ref', null)) sides.push(['ref', buildReference(opt('ref')).dist]);
