@@ -15,21 +15,30 @@
 //   window (__cmwInvTaken: the hook works and the input left jobs to do);
 // - the queue takes no job up in the window (__cmwInvTaken);
 // - no task over LONG_MS starts in the window other than the input's own: a task that holds an animation frame is the
-//   input's frame (on llvmpipe each of this view's frames at 1200 x 800 takes 70-130 ms), and is listed in info.
+//   input's frame (on llvmpipe each of this view's frames at 1200 x 800 takes 70-130 ms), and is listed in info. Judged
+//   when the 1-min load at the input's start and at its end is under LOAD_MAX (ci/perf_busy.js's defaultLoadMax for the
+//   machine's cores), else in noCheck naming the load: a loaded machine's own tasks (a GC, a compile) are such a task.
+// - must-fail (test-side, each run): the slider dragged again with a BUSY_MS busy loop in a setTimeout (a task that
+//   holds no frame) BUSY_AT_MS into the drag; the long-task reading lists it, so the row reads a task outside a frame.
 // Info: each input's frame ms (the median gap between animation frames in the window, the held inputs' for the paired
 // runs head against base the PR records), its frames, its long tasks and the 1-min load at its start and end.
 // Must-fail (by hand): the quiet moment skipped for every job and every input turns both strokes' job rows red (glide
 // jobs taken up between strokes). The held inputs' job rows rest on how the queue is built: no job is taken up while a
 // press is held even with the quiet moment skipped and interacting()'s hold off (the rest of ready, svReady().rest, reads
-// false under a held drag). No mutant turned the long-task rows red: the jobs taken up between strokes took no task
-// over LONG_MS.
+// false under a held drag). The long-task rows' guard rests on construction too: under that mutant the jobs taken up
+// between strokes took no task over LONG_MS outside a frame, so no mutant of the queue turns them red; the job rows are
+// the ones that catch it, and the test-side must-fail above shows the long-task row can go red.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info, noCheck }.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return !!cond; };
 const os = process.mainModule.require('os');
 // (MOVES moves MOVE_MS apart: a held input of about 3 s; STROKES strokes STROKE_GAP_MS apart, each of STROKE_MOVES moves
-// MOVE_MS apart for a pan; LONG_MS: a long task, the browser's own threshold)
+// MOVE_MS apart for a pan; LONG_MS: a long task, the browser's own threshold; BUSY_MS, BUSY_AT_MS: the must-fail's
+// task, twice LONG_MS, a third of the way into the drag)
 const WAIT_MS = 120000, MOVES = 60, MOVE_MS = 50, STROKES = 6, STROKE_GAP_MS = 500, STROKE_MOVES = 4, LONG_MS = 50;
+const BUSY_MS = 100, BUSY_AT_MS = 1000;
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
 const ns = `svwin${Date.now()}`;
 const STATE = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, rightMode: 'image',
   srcView: { cx: -0.5, cy: 0, s: 90 }, shapes: [{ id: 's1', kind: 'disc', c: [0, 0], r: 0.9 }],
@@ -84,17 +93,29 @@ const INPUTS = {
     for (let i = 0; i < STROKES; i++) { if (i) await sleep(STROKE_GAP_MS); await drag(x0, y0, x0 + dx, y0 + dy, STROKE_MOVES, MOVE_MS); }
   },
 };
-for (const [name, input] of Object.entries(INPUTS)) {
+// (an input from the queue run out: its reading, with the 1-min load at its start and end)
+const measure = async (input) => {
   await settled({ max: WAIT_MS, until: RAN_OUT });
   const mark = await ev('performance.now()'), l0 = load1();
   await input();
   const l1 = load1();
   await settled({ max: WAIT_MS, until: RAN_OUT });
-  const r = info[name] = Object.assign(await read(mark), { load: [l0, l1] });
+  return Object.assign(await read(mark), { load: [l0, l1] });
+};
+for (const [name, input] of Object.entries(INPUTS)) {
+  const r = info[name] = await measure(input);
   ok(`${name}: control: ready reads false during the input, the thread stays on plane z, and the queue takes a job up after it`,
     r.notReady > 0 && !r.moved && r.after > 0, r);
   ok(`${name}: the queue takes no job up from the first press or key to the last release`, r.taken.length === 0, r);
-  ok(`${name}: no task over ${LONG_MS} ms other than a frame's starts from the first press or key to the last release`, r.other.length === 0, r);
+  const longRow = `${name}: no task over ${LONG_MS} ms other than a frame's starts from the first press or key to the last release`;
+  if (r.load.every((l) => l < LOAD_MAX)) ok(longRow, r.other.length === 0, r);
+  else noCheck.push(`${longRow}: load ${r.load.join(' to ')} not under ${LOAD_MAX}, not judged (other: ${JSON.stringify(r.other)})`);
+}
+{
+  const busy = `setTimeout(() => { const t = performance.now(); while (performance.now() - t < ${BUSY_MS}); }, ${BUSY_AT_MS}), 1`;
+  const r = info['must-fail: a busy task in the slider drag'] = await measure(async () => { await ev(busy); await INPUTS.slider(); });
+  ok(`must-fail: with a ${BUSY_MS} ms task outside a frame ${BUSY_AT_MS} ms into the slider drag, the long-task reading lists it`,
+    r.other.some(([at, ms]) => ms >= BUSY_MS && at >= 0), r);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
