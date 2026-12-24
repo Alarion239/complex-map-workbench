@@ -27,21 +27,23 @@
 //   one the press's frames drew (GLR.invIdOf of each draw's state, GLR.drawInverse wrapped); the scenes with no region
 //   of plane 0 draw none, which info records.
 // - press (PRESS_CASES: the default scope, the Mountain King and STAGED): Play pressed in the first animation frame
-//   that reads ready; no inverse program is linked after the press, the thread first moves within the case's moveMs,
-//   and no main-thread task over BUILD_MS starts in the PRESS_WATCH_MS after the press (PerformanceObserver's long
-//   tasks) and ends with the thread still short of plane 1: the press meets no build in its first glide. A task that
-//   ends with the thread on plane 1 or past it is the first glide's end, which info names and no row judges: the
+//   that reads ready; no inverse program is linked after the press, and the thread first moves within the case's
+//   moveMs, judged at the device pixel ratio the bar was measured at (PRESS_DPR) while the 1-min load average is under
+//   LOAD_MAX at the case's start (quietWait) and over the section (sectionLoad), else the row made no check (noCheck)
+//   with its time and the loads. At every ratio, no pipeline state (test/lib/first_keys.js's keys: the program, the
+//   draw framebuffer, the blend, the write mask) is first drawn from the press until the thread first reaches plane 1
+//   (phase 'press'): a first draw there is a build the press meets in its first glide, whatever the task's length, and
+//   the row is keyed on it, not on time. The main-thread tasks over BUILD_MS that start in the PRESS_WATCH_MS after the
+//   press (PerformanceObserver's long tasks) and end with the thread still short of plane 1 are info (builds), with
+//   their ms and the section's load: under load a glide frame is stretched past BUILD_MS with no build in it. A task
+//   that ends with the thread on plane 1 or past it is the first glide's end, which info names and no row judges: the
 //   arrival's rest frame (#3603), or, where Play goes on, the next glide's first frame, which STAGED draws in about
 //   4 s on llvmpipe on every press, a warm second press too (#3952, the case's note). Info lists every task over
-//   LONG_MS. The move and the tasks are judged at the device pixel ratio their numbers were measured at (PRESS_DPR);
-//   at another, a glide frame on llvmpipe can itself be a task over BUILD_MS, and info records them unjudged. At every
-//   ratio, no inverse program (GLR.drawInverse's) is drawn for the first time from the press until the thread first
-//   reaches plane 1 (test/lib/first_keys.js's keys, phase 'press', whose program no key of an earlier phase has): the
-//   warm-up drew each program the first glide draws. The keys first drawn then in a state alone (a blend, a target)
-//   are info: the general first-seen warm is #3558's.
+//   LONG_MS. And no inverse program (GLR.drawInverse's) is drawn for the first time in that phase (whose program no key
+//   of an earlier phase has): the warm-up drew each program the first glide draws.
 // - press before ready (PRESS_CASES' early ones, at PRESS_DPR): Play pressed as soon as the page opened again is up,
-//   so it waits behind the gate (control); from the frame the gate lets it go, read as the press above is: no inverse
-//   program drawn for the first time until the thread reaches plane 1, and no task over BUILD_MS in the first glide;
+//   so it waits behind the gate (control); from the frame the gate lets it go: no inverse program drawn for the first
+//   time until the thread reaches plane 1, as for the press above, and no task over BUILD_MS in the first glide;
 //   and no pipeline state (stateOf: the drawing function, the draw framebuffer, the blend, the write mask) first drawn
 //   from the release until the thread reaches plane 1 but #3977's five (KNOWN_FIRST), on every renderer. Those five
 //   are in noCheck, each naming #3977, and a task over BUILD_MS that starts in the release frame and holds the first
@@ -73,6 +75,8 @@ const quietLoad = async () => {
   const q = await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} });
   return +q.after.toFixed(2);
 };
+// (the largest 1-min load since quietLoad returned, ci/perf_busy.js's sectionLoad, where it has one; else the load now)
+const sectionLoad = () => +(BUSY.sectionLoad ? BUSY.sectionLoad() : os.loadavg()[0]).toFixed(2);
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
 // pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest. The
@@ -122,9 +126,15 @@ const CASES = [
   { tag: 'staged all, saved', scene: 'staged', scope: 'all', saved: true },
   { tag: 'form0 in, saved', scene: 'form0', scope: 'in', saved: true },
 ];
-// (moveMs: the largest press-to-move of six quiet runs of the fix on llvmpipe, 360 and 275 ms, plus 75 ms; the head
-// 2d2b6164a, whose press met the builds, took 655-736 ms on the Mountain King and 1893-2001 ms on STAGED)
-const MK_MOVE_MS = 435, STAGED_MOVE_MS = 350;
+// (moveMs, at dpr 1 on llvmpipe; a press that meets the builds, at 2d2b6164a, took 655-736 ms on the Mountain King and
+// 1893-2001 ms on STAGED. MK_MOVE_MS: six quiet runs of this suite on 24 Dec 2026 on #3962's 3cd97039c merged with
+// #3963's f72ef6ea3, the 1-min load just before and after the two cases 2.26-3.11, 1.70-1.41, 2.02-2.11, 1.38-1.72,
+// 1.51-1.82 and 3.19-3.22, read 466, 422, 353, 349, 466 and 571 ms (STAGED 295, 303, 349, 273, 250, 361); the largest
+// plus 75 ms, rounded down to 5 ms: 645, an attributed raise, as run 6's 571 ms is a glide frame stretched to a 560 ms
+// task at load 3.2 with no state first drawn in it. 645 is past 569, halfway from an earlier stack run's 483 ms to the
+// broken 655, so the row is a regression ceiling: the keyed rows catch the builds, no pipeline state and no inverse
+// program first drawn in the first glide. STAGED_MOVE_MS: six earlier quiet runs of the fix, largest 275 ms, plus 75)
+const MK_MOVE_MS = 645, STAGED_MOVE_MS = 350;
 // (gateMs: from the press before ready to the gate's release, the largest of the runs on llvmpipe plus twice their
 // standard deviation, rounded down to 5 ms: the Mountain King 5215-7312 ms over 9 runs, SD 638; STAGED 3443-5774 ms
 // over 17, SD 559; past SV_GATE_HANG_MS / 2, which is #3630's to bring down)
@@ -328,7 +338,7 @@ for (const c of PRESS_CASES) {
     info[c.tag] = `not run: dpr ${DPR}, the gated press is judged at dpr ${PRESS_DPR}`;
     continue;
   }
-  const load = c.early ? await quietLoad() : null;
+  const load = await quietLoad();
   const { saveMs } = await openCase(c);
   await ev(pressScript(!!c.early));
   const done = await settled({ max: READY_MS + PLAY_MS, only: true, until: 'window.__rmp.done' });
@@ -390,16 +400,26 @@ for (const c of PRESS_CASES) {
   if (!c.early) ok(`${c.tag}: no inverse program is linked after ${at}`, done.ok && linked.length === 0, w);
   ok(`${c.tag}: no inverse program is drawn for the first time after ${at}, until the thread reaches plane 1`,
     done.ok && Array.isArray(keys) && newProgs.length === 0, newProgs);
+  // (a press at ready: keyed on the states first drawn in the first glide; its tasks over BUILD_MS are info, builds,
+  // with the section's load)
+  if (!c.early) {
+    w.load = [load, sectionLoad()];
+    ok(`${c.tag}: no pipeline state is first drawn in the press's first glide, until the thread reaches plane 1`,
+      done.ok && Array.isArray(keys) && fresh.length === 0, fresh);
+  }
   if (DPR !== PRESS_DPR) {
     w.unjudged = `the move and the tasks: dpr ${DPR}, the numbers are dpr ${PRESS_DPR}'s`;
     continue;
   }
-  if (c.moveMs) {
-    ok(`${c.tag}: the press moves the thread within ${c.moveMs} ms`, done.ok && moved !== null && moved <= c.moveMs, w);
+  if (!c.early) {
+    const row = `${c.tag}: the press moves the thread within ${c.moveMs} ms`;
+    if (w.load.every((x) => x < LOAD_MAX)) ok(row, done.ok && moved !== null && moved <= c.moveMs, w);
+    else noCheck.push(`${row}: ${moved} ms (load ${w.load.join(' / ')}, under ${LOAD_MAX})`);
+    continue;
   }
   // (a press before ready: a task in the release frame over a state of #3977's first drawn in it is that state's
   // build, in noCheck until #3977 warms them; any other fails)
-  const listed = c.early ? (w.firsts || []).filter((f) => KNOWN_FIRST.includes(f.state)) : [];
+  const listed = (w.firsts || []).filter((f) => KNOWN_FIRST.includes(f.state));
   const owners = ([a, d]) => (a <= FRAME_MS ? listed.filter((f) => f.at >= a && f.at <= a + d) : []);
   for (const x of builds.filter((x) => owners(x).length)) {
     noCheck.push(`${c.tag}: a task of ${x[1]} ms at +${x[0]} ms in the release frame, which first drew `
