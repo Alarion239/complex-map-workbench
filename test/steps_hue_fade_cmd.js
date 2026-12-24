@@ -22,14 +22,14 @@
 //   ARB_STEP levels apart and no step over ARB_MAX_STEP, judged on llvmpipe (other renderers go to noCheck with their name);
 // - a w that is NaN or infinite keeps dcolorAt's colour (the no-value hatch, the infinity's grey) under the fade: e^(e^(e^z)) has at
 //   least GREY_MIN pixels of each grey and none under 60 levels (a regression guard: greys are fixed points of the fade).
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info}.
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, info, noCheck, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
-// (the 1-min load average under which the cost bar is judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-const quietLoad = async () => +(await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after.toFixed(2);
+// (the guard under which the cost bar is judged, and the wait for a quiet machine: ci/perf_busy.js's; -> the guard's
+// reading at the wait's end)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+const quietLoad = async () => +(await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after.toFixed(2);
 const HUE_ERR = 10, BAND_MIN = 400, STEPS_MAX = 450, GREY_MIN = 1000, S_PROD = 6e6, S_GAMMA = 6, KEEP_LO = -36.5, KEEP_MIN = 0.95, STEPS_ENH = 950, ARB_STEPS_MAX = 0, ARB_MAX_STEP = 15, ARB_POINT_MIN = 150, IDENT_MAX = 572, PAIRS = 6, PAIR_MS = 10, MASK_MAX = 0.12, ARB_STEP = 16, S_ORD = 60, ORD_STEP = 8;
 const ORD_MAX = {
   1: { arbPhase: [26, 238], arb: [3, 35], arbDodge: [28, 185], chrome: [52, 317], warm: [64, 395], cold: [50, 318], tomato: [27, 228] },
@@ -284,7 +284,8 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
     // cost: a glide frame of the product in arbPhase (x 0.2 to 0.6), five frames timed with the palette prefiltered and five with it
     // point-sampled, PAIRS pairs back to back: the median of the paired differences is at most PAIR_MS ms (a trilinear fetch of the 3-D
     // texture reads 8 texels against 4; on llvmpipe the six differences were -3.8 to +1.2 ms, median -0.2);
-    // judged with the machine's load under LOAD_MAX at the start (a quiet wait first) and at every sample up to the end, else no check
+    // judged where ci/perf_busy.js's guard reads the machine quiet from the start (a quiet wait first) to the end (sectionGuard:
+    // foreign CPU where /proc is, else the 1-min load), else no check
     {
       const l0 = await quietLoad();
       await frame(PROD_EXPR, S_PROD, 'phase', 0, 'arbPhase');
@@ -292,10 +293,10 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
       const run = async (point) => { await ev(`GLR._palPoint = ${point}, __cmwPalette('wheel'), __cmwPalette('arbPhase'), 1`); await settled({ max: 30000 }); await ev('__cmwSteps({ x: 0.1 }), 1'); await settled({ max: 30000 }); const ms = await ev(T); return med(ms); };
       const diffs = [];
       for (let k = 0; k < PAIRS; k++) { const a = await run(false), b = await run(true); diffs.push(a - b); }
-      const l1 = +BUSY.sectionLoad().toFixed(2), md = med(diffs);
-      info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), load0: l0, load1: l1 };
-      if (l0 < LOAD_MAX && l1 < LOAD_MAX) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
-      else noCheck.push(`prefilter cost pairs: load ${l0} to ${l1} is not under ${LOAD_MAX}`);
+      const g = BUSY.sectionGuard(), md = med(diffs);
+      info.pairs = { diffs: diffs.map((v) => +v.toFixed(1)), median: +md.toFixed(1), wait: l0, guard: g.note };
+      if (g.quiet) ok(`a glide frame of the product in arbPhase: the prefiltered palette costs at most ${PAIR_MS} ms over the point-sampled one (median of ${PAIRS} paired differences)`, md <= PAIR_MS, info.pairs);
+      else noCheck.push(`prefilter cost pairs: median ${info.pairs.median} ms (${g.why})`);
     }
     // the other Arb palettes at the same place stay at 0 pairs: they go dark at tiny |w|, so no argument-driven edge, and the filter adds none
     for (const pal of ['arb', 'arbDodge', 'chrome', 'warm', 'cold', 'tomato']) {
@@ -322,4 +323,4 @@ ok(`the product's colours near its roots do not step in blocks: at most ${STEPS_
   info.nanInf = { hatch, inf, dark };
   ok(`NaN and infinite values keep dcolorAt's greys: at least ${GREY_MIN} pixels of the hatch's grey and of the infinity's, none under 60 levels`, hatch >= GREY_MIN && inf >= GREY_MIN && dark === 0, info.nanInf);
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

@@ -56,14 +56,14 @@
 // JS heap around each, and its job; Chrome gives the heap whole with --enable-precise-memory-info, which
 // ci/browser_suites.js adds to the run) with no collection in them (a heap drop of GC_MB MB or more): the longest after a
 // job's first COLD slices, how many of those are past SLICE_CAP ms (twice SM_SLICE), and the cold ones' longest apart;
-// the other jobs' longest; the collections; the 1-min load at the run's start (after waiting up to QUIET_MS for it to
-// fall under ci/perf_busy.js's defaultLoadMax, quietWait) and its peak, the largest sample up to its end. A change to the meshes is judged by them paired
+// the other jobs' longest; the collections; ci/perf_busy.js's guard at the run's start (after waiting up to QUIET_MS
+// for a quiet machine, guardWait) and over the run (sectionGuard). A change to the meshes is judged by them paired
 // against the change undone, outside the suite (#3861: the median longest within 2 ms, and no more past SLICE_CAP); a
 // cap on the slices alone is #3883's, the stalls inside a single step of the mesher that llvmpipe's threads bring.
 // info: the frame right after the zoom, the old mesh's, with its share off (the old mesh stands in until the new view's
 // lands), the time the new view's meshes took, the meshes' views, work and slices, and the pump's slices over 6 ms (long).
 // (ci/browser_suites.js runs the suite at dpr 1 and 2.)
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck}.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck, guard}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -85,11 +85,9 @@ const noCheck = [];
 // (the scope row's cases: [keyed, role, why, alpha, K]; kOf(0.85) is 3, kOf(0.5) 8, kOf(1) 1)
 const KSCOPE = [[false, 'SV', 'linking', 0.85, 32], [false, 'SV', 'linking', 1, 32], [true, 'SV', 'linking', 1, 2], [false, 'L', 'linking', 0.85, 3],
   [false, 'R', 'linking', 0.5, 8], [false, 'R', 'unbounded', 0.85, 3], [false, 'SV', 'unbounded', 1, 1], [false, 'L', 'trouble', 1, 1]];
-// (the 1-min load average at the run's start, after waiting for it to fall under ci/perf_busy.js's defaultLoadMax: info.slices)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length);
-const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000,
-  sleep: (ms) => new Promise((r) => setTimeout(r, ms)), log: () => {} })).after;
+// (the guard's reading at the run's start, after waiting for a quiet machine: ci/perf_busy.js's guardWait; info.slices)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
+const wait = (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) })).after;
 // (the cases: size, pane, touch, zooms)
 const CASES = [['desk', 1200, 800, false, [1, 1.5, 2, 'pan']], ['phone', 390, 844, true, [1, 1.5, 2]]];
 // (the bars: the share of the pane off, by size, zoom and device pixel ratio; each from 6 runs, all six the same share (SD 0),
@@ -140,7 +138,8 @@ const T12_CAP = 700, T12_MAX = { desk: { 1.5: { 2: 1686 }, 2: { 2: 1684 } } };
 // quiet runs of #3861's head on integration cf6e2a440, + 75, rounded down to 5 ms (rvC's rule). Host-inflated (#3943:
 // that host read the desk's dpr 2 cells two to three times slower than a day before), it is derived again by the same
 // rule, downward, at the first gate whose host is quiet; a raise a change causes names its issue. Judged on llvmpipe
-// with the load at the run's start under LOAD_MAX. It sees a pass whose slices wait longer than they did, which its
+// where ci/perf_busy.js's guard reads the run quiet from its start to the row (sectionGuard; the load guard reads the
+// run's start alone). It sees a pass whose slices wait longer than they did, which its
 // evaluations (T21_WORK) do not. Desk pan at dpr 2 from 8 quiet runs, a later one over the 6 runs' bar, 871 ms: #3943)
 const T12_GROSS = { desk: { 1: { 1: 570, 2: 840 }, 1.5: { 1: 680, 2: 3270 }, 2: { 1: 720, 2: 3190 }, pan: { 1: 555, 2: 945 } },
   phone: { 1: { 1: 355, 2: 450 }, 1.5: { 1: 395, 2: 730 }, 2: { 1: 560, 2: 650 } } };
@@ -442,10 +441,11 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
   // (T12_CAP and T12_MAX: the anchored pairs' quiet-host condition, info here: the pairs judge the head)
   R.t12 = { ms: finals.map((m) => (m.midMs != null ? m.settleMs - m.midMs : null)), max: tb, gross: T12_GROSS[size][zf][dk] };
   const grossRow = `${name}: the pass ends at most ${R.t12.gross} ms after its t2 publication, in this run (dpr ${dpr})`;
-  if (JUDGED && load0 <= LOAD_MAX) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
+  const g = BUSY.sectionGuard({ timed: JUDGED, startOnly: true });
+  R.t12.guard = g.note;
+  if (JUDGED && g.quiet) ok(grossRow, R.t12.ms.length > 0 && R.t12.ms.every((x) => x != null && x <= R.t12.gross), R.t12);
   else {
-    const why = JUDGED ? `the load at the run's start, ${load0.toFixed(2)}, is over ${LOAD_MAX}`
-      : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`;
+    const why = JUDGED ? g.why : `the numbers are llvmpipe's, the pane draws with ${DRAWN_BY}`;
     noCheck.push(`${grossRow}: ${why}`);
   }
   // (the bound, sampled densely apart from the pass's own measure: the finer mesh kept after its pass, __cmwSmChords)
@@ -481,11 +481,11 @@ for (const [size, w, h, mobile, zooms] of CASES) for (const zf of zooms) {
 }
 // (the pump's slices over 6 ms, pooled over the run, those with a collection in them told apart, and a job's first COLD
 // slices apart)
-const load1 = BUSY.sectionLoad();
+const g1 = BUSY.sectionGuard({ timed: false });
 const gc = (x) => x.length >= 5 && x[3] - x[4] >= GC_MB, finer = (x) => /\+$/.test(x[5] || ''), cold = (x) => x[1] <= COLD;
 const warm = longs.filter((x) => !gc(x) && finer(x) && !cold(x));
 info.slices = { n: pump.n, long: longs.length, collections: longs.filter(gc).length, longestPlain: Math.max(0, ...warm.map((x) => x[0])),
   overCap: warm.filter((x) => x[0] > SLICE_CAP).length, coldPlain: Math.max(0, ...longs.filter((x) => !gc(x) && finer(x) && cold(x)).map((x) => x[0])),
   othersPlain: Math.max(0, ...longs.filter((x) => !gc(x) && !finer(x)).map((x) => x[0])), unread: longs.filter((x) => x.length < 5).length,
-  finerLongest: Math.max(0, ...slices), load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, precise: PRECISE };
-return { pass: fails.length === 0, fails, info, noCheck };
+  finerLongest: Math.max(0, ...slices), guard: { wait: +wait.toFixed(2), run: g1.note }, precise: PRECISE };
+return { pass: fails.length === 0, fails, info, noCheck, guard: BUSY.guardTally() };

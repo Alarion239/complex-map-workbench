@@ -1,8 +1,9 @@
 'use strict';
 // The functional browser suites (test/*_cmd.js: the tour, constructions, touch, phone layouts, the i18n walks, export,
 // sound, ...), one after another, each in its own headless Chrome: a fresh copy of the test/cdp_kit daemon whose port
-// is this runner's server of dist/. Exit 1 when one fails. Each suite's result goes to the log in a collapsible group;
-// the job summary gets one row per suite.
+// is this runner's server of dist/. Exit 1 when one fails; else 3 when one was not judged (its every timed row made no
+// check: ci/browser_no_check.js's notJudged). Each suite's result goes to the log in a collapsible group; the job summary
+// gets one row per suite.
 //   node ci/browser.js [--shard ID] [--only REGEX] [--no-build] [--port N] [--wait] [--list] [--expect-renderer REGEX]
 // --expect-renderer: the WebGL2 renderer that answers the first probe must match REGEX (as `llvmpipe`, or `Vulkan 1\.4\.318 \(llvmpipe`),
 // else the run stops before any suite and exits 1, so another renderer's results are never reported as that one's.
@@ -25,7 +26,7 @@ const { SUITES, EXCLUDED, TIMING, SOFTWARE, KNOWN, HUNG_EXPECTED, PAGES, ALWAYS 
 const { suitesOf } = require('./browser_shards');
 const { VIEWS } = require('./suite_views');
 const runLock = require('./run_lock');
-const { noCheckOf, noCheckMarkdown } = require('./browser_no_check');
+const { noCheckOf, noCheckMarkdown, notJudged, guardLine } = require('./browser_no_check');
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -220,7 +221,7 @@ async function main() {
   const port = srv.server.address().port;
   console.log(`dist/ at ${srv.base}; ${runs.length} run(s)${shard ? ` of shard ${shard}` : ''}`);
   const rows = [], timing = [], soft = [], known = [], noCheck = [], notes = [], hungLoads = [];
-  let failed = 0, n = 0;
+  let failed = 0, n = 0, unjudged = 0;
   const t00 = Date.now();
   try {
     for (const { file, run: r } of runs) {
@@ -253,15 +254,17 @@ async function main() {
       const hungOf = res.out && Array.isArray(res.out.kitHung) ? res.out.kitHung.map(String) : [];
       for (const h of hungOf) hungLoads.push({ name, h, expected: !!HUNG_EXPECTED[file] });
       for (const row of nc) noCheck.push({ name, row });
-      const ok = !hard.length;
+      const ok = !hard.length, nj = ok && notJudged(res.out);
       if (!ok) failed++;
+      if (nj) unjudged++;
       if (process.env.CMW_COVERAGE) require('./suite_reach').settleCoverage(coverageOf(file, r), ok);
       // (a passing suite's screenshots are not kept, unless it reports with them: SUITES[f].keepShots)
       if (ok && !(SUITES[file] && SUITES[file].keepShots)) fs.rmSync(shotsDir(file, r), { recursive: true, force: true });
       fs.writeFileSync(path.join(OUT, name.replace(/[^\w.-]+/g, '_') + '.json'), JSON.stringify({ file, run: r.label, ms: res.ms, error: res.error, out: res.out }, null, 1));
-      const head = `${ok ? 'pass' : 'FAIL'} ${name} (${secs(res.ms)})${t.length ? `, ${t.length} timing` : ''}${sw.length ? `, ${sw.length} software` : ''}${k.length ? `, ${k.length} known` : ''}${nc.length ? `, ${nc.length} no check` : ''}`;
+      const head = `${!ok ? 'FAIL' : nj ? 'NOT JUDGED' : 'pass'} ${name} (${secs(res.ms)})${t.length ? `, ${t.length} timing` : ''}${sw.length ? `, ${sw.length} software` : ''}${k.length ? `, ${k.length} known` : ''}${nc.length ? `, ${nc.length} no check` : ''}`;
       console.log(gh ? `::group::${head}` : `== ${head}`);
       if (res.out && res.out.pass != null && res.out.of != null) console.log(`${res.out.pass} of ${res.out.of}`);
+      if (guardLine(res.out)) console.log(`  ${guardLine(res.out)}${nj ? ' (not judged: every timed row made no check)' : ''}`);
       // (a suite that reports, SUITES[f].logLine: its result in one line of the log, readable with the job's log alone)
       if (res.out && SUITES[file] && SUITES[file].logLine) { try { console.log(SUITES[file].logLine(res.out)); } catch (e) { console.log(`logLine: ${e.message}`); } }
       // (and SUITES[f].note: a line for the job's summary, e.g. the layout rows a PR fixed, to lower the baseline)
@@ -279,11 +282,11 @@ async function main() {
       if (t.length && gh) console.log(`::warning title=${name}: timing (not gated)::${esc(short(t.map((f) => f.name).join('; '), 300))}`);
       if (nc.length && gh) console.log(`::warning title=${name}: rows made no check::${esc(short(nc.join('; '), 300))}`);
       if (hungOf.length && !HUNG_EXPECTED[file] && gh) console.log(`::warning title=${name}: the document was still loading during a wait::${esc(short(hungOf.join('; '), 300))}`);
-      const res1 = res.out && typeof res.out.pass === 'number' && typeof res.out.of === 'number' ? `${res.out.pass}/${res.out.of}` : ok ? 'pass' : '';
-      rows.push(`| ${ok ? (t.length || sw.length || k.length || nc.length ? '✅⚠️' : '✅') : '❌'} | \`${name}\` | ${secs(res.ms)} | ${esc(short([res1, ...hard.slice(0, 3).map((f) => f.name)].filter(Boolean).join('; '), 240))} | ${t.length || ''} | ${sw.length || ''} | ${k.length || ''} |`);
+      const res1 = nj ? 'not judged: every timed row made no check' : res.out && typeof res.out.pass === 'number' && typeof res.out.of === 'number' ? `${res.out.pass}/${res.out.of}` : ok ? 'pass' : '';
+      rows.push(`| ${nj ? '⏸️' : ok ? (t.length || sw.length || k.length || nc.length ? '✅⚠️' : '✅') : '❌'} | \`${name}\` | ${secs(res.ms)} | ${esc(short([res1, ...hard.slice(0, 3).map((f) => f.name)].filter(Boolean).join('; '), 240))} | ${t.length || ''} | ${sw.length || ''} | ${k.length || ''} |`);
     }
   } finally { srv.server.close(); }
-  const md = [`### Browser suites${shard ? ` (${shard})` : ''}: ${n - failed} of ${n} passed, ${secs(Date.now() - t00)}`, '',
+  const md = [`### Browser suites${shard ? ` (${shard})` : ''}: ${n - failed - unjudged} of ${n} passed${unjudged ? `, ${unjudged} not judged` : ''}, ${secs(Date.now() - t00)}`, '',
     `${process.platform}${process.env.CMW_ANGLE ? ', ' + process.env.CMW_ANGLE : ''}. Timing checks are reported, not gated (speed is gated on the GPU machines).`, '',
     '| | suite | time | result | timing | software | known |', '|---|---|---|---|---|---|---|', ...rows, ''];
   if (timing.length) md.push('<details><summary>Timing checks that missed their budget (not gated)</summary>', '', '| suite | check | measured |', '|---|---|---|',
@@ -304,6 +307,7 @@ async function main() {
   if (hungOther.length) md.push(`**Suites whose run waited with the document still loading and are not in ci/browser_suites.js HUNG_EXPECTED (${hungOther.length}; not gated: the wait went on the page's own state):**`, '', ...hungSay(hungOther), '');
   if (hungExp.length) md.push(`<details><summary>${hungExp.length} expected waits with the document still loading (${[...new Set(hungExp.map((x) => x.name))].map((n) => `\`${n}\``).join(', ')}: HUNG_EXPECTED)</summary>`, '', ...hungSay(hungExp), '', '</details>', '');
   summary(md.join('\n'));
-  return failed ? 1 : 0;
+  // (3: nothing failed, but a suite was not judged: invalid, a run to repeat)
+  return failed ? 1 : unjudged ? 3 : 0;
 }
 main().then((rc) => process.exit(rc), (e) => { console.error(e); summary(`### Browser suites: setup problem\n\n\`${esc(String(e.message || e))}\`\n`); process.exit(2); });

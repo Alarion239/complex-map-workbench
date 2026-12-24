@@ -13,16 +13,16 @@
 // - two more grazing shapes: a disc of 0.004 (its grown fringe outside its box), a disc over the root's sector edge;
 // - the ratchets of #3685: on ∛z then sin at x 1.05 and 1.5, the longest frame callback with the exclusion on over the one
 //   with it off at most RATIO's bound for the dpr, judged where the page draws with llvmpipe (GLR.gl's renderer; one it
-//   cannot read counts as llvmpipe), as the bounds were measured, and only while the 1-min load average is under LOAD_MAX
-//   (ci/perf_busy.js's defaultLoadMax) at the pair's start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to its end (a load
-//   the host cannot report reads 0 and is judged); else the row made no check, returned in noCheck (ci/browser_no_check.js:
-//   the runner's log, head line and summary show it) with its ratio and loads. Every ratio is recorded (info.ratio), and its
+//   cannot read counts as llvmpipe), as the bounds were measured, and only where ci/perf_busy.js's guard reads the machine
+//   quiet from the pair's start (after waiting up to QUIET_MS for it, guardWait) to its end (sectionGuard: foreign CPU
+//   where /proc is, else the 1-min load, which a host that cannot report it reads as 0, judged); else the row made no
+//   check, returned in noCheck (ci/browser_no_check.js: the runner's log, head line and summary show it) with its ratio
+//   and the guard's reading. Every ratio is recorded (info.ratio), and its
 //   frames' ms (info.ms, with the guard's decision: ci/skip_ab.js pairs the frame with the exclusion on against a base's). A
 //   place whose runs spread past half the way to 1 (RATIO's SPREAD) makes no check of its ratio, its pair row judging it.
-//   Pinned by a row: the decision (judged) with loads over LOAD_MAX makes no check. Run by hand, not by ci/ (which never sets
-//   it):
-//   `CMW_STSKIP_LOAD=99 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads that load in place of the
-//   machine's, and the run returns all four rows in noCheck;
+//   Pinned by a row: the decision (judged) with a busy section makes no check. Run by hand, not by ci/ (which never sets
+//   it): `CMW_STSKIP_BUSY=1 node ci/browser.js --no-build --only '^steps_staged_skip_cmd\.js'` reads every section as
+//   busy, whichever guard judges it, and the run returns all four rows in noCheck;
 // - the kept walk's reach (#3750): its uniforms, the fallback's frames, and a wide reach's frames, below.
 // The window is 760 x 480 CSS px.
 // A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
@@ -42,14 +42,15 @@ const HELD_X = [1.05, 1.25, 1.5, 1.75], GRAZE_X = [1.5, 1.05];
 // way from their median 0.462 to 1, 0.73; the row makes no check there (noCheck), and ci/skip_ab.js's pair row judges the place)
 const SPREAD = 'spread';
 const RATIO = { 1: { 1.05: SPREAD, 1.5: 0.54 }, 2: { 1.05: 0.53, 1.5: 0.38 } };
-// (the 1-min load average under which a ratio row is judged, and the wait for it: ci/perf_busy.js's)
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
-// (CMW_STSKIP_LOAD: a load to read in place of the machine's, for the hand run that checks the guard: above)
-const loadNow = process.env.CMW_STSKIP_LOAD ? () => +process.env.CMW_STSKIP_LOAD : () => os.loadavg()[0];
-const quietLoad = async () => (await BUSY.quietWait({ load: loadNow, limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after;
-// (whether a ratio row is judged: on llvmpipe, or a renderer it cannot read, with the load under LOAD_MAX at its start and at every sample up to its end)
-const judged = (renderer, load0, load1) => (!renderer || /llvmpipe/.test(renderer)) && load0 < LOAD_MAX && load1 < LOAD_MAX;
+// (the guard under which a ratio row is judged, and the wait for a quiet machine: ci/perf_busy.js's)
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
+// (CMW_STSKIP_BUSY: every section read as busy, for the hand run that checks the guard: above)
+const FORCED_BUSY = !!process.env.CMW_STSKIP_BUSY;
+const quietLoad = async () => (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after;
+// (the renderer the bounds hold for: llvmpipe, or one it cannot read)
+const timedOn = (renderer) => !renderer || /llvmpipe/.test(renderer);
+// (whether a ratio row is judged: on that renderer, in a section the guard read quiet)
+const judged = (renderer, quiet) => timedOn(renderer) && quiet;
 // (in the page: the longest requestAnimationFrame callback since __sxLong was last set to 0, in ms; the draw's callback waits
 // on the renderer at the blit's read)
 const TIMER = `(() => {
@@ -116,7 +117,7 @@ for (const dpr of [1, 2]) {
     await settled({ max: 180000, until: '!__cmwSteps().gating && Math.abs(__cmwSvX() - 1.04) < 1e-6' });
     for (const x of HELD_X) {
       const at = `${name}, x ${x}, dpr ${dpr}`;
-      const bound = name === SCENES[0][0] && RATIO[dpr][x], load0 = bound ? await quietLoad() : null;
+      const bound = name === SCENES[0][0] && RATIO[dpr][x], wait = bound ? await quietLoad() : null;
       const off = await frame(x, { off: true }, `off${x}`), on = await frame(x, {}, `on${x}`);
       ok(`${at}: both frames held and read`, off.ok && on.ok, { off, on });
       ok(`${at}: each frame was drawn anew, the one with the exclusion on with it engaged`, on.on > 0 && off.on === 0 && off.off > 0, { off, on });
@@ -125,8 +126,8 @@ for (const dpr of [1, 2]) {
       const r = (info.ratio = info.ratio || {})[at] = +(on.ms / off.ms).toFixed(3);
       (info.ms = info.ms || {})[at] = { off: +off.ms.toFixed(1), on: +on.ms.toFixed(1) };
       if (bound) {
-        const load1 = BUSY.sectionLoad(), loads = `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}`;
-        info.ms[at].judged = judged(info.renderer, load0, load1);
+        const g = BUSY.sectionGuard({ timed: timedOn(info.renderer) && bound !== SPREAD, busy: FORCED_BUSY }), loads = g.quiet ? g.note : g.why;
+        Object.assign(info.ms[at], { wait: +wait.toFixed(2), guard: g.note, judged: judged(info.renderer, g.quiet) });
         if (bound === SPREAD) noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r}: its runs' spread is over half the way to 1 (RATIO); ci/skip_ab.js's pair row judges the place`);
         else if (info.ms[at].judged) ok(`${at}: the frame with the exclusion on takes at most ${bound} of the one with it off`, r <= bound, { off: off.ms, on: on.ms, r, loads });
         else noCheck.push(`${at}: the frame with the exclusion on over the one with it off, ${r} (${/llvmpipe/.test(info.renderer) || !info.renderer ? loads : info.renderer})`);
@@ -261,7 +262,7 @@ const WIDE_R = 10;
   ok(`${at}: byte-identical with the exclusion on and at stSpec's T in every edge pass`, !!d2 && d2.shown && d2.apart === 0, d2);
 }
 await ev('(GLR.stSkipTest({}), 1)');
-// (pinned: a row is judged under LOAD_MAX at both ends on llvmpipe, and makes no check over it)
-ok('the ratio rows\' guard: judged on llvmpipe under the load limit, no check over it at either end', judged('llvmpipe', 0, 0) && judged('', 0, 0)
-  && !judged('llvmpipe', LOAD_MAX + 1, 0) && !judged('llvmpipe', 0, LOAD_MAX + 1) && !judged('ANGLE (Apple M1)', 0, 0), LOAD_MAX);
-return { pass: fails.length === 0, fails, noCheck, info };
+// (pinned: a row is judged in a quiet section on llvmpipe, and makes no check in a busy one or on another renderer)
+ok('the ratio rows\' guard: judged in a quiet section on llvmpipe, no check in a busy one', judged('llvmpipe', true) && judged('', true)
+  && !judged('llvmpipe', false) && !judged('ANGLE (Apple M1)', true));
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

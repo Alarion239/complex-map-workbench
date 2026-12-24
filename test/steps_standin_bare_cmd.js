@@ -12,9 +12,10 @@
 //   steps view's meshes, ms from the sampler's start before the go) within ASK_MS: the carried colour's wait asks its
 //   frame when it is due (smLinkDue, #3808); a bare frame is quiet, so without it the ask came only with the region
 //   fix-up's install, 8 s to past 180 s later; and the coarse stand-in is drawn (coarse.t) within COARSE_MS. The bars
-//   are llvmpipe's, as the hue rows' (HUE_JUDGED): on another renderer both make no check. Each judged only while the 1-min load average is under LOAD_MAX
-//   (ci/perf_busy.js's defaultLoadMax) at the go (after waiting up to QUIET_MS for it, quietWait) and at every sample up to the ask's read;
-//   else it made no check, returned in noCheck (ci/browser_no_check.js) with its time and loads;
+//   are llvmpipe's, as the hue rows' (HUE_JUDGED): on another renderer both make no check. Each judged only where ci/perf_busy.js's guard reads the machine
+//   quiet from the go (after waiting up to QUIET_MS for it, guardWait) to the ask's read (sectionGuard: foreign CPU where
+//   /proc is, else the 1-min load); else it made no check, returned in noCheck (ci/browser_no_check.js) with its time and
+//   the guard's reading;
 // - at scale 90, where the far leaves fill (the desk at dpr 1 and 2, the phone at dpr 2), the coarse stand-in shows no
 //   wrong colour: its pixels of a confident hue (chroma at least HUE_C) more than HUE_OFF degrees off the frame's once
 //   the programs link, outside TIP_R, are under HUE_MAX of the pane, a bar per size and device pixel ratio (below 2
@@ -47,7 +48,7 @@
 // hold (atHold), and each change of the frame's state (trace, its first 40 and its last 40: ms, moving, carryPre, the
 // steps view's sphere entries (~ coarse, + finer) and jobs (with their slices), the links pending, the pane pending or
 // compiling).
-// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info}.
+// A command file for a CDP daemon (test/cdp_kit README); prints {pass, fails, info, noCheck, guard}.
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const CAYLEY = { type: 'mobius', params: { a: '1', b: '-i', c: '1', d: 'i' }, on: true };
@@ -56,8 +57,7 @@ const TIP_R = 40, HUE_C = 0.15, HUE_OFF = 60, ZOOM_OUT = 1.5;
 // (the stand-in's ask and the coarse stand-in's frame at desk 90, dpr 2: the largest of 6 runs + 75 ms, rounded down to
 // 5 ms; 374-392 ms and 1,276-1,532 ms, llvmpipe, 4 cores)
 const ASK_MS = 465, COARSE_MS = 1605;
-const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
-const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
+const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js')), QUIET_MS = 60000;
 // (the pane's paper, and the far leaves' grey: the Rec. 709 luma of the theme's well, as a page expression)
 const PAPER = [252, 253, 253];
 const WELL_Y = `(() => { const w = getComputedStyle(document.documentElement).getPropertyValue('--well').trim();
@@ -225,7 +225,7 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   await ev('__cmwSteps({ T: 0 }), 1'); await settled({});
   await settled({ max: 180000, until: `!__cmwSteps().moving && ${drawn}` });
   const atHold = await ev('({ pend: GLR.pendingLinks, progs: GLR.chainProgs().length })');
-  const load0 = name === 'desk, scale 90' ? (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after : null;
+  const wait = name === 'desk, scale 90' ? (await BUSY.guardWait({ maxWaitMs: QUIET_MS, pollMs: 1000, sleep })).after : null;
   await ev('(GLR.holdLinks(true), 1)');
   await ev(SAMPLE);
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
@@ -241,13 +241,13 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
   if (name === 'desk, scale 90') {
     const fdpr = await ev('devicePixelRatio'), all = B.fine ? B.fine.slot.indexOf('__svAll') : -1, want = FINE_WORK[fdpr < 2 ? 1 : 2];
     ok(`${name}: control: the finer stand-in's whole-plane mesh fills far leaves (drawn past its own view alone)`, all >= 0 && B.fine.filled[all] > 0, B.fine);
-    const load1 = BUSY.sectionLoad(), askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
-    B.loads = [+load0.toFixed(2), +load1.toFixed(2)];
+    const g = BUSY.sectionGuard({ timed: HUE_JUDGED && fdpr >= 2 }), askRow = `${name}: the stand-in is asked within ${ASK_MS} ms of the go (dpr ${fdpr}): its wait asks its frame`;
+    B.guard = { wait: +wait.toFixed(2), section: g.note };
     const coarseT = B.coarse ? B.coarse.t : null, coarseRow = `${name}: the coarse stand-in is drawn within ${COARSE_MS} ms of the go (dpr ${fdpr})`;
-    const why = !HUE_JUDGED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${B.loads.join(' / ')}, under ${LOAD_MAX}`;
+    const why = !HUE_JUDGED ? `the bar is llvmpipe's, the pane draws with ${DRAWN_BY}` : g.quiet ? '' : g.why;
     if (fdpr >= 2 && !why) {
-      ok(askRow, B.asked !== null && B.asked <= ASK_MS, { asked: B.asked, coarseT, loads: B.loads });
-      ok(coarseRow, coarseT !== null && coarseT <= COARSE_MS, { asked: B.asked, coarseT, loads: B.loads });
+      ok(askRow, B.asked !== null && B.asked <= ASK_MS, { asked: B.asked, coarseT, guard: B.guard });
+      ok(coarseRow, coarseT !== null && coarseT <= COARSE_MS, { asked: B.asked, coarseT, guard: B.guard });
     } else if (fdpr >= 2) {
       noCheck.push(`${askRow}: ${B.asked} ms (${why})`);
       noCheck.push(`${coarseRow}: ${coarseT} ms (${why})`);
@@ -298,4 +298,4 @@ for (const [size, w, h, mobile, s, moved] of CASES) {
     else noCheck.push(`${row}: ${B.hue && B.hue.n ? +(100 * B.hue.off / B.hue.n).toFixed(3) : null} % (the ratchet is llvmpipe's, the pane draws with ${DRAWN_BY})`);
   }
 }
-return { pass: fails.length === 0, fails, noCheck, info };
+return { pass: fails.length === 0, fails, noCheck, info, guard: BUSY.guardTally() };

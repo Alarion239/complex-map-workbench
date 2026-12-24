@@ -12,4 +12,17 @@ const noCheckMarkdown = (list, esc, short) => (!list.length ? [] : [
   '<details><summary>Rows that made no check in this run (the runner was too late for them: not failures)</summary>', '',
   '| suite | row |', '|---|---|', ...list.map((x) => `| \`${x.name}\` | ${esc(short(x.row, 240))} |`), '', '</details>', '']);
 
-module.exports = { noCheckOf, noCheckMarkdown };
+// A suite whose timed rows are guarded returns its guard's tally as `guard` (ci/perf_busy.js's guardTally: { guard, limit,
+// read, judged, readings }). One whose every timed reading went to noCheck tested none of those rows: ci/browser.js reports
+// it as not judged, never as a pass, and exits 3 when nothing failed (a run to repeat: never pass on an empty sample).
+const notJudged = (out) => !!(out && out.guard && out.guard.read > 0 && out.guard.judged === 0);
+// the suite's guard in one line of the runner's log: which guard judged, the readings judged, and each reading
+const guardLine = (out) => {
+  const g = out && out.guard;
+  if (!g || !g.read) return '';
+  const each = g.readings.map((r) => (g.guard === 'foreign' ? `${r.foreign} (load ${r.load})` : `${r.load}`) + (r.quiet ? '' : ' busy'));
+  return `guard: the ${g.guard === 'foreign' ? 'foreign-CPU guard, foreign cores' : 'load guard, 1-min load'} under ${g.limit}; `
+    + `${g.judged} of ${g.read} readings judged: ${each.join(', ')}`;
+};
+
+module.exports = { noCheckOf, noCheckMarkdown, notJudged, guardLine };
