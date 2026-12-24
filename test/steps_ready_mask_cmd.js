@@ -15,7 +15,10 @@
 //   pixel ratio (CMW_DPR), counted from the page's start (a timing check, ci/browser_suites.js's TIMING); a cheaper
 //   warm-up of the layer jobs is #3953, and ready's fine judgement is paired, as #3946's was; each case's info and
 //   this row's reading carry the 1-min load average at the case's start and when ready first read true (load);
-// - at the end the warm-up's queue is done (invWarm) and the inverse part whole;
+// - at the end, read once the warm-up's queue has drained (wait_kit's warmed(): a precondition wait bounded by the
+//   queue's progress, a job fewer or a frame's fence resolved, whose failure names the jobs left, the fence pending,
+//   invFlushing, and whether the warm key is the page's, invKeyOk; info.warm logs each wait), ready reads true, the
+//   warm-up's queue is done (invWarm, no job left) and the inverse part whole;
 // - Play pressed then: the thread moves and the play ends within PLAY_MS, and no inverse program is linked after the
 //   press (GLR.profile(), ?glprof): every program the gauge counted is one the press drew;
 // - Inside regions: the id the warm-up's mask job asked for (__cmwMaskAsked, its last) is the id the gauge counts for
@@ -63,6 +66,8 @@ const os = process.mainModule.require('os');
 const BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const fails = [], info = {}, noCheck = [];
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
+const { warmed, PREPARED_MS } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+info.warm = [];
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const quietLoad = async () => {
   const q = await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} });
@@ -70,8 +75,8 @@ const quietLoad = async () => {
 };
 const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 60000, SAVE_MS = 20000, PLAY_MS = 120000;
 // (the watch after the first ready: the warm-up's queue ended (invWarm) 1.5-3.2 s after the first ready on the five
-// pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest, and
-// the end row checks that the queue did end within it)
+// pages measured (llvmpipe, #3937), and the reopens it caused came within it; HOLD_MS is three times the longest. The
+// end row reads the page after warmed(), not at HOLD_MS: the last job's fence wait can outlast it on a cold first run)
 const HOLD_MS = 10000;
 const STAGED = Object.assign({}, BASE, {
   shapes: [{ id: 's2', kind: 'disc', c: [0.5, 0.3], r: 0.4, stage: 2 }],
@@ -269,6 +274,8 @@ const run = async (c) => {
     ? await settled({ max: HOLD_MS + 20000, only: true, until: 'window.__rmq.done' })
     : { ok: false };
   const q = await ev('({ ...window.__rmq })');
+  await warmed('true', PREPARED_MS, { what: `${c.tag}: END: the warm-up queue drained (jobs left, invFlushing, invKeyOk)`,
+    log: info.warm });
   const end = await ev(END);
   await ev(PRESS);
   const play = await settled({ max: PLAY_MS, only: true, until: played });
@@ -286,8 +293,8 @@ for (const c of CASES) {
     ok(`timing: ${c.tag}: ready reads true within ${bar} ms of the page's start at dpr ${DPR} (a ratchet; #3953)`,
       w.first && q.at <= bar, { at: Math.round(q.at), bar, load: w.load });
   }
-  ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`,
-    end.invWarm && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
+  ok(`${c.tag}: the warm-up's queue is done and the inverse part whole at the end`, end.ready && end.invWarm
+    && end.jobs === 0 && !!end.inv && end.inv.total > 0 && end.inv.done === end.inv.total, end);
   ok(`${c.tag}: Play pressed then plays to its end, and no inverse program is linked after the press`,
     w.play && w.linked.length === 0, { play: w.play, linked: w.linked });
   if (c.scope === 'in') {
