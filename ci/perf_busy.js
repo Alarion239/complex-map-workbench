@@ -120,7 +120,7 @@ async function quietWait({ load = () => os.loadavg()[0], limit, maxWaitMs = MAX_
 }
 
 // (FOREIGN_MAX: the calibration is in ci/README.md, Perf on a loaded machine)
-const FOREIGN_MAX = 0.5;
+const FOREIGN_MAX = 0.25;
 const PROC = '/proc';
 
 const guardKind = (root = PROC) => (fs.existsSync(path.join(root, 'stat')) ? 'foreign' : 'load');

@@ -507,7 +507,19 @@ not hold on the renderer (another than llvmpipe) is not a timed reading.
 
 **`FOREIGN_MAX` (calibration, #4068).** On the 4-core llvmpipe runner (Vulkan 1.4.318), with the probe suites
 `standin_clock_cmd.js` and `steps_strip_recheck_cmd.js` (their four timed rows), every row judged:
-CALIBRATION_TABLE
+
+| burners (k) | runs per suite | foreign cores | 1-min load | rows over their bar | noCheck at 0.25 | noCheck under the load guard (4) |
+|---|---|---|---|---|---|---|
+| 0 | 6 | -0.12 to 0.15 | 1.46 to 3.70 | 1 of 24 (standin_clock's pending first, 407.7 ms, foreign 0.00) | 0 of 24 | 0 of 24 |
+| 1 | 4 | 0.91 to 1.07 | 2.12 to 3.03 | 1 of 16 (strip_recheck, 2,637 ms, foreign 0.96) | 16 of 16 | 0 of 16 |
+| 2 | 4 | 1.91 to 2.03 | 1.52 to 3.84 | 5 of 16 | 16 of 16 | 0 of 16 |
+| 3 | 4 | 2.32 to 2.77 | 2.13 to 4.86 | 6 of 16 | 16 of 16 | 10 of 16 |
+
+The burners are `node -e 'for(;;){}'`, outside the suite's tree. The quiet set (k = 0) gives Q = 0.15 (its largest) and
+SD = 0.060; the drift onset D is the smallest foreign reading at which a row went over its bar under a burner, 0.96 (k = 1's
+smallest reading is 0.91; the one quiet row over its bar read 0.00, a breach of that bar, not drift). The limit is
+min(Q + 2 SD, (Q + D) / 2) = min(0.27, 0.55), rounded down to 0.05: **0.25**. A negative reading is a short section's
+rounding: `/proc/stat` counts whole ticks, a process's times are scaled from its run time.
 
 `test/t_perf_busy.js` (the wait and the section's watch with a fake load source and timer, the mutant that reads the two
 ends only, and the foreign-CPU guard on a fake `/proc`: the tree walk, a late fork, a child reaped mid-section, a burner,
