@@ -161,11 +161,11 @@ const MEASURE = `(() => { const B = window.__tie, c = document.getElementById('c
   return { W, H, dpr: devicePixelRatio, before: of(p0), after: of(p1), hash0: hash(p0), hash1: hash(p1), hashL: hash(L) }; })()`;
 
 // (one scene's page; a page whose sampler sees no frame in its wait is loaded once more (#3808's miss))
-async function scene(w, h, mobile, s, setup) {
-  const r = await scene1(w, h, mobile, s, setup);
-  return r.M ? r : scene1(w, h, mobile, s, setup);
+async function scene(w, h, mobile, s, setup, measured) {
+  const r = await scene1(w, h, mobile, s, setup, measured);
+  return r.M ? r : scene1(w, h, mobile, s, setup, measured);
 }
-async function scene1(w, h, mobile, s, setup) {
+async function scene1(w, h, mobile, s, setup, measured) {
   await view(w, h, false, mobile);
   await loadView('steps', 'standintie' + Date.now(), { alpha: 1, shapes: [], steps: [P5, CAYLEY], srcView: { cx: 0, cy: 0, s }, homAll: true }, { lang: 'en' });
   await settled({ max: 60000, until: `typeof __cmwSteps === 'function' && !!document.querySelector('#svStrip .sv-plane')` });
@@ -176,15 +176,57 @@ async function scene1(w, h, mobile, s, setup) {
   await ev(setup);
   await ev('(GLR.holdLinks(true), 1)');
   await ev(SAMPLE);
+  const stop = measured ? await passMeasure() : null;
   await ev('__cmwSteps({ go: __cmwSteps().planes.length - 1, now: true }), 1');
   await settled({ max: 200000, until: '!!window.__tie.fine || performance.now() - window.__tie.t0 > 180000', only: true });
   const B = await ev('({ coarse: window.__tie.coarse, fine0: window.__tie.fine0, fine: window.__tie.fine })');
+  const PM = stop ? await stop() : null;
   await ev('(GLR.holdLinks(false), 1)');
   await settled({ max: 120000, until: drawn }); await settled({});
   const M = B.fine0 && B.fine ? await ev(MEASURE) : null;
   const long = await ev('(__cmwSphere().stats.long || []).slice(-20)');
   const left = await ev(`__cmwSphere().jobs.filter((j) => /^__sv(All|Ring)\\|/.test(j.slot) && j.key.includes('|link+|')).length`);
-  return { B, M, left, long };
+  return { B, M, left, long, PM };
+}
+// (a pass's measure, from the glide to the last plane until the finer frame after the pass is read: the page's trace, the
+// renderer main threads' run-queue wait, and the WebGL calls made inside pass slices (__cmwSmPassGl). The pump marks each
+// pass slice (performance.mark, named by the slice's wall time dt), and each mark is matched to the task that ran it, the
+// trace's RunTask on the mark's thread that holds the whole slice (from dt before the mark, TRACE_TOL ms of the clocks'
+// rounding beside it); its tdur is the thread's CPU time over the task, the slice and the pump's bookkeeping around it, so
+// min(dt, tdur) bounds the slice's own CPU time from above. A mark with no such task is unmatched)
+const TRACE_TOL = 0.3;
+const runQueue = () => {
+  // (each renderer process's main thread: [CPU ns, run-queue wait ns, time slices], /proc/<pid>/task/<pid>/schedstat; {}
+  // where /proc has none)
+  const o = {};
+  try {
+    for (const p of fs.readdirSync('/proc')) if (/^\d+$/.test(p)) try {
+      if (fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').includes('--type=renderer')) o[p] = fs.readFileSync(`/proc/${p}/task/${p}/schedstat`, 'utf8').trim().split(/\s+/).map(Number);
+    } catch (e) { /* (a process gone between the listing and the read) */ }
+  } catch (e) { /* (no /proc) */ }
+  return o;
+};
+async function passMeasure() {
+  const rq0 = runQueue(), t0 = Date.now();
+  await ev('__cmwSmPassGl(true), 1');
+  const end = await trace(['toplevel', 'disabled-by-default-devtools.timeline', 'blink.user_timing']);
+  return async () => {
+    const evs = await end(), rq1 = runQueue(), wallMs = Date.now() - t0, gl = await ev('__cmwSmPassGl(false)');
+    const marks = evs.filter((e) => /^cmwPassSlice /.test(e.name)), tasks = evs.filter((e) => e.name === 'RunTask' && e.ph === 'X');
+    const sl = marks.map((m) => {
+      const dt = +m.name.split(' ')[1], at = m.ts / 1000;
+      const k = tasks.filter((t) => t.pid === m.pid && t.tid === m.tid && t.ts / 1000 <= at - dt + TRACE_TOL && at <= (t.ts + t.dur) / 1000 && t.tdur != null)
+        .sort((a, b) => a.dur - b.dur)[0];
+      return k ? { dt, tdur: k.tdur / 1000, m: Math.min(dt, k.tdur / 1000) } : { dt, tdur: null, m: null };
+    });
+    // (the run-queue wait of the main thread whose marks these are, else of the renderer the trace saw most tasks of)
+    const by = {};
+    for (const t of tasks) by[t.pid] = (by[t.pid] || 0) + 1;
+    const pid = marks.length ? marks[0].pid : +(Object.entries(by).sort((a, b) => b[1] - a[1])[0] || [])[0];
+    const q0 = rq0[pid], q1 = rq1[pid];
+    const rq = q0 && q1 ? { pid, wallMs, cpuMs: Math.round((q1[0] - q0[0]) / 1e6), waitMs: Math.round((q1[1] - q0[1]) / 1e6) } : { pid, wallMs, cpuMs: null, waitMs: null };
+    return { sl, tasks: tasks.length, rq, gl };
+  };
 }
 
 // (the sheets each frame shows against the exact sheet key, #3842: test/lib/exact_key_ref.js and standin_sheets.js)
@@ -232,13 +274,13 @@ async function sheets() {
 }
 const DRAWN_BY = { v: undefined };
 // (the pass's slices over the run: number, over SLICE_MS, longest)
-const SL = { n: 0, over6: 0, max: 0 }, COST = [];
+const SL = { n: 0, over6: 0, max: 0, marks: 0, unmatched: 0, tasks: 0, wall: { over6: 0, max: 0 } }, GL = {}, COST = [];
 info.slices = {}; info.findings = [];
 const sum = (m, k) => (m || []).reduce((a, e) => a + (e[k] || 0), 0);
 for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 844, true]]) for (const s of [90, 360]) {
   const name = `${size}, scale ${s}`;
   const off = await scene(w, h, mobile, s, '__cmwSmPaneWork(0), __cmwSmDiag(false), 1');
-  const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`);
+  const on = await scene(w, h, mobile, s, `__cmwSmPaneWork(null), __cmwSmDiag(false), 1`, true);
   const SH = on.M ? await sheets() : null;
   if (DRAWN_BY.v === undefined) DRAWN_BY.v = info.drawnBy = await ev("(() => { try { const g = GLR.gl, x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch (e) { return null; } })()");
   const work = await ev('__cmwSmPaneWork()'), dpr = await ev('devicePixelRatio'), d = dpr < 2 ? 1 : 2;
@@ -310,9 +352,19 @@ for (const [size, w, h, mobile] of [['desk', 1200, 800, false], ['phone', 390, 8
   ok(`${name}: the coarse and finer meshes' first publications make the same work and nodes as the page with no pass`, !!on.B.coarse && made(on.B) === made(off.B), [made(on.B), made(off.B)]);
   if (on.B.coarse && off.B.coarse) COST.push(cost.coarse[0] - cost.coarse[1], cost.finer[0] - cost.finer[1]);
   const ps = on.B.fine.m.map((m) => m.paneSlices).filter(Boolean);
-  for (const q of ps) { SL.n += q.n; SL.over6 += q.over6; SL.max = Math.max(SL.max, q.max); }
+  // (the pass's slices by their measure, min(dt, tdur), from the trace's marks; the page's own count of them and its wall
+  // times beside it. A slice the page counted with no mark in the trace is unmatched as well)
+  const PM = on.PM, sl = PM ? PM.sl : [], mm = sl.filter((x) => x.m !== null).map((x) => x.m), nPass = sum(ps, 'n');
+  const unmatched = sl.length - mm.length + Math.max(0, nPass - sl.length);
+  SL.n += nPass; SL.marks += sl.length; SL.unmatched += unmatched; SL.tasks += PM ? PM.tasks : 0;
+  SL.over6 += mm.filter((x) => x > SLICE_MS).length; SL.max = Math.max(SL.max, ...mm);
+  SL.wall.over6 += sum(ps, 'over6'); SL.wall.max = Math.max(SL.wall.max, ...ps.map((q) => q.max));
+  if (PM) for (const [k, v] of Object.entries(PM.gl)) GL[k] = (GL[k] || 0) + v;
   const others = Math.max(...(on.B.coarse ? on.B.coarse.m : []).map((e) => e.maxSlice || 0), ...on.B.fine0.m.map((e) => e.maxSlice || 0), 0);
-  info.slices[name] = { pass: Math.max(0, ...ps.map((q) => q.max)), others, n: sum(ps, 'n'), over6: sum(ps, 'over6') };
+  const ratio = sl.filter((x) => x.tdur !== null).map((x) => x.tdur / x.dt).sort((a, b) => a - b);
+  info.slices[name] = { pass: +Math.max(0, ...mm).toFixed(1), wall: Math.max(0, ...ps.map((q) => q.max)), others, n: nPass, over6: mm.filter((x) => x > SLICE_MS).length, wallOver6: sum(ps, 'over6'),
+    marks: sl.length, unmatched, tdurPerWall: ratio.length ? +ratio[ratio.length >> 1].toFixed(2) : null, runQueue: PM && PM.rq, gl: PM && PM.gl,
+    long: sl.filter((x) => x.dt > SLICE_MS).map((x) => [+x.dt.toFixed(1), x.tdur === null ? null : +x.tdur.toFixed(1)]) };
   ok(`${name}: once the links land no pass is left running`, on.left === 0, on.left);
   // (the publication's diagnostics, a page of their own: each mesh's tie leaves (n, over, max, near), and the share of
   // near ties among them, #3695's kind, info only)
@@ -338,13 +390,19 @@ const load1 = os.loadavg()[0], judged = load0 < LOAD_MAX && load1 < LOAD_MAX;
 const loadNote = `(load ${load0.toFixed(2)} and ${load1.toFixed(2)}, judged under ${LOAD_MAX})`;
 const med = COST.length ? [...COST].sort((a, b) => a - b)[COST.length >> 1] : null;
 info.cost = { median: med === null ? null : +med.toFixed(1), d: COST.map((x) => +x.toFixed(1)) };
-// (the slices, pooled over the run's cases)
-Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1) }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
+// (the slices, pooled over the run's cases, by their measure, min(dt, tdur); their wall times in pooled.wall. A sample
+// with no pass slice, no task in the trace or a slice not matched to its task fails both rows)
+Object.assign(info.slices, { pooled: { ...SL, max: +SL.max.toFixed(1), wall: { ...SL.wall, max: +SL.wall.max.toFixed(1) } }, load: [+load0.toFixed(2), +load1.toFixed(2)], loadMax: LOAD_MAX, judged });
+const sample = SL.n > 0 && SL.tasks > 0 && SL.unmatched === 0;
+const capRow = `no pass slice over ${SLICE_CAP} ms (twice SM_SLICE) of the main thread's CPU time, min(wall, its task's thread time), over the run`;
 if (judged) {
-  ok(`no pass slice over ${SLICE_CAP} ms (twice SM_SLICE), over the run`, SL.max <= SLICE_CAP, info.slices.pooled);
-  for (const [k, v] of Object.entries(info.slices)) if (v && v.pass !== undefined && v.pass > v.others + 2) info.findings.push(`${k}: the pass's longest slice, ${v.pass} ms, is over 2 ms longer than its other jobs' longest, ${v.others} ms`);
-} else noCheck.push(`no pass slice over ${SLICE_CAP} ms (twice SM_SLICE), over the run ${loadNote}`);
-const shareRow = `at most 1 % of the pass's slices over ${SLICE_MS} ms over the run (with fewer than 100, at most one)`;
-if (judged) ok(shareRow, SL.n > 0 && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
+  ok(capRow, sample && SL.max <= SLICE_CAP, info.slices.pooled);
+  for (const [k, v] of Object.entries(info.slices)) if (v && v.wall !== undefined && v.wall > v.others + 2) info.findings.push(`${k}: the pass's longest slice, ${v.wall} ms of wall time, is over 2 ms longer than its other jobs' longest, ${v.others} ms`);
+} else noCheck.push(`${capRow} ${loadNote}`);
+const shareRow = `at most 1 % of the pass's slices over ${SLICE_MS} ms of the main thread's CPU time, min(wall, its task's thread time), over the run (with fewer than 100, at most one)`;
+if (judged) ok(shareRow, sample && SL.over6 <= (SL.n < 100 ? 1 : 0.01 * SL.n), info.slices.pooled);
 else noCheck.push(`${shareRow} ${loadNote}`);
+// (the off-CPU wait a thread's time cannot see, a synchronous WebGL call inside the pass, by count: judged at any load)
+info.slices.gl = GL;
+ok('no WebGL call inside a pass slice, over the run (__cmwSmPassGl)', SL.n > 0 && Object.keys(GL).length === 0, { calls: GL, slices: SL.n });
 return { pass: fails.length === 0, fails, info, noCheck };

@@ -1369,6 +1369,8 @@
         const sc = job.sched || (job.sched = { phase: {}, yields: 0, waitMs: 0, end: 0 }), ph = job.mesh ? job.mesh.phase : -1;
         sc.phase[ph] = (sc.phase[ph] || 0) + 1;
         if (sc.end) { sc.yields++; sc.waitMs += t0 - sc.end; }
+        // (sm.inPass: a pane pass's slice runs, for the WebGL calls counted inside one, __cmwSmPassGl)
+        sm.inPass = !!job.pane;
         // TEST-HOOK
         let st;
         try {
@@ -1389,6 +1391,10 @@
         if (dt > 6) (sm.stats.long || (sm.stats.long = [])).push([+dt.toFixed(1), job.slices, job.mesh ? job.mesh.phase : -1]);
         // TEST-HOOK (dropped from the published page by build.py)
         job.sched.end = performance.now();
+        // (each pass slice marked in the page's trace, named by its wall time, ms: a suite matches the mark to the task
+        // that ran the slice and reads that task's thread time; the mark itself is cleared at once)
+        sm.inPass = false;
+        if (job.pane) { const mk = 'cmwPassSlice ' + dt; performance.mark(mk); performance.clearMarks(mk); }
         if (dt > 6 && sm.stats.heap0 != null) {
           const pm = /** @type {any} */ (performance).memory;
           sm.stats.long[sm.stats.long.length - 1].push(Math.round(sm.stats.heap0 / 1e6), Math.round(pm.usedJSHeapSize / 1e6),

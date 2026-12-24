@@ -76,6 +76,22 @@
   // each one's view: test/lib/standin_sheets.js rasterizes them
   window.__cmwSmData = () => [...sm.entries.values()].filter((e) => /^__sv(All|Ring)\|/.test(e.slot) && e.key.includes('|link+|') && e.data && e.data.pos).map((e) => ({ slot: e.slot.split('|')[0], view: e.view, d: { pos: e.data.pos, attr: e.data.attr, cart: e.data.cart, origin: e.data.origin, n: e.data.n } }));
   window.__cmwSmDiag = (on) => { if (on != null) smDiag = !!on; return smDiag; };   // (the meshes' publish-time diagnostics, SphereMesh's cfg.diag: devPane, tie)
+  // (the WebGL calls made inside a pane pass's slices (sm.inPass, the pump's): true wraps every method of the WebGL
+  // contexts' prototypes with a counter, from zero; false puts them back. Answers the calls counted, by method)
+  window.__cmwSmPassGl = (on) => {
+    const G = sm.passGl || (sm.passGl = { n: {}, kept: [] });
+    if (on === true && !G.kept.length) {
+      G.n = {};
+      for (const P of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) for (const k of Object.getOwnPropertyNames(P)) {
+        const d = Object.getOwnPropertyDescriptor(P, k), f = d.value;
+        if (typeof f !== 'function' || k === 'constructor') continue;
+        G.kept.push([P, k, d]);
+        P[k] = function (...a) { if (sm.inPass) G.n[k] = (G.n[k] || 0) + 1; return f.apply(this, a); };
+      }
+    }
+    if (on === false) for (const [P, k, d] of G.kept.splice(0)) Object.defineProperty(P, k, d);
+    return Object.assign({}, G.n);
+  };
   // (the finer meshes kept after their pane passes, one a slot, smFinish: on keeps them; off disposes those kept)
   window.__cmwSmKeep = (on) => {
     if (on && !smKeep) smKeep = new Map();
