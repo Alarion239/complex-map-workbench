@@ -13,7 +13,7 @@
 // --dist DIR    side B (default the checkout's dist/: python3 build.py first)
 // --scenes      tools/glide_perf.js's scenes (default pull,def)
 // --rounds N    rounds of A, B, A (default 5); --reps, --dpr: glide_perf's (default 3 and 1), --sync 1 throughout
-// --out FILE    every run's frame ms per scene, the pairs and the verdict, as JSON
+// --out FILE    every run's frame ms per scene, the pairs, the verdict and the 1/5/15-minute load at start and end, as JSON
 // A run's number per scene is its frame ms: the median over every frame its measured glides drew of the main thread's ms
 // plus the 1-px sync's (glide_perf's seq). Per round, the A/B difference is B minus the mean of the round's two A runs, and
 // the A/A difference is the second A run minus the first. The rule, per scene: the median A/B difference is at most
@@ -26,7 +26,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const MIN_ROUNDS = 3, SD_TIMES = 2;
+const MIN_ROUNDS = 5, SD_TIMES = 2;
 
 const median = (l) => { const s = l.slice().sort((a, b) => a - b), h = s.length >> 1; return s.length ? (s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2) : NaN; };
 const sd = (l) => { if (l.length < 2) return NaN; const m = l.reduce((a, b) => a + b, 0) / l.length; return Math.sqrt(l.reduce((a, x) => a + (x - m) * (x - m), 0) / (l.length - 1)); };
@@ -64,6 +64,7 @@ function main() {
   const distB = path.resolve(opt('dist', path.join(ROOT, 'dist')));
   const distA = opt('ref-dist', null) ? path.resolve(opt('ref-dist')) : require('../ci/reference.js').buildReference(opt('ref', 'origin/claude/funny-darwin-l5uis3')).dist;
   for (const d of [distA, distB]) if (!fs.existsSync(path.join(d, 'test.html'))) throw new Error(`no test.html in ${d}: run python3 build.py`);
+  const load0 = os.loadavg();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glide_perf_ab-'));
   const rounds = Object.fromEntries(o.scenes.map((s) => [s, []]));
   for (let i = 0; i < nRounds; i++) {
@@ -72,7 +73,7 @@ function main() {
   }
   fs.rmSync(tmp, { recursive: true, force: true });
   let bad = 0;
-  const res = { meta: { distA, distB, rounds: nRounds, reps: o.reps, dpr: o.dpr }, scenes: {} };
+  const res = { meta: { distA, distB, rounds: nRounds, reps: o.reps, dpr: o.dpr, load: { start: load0, end: os.loadavg() } }, scenes: {} };
   for (const s of o.scenes) {
     const v = res.scenes[s] = Object.assign(verdict(rounds[s]), { rounds: rounds[s] });
     if (!v.pass) bad++;
