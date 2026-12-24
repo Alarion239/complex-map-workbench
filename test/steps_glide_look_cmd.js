@@ -6,9 +6,9 @@
 // exponential Inside regions and Everywhere, and the logarithm Everywhere, of an annulus and its sheets (its glide's
 // inverse a branch of a power and an affine map); the zeros of the zeta function Inside regions, for the parked camera
 // alone; and, Everywhere over a disc, the steps whose glide is inverted by a closed form (an n-th root, a complex
-// power, cos, cosh, arccos, arcosh, a rational formula of degree 5: their ops have no NEWT op), a polynomial of degree
-// 5 and a recurrence whose map is a polynomial of degree 8 (every root by Aberth's iteration). Paths are off: the
-// glide's paths are drawn over the colour, which is what is read.
+// power, cos, cosh, arccos, arcosh, rational formulas of degree 5, 13 and 16: their ops have no NEWT op), a polynomial
+// of degree 5 and a recurrence whose map is a polynomial of degree 8 (every root by Aberth's iteration). Paths are off:
+// the glide's paths are drawn over the colour, which is what is read.
 // Each case checks these things, each in checks of their own:
 // - the same look: the moving frame at u (LOOK_U, or a case's lookU) is the exact picture at the same u, test/lib/held_frames.js's
 //   __giRef: plane z's parked frame pulled through H_u's inverse (Newton's method, the front sheet by the glide's sheet
@@ -152,6 +152,11 @@ const CASES = [
     ['arcosh, Everywhere', { type: 'arcosh', params: {} }, 90, { noNewt: true, step: 5 }],
     ['polynomial of degree 5, Everywhere', { type: 'poly', params: { co: '1, 0, -1, 0.5i, 0, 1' } }, 270, { step: 5, end: 1e-4 }],
     ['rational of degree 5, Everywhere', { type: 'custom', params: { expr: '(z^5+z)/(z^2+2)' } }, 270, { noNewt: true, step: 5, end: 1e-4 }],
+    // (rationals of degree 13 and 16, the rational cap InvOps.NEWT_RAT_MAX's range past the polynomials' 12: RAT13 and
+    // RAT16 between affine maps, every root by Aberth's iteration; their paths move a point by u |f(z) - z|, as the
+    // recurrence's, so their ends are at 2e-6)
+    ['rational of degree 13, Everywhere', { type: 'custom', params: { expr: '(z^13+z)/(z^2+2)' } }, 270, { noNewt: true, step: 5, end: 2e-6 }],
+    ['rational of degree 16, Everywhere', { type: 'custom', params: { expr: '(z^16+z)/(z^2+2)' } }, 270, { noNewt: true, step: 5, end: 2e-6 }],
     // (a recurrence whose map is a polynomial of degree 8, u_3 with u_0 = z and u_{k+1} = u_k^2 + z: every root by
     // Aberth's iteration (NEWT^8), as the polynomial's; its path moves a point by u |p(z) - z|, near 30 at the window's
     // corners, so its ends are at 2e-6, a few times the steps view's rest band)
