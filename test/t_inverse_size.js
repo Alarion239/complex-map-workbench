@@ -99,7 +99,7 @@ const PROGRAMS = [
   { name: 'the Mountain King, glide 1', steps: ctx.SEASONG.steps.map((s) => St(s.type, s.params)), t: 0.5, ops: 'MOB,X', nc: { plane: 'f5e78d6a5a5b', globe: '3f4cc0797e65' }, kb: { plane: 129.95, globe: 131.94 }, lean: { plane: 126.58, globe: 128.58 } },
   { name: 'a sum of ten terms, glide 1', steps: [St('custom', { expr: SUM10 })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 70.97, globe: 72.96 }, lean: { plane: 67.61, globe: 69.60 } },
   { name: 'sin(z)/z, glide 1', steps: [St('custom', { expr: 'sin(z)/z' })], t: 0.5, ops: 'NEWT', nc: { plane: 'a2e209e2ee01', globe: 'd6d5e8bc5652' }, kb: { plane: 48.40, globe: 50.39 }, lean: { plane: 45.03, globe: 47.03 } },
-  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'bb37d68a0919', globe: '9647307746b0' }, kb: { plane: 72.40, globe: 74.39 }, lean: { plane: 69.03, globe: 71.03 } },
+  { name: 'zeta, glide 1', steps: [St('zeta')], t: 0.5, ops: 'NEWT', nc: { plane: 'bb37d68a0919', globe: '9647307746b0' }, kb: { plane: 62.71, globe: 64.70 }, lean: { plane: 59.34, globe: 61.33 } },
 ];
 const rows = [];
 for (const p of PROGRAMS) {

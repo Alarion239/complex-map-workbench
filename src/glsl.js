@@ -939,33 +939,32 @@ vec2 cx_logsin(vec2 w) {
   vec2 q = cexp(vec2(-2.0 * s * w.y, 2.0 * s * w.x));
   return vec2(s * w.y, -s * w.x) + clog(vec2(1.0, 0.0) - q, CX_PI, 0.0) + vec2(-0.6931471805599453, s * CX_HALF_PI);
 }
-// log Γ(z), Re z >= 1/2: Lanczos g = 5 (Godfrey's coefficients, accurate past float32)
-vec2 cx_lgamma1(vec2 z) {
-  vec2 t = z + vec2(5.5, 0.0);
-  vec2 tmp = t - cmul(z + vec2(0.5, 0.0), clog(t, CX_PI, 0.0));
-  vec2 ser = vec2(1.000000000190015, 0.0);
-  ser += cdiv(vec2(76.18009172947146, 0.0), z + vec2(1.0, 0.0));
-  ser += cdiv(vec2(-86.50532032941677, 0.0), z + vec2(2.0, 0.0));
-  ser += cdiv(vec2(24.01409824083091, 0.0), z + vec2(3.0, 0.0));
-  ser += cdiv(vec2(-1.231739572450155, 0.0), z + vec2(4.0, 0.0));
-  ser += cdiv(vec2(0.001208650973866179, 0.0), z + vec2(5.0, 0.0));
-  ser += cdiv(vec2(-0.000005395239384953, 0.0), z + vec2(6.0, 0.0));
-  return clog(cdiv(ser * 2.5066282746310005, z), CX_PI, 0.0) - tmp;
+// Γ(z) = S e^M for Re z >= 1/2 (Lanczos, n = 5, g = 2.828125: tools/lanczos_coeffs.py, test/fixtures/lanczos6.json; these
+// float32 literals within 2.97e-8 of Γ on Re z = 1/2), S = √(2π) (c0 + Σ c_k / (z + k − 1)), M = (z − 1/2)(log t − 1) − g, t = z + g − 1/2
+const float CX_LANCZOS[6] = float[6](1.0, 6.244606, -2.3044362, 0.016904807, 4.957065e-4, -9.1801485e-5);
+vec2 cx_lanczos(vec2 z, out vec2 M) {
+  vec2 t = z + vec2(2.328125, 0.0), S = vec2(CX_LANCZOS[0], 0.0);
+  M = cmul(z - vec2(0.5, 0.0), clog(t, CX_PI, 0.0) - vec2(1.0, 0.0)) - vec2(2.828125, 0.0);
+  for (int k = 1; k < 6; k++) { vec2 d = vec2(z.x + float(k - 1), -z.y); S += CX_LANCZOS[k] / dot(d, d) * d; }
+  return S * 2.5066282746310002;
 }
-// log Γ(z): the reflection log π − log sin(πz) − log Γ(1 − z) for Re z < 1/2; a pole: Re = +inf. (issue #72) One call
-// of cx_lgamma1, its argument chosen first: FXC (Direct3D 11) inlines every call, and the Lanczos body was there twice
-vec2 cx_lgamma(vec2 z) {
+vec2 cx_lgamma1(vec2 z) { vec2 M, S = cx_lanczos(z, M); return M + clog(S, CX_PI, 0.0); }
+// log Γ(z), by log π − log sin(πz) − log Γ(1 − z) for Re z < 1/2 (a pole: Re = +inf). With prod, where |M.x| <= 64 and, for
+// Re z < 1/2, |Im πz| <= 10 and |πz mod 2π| >= 1e-15: Γ in G (S e^M, π e^−M / (sin(πz) S): 1.8e-32 to 2e28, so never a keep
+// stand-in, subnormal or overflow), else NaN in G. cx_gamma: G, or exp(log Γ) (past float32: cx_isinf). (#72) One cx_lanczos
+vec2 cx_lgammap(vec2 z, bool prod, out vec2 G) {
   bool refl = z.x < 0.5;
   if (refl && z.y == 0.0 && z.x == floor(z.x)) return vec2(cx_inf(), 0.0);
-  vec2 L = cx_lgamma1(refl ? vec2(1.0, 0.0) - z : z);
-  return refl ? vec2(1.1447298858494002, 0.0) - cx_logsin(cx_pimod(z)) - L : L;
+  vec2 M, S = cx_lanczos(refl ? vec2(1.0, 0.0) - z : z, M), w = cx_pimod(z);
+  if (prod && abs(M.x) <= 64.0 && (!refl || abs(w.y) <= 10.0 && dot(w, w) > 1e-30)) { G = refl ? CX_PI * cdiv(cexp(-M), cmul(csin(w), S)) : cmul(S, cexp(M)); return M; }
+  G = vec2(cx_nan()); M += clog(S, CX_PI, 0.0);
+  return refl ? vec2(1.1447298858494002, 0.0) - cx_logsin(w) - M : M;
 }
-// Γ(z): exp(log Γ); beyond float32 the point at infinity (cx_isinf)
+vec2 cx_lgamma(vec2 z) { vec2 G; return cx_lgammap(z, false, G); }
 vec2 cx_gamma(vec2 z) {
   if (!cfin(z)) return vec2(cx_nan());
-  vec2 L = cx_lgamma(z);
-  if (L.x > 88.7) return vec2(cx_inf());
-  return cexp(L);
+  vec2 G, L = cx_lgammap(z, true, G);
+  return L.x > 88.7 ? vec2(cx_inf()) : !cx_isnan(G.x) ? G : cexp(L);
 }
 // ψ(z): the reflection ψ(1 − z) − π cot(πz), the recurrence up to |z| >= 10, the asymptotic series
 vec2 cx_digamma(vec2 z) {
