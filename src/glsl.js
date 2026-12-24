@@ -817,6 +817,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
         writers.push((put, th) => putC(put, cell, constOf(n, th)));
         return cell.v;
       }
+      if (n.t === 'add' && !idxVar.length) { const L = LogLoop.map(n, { g, name: () => `${P}_${tmp++}`, line: (s) => out.push(s), dep, A, writers, TH }); if (L) return L; }
       switch (n.t) {
         case 'idx': {
           const e = [...idxVar].reverse().find((x) => x.v === n.v);
@@ -1666,11 +1667,8 @@ vec2 cx_binom(vec2 a, vec2 b) {
   // Custom formulas: vec4 P_s(vec4 p, inout highp int c), node by node as Funcs' pairCompile (children first).
   function genCustomPair(ast, P, A, writers, lines, theta = Math.PI) {
     let tmp = 0;
-    const dep = Expr.depends;
-    const rads = [];
-    const constOf = (n) => Expr.compile(n)(C(0, 0));
-    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; };
-    const both = (fn, a) => pair(fn(a[0]), fn(a[1]));
+    const dep = Expr.depends, rads = [], constOf = (n) => Expr.compile(n)(C(0, 0));
+    const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; }, both = (fn, a) => pair(fn(a[0]), fn(a[1]));
     const UN = {
       sin: 'csin', cos: 'ccos', tan: 'ctan', sinh: 'csinh', cosh: 'ccosh', tanh: 'ctanh',
       asin: 'casin', acos: 'cacos', atan: 'catan', asinh: 'casinh', acosh: 'cacosh', atanh: 'catanh', exp: 'cexp',
@@ -1700,6 +1698,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         writers.push((put) => putC(put, cell, constOf(n)));
         return [cell.v, cell.v];
       }
+      if (n.t === 'add') { const L = LogLoop.pair(n, { g, name: () => `${P}_${tmp++}`, line: (s) => lines.push(s), dep, A, writers, rads, theta, bn: Funcs.branchNode }); if (L) return L; }
       switch (n.t) {
         case 'var':
           switch (n.n) {
@@ -3415,4 +3414,5 @@ import { Inverse } from './inverse.js';
 import { GLSLRoots } from './glslroots.js';
 import { GLSLRev } from './glslrev.js';
 import { ChainJ } from './glslchainj.js';
+import { LogLoop } from './glsllogs.js';
 export { GLChain, glsl, GLChain as 'module.exports' };

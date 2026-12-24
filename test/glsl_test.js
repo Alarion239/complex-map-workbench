@@ -413,6 +413,11 @@
     add('special zeta past CX_ZETA_TMAX, t 123 to 137: blank', [reZ(), aff('0.5i', '130i'), S('zeta')]);
     chains[chains.length - 1].gpuBlank = true;
   }
+  // 16. a typed formula's long run of log terms as one loop (src/glsllogs.js, #4044; last, as 14): the Mountain King's two steps
+  // (In the Hall of the Mountain King: its first term written out, the other 14 in the loop), and 10 terms on a cut of their
+  // own, whose run starts the sum (the sheet rows' combos read its first logs' digits in the loop)
+  add('logloop Mountain King', SEASONG.steps.map((st) => S(st.type, st.params)));
+  add('logloop 10 terms cut=-45', [S('custom', { expr: Array.from({ length: 10 }, (_, k) => `${k + 2}/12*(\\log(z-${(k + 1) / 10}i)-\\log(1-z/(${k + 3}+i)))`).join('+'), cut: -45 })]);
   const selected = chains.filter((c, i) => GLSLTiers.keep('glsl', c.name, i) && (!FILTER || c.name.includes(FILTER)));
   Object.assign(R, { partition: GLSLTiers.LEGACY ? 'index' : 'hash', tier: GLSLTiers.TIER, chainMs: {} });
 
