@@ -1,5 +1,5 @@
 'use strict';
-// No builtin isnan or isinf in the generated GLSL of a 2D or inverse stage (#4046, #4036 item 13). One such call turns off
+// No builtin isnan or isinf in the generated GLSL of a 2D or inverse stage. One such call turns off
 // Metal fast math for the whole stage (ANGLE's ProgramMtl.mm), and no software-renderer suite can see that; the bit tests
 // cx_isnan and cx_isinf (src/glsl.js) are the safe form. Only the 3D stages (src/gl/03-glsl-3d.js: the programs named
 // land*, floor* and probe*) may call them. Every stage of every program is read, as the programs are built offline by
