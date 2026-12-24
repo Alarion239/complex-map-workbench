@@ -10,8 +10,8 @@
 //   in that span, with no draw unit.
 // - R2, let go: the warm-up queued again (prestartInv, as the next read that is no peek queues it: a press's gate), the
 //   jobs draw; from then on ready never reads true while the draw unit is there, and it reads true once the unit has
-//   gone, the wait judged by progress (its Σ done, or the draw unit gone, moving within STALL_MS) and not by a fixed
-//   time.
+//   gone, the wait judged by the warm-up queue's progress (wait_kit's warmed(): a job done or a frame's fence resolved
+//   within STALL_MS, 300 s in all) and not by a fixed time.
 // - R3, context loss: with the first draws held and the programs linked, the context lost and restored: once the GL
 //   layer is up again and the first draws let go, ready reads true (the restore forgets every program, and each links
 //   and is drawn again).
@@ -30,20 +30,23 @@ const VIEW_W = 1440, VIEW_H = 900, LOAD_MS = 30000, READY_MS = 120000;
 // (the first draws held after the counted programs have linked: long enough for a gauge that counts links alone to read
 // ready many times over, its gate polls every 100 ms)
 const DRAW_HOLD_MS = 4000;
-// (R2's wait: it ends when ready reads true, and fails when nothing in the inverse part has moved for STALL_MS: a cold
-// pipeline build on llvmpipe takes about 20 s)
+// (R2's wait: it ends when the warm-up queue has ended with ready true, and fails when the queue has made no progress for
+// STALL_MS: a cold pipeline build on llvmpipe takes about 20 s)
 const STALL_MS = 60000;
-// (R4: #3724's states, by their programs' fragment source keys on the integration head eef8d8ce0)
+const kit = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'wait_kit.js'), 'utf8'))({ settled, ev, sleep, fails });
+// (R4: #3724's states, by their programs' fragment source keys (length and hash) on the integration head eef8d8ce0. A
+// change to one of those shaders moves its key, and the row then fails on the state it no longer lists: it fails closed,
+// and such a red means re-keying CROSS_3724, not a regression)
 const CROSS_3724 = ['fs84438#13f869f8', 'fs77974#f14cad5e', 'fs87740#72d71855', 'fs867#308545fe'];
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwExample === "function" && typeof GLR === "object" && GLR.ok';
 // every animation frame: when the counted programs have all linked (every unit done but the draw unit), each frame
-// that reads ready while the draw unit is there, and the frames with the unit there; R2 from its start (q.from): the
-// last time the inverse part moved (Σ done up, or the draw unit gone), and the first ready
+// that reads ready while the draw unit is there, and the frames with the unit there; R2 from its start (q.from): each
+// frame that reads ready while the draw unit is there, and the first ready
 const WATCH = `(() => {
-  const q = window.__rdq = { linked: 0, held: true, heldReady: 0, draws: 0, from: 0, moved: 0, sum: -1,
-    hadDraw: 0, readyWithDraw: 0, readyAt: 0, last: null, on: true };
+  const q = window.__rdq = { linked: 0, held: true, heldReady: 0, draws: 0, from: 0, readyWithDraw: 0, readyAt: 0,
+    last: null, on: true };
   const t = () => {
     const now = performance.now(), r = __cmwSteps().ready, inv = r.parts && r.parts.inverse;
     const draw = inv ? inv.draw || 0 : 0;
@@ -51,9 +54,6 @@ const WATCH = `(() => {
     if (q.held) { if (r.ready) q.heldReady++; if (draw) q.draws++; }
     if (q.from) {
       if (r.ready && draw) q.readyWithDraw++;
-      const sum = r.done;
-      if (sum > q.sum || (!draw && q.hadDraw)) q.moved = now;
-      q.sum = sum; q.hadDraw = draw;
       if (r.ready && !q.readyAt) q.readyAt = now;
     }
     q.last = inv ? { done: inv.done, total: inv.total, draw, half: inv.half || 0, ready: r.ready } : null;
@@ -122,24 +122,20 @@ const open = async (tag) => {
 // ---- R1, R2 ----
 {
   const linked = await open('h');
-  const h = await ev('(window.__rdq.held = false, window.__rdq.from = performance.now(), window.__rdq.moved = performance.now(), { ...window.__rdq })');
+  const h = await ev('(window.__rdq.held = false, window.__rdq.from = performance.now(), { ...window.__rdq })');
   info.held = { linked, h };
   ok('R1 held: control: the counted inverse programs link while their first draws are held', linked, info.held);
   ok(`R1 held: for ${DRAW_HOLD_MS} ms after they have, ready never reads true, the draw unit there (its programs not drawn)`,
     linked && h.heldReady === 0 && h.draws > 0, info.held);
   await ev('(__cmwSteps({ holdJobs: null }), __cmwSteps({ prestartInv: 1 }), 1)');
-  // (the progress-based wait: looked at every 2 s in the page, until ready, or until nothing has moved for STALL_MS)
-  let q = null;
-  for (;;) {
-    await ev('new Promise((r) => { const t0 = performance.now(), f = () => (window.__rdq.readyAt > 0 || performance.now() - t0 > 2000 ? r(1) : setTimeout(f, 50)); f(); })');
-    q = await ev('({ ...window.__rdq })');
-    if (q.readyAt || (await ev(`performance.now() - window.__rdq.moved > ${STALL_MS}`))) break;
-  }
-  const inv = await ev('__cmwSteps().ready.parts.inverse');
-  info.letGo = { readyMs: q.readyAt ? Math.round(q.readyAt - q.from) : null, readyWithDraw: q.readyWithDraw, last: q.last, inv };
+  const w = await kit.warmed('__cmwSteps().ready.ready', STALL_MS, { only: true, record: false, what: 'R2 let go' });
+  const q = await ev('({ ...window.__rdq })'), inv = await ev('__cmwSteps().ready.parts.inverse');
+  info.letGo = { warmed: w.ok ? true : w.why, readyMs: q.readyAt ? Math.round(q.readyAt - q.from) : null,
+    readyWithDraw: q.readyWithDraw, last: q.last, inv };
   ok('R2 let go: ready never reads true while the draw unit is there', q.readyWithDraw === 0, info.letGo);
-  ok(`R2 let go: ready reads true once the jobs have drawn, the wait moving (no ${STALL_MS} ms without progress), no draw unit left`,
-    !!q.readyAt && !!inv && !inv.draw, info.letGo);
+  ok(`R2 let go: ready reads true once the jobs have drawn, the warm-up queue progressing (no ${STALL_MS} ms without `
+    + 'a job done), no draw unit left',
+    w.ok && !!q.readyAt && !!inv && !inv.draw, info.letGo);
   await ev('(window.__rdq.on = false, 1)');
 }
 // ---- R3 ----
