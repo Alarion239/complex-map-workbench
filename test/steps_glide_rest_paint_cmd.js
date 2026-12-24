@@ -120,4 +120,53 @@ ok('Sphere control: the frame at u = 0.5 with the rest paint off settles', await
 const sc = info.sphereControl = await blank('S0.5');
 ok(`Sphere control: with the rest paint off the globe at u = 0.5 has more paper pixels than at rest on plane 1, by over ${PAPER_SLACK * 100} % of the pane`, sc.n > s1.n + PAPER_SLACK * sc.of, { glide: sc, plane1: s1 });
 await ev(`__cmwSteps({ restPaint: 1 }), 1`);
+// ---- the disc no point reaches, past the colour plane: paper (#3197) ----
+// √z (cut 180°) then exp, colour on plane 1 (T 1), the strokes, lines and chrome hidden: the followed sheet of √z is a
+// half-plane, exp maps it onto the outside of the unit disc, so no point of it lands in the disc |w2| < 1 and plane 2 has
+// no colour there (Only exact mapping). That disc is paper (the plane's paper colour, each channel within PAPER_TOL), not
+// the no-value hatch and not black (no pixel in it whose channels lie within GREY_SPREAD of each other at or below GREY_HI: the hatch's grey and black):
+//  - at rest on plane 2, at least DISC_PAPER_MIN of the pixels with |w2| < DISC_R are paper;
+//  - mid-glide on the exp glide (u in EXP_U), where the pixels no point reaches show plane 2's rest picture, the same
+//    disc has no such pixel and at least GLIDE_PAPER_MIN of its pixels are paper (the rest are the points
+//    that have arrived, coloured); at u = 0.998 as at rest.
+// Control: the strip right of Re w = CTRL_RE, outside the disc, is coloured in each frame (at most CTRL_PAPER_MAX paper).
+const EXP_U = [0.5, 0.998], DISC_R = 0.9, DISC_PAPER_MIN = 0.99, GLIDE_PAPER_MIN = 0.5, GREY_SPREAD = 3, GREY_HI = 130, CTRL_RE = 2, CTRL_PAPER_MAX = 0.2, MIN_PX = 5000;
+const ROOT_EXP = { shapes: [{ id: 's1', kind: 'circle', c: [0, 0], r: 1, ci: 0, visible: true }], steps: [{ type: 'root', params: { n: 2, cut: 180, k: 0 }, on: true }, { type: 'exp', params: {}, on: true }], rightMode: 'color', view: { cx: 0, cy: 0, s: 120 } };
+await go(`http://localhost:${PORT}/test.html?ns=svrestdisc${Date.now()}&view=steps`);
+await settled({ max: SETTLE_MS, until: 'typeof __cmwScene === "function" && typeof __cmwSteps === "function" && !!window.GLR' });
+await ev(`__cmwScene(${JSON.stringify(ROOT_EXP)}); 1`);
+await settled({ max: SETTLE_MS, until: '__cmwSteps().ready.ready' });
+await ev(`__cmwSet('lines', false), __cmwSet('paths', false), __cmwHideStrokes(true), __cmwSteps({ scope: 'all', surf: 'plane', bare: true, T: 1 }), 1`);
+const parkE = async (x) => {
+  await ev(`__cmwSteps({ x: ${x} }), 1`);
+  await settled({ max: SETTLE_MS, until: `Math.abs(__cmwSteps().x - ${x}) < 1e-12 && GLR.pendingLinks === 0 && !__cmwSteps().hold` });
+  return grab('E' + x);
+};
+const paperE = await ev(`(() => { const h = __cmwLook('s1').plane; return h ? [0, 2, 4].map((k) => parseInt(h.replace('#', '').slice(k, k + 2), 16)) : null; })()`);
+ok('root-exp: the plane\'s paper colour is read', Array.isArray(paperE) && paperE.every(Number.isFinite), paperE);
+const isPaper = (tag, pred) => ev(`(() => {
+  const a = window.__heldAt[${JSON.stringify(tag)}], cam = (a.g && a.g.view) || a.v, D = window.__heldPx[${JSON.stringify(tag)}], P = ${JSON.stringify(paperE)};
+  const c = document.getElementById('canvasL'), W = c.width, H = c.height, dpr = c.width / (a.g ? a.g.w : c.clientWidth), cw = W / dpr, ch = H / dpr;
+  let n = 0, paper = 0, darkNeutral = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const re = cam.cx + ((x + 0.5) / dpr - cw / 2) / cam.s, im = cam.cy - ((y + 0.5) / dpr - ch / 2) / cam.s;
+    if (!(${pred})) continue;
+    n++;
+    const i = 4 * (y * W + x);
+    if (Math.abs(D[i] - P[0]) <= ${PAPER_TOL} && Math.abs(D[i + 1] - P[1]) <= ${PAPER_TOL} && Math.abs(D[i + 2] - P[2]) <= ${PAPER_TOL}) paper++;
+    else if (Math.max(D[i], D[i + 1], D[i + 2]) - Math.min(D[i], D[i + 1], D[i + 2]) <= ${GREY_SPREAD} && D[i] <= ${GREY_HI}) darkNeutral++;
+  }
+  return { n, paper, darkNeutral, frac: +(paper / Math.max(1, n)).toFixed(4), view: cam };
+})()`);
+const inDisc = `Math.hypot(re, im) < ${DISC_R}`, outDisc = `re > ${CTRL_RE}`;
+for (const x of [2, ...EXP_U.map((u) => 1 + u)]) {
+  const at = x === 2 ? 'at rest on plane 2' : `mid-glide at u = ${x - 1}`;
+  ok(`root-exp: the frame ${at} settles`, await parkE(x), null);
+  if (x !== 2) { const g = await ev('(() => { const g = __cmwSteps().glide; return g && { u: g.u, b: g.b }; })()'); ok(`root-exp: the frame ${at} is a glide frame`, !!g && Math.abs(g.u - (x - 1)) < 1e-9, g); }
+  const d = info[`disc ${x}`] = await isPaper('E' + x, inDisc), o = info[`control ${x}`] = await isPaper('E' + x, outDisc);
+  const want = x === 2 || x - 1 > 0.99 ? DISC_PAPER_MIN : GLIDE_PAPER_MIN;
+  ok(`root-exp: ${at}, the disc |w2| < ${DISC_R} is paper (at least ${want * 100} % of ${MIN_PX}+ pixels)`, d.n >= MIN_PX && d.frac >= want, d);
+  ok(`root-exp: ${at}, the disc has no hatch-grey or black pixel`, d.darkNeutral === 0, d);
+  ok(`root-exp: ${at}, control: the strip right of Re w = ${CTRL_RE}, outside the disc, is coloured (at most ${CTRL_PAPER_MAX * 100} % paper)`, o.n >= MIN_PX && o.frac <= CTRL_PAPER_MAX, o);
+}
 return { pass: fails.length === 0, fails, info };
