@@ -41,12 +41,17 @@
 //   differences, reported, not judged (info.firstVisit; a TIMING row of ci/browser_suites.js at FIRST_REPORT_MS, the
 //   largest of the medians read plus two of their SDs: +20, -31, -5, -235, -75 and +117 ms at dpr 1 on llvmpipe): one
 //   pair spans +-300 ms, and the first-ready row above holds what it measured;
-// - cost: COST_PAIRS alternating pairs of the left pane's frame ms (__cmwTime(1)) parked at u 0.5, with the cover and
+// - cost: costPairs (COST_PAIRS, 6; 10 for the √ scene at dpr 1) alternating pairs of the left pane's frame ms (__cmwTime(1)) parked at u 0.5, with the cover and
 //   without: the median of the pairs' differences (the upper of the middle two) below 0, the cover's pass and pyramid
 //   counted in, per scene (info.cost, with the median of the CPU ms of the cover's pass, GLR._copyMask.ms): the cells
 //   copyMaskOn rests on. Timed: judged on llvmpipe (or a renderer whose name cannot be read) with the 1-min load
 //   average under LOAD_MAX at the pairs' start and end; else noCheck. Its must-fail is a cover made that leaves no
 //   triangle out (uCoverAt.w 0 in coverUniforms): +35 / +48 ms a frame at dpr 1 on llvmpipe, so the row is red.
+//   The count per cell: the √ scene at dpr 1 reads the smallest saving, so it takes COST_PAIRS_SQRT_DPR1 pairs. Over 8
+//   judged runs of 6 pairs its medians were -33.1, +6.7, -22.2, -12.6, -32.9, -30.4, -28.9 and -26.5 ms (median -27.7,
+//   SD 13.6): a run's median sits 27.7 / 13.6 = 2.0 SD below 0, so one in 50 reads over 0. The SD of a run's median
+//   shrinks as sqrt(6 / n): at 10 pairs it is 13.6 * sqrt(6 / 10) = 10.5 ms, so z = 27.7 / 10.5 = 2.63, about 1 run
+//   in 250 over 0. The other cells (the ∛ scene at dpr 1, both scenes at dpr 2: -57 to -170 ms) are resolved at 6.
 // Every fresh page but the hosts row's reads as a host the app lets the cover in on (LAZY_HOST: links parallel and not
 // slow), so that the rows hold on any renderer; info.host is this renderer's own (on llvmpipe, links are synchronous:
 // the app keeps the cover out there, which the hosts row reads).
@@ -57,7 +62,7 @@ const need = (r, what) => { if (r && r.__exc !== undefined) throw new Error(what
 const os = process.mainModule.require('os'), BUSY = process.mainModule.require(path.join(DIR, '..', '..', 'ci', 'perf_busy.js'));
 const LOAD_MAX = BUSY.defaultLoadMax(os.cpus().length), QUIET_MS = 60000;
 const { hold, grab, compare, UNHELD } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'held_frames.js'), 'utf8'));
-const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, READY_PAIRS = 5, FIRST_REPORT_MS = 350, BUILD_MS = 500, HOST_MS = 10000;
+const PLACES = [0.25, 0.5, 0.75], THIN = [0.05, 0.95], FAR_ZOOM = 0.25, FAR_PLACES = [0.05, 0.5, 0.95], TILT = { yaw: 0.9, pitch: 0.7 }, COST_PAIRS = 6, COST_PAIRS_SQRT_DPR1 = 10, READY_PAIRS = 5, FIRST_REPORT_MS = 350, BUILD_MS = 500, HOST_MS = 10000;
 const QUIET_UNTIL = "window.__cmwSteps && __cmwSteps().ready.ready && !__cmwSteps().anim && !__cmwSteps().play && !(window.__cmwSphere && __cmwSphere().running)";
 const quiet = () => settled({ floor: 400, max: 30000, until: QUIET_UNTIL });
 const STATE = (n) => ({ steps: [{ type: 'custom', params: { expr: 'z^5-5z', cut: 180 }, on: true }, { type: 'root', params: { n, cut: 180 }, on: true }], shapes: [], srcView: { cx: 0, cy: 0, s: 90 } });
@@ -176,7 +181,8 @@ for (const sc of SCENES) {
   need(await ev(`(__cmwCam('L', { yaw: ${cam0.yaw}, pitch: ${cam0.pitch} }), 1)`), 'the camera back');
   // cost: alternating pairs at u 0.5
   const load0 = (await BUSY.quietWait({ limit: LOAD_MAX, maxWaitMs: QUIET_MS, pollMs: 1000, sleep, log: () => {} })).after, pairs = [], passMs = [];
-  for (let i = 0; i < COST_PAIRS; i++) {
+  const costPairs = sc.id === '√' && DPR < 2 ? COST_PAIRS_SQRT_DPR1 : COST_PAIRS;
+  for (let i = 0; i < costPairs; i++) {
     const t = {};
     for (const m of i % 2 ? [true, false] : [false, true]) {
       await frameAt(0.5, m, 'cost');
@@ -189,7 +195,7 @@ for (const sc of SCENES) {
   const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).sort((a, b) => a - b), med = ds[Math.floor(ds.length / 2)];
   const ps = passMs.filter((x) => x != null).sort((a, b) => a - b), pass = ps.length ? +ps[Math.floor(ps.length / 2)].toFixed(2) : null;
   const cost = info[`${sc.id}: cost`] = { pairs, med, passMs: pass, copies: (g.sheets || 1) - 1, loads: [+load0.toFixed(2), +load1.toFixed(2)], timed: timed() };
-  const costName = `${sc.id}, dpr ${DPR}: the cover saves frame time, the median of ${COST_PAIRS} pairs (on − off) below 0`;
+  const costName = `${sc.id}, dpr ${DPR}: the cover saves frame time, the median of ${costPairs} pairs (on − off) below 0`;
   if (!cost.timed || load0 >= LOAD_MAX || load1 >= LOAD_MAX) noCheck.push(`${costName}: ${med} ms (${cost.timed ? `load ${load0.toFixed(2)} / ${load1.toFixed(2)}, under ${LOAD_MAX}` : `drawn by ${info.drawnBy}`})`);
   else ok(costName, med < 0, cost);
   need(await ev('(GLR.copyMask = null, GLR._copyMask = null, GLR._carriedCopies = null, 1)'), 'the reset');
