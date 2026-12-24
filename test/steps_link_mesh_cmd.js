@@ -1,6 +1,9 @@
 // A link carries the mesh quality the Mesh slider set: in the steps view the slider is moved, the figure the view writes is
 // made into a link and reopened, and the mesh is the one set (not the default). Controls: a link without meshN opens at
 // the default mesh, and a link written by an older build (no v3 flag) opens at the default mesh whatever meshN it holds.
+// A link opened in a page with nothing saved opens in that one document (#4028): no reload (a script run at each new document runs
+// once, and the navigation is not a reload), no program of the first example's chain (the chain a plain page builds, read there) is
+// linked in it, and the figure shown is the link's (In the Hall of the Mountain King, its figure as Copy link writes it).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const zlib = process.mainModule.require('zlib');
@@ -13,8 +16,7 @@ const DEFAULT_MESH = 240;
 const MESH_POS = 700;
 const b64u = (b) => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const linkOf = (s) => '1.' + b64u(zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, s }))));
-// A link opens in a second load (openFigure writes the state and reloads): the kit's reloaded(old, ...) waits for the document
-// that load brings, with its toast and the steps view
+// A link opens in a new document: the kit's reloaded(old, ...) waits for it, with its toast and the steps view
 const READY = `(() => { const t = document.body && document.body.innerText || ''; return t.includes('Opened the figure from the link.') && typeof __cmwSteps === 'function' && __cmwSteps().on && !__cmwSteps().moving; })()`;
 const meshAfter = async (state, tag) => {
   const old = await ev('performance.timeOrigin');
@@ -44,4 +46,28 @@ ok('a link without meshN opens at the default mesh', dflt === DEFAULT_MESH, dflt
 const { v3, ...old } = fig;
 const oldGot = await meshAfter({ ...old, v3: undefined }, 'c');
 ok('an older link (no v3) opens at the default mesh', oldGot === DEFAULT_MESH, oldGot);
+// one document: a fresh link builds no first example and makes no reload
+{
+  await go(`${BASE}/test.html?ns=lmeshplain${Date.now()}&view=steps`);
+  await settled({ max: 30000, until: 'typeof __cmwSteps === "function" && !!window.GLR && GLR.chainStats().keys.length > 0' });
+  const first = (await ev('GLR.chainStats().keys')).map((k) => String(k).slice(0, 40));
+  const mkI = exampleNames().indexOf('In the Hall of the Mountain King');
+  ok('the Mountain King is an example', mkI > 0, mkI);
+  await ev(`__cmwExample(${mkI})`);
+  await adopted();
+  const mk = await ev('__cmwFigureState()');
+  const old = await ev("sessionStorage.removeItem('lmeshDocs'), performance.timeOrigin");
+  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('lmeshDocs', String(+(sessionStorage.getItem('lmeshDocs') || 0) + 1))" });
+  try {
+    await go(`${BASE}/test.html?ns=lmeshone${Date.now()}&glprof&view=steps#cmw=${linkOf(mk)}`);
+    await reloaded(old, READY, { limitMs: 60000 });
+    await settled({ max: 60000 });
+    const got = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0], f = __cmwFigureState(); return { docs: sessionStorage.getItem('lmeshDocs'), nav: n ? n.type : '', keys: [...new Set(GLR.profile().map((r) => r.key))], steps: JSON.stringify(f.steps), shapes: f.shapes.length }; })()`);
+    const built = got.keys.filter((k) => first.includes(k));
+    info.oneDocument = { docs: got.docs, nav: got.nav, first, keys: got.keys, built };
+    ok('a fresh link opens in one document: no reload (one document started, its navigation not a reload)', got.docs === '1' && got.nav === 'navigate', { docs: got.docs, nav: got.nav });
+    ok('a fresh link links no program of the first example\'s chain', got.keys.length > 0 && built.length === 0, { first, built, keys: got.keys.length });
+    ok('a fresh link shows the linked figure (its steps and shapes)', got.steps === JSON.stringify(mk.steps) && got.shapes === mk.shapes.length, { want: [mk.steps, mk.shapes.length], got: [got.steps, got.shapes] });
+  } finally { await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.identifier }); }
+}
 return { pass: fails.length === 0, fails, info };
