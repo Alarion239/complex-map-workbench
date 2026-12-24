@@ -3459,7 +3459,7 @@
       done += inv.done;
       total += inv.total;
     }
-    return { done, total, parts, ready: total > 0 && done === total, rest, failed: parts.programs.failed > 0 };
+    return { done, total, parts, ready: svReadyMark(total > 0 && done === total, G), rest, failed: parts.programs.failed > 0 };
   }
   // The glide's carried colour drawn once on a speck (SV_WARM's mesh, at x = 1/2 of the first step) into the GL canvas,
   // which no pane shows until a frame copies it: a renderer that makes a program's machine code at its first draw
