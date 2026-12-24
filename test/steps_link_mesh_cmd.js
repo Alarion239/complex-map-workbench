@@ -3,7 +3,7 @@
 // the default mesh, and a link written by an older build (no v3 flag) opens at the default mesh whatever meshN it holds.
 // A link opened in a page with nothing saved opens in that one document (#4028): no reload (a script run at each new document runs
 // once, and the navigation is not a reload), no program of the first example's chain (the chain a plain page builds, read there) is
-// linked in it, and the figure shown is the link's (In the Hall of the Mountain King, its figure as Copy link writes it).
+// linked in it (the programs of every document the link's navigation passes through are counted, each noting its own as it unloads), and the figure shown is the link's (In the Hall of the Mountain King, its figure as Copy link writes it).
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the views shard (ci/browser_shards.js)
 // Prints {pass, fails, info}.
 const zlib = process.mainModule.require('zlib');
@@ -56,13 +56,13 @@ ok('an older link (no v3) opens at the default mesh', oldGot === DEFAULT_MESH, o
   await ev(`__cmwExample(${mkI})`);
   await adopted();
   const mk = await ev('__cmwFigureState()');
-  const old = await ev("sessionStorage.removeItem('lmeshDocs'), performance.timeOrigin");
-  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('lmeshDocs', String(+(sessionStorage.getItem('lmeshDocs') || 0) + 1))" });
+  const old = await ev("sessionStorage.removeItem('lmeshDocs'), sessionStorage.removeItem('lmeshKeys'), performance.timeOrigin");
+  const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: "sessionStorage.setItem('lmeshDocs', String(+(sessionStorage.getItem('lmeshDocs') || 0) + 1)); addEventListener('pagehide', () => { try { sessionStorage.setItem('lmeshKeys', JSON.stringify([...new Set(JSON.parse(sessionStorage.getItem('lmeshKeys') || '[]').concat(GLR.profile().map((r) => r.key)))])); } catch (e) { /* no profile */ } });" });
   try {
     await go(`${BASE}/test.html?ns=lmeshone${Date.now()}&glprof&view=steps#cmw=${linkOf(mk)}`);
     await reloaded(old, READY, { limitMs: 60000 });
     await settled({ max: 60000 });
-    const got = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0], f = __cmwFigureState(); return { docs: sessionStorage.getItem('lmeshDocs'), nav: n ? n.type : '', keys: [...new Set(GLR.profile().map((r) => r.key))], steps: JSON.stringify(f.steps), shapes: f.shapes.length }; })()`);
+    const got = await ev(`(() => { const n = performance.getEntriesByType('navigation')[0], f = __cmwFigureState(); return { docs: sessionStorage.getItem('lmeshDocs'), nav: n ? n.type : '', keys: [...new Set(GLR.profile().map((r) => r.key).concat(JSON.parse(sessionStorage.getItem('lmeshKeys') || '[]')))], steps: JSON.stringify(f.steps), shapes: f.shapes.length }; })()`);
     const built = got.keys.filter((k) => first.includes(k));
     info.oneDocument = { docs: got.docs, nav: got.nav, first, keys: got.keys, built };
     ok('a fresh link opens in one document: no reload (one document started, its navigation not a reload)', got.docs === '1' && got.nav === 'navigate', { docs: got.docs, nav: got.nav });
