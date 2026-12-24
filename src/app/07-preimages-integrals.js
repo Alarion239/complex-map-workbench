@@ -152,7 +152,8 @@
   // on a few points of the box first: the budget and the starting grid are scaled to fit ms, and a hard deadline
   // (3 ms + 40) aborts the search. A search cut short finds fewer solutions, never false ones: the result then has
   // .incomplete (with nothing found when it was aborted, .stopped too), so callers say "at least" or "stopped early".
-  // stop: the hard deadline is already past (a test's __cmwPreStop, a machine too busy to finish), so the search stops
+  // stop: the hard deadline is taken as already past, so the search stops at once, as on a machine too busy to finish it
+  // (updatePre under a test's __cmwPreStop)
   const ZP_STOP = { stop: true };
   function zerosPolesTimed(F, box, opts, ms, stop = false) {
     const b = box, t0 = performance.now();
@@ -448,7 +449,15 @@
   // dots move with it and no search runs mid-motion. A press on a dot in X drags it: the point goes where the dot's
   // image lands (a point bound to a free number moves the number), unless a step between uses that number
   const PRE_SHOW = 4, PRE_TRACK_MS = 4;
-  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0 }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0 } };
+  const preOf = { L: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0, tryKey: '', tries: 0, retryAt: 0 }, R: { key: '', want: '', timer: 0, sig: '', list: [], hits: [], runs: 0, tryKey: '', tries: 0, retryAt: 0 } };
+  // A search cut short (its result .incomplete or .stopped, or none: a busy main thread meets the time budget) is drawn
+  // but not kept as final (P.key stays unset): the next updatePre for the same window and points (P.tryKey) searches
+  // again, PRE_RETRY_MS after the first, second and third such search ends, and only at rest (preHeld). The result of
+  // the third retry is kept whatever it is, so a search that can never finish does not run for ever; another window or
+  // other points start the count again
+  const PRE_RETRY_MS = [300, 600, 1200];
+  // a retry waits while a glide or a Play is under way, a press waits behind the Play gate or the deformation plays
+  const preHeld = () => svGliding() || svGateWaiting() || morph.playing;
   // how many of the next searches updatePre runs stop at once (a test's __cmwPreStop)
   let preStop = 0;
   const prePoints = (j) => S.shapes.filter((s) => s.visible !== false && s.kind === 'point' && !s._atInf && shapeStage(s) > j);
@@ -502,11 +511,13 @@
     if (key === P.key || key === P.want) return;
     if (P.sig === sig) trackPre(P, j, box);
     P.want = key;
+    if (P.tryKey !== key) { P.tryKey = key; P.tries = 0; P.retryAt = 0; }
     clearTimeout(P.timer);
     P.timer = setTimeout(function run() {
-      if (interacting()) { P.timer = setTimeout(run, 150); return; }
+      if (interacting() || (P.tries && preHeld())) { P.timer = setTimeout(run, 150); return; }
       if (P.want !== key) return;
       const out = [], ms = Math.max(40, Math.min(200, 600 / pts.length));
+      let cut = false;
       P.runs++;
       for (const s of pts) {
         const st = shapeStage(s), F = rangeF(j, st), ex = exactPre(j, st, s.p);
@@ -515,11 +526,14 @@
         const stop = preStop > 0;
         if (stop) preStop--;
         try { sols = zerosPolesTimed(F, box, { target: { re: s.p[0], im: s.p[1] }, max: 40 }, ms, stop); } catch (e) { sols = null; }
+        cut = cut || !sols || !!sols.incomplete;
         out.push({ id: s.id, s: st, p: s.p.slice(), sols: (sols || []).filter((r) => r && r.z && CX.isFin(r.z) && r.kind !== 'pole').map((r) => ({ z: r.z, mult: r.mult || 1 })), more: !sols || !!(sols.truncated || sols.incomplete) });
       }
-      P.list = out; P.key = key; P.want = ''; P.sig = sig;
+      const final = !cut || P.tries >= PRE_RETRY_MS.length;
+      P.list = out; P.key = final ? key : ''; P.want = ''; P.sig = sig;
+      if (!final) P.retryAt = performance.now() + PRE_RETRY_MS[P.tries++];
       requestRender(side);
-    }, 100);
+    }, Math.max(100, P.retryAt - performance.now()));
   }
   // the regions of later planes seen in plane j are pulled back per pixel (stagePullbacks), and a piece of a preimage
   // that lies outside the window shows nothing: "+n off view" says how many there are. A region's pieces are counted
@@ -730,9 +744,9 @@
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
   /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs });
-  // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results are
-  // dropped, so the planes search again at their next frame
-  /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = ''; } requestRender('L', 'R'); };
+  // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results and
+  // the retries' count are dropped, so the planes search again at their next frame
+  /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = P.tryKey = ''; } requestRender('L', 'R'); };
   // TEST-HOOK
 
   // the shapes' names as their rows show them ("Circle 1")
