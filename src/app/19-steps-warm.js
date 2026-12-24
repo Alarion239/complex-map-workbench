@@ -411,9 +411,10 @@
   // draw, which builds its pipeline, not made), so a press at ready never meets a program's first draw in its first frame:
   // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
   // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
-  // states are left out: no job draws them (the glide's frame does). The layers' upsample program (GLR.upsampleCold), which
-  // a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the jobs' draws make it too,
-  // a glide's job whose frame the carried meshes draw included, and the queue's end when none did
+  // states are left out: no job draws them (the glide's frame does); so is the regions' mask's (SV_INV_MASK): its first
+  // draw is the panes' cold-program warm-up's, which its job asks for (scheduleWarm). The layers' upsample program
+  // (GLR.upsampleCold), which a glide's arrival fade first draws (svPlotsUnderFaded's layer mix), counts with them: the
+  // jobs' draws make it too, a glide's job whose frame the carried meshes draw included, and the queue's end when none did
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -424,7 +425,7 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    const flat = list.filter((st) => st.viewKind !== 'globe');
+    const flat = list.filter((st) => st.viewKind !== 'globe' && st !== SV_INV_MASK);
     const draw = inv.done === inv.total && GLR.inverseCold && (GLR.inverseCold(flat) > 0 || (flat.length > 0 && GLR.upsampleCold())) ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
