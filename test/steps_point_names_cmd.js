@@ -21,7 +21,12 @@ const quiet = (extra) => settled({ max: 20000, until: `(() => { const s = __cmwS
 const labelsOn = async (k, wants) => {
   await ev(`__cmwSteps({ go: ${k}, now: true })`); await quiet();
   const w = await settled({ max: 20000, only: true, until: `${JSON.stringify(wants)}.every((t) => __cmwLabelsPlaced().some((q) => q.text === t))` });
-  ok(`plane ${k}: the labels ${wants.join(', ')} come`, w.ok, w);
+  let last = null;
+  if (!w.ok) {
+    // (the wait's last state, read once it has timed out: which wanted label is missing, what is placed, and whether the page is still moving)
+    last = info[`plane ${k} last state`] = await ev(`(() => { const s = __cmwSteps(), p = __cmwLabelsPlaced().map((q) => q.text), pre = __cmwPre('L'); return { missing: ${JSON.stringify(wants)}.filter((t) => !p.includes(t)), placed: p, anim: !!s.anim, play: s.play, moving: s.moving, ready: s.ready, planes: s.planes, stage: s.stage, i: s.i, x: s.x, focus: s.focus, preimages: pre.list.map((e) => ({ id: e.id, sols: e.sols.length, more: e.more, exact: e.exact })) }; })()`);
+  }
+  ok(`plane ${k}: the labels ${wants.join(', ')} come`, w.ok, last ? { wait: w, last } : w);
   return ev(`__cmwLabelsPlaced().map((q) => q.text)`);
 };
 // (the preimage ring is placed after the point drawn on z: waited for as well, so the checks on it read the rings that are there)
