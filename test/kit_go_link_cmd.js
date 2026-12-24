@@ -5,9 +5,10 @@
 // again, finds the figure its first open saved, and shows the ask toast ("This link holds a figure. Open it in place of yours?")
 // instead of the opened one. Only a document that has not been read by the app, the hash still on the page, is reloaded.
 //   - the server holds back the link's second test.html past 5 s (a server for dist/ that sends STALL_BYTES of it and the rest HOLD_MS
-//     later, with the Google Fonts sheet held so the first document's load event does not come before any reload): after go and after
-//     nav the page shows the opened figure's toast, not the ask. In a fresh namespace the link opens in its first document and asks
-//     for no second one (info.go/nav.tests: 1), so the hold is not reached; a build that reloads asks for it (tests: 2), as before #4028;
+//     later, with the Google Fonts sheet held so the first document's load event does not come before any reload) over a namespace
+//     whose saved state does not read, where the link reloads into a second document: after go and after nav the page shows the
+//     opened figure's toast, not the ask. The control row says the held document was asked for (tests === 2), so the hold is reached
+//     (in a namespace with nothing saved the link opens in its first document, tests: 1, and the rows would pass without it);
 //   - control: a plain url, held the same way, is still opened again by go (the stall rule stays for a document that is not a link);
 //   - a link whose FIRST document stalls before the app has run (the hash still on the page) is opened again: the app has not read it;
 //   - control: a link whose documents never arrive is opened again at most LOAD_RELOADS times: go then answers false within its limit and says so.
@@ -41,10 +42,14 @@ try {
     const srv = await serveDist((n) => n === 2);
     try {
       logs();
-      const t0 = Date.now();
-      const r = await open(`${srv.origin}/test.html?ns=kitgolink${how}${t0}&view=steps#cmw=${payload}`);
+      const t0 = Date.now(), ns = `kitgolink${how}${t0}`;
+      // (a saved state that does not read, set from a page of the same origin that is not the app's: no test.html request)
+      await go(`${srv.origin}/gl-helpers.html`);
+      await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', '{"old":1}'); 1`);
+      const r = await open(`${srv.origin}/test.html?ns=${ns}&view=steps#cmw=${payload}`);
       const seen = await toasts(10000);
       info[how] = { answer: r && typeof r === 'object' ? { ok: r.ok, loaded: r.loaded } : r, tests: srv.tests, ms: Date.now() - t0, toasts: seen, hash: await ev('location.hash'), requests: srv.log, events: logs().filter((l) => l.t === 'cdp' || l.t === 'warn').map((l) => l.m.slice(0, 90)) };
+      ok(`${how}: control: the link reloads into a second document (a saved state that does not read), and the server was asked for it`, srv.tests === 2, info[how]);
       ok(`${how}: a link whose second document is held past GO_STALL_MS opens: the page shows the opened figure's toast, not the ask`, seen.some((t) => /^Opened the figure from the link\./.test(t)) && !seen.some((t) => /^This link holds a figure\./.test(t)), info[how]);
     } catch (e) { ok(`${how}: the link opens`, false, String((e && e.message) || e)); }
     finally { close(srv); }
