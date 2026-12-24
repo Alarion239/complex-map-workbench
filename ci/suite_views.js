@@ -125,6 +125,7 @@ const VIEWS = {
   'steps_idle_forced_cmd.js': steps(),
   'steps_idle_err_cmd.js': steps({ pin: true }),   // (loadView('steps', …) asks for the view)
   'steps_choice_held_cmd.js': steps(),
+  'steps_scope_save_cmd.js': steps({ pin: true }),
   'steps_land_glide_cmd.js': steps(),
   'steps_glide_arrive_frame_cmd.js': steps({ pin: true }),   // (its page, loadView('steps', …), asks ?view=steps itself)
   'steps_negpow_glide_cmd.js': steps({ pin: true }),
@@ -192,6 +193,7 @@ const VIEWS = {
   'steps_land_plaster_cmd.js': steps({ pin: true }),
   'steps_land_poles_cmd.js': steps(),
   'steps_land_find_cmd.js': steps(),
+  'steps_land_torn_cmd.js': steps(),
   'steps_land_sing_cmd.js': steps(),
   'steps_land_far_cmd.js': steps(),
   'steps_land_near_cmd.js': steps({ pin: true }),
@@ -647,6 +649,7 @@ const VIEWS = {
   'svready_cmd.js': steps({ pin: true }),
   'svready_inverse_cmd.js': steps({ pin: true }),
   'steps_ready_mask_cmd.js': steps({ pin: true }),
+  'steps_delete_keep_cmd.js': steps({ pin: true }),
   'svplay_gate_cmd.js': steps({ pin: true }),
   'steps_gate_failed_cmd.js': steps({ pin: true }),
   'svplay_gate_mask_cmd.js': steps({ pin: true }),
