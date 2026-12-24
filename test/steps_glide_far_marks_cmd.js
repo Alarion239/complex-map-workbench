@@ -17,7 +17,7 @@
 // - the first frame of the sin glide under Play (from plane 1, the page quiet first; the longest frame, its walk the
 //   members' farthest; the Play stopped after it, its x in info), with the lever against without it in six alternating
 //   pairs after a warm Play: the median of with minus without below 0, and
-//   the median with at most BAR_PLAY_MS (the largest of six runs' medians plus twice their SD, rounded down to 5 ms); judged while
+//   the median with at most BAR_PLAY_MS (the largest of ten runs' medians plus twice their SD, rounded down to 5 ms); judged while
 //   the 1-min load average is under ci/perf_busy.js's limit at the pairs' start and end (a quiet wait first), else in noCheck.
 // A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names. Prints {pass, fails, noCheck, info}.
 const fails = [], info = {}, noCheck = [];
@@ -50,14 +50,15 @@ const BAR = {
   '0.002 1': { marked: 92858, reached: 11595 }, '0.01 1': { marked: 72341, reached: 9328 },
   '0.002 2': { marked: 369848, reached: 37028 }, '0.01 2': { marked: 288938, reached: 36943 },
 };
-// (the first frame with the lever, at x 1.012 to 1.03: six runs' medians of the far-marks shard alone at this code
-// (llvmpipe, Vulkan 1.4.318, 4 cores; 2026-12-24, #3952), 3477.8, 3219.5, 4164.7, 4914.9, 5760.6 and 3587.9 ms, judged
-// at loads 2.4 to 4.0, their SD 980.3: the largest plus twice the SD, rounded down to 5 ms. Paired against the code before
+// (the first frame with the lever, at x 1.012 to 1.03: ten runs' medians at this code (llvmpipe, Vulkan 1.4.318, 4 cores;
+// 2026-12-24, #3952), judged at loads 2.4 to 4.0: six runs of the far-marks shard, 3477.8, 3219.5, 4164.7, 4914.9, 5760.6 and
+// 3587.9 ms, and four runs of the suite alone, 4991.1, 5589.7, 3871.5 and 4966.5 ms. Their largest is 5760.6 ms and their
+// sample SD 907.42 ms: 5760.6 + 2 x 907.42 = 7575.44, rounded down to 5 ms. Paired against the code before
 // the lever's far-rough fix and the integration merge (6 ABA rounds), the frame is the same within the noise: the median
 // of with minus before -100 ms, the A/A SD 1057 ms. Without the lever the pairs' medians are 1.6 to 7.0 s longer. The bar
 // is a regression ceiling: the old marking's median, 4158.7 ms, is below it, so the 8 count rows and the pair are what
 // catch the old marking)
-const BAR_PLAY_MS = 7720;
+const BAR_PLAY_MS = 7575;
 const med = (a) => { const t = a.slice().sort((p, q) => p - q); return t.length ? t[t.length >> 1] : null; };
 // (complex float64: the members of a frame's pixel, w = sin(t q) / t on plane 1, f(q) = sin q on plane 2)
 const C = (re, im) => ({ re, im }), add = (a, b) => C(a.re + b.re, a.im + b.im), mul = (a, b) => C(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
