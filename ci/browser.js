@@ -254,7 +254,8 @@ async function main() {
       const hungOf = res.out && Array.isArray(res.out.kitHung) ? res.out.kitHung.map(String) : [];
       for (const h of hungOf) hungLoads.push({ name, h, expected: !!HUNG_EXPECTED[file] });
       for (const row of nc) noCheck.push({ name, row });
-      const ok = !hard.length, nj = ok && notJudged(res.out);
+      const ok = !hard.length;
+      const nj = ok && notJudged(res.out);
       if (!ok) failed++;
       if (nj) unjudged++;
       if (process.env.CMW_COVERAGE) require('./suite_reach').settleCoverage(coverageOf(file, r), ok);
