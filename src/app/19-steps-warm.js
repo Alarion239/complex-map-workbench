@@ -651,6 +651,9 @@
             // (and the outlines over it, into the same frame, which no pane shows: the first glide frame would build
             // their pass's scratch and pipeline otherwise; the scope shown's job draws them for the scope not shown)
             if (drawn && !SV.bare && !job.scope) { try { svOutlines(pane, svBetween(svPlanes().indexOf(job.b) - 1 + job.u).map, warmFrame, false); } catch (e) { /* the glide frame draws them */ } }
+            // (and the half-resolution upsample, GLR.warmUpsample: linked and drawn once, one pixel at alpha 0, so a glide's
+            // first half-resolution frame neither links it nor builds its pipeline; once a page, here, before the press can come)
+            if (drawn && !job.scope && GLR.warmUpsample) GLR.warmUpsample();
             if (drawn && GLR.gpuDone) { svInvFlushing = true; GLR.gpuDone().then(() => { svInvFlushing = false; again(); }); return; }
           }
         }
