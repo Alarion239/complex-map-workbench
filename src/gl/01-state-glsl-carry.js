@@ -29,7 +29,7 @@ ${key ? PRE_KEY_DECL + PRE_KEY_RES : ''}${centroid ? 'centroid in vec2 vP; in ve
 ${cz ? CAUCHY_CORE('sw', 'uCEdges') + CARRY_W : ''}${pre ? 'uniform int uPreZ; flat in float vCart;' + (key ? ' ' + PRE_FAR_DECL : '') + '\n' + PRE_SRC : ''}${w ? CINV : ''}${clip ? 'in float vSide;\nflat in float vSideTol;\n' : ''}out vec4 o;
 void main() {
 ${clip ? '  if (vSide < -vSideTol) discard;\n' : ''}  vec2 sa = ${pre ? 'uPreZ == 1 || (vCart > 0.5 && vCart < 1.5) ? vP : vCart > 1.5 ? preInv(vP) : preSrc(vP)' : 'vP'};${centroid ? CARRY_CENTRE_FS : ''}${tri ? LIP_YIELD_AT(centroid ? 'vPk' : 'sa', 'vLipS') : LIP_YIELD_AT(centroid ? 'vPk' : 'sa')}
-${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR(FAR_CARRY_O) : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), 0.0, 0.0); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
+${key ? (pre ? PRE_FAR_EARLY(FAR_CARRY_O) : '') + (centroid ? '  {\n  vec2 sa = vPk;\n' : '') + PRE_KEY + (pre ? PRE_FAR(FAR_CARRY_O) : '') + '  if (uKRes.x == 1) { o = vec4(sa - 0.5 * (uKWin.xy + uKWin.zw), vKErr, abs(vKDz)); return; }\n' + (centroid ? '  }\n' : '') : ''}${cz ? `  bool cz = uCT >= 0;
   vec2 sw = carryW(sa);
   o = vec4(cz ? cauchyCol(sa, sa - uEdgeO, sw) : dcolor(sw), 1.0);` : `  o = vec4(${centroid ? `dcolorK(${id ? 'sa' : 'chainRange(sa, uGs, uGt)'}, sa, ext)` : `dcolor(${w ? 'vWm > 1.5 ? cinv(vW) : vWm > 0.5 ? vW : preSrc(vW)' : id ? 'sa' : 'chainRange(sa, uGs, uGt)'})`}, 1.0);`}
 }

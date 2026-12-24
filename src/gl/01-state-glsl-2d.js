@@ -571,7 +571,8 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
   // fragment's sa and the ray's own coordinates: a fragment past the triangle's chord reads its own source point on the far side
   // of the ray, so the meshes' yield to the strips (LIP_YIELD_AT) takes the lip from this)
   { vec2 zt = srcOf((s0 + s1 + s2) / 3.0); vLipS = uLipYield.x * zt.y - uLipYield.y * zt.x; }
-  // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 2, PRE_KEY_RES): the fragment stage
+  // (the sheet key's error across the triangle, for the resolve of ties (uKRes.x 1 and 2, PRE_KEY_RES: pass 1 keeps the front
+  // fragment's beside its source point, pass 2 adds it to each fragment's own): the fragment stage
   // interpolates the source point linearly across the triangle's places, that is it interpolates g = f^-1, whose error is
   // up to |g''| hw^2 / 8 = |f''| h^2 / (8 |f'|), h the longest source edge, at an edge's middle. f' is fitted to the edges;
   // f is analytic, so f'' is one complex number, which the centroid's place wm gives: off the corners' mean by
@@ -584,7 +585,7 @@ ${o.carry ? glsl`  vP = srcOf(c == 0 ? s0 : (c == 1 ? s1 : s2));${o.centre ? '' 
   // triangle's edge, so a key read there is not the one pass 1 kept, and a partner, or the front sheet itself, falls
   // out of the bound. vB: CARRY_CENTRE_VS's, the colour's reads at the centre (03-carry-centre.js))
   vKErr = 0.0; vKDz = 0.0;
-  if (uKRes.x == 2) {
+  if (uKRes.x >= 1) {
     vec2 z0 = srcOf(s0), z1 = srcOf(s1), z2 = srcOf(s2), zb = (z0 + z1 + z2) / 3.0;
     vec2 a1 = z1 - z0, a2 = z2 - z0, b1 = w1 - w0, b2 = w2 - w0;
     vec2 fp = (vec2(b1.x * a1.x + b1.y * a1.y, b1.y * a1.x - b1.x * a1.y) + vec2(b2.x * a2.x + b2.y * a2.y, b2.y * a2.x - b2.x * a2.y)) / max(dot(a1, a1) + dot(a2, a2), 1e-30);
@@ -970,15 +971,19 @@ float ownIn(vec2 sa) {
 `;
   // The resolve of ties (GLR.carryResolve, uKRes.x 1 then 2; fragment stages only). Pass 1 writes s / (KEY_SMAX + 1) alone as
   // the depth, so each pixel keeps its smallest key smin (a 32-bit float depth, uKMin in pass 2), and its source point less
-  // the key window's centre as the colour, so the pixel keeps the front fragment's (uKPos). Pass 2 puts in front, ordered
-  // by their tie order alone, as the inverse pass orders the keys within its band (Inverse.order), the fragments that tie
-  // with that one: a key within the band of smin (KEY_ERR_K times the key's error across the fragment's triangle, vKErr,
-  // at least uKBandOwn.x; units of s) and, where the frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the
-  // front one's orbit under it, by the rotation R_k (k = 0, ..., n - 1) its angle about the key's centre is nearest:
+  // the key window's centre and its errors (vKErr, |vKDz|) as the colour, so the pixel keeps the front fragment's (uKPos).
+  // Pass 2 puts in front, ordered by their tie order alone, as the inverse pass orders the keys within its band
+  // (Inverse.order), the fragments that tie with that one: a key within the band of smin (KEY_ERR_K times the key's error
+  // across the fragment's triangle, vKErr, plus the front fragment's, at least uKBandOwn.x; units of s) and, where the
+  // frame's rotation has an order uKRes.y (svTies: n > 1), a source point in the front one's orbit under it, by the
+  // rotation R_k (k = 0, ..., n - 1) its angle about the key's centre is nearest:
   // - with an estimate of the error: by a rotation other than the identity, n times their angles equal mod 2 pi within
-  //   KEY_ERR_K times the source point's own error, vKDz, over its distance from the centre; by the identity, the same
-  //   point within KEY_ERR_K vKDz (two sheets whose points are near, not the same, where sheets meet about a critical
-  //   value, keep the key's order, as the exact pass keeps them);
+  //   KEY_ERR_K times the two source points' errors, vKDz and the front one's, over its distance from the centre; by the
+  //   identity, the same point within KEY_ERR_K times those errors (two sheets whose points are near, not the same, where
+  //   sheets meet about a critical value, keep the key's order, as the exact pass keeps them). Both points carry their
+  //   own triangle's error: a partner on a small piece of a fix-up beside the front one on a large piece, whose point
+  //   is off by many times the small one's error, ties with it only by the sum (z^3 then Cayley at s 90: a 492 px wedge
+  //   of the third sheet's at the pane's left edge, #3958);
   // - a pre-mapped mesh has none (vKErr < 0, PRE_VS): a wide band (KEY_BAND_WIDE), since the rotation's partners have equal
   //   keys whatever the mesh's error, and R_k of the front point within KEY_ORBIT_TOL of its distance from the centre, the
   //   radius as well as the angle (cos(z^3) has sheets of equal angle and radii a few % apart, z^3 = a and a + 2 pi, which
@@ -1010,11 +1015,12 @@ float preKeyRes(vec2 sa) {
   if (uKRes.x == 1) return s / (KEY_SMAX + 1.0);
   float smin = texelFetch(uKMin, ivec2(gl_FragCoord.xy), 0).r * (KEY_SMAX + 1.0);
   bool est = vKErr >= 0.0, orb = uKRes.y > 1, gl = vKDz < 0.0 && est && orb;
-  float kdz = abs(vKDz);
-  float d = s - smin, be = max(uKBandOwn.x, KEY_ERR_K * vKErr);
+  vec4 fr = orb ? texelFetch(uKPos, ivec2(gl_FragCoord.xy), 0) : vec4(0.0);
+  float kdz = abs(vKDz) + fr.w;
+  float d = s - smin, be = max(uKBandOwn.x, KEY_ERR_K * (vKErr + max(fr.z, 0.0)));
   bool tied = d <= 1.0 || d <= (gl ? KEY_BAND_WIDE : est ? be : orb ? KEY_BAND_WIDE : uKBandOwn.x);
   if (tied && d > 1.0 && orb) {
-    vec2 c = 0.5 * (uKWin.xy + uKWin.zw), u = sa - c, v = texelFetch(uKPos, ivec2(gl_FragCoord.xy), 0).xy;
+    vec2 c = 0.5 * (uKWin.xy + uKWin.zw), u = sa - c, v = fr.xy;
     float n = float(uKRes.y), ph = n * (atan(u.y, u.x) - atan(v.y, v.x)), k = mod(floor(ph / TAU + 0.5), n), a = k * TAU / n;
     float tau = uKBandOwn.w, da = abs(mod(atan(u.y, u.x) - atan(v.y, v.x) - a + 0.5 * TAU, TAU) - 0.5 * TAU);
     bool rel = tau > 0.0 ? d <= KEY_STEPS * log(1.0 + uKBandOwn.z) && da <= tau && abs(log(length(u) / max(length(v), 1e-30))) <= tau : length(u - mat2(cos(a), sin(a), -sin(a), cos(a)) * v) <= KEY_ORBIT_TOL * length(u);
