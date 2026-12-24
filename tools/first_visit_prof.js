@@ -4,7 +4,7 @@
 // gauge, then the first glide; cold and warm passes, each its own fresh profile, with the viewport, the page's own timings and the WebGL
 // context's creation recorded:
 //
-//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--url-hash HASH | --link-example N] [--clear-metal-cache] [--out FILE]
+//   [VW=1440 VH=900 DPR=1] [WARM=1] node tools/first_visit_prof.js [--dist DIR] [--rounds N] [--paired N --vs DIST2 [--need-renderer TEXT]] [--mark gauge|responsive] [--scope all|in] [--example N] [--url-hash HASH | --link-example N] [--clear-metal-cache] [--out FILE]
 //
 // VW, VH, DPR   the window's size and device pixel ratio (default 1440 x 900 at 1)
 // WARM=1        a worker makes a WebGL2 context on an OffscreenCanvas at the page's start, to see whether the browser's GPU process is up
@@ -39,6 +39,9 @@ const PAIRED = +opt('paired', '0') || 0;
 // programs: a median of at least 500 ms and 9 of 12 pairs); B's carried draws by program variant (GLR.leanStats) are printed per pair
 const VS = opt('vs', '');
 // --scope all|in: the steps view's scope asked for at the page's first hook (Everywhere or Inside regions) instead of the page's own, for a first visit under it
+// --example N: example N loaded once the hooks are up (__cmwExample, then the steps view on its first plane with the scope, as
+// tools/probes/gl_trace.js does); the marks are then reset and count only the left pane's frames drawn after the load (start.exampleAt)
+const EXAMPLE = opt('example', null);
 // --mark gauge|responsive: the mark the paired differences are taken of (default gauge, the page's first reading of the full gauge; responsive: tools/fv_marks.js)
 const MARK = opt('mark', 'gauge');
 // (the scope the page's first hook is asked for: null leaves the page's own)
@@ -77,13 +80,14 @@ const INJECT = `(() => {
     try { const p = window.__cmwPaneStatus && window.__cmwPaneStatus('L'); L = p ? [p.t ? Math.round(p.t) : 0, p.pending ? 1 : 0, p.compiling ? 1 : 0, p.exact || 0] : null; } catch (e) { L = null; }
     try { const f = GLR.frameStatus(); F = (f.pending ? 1 : 0) + (f.compiling ? 2 : 0) + (f.waiting ? 4 : 0) + (f.refining ? 8 : 0); } catch (e) { F = -1; }
     const pend = window.GLR && typeof GLR.pendingLinks === 'number' ? GLR.pendingLinks : -1, g = q && q.glide;
+    if (L && L[0] && L[0] <= (T.after || 0)) L = null;
     if (L && L[0] && !T.marks.firstL) { T.marks.firstL = now; T.marks.firstLDrawn = L[0]; }
     // (the picture complete: nothing pending, compiling or inexact for what is on screen, whatever links are still pending; doneL: that, and
     // every link landed, the Play set's too)
-    if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && !T.marks.pictureL) { T.marks.pictureL = now; T.marks.pictureLDrawn = L[0]; }
+    if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && !T.marks.pictureL) { T.marks.pictureL = now; T.marks.pictureLDrawn = L[0]; T.glPic = JSON.parse(JSON.stringify(T.gl)); }
     if (L && L[0] && !L[1] && !L[2] && !L[3] && F === 0 && pend === 0 && !T.marks.doneL) { T.marks.doneL = now; T.marks.doneLDrawn = L[0]; }
     if (q && q.ready) {
-      if (q.ready.ready && !T.marks.gauge) T.marks.gauge = now;
+      if (q.ready.ready && !T.marks.gauge && (!T.after || T.marks.pictureL)) T.marks.gauge = now;
       for (const [k, v] of Object.entries(q.ready.parts || {})) { const full = v.total > 0 && v.done >= v.total, s = T.parts[k] || (T.parts[k] = { full: null, total: 0 }); if (full && s.full == null) s.full = now; if (!full) s.full = null; s.total = Math.max(s.total, v.total); }
     }
     T.tl.push([now, L, F, pend, g ? [g.path, +(g.u || 0).toFixed(3)] : null, q && q.moving ? 1 : 0]);
@@ -121,7 +125,10 @@ async function pass(base, profile, label) {
     for (const t0 = Date.now(); !(await B.ev(up).catch(() => false)); await sleep(50)) if (Date.now() - t0 > START_MS) throw new Error(`${label}: the page did not start within ${START_MS} ms`);
     r.navType = await B.ev("(performance.getEntriesByType('navigation')[0] || {}).type || ''");
     const navOffset = HASH ? Math.round((await B.ev('performance.timeOrigin')) - navAt) : 0;
-    if (SCOPE) await B.ev(`(__cmwSteps({ scope: ${JSON.stringify(SCOPE)} }), 1)`);
+    if (EXAMPLE != null) {
+      r.start = { exampleAt: await B.ev(`(__fv.after = performance.now(), __fv.marks = {}, __fv.parts = {}, __fv.glEx = JSON.parse(JSON.stringify(__fv.gl)), __cmwExample(${+EXAMPLE}), Math.round(__fv.after))`) };
+      await B.ev(`(__cmwSteps({ scope: ${JSON.stringify(SCOPE || 'all')}, surf: 'plane', go: 0, now: true }), 1)`);
+    } else if (SCOPE) await B.ev(`(__cmwSteps({ scope: ${JSON.stringify(SCOPE)} }), 1)`);
     r.renderer = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'), x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : ''; })()`);
     r.parallelCompile = await B.ev(`(() => { const g = document.createElement('canvas').getContext('webgl2'); return !!(g && g.getExtension('KHR_parallel_shader_compile')); })()`);
     const t0 = Date.now();
@@ -135,6 +142,7 @@ async function pass(base, profile, label) {
     if (!r.startTimedOut) await B.until('!!__fv.marks.gauge', 3000, 20).catch(() => { r.gaugeUnmarked = true; });   // (a dead poll leaves the pass without the mark, as a pass that never reached a full gauge: its pair is run again)
     r.start = {
       navOffset,
+      exampleAt: r.start ? r.start.exampleAt : null, glPic: glSum(await B.ev('__fv.glPic || {}')), glEx: glSum(await B.ev('__fv.glEx || {}')),
       dcl: await B.ev("Math.round((performance.getEntriesByType('navigation')[0] || {}).domContentLoadedEventEnd || 0)"),
       marks: await B.ev('__fv.marks'), parts: await B.ev('__fv.parts'),
       gl: glSum(await B.ev('__fvGl()')), long: longSum(await B.ev('__fv.lt.slice()')), longList: await B.ev('__fv.lt.slice()'), nav: await B.ev("(() => { const n = performance.getEntriesByType('navigation')[0] || {}; return { rs: Math.round(n.responseStart || 0), re: Math.round(n.responseEnd || 0), di: Math.round(n.domInteractive || 0), dcl: Math.round(n.domContentLoadedEventEnd || 0), load: Math.round(n.loadEventEnd || 0), fcp: Math.round((performance.getEntriesByName('first-contentful-paint')[0] || {}).startTime || 0) }; })()"), metrics: Object.fromEntries(((await B.send('Performance.getMetrics')).metrics || []).filter((m) => /Duration|Count|Layout|Script/.test(m.name)).map((m) => [m.name, +(+m.value).toFixed(3)])), cpu: await prof(false), links: await B.ev(LINKS), tl: await B.ev('__fv.tl.slice()'), ctx: await B.ev('__fv.ctx'), worker: await B.ev('__fv.worker'),
