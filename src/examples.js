@@ -160,6 +160,7 @@ const Examples = (() => {
     // it; not for the one a first visit opens by itself, which the invitation to the tour keeps the line for
     if (!spec && !piece && !(opt && opt.quiet) && ex.try && Tour.lane && !laned) {
       Tour.lane({ id: 'example', title: ex.name, label: $t('Try this example'), body: ex.try, drop: 'title', onClose: exTryStop,
+        about: ex.blurb ? { label: $t('About this example'), short: $t('About'), text: ex.blurb } : null,
         acts: [{ label: $t('Show me'), primary: true, run: () => { exTryStop(); if (Tour.laneHide) Tour.laneHide('example'); Tour.start({ chapter: ex.tour || 'basics', opener: Tour.asker() }); } }] });
       exTryWatch(ex);
     }

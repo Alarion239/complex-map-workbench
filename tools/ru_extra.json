@@ -944,5 +944,7 @@
  "%{cap1} in the $%{lvar}$-plane, and the images of %{list} under %{map}.": "%{cap1} в~плоскости~$%{lvar}$, а также образы %{list} при отображении %{map}.",
  "These words may print blank or in another font because the figure's font could not be loaded for them: {words}. Export again once the connection is back.": "Эти слова могут не напечататься или напечататься другим шрифтом, потому что для них не загрузился шрифт рисунка: {words}. Повторите экспорт, когда появится связь.",
  "No glide: the drawing programs of this chain could not be compiled. {where}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {where}",
- "No glide: the drawing programs of this chain could not be compiled. {play}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {play}"
+ "No glide: the drawing programs of this chain could not be compiled. {play}": "Без перехода: программы отрисовки этой цепочки не удалось скомпилировать. {play}",
+ "About this example": "Об этом примере",
+ "About": "Об этом"
 }

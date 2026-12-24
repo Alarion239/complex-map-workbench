@@ -491,7 +491,8 @@
   // first row on a desktop; --ph-tour, a phone's row under the header; a landscape phone's header when it has room).
   // The tour takes the slot while it runs; × or the line's own action ends a line.
   // o: { id, title, body, acts: [{ label, short, primary, run }], label, drop: 'body' | 'title' (what goes first when the
-  // line has no room: laneFit), icon, onEsc, onClose }
+  // line has no room: laneFit), icon, onEsc, onClose, about: { label, short, text } (a disclosure button that shows its text in
+  // the line, closed to start with: opened, the line keeps its height and scrolls inside itself) }
   const LANE_H = 48;
   let lane = null;
   // (the lane's mode follows the phone's layout too, which comes, goes or turns on its media queries, without a resize of its own: the
@@ -519,8 +520,23 @@
     const text = el('p', { class: 'tl-text' }, el('b', { class: 'tl-title tour-sg-title' }, o.title || ''));
     if (o.body) text.append(' ', el('span', { class: 'tl-body tour-sg-body' }, richText(o.body)));
     const acts = el('div', { class: 'tl-acts' });
+    const actBtn = (a, extra) => el('button', { class: 'btn ' + (a.primary ? 'primary' : 'ghost') + ' tl-act' + (extra || ''), type: 'button', 'data-short': a.short || a.label }, el('span', { class: 'tl-long' }, a.label), el('span', { class: 'tl-short' }, a.short || a.label));
+    let more = null;
+    if (o.about && o.about.text) {
+      const t = o.about, ab = actBtn(t, ' tl-about');
+      ab.setAttribute('aria-label', t.label); ab.setAttribute('aria-expanded', 'false');
+      more = el('span', { class: 'tl-more', hidden: true }, t.text);
+      text.append(more);
+      ab.addEventListener('click', () => {
+        const open = ab.getAttribute('aria-expanded') !== 'true';
+        ab.setAttribute('aria-expanded', String(open)); more.hidden = !open; box.classList.toggle('about', open);
+        if (open) text.setAttribute('tabindex', '0'); else text.removeAttribute('tabindex');
+        laneFit();
+      });
+      acts.append(ab);
+    }
     for (const a of o.acts || []) {
-      const b = el('button', { class: 'btn ' + (a.primary ? 'primary' : 'ghost') + ' tl-act', type: 'button', 'data-short': a.short || a.label }, el('span', { class: 'tl-long' }, a.label), el('span', { class: 'tl-short' }, a.short || a.label));
+      const b = actBtn(a);
       b.addEventListener('click', () => a.run());
       acts.append(b);
     }
@@ -572,6 +588,8 @@
     const opt = tx.querySelector(lane.o.drop === 'title' ? '.tl-title' : '.tl-body'), desk = box.dataset.mode === 'desk';
     box.classList.remove('two');
     if (opt) opt.hidden = false;
+    // (the about text opened: the line keeps the height it had and scrolls inside itself, so the plane stays where it is)
+    if (box.classList.contains('about')) return;
     const over = () => tx.scrollWidth > tx.clientWidth + 1 || tx.scrollHeight > tx.clientHeight + 1;
     // (a phone's lane: back to its own height first, then grown below if the line needs more)
     box.classList.remove('grow'); delete tx.dataset.lines;

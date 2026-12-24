@@ -1197,9 +1197,11 @@ const SoundHooks = (() => {
     // the example's Try line in the tour's docked slot, Listen its
     // button: it covers nothing and stays until it is played or closed, or the example is left
     const exN = typeof A.currentExample === 'number' && EX[A.currentExample] ? EX[A.currentExample].name : '';
+    const exBlurb = typeof A.currentExample === 'number' && EX[A.currentExample] ? EX[A.currentExample].blurb || '' : '';
     if (Tour.lane && Tour.lane({ id: 'example', title: (exN ? exN + ' ' : '') + '♫', label: $t('Try this example'),
       body: circ ? (ph ? $t('Try: press Listen, or hold the circle and choose Listen along.') : $t('Try: press Listen, or right-click the circle and choose Listen along.'))
         : ph ? $t('Try: press Listen, or hold the spiral and choose Listen along.') : $t('Try: press Listen, or right-click the spiral and choose Listen along.'),
+      about: exBlurb ? { label: $t('About this example'), short: $t('About'), text: exBlurb } : null,
       icon: '<svg viewBox="0 0 16 16" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12.5V3.5l7-1.5v9"/><circle cx="4.3" cy="12.5" r="1.7"/><circle cx="11.3" cy="11" r="1.7"/></svg>',
       acts: [{ label: $t('Listen'), primary: true, run: () => go() }], drop: 'title', onClose: () => {} })) return true;
     if (early) return false;

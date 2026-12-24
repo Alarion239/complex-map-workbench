@@ -634,6 +634,9 @@
 .tl-text { flex: 1 1 auto; min-width: 0; margin: 0; font: 400 13px/17px var(--f-ui); color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-wrap: pretty; }
 .tour-lane.grow .tl-text { -webkit-line-clamp: 4; line-clamp: 4; }
 .tour-lane[data-mode="desk"]:not(.two) .tl-text { -webkit-line-clamp: 1; line-clamp: 1; display: block; white-space: nowrap; text-overflow: ellipsis; }
+.tour-lane.about[data-mode] .tl-text { display: block; overflow-y: auto; overscroll-behavior: contain; white-space: normal; text-overflow: clip; min-height: 0; max-height: 100%; -webkit-line-clamp: unset; line-clamp: unset; }
+.tl-more { display: block; color: var(--ink-2); }
+.tl-more[hidden] { display: none; }
 .tl-title { font-weight: 600; color: var(--ink); }
 .tl-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
 .tour-lane .tl-act { height: 32px; min-height: 32px; padding: 0 12px; white-space: nowrap; }
