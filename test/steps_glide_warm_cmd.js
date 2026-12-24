@@ -66,7 +66,7 @@
 // - no program was made from the rest to the held frame (every GLR.landProgs entry but invUp, the half-resolution
 //   upsample: a frame over its time budget on this machine asks for half resolution, and GLR.warmInverse makes invUp then,
 //   at a quiet moment, not the frame).
-// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the exact shard (ci/browser_shards.js).
+// A command file for a CDP daemon (test/cdp_kit README); CI runs it in the shard ci/browser_shards.js names.
 // Prints {pass, fails, info}.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); };
