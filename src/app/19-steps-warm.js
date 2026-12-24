@@ -410,7 +410,8 @@
   // draw: 1 once the listed programs have all linked and one of them has never been drawn (GLR.inverseCold: its first
   // draw, which builds its pipeline, not made), so a press at ready never meets a program's first draw in its first frame:
   // one unit with nothing counted inside it, which the jobs' draws make (svInvWarmNext), with no wait for the GPU; a
-  // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady)
+  // program not drawn, with no job left to draw it, is queued again as one not linked is (svReady). The globe's glide
+  // states are left out: no job draws them (the glide's frame does)
   function svInvCount(G, M = null, peek = false) {
     const list = svInvList(G), inv = GLR.inverseWarmup(list), late = svInvLate.filter((k) => !G || G.includes(k)).length;
     // (no seed unit while the warm-up is off, the test hook's svInvWarmOff: svInvGlides names no glide then, so
@@ -421,7 +422,7 @@
     const half = GLR.inverseHalfCold && GLR.inverseHalfCold() > 0 ? 1 : 0;
     if (seed) svSeedJob(steps);
     if (half && !peek && inv.done === inv.total && !late && !seed && !mask) svHalfJob();
-    const draw = inv.done === inv.total && GLR.inverseCold && GLR.inverseCold(list) > 0 ? 1 : 0;
+    const draw = inv.done === inv.total && GLR.inverseCold && GLR.inverseCold(list.filter((st) => st.viewKind !== 'globe')) > 0 ? 1 : 0;
     if (!(late || seed || mask || half || draw)) return inv;
     return { done: inv.done, total: inv.total + late + seed + (landing ? mask : 0) + half + draw, mask, half, draw };
   }
