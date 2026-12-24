@@ -15,14 +15,18 @@
 //   ring shows, and every glide frame is drawn by the inverse pass with no stand-in (the frame not compiling); the
 //   press to the first motion is info.
 // z^2 on plane w1 (past the colour plane, drawn by the inverse pass with programs of its own per scope), the scope
-// switched inside the window, both ways: the first frame after the switch is not blank; a stand-in (its programs still
-// linking, where links run in the background) carries the pane's note, and any other first frame (without
-// KHR_parallel_shader_compile the frame links them itself) is drawn exact by the inverse pass (__cmwSteps().rest's path,
-// the pane neither pending, compiling nor inexact); and the view settles drawn by the inverse pass.
+// switched inside the window, both ways, and once more with the inverse programs held linking across the switch
+// (GLR.holdInverse, HOLD_MS), so a stand-in is judged where links are synchronous: no frame after the switch is blank;
+// the note is on a frame only if it is a stand-in, and on every stand-in frame once it has stood in NOTE_MS (the app's
+// "Compiling…" note comes at 300 ms); the first frame, if no stand-in, is drawn by the inverse pass (without
+// KHR_parallel_shader_compile the frame links its programs itself); the view settles drawn by the inverse pass with no
+// note. The first frame's wait after the switch (the synchronous link's stall) is info, with the renderer and
+// whether the page has parallel compile.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, info }.
 const fails = [], info = {};
 const ok = (name, cond, got) => { if (!cond) fails.push({ name, got }); return cond; };
 const PORT = (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
+const { rendererSource } = process.mainModule.require(path.join(DIR, '..', 'lib', 'gpu_probe.js'));
 const goOk = async (url) => { if (!(await go(url))) throw new Error('no load event for ' + url); };
 const LOAD_MS = 60000, READY_MS = 180000, IDLE_MS = 2000, INPUT_MS = 1500, PLAY_MS = 500, SWITCH_MS = 200;
 const up = 'typeof __cmwSteps === "function" && typeof __cmwSvX === "function" && typeof GLR === "object" && GLR.ok && __cmwSteps().on';
@@ -117,9 +121,15 @@ await view(1440, 900, false);
   ok('Everywhere at ready + 200 ms, then Play: every glide frame is drawn by the inverse pass, none by a stand-in',
     F.length > 0 && F.every((f) => f[2] === 'inverse' && !f[3]), info.switchPlay);
 }
-// ---- z^2 on plane w1, the scope switched inside the window, both ways
-for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
-  const ns = `ltw1${from}${Date.now()}`;
+// ---- z^2 on plane w1, the scope switched inside the window, both ways; and forced: the inverse programs held linking
+// across the switch (GLR.holdInverse) for HOLD_MS, so the stand-in's frames are judged where links are synchronous
+// (each frame after the switch: whether it is a stand-in (the pane compiling), whether it carries the note (the
+// "Compiling…" corner note drawn on that frame, __cmwCompileBox, or any pane note), its share inked outside the notes'
+// boxes, and the rest frame's path)
+const HOLD_MS = 1500, NOTE_MS = 400;   // (NOTE_MS: the app draws "Compiling…" once a frame has stood in 300 ms, waitNotes; and a frame)
+for (const [from, to, forced] of [['all', 'in', false], ['in', 'all', false], ['all', 'in', true]]) {
+  const tag = `w1 ${from} -> ${to}${forced ? ', held' : ''}`;
+  const ns = `ltw1${from}${forced ? 'h' : ''}${Date.now()}`;
   const state = { v3: true, v4: true, v5: true, v6: true, nextId: 50, focus: 0, srcView: { cx: 0, cy: 0, s: 90 },
     shapes: [{ id: 'd1', kind: 'disc', c: [0.4, 0.2], r: 0.8, ci: 0, visible: true }], steps: [{ on: true, type: 'pown', params: { n: 2 } }] };
   await goOk(`http://localhost:${PORT}/gl-helpers.html`);
@@ -129,23 +139,42 @@ for (const [from, to] of [['all', 'in'], ['in', 'all']]) {
   if (!u.ok) throw new Error('the page hooks are not up after the navigation: ' + JSON.stringify(u));
   await ev(`__cmwSet('paths', false), __cmwSteps({ scope: '${from}', surf: 'plane', bare: false, T: 0, go: 1, now: true }), 1`);
   const r0 = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${from}' && __cmwSvX() === 1 && !__cmwSteps().moving && __cmwSteps().ready.ready && __cmwSteps().firstReady > 0` });
-  // (the switch, and the first frame drawn after it: its share of the pane inked and the pane's note)
-  const sw = await ev(`(() => { const W = window.__ltw = { t: performance.now(), first: null, wait: Math.round(performance.now() - __cmwSteps().firstReady) };
+  const sw = await ev(`(() => { const W = window.__ltw = { t: performance.now(), frames: [], released: 0, wait: Math.round(performance.now() - __cmwSteps().firstReady) };
+    ${forced ? `GLR.holdInverse(true); setTimeout(() => { W.released = performance.now(); GLR.holdInverse(false); }, ${HOLD_MS});` : ''}
     __cmwSteps({ scope: '${to}' });
+    let last = W.t;
+    const inBox = (b, x, y) => !!b && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
     const tick = () => { const p = __cmwPaneStatus('L');
-      if (p && p.t > W.t) { const c = document.getElementById('canvasL'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let inked = 0;
-        for (let i = 0; i < d.length; i += 4) if (Math.min(d[i], d[i + 1], d[i + 2]) < 200) inked++;
+      if (p && p.t > last) {
+        last = p.t;
+        const c = document.getElementById('canvasL'), k = c.width / c.clientWidth, d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const cb = __cmwCompileBox(), nb = __cmwNoteBox(), cOn = !!cb && Math.abs(cb.t - p.t) < 1;
+        let inked = 0, n = 0;
+        for (let y = 0; y < c.height; y += 4) for (let x = 0; x < c.width; x += 4) {
+          if ((cOn && inBox(cb, x / k, y / k)) || inBox(nb, x / k, y / k)) continue;
+          const i = 4 * (y * c.width + x); n++;
+          if (d[i + 3] > 0 && Math.min(d[i], d[i + 1], d[i + 2]) < 200) inked++;
+        }
         const rr = __cmwSteps().rest;
-        W.first = { inked: +(inked / (c.width * c.height)).toFixed(4), note: !!__cmwNoteBox(), compiling: !!p.compiling, inexact: !!p.exact, pending: !!p.pending, path: rr ? rr.path : null }; return; }
-      requestAnimationFrame(tick); };
+        W.frames.push({ dt: Math.round(p.t - W.t), stand: !!p.compiling, note: cOn || !!nb, inked: +(inked / Math.max(1, n)).toFixed(4), path: rr ? rr.path : null });
+      }
+      if (performance.now() - W.t < ${HOLD_MS} + 4000) requestAnimationFrame(tick); };
     requestAnimationFrame(tick); return W.wait; })()`);
-  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && !!window.__ltw.first && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
-  const rec = await ev('__cmwSteps().rest'), first = await ev('window.__ltw.first');
-  const k = info[`w1 ${from} -> ${to}`] = { parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first, rest: rec && { path: rec.path, end: rec.end }, settled: s.ok };
-  ok(`z^2 on w1, ${from} -> ${to} inside the window: the switch is made within ${IDLE_MS} ms of the first ready (control)`, r0.ok && sw < IDLE_MS, k);
-  ok(`z^2 on w1, ${from} -> ${to} inside the window: the first frame after the switch is not blank; a stand-in carries the pane's note, any other is drawn exact by the inverse pass`,
-    !!first && first.inked > 0 && (first.compiling ? first.note : first.path === 'inverse' && !first.inexact && !first.pending), k);
-  ok(`z^2 on w1, ${from} -> ${to} inside the window: the view settles drawn by the inverse pass`, s.ok && !!rec && rec.path === 'inverse', k);
+  const s = await settled({ max: READY_MS, only: true, until: `__cmwSteps().scope === '${to}' && performance.now() - window.__ltw.t > ${HOLD_MS} + 4000 && !!__cmwSteps().rest && GLR.pendingLinks === 0 && !GLR.frameStatus().compiling` });
+  const rec = await ev('__cmwSteps().rest'), W = await ev('window.__ltw'), F = W.frames;
+  const s0 = F.findIndex((f) => f.stand), sinceStand = (f) => (s0 < 0 ? 0 : f.dt - F[s0].dt);
+  const k = info[tag] = { renderer: await ev(rendererSource), parallelCompile: await ev('!!GLR.parallelCompile'), r0: r0.ok, switchedAt: sw, first: F[0] || null,
+    frames: F.length, standIns: F.filter((f) => f.stand).length, notes: F.filter((f) => f.note).length, last: F[F.length - 1] || null, rest: rec && { path: rec.path, end: rec.end }, settled: s.ok,
+    // (info: the frames' gap at the switch, the synchronous link's stall where links are synchronous)
+    stall: F.length ? F[0].dt : null };
+  ok(`z^2 on ${tag} inside the window: the switch is made within ${IDLE_MS} ms of the first ready (control)`, r0.ok && sw < IDLE_MS, k);
+  if (forced) ok(`z^2 on ${tag}: the first frame after the switch is a stand-in (control: the programs held linking)`, !!F[0] && F[0].stand, k);
+  ok(`z^2 on ${tag}: no frame after the switch is blank`, F.length > 0 && F.every((f) => f.inked > 0), Object.assign({ blank: F.filter((f) => !(f.inked > 0)).slice(0, 4) }, k));
+  ok(`z^2 on ${tag}: no frame that is not a stand-in carries the note`, F.every((f) => f.stand || !f.note), Object.assign({ falseNote: F.filter((f) => !f.stand && f.note).slice(0, 4) }, k));
+  ok(`z^2 on ${tag}: every stand-in frame from ${NOTE_MS} ms of standing in carries the note`, F.every((f) => !f.stand || sinceStand(f) < NOTE_MS || f.note), Object.assign({ noNote: F.filter((f) => f.stand && sinceStand(f) >= NOTE_MS && !f.note).slice(0, 4) }, k));
+  if (forced) ok(`z^2 on ${tag}: the stand-in carries the note while held (control: a stand-in frame ${NOTE_MS} ms on)`, F.some((f) => f.stand && sinceStand(f) >= NOTE_MS && f.note), k);
+  if (!forced) ok(`z^2 on ${tag}: the first frame after the switch, no stand-in, is drawn by the inverse pass`, !!F[0] && (F[0].stand || F[0].path === 'inverse'), k);
+  ok(`z^2 on ${tag}: the view settles drawn by the inverse pass, with no note`, s.ok && !!rec && rec.path === 'inverse' && !!k.last && !k.last.note && !k.last.stand, k);
 }
 const exc = (await logs()).filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
 ok('no console errors', exc.length === 0, exc.slice(0, 4));
