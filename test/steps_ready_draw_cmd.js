@@ -18,8 +18,9 @@
 // - R4, Everywhere pressed at ready (rvC 8010182741): every draw keyed by its program (a recorder installed before the
 //   page's scripts), no draw state first drawn from the press until the thread reaches plane 1 but #3724's four
 //   carried-mesh states (CROSS_3724: the glide's first frame draws them with the carried meshes, whose first draws that
-//   issue's option B warms before ready), and no main-thread task over BUILD_MS in that span but one that holds such a
-//   state's first draw. Those are returned in noCheck naming #3724; #3724 (B) empties the list.
+//   issue's option B warms before ready). Those are returned in noCheck naming #3724; #3724 (B) empties the list. A
+//   bound on the main-thread tasks a press at ready meets (the glide's own pipeline variants, built at the press) is
+//   #4021's, not this suite's.
 // A command file for a CDP daemon (test/cdp_kit README); prints { pass, fails, noCheck, info }.
 const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT)
   || (/localhost:(\d+)/.exec(fs.readFileSync(DIR + '/cdpd.js', 'utf8')) || [0, '8793'])[1];
@@ -32,9 +33,7 @@ const DRAW_HOLD_MS = 4000;
 // (R2's wait: it ends when ready reads true, and fails when nothing in the inverse part has moved for STALL_MS: a cold
 // pipeline build on llvmpipe takes about 20 s)
 const STALL_MS = 60000;
-// (R4: the longest main-thread task a press at ready may meet, #3946's rows' bar; #3724's states, by their programs'
-// fragment source keys on the integration head eef8d8ce0)
-const BUILD_MS = 500;
+// (R4: #3724's states, by their programs' fragment source keys on the integration head eef8d8ce0)
 const CROSS_3724 = ['fs84438#13f869f8', 'fs77974#f14cad5e', 'fs87740#72d71855', 'fs867#308545fe'];
 await view(VIEW_W, VIEW_H, false);
 const base = `http://localhost:${PORT}`;
@@ -74,11 +73,10 @@ const open = async (tag) => {
 };
 // ---- R4 ----
 {
-  // (each program's first draw: page time, keyed by its fragment source's length and hash; the page's long tasks)
+  // (each program's first draw: page time, keyed by its fragment source's length and hash)
   const rec = await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     if (!/[?&]rd4=1/.test(location.search)) return;
-    const K = window.__rd4 = { first: new Map(), lt: [] }, P = WebGL2RenderingContext.prototype, lab = new WeakMap();
-    try { new PerformanceObserver((l) => { for (const e of l.getEntries()) K.lt.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch (e) { /* none */ }
+    const K = window.__rd4 = { first: new Map() }, P = WebGL2RenderingContext.prototype, lab = new WeakMap();
     const label = (gl, p) => {
       if (!p) return 'none';
       let l = lab.get(p);
@@ -111,18 +109,15 @@ const open = async (tag) => {
   const pressed = await settled({ max: READY_MS * 2, only: true, until: '!!window.__rd4.press' });
   const reached = await settled({ max: READY_MS, only: true, panes: false, until: '__cmwSvX() >= 1' });
   const r = await ev(`(() => { const K = window.__rd4, t0 = K.press, t1 = performance.now();
-    const fresh = [...K.first].filter(([, t]) => t >= t0 && t <= t1).map(([k, t]) => [k, Math.round(t - t0)]);
-    const long = K.lt.filter(([s, d]) => s + d > t0 && s < t1 && d > ${BUILD_MS}).map(([s, d]) => [Math.round(s - t0), Math.round(d), fresh.filter(([, t]) => t >= s - t0 && t <= s - t0 + d).map(([k]) => k)]);
-    return { fresh, long }; })()`);
+    return { fresh: [...K.first].filter(([, t]) => t >= t0 && t <= t1).map(([k, t]) => [k, Math.round(t - t0)]) }; })()`);
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: rec.identifier });
   const listed = (k) => CROSS_3724.includes(k);
-  const other = r.fresh.filter(([k]) => !listed(k)), held = r.long.filter(([, , ks]) => ks.some(listed)), slow = r.long.filter(([, , ks]) => !ks.some(listed));
-  info.everywhere = { pressed: pressed.ok, reached: reached.ok, fresh: r.fresh, long: r.long };
+  const other = r.fresh.filter(([k]) => !listed(k));
+  info.everywhere = { pressed: pressed.ok, reached: reached.ok, fresh: r.fresh };
   ok('R4 Everywhere: Play pressed at ready reaches plane 1 (control)', pressed.ok && reached.ok, info.everywhere);
   ok("R4 Everywhere: no draw state first drawn from the press to plane 1 but #3724's carried-mesh states", other.length === 0, info.everywhere);
-  ok(`R4 Everywhere: no main-thread task over ${BUILD_MS} ms from the press to plane 1 but one that holds a #3724 state's first draw`, slow.length === 0, info.everywhere);
   const seen = r.fresh.filter(([k]) => listed(k)).map(([k]) => k);
-  if (seen.length || held.length) noCheck.push(`R4 Everywhere: #3724's carried-mesh states first drawn after the press (${seen.join(', ')}), ${held.length} task(s) over ${BUILD_MS} ms holding them (${held.map(([, d]) => d + ' ms').join(', ')}): #3724 (B) warms them before ready and empties CROSS_3724`);
+  if (seen.length) noCheck.push(`R4 Everywhere: #3724's carried-mesh states first drawn after the press (${seen.join(', ')}): #3724 (B) warms them before ready and empties CROSS_3724`);
 }
 // ---- R1, R2 ----
 {
