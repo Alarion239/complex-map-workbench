@@ -159,6 +159,9 @@
       }
       if (zs.length) s += zs.length <= 4 ? $t(' Zeros (dots) at %{list}.', { list: joinL(listTex(zs)) }) : $tn(' {n} zeros (dots).', ' {n} zeros (dots).', zs.length);
       if (ps.length) s += ps.length <= 4 ? $t(' Poles (open circles) at %{list}.', { list: joinL(listTex(ps)) }) : $tn(' {n} poles (open circles).', ' {n} poles (open circles).', ps.length);
+      // (the steps view's plane 0: the points it draws, named as the other planes' captions name them)
+      const pl = i.points && i.points.length ? A.segsTex(us(c.shapeList || '')) : '';
+      if (pl) s += ' ' + $t('%{cap1} in the $%{lvar}$-plane.', { cap1: pl.charAt(0).toUpperCase() + pl.slice(1), lvar: c.lvar });
       return s;
     }
     if (view === 'land') {
