@@ -206,20 +206,32 @@ info.sinPan = [sx.L && sx.L.crit, sx.want];
 ok('sin z, the view panned: the crosses follow, at each π/2 + kπ in the window', panned > 1 && sx.okay, [panned, sx.L && sx.L.crit, sx.want]);
 
 // on a phone, a ring drawn smaller than a finger's reach (s = 40: 10 px): a finger on its far side, 20 px from the
-// square, drags the disc, not the square
+// square, drags the disc, not the square; a finger 40 px off the ring leaves the disc and draws a new one. Each press
+// keeps the plane's view, the selection and the pointer and touch events that reached the window (their targets, and
+// whether the page took them), for a failing run
 {
-  await open(M3, [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], [1, 0, 40], true);
-  await select('d');
-  await pickOn();
-  const L2 = await look(), w = await page(await at(0.85, 0)), d0 = await target();
   const t = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
-  await t('touchStart', [w]);
-  for (let i = 1; i <= 8; i++) { await t('touchMove', [[w[0] - 3 * i, w[1]]]); await sleep(15); }
-  await t('touchEnd', []);
-  await frames();
-  const d1 = await target();
-  info.small = { square: L2 && L2.square, w, d0, d1 };
-  ok('on a phone, a small ring: a finger on its far side, within a finger\'s reach of the square, drags the disc, not the square', !!L2 && !!L2.square && d1.r === d0.r && Math.abs(d1.c[0] - d0.c[0]) > 0.1, info.small);
+  const snap = () => ev(`({ view: __cmwPlaneMenu().view('L'), sel: __cmwShapes().selected, tool: __cmwPick().tool })`);
+  const press = async (re, im) => {
+    await open(M3, [{ id: 'd', kind: 'disc', c: [1.1, 0], r: 0.25, stage: 1 }], [1, 0, 40], true);
+    await select('d');
+    await pickOn();
+    const L2 = await look(), w = await page(await at(re, im)), d0 = await target();
+    await ev(`(() => { window.__tl = []; const d = (e) => (e.target.id ? '#' + e.target.id : e.target.tagName); for (const ty of ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel']) { window.addEventListener(ty, (e) => window.__tl.push([ty, 'capture', d(e)]), true); window.addEventListener(ty, (e) => window.__tl.push([ty, 'bubble', e.defaultPrevented]), false); } return 1; })()`);
+    const v0 = await snap();
+    await t('touchStart', [w]);
+    for (let i = 1; i <= 8; i++) { await t('touchMove', [[w[0] - 3 * i, w[1]]]); await sleep(15); }
+    await t('touchEnd', []);
+    await frames();
+    const d1 = await target(), v1 = await snap();
+    return { square: L2 && L2.square, w, d0, d1, v0, v1, events: await ev('window.__tl'), drawn: !!L2 && !!L2.square };
+  };
+  const movedDisc = (q) => q.d1.r === q.d0.r && Math.abs(q.d1.c[0] - q.d0.c[0]) > 0.1;
+  info.small = await press(0.85, 0);
+  ok('on a phone, a small ring: a finger on its far side, within a finger\'s reach of the square, drags the disc, not the square', info.small.drawn && movedDisc(info.small), info.small);
+  // (the same drag 40 px above the ring, past a finger's reach of it, with no line there: the disc stays, a new disc is drawn)
+  info.smallOff = await press(1.1, 0.25 + 1);
+  ok('on a phone, a small ring: the same drag 40 px off the ring leaves the disc where it was and draws a new one', info.smallOff.drawn && !movedDisc(info.smallOff) && info.smallOff.d1.c[0] === info.smallOff.d0.c[0] && info.smallOff.v1.sel !== 'd', info.smallOff);
 }
 
 // on a phone the card is in the disc's row, and Look down draws
