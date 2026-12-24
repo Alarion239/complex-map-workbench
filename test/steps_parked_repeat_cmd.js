@@ -17,8 +17,8 @@
 //   search meets, in the solver's fixed depth-first root order (InvOps' REPT section). With the colour plane set to the
 //   source plane (T 0) a covered pixel shows the phase of that member's z, so its colour is the region's own colour at z
 //   (the same square drawn with no step, read at z): COLOUR_SAMPLES pixels, spread over the covered ones of the grid, are
-//   compared with it (a member within a pixel of a change of that colour is no sample) at the first covering member of the CPU twin (__cmwRept({ ws }).first: the first leaf that covers in
-//   full), at Repeat ×3 and ×5, each within COLOUR_TOL; controls: the same chains searched in the test's own Durand–Kerner
+//   compared with it (a member within a pixel of a change of that colour is no sample) at the first covering member of
+//   the CPU twin (__cmwRept({ ws }).first: the first leaf that covers in full), at Repeat ×3 and ×5, each within COLOUR_TOL; controls: the same chains searched in the test's own Durand–Kerner
 //   root order, and in its reverse, name another member at the samples, and the colour there differs by more than
 //   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took any other order than the solver's fails.
 // A sample is coloured when its pixel lies nearer the same plane drawn Everywhere (scope 'all') than the paper (the plane
@@ -69,8 +69,16 @@ const MARGIN = 0.14;       // share of the canvas, as the rulers' margin, left o
 const STEP_EXPR = 'z-(z^3-1)/(3*z^2)';
 const COLOUR_NS = [3, 5];  // the colour rows' repeat counts (the gallery example's ×3, raised to ×5)
 const COLOUR_SAMPLES = 30; // covered pixels of a colour row
-const COLOUR_TOL = 16;     // RGB distance: the plane's colour at a pixel and the region's colour at the member's z (the readings: at most 5)
-const COLOUR_ORDER_MIN = 6;   // samples at which another root order's member has a colour that far (2 COLOUR_TOL) from the first covering one
+// COLOUR_TOL: RGB distance between the plane's colour at a pixel and the region's colour at the member's z. Form: pixel
+// count, "less is better", 2 L. The largest distance over the 30 samples reads 4.36 at ×3 and 7.87 at ×5, the same in
+// 5 runs (llvmpipe, Vulkan 1.4.318, 2026-12-24, #1472; a deterministic frame, SD 0), so 2 × 7.87 = 15.74, rounded
+// up: 16. Halfway check: with the reptWalk child order made (1, 2, 0), 29 of 30 samples are off, the first listed miss
+// at 22.7, so the bar is under the mutant's reading.
+const COLOUR_TOL = 16;
+// COLOUR_ORDER_MIN: samples (of 30) at which another root order's member has a colour more than 2 COLOUR_TOL from the first
+// covering member's. Form: "more is good", min(L − 2SD, L / 2), SD 0: the smallest reading over the Durand–Kerner and the
+// reversed order, ×3 and ×5, is L = 22 (same runs: 22, 22, 24, 29), so L / 2 = 11.
+const COLOUR_ORDER_MIN = 11;
 const CUT_DEG = 180;       // the formula step's cut direction
 const BITE_N = 2;          // the bite scene's repeat count: its image is a bounded set the grid resolves
 const BITE = { a: [0.6, -0.5], b: [1.6, 0.5] };
@@ -174,14 +182,17 @@ const Nfwd = (z) => { const z2r = z[0] * z[0] - z[1] * z[1], z2i = 2 * z[0] * z[
 const inRect = (z, R) => z[0] >= R.a[0] && z[0] <= R.b[0] && z[1] >= R.a[1] && z[1] <= R.b[1];
 // -> 1 (a certified chain into R), 0 (the search is exhausted: every root of every step visited), -1 (unresolved: the node cap, or a
 // root set that does not certify); drop: the root index left out of every step; iters: Durand–Kerner passes
-const chain = (w, R, drop, n, iters = DK_ITER) => {
-  let nodes = 0, bad = false;
+// rev: each step's roots taken in the reverse order; the search reports the first member in R (its z) it meets
+const search = (w, R, drop, n, iters = DK_ITER, rev = false) => {
+  let nodes = 0, bad = false, hit = null;
   const go = (v, depth) => {
-    if (depth === 0) return inRect(v, R);
+    if (depth === 0) { if (inRect(v, R)) { hit = v; return true; } return false; }
     if (++nodes > NODE_CAP) { bad = true; return false; }
     const all = roots3(v[0], v[1], iters);
     if (!all) { bad = true; return false; }
-    for (const [i, z] of all.entries()) {
+    const order = rev ? [2, 1, 0] : [0, 1, 2];
+    for (const i of order) {
+      const z = all[i];
       if (i === drop) continue;
       const f = Nfwd(z);
       if (!(Math.hypot(f[0] - v[0], f[1] - v[1]) <= CHAIN_TOL * (1 + Math.hypot(v[0], v[1])))) { bad = true; return false; }
@@ -191,8 +202,9 @@ const chain = (w, R, drop, n, iters = DK_ITER) => {
     return false;
   };
   const r = go(w, n);
-  return r ? 1 : bad ? -1 : 0;
+  return { r: r ? 1 : bad ? -1 : 0, z: hit };
 };
+const chain = (w, R, drop, n, iters = DK_ITER) => search(w, R, drop, n, iters).r;
 const row = async (label, rect, dropRoot, reps = CHAIN_N) => {
   await open(rect, reps);
   const B = await ev('(() => { const s = __cmwSteps(); return { win: s.win, paths: s.paths, scope: s.scope }; })()');
@@ -378,18 +390,10 @@ if (bite) {
   ok('control: ' + WEAK_ITER + ' Durand–Kerner passes read unresolved', weak.every((v) => v === -1), JSON.stringify(weak));
 }
 // the colour rule: the first covering member of the CPU twin names the colour (the plane read with the colour plane at the source)
-// the first member in the test's own root order (rev: reversed), its z, or null (unresolved, or none in the region)
+// the first member in R in the test's own root order (rev: reversed), its z, or null (unresolved, or none): the coverage rows' certified search
 const firstZ = (w, R, n, rev) => {
-  let bad = false, hit = null;
-  const go = (v, depth) => {
-    if (depth === 0) { if (inRect(v, R)) { hit = v; return true; } return false; }
-    const all = roots3(v[0], v[1]);
-    if (!all) { bad = true; return false; }
-    for (const z of rev ? all.slice().reverse() : all) if (go(z, depth - 1)) return true;
-    return false;
-  };
-  go(w, n);
-  return bad ? null : hit;
+  const f = search(w, R, -1, n, DK_ITER, rev);
+  return f.r === 1 ? f.z : null;
 };
 const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 for (const reps of COLOUR_NS) {
@@ -423,7 +427,9 @@ for (const reps of COLOUR_NS) {
     for (const [name, c] of [['dk', cD], ['rev', cR]]) if (c[k] && dist3(c[k], cF[k]) > 2 * COLOUR_TOL) other.push(name);
   }
   const far = (name) => other.filter((x) => x === name).length;
-  info[tag] = { win, win2, grid: ws.length, covered: cand.length, coveredAll: first.filter(Boolean).length, samples: pick.length, offColour: nOff, maxDist: Math.max(...pick.map((k) => dist3(pin[k], cF[k]))), orderFar: { dk: far('dk'), rev: far('rev') }, off };
+  const maxDist = Math.max(...pick.map((k) => dist3(pin[k], cF[k])));
+  info[tag] = { win, win2, grid: ws.length, covered: cand.length, coveredAll: first.filter(Boolean).length, samples: pick.length,
+    offColour: nOff, maxDist, orderFar: { dk: far('dk'), rev: far('rev') }, off };
   ok(`${tag}: ${COLOUR_SAMPLES} covered pixels are sampled`, pick.length === COLOUR_SAMPLES, { covered: cand.length, grid: ws.length, win, win2 });
   ok(`${tag}: each pixel has the colour of the region at the twin's first covering member, within ${COLOUR_TOL}`, pick.length > 0 && nOff === 0, { off: nOff, listed: off });
   ok(`control: ${tag}: the Durand–Kerner root order names another member's colour at ${COLOUR_ORDER_MIN} samples or more`, far('dk') >= COLOUR_ORDER_MIN, far('dk'));

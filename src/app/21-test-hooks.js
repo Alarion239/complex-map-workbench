@@ -567,7 +567,10 @@
       if (!p || p.path !== 'inverse' || !p.plan.ops.some((x) => x.kind === 'REPT')) continue;
       const r = { shape: s.id, nodesMax: 0, nodes: 0, pruned: 0, covered: 0, empty: 0, unresolved: 0, first: [] };
       for (const [re, im] of o.ws) {
-        const E = Inverse.enumerate(p.plan, p.prep, C(re, im), pix, { leaves: true }), e = E.rept, f = E.leaves.find((l) => l.cv >= 1); r.first.push(f ? [f.z.re, f.z.im] : null);
+        const E = Inverse.enumerate(p.plan, p.prep, C(re, im), pix, { leaves: true });
+        const e = E.rept;
+        const f = E.leaves.find((l) => l.cv >= 1);
+        r.first.push(f ? [f.z.re, f.z.im] : null);
         r.nodesMax = Math.max(r.nodesMax, e.nodes); r.nodes += e.nodes; r.pruned += e.pruned;
         if (e.verdict > 0) r.covered++; else if (e.verdict === 0) r.empty++; else r.unresolved++;
       }
