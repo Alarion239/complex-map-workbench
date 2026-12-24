@@ -522,19 +522,21 @@
     if (o.body) text.append(' ', el('span', { class: 'tl-body tour-sg-body' }, richText(o.body)));
     const acts = el('div', { class: 'tl-acts' });
     const actBtn = (a, extra) => el('button', { class: 'btn ' + (a.primary ? 'primary' : 'ghost') + ' tl-act' + (extra || ''), type: 'button', 'data-short': a.short || a.label }, el('span', { class: 'tl-long' }, a.label), el('span', { class: 'tl-short' }, a.short || a.label));
-    let more = null, aboutBtn = null;
+    let more = null, aboutBtn = null, aboutSlot = null;
     if (o.about && o.about.text) {
       const t = o.about, ab = actBtn(t, ' tl-about');
       // (a phone's lane has no room for the words: the button is a "more" mark there, named in full)
       const ic = el('span', { class: 'tl-ic', 'aria-hidden': 'true' }); ic.innerHTML = ICON_MORE;
       ab.append(ic);
       ab.setAttribute('aria-label', t.label); ab.setAttribute('aria-expanded', 'false');
-      more = el('span', { class: 'tl-more', hidden: true }, t.text);
-      text.append(more);
+      more = el('span', { class: 'tl-more', id: 'tourLaneMore', hidden: true }, t.text);
+      ab.setAttribute('aria-controls', 'tourLaneMore');
+      aboutSlot = el('span', { class: 'tl-slot', 'aria-hidden': 'true' });
+      text.append(aboutSlot, more);
       ab.addEventListener('click', () => {
         const open = ab.getAttribute('aria-expanded') !== 'true';
         ab.setAttribute('aria-expanded', String(open)); more.hidden = !open; box.classList.toggle('about', open);
-        if (open) text.setAttribute('tabindex', '0'); else text.removeAttribute('tabindex');
+        if (open) text.setAttribute('tabindex', '0'); else { text.removeAttribute('tabindex'); text.style.height = ''; }
         laneFit();
       });
       acts.append(ab);
@@ -553,7 +555,8 @@
     }
     box.append(markWrap, text, acts);
     box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && o.onEsc) { e.stopPropagation(); o.onEsc(); } });
-    lane = { id: o.id, box, o, slot: null, mode: null, aboutBtn, acts };
+    lane = { id: o.id, box, o, slot: null, mode: null, aboutBtn, aboutSlot, acts };
+    text.addEventListener('scroll', () => { laneAboutPlace(); laneMoreCue(text); });
     laneMount();
     addEventListener('resize', laneMount);
     laneLayout = laneLayoutOf();
@@ -578,15 +581,15 @@
     slot.hidden = false;
     if (had && document.activeElement !== had) { try { had.focus({ preventScroll: true }); } catch (e) { /* */ } }
     lane.slot = slot; lane.mode = mode; lane.box.dataset.mode = mode;
-    // (the about button: first among the actions on a desktop, at the end of the text's last line where a phone's line has no
-    // room for a column of its own)
+    // (the about button: first among the actions on a desktop; on a phone a mark hung on the lane, over the slot the text keeps for
+    // it at the end of its last line, so its hit area is not cut by the text's box: laneAboutPlace)
     const ab = lane.aboutBtn;
     if (ab) {
-      const tx = lane.box.querySelector('.tl-text'), inText = mode !== 'desk', had = lane.box.contains(document.activeElement) && document.activeElement === ab;
-      // (a plain mark in the text, the actions' button style on a desktop)
-      ab.className = inText ? 'tl-about' : 'btn ghost tl-act tl-about';
-      if (inText && ab.parentNode !== tx) tx.insertBefore(ab, tx.querySelector('.tl-more'));
-      else if (!inText && ab.parentNode !== lane.acts) lane.acts.prepend(ab);
+      const phone = mode !== 'desk', had = lane.box.contains(document.activeElement) && document.activeElement === ab;
+      ab.className = phone ? 'tl-about' : 'btn ghost tl-act tl-about';
+      if (phone && ab.parentNode !== lane.box) lane.box.insertBefore(ab, lane.acts);
+      else if (!phone && ab.parentNode !== lane.acts) lane.acts.prepend(ab);
+      if (!phone) { ab.removeAttribute('style'); lane.box.classList.remove('noslot', 'slot-start'); }
       if (had && document.activeElement !== ab) ab.focus({ preventScroll: true });
     }
     const st = document.documentElement.style;
@@ -597,18 +600,33 @@
   }
   // the line's words are never cut mid-sentence: on a desktop one line, else without its optional part (o.drop: the
   // invitation's description, an example's name), else two lines; on a phone two lines, else without the optional part
-  function laneFit() {
+  function laneFit() { laneFitText(); laneAboutPlace(); }
+  // (a phone's closed line with an about mark: the line as it fits with no mark in it; then the mark's slot at the end of the text,
+  // then kept on the first line (floated at its start), then the mark over the text's top corner: the first that leaves the
+  // lane's height and what is shown as the line is without it)
+  function laneFitText() {
     if (!lane) return;
-    const box = lane.box, tx = box.querySelector('.tl-text');
+    const box = lane.box, tx = box.querySelector('.tl-text'), sl = lane.aboutSlot;
     if (!tx) return;
+    if (!sl || box.dataset.mode === 'desk') { laneFitBody(); return; }
+    // (opened on a phone: the blurb alone, the mark's room kept on its first line)
+    if (box.classList.contains('about')) { box.classList.remove('noslot'); box.classList.add('slot-start'); tx.prepend(sl); laneFitBody(); return; }
+    const end = tx.querySelector('.tl-more'), opt = tx.querySelector(lane.o.drop === 'title' ? '.tl-title' : '.tl-body');
+    const sig = () => phTourGet() + '|' + (opt ? opt.hidden : '') + '|' + (tx.dataset.lines || '');
+    const set = (mode) => { box.classList.toggle('noslot', mode === 'over'); box.classList.toggle('slot-start', mode === 'start'); if (mode === 'start') tx.prepend(sl); else tx.insertBefore(sl, end); laneFitBody(); };
+    set('over');
+    const want = sig();
+    for (const mode of ['end', 'start']) { set(mode); if (sig() === want) return; }
+    set('over');
+  }
+  function laneFitBody() {
+    const box = lane.box, tx = box.querySelector('.tl-text');
     const opt = tx.querySelector(lane.o.drop === 'title' ? '.tl-title' : '.tl-body'), desk = box.dataset.mode === 'desk';
     box.classList.remove('two');
     if (opt) opt.hidden = false;
-    // (the about button back in the text, where a line that needed a fifth line with it had put it in the lane's corner)
-    const ab = lane.aboutBtn;
-    if (ab && !desk && ab.parentNode === box) tx.insertBefore(ab, tx.querySelector('.tl-more'));
-    // (the about text opened: the line keeps the height it had and scrolls inside itself, so the plane stays where it is)
-    if (box.classList.contains('about')) return;
+    // (the about text opened: the line keeps the height it had and scrolls inside itself, in whole lines, so the plane stays
+    // where it is and no line is cut across its glyphs at the lane's edge)
+    if (box.classList.contains('about')) { tx.style.height = Math.max(PH_LINE, Math.floor((box.clientHeight - 4) / PH_LINE) * PH_LINE) + 'px'; laneMoreCue(tx); return; }
     const over = () => tx.scrollWidth > tx.clientWidth + 1 || tx.scrollHeight > tx.clientHeight + 1;
     // (a phone's lane: back to its own height first, then grown below if the line needs more)
     box.classList.remove('grow'); delete tx.dataset.lines;
@@ -620,15 +638,36 @@
     // (at most four lines, 82 px: a line that would need a fifth is cut there; example_lane_cut_cmd.js lists such lines)
     box.classList.add('grow');
     tx.style.webkitLineClamp = 'unset'; tx.style.lineClamp = 'unset';
-    let full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
-    // (a line that needs a fifth line only for the about mark keeps its four: the mark goes to the lane's corner)
-    if (full > 4 && ab && ab.parentNode === tx) {
-      box.append(ab);
-      full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
-    }
+    const full = Math.max(2, Math.ceil((tx.scrollHeight - 1) / PH_LINE));
     tx.style.webkitLineClamp = ''; tx.style.lineClamp = '';
     laneSetH(Math.max(lane.baseH || 56, Math.min(4, full) * PH_LINE + 14));
     tx.dataset.lines = String(full);
+  }
+  // (the opened text has more below its last whole line: a fade says so)
+  function laneMoreCue(tx) { tx.classList.toggle('more-below', tx.scrollTop + tx.clientHeight < tx.scrollHeight - 1); }
+  // a phone's about mark: it sits over its slot in the text (the text's top corner where the slot was dropped), clamped to the text's
+  // box; its hit area is a transparent ::before, at most 44 × 44 and at least 24 × 24 centred on the mark, cut back where a 44 box
+  // would reach the lane's edge or a button of the actions, so a press is never ambiguous
+  const HIT = 22;
+  function laneAboutPlace() {
+    const ab = lane && lane.aboutBtn, box = lane && lane.box;
+    if (!ab || box.dataset.mode === 'desk' || ab.parentNode !== box) return;
+    const tx = box.querySelector('.tl-text'), lr = box.getBoundingClientRect(), tr = tx.getBoundingClientRect(), sr = lane.aboutSlot.getBoundingClientRect();
+    const w = 16, h = PH_LINE, drop = box.classList.contains('noslot');
+    let left = (drop ? tr.right - w : sr.left) - lr.left, top = (drop ? tr.top : sr.top) - lr.top;
+    top = Math.min(Math.max(top, tr.top - lr.top), tr.bottom - lr.top - h);
+    const cx = left + w / 2, cy = top + h / 2;
+    let x0 = Math.max(0, cx - HIT), x1 = Math.min(lr.width, cx + HIT), y0 = Math.max(0, cy - HIT), y1 = Math.min(lr.height, cy + HIT);
+    for (const b of lane.acts.children) {
+      const r = b.getBoundingClientRect();
+      if (!r.width || r.top - lr.top >= y1 || r.bottom - lr.top <= y0) continue;
+      if (r.left - lr.left >= cx) x1 = Math.min(x1, r.left - lr.left); else if (r.right - lr.left <= cx) x0 = Math.max(x0, r.right - lr.left);
+    }
+    // (never under 24 × 24, centred on the mark)
+    x0 = Math.min(x0, cx - 12); x1 = Math.max(x1, cx + 12); y0 = Math.min(y0, cy - 12); y1 = Math.max(y1, cy + 12);
+    const st = ab.style;
+    st.left = left + 'px'; st.top = top + 'px'; st.width = w + 'px'; st.height = h + 'px';
+    st.setProperty('--hl', (x0 - left) + 'px'); st.setProperty('--ht', (y0 - top) + 'px'); st.setProperty('--hw', (x1 - x0) + 'px'); st.setProperty('--hh', (y1 - y0) + 'px');
   }
   function laneSetH(px) {
     if (phTourSet(px)) call('slot', lane.mode === 'head' ? 'head' : 'stage');
