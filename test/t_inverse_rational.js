@@ -89,7 +89,7 @@ const TABLE_ROWS = [
   ['\\frac{z^3-1}{z^2+1}', 'RAT3'], ['\\frac{z^3+1}{z^3-1}', 'IPOW>MOB'],
   ['z^5-z', 'X:polynomial formula of degree 5'],
   ['z^4+\\frac{1}{z}', 'RAT5'], ['\\frac{z^5+z}{2z^2-1}', 'RAT5'], ['\\frac{z^6+z}{z^2+0.5}', 'RAT6'], ['\\frac{z^{12}+z}{z^2-3}', 'RAT12'],
-  ['\\frac{z^{13}+z}{z^2-3}', 'X:rational formula of degree 13'],
+  ['\\frac{z^{13}+z}{z^2-3}', 'RAT13'], ['\\frac{z^{16}+z}{z^2-3}', 'RAT16'], ['\\frac{z^{17}+z}{z^2-3}', 'X:rational formula of degree 17'],
   ['(z^2+z)^2', 'QUAD>IPOW'],
   ['z^4+z^3+1', 'RAT4>AFF'], ['z^3+\\frac{1}{z}', 'RAT4'], ['\\frac{z^4+1}{z^2-2z}', 'RAT4'], ['(z^2+z^3)^2', 'RAT3>IPOW'], ['(z^2+z^5)^2', 'X:polynomial formula of degree 5'],
   ['\\frac{z^{17}+1}{z^{17}-1}', 'X:rational formula of degree 17'],
@@ -221,8 +221,9 @@ const RT = [
   ['\\frac{1}{z}+\\frac{1}{z+1}', 2], ['\\frac{z}{z^2+1}', 2], ['\\frac{z+1/z}{z-1/z}', 2], ['\\frac{z^2-1}{z-1}', 1], ['\\frac{z^2}{z^2+z}', 1],
   ['\\frac{(1+i)z^2-3}{(2-i)z^2+z-0.5i}', 2], ['\\frac{(z-0.3)(z+0.7i)}{(z+1)(z-2)}', 2], ['z^3+\\frac{1}{z^3}', 6], ['\\frac{z^4-1}{z^4+1}', 4],
   ['z^4+2z^2', 4], ['\\left(\\frac{z-i}{z+i}\\right)^3', 3], ['\\frac{z^{16}+1}{z^{16}-1}', 16],
-  // degree 5 to 12 by Aberth's iteration on p - w q (RAT<n>)
+  // degree 5 to 16 by Aberth's iteration on p - w q (RAT<n>)
   ['z^4+\\frac{1}{z}', 5], ['\\frac{z^5+z}{2z^2-1}', 5], ['\\frac{(z-0.5)^6+i}{(z+1)(z-2i)}', 6], ['\\frac{z^{12}+z}{z^2-3}', 12],
+  ['\\frac{z^{13}+z}{z^2-3}', 13], ['\\frac{z^{16}+z}{z^2-3}', 16],
   // families over a rational part (the count is not checked)
   ['\\log\\frac{z-1}{z+1}', 0], ['\\sqrt{z^2-1}', 0], ['e^{z+\\frac{1}{z}}', 0], ['\\sin(z+1/z)', 0],
 ];
@@ -255,11 +256,11 @@ for (const [e, deg] of RT) {
 }
 
 // large values: RAT<n>'s degree drops only where p_n - w q_n cancels, never because w q's coefficients are large: all n
-// roots of (z^12 + z)/(z^2 - 3) and of (z^5 + z)/(2z^2 - 1) at |w| up to 1e16, each a root of p - w q to its rounding
+// roots of (z^16 + z)/(z^2 - 3), (z^12 + z)/(z^2 - 3) and (z^5 + z)/(2z^2 - 1) at |w| up to 1e16, each a root of p - w q to its rounding
 // (|p(u) - w q(u)| within 1e-12 of sum_k (|p_k| + |w q_k|) |u|^k, the backward error: f itself loses digits next to its
 // poles, where two of them lie)
 {
-  for (const [e, n] of [['\\frac{z^{12}+z}{z^2-3}', 12], ['\\frac{z^5+z}{2z^2-1}', 5]]) {
+  for (const [e, n] of [['\\frac{z^{16}+z}{z^2-3}', 16], ['\\frac{z^{12}+z}{z^2-3}', 12], ['\\frac{z^5+z}{2z^2-1}', 5]]) {
     const { b } = build(e), op = Inverse.stepOps(b).ops[0], { P, Q } = op.p;
     for (const m of [1e6, 1e10, 1e14, 1e16]) {
       const w = C(m, 0.3 * m), us = op.pre(w).map((r) => r.u);
@@ -267,6 +268,38 @@ for (const [e, deg] of RT) {
       check(`${e} at |w| = ${m.toExponential(0)}: its ${n} roots, each a root of p - w q`, us.length === n && bad.length === 0, `got ${us.length}, off ${bad.length}`);
     }
   }
+}
+
+// Aberth's iteration at the rational cap (#2558): (z^d + z)/(z^2 + 2) for d = 13 to 16, as a catalog rational step
+// (RAT<d>), at 200 values of w, |w| from e^-2 to e^2 at the golden angle apart: all d roots at each, their multiplicities
+// summing to d, and p - w q rebuilt from them, prod (u - u_k), matching its own coefficients (divided by the leading
+// one) to 1e-9 of their size, so no root stands twice for another it missed. A rational step of degree 17 and a
+// polynomial one of degree 13 are refused (InvOps.NEWT_RAT_MAX, NEWT_POLY_MAX)
+{
+  const co = (d) => ['1', ...Array(d - 2).fill('0'), '1', '0'].join(', ');
+  const fromRoots = (rs) => rs.reduce((c, r) => { const o = [...c, C(0, 0)]; for (let k = c.length; k > 0; k--) o[k] = CX.sub(o[k], CX.mul(r, c[k - 1])); return o; }, [C(1, 0)]);
+  for (let d = 13; d <= 16; d++) {
+    const st = St('rational', { p: co(d), q: '1, 0, 2' }), b = Funcs.build(st), r = Inverse.stepOps(b);
+    const op = r.ok && r.ops.length === 1 ? r.ops[0] : null;
+    check(`rational of degree ${d}: one RAT${d} op`, !!op && op.kind === `RAT${d}`, r.ok ? kindsOf(r) : r.reason);
+    if (!op || op.kind !== `RAT${d}`) continue;
+    const { P, Q } = op.p;
+    let all = 0, worst = 0;
+    for (let i = 0; i < 200; i++) {
+      const m = Math.exp(-2 + 4 * i / 199), a = 2.399963 * i, w = C(m * Math.cos(a), m * Math.sin(a));
+      const ms = op.pre(w), rs = ms.flatMap((x) => Array(x.mult || 1).fill(x.u));
+      const pw = P.map((pk, k) => CX.sub(pk, CX.mul(w, Q[k]))), lead = pw[0], want = pw.map((c) => CX.div(c, lead));
+      const got = fromRoots(rs), sc = want.reduce((t, c) => t + CX.abs(c), 0);
+      const err = got.length === want.length ? Math.max(...want.map((c, k) => CX.abs(CX.sub(c, got[k])))) / sc : Infinity;
+      worst = Math.max(worst, err);
+      if (rs.length === d && rs.every(CX.isFin) && err <= 1e-9) all++;
+    }
+    check(`rational of degree ${d}: all ${d} roots by Aberth's iteration at 200 of 200 values of w`, all === 200, `${all} of 200; worst coefficient error ${worst.toExponential(1)}`);
+  }
+  const r17 = Inverse.stepOps(Funcs.build(St('rational', { p: co(17), q: '1, 0, 2' })));
+  check('rational of degree 17: refused, with the cap in the reason', !r17.ok && /rational map of degree 17/.test(r17.reason), r17.reason);
+  const r13 = Inverse.stepOps(Funcs.build(St('poly', { co: co(13) })));
+  check('polynomial of degree 13: refused (the polynomial cap stays 12)', !r13.ok && /polynomial of degree 13/.test(r13.reason), r13.reason);
 }
 
 // the order of RAT<n>'s roots: increasing Re u + ROOT_DIR Im u, as the GLSL op orders them (which of Aberth's start points

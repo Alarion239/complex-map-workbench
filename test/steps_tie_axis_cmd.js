@@ -1,22 +1,24 @@
 // The sheet order's tie band at a key crossing and at a symmetric tie (Inverse.ORDER_D, the pass's IX_ORDER_D).
 // - the crossing: step 3's glide of Joukowski, then the Cayley map, then z^5 - 2z + 1, step at a time, parked in CASES,
-//   Everywhere, on the plane, colour from z, alpha 1. About the real axis two sheets' keys cross, and their
-//   roots mirror each other in Im z (z and its conjugate's partner): across the strip where the keys differ by less
-//   than the band the tie rule (the larger Im z) overrides the key, so a wide band swaps the rows next to the axis.
-//   Each column left of the pane's centre whose colours 7 rows above and below the axis stand apart (by AXIS_SEP), with a
-//   jump between two neighbouring rows of the 13 about the axis (by JUMP: a column whose colour only shades from one side's
-//   to the other's, a grid line on a side's row, holds no sheet change), is read over the 11 rows about it: a row on the
-//   wrong side's colour (before the column's first crossing, or after it), and every crossing past the first, counts. At
-//   u 0.778 and scales 180 and 360 none count. Where the key difference's gradient across the axis falls under twice the
-//   band a pixel (at u 0.778 and scale 90 over Re w -5.7 to -5.2; at u 0.8
-//   wider, and at scale 90 under the band a pixel in places), the rows next to the axis lie within the band and swap,
-//   as the float64 order swaps them: in EX_COLS of the swapped columns, spread over them, the float64 order
-//   (Inverse.order of the roots the glide's H gives each row's point, sides told by the front root nearest to that of
-//   the rows 7 above and 7 below, the frame's own) puts the same side in front as the frame in all 11 rows, the widest
-//   swap among them. And the swaps are bounded: each swapped column swaps one block mirrored about the axis (the picture
-//   is symmetric about it), k rows each side (k counted to 6, the window's edge; a column of another shape is put in the
-//   float64 sample too); at most a frame's share of the columns read swap, and at most its count of columns swap more
-//   than 2 rows each side (CASES: what was measured, with a margin).
+//   Everywhere, on the plane, colour from z, alpha 1. About the real axis two sheets' roots mirror each other in Im z
+//   (z and its conjugate's partner); where their keys differ by less than the band, the tie rule (the larger Im z)
+//   overrides the key and swaps the rows next to the axis. Each column left of the pane's centre whose colours 7 rows
+//   above and below the axis stand apart (by AXIS_SEP), with a jump between two neighbouring rows of the 13 about the
+//   axis (by JUMP: a column whose colour only shades from one side's to the other's, a grid line on a side's row, holds
+//   no sheet change), is read over the 11 rows about it: a row on the wrong side's colour (before the column's first
+//   crossing, or after it), and every crossing past the first, counts, and a column whose rows next to the axis are on
+//   the other side's colour is swapped.
+//   A case with no cap: no swapped column and no row counted. The glide's fading poles of F_2 are out of its key from
+//   u 0.25 (#3267, #3942's share), so at u 0.778 and 0.8 the two keys do not cross within the band: every case here has
+//   no cap, a guard that those poles stay out of the key (rvC 7908927791).
+//   A case with a cap (#3980: a crossing within the band without fading poles): its rows next to the axis swap as the
+//   float64 order swaps them. In EX_COLS of the swapped columns, spread over them, the float64 order (Inverse.order of
+//   the roots the glide's H gives each row's point, sides told by the front root nearest to that of the rows 7 above
+//   and 7 below, the frame's own) puts the same side in front as the frame in all 11 rows, the widest swap among them;
+//   at least one column swaps, so that sample is never empty. And the swaps are bounded: each swapped column swaps one
+//   block mirrored about the axis (the picture is symmetric about it), k rows each side (k counted to 6, the window's
+//   edge; a column of another shape is put in the float64 sample too); at most the cap's share of the columns read
+//   swap, and at most its count of columns swap more than 2 rows each side (what was measured, with a margin).
 // - the symmetric ties: z^2 and z^3 about 0 at rest on plane 1, colour from z (carry_kit's openSteps): the sheets' keys
 //   are equal, so the tie rule decides the front at every pixel. The frame is smooth (carry_kit's rough(): at most
 //   SMOOTH_MAX of its points rough) and has at most SPECKS_MAX specks (carry_kit's specks()).
@@ -25,14 +27,12 @@ const PORT = (typeof process !== 'undefined' && process.env.CMW_PORT) || (/local
 const fails = [], info = {};
 const ok = (name, pass, detail) => { if (!pass) fails.push({ name, got: detail }); };
 const { DRAWN, openSteps, toPlane, rough, specks } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'carry_kit.js'), 'utf8'));
-// the crossing's frames: the glide's place (u of step 3), the view's scale (px a unit), and its swaps: none, or float64's
-// with at most the share of the columns read swapped and the count of them swapping more than 2 rows each side. Measured
-// (lavapipe): u 0.778, scale 90: 45 of 414 columns, all 1 row; u 0.8, scale 90: 129 of 411, 14 of them 3 to 6 or
-// more rows (Re w -4.96 to -4.85, where the key difference's gradient across the axis nearly vanishes); u 0.8, scale 180:
-// 99 of 403, all 1 row
+// the crossing's frames: the glide's place (u of step 3), the view's scale (px a unit), and its swaps: null for none, or
+// a cap, float64's with at most the share of the columns read swapped and the count of them swapping more than 2 rows
+// each side. Read on llvmpipe: no column swapped and no row counted in any of the five, 396 to 414 columns read
 const CASES = [
-  [2.778, 90, { share: 0.15, wide: 0 }], [2.778, 180, null], [2.778, 360, null],
-  [2.8, 90, { share: 0.4, wide: 20 }], [2.8, 180, { share: 0.33, wide: 0 }],
+  [2.778, 90, null], [2.778, 180, null], [2.778, 360, null],
+  [2.8, 90, null], [2.8, 180, null],
 ];
 const EX_COLS = 8;                 // the swapped columns compared with the float64 order
 const AXIS_SEP = 60;               // the least largest channel difference of a column's two sides
@@ -98,8 +98,11 @@ for (const [x, s, cap] of CASES) {
   ok(`${at}: the columns about the axis are read (at least ${MIN_COLS})`, r.cols >= MIN_COLS, r);
   if (!cap) {
     ok(`${at}: no row about the axis is on the other side's sheet (the tie rule does not override the key at the crossing)`, r.wrong === 0, r);
+    // (no swapped column, so the float64 rows have none to check: judged here, never skipped)
+    ok(`${at}: no column swaps (no swapped column for the float64 order to check)`, r.swapped === 0 && !(r.ex && r.ex.length), r);
     continue;
   }
+  ok(`${at}: at least one column swaps (the float64 order's sample is not empty)`, r.swapped >= 1 && r.ex.length >= 1, r);
   const tally = { cols: r.cols, skipped: r.skipped, swapped: r.swapped, odd: r.odd, oddCols: r.oddCols, wide: r.wide, maxK: r.maxK };
   ok(`${at}: every swapped column swaps one block mirrored about the axis`, r.odd === 0, tally);
   ok(`${at}: at most ${cap.share * 100} % of the columns read swap`, r.swapped <= cap.share * r.cols, tally);

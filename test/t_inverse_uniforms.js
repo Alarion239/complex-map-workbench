@@ -8,8 +8,9 @@
 // is counted is each declared uniform: a driver packs only the active ones, so the count is a bound from above.
 // Rows, for each standard program (t_inverse_size's chains, a glide into plane 1 halfway), in each of its variants (the
 // plain walk, the carried colour, its whole-plane lazy twin, its staged twin, its lean twin), on the plane and on the globe:
-// - the fragment stage's vectors, its chain's (uChain) included, are at most SPEC_VECS, for a chain within the cap that
-//   GLChain.maxChainSlots(SPEC_VECS) sets (one over it is refused before any program is built);
+// - the fragment stage's vectors, its chain's (uChain) included, are at most SPEC_VECS, for the standard chains within the cap
+//   GLChain.maxChainSlots(SPEC_VECS) sets (the Mountain King's 174 slots are over it: a chain at the cap through each variant
+//   is #4000's, and no total row here judges it);
 // - the vectors besides uChain are at most their variant's pin (PIN): a program that grows past it is shown here first;
 // and a control (the counter reads a known source as 7 vectors) and a must-fail (the staged program with PAD vectors
 // more is over both).
@@ -22,28 +23,15 @@ const { Funcs, Inverse, GLChain, GLR } = ctx;
 vm.runInContext(source('seasong.js', path.join(__dirname, '..', 'src'), { esm: 'strip' }) + '\n;globalThis.SEASONG = SEASONG;', ctx, { filename: 'seasong.js' });
 let fails = 0;
 const ok = (name, pass, detail) => { if (!pass) { fails++; console.log('FAIL ' + name, detail === undefined ? '' : JSON.stringify(detail)); } };
-const SPEC_VECS = 224;
+const { SPEC_VECS, SPEC_VERTEX_VECS, vectorsOf: count } = require('./lib/uniform_vectors');
+const vectorsOf = (src) => count(expanded(src));
 // a chain's slots, as GLChain.build allows them (the Mountain King's chain needs more than the spec minimum gives)
 const BUILD_VECS = 1024;
-// the vectors each uniform type takes (glchain_slot_cap_cmd.js's packing); a type not listed is a sampler, which takes none
-const COST = { float: 1, int: 1, uint: 1, bool: 1, vec2: 1, vec3: 1, vec4: 1, ivec2: 1, ivec3: 1, ivec4: 1, uvec2: 1, uvec3: 1, uvec4: 1, bvec2: 1, bvec3: 1, bvec4: 1, mat2: 2, mat3: 3, mat4: 4 };
-// a stage's uniform vectors: { chain: uChain's, other: the rest's, total }, from the expanded source
-const vectorsOf = (src) => {
-  let chain = 0, other = 0;
-  for (const m of expanded(src).matchAll(/\buniform (?:(?:highp|mediump|lowp) )?(\w+) ([^;]+);/g)) {
-    const c = COST[m[1]];
-    if (c == null) continue;
-    for (const d of m[2].split(',')) {
-      const a = /\[ (\d+) \]/.exec(d), n = c * (a ? +a[1] : 1);
-      if (/\buChain\b/.test(d)) chain += n; else other += n;
-    }
-  }
-  return { chain, other, total: chain + other };
-};
 // the most vectors besides uChain of each variant's fragment stage over the programs below, held exactly: a count is whole
 // vectors and the same on every run, and one int more (#3765's uCoarseNoFlat) is growth to be seen. A pin goes down with
-// its programs; raising it names the uniforms it adds and why (#3950)
-const PIN = { plain: 95, carry: 123, whole: 123, staged: 136, lean: 123 };
+// its programs; raising it names the uniforms it adds and why (#3950): the carried variants' pins hold uSingF and uFadeS,
+// the start layer's fade (#3267), which add 2 vectors to zeta's
+const PIN = { plain: 95, carry: 125, whole: 125, staged: 138, lean: 125 };
 const St = (type, params = {}) => ({ type, params: Object.assign(Funcs.defaults(type), params), on: true });
 const { INV_CARRY, INV_CARRY_WHOLE, INV_CARRY_STAGED } = GLR._src;
 const leanOf = (extra) => GLR.leanProbe.extra({ prep: { rspec: [] } }, { ok: true, kind: 7, stage: 0 }, extra, 1, false);
@@ -79,8 +67,8 @@ for (const [name, steps, t] of PROGRAMS) {
       if (!refused && fs.total > m.total.n) m.total = { n: fs.total, at };
       ok(`${at}: its fragment stage's uniforms besides uChain take ${fs.other} vectors, at most its variant's pin of ${PIN[variant]}`, fs.other <= PIN[variant], fs);
       if (refused) continue;
-      ok(`${at}: its fragment stage takes ${fs.total} uniform vectors (uChain ${fs.chain}), at most WebGL2's ${SPEC_VECS}`, fs.total <= SPEC_VECS, fs);
-      ok(`${at}: its vertex stage takes ${vs.total} uniform vectors, at most WebGL2's 256`, vs.total <= 256, vs);
+      ok(`${at}: its fragment stage takes ${fs.total} uniform vectors (uChain ${fs.chain}), at most WebGL2's ${SPEC_VECS} (a standard chain within the cap)`, fs.total <= SPEC_VECS, fs);
+      ok(`${at}: its vertex stage takes ${vs.total} uniform vectors, at most WebGL2's ${SPEC_VERTEX_VECS}`, vs.total <= SPEC_VERTEX_VECS, vs);
     }
   }
 }
@@ -186,6 +174,6 @@ for (const tab of ['INV_FIXED', 'INV_TERM']) {
 }
 console.log(`R5: invNeed checked against the count of ${needRows.length} programs`);
 console.log(`the chain cap at WebGL2's ${SPEC_VECS} vectors: ${cap} slots (GLChain.OTHER_UNIFORM_VECS ${GLChain.OTHER_UNIFORM_VECS})`);
-for (const [v, m] of Object.entries(most)) console.log(`${v}: besides uChain at most ${m.other.n} (${m.other.at}); in all at most ${m.total.n} (${m.total.at}), of a chain within the cap`);
+for (const [v, m] of Object.entries(most)) console.log(`${v}: besides uChain at most ${m.other.n} (${m.other.at}); in all at most ${m.total.n} (${m.total.at}), of the standard chains within the cap`);
 console.log(fails ? `${fails} checks FAILED` : `the standard inverse programs' uniform vectors are within WebGL2's ${SPEC_VECS} and their pins`);
 process.exit(fails ? 1 : 0);

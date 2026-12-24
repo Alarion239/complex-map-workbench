@@ -151,7 +151,7 @@ const MAP = [
   // (the 2-D shaders' state, and the suite that holds a glide frame's cut free of specks against the inverse pass, named
   // here because ci/suite_reach.json gives this file as broad)
   ['src/gl/01-state-glsl-2d.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']], named: ['steps_cut_specks_cmd.js'] }],
-  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,06-inverse-need,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
+  ['src/gl/{01-colorplot,01-sheet-key,01-state-glsl-carry,01-state-glsl-far-test,02-glsl-inverse,02-glsl-inverse-fade,02-glsl-inverse-staged,02-glsl-inverse-union,03-carry-centre,03-carry-strip,04-line-pieces,04-programs-resources,04-tex-pass,05-frames-2d-draws,06-carry-strip,06-inverse-coarse,06-inverse-lazy,06-inverse-lean,06-inverse-need,07-inverse-api}.js', { core: true, lines: [[GL_UNIFORM, 'glsrc']] }],
   ['src/gl/{03-carry-cull,03-carry-far,03-glsl-3d,03-glsl-carry,03-carry-refine,06-draws-3d,06-carry-copies,06-carry-cull,06-carry-far,06-carry-passes,06-carry-refine,06-carry-sheets,06-carry-walls,06-land-carry-hooks,06-land-gap-hooks,06-land-near,06-land-refine,06-land-stand-ins,06-land-warm}.js', { core: true, areas: ['views'], lines: [[GL_UNIFORM, 'glsrc']] }],   // the Landscape, the sphere; the carried surface's refinement, far ring and copies (and their cull), the carried sheets' far ring (and its test hooks)
   ['src/view.js', full('the planes\' view transform, under every area')],
   ['build.py', full('the build itself')],
@@ -201,7 +201,7 @@ const MAP = [
   // by-hand tools no job runs; and any other tool, by the suites and unit tests that name it (none: T3)
   ['tools/{strip_js,strip_css,hook_marker}.js', full('how build.py strips the published page and drops its test hooks')],
   ['tools/{glide_perf,glide_kit,glide_frames}.js', { uses: true, harness: true }],
-  ['tools/{first_draw,glide_attrib,glide_held,half_crops,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
+  ['tools/{first_draw,glide_attrib,glide_held,half_crops,rat_bars,rev_tables,vertex_reuse,melody_curve,to_esm}.js', T0],   // by hand: measurements, the melody generator, the codemod
   ['{tools/inspect.js,test/lib/inspect_page.js}', T0],                          // the visual inspection (#470): by hand, no CI job runs it
   ['tools/example_link_time.js', T0],                                         // the link time of an example's programs (the inverse size A/B): by hand, no CI job runs it
   ['tools/{first_visit_prof,fv_marks}.js', T0],                    // the first visit's profile (#3065, #3668), and its marks: by hand, no CI job runs them
