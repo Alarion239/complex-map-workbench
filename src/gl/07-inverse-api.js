@@ -366,7 +366,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     const id = invProgKey(inv, B, globe, fk);
     let e = progs.get(id);
     // (a variant refused over the GPU's uniform limit, or a program to build that is over it: invOver, 06-inverse-need.js)
-    const over = invOver(info, globe, extra, !e && start && !sideMode); if (over) return { state: 'error', reason: over, over: true };
+    if (invOver(info, globe, extra, !e && start && !sideMode)) return { state: 'error', reason: INV_OVER_REASON, over: true };
     if (!e) {
       if (!start || sideMode) return { state: 'none', reason: sideMode ? 'side draw' : INV_NOT_STARTED };
       for (const q of progs.values()) if (q.key === cur.key && q.state === 'pending' && !q.inv && !q.offView) return { state: 'pending', reason: 'forward programs first' };
@@ -1821,7 +1821,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // program for this chain, or its compile not started). pathOf's GLR.inverseReady(...) is status === 'ready'.
     // (inv: a plan's own inverse op list, path.inv, in place of the chain's; full: invProgram's answer, {state, reason, over}
     // (over: refused over the GPU's uniform limit, invOver), in place of its state)
-    inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null, full = false) { const r = ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv) : { state: 'none' }; return full ? r : r.state; },
+    inverseStatus(alphaOwn = 1, viewKind = 'flat', inv = null, full = false) { return invStatusOf(ok ? invProgram(invB(alphaOwn), viewKind === 'globe', false, undefined, inv) : { state: 'none' }, full); },
     // the same, starting the compile when allowed (not in side mode, after the chain's forward programs landed); offView:
     // as invProgram's
     inverseRequest(alphaOwn = 1, viewKind = 'flat', offView = false) { if (!ok) return 'none'; const r = invProgram(invB(alphaOwn), viewKind === 'globe', true, undefined, null, offView); if (r.state === 'pending') schedulePoll(); return r.state; },

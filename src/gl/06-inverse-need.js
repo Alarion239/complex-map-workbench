@@ -54,3 +54,5 @@
     console.info(`exact images: the ${v} needs ${need} uniform vectors, over this GPU's ${lim}; not built, this chain draws forward`);
     return INV_OVER_REASON;
   }
+  // inverseStatus's answer: the whole status (state, reason, over) when full, else its state alone
+  const invStatusOf = (r, full) => (full ? r : r.state);
