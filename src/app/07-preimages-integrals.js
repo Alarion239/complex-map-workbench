@@ -743,7 +743,7 @@
   // TEST-HOOK (dropped from the published page by build.py)
   // the regions' off-window counts drawn in the last frame
   /** @type {any} */ (window).__cmwPullOff = () => pullOffDrawn.map((e) => Object.assign({}, e));
-  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs });
+  /** @type {any} */ (window).__cmwPre = (side = 'L') => ({ sig: preOf[side].sig, list: preOf[side].list.map((e) => ({ id: e.id, s: e.s, p: e.p, sols: e.sols.map((r) => [r.z.re, r.z.im]), more: e.more, exact: !!e.exact })), trackMs: preOf[side].trackMs, hits: preOf[side].hits.map((h) => ({ id: h.id, x: h.x, y: h.y })), runs: preOf[side].runs, retryMs: PRE_RETRY_MS });
   // the next n searches of the preimages stop at once, as at their hard deadline on a busy machine; the kept results and
   // the retries' count are dropped, so the planes search again at their next frame
   /** @type {any} */ (window).__cmwPreStop = (n) => { preStop = n; for (const P of [preOf.L, preOf.R]) { clearTimeout(P.timer); P.key = P.want = P.tryKey = ''; } requestRender('L', 'R'); };

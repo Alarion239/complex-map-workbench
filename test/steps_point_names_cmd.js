@@ -47,7 +47,11 @@ ok('on z: a search for the ring cut short is made again, and the ring is named w
 const r1 = await preRuns();
 await ev(`__cmwPreStop(Infinity)`);
 const four = await settled({ max: 20000, only: true, until: `__cmwPre('L').runs >= ${r1 + 4}` });
-await sleep(3000);
+// (a fifth search would start within the longest retry delay of the fourth ending, so the count is read once that delay and a margin
+// for timer slack on a loaded runner have passed: the window comes from the product's delays, __cmwPre('L').retryMs)
+const PRE_MARGIN_MS = 1500;
+const retryMs = await ev(`__cmwPre('L').retryMs`);
+await sleep(Math.max(...retryMs) + PRE_MARGIN_MS);
 const made = (await preRuns()) - r1;
 await ev(`__cmwPreStop(0)`);
 const again = await ringBack(r1 + made + 1);
