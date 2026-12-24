@@ -457,7 +457,9 @@
   let svFirstReadyAt = 0;
   const svReadyMark = (ready, G) => { if (ready && !G && !svFirstReadyAt) svFirstReadyAt = performance.now(); return ready; };
   const svLateWait = () => (svFirstReadyAt ? Math.max(svFirstReadyAt, lastInputT) + SV_WARM_IDLE_MS - performance.now() : SV_WARM_IDLE_MS);
-  const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !SV.gate && !interacting() && !svGliding() && !svHandFading() && !(typingHold() > 0) && svReady(null, true).ready;
+  // (the late tiers' holds, as above; svLateOk waits for none of them to be on)
+  const svLateHeld = () => !!SV.gate || interacting() || svGliding() || svHandFading() || typingHold() > 0;
+  const svLateOk = () => !!svFirstReadyAt && svLateWait() <= 0 && !svLateHeld() && svReady(null, true).ready;
   // (a job of the scope not shown starts the programs of its states sts one at a time: true while one of them links or is
   // still to start, which this call starts)
   const svLateStart = (sts) => {
@@ -681,11 +683,11 @@
       || (SV.surf === 'land' && svPlanes().length >= 2 && svWarmLandSig !== svWarmLandKey())
       || (SV.surf === 'plane' && GLR.warmColorPlot && svWarmPlotsSig !== svWarmPlotsKey()));
   };
-  // the queue ahead of the full variants, by what holds them back (ready: the gauge, read by the caller)
-  const svFullWarmBusy = () => interacting() || svMoving() || svGliding() || svHandFading() || typingHold() > 0;
+  // the queue ahead of the full variants, by what holds them back: ready, svLateOk's reading (read by the caller), busy, its holds
+  // (svLateHeld), and what stands ahead of a twin's link
   const svFullWarmAhead = (ready) => ({
     jobs: svInvJobs.length > 0 || svInvFlushing, ready, linking: svInvLinking(), pending: GLR.pendingLinks > 0, warm: svWarmDrawsWait(),
-    probe: !!svAheadProbing, busy: svFullWarmBusy(),
+    probe: !!svAheadProbing, busy: svLateHeld(),
   });
   function svFullWarm() {
     if (svFullWarmOn || !GLR.warmFullVariants) return;
@@ -695,7 +697,7 @@
       const again = () => setTimeout(step, SV_INV_WARM_AGAIN_MS);
       // (the queue's own steps have not ended: it calls svFullWarm again when its jobs are done)
       if (svInvJobs.length || svInvFlushing) { svFullWarmOn = false; return; }
-      // (cheapest first: before the gauge is full, one svReady pass and nothing else; none while the thread moves)
+      // (svLateOk: the late tiers' window and holds first, then one svReady pass)
       const ready = svLateOk();
       if (!ready) { since = 0; again(); return; }
       const q = svFullWarmAhead(ready), now = performance.now();
