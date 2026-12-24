@@ -14,6 +14,7 @@
 //          p plot, y layer, h half, s scope
 //   slow   [{ t, ms, api, stack }]  the calls of 100 ms or more that wait on the GPU (drawImage, getProgramParameter, readPixels ...)
 //   links  [[t, fs length, fs hash]]  every program link
+//   src    { fs hash: { fs, vs } }  with opts.src, each linked program's fragment and vertex sources (the first link of each hash)
 // With opts.isolate, each key's entry gains [pre, build, target, vs length]: a 1-pixel read of the draw target (it waits for the GPU) before the state's first draw (the GPU work queued before it, ms)
 // and one after it (that draw alone: on lavapipe the pipeline's build, its shader variant's JIT, and the draw's raster). It serialises
 // the page's GPU work, so the page's own times are not those of an unwrapped page; the per-state costs are what it is for. Target: the
@@ -24,7 +25,7 @@
 // A stack is "name:line:col" or ":line:col" frames joined by "<". It perturbs the page a little (a stack per draw from `from` on, a
 // __cmwSteps() read every jobsEvery ms): times are not those of an unwrapped page.
 function install(opts, logsFence) {
-  const FROM = opts.from, EVERY = opts.jobsEvery, SLOW_MS = opts.slowMs, ISOLATE = !!opts.isolate;
+  const FROM = opts.from, EVERY = opts.jobsEvery, SLOW_MS = opts.slowMs, ISOLATE = !!opts.isolate, SRC = !!opts.src;
   // (Chrome's WebGL finish() does not wait for the GPU: a 1-pixel read of the draw target does, the way the page's own readbacks wait)
   const RP = WebGL2RenderingContext.prototype.readPixels, BB = WebGL2RenderingContext.prototype.bindBuffer, BF = WebGL2RenderingContext.prototype.bindFramebuffer;
   const finish0 = function () {
@@ -42,7 +43,7 @@ function install(opts, logsFence) {
     if (rd !== dr) BF.call(g, g.READ_FRAMEBUFFER, rd);
     if (pack) BB.call(g, g.PIXEL_PACK_BUFFER, pack);
   };
-  const T = window.__glt = { gd: [], keys: [], draws: [], jobs: [], slow: [], links: [] };
+  const T = window.__glt = { gd: [], keys: [], draws: [], jobs: [], slow: [], links: [], src: {} };
   const now = () => Math.round(performance.now());
   const stack = (n) => (new Error().stack || '').split('\n').slice(2, 2 + n).map((x) => {
     const m = /^\s*at (?:(\S+) \()?.*?(:\d+:\d+)\)?$/.exec(x);
@@ -77,6 +78,7 @@ function install(opts, logsFence) {
     const vs = (attached.get(p) || []).find((sh) => types.get(sh) === this.VERTEX_SHADER);
     p.__fsh = hash(s); p.__fsl = s.length; p.__vsl = ((vs && srcs.get(vs)) || '').length;
     T.links.push([now(), s.length, p.__fsh]);
+    if (SRC && !T.src[p.__fsh]) T.src[p.__fsh] = { fs: s, vs: (vs && srcs.get(vs)) || '' };
     return link.call(this, p);
   };
 
@@ -170,7 +172,7 @@ const logsFence = (name, args) => !(name === 'warmVariant' && !!args[1] && args[
 
 // the script to inject: from (ms, the page's clock): the draws and the queue are logged from there; jobsEvery: the queue's sampling
 // interval; slowMs: the calls this long are kept
-const source = ({ from = 7000, jobsEvery = 200, slowMs = 100, isolate = false } = {}) =>
-  `(${install.toString()})(${JSON.stringify({ from, jobsEvery, slowMs, isolate })}, ${logsFence.toString()});`;
+const source = ({ from = 7000, jobsEvery = 200, slowMs = 100, isolate = false, src = false } = {}) =>
+  `(${install.toString()})(${JSON.stringify({ from, jobsEvery, slowMs, isolate, src })}, ${logsFence.toString()});`;
 
 module.exports = { source };

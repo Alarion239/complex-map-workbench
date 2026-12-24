@@ -16,9 +16,10 @@
 //   [CHROMIUM_WEBGL_RENDERER= VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json CMW_ANGLE=vulkan GALLIUM_OVERRIDE_CPU_CAPS=avx
 //    CMW_CHROME_ARGS='--no-sandbox --enable-features=Vulkan --use-vulkan=native --disable-vulkan-surface']
 //   node tools/probes/gl_trace.js [--dist DIR] [--runs 4] [--example 15] [--scope all|in] [--after 12000] [--press-delay MS] [--fences]
-//                                 [--from 7000] [--out FILE]
+//                                 [--from 7000] [--out FILE] [--dump-src DIR]
 // --after MS: how long after the rest event a run goes on (default 12000); --from MS: the page-clock time the per-draw log and the queue's
 // sampling start (default 7000); --out: the runs' logs, as JSON. The page is the bundle's test.html (its lines name the jobs).
+// --dump-src DIR: each run's linked programs' fragment and vertex sources, one file pair per fragment hash (dumpSrc below).
 // --example -1: the default page as it opens (no example loaded, no scope asked; its first picture is the page's own).
 // --isolate: a 1-pixel read of the draw target (a wait for the GPU) before and after each draw state's first draw (tools/lib/gl_trace_inject.js), and a table per state over the runs:
 //   the program (GLR.profile's name, kind and key, matched by the fragment source's length), the target's state, when it was first used
@@ -41,7 +42,7 @@ const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i
 const DIST = path.resolve(opt('dist', path.join(ROOT, 'dist')));
 const RUNS = Math.max(1, +opt('runs', '4') || 1), EXAMPLE = +opt('example', '15'), SCOPE = opt('scope', 'all');
 const AFTER = +opt('after', '12000'), FROM = +opt('from', '7000'), PRESS = opt('press-delay', null), OUT = opt('out', null), FENCES = argv.includes('--fences');
-const ISOLATE = argv.includes('--isolate'), WARM = argv.includes('--warm');
+const ISOLATE = argv.includes('--isolate'), WARM = argv.includes('--warm'), DUMP = opt('dump-src', null);
 // (the first complete picture: the left pane drawn after __glAfter, nothing pending, compiling or inexact, the frame's status clear;
 // and the gauge's first ready, both on the page's clock)
 const MARKS = `(() => { const tick = () => { try { const p = window.__cmwPaneStatus && __cmwPaneStatus('L'), f = window.GLR && GLR.frameStatus();
@@ -58,7 +59,7 @@ const REST = `(() => { try { const s = __cmwSteps(); if (!(__cmwSvFixed() && s.r
 
 async function one(base, i, mesa, side) {
   process.env.MESA_SHADER_CACHE_DIR = mesa;
-  const B = await launch({ inject: source({ from: FROM, isolate: ISOLATE }) + MARKS, dpr: 1 });
+  const B = await launch({ inject: source({ from: FROM, isolate: ISOLATE, src: !!DUMP }) + MARKS, dpr: 1 });
   const r = { i, side };
   try {
     await B.nav(`${base}test.html?glprof&ns=gltrace${process.pid}_${i}${side}`);
@@ -91,8 +92,23 @@ async function one(base, i, mesa, side) {
     r.jobs = t.jobs.map(([a, j]) => [dt(a), j]);
     r.slow = t.slow.map((x) => Object.assign({}, x, { t: dt(x.t) }));
     r.links = links.map(([n, size, t0, ms]) => [n, size, dt(t0), ms]);
+    if (DUMP) dumpSrc(t, r);
   } finally { await B.close(); }
   return r;
+}
+
+// (--dump-src DIR) each linked program's sources, DIR/<run>-<order>-<fs hash>.frag and .vert, and the run's links in DIR/<run>-links.txt
+// (order of link, page time from the rest event, fragment length, hash)
+function dumpSrc(t, r) {
+  fs.mkdirSync(DUMP, { recursive: true });
+  const order = [];
+  t.links.forEach(([at, len, h]) => {
+    if (order.some((o) => o.h === h)) return;
+    const n = order.push({ h, at, len }), base = path.join(DUMP, `${r.i + 1}${r.side}-${String(n).padStart(2, '0')}-${h}`);
+    fs.writeFileSync(base + '.frag', t.src[h].fs);
+    fs.writeFileSync(base + '.vert', t.src[h].vs);
+  });
+  fs.writeFileSync(path.join(DUMP, `${r.i + 1}${r.side}-links.txt`), order.map((o, k) => `${k + 1} ${Math.round(o.at - r.rest)} ${o.len} ${o.h}`).join('\n') + '\n');
 }
 
 // (--isolate) the per-state table of a side's runs: each state by its program's name and target, keyed by what is the same from run to run
