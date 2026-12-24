@@ -518,7 +518,7 @@ vec2 cx_mobpathu(vec2 u, float t, bool inv, vec4 p0, vec4 p1, vec4 p2, vec4 p3, 
   // (budget: when given, a function (θ) -> terms for each finite sum, the terms a pixel would take past SER_GPU_FINITE,
   // 0 within it: loopGL)
   function genCustom(ast, P, A, TH, writers, lines, baked = null, shape = [], budget = null) {
-    let tmp = 0, out = lines;
+    let tmp = 0, out = lines, L;
     const dep = Expr.depends;
     // (the pixel's terms left, SER_GPU_TERMS: declared at the top of the function when a sum that is a loop is generated, in the line reserved here)
     const termsAt = Expr.hasSeries(ast) ? lines.push('') - 1 : -1, TL = `${P}_tl`;
@@ -817,7 +817,7 @@ ${inner.map((x) => '  ' + x).join('\n')}
         writers.push((put, th) => putC(put, cell, constOf(n, th)));
         return cell.v;
       }
-      if (n.t === 'add' && !idxVar.length) { const L = LogLoop.map(n, { g, name: () => `${P}_${tmp++}`, line: (s) => out.push(s), dep, A, writers, TH }); if (L) return L; }
+      if (n.t === 'add' && !idxVar.length && (L = LogLoop.map(n, { g, name: () => `${P}_${tmp++}`, line: (s) => out.push(s), dep, A, writers, TH }))) return L;
       switch (n.t) {
         case 'idx': {
           const e = [...idxVar].reverse().find((x) => x.v === n.v);
@@ -1666,7 +1666,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
   // the digits of combo (cxs0_dig). Sheet counts (radices) are uniforms, so no parameter value is baked in.
   // Custom formulas: vec4 P_s(vec4 p, inout highp int c), node by node as Funcs' pairCompile (children first).
   function genCustomPair(ast, P, A, writers, lines, theta = Math.PI) {
-    let tmp = 0;
+    let tmp = 0, L;
     const dep = Expr.depends, rads = [], constOf = (n) => Expr.compile(n)(C(0, 0));
     const pair = (ec, ew) => { const nm = `${P}_${tmp++}`; lines.push(`  vec2 ${nm}c = ${ec};`, `  vec2 ${nm}w = ${ew};`); return [`${nm}c`, `${nm}w`]; }, both = (fn, a) => pair(fn(a[0]), fn(a[1]));
     const UN = {
@@ -1698,7 +1698,7 @@ vec2 cx_binom(vec2 a, vec2 b) {
         writers.push((put) => putC(put, cell, constOf(n)));
         return [cell.v, cell.v];
       }
-      if (n.t === 'add') { const L = LogLoop.pair(n, { g, name: () => `${P}_${tmp++}`, line: (s) => lines.push(s), dep, A, writers, rads, theta, bn: Funcs.branchNode }); if (L) return L; }
+      if (n.t === 'add' && (L = LogLoop.pair(n, { g, name: () => `${P}_${tmp++}`, line: (s) => lines.push(s), dep, A, writers, rads, theta, bn: Funcs.branchNode }))) return L;
       switch (n.t) {
         case 'var':
           switch (n.n) {

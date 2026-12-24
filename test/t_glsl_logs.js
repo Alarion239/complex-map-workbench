@@ -19,23 +19,20 @@ const P = require('../src/params.js');
 const { LogLoop } = require('../src/glsllogs.js');
 const { SEASONG } = require('../src/seasong.js');
 const { inline } = require('../ci/glsl_inline.js');
+const fs = require('fs'), path = require('path');
 P._local([]);
 let fails = 0, n = 0;
 const ok = (c, msg, info) => { n++; if (!c) { fails++; console.log('FAIL', msg, info === undefined ? '' : JSON.stringify(info)); } };
-// the Mountain King's log sum inlined: at most this (87.1 KiB written out; the loop takes 26 of its 29 clog copies, 1.22 KiB each)
-const MK_KIB = 60;
+// the Mountain King's log sum inlined: at most this. Measured 48.0 KiB (87.1 KiB written out: the loop takes 26 of its 29
+// clog copies, 1.22 KiB each), with a margin of one clog copy: a term the loop gives back (its two logs, two copies)
+// fails it, and so does any other growth past one copy.
+const MK_KIB = 48.0 + LogLoop.CLOG_KIB;
 // (the chains' uniforms: the page's GPUs give 1024 vectors and more; the WebGL2 minimum, the default here, is short of the Mountain King's)
 GLChain.setUniformVecs(1024);
 const S = (type, params) => ({ type, params: Object.assign(Funcs.defaults(type), params || {}), on: true });
 const source = (steps) => GLChain.build(steps, Funcs.applyRepeats(steps, steps.map((s) => Funcs.build(s)))).source;
 // the text of the function named name, and its call sites of fn
-const body = (src, name) => {
-  const m = new RegExp(`^(?:vec[24]|float|int|bool) ${name}\\([^\\n]*\\{\\n`, 'm').exec(src);
-  if (!m) return null;
-  const rest = src.slice(m.index + m[0].length);
-  return rest.slice(0, rest.search(/^\}/m));
-};
-const sites = (text, fn) => (text.match(new RegExp(`\\b${fn}\\(`, 'g')) || []).length;
+const { body, sites } = eval(fs.readFileSync(path.join(__dirname, 'lib', 'glsl_fn.js'), 'utf8'));
 const LOOP = /\bfor \(int cxs\d+\w*_j = 0;/;
 
 ok(Math.abs(inline(GLChain.LIB, 'clog').size / 1024 / LogLoop.CLOG_KIB - 1) <= 0.02, 'CLOG_KIB is the inlined size of the library\'s clog', inline(GLChain.LIB, 'clog').size / 1024);
@@ -46,7 +43,7 @@ ok(f !== null && sites(f, 'clog') === 3, 'the Mountain King\'s log sum calls clo
 ok(s !== null && sites(s, 'clog') === 6, 'its sheet code calls clog from 6 sites', s && sites(s, 'clog'));
 ok(s !== null && sites(s, 'cxs0_dig') === 3, 'its sheet code reads the logs\' digits from 3 sites (the first term\'s, the loop\'s P\'s and Q\'s)', s && sites(s, 'cxs0_dig'));
 const kib = inline(`${GLChain.LIB}\n${mk}`, 'cxs2r0_f').size / 1024;
-ok(kib <= MK_KIB, `the Mountain King's log sum inlines to at most ${MK_KIB} KiB`, kib.toFixed(1));
+ok(kib <= MK_KIB, `the Mountain King's log sum inlines to at most ${MK_KIB.toFixed(2)} KiB`, kib.toFixed(1));
 
 // c_k (log(z - a_k) - log(1 - z/b_k)) for k = 1..m, after a term of another shape
 const terms = (m, arg = (k) => `z-${k / 10}`) => 'log(z)' + Array.from({ length: m }, (_, i) => `+${i + 2}/12*(log(${arg(i + 1)})-log(1-z/${i + 3}))`).join('');

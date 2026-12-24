@@ -19,13 +19,7 @@ const SRC = `(() => { const S = WebGL2RenderingContext.prototype.shaderSource; w
   WebGL2RenderingContext.prototype.shaderSource = function (sh, src) { if (/\\bvec2 cxs2r0_f\\(/.test(src) && !window.__mkSrc.includes(src)) window.__mkSrc.push(src); return S.call(this, sh, src); }; })();`;
 const inj = await send('Page.addScriptToEvaluateOnNewDocument', { source: SRC });
 // (the text of the function named name in a stage, and its call sites of fn)
-const body = (src, name) => {
-  const m = new RegExp(`^(?:vec[24]|float|int|bool) ${name}\\([^\\n]*\\{\\n`, 'm').exec(src);
-  if (!m) return null;
-  const rest = src.slice(m.index + m[0].length);
-  return rest.slice(0, rest.search(/^\}/m));
-};
-const sites = (text, fn) => (text.match(new RegExp(`\\b${fn}\\(`, 'g')) || []).length;
+const { body, sites } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'glsl_fn.js'), 'utf8'));
 
 const EX = exampleNames().indexOf('In the Hall of the Mountain King');
 ok('the example is listed', EX >= 0, EX);
