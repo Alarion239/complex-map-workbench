@@ -267,11 +267,16 @@
   // first idle readout after the note has gone; one already up is withdrawn and gets its 8 s then)
   let probeTeachUntil = 0, probeTeachGen = 0;
   const probeTeachHeld = () => !!(paneL.noteBox && paneL.noteBox.tight);
+  const probeTeachClear = () => {
+    const lr = $('leftReadout');
+    if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft();
+  };
   const probeTeachWithdraw = () => {
     if (probeTeachUntil <= performance.now()) return;
-    probeTeachUntil = 0; probeTeachGen++;
+    probeTeachUntil = 0;
+    probeTeachGen++;
     try { sessionStorage.removeItem('cmw-probe-taught'); } catch (e) { /* storage refused */ }
-    const lr = $('leftReadout'); if (lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft();
+    probeTeachClear();
   };
   const probeTeach = () => {
     if (!document.documentElement.classList.contains('ph') || probeLearned() || probeTeachHeld()) return '';
@@ -281,7 +286,7 @@
       try { seen = sessionStorage.getItem('cmw-probe-taught') === '1'; sessionStorage.setItem('cmw-probe-taught', '1'); } catch (e) { seen = false; }
       probeTeachUntil = seen ? -1 : now + 8000;
       const gen = probeTeachGen;
-      if (!seen) setTimeout(() => { const lr = $('leftReadout'); if (gen === probeTeachGen && lr && lr.querySelector('.rteach')) lr.innerHTML = idleLeft(); }, 8050);
+      if (!seen) setTimeout(() => { if (gen === probeTeachGen) probeTeachClear(); }, 8050);
     }
     return probeTeachUntil > now ? `<span class="rhint rteach">${$t('Hold and slide to read {f}', { f: svMapCall('html') })}</span>` : '';
   };
