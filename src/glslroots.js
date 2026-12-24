@@ -6,7 +6,7 @@
 // values (closedValues), and the solvers they call: ixQuad, the stable quadratic of QUAD and RAT2 (put into a program that
 // has an op of QUAD_N), and ixRoots, RAT3's and RAT4's (one that has an op of RAT_N).
 // Aberth's iteration (InvOps.newtAberth's, in float32): the sweeps that the polynomial NEWT op (GLChain's newtPolyFns) and
-// the rational ops RAT5 ... RAT<NEWT_POLY_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
+// the rational ops RAT5 ... RAT<NEWT_RAT_MAX> (InvOps.opRatN by aberthRoots) share, and those ops' functions; the
 // polynomial NEWT op's uInv values (newtPolyValues).
 // And a series-reversion table's REV op (InvOps.opRev), whose GLSL and values are GLSLRev's, and revTables, the tables of a
 // program's REV ops. GLChain takes these names in its inverse section, and KEEP_FNS, a power's or an exponential's
@@ -370,7 +370,7 @@ ${zcTest(o, U, 2 * half)}  return ixApply(L, u, cinv(cdiv(g, cmul(qu, qu))), ${N
   }
   // the uInv values of a closed-form op o with cells (QUAD, RAT2; its parameters o.p) from cell c, put(cell, x, y, z, w) for
   // each: the layout closedFns reads (GLChain's IX_SLOTS holds each op's number of cells, and its invOpValues RAT3's and
-  // RAT4's, which they share with RAT5 ... RAT<NEWT_POLY_MAX>)
+  // RAT4's, which they share with RAT5 ... RAT<NEWT_RAT_MAX>)
   function closedValues(o, put, c) {
     const p = o.p || {};
     const z = (v) => v || CX.C(0, 0);
