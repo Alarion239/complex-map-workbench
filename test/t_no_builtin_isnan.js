@@ -5,7 +5,7 @@
 // land*, floor* and probe*) may call them. Every stage of every program is read, as the programs are built offline by
 // test/t_gl_inverse.js and test/t_inverse_size.js: each of GLR._src.DEFS' programs (GLR._src.programSources) in every map
 // mode, for the chain of each step type alone and of three typed formulas, and each step type's and formula's inverse
-// program (GLR._src.invSources) on the plane and the globe, plain, carried (plain, staged, whole and lazy, lean).
+// program (GLR._src.invSources) on the plane and the globe, plain, carried (plain, staged, whole at once and lazy, lean).
 //   node test/t_no_builtin_isnan.js
 const { expanded } = require('../ci/glsl_inline.js');
 const ctx = require('./lib/gl_vm').loadGL();
@@ -18,7 +18,9 @@ const THREE_D = /^(land|floor|probe)/;
 const CALL = /\b(isnan|isinf)\s*\(/g;
 // the least each scan reads: the 2D programs (every DEF but the 3D ones, in each map mode, for each chain) and the inverse
 // programs (each chain that has an inverse, on the plane and the globe, in each variant); a scan that loses part of them fails
-const FLOOR = { programs: 13104, inverse: 390 };
+// the shared variants and the whole carried program built at once (VARIANTS holds its lazy form)
+const SCANNED = [...Object.entries(VARIANTS), ['whole (at once)', GLR._src.INV_CARRY_WHOLE]];
+const FLOOR = { programs: 13104, inverse: 468 };
 
 // the calls in a stage as the compiler gets it (ci/glsl_inline.js's expanded: comments and code under a disabled #if out,
 // macros expanded, one line, so a call is placed by its text around it and not by a line number) -> [{ text }]
@@ -63,7 +65,7 @@ for (const [label, steps] of CHAINS) {
     check(id, 'fragment', s[1], d3, name);
   }
   if (!info.inverse || !info.inverse.ok) continue;
-  for (const globe of [false, true]) for (const [kind, extra] of Object.entries(VARIANTS)) {
+  for (const globe of [false, true]) for (const [kind, extra] of SCANNED) {
     const s = GLR._src.invSources(GLR.inverseB(1), globe, [], extra, info);
     programs++; inverse++;
     const name = `inverse ${kind} ${globe ? 'globe' : 'plane'} (chain ${label})`;
