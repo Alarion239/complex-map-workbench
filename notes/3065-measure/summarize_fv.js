@@ -25,7 +25,7 @@ for (const side of ['cold', 'warm']) {
   row('  readPixels', (p) => d(p, 'readPixels'));
   row('  getProgramParameter (link reads)', (p) => d(p, 'getProgramParameter'));
   row('all WebGL calls before the picture', (p) => p.start.glPic.ms - (p.start.glEx ? p.start.glEx.ms : 0));
-  row('CPU and other (window minus all WebGL calls)', (p) => (p.start.marks.pictureLDrawn - (ex(p) || p.start.nav.dcl)) - (p.start.glPic.ms - (p.start.glEx ? p.start.glEx.ms : 0)) + (ex(p) ? 0 : 0));
+  row('CPU and other (window minus all WebGL calls)', (p) => (p.start.marks.pictureLDrawn - (ex(p) || p.start.nav.dcl)) - (p.start.glPic.ms - (p.start.glEx ? p.start.glEx.ms : 0)));
   row('first frame drawn (left pane)', (p) => p.start.marks.firstLDrawn);
   row('**first exact picture** (pictureLDrawn)', (p) => p.start.marks.pictureLDrawn);
   row('all links landed (doneLDrawn)', (p) => p.start.marks.doneLDrawn);

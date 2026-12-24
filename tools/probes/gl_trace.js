@@ -121,14 +121,14 @@ function isolateTable(runs) {
 
 (async () => {
   const { server, base } = await serve(DIST);
-  const runs = [];
+  const runs = [], warm = [];
   try {
     for (let i = 0; i < RUNS; i++) {
       const mesa = fs.mkdtempSync(path.join(os.tmpdir(), 'cmw-gl-trace-mesa-'));
       let r;
       try {
         r = await one(base, i, mesa, 'cold');
-        if (WARM) { const w = await one(base, i, mesa, 'warm'); (runs.warm || (runs.warm = [])).push(w); console.log(`[gl_trace] run ${i + 1} warm: rest at page ${w.rest} ms, first picture ${w.pic}, ready ${w.ready}`); }
+        if (WARM) { const w = await one(base, i, mesa, 'warm'); warm.push(w); console.log(`[gl_trace] run ${i + 1} warm: rest at page ${w.rest} ms, first picture ${w.pic}, ready ${w.ready}`); }
       } finally { fs.rmSync(mesa, { recursive: true, force: true }); }
       runs.push(r);
       if (i === 0) console.log(`[gl_trace] drawn by: ${r.drawn}`);
@@ -138,7 +138,7 @@ function isolateTable(runs) {
   } finally { server.close(); }
   if (ISOLATE) {
     console.log(`\nthe draw states' first draws, cold (${runs.length} runs; before: P the first picture, R the gauge's ready):\n` + isolateTable(runs));
-    if (runs.warm) console.log(`\nthe same, warm (the Mesa shader cache of the cold run):\n` + isolateTable(runs.warm));
+    if (warm.length) console.log(`\nthe same, warm (the Mesa shader cache of the cold run):\n` + isolateTable(warm));
   }
   const lines = fs.readFileSync(path.join(DIST, 'test.html'), 'utf8').split('\n');
   console.log('\n' + S.formatJobs(S.byJob(runs, lines)));
@@ -164,6 +164,6 @@ function isolateTable(runs) {
   }
   if (OUT) {
     fs.mkdirSync(path.dirname(path.resolve(OUT)), { recursive: true });
-    fs.writeFileSync(OUT, JSON.stringify({ dist: DIST, drawn: runs[0].drawn, runs, warm: runs.warm || [] }, null, 1));
+    fs.writeFileSync(OUT, JSON.stringify({ dist: DIST, drawn: runs[0].drawn, runs, warm }, null, 1));
   }
 })().catch((e) => { console.error(e); process.exit(1); });
