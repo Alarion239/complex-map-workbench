@@ -1737,7 +1737,8 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
       // structure + B class + dpr (a new key starts at level 0); gpuMs: the timer reading of the pane's frame (null when
       // none); intervalMs: the frame's lag (without timer queries); inverse: inverse passes were drawn; level: the level
       // the measured frame was drawn at (a reading from another level is ignored; undefined: the current one); share:
-      // the pane's share of the frame's GPU budget (0.5 when the other pane drew inverse passes in the same frame).
+      // the pane's share of the frame's GPU budget (0.5 when the other pane drew inverse passes in the same frame); gross:
+      // ms past which one reading over budget counts as STREAK of them (the steps view's: a frame no jitter makes).
       // -> {level, half, demote, budget, exit, over}
       frame(pane, f) {
         const s = paneOf(pane);
@@ -1762,7 +1763,7 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
           }
           return out(s, over);
         }
-        s.over = over ? s.over + 1 : 0;
+        s.over = over ? (f.gross > 0 && (f.gpuMs ?? f.intervalMs) > f.gross ? Math.max(STREAK, s.over + 1) : s.over + 1) : 0;
         if (WIN) { s.hist.push(over); if (s.hist.length > WIN.w) s.hist.shift(); }
         if ((s.over >= STREAK || (WIN && s.hist.filter(Boolean).length >= WIN.d)) && s.level < MAXLV) {
           s.over = 0; s.hist = []; s.level++; s.raised = false; s.changed = t; s.gap = PROBE_MS;
