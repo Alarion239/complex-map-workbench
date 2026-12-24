@@ -25,8 +25,9 @@
 // --rounds N    each side is read N times in fresh browsers, the sides alternating (default 2); a side's rounds must hash
 //               alike, and its time is the median over its rounds
 // --dpr, --out  as tools/glide_perf.js
-// One line per held frame: the hashes (one when the sides agree), the share of the pane inked, the frame's glide path and
-// the colour pass's ms on each side. Exit 1 when a held frame's pixels differ between the sides or between a side's rounds,
+// One line per held frame: the hashes (one when the sides agree), the share of the pane inked, the frame's glide path,
+// the colour pass's ms on each side, and this side's colour plots drawn for it (GLR.drawColorPlot's calls from the place's
+// setting to its read, by kind: plain or noValue, alpha<1, under; none where the frame drew its plots from a kept layer). Exit 1 when a held frame's pixels differ between the sides or between a side's rounds,
 // or when one is unsettled on a side (its hashes are not a settled frame's).
 const fs = require('fs');
 const path = require('path');
@@ -38,7 +39,12 @@ const P = require('./glide_perf.js');
 const REDRAWS = 5, STABLE_MS = 500, STABLE_READS = 20;
 // the colour pass's timer, installed once the scene is open: the GL contexts are inject.js's (__perf.gls)
 const WRAP = `(() => {
-  const T = window.__held = { list: [] }, px = new Uint8Array(4);
+  const T = window.__held = { list: [], plots: {} }, px = new Uint8Array(4), dcp = GLR.drawColorPlot;
+  GLR.drawColorPlot = function (st) {
+    const k = (st && st.noValue ? 'noValue' : 'plain') + (st && st.alpha < 1 ? ' alpha<1' : '') + (st && st.under ? ' under' : '');
+    T.plots[k] = (T.plots[k] || 0) + 1;
+    return dcp.apply(this, arguments);
+  };
   const sync = () => { for (const g of __perf.gls || []) { if (g.isContextLost()) continue; const fb = g.getParameter(g.READ_FRAMEBUFFER_BINDING); if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, null); try { g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); } catch (e) {} if (fb) g.bindFramebuffer(g.READ_FRAMEBUFFER, fb); } };
   const f = GLR.drawInverse;
   GLR.drawInverse = function (...a) { if (!(a[0] && a[0].carry && !a[0].edge)) return f.apply(this, a); sync(); const t0 = performance.now(); try { return f.apply(this, a); } finally { sync(); T.list.push(performance.now() - t0); } };
@@ -85,15 +91,15 @@ async function readSide(dist, o) {
       await B.ev(WRAP);
       const views = o.views || [o.setup ? ['own', await B.ev('__cmwClipWin().srcView')] : ['x1', P.stateOf(key).srcView]];
       for (const [tag, v] of views) {
-        await B.ev('__cmwSteps({ park: 0 }), 1');
+        await B.ev('__held.plots = {}, __cmwSteps({ park: 0 }), 1');
         await B.until('__cmwSteps().x === 0 && !__cmwSteps().moving', 60000, 100);
         await B.ev(`__cmwSet('srcView', ${JSON.stringify(v)}), 1`);
         await B.until(QUIET, 180000, 100);
-        if (o.rest) got[`${key} ${tag} rest`] = Object.assign(await stableHash(B), { ms: NaN, n: 0 });
+        if (o.rest) got[`${key} ${tag} rest`] = Object.assign(await stableHash(B), { ms: NaN, n: 0, plots: await B.ev('__held.plots') });
         for (const u of o.us) {
-          await B.ev(`__cmwSteps({ x: ${u} }), 1`);
+          await B.ev(`__held.plots = {}, __cmwSteps({ x: ${u} }), 1`);
           await B.until(`(() => { const g = __cmwSteps().glide; return !!g && Math.abs(g.u - ${u}) < 1e-9; })() && ${QUIET}`, 180000, 100);
-          const px = await stableHash(B);
+          const px = Object.assign(await stableHash(B), { plots: await B.ev('__held.plots') });
           await B.ev('__held.list = [], 1');
           for (let i = 1; i <= REDRAWS; i++) await B.ev(`new Promise((res) => { __cmwSteps({ x: ${u} + ${i * 1e-7} }); requestAnimationFrame(() => requestAnimationFrame(() => res(1))); })`);
           const l = await B.ev('__held.list');
@@ -138,7 +144,7 @@ async function main() {
     if (!row.same || !row.settled) bad++;
     out.frames[k] = row;
     const ms = sides.map(([s]) => `${s} ${row[s].ms} ms`).join(', ');
-    console.log(`${!row.settled ? 'UNSETTLED' : row.same ? 'same' : 'DIFF'}  ${k.padEnd(22)} ${sides.map(([s]) => `${s} ${row[s].hashes.join('/')}`).join('  ')}  inked ${row.this.inked}  ${row.this.path}  colour ${ms}`);
+    console.log(`${!row.settled ? 'UNSETTLED' : row.same ? 'same' : 'DIFF'}  ${k.padEnd(22)} ${sides.map(([s]) => `${s} ${row[s].hashes.join('/')}`).join('  ')}  inked ${row.this.inked}  ${row.this.path}  colour ${ms}  plots ${JSON.stringify(row.this.rounds[0].plots)}`);
   }
   if (opt('out', null)) fs.writeFileSync(opt('out'), JSON.stringify(out, null, 1));
   console.log(bad ? `${bad} held frame(s) differ or never settled` : 'every held frame is the same on both sides');
