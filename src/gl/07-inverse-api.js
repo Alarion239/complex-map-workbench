@@ -426,9 +426,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
   // (chainJOn, false in a test's setChainJ(false) A / B: a later plane's shape takes its footprints from the chain's
   // differences in the colour pass too, as without chainRangeJ; true on the published page)
   let chainJOn = true;
-  // (kLog, a test's setKRangeLog(tag): the member range of each colour draw of a copy drawn alone, with tag()'s value at
-  // the draw; null on the published page)
+  // (kLog, a test's setKRangeLog(tag): the member range of each draw of a copy drawn alone that has one, with tag()'s
+  // value at the draw; null on the published page)
   let kLog = null;
+  // (kEdge: a copy drawn alone's edge passes and coarse draws end their walk at the draw's member range too, as its colour
+  // pass does (drawInverse, #3563); false walks every member there. Its off switch is this line, or a test's
+  // setKRangeEdge(false))
+  let kEdge = true;
   // the AFF stop's bound with the key's periodic singular terms (Inverse.prepare's stopPer, uIxStopPer; #2987) on (tests:
   // setPerStop(false), its centre term alone, uIxStopPer.x -1), and the pass data built with its singular terms (perStops)
   let perStopOn = true, perStops = 0;
@@ -1082,13 +1086,20 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     u2f(P, 'uCenter', hi32(v.cx), hi32(v.cy));
     u2f(P, 'uCenterLo', v.cx - hi32(v.cx), v.cy - hi32(v.cy));
     u2f(P, 'uInvScale', inv1, inv2);
-    // the colour pass of a copy drawn alone: the members outside which none has a share of a pixel of this draw
-    // (InvPatterns.secRange over its pixel centres), past which the walk of the sector's family ends; an edge pass (staged
-    // with st.edge, the band's walk distPass keeps among them), a coarse draw and every other draw walk every member
-    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && !(staged && st.edge) && !cmake) {
+    // a copy drawn alone: the members outside which none has a share of a pixel of this draw (InvPatterns.secRange over its
+    // pixel centres, the coarse draw's own texels with it), past which the walk of the sector's family ends (IX_K_END).
+    // That is exact in the colour pass (a member with no share covers nothing) and, with kEdge, in an edge pass (staged
+    // with st.edge: the band and the tint, the band's walk distPass keeps and the passes that read it) and a coarse draw:
+    // there a member with no share is no candidate (invLeaf's sh: no band, fill, distance or smooth mark, whatever its
+    // level, the band's width, the grow and the ramp), and its leaf evaluates no shape (noShare), so it marks no
+    // ixNearAll either. A REPT leaf evaluates its shape whatever its share (its unresolved mark), and its ixNonLin marks
+    // ixNearAll, and a leaf cap (IX_PRE: uIxLeafCap) counts the members a range would leave out against the next base, so
+    // those walk every member in an edge pass
+    const edgeK = (staged && !!st.edge) || cmake;
+    if (d.secOp >= 0 && !(secAllForce ?? st.secAll) && (!edgeK || (kEdge && !isRept && !(d.leafCap > 0)))) {
       const kr = InvPatterns.secRange(st.plan, st.prep, { cx: v.cx, cy: v.cy, sx: inv1, sy: inv2, nx: half ? hw : fw, ny: half ? hh : fh });
       if (kr) { u1i(P, 'uIxKOp', kr.op); u2f(P, 'uIxK', kr.lo, kr.hi); }
-      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half });
+      if (kLog) kLog.push({ tag: kLog.tag(), op: kr ? kr.op : -1, lo: kr ? kr.lo : null, hi: kr ? kr.hi : null, half: !!half, edge: edgeK, coarse: cmake });
     }
     // scissor: device px of the pane, intersected with the pane's own scissor (viewport())
     const sc = st.scissor;
@@ -1917,9 +1928,13 @@ vec3 ixCarryCol(vec2 z, bool zf, vec2 dX, vec2 dY) {
     // (test/steps_shape_chain_j_cmd.js) the later plane's shape's footprints from chainRangeJ (true) or the differences
     // (false) in the colour pass: chainJOn
     setChainJ: (on) => { chainJOn = !!on; },
-    // (test/steps_member_range_cmd.js) from now on, each colour draw of a copy drawn alone kept with its member range (op,
-    // lo, hi: Inverse.secRange's, op -1 for none) and tag()'s value -> the list; null puts it off
+    // (test/steps_member_range_cmd.js) from now on, each draw of a copy drawn alone that takes a member range kept with it
+    // (op, lo, hi: Inverse.secRange's, op -1 for none; half; edge and coarse: an edge pass or a coarse draw's) and tag()'s
+    // value -> the list; null puts it off
     setKRangeLog: (tag) => { kLog = tag ? Object.assign([], { tag }) : null; return kLog; },
+    // (test/steps_staged_krange_cmd.js) a copy drawn alone's edge passes and coarse draws with the member range (true, the
+    // published page's) or walking every member (false): kEdge
+    setKRangeEdge: (on) => { kEdge = !!on; },
     // (the chain programs whose fragment stage is a colour evaluation, CX_KEEP defined: colourFs)
     colourProgs: () => Object.keys(DEFS).filter((n) => colourFs(DEFS[n], DEFS[n].fs())),
     // (t_lean_inverse, the six scenes' parity rows) the draws made with the lean and the full variant of the inverse program, and why the full one;
