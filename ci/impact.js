@@ -186,7 +186,7 @@ const MAP = [
   // the maths and the renderer: T2, and the shards that draw or compute exactly
   // (the maths' sentinels: glides that draw through the complex arithmetic, the roots and the cuts, a few minutes in all;
   // the inverse pass's files add its suite, the series reversion's its, #3577)
-  ['src/{inverse,invops,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
+  ['src/{inverse,invops,invrept,invpatterns,glslroots}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_inverse_cmd.js'] }],
   ['src/{reversion,revworker,glslrev}.js', { core: true, named: [...MATHS_SENTINELS, 'steps_glide_rev_cmd.js'] }],
   ['src/{cx,symbolic,parse,funcs,natpaths,sheets,formulasteps,derivs,newtray,zoompane,critical,pieces,recognize,calc,regionlines,region,curves,sphere,glsl,glslchainj,glsllogs}.js', { core: true, named: MATHS_SENTINELS }],
   ['src/{palette,homrange}.ts', { core: true }],
