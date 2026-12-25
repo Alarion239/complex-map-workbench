@@ -370,6 +370,7 @@ const VIEWS = {
   'steps_member_range_cmd.js': steps(),
   'steps_shape_chain_j_cmd.js': steps(),
   'steps_glide_sector_band_cmd.js': steps(),
+  'steps_staged_krange_cmd.js': steps(),
   'steps_staged_skip_cmd.js': steps(),
   'steps_member_union_cmd.js': steps({ pin: true }),
   'steps_mk_logs_cmd.js': steps(),

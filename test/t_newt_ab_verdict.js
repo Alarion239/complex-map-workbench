@@ -10,8 +10,10 @@
 // The trigonometric series' float record (TRIGBITS_SCENE: the library's arcsin and arctan drawn into a float target) is held to the
 // same: a run that is not narrowed must hold it in the base's record, and the control, which takes the series out, must change one
 // of its targets; its hashes are compared like any target's.
+// The closed forms' scenes (RAT_SCENES): when the base records one, the control, which moves their Cardano, must change one of
+// their targets.
 //   node test/t_newt_ab_verdict.js
-const { changed, verdict, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE } = require('../ci/newt_ab.js');
+const { changed, verdict, DUAL_SCENE, TRIG_SCENES, TRIGBITS_SCENE, RAT_SCENES } = require('../ci/newt_ab.js');
 
 let bad = 0, n = 0;
 const check = (name, ok, info = '') => { n++; if (!ok) { bad++; console.log('FAIL', name, info); } };
@@ -57,6 +59,11 @@ check('a base without the float record (not narrowed): fail', codeAll(R(Object.a
 check('a head whose float record differs in one function: fail', codeAll(R(FULL), R(Object.assign({}, FULL, { [TB]: { ix_asin: 'z', ix_atan0: 'q' } })), null) === 1);
 check('a control that leaves the float record as it is: fail', codeAll(R(FULL), R(FULL), R(Object.assign({}, FULL_MOVED, { [TB]: TB_BASE }))) === 1);
 check('a control that moves one function of the float record: pass', codeAll(R(FULL), R(FULL), R(FULL_MOVED)) === 0);
+
+// the closed forms' scenes, narrowed to them: a control that moves one of their targets passes, one that moves none fails
+const RATS = Object.fromEntries(RAT_SCENES.map((k) => [`${k}0.5`, { t1: 'a', t2: 'b' }]));
+check('a control that moves one closed form\'s target of four: pass', code(R(RATS), R(RATS), R(Object.assign({}, RATS, { [`${RAT_SCENES[0]}0.5`]: { t1: 'x', t2: 'b' } }))) === 0);
+check('a control that moves no closed form\'s target: fail', code(R(Object.assign({}, BASE, RATS)), R(Object.assign({}, BASE, RATS)), R(Object.assign({ 'plain@0.5': { t1: 'x', t2: 'y' }, [DH]: { t3: 'y', t4: 'z' } }, RATS))) === 1);
 
 console.log(`t_newt_ab_verdict: ${n - bad} passed, ${bad} failed`);
 process.exit(bad ? 1 : 0);
