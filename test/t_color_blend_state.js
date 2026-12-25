@@ -33,7 +33,10 @@ function stub() {
 // colorPass and PLOT_WARM as the source has them, in a closure with the stub and a write mask whose alpha is maskA
 const plotWarm = /\n {2}const PLOT_WARM = ([^;\n]+);/.exec(text);
 check('PLOT_WARM is found in the GPU layer', !!plotWarm);
-const make = new Function('gl', 'maskA', 'const u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
+const oneBlend = /\n {2}const PLOT_ONE_BLEND = (true|false);/.exec(text);
+check('PLOT_ONE_BLEND is found in the GPU layer', !!oneBlend);
+const ONE_BLEND = !oneBlend || oneBlend[1] === 'true';
+const make = new Function('gl', 'maskA', 'const PLOT_ONE_BLEND = ' + ONE_BLEND + ', u4f = () => {}, dcUniforms = () => {}, empty = () => null, vpX = 0, vpY = 0, fw = 8, fh = 8;\n'
   + fnText(text, 'colorPass') + `\nreturn { colorPass, PLOT_WARM: ${plotWarm ? plotWarm[1] : 'null'} };`);
 const drawn = (sts, maskA = true) => {
   const s = stub(), G = make(s.gl, maskA);
@@ -43,13 +46,19 @@ const drawn = (sts, maskA = true) => {
 const ON = 'on ' + FRAMES.fn.join(','), FRAMES_AFTER = ON;
 
 // ---- (a) ----
+// (PLOT_ONE_BLEND true: the plain plot is in the no-value colour's state; false, the switch off: it is drawn with blending off)
 {
   const plain = drawn([{}]), nv = drawn([{ noValue: true }]);
-  check('the plain plot is drawn in the no-value colour\'s blend state', plain.draws[0] === nv.draws[0], { plain: plain.draws, noValue: nv.draws });
-  check('that state is blending on, ONE, ONE_MINUS_SRC_ALPHA', plain.draws[0] === ON, plain.draws);
+  if (ONE_BLEND) {
+    check('the plain plot is drawn in the no-value colour\'s blend state', plain.draws[0] === nv.draws[0], { plain: plain.draws, noValue: nv.draws });
+    check('that state is blending on, ONE, ONE_MINUS_SRC_ALPHA', plain.draws[0] === ON, plain.draws);
+  } else {
+    check('the plain plot is drawn with blending off', plain.draws[0] === 'off', plain.draws);
+    check('the no-value colour is drawn blending on, ONE, ONE_MINUS_SRC_ALPHA', nv.draws[0] === ON, nv.draws);
+  }
   check('the plain plot and the no-value colour leave the frames\' state as they found it', plain.after === FRAMES_AFTER && nv.after === FRAMES_AFTER, [plain.after, nv.after]);
   const seq = drawn([{ alpha: 0.5 }, {}, { under: true }, {}, { dstAlpha: true }, {}]);
-  check('after a faded, an under and a dstAlpha plot, the plain plot is drawn in the same state', [seq.draws[1], seq.draws[3], seq.draws[5]].every((d) => d === ON), seq.draws);
+  check('after a faded, an under and a dstAlpha plot, the plain plot is drawn in its own state', [seq.draws[1], seq.draws[3], seq.draws[5]].every((d) => d === plain.draws[0]), seq.draws);
   const masked = drawn([{}], false);
   check('with the alpha not written (Inside regions\' mask), the plain plot is drawn with blending off', masked.draws[0] === 'off', masked.draws);
   check('and blending is on after it', masked.after === FRAMES_AFTER, masked.after);
@@ -58,9 +67,10 @@ const ON = 'on ' + FRAMES.fn.join(','), FRAMES_AFTER = ON;
 {
   const { G } = drawn([]);
   const W = G.PLOT_WARM;
-  check('PLOT_WARM has one entry', Array.isArray(W) && W.length === 1, W);
+  check(`PLOT_WARM has ${ONE_BLEND ? 'one entry' : 'two entries'}`, Array.isArray(W) && W.length === (ONE_BLEND ? 1 : 2), W);
   const all = drawn([...(W || []), { noValue: true }]).draws;
-  check('PLOT_WARM\'s entries and the no-value colour draw one blend state', new Set(all).size === 1, all);
+  if (ONE_BLEND) check('PLOT_WARM\'s entries and the no-value colour draw one blend state', new Set(all).size === 1, all);
+  else check('PLOT_WARM\'s entries and the no-value colour draw the plain plot\'s state and the no-value colour\'s', new Set(all).size === 2, all);
 }
 // ---- (c) ----
 {
