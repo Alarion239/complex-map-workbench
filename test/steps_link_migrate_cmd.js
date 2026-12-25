@@ -18,8 +18,8 @@ const OPEN_MS = 30000;
 // where the app saves the state of the page with ?ns=<ns> (the bare key without a namespace)
 const storeKey = (ns) => 'complex-map-workbench-v1' + (ns ? ':' + ns : '');
 const exc = (l) => l.filter((x) => (x.t === 'EXC' || x.t === 'error' || x.t === 'log-error') && !/Failed to load resource/.test(x.m || ''));
-// The page is ready when READY holds, on a document other than the one that was open (the kit's reloaded(old, ...)): a reload
-// that swaps the page during the wait cuts the call off, and reloaded asks again of the new page, up to OPEN_MS; a page that
+// The page is ready when READY holds, on a document other than the one that was open (the kit's reloaded(old, ...)): a navigation
+// or a reload that swaps the page during the wait cuts the call off, and reloaded asks again of the new page, up to OPEN_MS; a page that
 // never gets there is a failed check naming the missing part, and any other error is thrown. (The state is read through the hooks: a pane still refining its
 // Landscape does not hold the wait.)
 const untilReady = async (name, old, parked) => {
@@ -175,7 +175,7 @@ const openCams = async (state, tag, atRest = true) => {
   const old = await ev('performance.timeOrigin');
   // (go opens the url again when the document it is waiting for is slow to arrive, and a link opened again finds the state its own
   // first open saved, and asks before opening it)
-  // raw-navigate: a link is opened by a raw navigation and the kit's reloaded, which waits for the link's reload
+  // raw-navigate: a link is opened by a raw navigation and the kit's reloaded, which waits for the page the link opens in
   await send('Page.navigate', { url: `${BASE}/test.html?ns=lmig${n}${tag}${Date.now()}${Math.floor(Math.random() * 1e6)}&view=steps#cmw=${linkOf(state, true)}` });
   try {
     if (atRest) await reloadedFigure(old, OPEN_TOAST);
@@ -254,7 +254,8 @@ n++;
 
 // the open route's own keys and toasts (openFigure): the opened figure records how it was opened (cmw-opened), the figure it
 // the previous figure is kept under cmw-before-open for the undo, and a link or scene that holds no figure says so in a toast
-const FIND = `(() => { const f = (st, t) => { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k.startsWith(t + ':') || k === t) return st.getItem(k); } return null; }; return { opened: f(sessionStorage, 'cmw-opened'), before: f(localStorage, 'cmw-before-open') }; })()`;
+// (the page's own keys, its ?ns= included: a link opened in a fresh page of another namespace keeps '' there, no figure before it)
+const FIND = `(() => { const ns = new URLSearchParams(location.search).get('ns'), f = (st, t) => st.getItem(ns ? t + ':' + ns : t); return { opened: f(sessionStorage, 'cmw-opened'), before: f(localStorage, 'cmw-before-open') }; })()`;
 // openFigure writes its keys and reloads the page: they are read at the pagehide of the old page, into a probe key that the
 // page does not use (the new page clears the keys at its load)
 const PROBE = 'cmw-test-probe-open';
