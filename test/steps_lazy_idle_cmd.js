@@ -14,12 +14,14 @@
 //   back to z draws with the lazy programs. Under Inside regions the carried colour draws eagerly (the lazy variant is
 //   the whole plane's alone): no key draws lazily within IDLE_MS, and the glide back to z draws no lazy program.
 // Then, at rest on z (the last page, scope 'all'):
-// - the lazy variants dropped (GLR.dropLazy) and made again by hand (GLR.warmLazy until it is done; control: a key draws
-//   lazily again), once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn
-//   for QUIET_MS: no pane frame is drawn from before the warm until
-//   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too), and the warm leaves the GL
-//   state as it found it (the program, vertex array, framebuffer, viewport, scissor, blending and the capabilities a pass
-//   sets: STATE);
+// - once the steps view's own warm-ups are done (__cmwSteps().invWarm) and no pane frame has been drawn for QUIET_MS, the
+//   lazy variants dropped (GLR.dropLazy) and made again by hand (GLR.warmLazy until it is done; controls: a key draws
+//   lazily again, and one of those calls turned it on): no pane frame is drawn from before the warm until
+//   IDLE_REST_MS after it (GLR.begin, each frame's first call, counted; GLR.inverseDraws too), and each GLR.warmLazy call
+//   leaves the GL state as it found it (the program, vertex array, framebuffer, viewport, scissor, blending and the
+//   capabilities a pass sets: STATE), read on each side of the call, with no program bound before it: a link that lands
+//   between calls (the compile poll's finishInv) binds its program to set its uniforms, as every landing does, which is
+//   not the warm's, and could be the program the warm's last first draw binds;
 // - dropped again, their links held (GLR.holdInverse, the lazy variants' ids) and started (GLR.warmLazy; control: a key
 //   waits for its link), plane w₁ pressed with the glide on a fixed clock (CLOCK_MS a frame) and the links released
 //   RELEASE_MS after the press, so they land while it moves (control: the glide has frames after the release): no frame of
@@ -122,7 +124,6 @@ for (const scope of ['in', 'all']) {
 }
 // ---- the upgrade redraws nothing (scope 'all', at rest on z) ----
 const rest = info.rest = await ev(`(async () => {
-  GLR.dropLazy();
   const begin = GLR.begin, c = { n: 0, t: performance.now() }, t0 = c.t, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   GLR.begin = function () {
     c.n++; c.t = performance.now();
@@ -132,20 +133,29 @@ const rest = info.rest = await ev(`(async () => {
     const calm = () => performance.now() - c.t >= ${QUIET_MS} && __cmwSteps().invWarm;
     while (!calm() && performance.now() - t0 < ${QUIET_WAIT_MS}) await wait(100);
     const quiet = calm(), d = GLR.inverseDraws;
+    GLR.dropLazy();
     c.n = 0;
-    const s0 = ${STATE}();
-    let n = 0; while (GLR.warmLazy() > 0 && n++ < 200) await wait(50);
-    const s1 = ${STATE}();
+    // (calls: each call's [keys drawing lazily before it, after it, keys it left waiting])
+    const state = [], calls = [];
+    for (let n = 0; ; n++) {
+      GLR.gl.useProgram(null);
+      const s0 = ${STATE}(), k0 = GLR.lazyOn, left = GLR.warmLazy(), s1 = ${STATE}();
+      calls.push([k0, GLR.lazyOn, left]);
+      state.push(...Object.keys(s0).filter((k) => s0[k] !== s1[k]).map((k) => [n, k, s0[k], s1[k]]));
+      if (!(left > 0) || n >= 200) break;
+      await wait(50);
+    }
     const on = GLR.lazyOn;
     await wait(${IDLE_REST_MS});
-    return { on, quiet, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving,
-      state: Object.keys(s0).filter((k) => s0[k] !== s1[k]).map((k) => [k, s0[k], s1[k]]) };
+    return { on, quiet, calls, frames: c.n, drawn: GLR.inverseDraws - d, moving: !!__cmwSteps().moving, state };
   } finally { GLR.begin = begin; }
 })()`);
 ok('control: the lazy variants made again by hand, after a quiet view, a key draws lazily',
   rest.on > 0 && rest.quiet && !rest.moving, rest);
+ok('control: a call of that warm turns a key on (it links and first-draws a lazy variant)',
+  rest.calls.some((k) => k[0] === 0 && k[1] > 0), rest.calls);
 ok(`no pane frame is drawn from before that warm until ${IDLE_REST_MS} ms after it`, rest.frames === 0 && rest.drawn === 0, rest);
-ok('the warm leaves the GL state as it found it', rest.state.length === 0, rest.state);
+ok('each call of the warm leaves the GL state as it found it', rest.state.length === 0, rest.state);
 // ---- a glide pressed while the lazy links are in flight ----
 const fl = info.inflight = await ev(`(() => {
   GLR.dropLazy(); GLR.holdInverse(true, (id) => ${LAZY_ID}.test(id));

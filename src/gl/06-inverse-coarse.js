@@ -12,6 +12,14 @@
   }
   // a program that asked for its half-size pipeline and is not a chain's own (warmable): warmed for that pipeline alone
   const coarseHalfWanted = (e) => !!e.warmHalfWanted && !e.warmHalf && !!e.p && e.state === 'ready';
+  // how many programs asked for their half-resolution pipelines (wantHalf, wantHalfSince, a refused half draw) and do
+  // not have them yet: warmInverse(true) builds them; 0 while the upsample fails to link, as then nothing builds them
+  const inverseHalfCold = () => {
+    let n = 0;
+    if (!ok || lost) return 0;
+    for (const e of progs.values()) { if (e.name === 'invUp' && e.state === 'error') return 0; if (coarseHalfWanted(e)) n++; }
+    return n;
+  };
   // (a test hook's) every program without its half-size pipeline, as before the first glide asked for it: the next coarse draw is refused
   function coarseCold() { for (const e of progs.values()) { e.warmHalf = false; e.warmHalfWanted = false; } }
   // the program P's coarse uniforms for a pass: cmake, a coarse draw; else a pass of an edge (staged) that reads the last one
