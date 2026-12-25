@@ -10,7 +10,7 @@
 //   mean ms (renderLeft's, the asker ring's draw entries) is under 0; and the frames peeled as moving take at most
 //   PAN_MS[dpr], the largest of the gate machines' quiet runs + 75 ms rounded down to 5 ms. Both judged on llvmpipe
 //   (or a renderer whose name cannot be read) with the 1-min load average under LOAD_MAX (ci/perf_busy.js's
-//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and end; else they make no
+//   defaultLoadMax) at the pairs' start (after waiting up to QUIET_MS for it, quietWait) and at every sample up to their end; else they make no
 //   check, returned in noCheck;
 // - R2, the layers: the frames of a pan, of a wheel zoom and of a pan under Inside regions peel the moving frame's
 //   layers (layerN 1, layerMoved) once the press's fade (a layer's, PEEL_FADE_MS) is over, and the frames at rest after
@@ -168,7 +168,7 @@ if (DPR > 2.2) {
       pairs.push({ now: got.now && +got.now.toFixed(1), rest: got.rest && +got.rest.toFixed(1), d: got.now != null && got.rest != null ? +(got.now - got.rest).toFixed(1) : null });
     }
     need(await ev('(__cmwSteps({ peelMoving: null }), 1)'), 'the peel back');
-    const load1 = os.loadavg()[0], ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
+    const load1 = BUSY.sectionLoad(), ds = pairs.map((p) => p.d).filter((d) => d != null).sort((a, b) => a - b), med = ds.length ? ds[Math.floor(ds.length / 2)] : null;
     const nows = pairs.map((p) => p.now).filter((m) => m != null).sort((a, b) => a - b), nowMed = nows.length ? nows[Math.floor(nows.length / 2)] : null;
     info.R1 = { pairs, med, nowMed, loads: [+load0.toFixed(2), +load1.toFixed(2)], bar: PAN_MS[DPR < 2 ? 1 : 2] };
     const why = !TIMED ? `llvmpipe's, the pane draws with ${DRAWN_BY}` : load0 < LOAD_MAX && load1 < LOAD_MAX ? '' : `load ${info.R1.loads.join(' / ')}, under ${LOAD_MAX}`;

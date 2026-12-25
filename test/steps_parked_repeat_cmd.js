@@ -13,6 +13,14 @@
 //   directions, so a drawing that colours everything, or nothing, fails;
 // - control: the same reference with one backward root dropped from every step must predict differently from the whole
 //   one, else the rows cannot see a missing root; each row records the plane's own path (__cmwSteps().paths).
+// - the colour rule (#1472): where several members of w lie in the region, the plane takes the colour of the first one the
+//   search meets, in the solver's fixed depth-first root order (InvOps' REPT section). With the colour plane set to the
+//   source plane (T 0) a covered pixel shows the phase of that member's z, so its colour is the region's own colour at z
+//   (the same square drawn with no step, read at z): COLOUR_SAMPLES pixels, spread over the covered ones of the grid, are
+//   compared with it (a member within a pixel of a change of that colour is no sample) at the first covering member of
+//   the CPU twin (__cmwRept({ ws }).first: the first leaf that covers in full), at Repeat ×3 and ×5, each within COLOUR_TOL; controls: the same chains searched in the test's own Durand–Kerner
+//   root order, and in its reverse, name another member at the samples, and the colour there differs by more than
+//   2 COLOUR_TOL at least COLOUR_ORDER_MIN of them, so a plane that took any other order than the solver's fails.
 // A sample is coloured when its pixel lies nearer the same plane drawn Everywhere (scope 'all') than the paper (the plane
 // with no region); one within AMBIG_TOL of both (the colour plane's own light rings, near the paper) is ambiguous, not
 // scored, counted, and at most FAINT_MAX_SHARE of a row. Every plane is read with the shapes' strokes hidden: the fill
@@ -59,6 +67,18 @@ const CHAIN_N = 20;        // the repeat count of the scene
 const REPEAT_LEN = 1;      // steps in the repeated block
 const MARGIN = 0.14;       // share of the canvas, as the rulers' margin, left out of the sample
 const STEP_EXPR = 'z-(z^3-1)/(3*z^2)';
+const COLOUR_NS = [3, 5];  // the colour rows' repeat counts (the gallery example's ×3, raised to ×5)
+const COLOUR_SAMPLES = 30; // covered pixels of a colour row
+// COLOUR_TOL: RGB distance between the plane's colour at a pixel and the region's colour at the member's z. Form: pixel
+// count, "less is better", 2 L. The largest distance over the 30 samples reads 4.36 at ×3 and 7.87 at ×5, the same in
+// 5 runs (llvmpipe, Vulkan 1.4.318, 2026-12-24, #1472; a deterministic frame, SD 0), so 2 × 7.87 = 15.74, rounded
+// up: 16. Halfway check: with the reptWalk child order made (1, 2, 0), 29 of 30 samples are off, the first listed miss
+// at 22.7, so the bar is under the mutant's reading.
+const COLOUR_TOL = 16;
+// COLOUR_ORDER_MIN: samples (of 30) at which another root order's member has a colour more than 2 COLOUR_TOL from the first
+// covering member's. Form: "more is good", min(L − 2SD, L / 2), SD 0: the smallest reading over the Durand–Kerner and the
+// reversed order, ×3 and ×5, is L = 22 (same runs: 22, 22, 24, 29), so L / 2 = 11.
+const COLOUR_ORDER_MIN = 11;
 const CUT_DEG = 180;       // the formula step's cut direction
 const BITE_N = 2;          // the bite scene's repeat count: its image is a bounded set the grid resolves
 const BITE = { a: [0.6, -0.5], b: [1.6, 0.5] };
@@ -89,19 +109,21 @@ const PARKED_SETTLE = SETTLE_LONG, HELD_SETTLE = 3000;
 const { PARKED_DRAWN, loadGallery, parkInside } = eval(fs.readFileSync(path.join(DIR, '..', 'lib', 'parked_kit.js'), 'utf8'))({ ev, settled, exampleNames });
 const settleParked = (max, panes) => settled({ max, panes, until: PARKED_DRAWN });
 await view(VIEW_W, VIEW_H, false, false);
-const stateFor = (rect, n) => ({ v3: true, v4: true, v5: true, v6: true, exactImages: true, nextId: NEXT_ID, focus: 0, srcView: { cx: 0, cy: 0, s: VIEW_SCALE },
+const stateFor = (rect, n, extra) => Object.assign({ v3: true, v4: true, v5: true, v6: true, exactImages: true, nextId: NEXT_ID, focus: 0, srcView: { cx: 0, cy: 0, s: VIEW_SCALE },
   shapes: rect === 'paper' ? [] : [{ id: 's1', kind: 'rect', a: rect.a, b: rect.b, ci: 0, visible: true }],
-  steps: [{ type: 'custom', params: { expr: STEP_EXPR, cut: CUT_DEG }, on: true, repeat: { n, len: REPEAT_LEN } }] });
-const open = async (rect, n) => {
+  steps: [{ type: 'custom', params: { expr: STEP_EXPR, cut: CUT_DEG }, on: true, repeat: { n, len: REPEAT_LEN } }] }, extra);
+// extra: state keys over the scene's (the colour rows' hidden grid lines, and no step for the region's own colour)
+const open = async (rect, n, extra) => {
   const ns = 'sp' + Date.now();
   await go(`http://localhost:${PORT}/gl-helpers.html`); await settled({ panes: false });
-  if (rect) await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(stateFor(rect, n)))}); 1`);
+  if (rect) await ev(`localStorage.setItem('complex-map-workbench-v1:${ns}', ${JSON.stringify(JSON.stringify(stateFor(rect, n, extra)))}); 1`);
   await go(`http://localhost:${PORT}/test.html?view=steps&ns=${ns}&lang=en`);
   await ready();
   // (the plane's fill read alone: a region's outline, drawn under a REPT plan while its carried boundary stays resolved
   // (steps_rept_outline_cmd.js), lies over the fill's edge with its casing, and is not what these rows read)
   await ev('__cmwHideStrokes(true), 1');
   if (!rect) { await loadGallery(SETTLE_LONG); await ready(); }
+  if (extra && extra.steps) { await settled({ max: SETTLE_LONG, panes: true }); return; }
   await parkInside(SETTLE_LONG);
   const st = await settleParked(PARKED_SETTLE);
   ok(`the parked plane (${rect === 'paper' ? 'no region' : rect ? 'a rect' : 'the gallery'}, ×${n}) is drawn within ${PARKED_SETTLE} ms: ready, no REPT tile pending`, st.ok, st.busy);
@@ -160,14 +182,17 @@ const Nfwd = (z) => { const z2r = z[0] * z[0] - z[1] * z[1], z2i = 2 * z[0] * z[
 const inRect = (z, R) => z[0] >= R.a[0] && z[0] <= R.b[0] && z[1] >= R.a[1] && z[1] <= R.b[1];
 // -> 1 (a certified chain into R), 0 (the search is exhausted: every root of every step visited), -1 (unresolved: the node cap, or a
 // root set that does not certify); drop: the root index left out of every step; iters: Durand–Kerner passes
-const chain = (w, R, drop, n, iters = DK_ITER) => {
-  let nodes = 0, bad = false;
+// rev: each step's roots taken in the reverse order; the search reports the first member in R (its z) it meets
+const search = (w, R, drop, n, iters = DK_ITER, rev = false) => {
+  let nodes = 0, bad = false, hit = null;
   const go = (v, depth) => {
-    if (depth === 0) return inRect(v, R);
+    if (depth === 0) { if (inRect(v, R)) { hit = v; return true; } return false; }
     if (++nodes > NODE_CAP) { bad = true; return false; }
     const all = roots3(v[0], v[1], iters);
     if (!all) { bad = true; return false; }
-    for (const [i, z] of all.entries()) {
+    const order = rev ? [2, 1, 0] : [0, 1, 2];
+    for (const i of order) {
+      const z = all[i];
       if (i === drop) continue;
       const f = Nfwd(z);
       if (!(Math.hypot(f[0] - v[0], f[1] - v[1]) <= CHAIN_TOL * (1 + Math.hypot(v[0], v[1])))) { bad = true; return false; }
@@ -177,8 +202,9 @@ const chain = (w, R, drop, n, iters = DK_ITER) => {
     return false;
   };
   const r = go(w, n);
-  return r ? 1 : bad ? -1 : 0;
+  return { r: r ? 1 : bad ? -1 : 0, z: hit };
 };
+const chain = (w, R, drop, n, iters = DK_ITER) => search(w, R, drop, n, iters).r;
 const row = async (label, rect, dropRoot, reps = CHAIN_N) => {
   await open(rect, reps);
   const B = await ev('(() => { const s = __cmwSteps(); return { win: s.win, paths: s.paths, scope: s.scope }; })()');
@@ -362,5 +388,51 @@ if (dropped && bite) ok('control: a dropped root changes the reference', dropped
 if (bite) {
   const weak = bite.ws.slice(0, CONTROL_SAMPLES).map((w) => chain(w, BITE, -1, BITE_N, WEAK_ITER));
   ok('control: ' + WEAK_ITER + ' Durand–Kerner passes read unresolved', weak.every((v) => v === -1), JSON.stringify(weak));
+}
+// the colour rule: the first covering member of the CPU twin names the colour (the plane read with the colour plane at the source)
+// the first member in R in the test's own root order (rev: reversed), its z, or null (unresolved, or none): the coverage rows' certified search
+const firstZ = (w, R, n, rev) => {
+  const f = search(w, R, -1, n, DK_ITER, rev);
+  return f.r === 1 ? f.z : null;
+};
+const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+for (const reps of COLOUR_NS) {
+  const tag = `colour, ×${reps}`;
+  await open(SQUARE, reps, { lines: false });
+  await ev('__cmwSteps({ T: 0 }); 1'); await settleParked(PARKED_SETTLE);
+  const win = await ev('__cmwSteps().win'), paint = await ev('__cmwSteps().paint');
+  ok(`${tag}: the plane is coloured from the source plane (a pushforward of its colour)`, paint === 'push', paint);
+  const ws = grid(win), twin = await ev(`__cmwRept({ ws: ${JSON.stringify(ws)} })`), pin = await sample(ws);
+  const first = twin && twin[0] ? twin[0].first : [];
+  const dk = ws.map((w) => firstZ(w, SQUARE, reps, false)), rv = ws.map((w) => firstZ(w, SQUARE, reps, true));
+  // the region's own colour: the same square with no step, drawn at the same window
+  await open(SQUARE, reps, { lines: false, steps: [] });
+  const win2 = await ev('__cmwSteps().win');
+  const at = async (zs) => (JSON.stringify(win2) === JSON.stringify(win) ? sample(zs.map((z) => z || [0, 0])) : zs.map(() => null));
+  const cF = await at(first), cD = await at(dk), cR = await at(rv);
+  // (the region's colour changes across its own modulus bands and wedges: a member's z within a pixel of one is read off the
+  // pixel grid, and its colour is not the plane's. Only a member whose neighbours a pixel away on each side have the same
+  // colour is a sample)
+  const nb = [];
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) nb.push(await at(first.map((z) => z && [z[0] + dx / win[2], z[1] + dy / win[2]])));
+  const flat = (k) => nb.every((c) => c[k] && dist3(c[k], cF[k]) <= COLOUR_TOL);
+  const cand = ws.map((_, k) => k).filter((k) => first[k] && pin[k] && cF[k] && flat(k));
+  const pick = Array.from({ length: Math.min(COLOUR_SAMPLES, cand.length) }, (_, i) => cand[Math.floor(i * cand.length / COLOUR_SAMPLES)]);
+  const off = [], other = [];
+  let nOff = 0;
+  for (const k of pick) {
+    const d = dist3(pin[k], cF[k]);
+    if (!(d <= COLOUR_TOL)) nOff++;
+    if (!(d <= COLOUR_TOL) && off.length < LIST_MAX) off.push({ w: ws[k].map((v) => +v.toFixed(3)), z: first[k].map((v) => +v.toFixed(3)), plane: pin[k], region: cF[k], dist: +d.toFixed(1) });
+    for (const [name, c] of [['dk', cD], ['rev', cR]]) if (c[k] && dist3(c[k], cF[k]) > 2 * COLOUR_TOL) other.push(name);
+  }
+  const far = (name) => other.filter((x) => x === name).length;
+  const maxDist = Math.max(...pick.map((k) => dist3(pin[k], cF[k])));
+  info[tag] = { win, win2, grid: ws.length, covered: cand.length, coveredAll: first.filter(Boolean).length, samples: pick.length,
+    offColour: nOff, maxDist, orderFar: { dk: far('dk'), rev: far('rev') }, off };
+  ok(`${tag}: ${COLOUR_SAMPLES} covered pixels are sampled`, pick.length === COLOUR_SAMPLES, { covered: cand.length, grid: ws.length, win, win2 });
+  ok(`${tag}: each pixel has the colour of the region at the twin's first covering member, within ${COLOUR_TOL}`, pick.length > 0 && nOff === 0, { off: nOff, listed: off });
+  ok(`control: ${tag}: the Durand–Kerner root order names another member's colour at ${COLOUR_ORDER_MIN} samples or more`, far('dk') >= COLOUR_ORDER_MIN, far('dk'));
+  ok(`control: ${tag}: so does the reverse root order`, far('rev') >= COLOUR_ORDER_MIN, far('rev'));
 }
 return { pass: fails.length === 0, fails, info };

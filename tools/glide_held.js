@@ -80,7 +80,7 @@ async function stableHash(B) {
 // one round of a side: every scene, view and place -> { 'scene view u': { h, inked, path, ms } }
 async function readSide(dist, o) {
   const { base, close } = await P.pageBase({ dist });
-  const B = await launch({ inject: fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8'), dpr: o.dpr });
+  const B = await launch({ inject: fs.readFileSync(path.join(ROOT, 'test', 'regress', 'perf', 'inject.js'), 'utf8'), dpr: o.dpr, kit: true });
   const got = {};
   try {
     for (const key of o.scenes) {
